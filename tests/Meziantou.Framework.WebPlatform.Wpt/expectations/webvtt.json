@@ -410,6 +410,9 @@
   "webvtt/rendering/cues-with-video/processing-model/line_integer_and_percent_mixed_overlap_move_up.html": {
     "reftest": "FAIL"
   },
+  "webvtt/rendering/cues-with-video/processing-model/line_negative_snap_to_lines_false.html": {
+    "reftest": "PASS"
+  },
   "webvtt/rendering/cues-with-video/processing-model/line_percent_and_integer_mixed_overlap.html": {
     "reftest": "FAIL"
   },

@@ -1,4 +1,10 @@
 {
+  "webgl/attached-shaders-after-delete.html": {
+    "total": 1,
+    "failures": {
+      "Attached shaders are reported for a current program flagged for deletion": "FAIL"
+    }
+  },
   "webgl/basic-unused-context-crash.html": {
     "crashtest": "PASS"
   },
@@ -56,6 +62,9 @@
       "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique": "FAIL",
       "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique": "FAIL"
     }
+  },
+  "webgl/resize-larger-than-usize-crash.html": {
+    "crashtest": "PASS"
   },
   "webgl/stencilMaskSeparate-front-and-back.html": {
     "total": 2

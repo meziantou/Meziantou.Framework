@@ -494,6 +494,8 @@ internal static partial class WptPythonHandlers
         // workers/semantics/encodings/003-1.py: whether the x parameter is "å" encoded as UTF-8 (the URL of a worker request is UTF-8)
         ["/workers/semantics/encodings/003-1.py"] = (request, response, _) => response.Content = DecodeUtf8(RequiredParameter(request, "x")) == "å" ? "PASS" : "FAIL",
 
+        ["/workers/support/dedicated-worker-in-shared-worker/controllable-script.py"] = ControllableWorkerScript,
+
         // workers/support/imported_script.py: an empty script with the mime parameter as its Content-Type
         ["/workers/support/imported_script.py"] = (request, response, _) => response.Set("Content-Type", RequiredParameter(request, "mime")),
 
@@ -1142,6 +1144,88 @@ internal static partial class WptPythonHandlers
     // each connection of a shared worker
     private static string PostMessageWorkerScript(string value) =>
         "if ('DedicatedWorkerGlobalScope' in self &&    self instanceof DedicatedWorkerGlobalScope) {  postMessage('" + value + "');} else if (    'SharedWorkerGlobalScope' in self &&    self instanceof SharedWorkerGlobalScope) {  onconnect = e => e.ports[0].postMessage('" + value + "');}";
+
+    /// <summary>
+    /// workers/support/dedicated-worker-in-shared-worker/controllable-script.py: a worker script whose response waits (up to a
+    /// minute) for the request that releases it. <c>reqKey</c> tells the test that the script was requested, <c>relKey</c>
+    /// releases the response.
+    /// </summary>
+    private static void ControllableWorkerScript(WptHandlerRequest request, WptHandlerResponse response, WptStash stash)
+    {
+        response.Add("Cache-Control", "no-store");
+        switch (request.Get("action"))
+        {
+            case "release":
+                stash.Put(RequiredParameter(request, "relKey"), "True", request.Path);
+                response.Add("Content-Type", "text/plain");
+                response.Content = "released";
+                return;
+            case "poll_requested":
+                response.Add("Content-Type", "text/plain");
+                response.Content = stash.Contains(RequiredParameter(request, "reqKey"), request.Path) ? "requested" : "pending";
+                return;
+        }
+
+        if (request.PollingElapsed == TimeSpan.Zero && request.Get("reqKey") is { } requestKey)
+        {
+            stash.Put(requestKey, "True", request.Path);
+        }
+
+        if (request.Get("relKey") is { } releaseKey && stash.TakeValue(releaseKey, request.Path) is null)
+        {
+            if (request.PollingElapsed < TimeSpan.FromMinutes(1))
+            {
+                response.RetryAfter = TimeSpan.FromMilliseconds(25);
+                return;
+            }
+
+            response.Status = 504;
+            response.Add("Content-Type", "text/plain");
+            response.Content = "timed out waiting for release";
+            return;
+        }
+
+        var broadcastChannelName = Serialize("bcName", "");
+        var lockName = Serialize("lockName", "");
+        var tag = Serialize("tag", "loaded");
+        response.Add("Content-Type", "text/javascript");
+        response.Content = $$"""
+            const EARLY_LOG = [];
+            let count = 0;
+
+            if ({{broadcastChannelName}}) {
+              const bc = new BroadcastChannel({{broadcastChannelName}});
+              bc.postMessage({event: 'started', tag: {{tag}}, time: Date.now()});
+              bc.close();
+            }
+
+            if ({{lockName}} && navigator.locks) {
+              navigator.locks.request({{lockName}}, {mode: 'shared'}, () => {
+                return new Promise(() => {});
+              });
+            }
+
+            self.onmessage = (event) => {
+              const msg = event.data;
+              if (msg && msg.cmd === 'early') {
+                EARLY_LOG.push(msg.value);
+                return;
+              }
+              if (msg && msg.cmd === 'attach-port') {
+                const [directPort] = event.ports;
+                directPort.onmessage = (pe) => {
+                  directPort.postMessage({echo: pe.data, count: ++count});
+                };
+                directPort.postMessage({ready: true, earlyLog: EARLY_LOG.slice()});
+                return;
+              }
+              self.postMessage({tag: {{tag}}, count: ++count, echo: msg, earlyLog: EARLY_LOG.slice()});
+            };
+
+            """;
+
+        string Serialize(string name, string defaultValue) => System.Text.Json.JsonSerializer.Serialize(DecodeUtf8(request.Get(name) ?? defaultValue));
+    }
 
     // workers/baseurl/beta/*.py: "302 Moved" to ../gamma/<script>
     private static void BaseUrlRedirect(WptHandlerResponse response, string script)

@@ -543,7 +543,7 @@
     "total": 1
   },
   "xhr/getresponseheader-cookies-and-more.htm": {
-    "total": 1
+    "total": 2
   },
   "xhr/getresponseheader-error-state.htm": {
     "total": 1
@@ -664,6 +664,9 @@
   },
   "xhr/open-url-base.htm": {
     "total": 1
+  },
+  "xhr/open-url-bogus.htm": {
+    "total": 5
   },
   "xhr/open-url-encoding.htm": {
     "total": 2

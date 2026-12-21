@@ -293,10 +293,16 @@
   "svg/animations/animateMotion-line.html": {
     "total": 1
   },
+  "svg/animations/animateMotion-mpath-with-base-001.html": {
+    "total": 2
+  },
   "svg/animations/animateMotion-mpath.html": {
     "total": 1
   },
   "svg/animations/animateMotion-multiple.html": {
+    "total": 1
+  },
+  "svg/animations/animateMotion-path-accumulate-large-repeat.html": {
     "total": 1
   },
   "svg/animations/animateMotion-path-accumulate-sum.html": {
@@ -950,6 +956,9 @@
   "svg/animations/svgrect-animation-invalid-value-1.html": {
     "total": 1
   },
+  "svg/animations/svgrect-animation-invalid-value-2.html": {
+    "total": 5
+  },
   "svg/animations/svgstring-animation-1.html": {
     "total": 1
   },
@@ -1232,6 +1241,9 @@
   "svg/crashtests/svg-zero-width-img-crash.html": {
     "crashtest": "PASS"
   },
+  "svg/crashtests/text-zero-width-pattern-stroke.html": {
+    "crashtest": "PASS"
+  },
   "svg/embedded/attr-image-fetchpriority.optional.html": {
     "total": 2,
     "failures": {
@@ -1345,6 +1357,39 @@
     "reftest": "PASS"
   },
   "svg/embedded/image-remove-href-3.svg": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-auto-content-overflows.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-hidden.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll-background.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll-canvas.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll-content-overflows.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll-scaled.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll-style.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-scroll.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-visible.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-x-scroll.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/embedded/svg-image-root-overflow-y-scroll.tentative.html": {
     "reftest": "PASS"
   },
   "svg/embedded/svg-zero-size-crash.html": {
@@ -1899,6 +1944,12 @@
   "svg/layout/svg-with-percent-dimensions-relayout.html": {
     "reftest": "PASS"
   },
+  "svg/linking/reftests/fragment-directive-background.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/fragment-directive-img.html": {
+    "reftest": "FAIL"
+  },
   "svg/linking/reftests/href-a-element-attr-change.html": {
     "reftest": "PASS"
   },
@@ -2118,6 +2169,9 @@
   "svg/linking/scripted/a-download-click.svg": {
     "total": 1
   },
+  "svg/linking/scripted/a-href-fragment-with-base-001.html": {
+    "total": 2
+  },
   "svg/linking/scripted/a-hyperlinkutils-getter-setter.html": {
     "total": 45
   },
@@ -2172,6 +2226,9 @@
   "svg/linking/scripted/a.type-setter-01.svg": {
     "total": 1
   },
+  "svg/linking/scripted/fragment-directive.html": {
+    "total": 1
+  },
   "svg/linking/scripted/href-animate-element.html": {
     "total": 4
   },
@@ -2205,6 +2262,15 @@
   "svg/painting/animations/stroke-width-composition.html": {
     "total": 30
   },
+  "svg/painting/clip-path-non-scaling-stroke-shrink.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/clip-path-use-dynamic-update-line.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/clip-path-use-dynamic-update.html": {
+    "reftest": "PASS"
+  },
   "svg/painting/color-interpolation-001.svg": {
     "reftest": "PASS"
   },
@@ -2230,6 +2296,9 @@
     "total": 42
   },
   "svg/painting/foreignObject-overflow.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/foreignObject-visible-overflow-negative-position.html": {
     "reftest": "PASS"
   },
   "svg/painting/inheritance.svg": {
@@ -2469,6 +2538,9 @@
   "svg/painting/parsing/text-rendering-valid.svg": {
     "total": 4
   },
+  "svg/painting/reftests/closed-subpath-join.html": {
+    "reftest": "PASS"
+  },
   "svg/painting/reftests/display-none-mask.html": {
     "reftest": "PASS"
   },
@@ -2476,6 +2548,12 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/fallback-002.svg": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/fill-change-leaves-other-shapes-in-place.svg": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/fill-local-url-with-base-001.html": {
     "reftest": "PASS"
   },
   "svg/painting/reftests/gradient-external-reference.svg": {
@@ -2593,6 +2671,15 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/open-subpath-ends-meet-butt-cap.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/open-subpath-ends-meet-round-cap.tentative.html": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/open-subpath-ends-meet-square-cap.tentative.html": {
     "reftest": "PASS"
   },
   "svg/painting/reftests/paint-context-001.svg": {
@@ -2755,6 +2842,9 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/paint-order-text-decorations.svg": {
+    "reftest": "PASS"
+  },
+  "svg/painting/reftests/path-fill-after-many-edges.html": {
     "reftest": "PASS"
   },
   "svg/painting/reftests/pattern-external-reference.svg": {
@@ -2959,19 +3049,19 @@
     "total": 1
   },
   "svg/path/interfaces/setPathData-malformed.html": {
-    "total": 22
+    "total": 93
   },
   "svg/path/interfaces/setPathData-mutation-observer.html": {
-    "total": 2
+    "total": 5
   },
   "svg/path/interfaces/setPathData-overrides-d.html": {
     "total": 3
   },
   "svg/path/interfaces/setPathData-plain-object.html": {
-    "total": 4
+    "total": 5
   },
   "svg/path/interfaces/setPathData-segment-types.html": {
-    "total": 11
+    "total": 17
   },
   "svg/path/parsing/arc-commands.html": {
     "total": 12
@@ -3264,6 +3354,12 @@
   "svg/render/reftests/filter-effects-on-pattern.html": {
     "reftest": "PASS"
   },
+  "svg/render/reftests/inline-svg-contains-descendant-z-index.html": {
+    "reftest": "PASS"
+  },
+  "svg/render/reftests/inline-svg-paint-order-with-positioned-sibling.html": {
+    "reftest": "PASS"
+  },
   "svg/render/reftests/nested-svg-overflow-clip.html": {
     "reftest": "PASS"
   },
@@ -3291,10 +3387,16 @@
   "svg/render/reftests/overflow-clip.html": {
     "reftest": "PASS"
   },
+  "svg/render/reftests/pattern-and-mask-content-image-late-load.html": {
+    "reftest": "PASS"
+  },
   "svg/render/reftests/render-sync-with-font-size.html": {
     "reftest": "PASS"
   },
   "svg/render/reftests/svg-filter-unresolved-reference.html": {
+    "reftest": "PASS"
+  },
+  "svg/render/reftests/svg-stacking-context-contains-descendant-z-index.html": {
     "reftest": "PASS"
   },
   "svg/render/reftests/visibility-hidden-container-mask-clip.html": {
@@ -3531,9 +3633,6 @@
   "svg/struct/reftests/use-encoding.svg": {
     "reftest": "PASS"
   },
-  "svg/struct/reftests/use-event-handler-no-loss-of-events.html": {
-    "reftest": "FAIL"
-  },
   "svg/struct/reftests/use-external-html-resource-with-content-type-svg.html": {
     "reftest": "PASS"
   },
@@ -3690,6 +3789,24 @@
   "svg/struct/scripted/use-composedpath-closed-shadow-tree.html": {
     "total": 2
   },
+  "svg/struct/scripted/use-event-handler-no-loss-of-events.html": {
+    "total": 1,
+    "failures": {
+      "Both mouseover and click inline event handlers fire": "FAIL"
+    }
+  },
+  "svg/struct/scripted/use-event-handler.tentative.html": {
+    "total": 1
+  },
+  "svg/struct/scripted/use-event-listener-no-loss-of-events.html": {
+    "total": 1,
+    "failures": {
+      "Both mouseover and click event listeners fire": "FAIL"
+    }
+  },
+  "svg/struct/scripted/use-event-listener.tentative.html": {
+    "total": 1
+  },
   "svg/struct/scripted/use-external-reload-in-iframe.html": {
     "total": 1
   },
@@ -3709,6 +3826,9 @@
   },
   "svg/struct/scripted/use-script-not-executed.html": {
     "total": 6
+  },
+  "svg/struct/scripted/use-with-base-001.html": {
+    "total": 3
   },
   "svg/struct/systemLanguage-dom.html": {
     "total": 2
@@ -3782,6 +3902,54 @@
   "svg/styling/css-linked-parameters/link-parameters-basic.html": {
     "reftest": "PASS"
   },
+  "svg/styling/css-linked-parameters/link-parameters-border-image-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-border-image.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-color-value.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-color.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-after-dynamic.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-after.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-before-dynamic.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-before.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-checkmark-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-checkmark.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-marker-dynamic.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-marker.html": {
+    "reftest": "FAIL"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-picker-icon-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-picker-icon.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-replaced-element-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-content-replaced-element.html": {
+    "reftest": "PASS"
+  },
   "svg/styling/css-linked-parameters/link-parameters-currentcolor-typed.html": {
     "reftest": "PASS"
   },
@@ -3809,6 +3977,12 @@
   "svg/styling/css-linked-parameters/link-parameters-feimage.html": {
     "reftest": "PASS"
   },
+  "svg/styling/css-linked-parameters/link-parameters-filter-function-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-filter-function.html": {
+    "reftest": "PASS"
+  },
   "svg/styling/css-linked-parameters/link-parameters-fragment-identifier-background.html": {
     "reftest": "PASS"
   },
@@ -3821,13 +3995,37 @@
   "svg/styling/css-linked-parameters/link-parameters-geometry.html": {
     "reftest": "FAIL"
   },
+  "svg/styling/css-linked-parameters/link-parameters-image-set-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-image-set.html": {
+    "reftest": "PASS"
+  },
   "svg/styling/css-linked-parameters/link-parameters-invalid-typed-value.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-mask-image-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-mask-image.html": {
     "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-none.html": {
     "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-per-container.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-shape-outside-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-shape-outside.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-svg-image-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "svg/styling/css-linked-parameters/link-parameters-svg-image.html": {
     "reftest": "PASS"
   },
   "svg/styling/css-selectors-case-sensitivity.html": {
@@ -4006,6 +4204,9 @@
   },
   "svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html": {
     "reftest": "FAIL"
+  },
+  "svg/styling/svg-filter-render-multicol-despan.tentative.sub.https.html": {
+    "reftest": "PASS"
   },
   "svg/styling/svg-filter-render-same-origin-frame-in-cross-origin-frame.tentative.sub.https.html": {
     "reftest": "PASS"
@@ -4205,6 +4406,9 @@
   "svg/text/reftests/text-font-face-load-image.html": {
     "reftest": "PASS"
   },
+  "svg/text/reftests/text-font-in-several-svgs.html": {
+    "reftest": "PASS"
+  },
   "svg/text/reftests/text-huge-font-size-crash.html": {
     "crashtest": "PASS"
   },
@@ -4242,6 +4446,9 @@
     "reftest": "FAIL"
   },
   "svg/text/reftests/text-path-transformed-002.html": {
+    "reftest": "PASS"
+  },
+  "svg/text/reftests/text-path-transformed-accelerated-animation.html": {
     "reftest": "PASS"
   },
   "svg/text/reftests/text-path-transformed-fill-box-path-after-text.html": {
@@ -4406,6 +4613,9 @@
   "svg/text/reftests/xml-lang-attribute.svg": {
     "reftest": "FAIL"
   },
+  "svg/text/scripted/dominant-baseline-inheritance.html": {
+    "total": 4
+  },
   "svg/text/scripted/getcharnumatposition-edges.html": {
     "total": 2
   },
@@ -4562,6 +4772,9 @@
   "svg/types/elements/SVGGeometryElement-rect.svg": {
     "total": 3
   },
+  "svg/types/scripted/SVGAngle-unit-type-out-of-range.html": {
+    "total": 20
+  },
   "svg/types/scripted/SVGAngle-valueAsString.html": {
     "total": 4
   },
@@ -4650,7 +4863,12 @@
     "total": 102
   },
   "svg/types/scripted/SVGAnimatedNumber-invalid-values.html": {
-    "total": 100
+    "total": 129,
+    "failures": {
+      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \" 50% \")": "FAIL",
+      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \"50%\")": "FAIL",
+      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \"\\n50%\\n\")": "FAIL"
+    }
   },
   "svg/types/scripted/SVGAnimatedNumber.html": {
     "total": 1
@@ -4699,6 +4917,12 @@
   },
   "svg/types/scripted/SVGGeometryElement.isPointInStroke-02.svg": {
     "total": 1
+  },
+  "svg/types/scripted/SVGGeometryElement.isPointInStroke-closed-subpath-join.html": {
+    "total": 4
+  },
+  "svg/types/scripted/SVGGeometryElement.isPointInStroke-open-subpath-ends-meet.tentative.html": {
+    "total": 8
   },
   "svg/types/scripted/SVGGraphicsElement-clone.svg": {
     "total": 2
@@ -4854,6 +5078,9 @@
     "total": 3
   },
   "svg/types/scripted/SVGPoint.html": {
+    "total": 1
+  },
+  "svg/types/scripted/SVGPointList-basics.html": {
     "total": 1
   },
   "svg/types/scripted/SVGPointList-error-handling.html": {

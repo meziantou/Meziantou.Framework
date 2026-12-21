@@ -323,6 +323,9 @@ internal sealed partial class Painter
         /// boxes), from the outermost: they are applied in the group to the other descendants and to the root, or null.
         /// </summary>
         public List<ClipEntry>? DeferredClips { get; init; }
+
+        /// <summary>The clips of the in-flow children of the boxes, from the outermost (see <see cref="GetClipsOfChildren"/>), or null.</summary>
+        public Dictionary<BoxFragment, ClipEntry[]>? ChildrenClips { get; set; }
     }
 
     /// <summary>
@@ -1482,6 +1485,16 @@ internal sealed partial class Painter
     /// <summary>Returns the style of an inline box on the first formatted line of a block container that has a <c>::first-line</c> style, or null for the other fragments.</summary>
     private ComputedStyle? GetFirstLineStyle(BoxFragment fragment)
     {
+        // Most lines have no ::first-line style: a few levels of nested inline boxes are walked without keeping the results
+        Fragment? ancestor = fragment;
+        for (var i = 0; i < 8 && ancestor is BoxFragment { Box.IsInlineBox: true }; i++)
+        {
+            ancestor = ancestor.Parent;
+        }
+
+        if (ancestor is not (BoxFragment { Box.IsInlineBox: true } or LineBoxFragment { Style.PseudoElement: "first-line" }))
+            return null;
+
         _fragmentFirstLineStyles ??= new Dictionary<BoxFragment, ComputedStyle?>(ReferenceEqualityComparer.Instance);
         if (_fragmentFirstLineStyles.TryGetValue(fragment, out var result))
             return result;
@@ -1712,6 +1725,110 @@ internal sealed partial class Painter
             return chain;
 
         var groupFragment = _group.Fragment;
+        if (!_hasCssClips && !ReferenceEquals(fragment, groupFragment) && fragment.Parent is { } parentFragment && fragment is not BoxFragment { Box.IsOutOfFlow: true })
+        {
+            chain.AddRange(GetClipsOfChildren(parentFragment));
+            if (includeSelf && fragment is BoxFragment { ClipsOverflow: true } clippedFragment)
+            {
+                chain.Add(new ClipEntry(clippedFragment, IsCssClip: false));
+            }
+
+            return chain;
+        }
+
+        AddClipsFromInnermost(chain, fragment, includeSelf, includeSelfCssClip);
+        chain.Reverse();
+        return chain;
+    }
+
+    // The last result of GetClipsOfChildren: the children of a box are often painted one after the other
+    private BoxFragment? _lastClipsBox;
+    private Group? _lastClipsGroup;
+    private ClipEntry[] _lastClips = [];
+
+    /// <summary>
+    /// Returns the clips of the in-flow children of a fragment (or of the lines of a box) in the current stacking context, when no box has a
+    /// <c>clip</c> rectangle. They are kept by box: most boxes have the ones of their siblings, and walking up the ancestors of
+    /// each fragment takes a significant part of the painting.
+    /// </summary>
+    private ClipEntry[] GetClipsOfChildren(Fragment fragment)
+    {
+        var group = _group;
+        var current = fragment;
+        while (true)
+        {
+            if (current is BoxFragment box)
+            {
+                if (ReferenceEquals(box, _lastClipsBox) && ReferenceEquals(group, _lastClipsGroup))
+                    return _lastClips;
+
+                break;
+            }
+
+            if (current.Parent is not { } parent)
+                return ComputeClipsOfChildren(fragment);
+
+            current = parent;
+        }
+
+        // The clips of the nearest ancestor whose clips are known, or that changes the clips of its children
+        var clipsByBox = group.ChildrenClips ??= new(ReferenceEqualityComparer.Instance);
+        var first = (BoxFragment)current;
+        ClipEntry[]? clips;
+        while (true)
+        {
+            if (current is BoxFragment box)
+            {
+                if (clipsByBox.TryGetValue(box, out clips))
+                    break;
+
+                if (box.ClipsOverflow || box.IsLineClampContainer || box.Box.IsOutOfFlow || box.Box.Kind == ContainerBoxKind.TableWrapper || box.Parent is null || ReferenceEquals(box, group.Fragment))
+                {
+                    clips = ComputeClipsOfChildren(box);
+                    clipsByBox.Add(box, clips);
+                    break;
+                }
+            }
+
+            if (current.Parent is not { } parent)
+            {
+                clips = ComputeClipsOfChildren(current);
+                break;
+            }
+
+            current = parent;
+        }
+
+        for (Fragment? walked = first; walked is not null && !ReferenceEquals(walked, current); walked = walked.Parent)
+        {
+            if (walked is BoxFragment box)
+            {
+                clipsByBox.Add(box, clips);
+            }
+        }
+
+        _lastClipsBox = first;
+        _lastClipsGroup = group;
+        _lastClips = clips;
+        return clips;
+    }
+
+    private ClipEntry[] ComputeClipsOfChildren(Fragment fragment)
+    {
+        var chain = new List<ClipEntry>();
+        if (AddClipsOfAncestors(chain, child: null, fragment, inFloat: false))
+        {
+            AddDeferredClips(chain);
+        }
+
+        chain.Reverse();
+        return [.. chain];
+    }
+
+    /// <summary>Adds the clips of <see cref="GetClipChain"/>, from the innermost.</summary>
+    private void AddClipsFromInnermost(List<ClipEntry> chain, Fragment fragment, bool includeSelf, bool includeSelfCssClip)
+    {
+        var groupFragment = _group.Fragment;
         if (includeSelf && fragment is BoxFragment { ClipsOverflow: true, Parent: not null } self)
         {
             chain.Add(new ClipEntry(self, IsCssClip: false));
@@ -1729,44 +1846,7 @@ internal sealed partial class Painter
             // https://drafts.csswg.org/css-overflow-4/#line-clamp: the floats of a line-clamp container (that are not hidden) are
             // clipped to its block-end content edge (WPT css/css-overflow/line-clamp/line-clamp-with-floats-005.html)
             var inFloat = fragment is BoxFragment { Box.IsOutOfFlow: true } floatFragment && !PositionedLayout.IsAbsolutelyPositioned(floatFragment.Box);
-            var child = fragment;
-            for (var ancestor = fragment.Parent; ancestor is not null; child = ancestor, ancestor = ancestor.Parent)
-            {
-                if (inFloat && ancestor is BoxFragment { IsLineClampContainer: true } clamped)
-                {
-                    chain.Add(new ClipEntry(clamped, IsCssClip: false, IsLineClampClip: true));
-                }
-
-                // The viewport only clips to itself
-                if (ancestor is BoxFragment { ClipsOverflow: true, Parent: not null } clipper)
-                {
-                    chain.Add(new ClipEntry(clipper, IsCssClip: false));
-                }
-
-                // The table grid box takes the overflow of the table (see ScrollContainers.GetUsedOverflow): it also clips the
-                // absolutely positioned children of the table wrapper box, their containing block (as in the browsers)
-                if (ancestor is BoxFragment { Box.Kind: ContainerBoxKind.TableWrapper } wrapper && child is BoxFragment { Box.IsOutOfFlow: true } positioned
-                    && PositionedLayout.IsAbsolutelyPositioned(positioned.Box) && wrapper.GetClippingTableGrid() is { } grid)
-                {
-                    chain.Add(new ClipEntry(grid, IsCssClip: false));
-                }
-
-                if (ancestor is BoxFragment { Box.IsOutOfFlow: true } floatAncestor && !PositionedLayout.IsAbsolutelyPositioned(floatAncestor.Box))
-                {
-                    inFloat = true;
-                }
-
-                if (ReferenceEquals(ancestor, groupFragment))
-                {
-                    reachesGroup = true;
-                    break;
-                }
-
-                if (ancestor is BoxFragment cssClipper && HasCssClip(cssClipper))
-                {
-                    chain.Add(new ClipEntry(cssClipper, IsCssClip: true));
-                }
-            }
+            reachesGroup = AddClipsOfAncestors(chain, fragment, fragment.Parent, inFloat);
 
             // https://drafts.fxtf.org/css-masking/#clip-property: the clip rectangle clips all the descendants, also the ones whose
             // containing block is outside of the box (e.g. a fixed positioned descendant)
@@ -1795,16 +1875,69 @@ internal sealed partial class Painter
 
         // The clips of the ancestors of the root of the stacking context that apply to the descendants in its containing block
         // chain (see BeginStackingContext), outside of the other clips
-        if (reachesGroup && _group.DeferredClips is { } deferredClips)
+        if (reachesGroup)
+        {
+            AddDeferredClips(chain);
+        }
+    }
+
+    private void AddDeferredClips(List<ClipEntry> chain)
+    {
+        if (_group.DeferredClips is { } deferredClips)
         {
             for (var i = deferredClips.Count - 1; i >= 0; i--)
             {
                 chain.Add(deferredClips[i]);
             }
         }
+    }
 
-        chain.Reverse();
-        return chain;
+    /// <summary>
+    /// Adds the clips of the fragments from <paramref name="ancestor"/> to the root of the current stacking context, from the
+    /// innermost, and returns whether the root is one of them.
+    /// </summary>
+    /// <param name="chain">Receives the clips.</param>
+    /// <param name="child">The child of <paramref name="ancestor"/>, or null for a fragment in flow.</param>
+    /// <param name="ancestor">The first ancestor.</param>
+    /// <param name="inFloat">Whether the clips are the ones of a float or of one of its descendants.</param>
+    private bool AddClipsOfAncestors(List<ClipEntry> chain, Fragment? child, Fragment? ancestor, bool inFloat)
+    {
+        for (; ancestor is not null; child = ancestor, ancestor = ancestor.Parent)
+        {
+            if (inFloat && ancestor is BoxFragment { IsLineClampContainer: true } clamped)
+            {
+                chain.Add(new ClipEntry(clamped, IsCssClip: false, IsLineClampClip: true));
+            }
+
+            // The viewport only clips to itself
+            if (ancestor is BoxFragment { ClipsOverflow: true, Parent: not null } clipper)
+            {
+                chain.Add(new ClipEntry(clipper, IsCssClip: false));
+            }
+
+            // The table grid box takes the overflow of the table (see ScrollContainers.GetUsedOverflow): it also clips the
+            // absolutely positioned children of the table wrapper box, their containing block (as in the browsers)
+            if (ancestor is BoxFragment { Box.Kind: ContainerBoxKind.TableWrapper } wrapper && child is BoxFragment { Box.IsOutOfFlow: true } positioned
+                && PositionedLayout.IsAbsolutelyPositioned(positioned.Box) && wrapper.GetClippingTableGrid() is { } grid)
+            {
+                chain.Add(new ClipEntry(grid, IsCssClip: false));
+            }
+
+            if (ancestor is BoxFragment { Box.IsOutOfFlow: true } floatAncestor && !PositionedLayout.IsAbsolutelyPositioned(floatAncestor.Box))
+            {
+                inFloat = true;
+            }
+
+            if (ReferenceEquals(ancestor, _group.Fragment))
+                return true;
+
+            if (ancestor is BoxFragment cssClipper && HasCssClip(cssClipper))
+            {
+                chain.Add(new ClipEntry(cssClipper, IsCssClip: true));
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1970,7 +2103,15 @@ internal sealed partial class Painter
     }
 
     /// <summary>Returns the used color of a color property of a style (currentcolor is resolved), or transparent.</summary>
-    private static DisplayColor GetColor(ComputedStyle style, string property) => DisplayColor.Parse(style.GetUsedValue(property)) ?? DisplayColor.Transparent;
+    private static DisplayColor GetColor(ComputedStyle style, string property) => property switch
+    {
+        "background-color" => style.Layout.Paint.BackgroundColor,
+        "-webkit-text-fill-color" => style.Layout.Paint.TextFillColor,
+        _ => ParseColor(style, property),
+    };
+
+    /// <summary>Returns the used color of a color property of a style (see <see cref="GetColor(ComputedStyle, string)"/>) without the values kept by <see cref="PaintingStyle"/>.</summary>
+    internal static DisplayColor ParseColor(ComputedStyle style, string property) => DisplayColor.Parse(style.GetUsedValue(property)) ?? DisplayColor.Transparent;
 
     /// <summary>Returns the computed value of <c>opacity</c> (https://drafts.csswg.org/css-color-4/#transparency), clamped to [0, 1].</summary>
     private static double GetOpacity(ComputedStyle style)

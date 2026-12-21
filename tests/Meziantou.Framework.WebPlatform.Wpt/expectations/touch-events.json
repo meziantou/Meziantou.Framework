@@ -5,6 +5,12 @@
   "touch-events/historical.html": {
     "total": 8
   },
+  "touch-events/hover-state-after-tap-with-prior-mouse-position.tentative.html": {
+    "total": 5,
+    "failures": {
+      "Tap hover stays element-bound after scroll without reverting to stale mouse coords or sticking to tap viewport coords": "FAIL"
+    }
+  },
   "touch-events/hover-state-caused-by-compatibility-mouse-events.tentative.html": {
     "total": 14
   },
@@ -78,7 +84,21 @@
       "Touch events in GlobalEventHandlers": "PRECONDITION_FAILED"
     }
   },
+  "touch-events/touch-retargeting-dom-mutation.html": {
+    "total": 7,
+    "failures": {
+      "Removing inner shadow host from outer closed Shadow DOM does not leak it": "FAIL",
+      "Removing touched node from closed Shadow DOM during multi-touch does not leak it": "FAIL",
+      "Saved TouchEvent touch lists do not retain shadow DOM node after stopPropagation": "FAIL"
+    }
+  },
   "touch-events/touch-touchevent-constructor.html": {
     "total": 5
+  },
+  "touch-events/touchmove-within-slop.tentative.html": {
+    "total": 1,
+    "failures": {
+      "only touchmove is withheld within the touch slop": "FAIL"
+    }
   }
 }

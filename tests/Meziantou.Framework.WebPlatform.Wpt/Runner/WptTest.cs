@@ -78,10 +78,12 @@ internal sealed record WptTest(string RelativePath, WptTestKind Kind, string Var
 
             // The tests whose name or variant has the "https" flag, and the tests run in a service worker, are served over HTTPS (https://web-platform-tests.org/writing-tests/file-names.html),
             // and the tests with the "h2" flag of a variant (wpt_flags=h2) by the HTTP/2 server, as in tools/manifest/item.py
+            // The tests with the "websocket-h3" flag of a variant are served by the HTTPS server paired with the WebSocket server over HTTP/3 (server_protocol() of tools/wptrunner/wptrunner/wpttest.py)
             // The tests with the "www" flag are served from the www subdomain (the subdomain property of tools/manifest/item.py)
             var flags = Path.GetFileName(RelativePath).Split('.').Concat(GetVariantFlags()).ToList();
             var host = flags.Contains("www", StringComparer.Ordinal) ? "www.web-platform.test" : "web-platform.test";
-            var origin = flags.Contains("h2", StringComparer.Ordinal) ? "https://" + host + ":9000/"
+            var origin = flags.Contains("websocket-h3", StringComparer.Ordinal) ? string.Create(CultureInfo.InvariantCulture, $"https://{host}:{WptServer.WebSocketHttp3Port}/")
+                : flags.Contains("h2", StringComparer.Ordinal) ? "https://" + host + ":9000/"
                 : flags.Contains("https", StringComparer.Ordinal) || Kind is WptTestKind.AnyJsServiceWorker or WptTestKind.AnyJsServiceWorkerModule ? "https://" + host + ":8443/"
                 : "http://" + host + ":8000/";
             return origin + path + Variant;

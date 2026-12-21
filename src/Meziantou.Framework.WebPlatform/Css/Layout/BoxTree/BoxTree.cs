@@ -83,10 +83,20 @@ internal sealed class BoxTree
 
     /// <summary>
     /// Whether the tree can be patched (see <see cref="BoxTreeBuilder.TryPatch"/>): it has no box whose generation depends on
-    /// boxes that a patch may not build again (the quotes, the run-in boxes, the ::first-letter boxes, the scroll navigation
+    /// boxes that a patch may not build again (the run-in boxes, the ::first-letter boxes, the scroll navigation
     /// controls, the boxes of the top layer, the counter operations of the pseudo-elements without box).
     /// </summary>
     internal bool IsPatchable { get; set; } = true;
+
+    /// <summary>
+    /// The elements whose pseudo-elements use quotes (<c>open-quote</c>, <c>close-quote</c>...), or null: the text of the quotes
+    /// depends on the ones before them in tree order, so a patch does not build the boxes around them again (see
+    /// <see cref="BoxTreeBuilder.TryPatch"/>).
+    /// </summary>
+    internal HashSet<Element>? QuoteElements { get; init; }
+
+    /// <summary>The language set by the <c>content-language</c> pragma when the tree was built: it gives the quotation marks of the elements without language.</summary>
+    internal string? QuoteDocumentLanguage { get; init; }
 
     /// <summary>The number of boxes by node when the tree was built or the boxes of the removed nodes were last pruned (see <see cref="BoxTreeBuilder.TryPatch"/>).</summary>
     internal int PrunedBoxCount { get; set; }

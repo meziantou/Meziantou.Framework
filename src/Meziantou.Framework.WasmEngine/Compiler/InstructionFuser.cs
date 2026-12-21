@@ -12,6 +12,15 @@ internal static class InstructionFuser
     // The operations of Op.LocalGetLocalGetBinaryFirst + index, in this order
     private static readonly ushort[] BinaryOperations = [Op.I32Add, Op.I32Sub, Op.I32Mul, Op.I32And, Op.I32Or, Op.I32Xor, Op.I64Add, Op.I64Sub, Op.I64Mul, Op.F64Add, Op.F64Sub, Op.F64Mul, Op.F64Div];
 
+    // The operations of Op.I32ConstBinaryFirst + index and of Op.LocalGetI32ConstBinaryFirst + index, in this order
+    private static readonly ushort[] I32ConstBinaryOperations = [Op.I32Sub, Op.I32Mul, Op.I32And, Op.I32Or, Op.I32Xor, Op.I32Shl, Op.I32ShrS, Op.I32ShrU, Op.I32Rotl];
+
+    // The operations of Op.I64ConstBinaryFirst + index, in this order
+    private static readonly ushort[] I64ConstBinaryOperations = [Op.I64Add, Op.I64Sub, Op.I64Mul, Op.I64And, Op.I64Or, Op.I64Xor, Op.I64Shl, Op.I64ShrS, Op.I64ShrU, Op.I64Rotl];
+
+    // The operations of Op.LocalGetBinaryFirst + index, in this order
+    private static readonly ushort[] LocalBinaryOperations = [Op.I32Add, Op.I32Sub, Op.I32Mul, Op.I32And, Op.I32Or, Op.I32Xor, Op.I64Add, Op.I64Xor, Op.F64Add, Op.F64Mul];
+
     public static Instr[] Fuse(Instr[] code)
     {
         // The sequences overlap (local.get x, local.get a, local.get b, i32.add is two operations from the second
@@ -50,8 +59,7 @@ internal static class InstructionFuser
                 if (IsBinaryComparison(third) && GetCompareBranch(code, i + 3, Op.LocalGetLocalGetCompareBrIfFirst, Op.LocalGetLocalGetCompareJumpIfZeroFirst) is { } branch)
                     return (new Instr { Op = (ushort)(branch.Op + third - Op.I32Eq), I0 = branch.I0, I1 = first.I0, I2 = second.I0 }, 4);
 
-                var binary = Array.IndexOf(BinaryOperations, (ushort)third);
-                if (third >= 0 && binary >= 0)
+                if (GetIndex(BinaryOperations, third) is var binary and >= 0)
                     return (new Instr { Op = (ushort)(Op.LocalGetLocalGetBinaryFirst + binary), I0 = first.I0, I1 = second.I0 }, 3);
 
                 return (new Instr { Op = Op.LocalGetLocalGet, I0 = first.I0, I1 = second.I0 }, 2);
@@ -64,7 +72,15 @@ internal static class InstructionFuser
                     return (new Instr { Op = (ushort)(branch.Op + third - Op.I32Eq), I0 = branch.I0, I1 = first.I0, I2 = (int)second.L0 }, 4);
 
                 if (third == Op.I32Add)
+                {
+                    if (i + 3 < code.Length && code[i + 3] is { Op: Op.LocalSet or Op.LocalTee } destination)
+                        return (new Instr { Op = destination.Op == Op.LocalSet ? Op.LocalGetI32ConstI32AddLocalSet : Op.LocalGetI32ConstI32AddLocalTee, I0 = first.I0, I1 = (int)second.L0, I2 = destination.I0 }, 4);
+
                     return (new Instr { Op = Op.LocalGetI32ConstI32Add, I0 = first.I0, L0 = second.L0 }, 3);
+                }
+
+                if (GetIndex(I32ConstBinaryOperations, third) is var constBinary and >= 0)
+                    return (new Instr { Op = (ushort)(Op.LocalGetI32ConstBinaryFirst + constBinary), I0 = first.I0, L0 = second.L0 }, 3);
 
                 return (new Instr { Op = Op.LocalGetConst, I0 = first.I0, L0 = second.L0 }, 2);
             }
@@ -76,6 +92,15 @@ internal static class InstructionFuser
             case Op.LocalGet when second.Op is Op.I32Load && second.I0 <= ushort.MaxValue:
                 return (new Instr { Op = Op.LocalGetI32Load, Flags = (ushort)second.I0, I0 = first.I0, L0 = second.L0 }, 2);
 
+            case Op.LocalGet when second.Op is Op.I64Load or Op.F64Load && second.I0 <= ushort.MaxValue:
+                return (new Instr { Op = Op.LocalGetI64Load, Flags = (ushort)second.I0, I0 = first.I0, L0 = second.L0 }, 2);
+
+            case Op.LocalGet when second.Op is Op.I32Load8U or Op.I64Load8U && second.I0 <= ushort.MaxValue:
+                return (new Instr { Op = Op.LocalGetI32Load8U, Flags = (ushort)second.I0, I0 = first.I0, L0 = second.L0 }, 2);
+
+            case Op.LocalGet when GetIndex(LocalBinaryOperations, second.Op) is var localBinary and >= 0:
+                return (new Instr { Op = (ushort)(Op.LocalGetBinaryFirst + localBinary), I0 = first.I0 }, 2);
+
             case Op.LocalSet when second.Op is Op.LocalGet:
                 return (new Instr { Op = Op.LocalSetLocalGet, I0 = first.I0, I1 = second.I0 }, 2);
 
@@ -84,6 +109,15 @@ internal static class InstructionFuser
 
             case Op.I32Const when second.Op is Op.I32Add:
                 return (new Instr { Op = Op.I32ConstI32Add, L0 = first.L0 }, 2);
+
+            case Op.I32Const when second.Op is Op.I32Shl && third == Op.I32Add:
+                return (new Instr { Op = Op.I32ConstI32ShlI32Add, L0 = first.L0 }, 3);
+
+            case Op.I32Const when GetIndex(I32ConstBinaryOperations, second.Op) is var i32Binary and >= 0:
+                return (new Instr { Op = (ushort)(Op.I32ConstBinaryFirst + i32Binary), L0 = first.L0 }, 2);
+
+            case Op.I64Const when GetIndex(I64ConstBinaryOperations, second.Op) is var i64Binary and >= 0:
+                return (new Instr { Op = (ushort)(Op.I64ConstBinaryFirst + i64Binary), L0 = first.L0 }, 2);
 
             // The operation has the operands of the br_if, or the target of the jump of the if
             case >= Op.I32Eqz and <= Op.I32GeU when second.Op is Op.BrIf:
@@ -96,6 +130,9 @@ internal static class InstructionFuser
                 return null;
         }
     }
+
+    /// <summary>Returns the index of an operation in a list, or -1 (the operation is -1 after the end of the code).</summary>
+    private static int GetIndex(ushort[] operations, int op) => op < 0 ? -1 : operations.AsSpan().IndexOf((ushort)op);
 
     private static bool IsBinaryComparison(int op) => op is >= Op.I32Eq and <= Op.I32GeU;
 

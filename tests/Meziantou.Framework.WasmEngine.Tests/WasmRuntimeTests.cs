@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Runtime.Intrinsics;
 using System.Text;
 using Meziantou.Framework.Diagnostics;
 
@@ -247,6 +249,276 @@ public sealed class WasmRuntimeTests
         using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
         var f = store.Instantiate(module).GetFunction(name)!;
         Assert.Throws<OperationCanceledException>(() => f.Call());
+    }
+
+    [Theory]
+    [InlineData(-1, "thrown")]
+    [InlineData(-1, "called")]
+    [InlineData(0, "thrown")]
+    [InlineData(0, "called")]
+    [InlineData(100, "thrown")]
+    [InlineData(100, "called")]
+    public void Interruption_LoopsOfCatchClauses_AreInterrupted(int threshold, string name)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(10) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (tag $e)
+              (func $throw (throw $e))
+              (func (export "thrown")
+                (loop $l (try_table (catch_all $l) (throw $e)))
+                unreachable)
+              (func (export "called")
+                (loop $l (try_table (catch $e $l) (call $throw)))
+                unreachable))
+            """));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
+        var f = store.Instantiate(module).GetFunction(name)!;
+        Assert.Throws<OperationCanceledException>(() => f.Call());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void Interruption_ActionCallsAFunctionOfTheStore_KeepsTheValuesOfTheInterruptedCode(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory (export "memory") 1)
+              (func (export "action") (param i32) (result i32)
+                (local i32 i32 i32 i32)
+                (local.set 1 (i32.const -1)) (local.set 2 (i32.const -1)) (local.set 3 (i32.const -1)) (local.set 4 (i32.const -1))
+                (drop (memory.grow (i32.const 1)))
+                (i32.add (i32.add (local.get 1) (local.get 2)) (i32.add (local.get 3) (local.get 4))))
+              (func (export "count") (result i32)
+                (local $i i32) (local $j i32) (local $k i32)
+                (i32.const 1000)
+                (loop $l
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (local.set $j (i32.add (local.get $j) (i32.const 2)))
+                  (local.set $k (i32.add (local.get $k) (i32.const 3)))
+                  (br_if $l (i32.eqz (i32.load (i32.const 0)))))
+                (i32.sub (i32.add (local.get $i) (local.get $j)) (local.get $k))
+                (i32.add)))
+            """));
+        WasmInstance? instance = null;
+        var calls = 0;
+        var isRunning = false;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (instance is null || isRunning)
+                    return;
+
+                isRunning = true;
+                try
+                {
+                    Assert.Equal(-4, instance.GetFunction("action")!.Call(WasmValue.FromI32(1))[0].I32);
+                }
+                finally
+                {
+                    isRunning = false;
+                }
+
+                // The loop ends after some interruptions
+                if (++calls == 5)
+                {
+                    instance.GetMemory("memory")!.GetSpan()[0] = 1;
+                }
+            },
+        });
+        instance = store.Instantiate(module);
+        Assert.Equal(1000, instance.GetFunction("count")!.Call()[0].I32);
+        Assert.True(calls >= 5);
+    }
+
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Interruption_ActionCallsAFunctionAfterAHostFunctionDid_KeepsTheValuesOfTheInterruptedCode(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold, InterruptsAllLoops = true });
+        WasmInstance? instance = null;
+        var isRunning = false;
+        var calls = 0;
+        void CallAction()
+        {
+            if (instance is null || isRunning)
+                return;
+
+            isRunning = true;
+            try
+            {
+                calls++;
+                Assert.Equal(-4, instance.GetFunction("action")!.Call(WasmValue.FromI32(1))[0].I32);
+            }
+            finally
+            {
+                isRunning = false;
+            }
+        }
+
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = CallAction });
+        var host = store.CreateFunction(new WasmFunctionType([], []), (arguments, results) => CallAction());
+        instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "host" (func $host))
+              (func (export "action") (param i32) (result i32)
+                (local i32 i32 i32 i32)
+                (local.set 1 (i32.const -1)) (local.set 2 (i32.const -1)) (local.set 3 (i32.const -1)) (local.set 4 (i32.const -1))
+                (i32.add (i32.add (local.get 1) (local.get 2)) (i32.add (local.get 3) (local.get 4))))
+              (func (export "count") (param $n i32) (result i32)
+                (local $i i32) (local $j i32) (local $k i32)
+                (local.set $k (i32.const 100000))
+                (call $host)
+                (i32.const 1000) (i32.const 2000) (i32.const 3000)
+                (loop $l
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (local.set $j (i32.add (local.get $j) (i32.const 2)))
+                  (br_if $l (i32.lt_s (local.get $i) (local.get $n))))
+                (i32.add (i32.add (local.get $i) (local.get $j)) (local.get $k))
+                (i32.add) (i32.add) (i32.add)))
+            """)), [host]);
+        Assert.Equal(106_030, instance.GetFunction("count")!.Call(WasmValue.FromI32(10))[0].I32);
+        Assert.True(calls >= 10);
+    }
+
+    [Fact]
+    public void Interruption_LoopOfAFunctionNearTheMaximumSize_Continues()
+    {
+        // The method that continues a loop has more code than the compiled method of the function: it reads all the locals
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0, InterruptsAllLoops = true });
+        foreach (var size in new[] { 33_000, 34_000, 35_000 })
+        {
+            using var store = runtime.CreateStore();
+            var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($"""
+                (module
+                  (func (export "f") (param $n i32) (result i32)
+                    (local $sum i32) {string.Concat(Enumerable.Repeat("(local i32)", 1000))}
+                    (loop $l
+                      {string.Concat(Enumerable.Repeat("(local.set $sum (i32.add (i32.xor (local.get $sum) (i32.const 1000)) (local.get $n)))", size))}
+                      (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                    (local.get $sum)))
+                """)));
+            var expected = 0;
+            for (var n = 3; n > 0; n--)
+            {
+                for (var i = 0; i < size; i++)
+                {
+                    expected = (expected ^ 1000) + n;
+                }
+            }
+
+            Assert.Equal(expected, instance.GetFunction("f")!.Call(WasmValue.FromI32(3))[0].I32);
+        }
+    }
+
+    [Theory]
+    [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 1500)]
+    [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 6000)]
+    [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 1500)]
+    [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 6000)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 400)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 1500)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 12000)]
+    [InlineData("(local.set 1 (i32.add (i32.div_s (i32.xor (local.get 1) (i32.const 5)) (i32.or (local.get 0) (i32.const 1))) (i32.trunc_sat_f64_s (f64.min (f64.convert_i32_s (local.get 1)) (f64.nearest (f64.convert_i32_u (local.get 0)))))))", 4000)]
+    [InlineData("(local.set 1 (i32.add (i32.div_s (i32.xor (local.get 1) (i32.const 5)) (i32.or (local.get 0) (i32.const 1))) (i32.trunc_sat_f64_s (f64.min (f64.convert_i32_s (local.get 1)) (f64.nearest (f64.convert_i32_u (local.get 0)))))))", 7000)]
+    public void MaxStackSize_RecursionOfAFunctionWithALargeFrame_Traps(string call, int count)
+    {
+        // The JIT of .NET keeps the values of the calls and of the vectors in the frame: it is larger than the locals of the function
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory 1)
+              (table 1 funcref)
+              (elem (i32.const 0) $scalar)
+              (func $scalar (param i32) (result i32) (local.get 0))
+              (func $vector (param v128) (result v128) (i8x16.neg (local.get 0)))
+              (func $f (export "f") (param i32) (result i32)
+                (local i32)
+                {string.Concat(Enumerable.Repeat(call, count))}
+                (i32.add (local.get 1) (call $f (local.get 0)))))
+            """));
+        using var store = runtime.CreateStore();
+        var f = store.Instantiate(module).GetFunction("f")!;
+        Assert.Equal("call stack exhausted", Assert.Throws<WasmTrapException>(() => f.Call(WasmValue.FromI32(0))).Message);
+    }
+
+    [Fact]
+    public void NarrowValues_CompiledCode_RunsAsTheInterpreter()
+    {
+        // The JIT of .NET merges the operations with the loads of 1 or 2 bytes and with the sign extensions: some merged
+        // operations read 4 bytes, or use the number of bits of the narrow value
+        string[] values =
+        [
+            "(i32.load8_u (local.get 0))", "(i32.load8_s (local.get 0))", "(i32.load16_u (local.get 0))", "(i32.load16_s (local.get 0))",
+            "(i32.extend8_s (i32.load (local.get 0)))", "(i32.extend16_s (i32.load (local.get 0)))", "(i32.and (i32.load (local.get 0)) (i32.const 255))",
+            "(i32.load8_u (i32.const 65535))", "(i32.load16_s (i32.const 65534))", "(i32.wrap_i64 (i64.load8_s (local.get 0)))",
+        ];
+        string[] operations =
+        [
+            "(i32.reinterpret_f32 (f32.reinterpret_i32 {0}))", "(i32.reinterpret_f32 (f32.abs (f32.reinterpret_i32 {0})))",
+            "(i32x4.extract_lane 3 (f32x4.splat (f32.reinterpret_i32 {0})))", "(i32x4.extract_lane 1 (f32x4.replace_lane 1 (v128.const i32x4 0 0 0 0) (f32.reinterpret_i32 {0})))",
+            "(i32.rotl {0} (i32.const 10))", "(i32.rotl {0} (i32.const 0))", "(i32.rotl {0} (i32.const 31))", "(i32.rotl {0} (local.get 1))",
+            "(i32.rotr {0} (i32.const 10))", "(i32.rotr {0} (local.get 1))", "(i32.popcnt {0})", "(i32.clz {0})", "(i32.ctz {0})",
+            "(i32.shl {0} (i32.const 20))", "(i32.shr_u {0} (i32.const 5))", "(i32.shr_s {0} (i32.const 5))", "(i32.mul {0} {0})", "(i32.xor {0} (i32.const -1))",
+            "(i32.wrap_i64 (i64.rotl (i64.extend_i32_u {0}) (i64.const 10)))", "(i32.wrap_i64 (i64.popcnt (i64.extend_i32_s {0})))",
+            "(i32.wrap_i64 (i64.reinterpret_f64 (f64.reinterpret_i64 (i64.extend_i32_s {0}))))", "(i32.reinterpret_f32 (f32.convert_i32_s {0}))", "(i32.reinterpret_f32 (f32.convert_i32_u {0}))",
+        ];
+        var functions = operations.SelectMany(operation => values.Select(value => string.Format(CultureInfo.InvariantCulture, operation, value))).ToArray();
+        var bytes = WasmRuntime.WatToWasm("(module (memory 1) (data (i32.const 0) \"\\11\\92\\33\\94\\72\\ff\\ff\\ff\\00\\80\") (data (i32.const 65532) \"\\5a\\a5\\5a\\a5\")"
+            + string.Concat(functions.Select((function, index) => $"(func (export \"f{index}\") (param i32 i32) (result i32) {function})\n")) + ")");
+        using var interpreter = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = -1 });
+        using var compiler = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        using var interpreterStore = interpreter.CreateStore();
+        using var compilerStore = compiler.CreateStore();
+        var interpreted = interpreterStore.Instantiate(interpreter.Compile(bytes));
+        var compiled = compilerStore.Instantiate(compiler.Compile(bytes));
+        for (var i = 0; i < functions.Length; i++)
+        {
+            var name = "f" + i.ToString(CultureInfo.InvariantCulture);
+            for (var address = 0; address < 7; address++)
+            {
+                WasmValue[] arguments = [WasmValue.FromI32(address), WasmValue.FromI32(10 + address)];
+                Assert.Equal((functions[i], address, interpreted.GetFunction(name)!.Call(arguments)[0].I32), (functions[i], address, compiled.GetFunction(name)!.Call(arguments)[0].I32));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void MemoryFill_OfAConstantSize_IsReadByTheNextLoad(int size)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory 1)
+              (func (export "f") (param i32) (result i32)
+                (local i32)
+                (local.set 1 (i32.load (i32.const 64)))
+                (memory.fill (i32.const 60) (local.get 0) (i32.const {size}))
+                (i32.sub (i32.load (i32.const 64)) (local.get 1)))
+              (func (export "loop") (param i32) (result i32)
+                (local i32 i32)
+                (loop $l
+                  (local.set 2 (i32.add (local.get 2) (i32.load8_u (i32.const 70))))
+                  (memory.fill (i32.const 60) (local.get 1) (i32.const {size}))
+                  (br_if $l (i32.lt_u (local.tee 1 (i32.add (local.get 1) (i32.const 1))) (local.get 0))))
+                (local.get 2)))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        Assert.Equal(0x0505_0505, instance.GetFunction("f")!.Call(WasmValue.FromI32(5))[0].I32);
+        Assert.Equal(5 + (99 * 98 / 2), instance.GetFunction("loop")!.Call(WasmValue.FromI32(100))[0].I32);
     }
 
     [Fact]
@@ -692,6 +964,53 @@ public sealed class WasmRuntimeTests
             lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) (i64.reinterpret_f64 (f64.{operation} (local.get $d1) (local.get $d2)))))");
         }
 
+        // An operation with a constant (in a shift, only its low bits are used), after a local or after a computed number
+        foreach (var constant in new[] { 5, 70, -3 })
+        {
+            foreach (var operation in new[] { "sub", "mul", "and", "or", "xor", "shl", "shr_s", "shr_u", "rotl" })
+            {
+                foreach (var operand in new[] { "(local.get $a)", "(i32.xor (local.get $a) (local.get $m))" })
+                {
+                    lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.rotl (i32.xor (i32.{operation} {operand} (i32.const {constant})) (local.get $m)) (i32.const 1)))");
+                }
+            }
+
+            foreach (var operation in new[] { "add", "sub", "mul", "and", "or", "xor", "shl", "shr_s", "shr_u", "rotl" })
+            {
+                lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $acc (i64.rotl (i64.xor (i64.{operation} (i64.xor (local.get $l1) (local.get $acc)) (i64.const {constant})) (local.get $acc)) (i64.const 1)))");
+            }
+
+            lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.add (i32.popcnt (local.get $m)) (i32.shl (i32.xor (local.get $m) (local.get $a)) (i32.const {constant}))))");
+            lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.xor (local.get $m) (local.tee $x (i32.add (local.get $a) (i32.const {constant})))))");
+            lines.AppendLine("(local.set $m (i32.rotl (i32.xor (local.get $m) (local.get $x)) (i32.const 1)))");
+        }
+
+        // An operation whose right operand is a local
+        foreach (var operation in new[] { "add", "sub", "mul", "and", "or", "xor" })
+        {
+            lines.AppendLine($"(local.set $m (i32.rotl (i32.{operation} (i32.xor (local.get $a) (local.get $m)) (local.get $b)) (i32.const 1)))");
+        }
+
+        foreach (var operation in new[] { "add", "xor" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.{operation} (i64.rotl (local.get $acc) (i64.const 1)) (local.get $l2)))");
+        }
+
+        foreach (var operation in new[] { "add", "mul" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) (i64.reinterpret_f64 (f64.{operation} (f64.neg (local.get $d1)) (local.get $d2)))))");
+        }
+
+        // The loads whose address is a local
+        lines.AppendLine("(local.set $p (i32.and (local.get $b) (i32.const 3)))");
+        foreach (var load in new[] { "i64.load offset=16", "i64.load8_u offset=17", "i64.reinterpret_f64 (f64.load offset=15" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) ({load} (local.get $p)))){(load.Contains('(', StringComparison.Ordinal) ? ")" : "")}");
+        }
+
+        lines.AppendLine("(local.set $m (i32.add (local.get $m) (i32.load8_u offset=18 (local.get $p))))");
+        lines.AppendLine("(local.set $m (i32.xor (i32.add (local.get $m) (i32.const 3)) (i32.add (local.get $a) (i32.const -7))))");
+
         var bytes = WasmRuntime.WatToWasm($$"""
             (module
               (memory 1)
@@ -731,7 +1050,11 @@ public sealed class WasmRuntimeTests
                   (i64.add (i64.extend_i32_u (local.get $m)) (i64.shl (i64.extend_i32_u (i32.add (local.get $x) (local.get $i))) (i64.const 32)))
                   (i64.xor (i64.xor (local.get $l) (local.get $acc)) (i64.reinterpret_f64 (local.get $d)))))
               (func (export "load") (param $address i32) (result i32)
-                (i32.load offset=4 (local.get $address))))
+                (i32.load offset=4 (local.get $address)))
+              (func (export "load64") (param $address i32) (result i32)
+                (i32.wrap_i64 (i64.load (local.get $address))))
+              (func (export "load8") (param $address i32) (result i32)
+                (i32.load8_u offset=7 (local.get $address))))
             """);
         int[] values = [int.MinValue, int.MinValue + 1, -2, -1, 0, 1, 2, 3, 4, 5, 6, int.MaxValue - 1, int.MaxValue];
         int[] addresses = [0, 12, 65_528, 65_529, 65_532, -4];
@@ -753,7 +1076,6 @@ public sealed class WasmRuntimeTests
             using var store = runtime.CreateStore();
             var instance = store.Instantiate(runtime.Compile(bytes));
             var run = instance.GetFunction("run")!;
-            var load = instance.GetFunction("load")!;
             runCode = ((CodeFunction)run).Code;
             var results = new List<string>();
             foreach (var a in values)
@@ -764,8 +1086,9 @@ public sealed class WasmRuntimeTests
                 }
             }
 
-            foreach (var address in addresses)
+            foreach (var (name, address) in new[] { "load", "load64", "load8" }.SelectMany(name => addresses.Select(address => (name, address))))
             {
+                var load = instance.GetFunction(name)!;
                 try
                 {
                     results.Add(load.Call(WasmValue.FromI32(address))[0].ToString());
@@ -1004,6 +1327,73 @@ public sealed class WasmRuntimeTests
         var call = instance.GetFunction("call")!;
         Assert.Equal("undefined element", Assert.Throws<WasmTrapException>(() => call.Call(WasmValue.FromI64(1), WasmValue.FromI32(-1))).Message);
         Assert.Equal("undefined element", Assert.Throws<WasmTrapException>(() => call.Call(WasmValue.FromI64(1), WasmValue.FromI32(2))).Message);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void HostFunctions_ReceiveAndReturnTheBitsOfTheNumbers(int threshold)
+    {
+        // The host functions of 4 values or fewer, of 8 values or fewer, and of more values (their values are in different buffers)
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "small" (func $small (param i32 f32 f64) (result f32)))
+              (import "env" "medium" (func $medium (param i32 i64 f32 f64 i32) (result i64 f64)))
+              (import "env" "large" (func $large (param i32 i64 f32 f64 i32 i64 f32 f64 i32) (result i64)))
+              (import "env" "wrong" (func $wrong (param i32) (result i32)))
+              (func (export "small") (result i32)
+                (i32.reinterpret_f32 (call $small (i32.const -7) (f32.reinterpret_i32 (i32.const 0x7fa00001)) (f64.reinterpret_i64 (i64.const 0xfff4000000000003)))))
+              (func (export "medium") (result i64 i64)
+                (call $medium (i32.const -1) (i64.const -2) (f32.reinterpret_i32 (i32.const 0xffc00005)) (f64.const -0.0) (i32.const 0x7fffffff))
+                (i64.reinterpret_f64))
+              (func (export "large") (result i64)
+                (call $large (i32.const 1) (i64.const 2) (f32.const 3) (f64.const 4) (i32.const 5) (i64.const 6) (f32.const 7) (f64.const 8) (i32.const -9)))
+              (func (export "wrong") (result i32)
+                (call $wrong (i32.const 1))))
+            """));
+        using var store = runtime.CreateStore();
+        var small = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.F32, WasmValueType.F64], [WasmValueType.F32]),
+            (arguments, results) =>
+            {
+                Assert.Equal(WasmValueKind.F32, results[0].Kind);
+                Assert.Equal(0, results[0].F32Bits);
+                Assert.Equal(-7, arguments[0].I32);
+                Assert.Equal(-7L, arguments[0].I64);
+                Assert.Equal(0x7fa00001, arguments[1].F32Bits);
+                Assert.Equal(unchecked((long)0xfff4000000000003), arguments[2].F64Bits);
+                results[0] = WasmValue.FromF32Bits(unchecked((int)0xff800001));
+            });
+        var medium = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32], [WasmValueType.I64, WasmValueType.F64]),
+            (arguments, results) =>
+            {
+                Assert.Equal(-1, arguments[0].I32);
+                Assert.Equal(-2L, arguments[1].I64);
+                Assert.Equal(unchecked((int)0xffc00005), arguments[2].F32Bits);
+                Assert.Equal(long.MinValue, arguments[3].F64Bits);
+                Assert.Equal(int.MaxValue, arguments[4].I32);
+                results[0] = WasmValue.FromI64(arguments[0].I32 + arguments[1].I64);
+                results[1] = WasmValue.FromF64Bits(0x7ff0000000000009);
+            });
+        var large = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32], [WasmValueType.I64]),
+            (arguments, results) => results[0] = WasmValue.FromI64(arguments[0].I32 + arguments[1].I64 + (long)arguments[2].F32 + (long)arguments[3].F64 + arguments[4].I32 + arguments[5].I64 + (long)arguments[6].F32 + (long)arguments[7].F64 + arguments[8].I32));
+        var wrong = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32], [WasmValueType.I32]),
+            (arguments, results) => results[0] = WasmValue.FromI64(1));
+        var instance = store.Instantiate(module, new WasmImports().Define("env", "small", small).Define("env", "medium", medium).Define("env", "large", large).Define("env", "wrong", wrong));
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(unchecked((int)0xff800001), instance.GetFunction("small")!.Call()[0].I32);
+            var mediumResults = instance.GetFunction("medium")!.Call();
+            Assert.Equal(-3L, mediumResults[0].I64);
+            Assert.Equal(0x7ff0000000000009, mediumResults[1].I64);
+            Assert.Equal(27L, instance.GetFunction("large")!.Call()[0].I64);
+            Assert.Throws<WasmTypeMismatchException>(() => instance.GetFunction("wrong")!.Call());
+        }
     }
 
     [Theory]
@@ -1694,6 +2084,214 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmTypeMismatchException>(() => function.Invoke([WasmValue.FromI32(1)], new WasmValue[1]));
     }
 
+    /// <summary>
+    /// The exceptions between the functions of a module that throws them, the functions of a module that only calls it, and the
+    /// host, with every way to call a function: the compiled functions of the first module return their exceptions, the ones of
+    /// the second module receive exceptions of .NET.
+    /// </summary>
+    [Fact]
+    public void Exceptions_BetweenModules()
+    {
+        // Name, parameters, results, arguments of a call from the parameter $n: a function throws $n when it is negative
+        (string Name, string Parameters, string Results, string Arguments)[] functions =
+        [
+            ("one", "i32", "i32", "(local.get $n)"),
+            ("none", "i32", "", "(local.get $n)"),
+            ("many", "i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32", "i32", "(local.get $n)" + string.Concat(Enumerable.Repeat(" (i32.const 1)", 13))),
+            ("multi", "i32", "i32 i64 i32", "(local.get $n)"),
+            ("reference", "i32", "externref", "(local.get $n)"),
+            ("vector", "i32", "v128", "(local.get $n)"),
+            ("loop", "i32", "i32", "(local.get $n)"),
+            ("tail", "i32", "i32", "(local.get $n)"),
+            ("host", "i32", "i32", "(local.get $n)"),
+            ("nested", "i32", "i32", "(local.get $n)"),
+            ("again", "i32", "i32", "(local.get $n)"),
+        ];
+
+        var expected = Run(threshold: -1);
+        Assert.Contains("one-import-direct(-5): throws -5", expected);
+        Assert.Contains("one-table-catch(-5): caught -5", expected);
+        Assert.Contains("host-ref-outer(-5): caught -5", expected);
+        Assert.Contains("again-import-direct(-5): throws -4", expected);
+        foreach (var threshold in new[] { 0, 1, 2, 5 })
+        {
+            Assert.Equal(expected, Run(threshold));
+        }
+
+        List<string> Run(int threshold)
+        {
+            using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+            using var store = runtime.CreateStore();
+            var throwing = """
+                (module
+                  (import "host" "throw" (func $host_throw (param i32) (result i32)))
+                  (tag $e (export "e") (param i32))
+                  (type $t (func (param i32) (result i32)))
+                  (table 1 funcref)
+                  (elem (i32.const 0) $one)
+                  (func $check (param $n i32) (if (i32.lt_s (local.get $n) (i32.const 0)) (then (throw $e (local.get $n)))))
+                  (func $one (export "one") (param $n i32) (result i32) (call $check (local.get $n)) (i32.add (local.get $n) (i32.const 1)))
+                  (func (export "none") (param $n i32) (call $check (local.get $n)))
+                  (func (export "many") (param $n i32) (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32) (call $one (local.get $n)))
+                  (func $multi (export "multi") (param $n i32) (result i32 i64 i32) (call $check (local.get $n)) (i32.const 1) (i64.const 2) (local.get $n))
+                  (func (export "reference") (param $n i32) (result externref) (call $check (local.get $n)) (ref.null extern))
+                  (func (export "vector") (param $n i32) (result v128) (call $check (local.get $n)) (i32x4.splat (local.get $n)))
+                  (func (export "loop") (param $n i32) (result i32) (local $i i32)
+                    (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 30))))
+                    (loop $l
+                      (if (i32.eq (local.get $i) (i32.const 60)) (then (call $check (local.get $n))))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                      (br_if $l (i32.lt_u (local.get $i) (i32.const 90))))
+                    (local.get $i))
+                  (func (export "tail") (param $n i32) (result i32) (return_call_indirect (type $t) (local.get $n) (i32.const 0)))
+                  (func $from_host (export "host") (param $n i32) (result i32) (i32.add (call $host_throw (local.get $n)) (i32.const 3)))
+                  (func (export "nested") (param $n i32) (result i32) (local $r i32)
+                    (block $caught (result i32)
+                      (try_table (catch $e $caught) (local.set $r (call $one (local.get $n))) (drop (call $from_host (local.get $n))) (call $multi (local.get $n)) (drop) (drop) (drop))
+                      (local.get $r))
+                    (i32.const 1000) (i32.add))
+                  (func (export "again") (param $n i32) (result i32)
+                    (block $caught (result i32 exnref)
+                      (try_table (catch_ref $e $caught) (return (call $one (local.get $n))))
+                      (unreachable))
+                    (drop) (local.set $n)
+                    (block $again (result exnref)
+                      (try_table (catch_all_ref $again) (throw $e (i32.add (local.get $n) (i32.const 1))))
+                      (unreachable))
+                    (throw_ref)))
+                """;
+
+            // The second module has no throw instruction
+            var calls = new StringBuilder();
+            var outer = new StringBuilder();
+            calls.AppendLine("(module (tag $e (import \"lib\" \"e\") (param i32))");
+            outer.AppendLine("(module (tag $e (import \"lib\" \"e\") (param i32))");
+            foreach (var (name, parameters, results, _) in functions)
+            {
+                calls.AppendLine($"(import \"lib\" \"{name}\" (func ${name} (param {parameters}) (result {results}))) (type $t_{name} (func (param {parameters}) (result {results})))");
+                foreach (var kind in new[] { "import", "table", "ref" })
+                {
+                    outer.AppendLine($"(import \"calls\" \"{name}-{kind}-direct\" (func ${name}-{kind} (param i32) (result {results})))");
+                }
+            }
+
+            calls.AppendLine($"(table funcref (elem {string.Join(' ', functions.Select(function => "$" + function.Name))}))");
+            for (var i = 0; i < functions.Length; i++)
+            {
+                var (name, _, results, arguments) = functions[i];
+                var clear = string.Concat(Enumerable.Repeat(" (drop)", results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
+                foreach (var (kind, call) in new[] { ("import", $"(call ${name} {arguments})"), ("table", $"(call_indirect (type $t_{name}) {arguments} (i32.const {i}))"), ("ref", $"(call_ref $t_{name} {arguments} (ref.func ${name}))") })
+                {
+                    calls.AppendLine($"(func (export \"{name}-{kind}-direct\") (param $n i32) (result {results}) {call})");
+                    calls.AppendLine($"(func (export \"{name}-{kind}-catch\") (param $n i32) (result i32) (block $c (result i32) (try_table (catch $e $c) {call} {clear}) (return (i32.const 77))))");
+                    outer.AppendLine($"(func (export \"{name}-{kind}-outer\") (param $n i32) (result i32) (block $c (result i32) (try_table (catch $e $c) (call ${name}-{kind} (local.get $n)) {clear}) (return (i32.const 77))))");
+                }
+            }
+
+            calls.Append(')');
+            outer.Append("(func (export \"throws\") (throw $e (i32.const 1))))");
+
+            WasmTag? tag = null;
+            var hostThrow = store.CreateFunction(new WasmFunctionType([WasmValueType.I32], [WasmValueType.I32]), (arguments, results) =>
+            {
+                if (arguments[0].I32 < 0)
+                    throw new WasmThrowException(store.CreateException(tag!, [arguments[0]]));
+
+                results[0] = arguments[0];
+            });
+            var linker = new Dictionary<(string, string), WasmExtern> { [("host", "throw")] = hostThrow };
+            var lib = Instantiate(throwing);
+            tag = (WasmTag)lib.Exports.Single(export => export.Name == "e").Value;
+            AddExports("lib", lib);
+            var callsInstance = Instantiate(calls.ToString());
+            AddExports("calls", callsInstance);
+            var outerInstance = Instantiate(outer.ToString());
+
+            var log = new List<string>();
+            for (var round = 0; round < 3; round++)
+            {
+                foreach (var instance in new[] { lib, callsInstance, outerInstance })
+                {
+                    foreach (var (name, value) in instance.Exports)
+                    {
+                        if (value is not WasmFunction function || function.Type.Parameters.Length == 0)
+                            continue;
+
+                        foreach (var n in new[] { 7, -5, 0, -6 })
+                        {
+                            var arguments = Enumerable.Repeat(WasmValue.FromI32(1), function.Type.Parameters.Length).ToArray();
+                            arguments[0] = WasmValue.FromI32(n);
+                            string result;
+                            try
+                            {
+                                var values = function.Call(arguments);
+                                result = n < 0 && !name.EndsWith("-direct", StringComparison.Ordinal) && name.Contains('-', StringComparison.Ordinal) ? "caught " + values[0].I32.ToString(CultureInfo.InvariantCulture) : string.Join(',', values.Select(item => item.ToString()));
+                            }
+                            catch (WasmThrowException ex)
+                            {
+                                result = "throws " + ex.Exception.GetArgument(0).I32.ToString(CultureInfo.InvariantCulture);
+                            }
+
+                            log.Add(string.Create(CultureInfo.InvariantCulture, $"{name}({n}): {result}"));
+                        }
+                    }
+                }
+            }
+
+            return log;
+
+            WasmInstance Instantiate(string text)
+            {
+                var module = runtime.Compile(WasmRuntime.WatToWasm(text));
+                return store.Instantiate(module, [.. module.Imports.Select(import => linker[(import.Module, import.Name)])]);
+            }
+
+            void AddExports(string moduleName, WasmInstance instance)
+            {
+                foreach (var (name, value) in instance.Exports)
+                {
+                    linker[(moduleName, name)] = value;
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Invoke_NumbersAndReferences(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (func (export "numbers") (param i32 i64 f32 f64) (result f64 f32 i64 i32)
+                (local.get 3) (local.get 2) (local.get 1) (local.get 0))
+              (func (export "mixed") (param i32 externref) (result externref i32)
+                (local.get 1) (local.get 0))
+              (func (export "i32") (param i64) (result i32)
+                (i32.wrap_i64 (local.get 0)))
+              (func (export "null") (param i32) (result externref) (local externref)
+                (local.get 1)))
+            """)));
+        var numbers = instance.GetFunction("numbers")!;
+        var mixed = instance.GetFunction("mixed")!;
+        var reference = WasmValue.FromHostValue("a");
+        for (var i = 0; i < 3; i++)
+        {
+            // The references and the numbers use the same slots of the stack, one after the other
+            WasmValue[] arguments = [WasmValue.FromI32(int.MinValue), WasmValue.FromI64(long.MinValue + 1), WasmValue.FromF32Bits(unchecked((int)0xFFA00001)), WasmValue.FromF64Bits(0x7FF4000000000001)];
+            Assert.Equal(arguments.Reverse(), numbers.Call(arguments));
+            Assert.Equal([reference, WasmValue.FromI32(-1)], mixed.Call(WasmValue.FromI32(-1), reference));
+            Assert.Equal([WasmValue.FromI32(-1)], instance.GetFunction("i32")!.Call(WasmValue.FromI64(0x1234_FFFF_FFFF)));
+            Assert.Equal([WasmValue.Null], instance.GetFunction("null")!.Call(WasmValue.FromI32(1)));
+
+            Assert.Throws<WasmTypeMismatchException>(() => numbers.Call(arguments[0], arguments[0], arguments[2], arguments[3]));
+            Assert.Throws<WasmTypeMismatchException>(() => numbers.Call(arguments[0], arguments[1], arguments[2], reference));
+            Assert.Throws<WasmTypeMismatchException>(() => mixed.Call(reference, reference));
+        }
+    }
+
     [Fact]
     public void Recursion_TrapsWithStackOverflow()
     {
@@ -1892,6 +2490,1040 @@ public sealed class WasmRuntimeTests
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryCopy)));
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryFill)));
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryInit)));
+    }
+
+    /// <summary>The vector instructions without immediates: the compiled code gives the same lanes as the interpreter.</summary>
+    [Fact]
+    public void Vectors_CompiledCode_RunsAsTheInterpreter()
+    {
+        // One function per instruction, with the operands of its shape
+        var opcodes = new List<(int Opcode, int Shape)>();
+        for (var opcode = 0; opcode <= 0x113; opcode++)
+        {
+            if (FunctionCompiler.GetSimdShapeCode((uint)opcode) is not 0 and var shape)
+            {
+                opcodes.Add((opcode, shape));
+            }
+        }
+
+        Assert.HasCountGreaterThan(200, opcodes);
+        var functions = opcodes.Select((item, index) => (item.Shape, Code: EncodeVectorFunction(item.Opcode, item.Shape), Name: "f" + index.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var binary = EncodeVectorModule(functions);
+        using var interpreter = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = -1 });
+        using var compiler = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        using var interpreterStore = interpreter.CreateStore();
+        using var compilerStore = compiler.CreateStore();
+        var interpreted = interpreterStore.Instantiate(interpreter.Compile(binary));
+        var compiled = compilerStore.Instantiate(compiler.Compile(binary));
+        var values = GetVectorValues();
+        for (var index = 0; index < opcodes.Count; index++)
+        {
+            var name = functions[index].Name;
+            for (var i = 0; i < values.Length; i++)
+            {
+                WasmValue[] arguments = [values[i], values[(i * 7 + 3) % values.Length], values[(i * 5 + 1) % values.Length], WasmValue.FromI32(i * 3)];
+                var expected = interpreted.GetFunction(name)!.Call(arguments)[0];
+                var actual = compiled.GetFunction(name)!.Call(arguments)[0];
+                Assert.True(AreSameLanes(opcodes[index].Opcode, expected, actual), $"0xFD 0x{opcodes[index].Opcode:X} with the values {i}: {expected} is interpreted, {actual} is compiled");
+            }
+        }
+
+        static byte[] EncodeVectorFunction(int opcode, int shape)
+        {
+            // The operands: local.get 0, 1 and 2 (the vectors), or local.get 0 and 3 (the count of a shift)
+            byte[] operands = shape switch
+            {
+                1 or 4 => [0x20, 0],
+                2 => [0x20, 0, 0x20, 1],
+                3 => [0x20, 0, 0x20, 1, 0x20, 2],
+                _ => [0x20, 0, 0x20, 3],
+            };
+            byte[] instruction = opcode < 0x80 ? [0xFD, (byte)opcode] : [0xFD, (byte)(opcode | 0x80), (byte)(opcode >> 7)];
+            byte[] body = [0, .. operands, .. instruction, 0x0B];
+            return [(byte)body.Length, .. body];
+        }
+
+        static byte[] EncodeVectorModule((int Shape, byte[] Code, string Name)[] functions)
+        {
+            static byte[] Number(int value) => value < 0x80 ? [(byte)value] : value < 0x4000 ? [(byte)(value | 0x80), (byte)(value >> 7)] : [(byte)(value | 0x80), (byte)((value >> 7) | 0x80), (byte)(value >> 14)];
+            static byte[] Section(int id, byte[] content) => [(byte)id, .. Number(content.Length), .. content];
+            byte[] parameters = [0x60, 4, 0x7B, 0x7B, 0x7B, 0x7F, 1];
+            return
+            [
+                0, (byte)'a', (byte)'s', (byte)'m', 1, 0, 0, 0,
+                .. Section(1, [2, .. parameters, 0x7B, .. parameters, 0x7F]),
+                .. Section(3, [.. Number(functions.Length), .. functions.Select(function => (byte)(function.Shape == 4 ? 1 : 0))]),
+                .. Section(7, [.. Number(functions.Length), .. functions.SelectMany((function, index) => (byte[])[(byte)function.Name.Length, .. Encoding.UTF8.GetBytes(function.Name), 0, .. Number(index)])]),
+                .. Section(10, [.. Number(functions.Length), .. functions.SelectMany(function => function.Code)]),
+            ];
+        }
+
+        static WasmValue[] GetVectorValues()
+        {
+            uint[] singles = [0, 0x8000_0000, 0x3F80_0000, 0xBF00_0000, 0x7F80_0000, 0xFF80_0000, 0x7FC0_0000, 0x7FA0_0001, 0xFFC1_2345, 1, 0x4F00_0000, 0xCF00_0001, 0x4F80_0000, 0x4020_0000, 0xBFC0_0000, 0x3EFF_FFFF];
+            double[] doubles = [0, -0d, 1.5, -2.5, double.PositiveInfinity, double.NegativeInfinity, double.NaN, BitConverter.UInt64BitsToDouble(0x7FF4_0000_0000_0001), int.MaxValue + 0.5, int.MinValue - 1d, uint.MaxValue + 1d, double.Epsilon, 1e300];
+            byte[] bytes = [0, 1, 127, 128, 255, 129, 2, 15, 16, 31, 64, 200];
+            short[] shorts = [0, 1, short.MaxValue, short.MinValue, -1, 255, 256, 127, 128, -128, -129];
+            var result = new List<WasmValue>();
+            for (var i = 0; i < 16; i++)
+            {
+                var step = i;
+                Add(Vector128.Create(singles[i], singles[(i + 1) % 16], singles[(i + 5) % 16], singles[(i * 3) % 16]).AsInt64());
+                Add(Vector128.Create(doubles[i % 13], doubles[(i + 1) % 13]).AsInt64());
+                Add(Vector128.Create([.. Enumerable.Range(0, 16).Select(lane => bytes[((lane * (step + 1)) + step) % 12])]).AsInt64());
+                Add(Vector128.Create([.. Enumerable.Range(0, 8).Select(lane => shorts[((lane * (step + 1)) + step) % 11])]).AsInt64());
+            }
+
+            return [.. result];
+
+            void Add(Vector128<long> value) => result.Add(WasmValue.FromV128(value.GetElement(0), value.GetElement(1)));
+        }
+
+        static bool AreSameLanes(int opcode, WasmValue expected, WasmValue actual)
+        {
+            if (expected == actual)
+                return true;
+
+            // The payload of the NaN of an operation can depend on the order of its operands in the registers
+            var x = Vector128.Create(expected.V128Low, expected.V128High);
+            var y = Vector128.Create(actual.V128Low, actual.V128High);
+            return opcode switch
+            {
+                0x5E or 0x67 or 0x68 or 0x69 or 0x6A or (>= 0xE3 and <= 0xE9) or 0x105 or 0x106 or 0x10D or 0x10E => Vector128.EqualsAll(CanonicalSingle(x), CanonicalSingle(y)),
+                0x5F or 0x74 or 0x75 or 0x7A or 0x94 or (>= 0xEF and <= 0xF5) or 0x107 or 0x108 or 0x10F or 0x110 => Vector128.EqualsAll(CanonicalDouble(x), CanonicalDouble(y)),
+                _ => false,
+            };
+        }
+
+        static Vector128<int> CanonicalSingle(Vector128<long> value) => Vector128.ConditionalSelect(Vector128.Equals(value.AsSingle(), value.AsSingle()).AsInt32(), value.AsInt32(), Vector128.Create(0x7FC0_0000));
+
+        static Vector128<long> CanonicalDouble(Vector128<long> value) => Vector128.ConditionalSelect(Vector128.Equals(value.AsDouble(), value.AsDouble()).AsInt64(), value, Vector128.Create(0x7FF8_0000_0000_0000));
+    }
+
+    /// <summary>The compiled code keeps the vectors in locals: the other instructions read and write their bits.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Vectors_WithTheOtherInstructions(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory $m 1 1)
+              (memory $m64 i64 1 1)
+              (global $g (mut v128) (v128.const i32x4 1 2 3 4))
+              (data (memory $m) (i32.const 0) "\00\01\02\03\04\05\06\07\08\09\0a\0b\0c\0d\0e\0f\f0\f1\f2\f3")
+              (func $swap (param v128 v128) (result v128 v128) (local.get 1) (local.get 0))
+              ;; The vectors of a loop, a block, a select, a global and a call
+              (func (export "sum") (param $n i32) (result i32)
+                (local $v v128) (local $w v128)
+                (local.set $w (i32x4.splat (i32.const 1)))
+                (loop $next
+                  (local.set $v (i32x4.add (local.get $v) (i32x4.replace_lane 2 (local.get $w) (local.get $n))))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (global.set $g (i32x4.add (global.get $g) (local.get $v)))
+                (local.set $v
+                  (block $b (result v128)
+                    (drop (br_if $b (global.get $g) (i32x4.extract_lane 0 (local.get $v))))
+                    (v128.const i64x2 0 0)))
+                (call $swap (local.get $v) (local.get $w))
+                (local.set $v) (local.set $w)
+                (local.set $v (select (local.get $v) (local.get $w) (i32.const 1)))
+                (i32.add
+                  (i32.add (i32x4.extract_lane 0 (local.get $v)) (i32x4.extract_lane 1 (local.get $v)))
+                  (i32.add (i32x4.extract_lane 2 (local.get $v)) (i32.mul (i32.const 1000000) (i32x4.extract_lane 3 (local.get $w))))))
+              (func (export "select") (param i32) (result v128)
+                (select (v128.const i32x4 1 2 3 4) (v128.not (v128.const i32x4 1 2 3 4)) (local.get 0)))
+              (func (export "select-f64") (param f64 f64 i32) (result f64)
+                (select (f64.add (local.get 0) (f64.const 1)) (local.get 1) (local.get 2)))
+              (func (export "floats") (param f32 f64) (result f64)
+                (f64.add
+                  (f64.promote_f32 (f32x4.extract_lane 3 (f32x4.mul (f32x4.splat (local.get 0)) (f32x4.replace_lane 3 (f32x4.splat (f32.const 2)) (local.get 0)))))
+                  (f64x2.extract_lane 1 (f64x2.add (f64x2.splat (local.get 1)) (f64x2.replace_lane 0 (f64x2.splat (f64.const 2)) (local.get 1))))))
+              (func (export "shuffle") (param v128 v128) (result v128)
+                (i8x16.shuffle 0 16 1 17 2 18 3 19 15 31 14 30 13 29 12 28 (local.get 0) (local.get 1)))
+              (func (export "shuffle-first") (param v128 v128) (result v128)
+                (i8x16.shuffle 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 (local.get 0) (local.get 1)))
+              (func (export "shuffle-second") (param v128 v128) (result v128)
+                (i8x16.shuffle 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 (local.get 0) (local.get 1)))
+              (func (export "load") (param i32) (result v128) (v128.load offset=1 (local.get 0)))
+              (func (export "load-lane") (param i32 v128) (result v128) (v128.load16_lane 7 (local.get 0) (local.get 1)))
+              (func (export "load-extend") (param i32) (result v128) (v128.load8x8_s (local.get 0)))
+              (func (export "store-lane") (param i32 v128) (result i32)
+                (v128.store32_lane 1 (local.get 0) (local.get 1))
+                (i32.load (local.get 0)))
+              (func (export "store") (param i32 v128) (v128.store (local.get 0) (local.get 1)))
+              (func (export "memory64") (param i64 v128) (result v128)
+                (v128.store $m64 (local.get 0) (local.get 1))
+                (v128.load32_splat $m64 offset=4 (local.get 0)))
+              (func (export "times-one") (param v128) (result v128)
+                (f32x4.mul (f32x4.div (local.get 0) (v128.const f32x4 1 1 1 1)) (v128.const i32x4 0x3f800000 0x3f800000 0x3f800000 0x3f800000)))
+              (func (export "times-one-f64") (param v128) (result v128)
+                (f64x2.mul (local.get 0) (f64x2.splat (f64.const 1))))
+              (func (export "minus-zero") (param v128) (result v128)
+                (f32x4.sub (local.get 0) (v128.const i64x2 0 0)))
+              (func (export "minus-zero-f64") (param v128) (result v128)
+                (f64x2.sub (local.get 0) (f64x2.splat (f64.const 0))))
+              (func (export "signaling-lane") (result i32) (local $f f32)
+                (local.set $f (f32x4.extract_lane 1 (i32x4.add (v128.const i32x4 0 0x7fa00000 0 0) (v128.const i32x4 0 1 0 0))))
+                (i32.reinterpret_f32 (local.get $f)))
+              (func (export "plus-zero") (param v128) (result v128)
+                (f32x4.add (local.get 0) (f32x4.splat (f32.const -0)))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        WasmValue Call(string name, params WasmValue[] arguments) => instance.GetFunction(name)!.Call(arguments) is [var result] ? result : default;
+        static WasmValue I32(int value) => WasmValue.FromI32(value);
+        static WasmValue Vector(params int[] lanes)
+        {
+            var vector = Vector128.Create(lanes).AsInt64();
+            return WasmValue.FromV128(vector.GetElement(0), vector.GetElement(1));
+        }
+
+        static WasmValue Bytes(params byte[] lanes)
+        {
+            var vector = Vector128.Create(lanes).AsInt64();
+            return WasmValue.FromV128(vector.GetElement(0), vector.GetElement(1));
+        }
+
+        // v = (300, 300, 1 + ... + 300, 300), and g = (1, 2, 3, 4) + v; the call swaps v and w = (1, 1, 1, 1)
+        Assert.Equal(301 + 302 + 45153 + 1_000_000, Call("sum", I32(300)).I32);
+        Assert.Equal(Vector(1, 2, 3, 4), Call("select", I32(1)));
+        Assert.Equal(Vector(~1, ~2, ~3, ~4), Call("select", I32(0)));
+        Assert.Equal(3.5, Call("select-f64", WasmValue.FromF64(2.5), WasmValue.FromF64(7), I32(1)).F64);
+        Assert.Equal(7d, Call("select-f64", WasmValue.FromF64(2.5), WasmValue.FromF64(7), I32(0)).F64);
+        Assert.Equal((1.5 * 1.5) + 4.25 + 2, Call("floats", WasmValue.FromF32(1.5f), WasmValue.FromF64(4.25)).F64);
+
+        var first = Bytes(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+        var second = Bytes(100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115);
+        Assert.Equal(Bytes(0, 100, 1, 101, 2, 102, 3, 103, 15, 115, 14, 114, 13, 113, 12, 112), Call("shuffle", first, second));
+        Assert.Equal(Bytes(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0), Call("shuffle-first", first, second));
+        Assert.Equal(Bytes(115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 100), Call("shuffle-second", first, second));
+
+        // The accesses, the last valid addresses, and the first ones out of the memory
+        Assert.Equal(Bytes(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0xF0), Call("load", I32(0)));
+        Assert.Equal(Vector(0, 0, 0, 0), Call("load", I32(65519)));
+        Assert.Throws<WasmTrapException>(() => Call("load", I32(65520)));
+        Assert.Throws<WasmTrapException>(() => Call("load", I32(-1)));
+        Assert.Equal(Bytes(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0xF0, 0xF1), Call("load-lane", I32(16), first));
+        Assert.Throws<WasmTrapException>(() => Call("load-lane", I32(65535), first));
+        Assert.Equal(WasmValue.FromV128(0x000B_000A_0009_0008, unchecked((long)0x000F_000E_000D_000C)), Call("load-extend", I32(8)));
+        Assert.Throws<WasmTrapException>(() => Call("load-extend", I32(65529)));
+        Assert.Equal(0x0706_0504, Call("store-lane", I32(65532), first).I32);
+        Assert.Throws<WasmTrapException>(() => Call("store-lane", I32(65533), first));
+        Call("store", I32(1000), second);
+        Assert.Equal(second, Call("load", I32(999)));
+        Assert.Throws<WasmTrapException>(() => Call("store", I32(65521), second));
+        Assert.Equal(Bytes(4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7), Call("memory64", WasmValue.FromI64(65520), first));
+        Assert.Throws<WasmTrapException>(() => Call("memory64", WasmValue.FromI64(-8), first));
+        Assert.Throws<WasmTrapException>(() => Call("memory64", WasmValue.FromI64(1L << 32), first));
+
+        // The JIT of .NET must not remove an operation that makes a signaling NaN quiet
+        var signaling = Vector(0x7FA0_0001, unchecked((int)0xFFA0_0001), 0x7F80_0001, 0x7FBF_FFFF);
+        foreach (var name in (string[])["times-one", "minus-zero", "plus-zero"])
+        {
+            var result = Call(name, signaling);
+            var lanes = Vector128.Create(result.V128Low, result.V128High).AsInt32();
+            Assert.Equal(Vector128.Create(0x0040_0000), lanes & Vector128.Create(0x0040_0000));
+        }
+
+        // It must not make a signaling NaN quiet when it computes the lane of a constant vector
+        Assert.Equal(0x7FA0_0001, Call("signaling-lane").I32);
+
+        foreach (var name in (string[])["times-one-f64", "minus-zero-f64"])
+        {
+            var result = Call(name, WasmValue.FromV128(0x7FF4_0000_0000_0001, unchecked((long)0xFFF0_0000_0000_0001)));
+            var lanes = Vector128.Create(result.V128Low, result.V128High);
+            Assert.Equal(Vector128.Create(0x0008_0000_0000_0000), lanes & Vector128.Create(0x0008_0000_0000_0000));
+        }
+    }
+
+    /// <summary>The tail calls do not use the stack, and the ones of the compiled code give the results of the interpreter.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void TailCalls(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field (mut i32))))
+              (type $step (func (param i32 i64) (result i64)))
+              (tag $tag (param i32))
+              (table $table 4 funcref)
+              (elem (table $table) (i32.const 0) func $even $odd $wrong)
+              (elem declare func $even $odd)
+              (func $even (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (local.get 1))))
+                (return_call $odd (i32.sub (local.get 0) (i32.const 1)) (i64.add (local.get 1) (i64.const 3))))
+              (func $odd (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (i64.sub (i64.const 0) (local.get 1)))))
+                (return_call_indirect $table (type $step) (i32.sub (local.get 0) (i32.const 1)) (i64.mul (local.get 1) (i64.const 5)) (i32.const 0)))
+              (func $wrong (param i32) (result i32) (local.get 0))
+              (func (export "mutual") (param i32) (result i64) (call $even (local.get 0) (i64.const 1)))
+              (func (export "ref") (param $n i32) (param $null i32) (result i64)
+                (return_call_ref $step (local.get $n) (i64.const 2) (if (result (ref null $step)) (local.get $null) (then (ref.null $step)) (else (ref.func $odd)))))
+              (func (export "indirect") (param $index i32) (result i64)
+                (return_call_indirect $table (type $step) (i32.const 3) (i64.const 1) (local.get $index)))
+              ;; The locals that are not parameters are zero again in each call
+              (func $self (param $n i32) (param $d f64) (param $s (ref null $s)) (param $v v128) (result f64)
+                (local $count i32) (local $f f32) (local $r (ref null $s)) (local $w v128) (local $x f64)
+                (local.set $count (i32.add (local.get $count) (i32.const 1)))
+                (local.set $f (f32.add (local.get $f) (f32.const 0.5)))
+                (local.set $w (i32x4.add (local.get $w) (local.get $v)))
+                (local.set $x (f64.add (local.get $x) (f64.const 2)))
+                (if (i32.eqz (local.get $n))
+                  (then (return (f64.add (f64.add (local.get $d) (local.get $x)) (f64.convert_i32_s (struct.get $s 0 (local.get $s)))))))
+                (if (i32.eqz (ref.is_null (local.get $r))) (then (unreachable)))
+                (local.set $r (local.get $s))
+                (return_call $self
+                  (i32.sub (local.get $n) (i32.const 1))
+                  (f64.add (local.get $d) (f64.add (f64.promote_f32 (local.get $f)) (f64.convert_i32_s (local.get $count))))
+                  (struct.new $s (i32.add (struct.get $s 0 (local.get $s)) (i32x4.extract_lane 2 (local.get $w))))
+                  (i8x16.shuffle 4 5 6 7 8 9 10 11 12 13 14 15 0 1 2 3 (local.get $v) (local.get $v))))
+              (func (export "self") (param i32) (result f64)
+                (call $self (local.get 0) (f64.const 0.25) (struct.new $s (i32.const 10)) (v128.const i32x4 1 2 3 4)))
+              ;; The arguments are read before the parameters are written
+              (func $swap (export "swap") (param $n i32) (param $a i32) (param $b i32) (result i32 i32)
+                (if (i32.eqz (local.get $n)) (then (return (local.get $a) (local.get $b))))
+                (return_call $swap (i32.sub (local.get $n) (i32.const 1)) (local.get $b) (local.get $a)))
+              (func $throw (param i32) (result i32) (throw $tag (local.get 0)))
+              ;; The handlers of the function do not catch the exceptions of its tail callee
+              (func $tail-throw (param i32) (result i32)
+                (block $caught (result i32)
+                  (try_table (result i32) (catch $tag $caught)
+                    (if (i32.eqz (local.get 0)) (then (throw $tag (i32.const 100))))
+                    (return_call $throw (local.get 0)))))
+              (func (export "exception") (param i32) (result i32)
+                (block $caught (result i32)
+                  (try_table (result i32) (catch $tag $caught)
+                    (i32.add (call $tail-throw (local.get 0)) (i32.const 1000))))))
+            """)));
+
+        WasmValue[] CallAll(string name, params int[] arguments) => instance.GetFunction(name)!.Call([.. arguments.Select(WasmValue.FromI32)]);
+        WasmValue Call(string name, params int[] arguments) => CallAll(name, arguments)[0];
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(20, Call("mutual", 2).I64);
+            Assert.Equal(-23, Call("mutual", 3).I64);
+            Assert.Equal(-2, Call("ref", 0, 0).I64);
+            Assert.Equal(-23, Call("mutual", 3).I64);
+            Assert.Throws<WasmTrapException>(() => Call("ref", 0, 1));
+            Assert.Equal(-23, Call("indirect", 0).I64);
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 2));
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 3));
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 4));
+
+            // 0.25 + 3 * 1.5 + 2 + 10 + the lanes 3, 4 and 1
+            Assert.Equal(24.75, Call("self", 3).F64);
+            Assert.Equal([2, 1], CallAll("swap", 3, 1, 2).Select(value => value.I32));
+            Assert.Equal(1100, Call("exception", 0).I32);
+            Assert.Equal(7, Call("exception", 7).I32);
+        }
+
+        Call("mutual", 1_000_000);
+        Assert.Equal([1, 2], CallAll("swap", 1_000_000, 1, 2).Select(value => value.I32));
+    }
+
+    /// <summary>The compiled code reads the operands when an instruction uses them: they keep the value that they had when they were pushed.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void Operands_KeepTheirValueWhenLocalsChange(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory 1)
+              (tag $tag)
+              (func $increment (param i32) (result i32) (local.set 0 (i32.add (local.get 0) (i32.const 1))) (local.get 0))
+              (func (export "set") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                local.get $b
+                local.get $a
+                local.set $b
+                local.set $a
+                i32.const 10
+                i32.mul
+                local.get $b
+                i32.const 100
+                i32.mul
+                i32.add
+                local.get $a
+                i32.const 1000
+                i32.mul
+                i32.add)
+              (func (export "tee") (param $a i32) (param $b i32) (result i32)
+                (i32.sub (local.get $a) (i32.mul (local.tee $a (i32.add (local.get $a) (local.get $b))) (local.get $a))))
+              (func (export "select") (param $a i32) (param $b i32) (result i32)
+                (i32.add
+                  (select (local.get $a) (local.tee $a (local.get $b)) (i32.lt_s (local.get $a) (i32.const 5)))
+                  (local.get $a)))
+              (func (export "branch") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                (if (local.get $b) (then (local.set $a (i32.const 50))))
+                local.get $a
+                i32.add)
+              (func (export "call") (param $a i32) (param $b i32) (result i32)
+                (i32.add (i32.mul (local.get $a) (i32.const 7)) (i32.sub (call $increment (local.get $a)) (local.get $a))))
+              (func (export "catch") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                (block $caught
+                  (try_table (catch $tag $caught)
+                    (local.set $a (i32.const 50))
+                    (throw $tag)))
+                local.get $a
+                i32.add)
+              (func (export "store") (param $a i32) (param $b i32) (result i32)
+                (i32.store (local.get $a) (local.tee $a (i32.const 3)))
+                (i32.store offset=65532 (i32.const 0) (local.get $b))
+                (i32.add (i32.load (i32.const 3)) (i32.load (i32.const 65532))))
+              (func (export "bits") (param $a i32) (param $b i32) (result i32)
+                (local $f f32) (local $d f64)
+                (local.set $f (f32.reinterpret_i32 (i32.const 0x7f800001)))
+                (local.set $d (f64.reinterpret_i64 (i64.const 0x7ff0000000000001)))
+                (i32.and
+                  (i32.eq (i32.reinterpret_f32 (local.get $f)) (i32.const 0x7f800001))
+                  (i64.eq (i64.reinterpret_f64 (local.get $d)) (i64.const 0x7ff0000000000001))))
+              (func (export "out-of-bounds") (param $a i32) (param $b i32) (result i32)
+                (i32.load offset=65533 (i32.const 0))))
+            """)));
+
+        int Call(string name, int a, int b) => instance.GetFunction(name)!.Call(WasmValue.FromI32(a), WasmValue.FromI32(b))[0].I32;
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(2330, Call("set", 3, 2));
+            Assert.Equal(-22, Call("tee", 3, 2));
+            Assert.Equal(5, Call("select", 3, 2));
+            Assert.Equal(6, Call("branch", 3, 0));
+            Assert.Equal(53, Call("branch", 3, 1));
+            Assert.Equal(22, Call("call", 3, 0));
+            Assert.Equal(53, Call("catch", 3, 0));
+            Assert.Equal(12, Call("store", 3, 9));
+            Assert.Equal(1, Call("bits", 0, 0));
+            Assert.Throws<WasmTrapException>(() => Call("out-of-bounds", 0, 0));
+        }
+    }
+
+    /// <summary>The compiled loops leave their method when the host interrupts them, and continue with the same locals and operands.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Interruption_ContinuesTheLoops(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold, InterruptsAllLoops = true });
+        var checks = 0;
+        var limit = int.MaxValue;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks > limit)
+                    throw new OperationCanceledException("The limit is reached");
+            },
+        });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field (mut i32))))
+              (memory 1 2)
+              (func $all (export "all") (param $n i32) (param $unused i64) (result f64 i32 i64 v128)
+                (local $l i64) (local $f f32) (local $d f64) (local $v v128) (local $r (ref null $s)) (local $dead i64)
+                (local.set $r (struct.new $s (i32.const 100)))
+                (local.set $f (f32.const -0.5))
+                (local.set $l (i64.const -5))
+                (loop $next
+                  (local.set $dead (i64.const 7))
+                  (local.set $l (i64.add (local.get $l) (i64.mul (local.get $dead) (i64.const 0x100000000))))
+                  (local.set $f (f32.add (local.get $f) (f32.const 0.25)))
+                  (local.set $d (f64.sub (local.get $d) (f64.const 1.5)))
+                  (local.set $v (i64x2.add (local.get $v) (v128.const i64x2 1 -2)))
+                  (struct.set $s 0 (local.get $r) (i32.add (struct.get $s 0 (local.get $r)) (local.get $n)))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (f64.add (local.get $d) (f64.promote_f32 (local.get $f)))
+                (struct.get $s 0 (local.get $r))
+                (local.get $l)
+                (local.get $v))
+              ;; The operands below a loop and its parameters
+              (func (export "operands") (param $n i32) (result i32)
+                (local $sum i32)
+                (i32.const 1000)
+                (i32.const 1)
+                (loop $next (param i32) (result i32)
+                  (i32.mul (i32.const 2))
+                  (local.set $sum (i32.add (local.get $sum) (i32.const 1)))
+                  (br_if $next (i32.lt_u (local.get $sum) (local.get $n))))
+                (i32.add)
+                (i32.add (local.get $sum)))
+              ;; A call of a function with loops in a loop, and a memory that grows
+              (func (export "nested") (param $n i32) (result f64)
+                (local $sum f64)
+                (loop $next
+                  (call $all (local.get $n) (i64.const 0))
+                  (drop) (drop) (drop)
+                  (local.set $sum (f64.add (local.get $sum)))
+                  (drop (memory.grow (i32.eqz (memory.size (;0;)))))
+                  (i32.store offset=65532 (i32.const 0) (i32.add (i32.load offset=65532 (i32.const 0)) (local.get $n)))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (f64.add (local.get $sum) (f64.convert_i32_s (i32.load offset=65532 (i32.const 0)))))
+              ;; A tail call of the function itself is a loop
+              (func $count (export "count") (param $n i32) (param $sum i64) (result i64)
+                (if (i32.eqz (local.get $n)) (then (return (local.get $sum))))
+                (return_call $count (i32.sub (local.get $n) (i32.const 1)) (i64.add (local.get $sum) (i64.extend_i32_u (local.get $n)))))
+              (func (export "infinite") (loop $next (br $next))))
+            """)));
+
+        for (var i = 0; i < 3; i++)
+        {
+            var results = instance.GetFunction("all")!.Call(WasmValue.FromI32(4), WasmValue.FromI64(0));
+            Assert.Equal(-6 + 0.5, results[0].F64);
+            Assert.Equal(110, results[1].I32);
+            Assert.Equal((4L * 7 * 0x1_0000_0000) - 5, results[2].I64);
+            Assert.Equal((4L, -8L), (results[3].V128Low, results[3].V128High));
+            Assert.Equal(1000 + 32 + 5, instance.GetFunction("operands")!.Call(WasmValue.FromI32(5))[0].I32);
+            Assert.Equal(15, instance.GetFunction("count")!.Call(WasmValue.FromI32(5), WasmValue.FromI64(0))[0].I64);
+        }
+
+        // -1.25 * n - 0.5 for each call, then 3 + 2 + 1
+        Assert.Equal((-1.25 * 6) - 1.5 + 6, instance.GetFunction("nested")!.Call(WasmValue.FromI32(3))[0].F64);
+        Assert.True(checks > 0);
+
+        checks = 0;
+        limit = 1000;
+        Assert.Throws<OperationCanceledException>(() => instance.GetFunction("infinite")!.Call());
+        Assert.Equal(1001, checks);
+    }
+
+    /// <summary>The accesses at the end of a memory: the last one that is in the bounds, and the first one that is not.</summary>
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(-1, 1)]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    public void MemoryAccesses_AtTheEndOfTheMemory(int threshold, int pages)
+    {
+        (string Name, string Type, int Size)[] accesses =
+        [
+            ("i32.load8_u", "i32", 1), ("i64.load8_s", "i64", 1), ("i32.load16_u", "i32", 2), ("i64.load16_s", "i64", 2), ("i32.load", "i32", 4), ("f32.load", "f32", 4),
+            ("i64.load32_u", "i64", 4), ("i64.load", "i64", 8), ("f64.load", "f64", 8), ("v128.load", "v128", 16),
+            ("i32.store8", "i32", 1), ("i32.store16", "i32", 2), ("i32.store", "i32", 4), ("i64.store", "i64", 8), ("f64.store", "f64", 8), ("v128.store", "v128", 16),
+        ];
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var functions = new StringBuilder();
+        foreach (var (name, type, _) in accesses)
+        {
+            foreach (var offset in new[] { 0u, 3u, uint.MaxValue })
+            {
+                var access = string.Create(CultureInfo.InvariantCulture, $"{name} offset={offset}");
+                var value = type == "v128" ? "(v128.const i64x2 1 2)" : $"({type}.const 1)";
+                var body = name.Contains("store", StringComparison.Ordinal) ? $"({access} (local.get 0) {value})" : $"(drop ({access} (local.get 0)))";
+                functions.Append(CultureInfo.InvariantCulture, $"(func (export \"{name}+{offset}\") (param i32) {body})\n");
+            }
+        }
+
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm(string.Create(CultureInfo.InvariantCulture, $"(module (memory {pages}) {functions})"))));
+        foreach (var (name, _, size) in accesses)
+        {
+            foreach (var offset in new[] { 0, 3 })
+            {
+                var function = instance.GetFunction(string.Create(CultureInfo.InvariantCulture, $"{name}+{offset}"))!;
+                var last = (pages * 65536) - size - offset;
+                if (last >= 0)
+                {
+                    function.Call(WasmValue.FromI32(0));
+                    function.Call(WasmValue.FromI32(last));
+                }
+
+                foreach (var address in new[] { Math.Max(last + 1, 0), pages * 65536, int.MaxValue, int.MinValue, -size, -1 })
+                {
+                    Assert.Throws<WasmTrapException>(() => function.Call(WasmValue.FromI32(address)));
+                }
+            }
+
+            foreach (var address in new[] { 0, 1, -1 })
+            {
+                Assert.Throws<WasmTrapException>(() => instance.GetFunction(string.Create(CultureInfo.InvariantCulture, $"{name}+{uint.MaxValue}"))!.Call(WasmValue.FromI32(address)));
+            }
+        }
+    }
+
+    /// <summary>The compiled code copies and fills the small ranges without the machine: the sizes that are constants and the other ones, and the ranges that overlap.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void MemoryCopyAndFill_OfAllSizes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var constants = new StringBuilder();
+        for (var size = 0; size <= 70; size++)
+        {
+            constants.Append(CultureInfo.InvariantCulture, $"""
+                (func (export "copy{size}") (param i32 i32) (memory.copy (local.get 0) (local.get 1) (i32.const {size})))
+                (func (export "fill{size}") (param i32 i32) (memory.fill (local.get 0) (local.get 1) (i32.const {size})))
+                """);
+        }
+
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory (export "memory") 1)
+              (func (export "copy") (param i32 i32 i32) (memory.copy (local.get 0) (local.get 1) (local.get 2)))
+              (func (export "fill") (param i32 i32 i32) (memory.fill (local.get 0) (local.get 1) (local.get 2)))
+              {constants})
+            """)));
+        var memory = instance.GetMemory("memory")!;
+        var expected = new byte[65536];
+        for (var size = 0; size <= 140; size++)
+        {
+            foreach (var (destination, source) in new[] { (300, 100), (100, 101), (101, 100), (100, 107), (107, 100), (100, 116), (116, 100), (100, 133), (133, 100), (100, 100), (65536 - size, 100), (100, 65536 - size) })
+            {
+                Check("copy", destination, source, size);
+            }
+
+            Check("fill", 200, 0x1AB, size);
+            Check("fill", 65536 - size, 0, size);
+            foreach (var name in new[] { "copy", "fill" })
+            {
+                Assert.Throws<WasmTrapException>(() => Call(name, 65537 - size, 1, size));
+                Assert.Throws<WasmTrapException>(() => Call(name, -1, 1, size));
+            }
+
+            Assert.Throws<WasmTrapException>(() => Call("copy", 1, 65537 - size, size));
+            Assert.Throws<WasmTrapException>(() => Call("copy", 1, -1, size));
+            Assert.Equal(expected, memory.GetSpan().ToArray());
+        }
+
+        Assert.Throws<WasmTrapException>(() => Call("copy", 0, 0, -1));
+        Assert.Throws<WasmTrapException>(() => Call("fill", 0, 0, -1));
+
+        void Check(string name, int destination, int value, int size)
+        {
+            foreach (var isConstant in new[] { false, true })
+            {
+                if (isConstant && size > 70)
+                    continue;
+
+                for (var i = 0; i < 512; i++)
+                {
+                    expected[i] = (byte)(i * 7);
+                    expected[^(i + 1)] = (byte)(i * 11);
+                }
+
+                expected.CopyTo(memory.GetSpan());
+                if (name == "copy")
+                {
+                    expected.AsSpan(value, size).CopyTo(expected.AsSpan(destination));
+                    Call(name, destination, value, size, isConstant);
+                }
+                else
+                {
+                    expected.AsSpan(destination, size).Fill((byte)value);
+                    Call(name, destination, value, size, isConstant);
+                }
+
+                Assert.True(expected.AsSpan().SequenceEqual(memory.GetSpan()), $"{name}({destination}, {value}, {size}), constant: {isConstant}");
+            }
+        }
+
+        void Call(string name, int destination, int value, int size, bool isConstant = false)
+        {
+            if (isConstant)
+            {
+                instance.GetFunction(name + size.ToString(CultureInfo.InvariantCulture))!.Call(WasmValue.FromI32(destination), WasmValue.FromI32(value));
+            }
+            else
+            {
+                instance.GetFunction(name)!.Call(WasmValue.FromI32(destination), WasmValue.FromI32(value), WasmValue.FromI32(size));
+            }
+        }
+    }
+
+    /// <summary>The compiled functions pass the references, the vectors and several results to each other without the stack of the machine.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void Calls_WithParametersAndResultsOfAllTypes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var library = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (global $calls (mut i32) (i32.const 0))
+              (func $f (export "f") (param $n i32) (param $a anyref) (param $b f32) (param $v v128) (param $d f64) (param $l i64) (result v128 anyref f32 i64 f64)
+                (global.set $calls (i32.add (global.get $calls) (i32.const 1)))
+                (if (local.get $n) (then
+                  (return (call $f (i32.sub (local.get $n) (i32.const 1)) (local.get $a) (local.get $b) (i32x4.add (local.get $v) (v128.const i32x4 1 2 3 4)) (local.get $d) (i64.add (local.get $l) (i64.const 1))))))
+                (local.get $v) (local.get $a) (local.get $b) (local.get $l) (local.get $d))
+              (func (export "calls") (result i32) (global.get $calls)))
+            """)));
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field i32)))
+              (type $f (func (param i32 anyref f32 v128 f64 i64) (result v128 anyref f32 i64 f64)))
+              (type $many (func (param i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 v128 anyref) (result i64)))
+              (tag $tag (param anyref))
+              (import "lib" "f" (func $f (type $f)))
+              (table funcref (elem $f $many $many12))
+              (func $sum (param $v v128) (param $a anyref) (param $b f32) (param $l i64) (param $d f64) (result f64)
+                (f64.add
+                  (f64.add (f64.convert_i32_s (i32x4.extract_lane 3 (local.get $v))) (f64.promote_f32 (local.get $b)))
+                  (f64.add
+                    (f64.add (f64.convert_i64_s (local.get $l)) (local.get $d))
+                    (f64.convert_i32_s (struct.get $s 0 (ref.cast (ref $s) (local.get $a)))))))
+              (func (export "import") (param $n i32) (result f64)
+                (call $sum (call $f (local.get $n) (struct.new $s (i32.const 1000)) (f32.const 0.5) (v128.const i32x4 10 20 30 40) (f64.const 0.25) (i64.const 100))))
+              (func (export "indirect") (param $n i32) (result f64)
+                (call $sum (call_indirect (type $f) (local.get $n) (struct.new $s (i32.const 2000)) (f32.const 0.5) (v128.const i32x4 10 20 30 40) (f64.const 0.25) (i64.const 100) (i32.const 0))))
+              ;; Too many parameters, then the largest number of them
+              (func $many (type $many)
+                (if (i64.eqz (local.get 0)) (then (return (i64.add (local.get 10) (i64x2.extract_lane 1 (local.get 11))))))
+                (call $many (i64.sub (local.get 0) (i64.const 1)) (local.get 1) (local.get 2) (local.get 3) (local.get 4) (local.get 5) (local.get 6) (local.get 7) (local.get 8) (local.get 9) (i64.add (local.get 10) (local.get 9)) (local.get 11) (local.get 12)))
+              (func $many12 (param i64 i64 i64 i64 i64 i64 i64 i64 i64 v128 anyref) (result anyref i64)
+                (if (i64.eqz (local.get 0)) (then (return (local.get 10) (i64.add (local.get 8) (i64x2.extract_lane 1 (local.get 9))))))
+                (call $many12 (i64.sub (local.get 0) (i64.const 1)) (local.get 1) (local.get 2) (local.get 3) (local.get 4) (local.get 5) (local.get 6) (local.get 7) (i64.add (local.get 8) (local.get 7)) (local.get 9) (local.get 10)))
+              (func (export "many") (result i64)
+                (call $many (i64.const 2) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 7) (i64.const 1) (v128.const i64x2 5 1000) (ref.null any)))
+              (func (export "many12") (result i64) (local $result i64)
+                (call $many12 (i64.const 2) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 7) (i64.const 1) (v128.const i64x2 5 1000) (struct.new $s (i32.const 50000)))
+                (local.set $result)
+                (i64.add (i64.extend_i32_s (struct.get $s 0 (ref.cast (ref $s)))) (local.get $result)))
+              ;; The results of a function that has handlers
+              (func $catch (param $n i32) (param $a anyref) (result anyref v128)
+                (block $caught (result anyref)
+                  (try_table (catch $tag $caught)
+                    (if (i32.eqz (local.get $n)) (then (return (local.get $a) (v128.const i64x2 1 2))))
+                    (if (i32.eq (local.get $n) (i32.const 1)) (then (throw $tag (local.get $a))))
+                    (return (call $catch (i32.sub (local.get $n) (i32.const 1)) (local.get $a))))
+                  (unreachable))
+                (v128.const i64x2 3 4))
+              (func (export "catch") (param $n i32) (result i64) (local $v v128)
+                (call $catch (local.get $n) (struct.new $s (i32.const 70)))
+                (local.set $v)
+                (i64.add (i64.extend_i32_s (struct.get $s 0 (ref.cast (ref $s)))) (i64x2.extract_lane 1 (local.get $v)))))
+            """)), new WasmImports().Define("lib", library));
+
+        WasmValue Call(string name, params int[] arguments) => instance.GetFunction(name)!.Call([.. arguments.Select(WasmValue.FromI32)])[0];
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(1140.75, Call("import", 0).F64);
+            Assert.Equal(1140.75 + (3 * 5), Call("import", 3).F64);
+            Assert.Equal(2140.75 + (3 * 5), Call("indirect", 3).F64);
+            Assert.Equal(1015, Call("many").I64);
+            Assert.Equal(51015, Call("many12").I64);
+            Assert.Equal(72, Call("catch", 0).I64);
+            Assert.Equal(74, Call("catch", 1).I64);
+            Assert.Equal(74, Call("catch", 5).I64);
+        }
+
+        Assert.Equal(90, library.GetFunction("calls")!.Call()[0].I32);
+    }
+
+    /// <summary>The compiled code reads and writes the GC objects without the machine: the results and the traps are the ones of the interpreter.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void GcObjects_WithTheirStorageTypes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $empty (struct))
+              (type $base (sub (struct (field $i32 (mut i32)))))
+              (type $derived (sub $base (struct (field $i32 (mut i32)) (field $i8 (mut i8)) (field $i16 (mut i16)) (field $i64 (mut i64)) (field $f32 (mut f32)) (field $f64 (mut f64)) (field $ref (mut (ref null $base))))))
+              (type $other (sub $base (struct (field $i32 (mut i32)) (field f32))))
+              (type $vector (struct (field $v (mut v128))))
+              (type $bytes (sub (array (mut i8))))
+              (type $bytes2 (sub $bytes (array (mut i8))))
+              (type $shorts (array (mut i16)))
+              (type $ints (array (mut i32)))
+              (type $longs (array (mut i64)))
+              (type $singles (array (mut f32)))
+              (type $doubles (array (mut f64)))
+              (type $refs (array (mut anyref)))
+              (type $vectors (array (mut v128)))
+              (type $function (func (result i32)))
+              (table $table 3 anyref)
+              (func $f (type $function) (i32.const 7))
+              (elem declare func $f)
+              (func $create (param $n i32) (result (ref $derived))
+                (struct.new $derived (local.get $n) (i32.const 0x1FF) (i32.const 0x18000) (i64.const -5) (f32.const 1.5) (f64.const -2.5) (struct.new $base (i32.const 3))))
+              (func (export "fields") (param $n i32) (result i64) (local $s (ref null $derived)) (local $sum i64)
+                (local.set $s (call $create (local.get $n)))
+                (struct.set $derived $i32 (local.get $s) (i32.add (struct.get $derived $i32 (local.get $s)) (i32.const 1)))
+                (local.set $sum (i64.extend_i32_s (struct.get $base $i32 (local.get $s))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 1000)) (i64.extend_i32_s (struct.get_s $derived $i8 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 1000)) (i64.extend_i32_s (struct.get_u $derived $i8 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 100000)) (i64.extend_i32_s (struct.get_s $derived $i16 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 100000)) (i64.extend_i32_s (struct.get_u $derived $i16 (local.get $s)))))
+                (struct.set $derived $f64 (local.get $s) (f64.add (struct.get $derived $f64 (local.get $s)) (f64.promote_f32 (struct.get $derived $f32 (local.get $s)))))
+                (struct.set $derived $f32 (local.get $s) (f32.mul (struct.get $derived $f32 (local.get $s)) (f32.const 2)))
+                (local.set $sum (i64.add (local.get $sum) (i64.trunc_f64_s (f64.add (struct.get $derived $f64 (local.get $s)) (f64.promote_f32 (struct.get $derived $f32 (local.get $s)))))))
+                (local.set $sum (i64.add (local.get $sum) (struct.get $derived $i64 (local.get $s))))
+                (i64.add (local.get $sum) (i64.extend_i32_s (struct.get $base $i32 (struct.get $derived $ref (local.get $s))))))
+              (func (export "default") (result i32)
+                (i32.add (struct.get $derived $i32 (struct.new_default $derived)) (ref.is_null (struct.get $derived $ref (struct.new_default $derived)))))
+              (func (export "null-field") (result i32) (struct.get $base $i32 (ref.null $base)))
+              (func (export "null-set") (struct.set $base $i32 (ref.null $base) (i32.const 1)))
+              ;; The function has no vector instruction: only the types of the fields and of the elements are vectors
+              (global $source (ref $vector) (struct.new $vector (v128.const i64x2 11 22)))
+              (global $target (ref $vector) (struct.new $vector (v128.const i64x2 0 0)))
+              (global $vectors (ref $vectors) (array.new_default $vectors (i32.const 4)))
+              (func $copy (struct.set $vector $v (global.get $target) (struct.get $vector $v (global.get $source))))
+              (func $copy-element
+                (array.set $vectors (global.get $vectors) (i32.const 1) (struct.get $vector $v (global.get $source)))
+                (array.set $vectors (global.get $vectors) (i32.const 2) (array.get $vectors (global.get $vectors) (i32.const 1))))
+              (func (export "vector") (result i64)
+                (call $copy)
+                (call $copy-element)
+                (i64.add
+                  (i64.mul (i64x2.extract_lane 1 (struct.get $vector $v (global.get $target))) (i64.const 100))
+                  (i64x2.extract_lane 1 (array.get $vectors (global.get $vectors) (i32.const 2)))))
+              (func (export "bytes") (param $n i32) (param $value i32) (result i32) (local $a (ref null $bytes))
+                (local.set $a (array.new $bytes (local.get $value) (i32.const 4)))
+                (array.set $bytes (local.get $a) (i32.const 2) (i32.const 0x1FE))
+                (i32.add (i32.mul (array.get_s $bytes (local.get $a) (local.get $n)) (i32.const 1000)) (array.get_u $bytes (local.get $a) (local.get $n))))
+              (func (export "shorts") (param $n i32) (param $value i32) (result i32) (local $a (ref null $shorts))
+                (local.set $a (array.new_fixed $shorts 3 (i32.const 1) (local.get $value) (i32.const 0x1FFFE)))
+                (i32.add (i32.mul (array.get_s $shorts (local.get $a) (local.get $n)) (i32.const 1000)) (array.get_u $shorts (local.get $a) (local.get $n))))
+              (func (export "numbers") (param $n i32) (result f64)
+                (local $i (ref null $ints)) (local $l (ref null $longs)) (local $f (ref null $singles)) (local $d (ref null $doubles))
+                (local.set $i (array.new_fixed $ints 2 (i32.const -3) (i32.const 4)))
+                (local.set $l (array.new_default $longs (i32.const 2)))
+                (array.set $longs (local.get $l) (local.get $n) (i64.const -9000000000))
+                (local.set $f (array.new $singles (f32.const 0.5) (i32.const 2)))
+                (local.set $d (array.new_fixed $doubles 2 (f64.const 0.25) (f64.const 100)))
+                (f64.add
+                  (f64.add (f64.convert_i32_s (array.get $ints (local.get $i) (local.get $n))) (f64.convert_i64_s (array.get $longs (local.get $l) (local.get $n))))
+                  (f64.add (f64.promote_f32 (array.get $singles (local.get $f) (local.get $n))) (array.get $doubles (local.get $d) (local.get $n)))))
+              (func (export "references") (param $n i32) (result i32) (local $a (ref null $refs))
+                (local.set $a (array.new $refs (ref.i31 (i32.const 9)) (i32.const 3)))
+                (array.set $refs (local.get $a) (i32.const 1) (call $create (i32.const 42)))
+                (array.copy $refs $refs (local.get $a) (i32.const 0) (local.get $a) (i32.const 1) (i32.const 2))
+                (i32.add
+                  (struct.get $base $i32 (ref.cast (ref $base) (array.get $refs (local.get $a) (local.get $n))))
+                  (i31.get_u (ref.cast (ref i31) (array.get $refs (local.get $a) (i32.sub (array.len (local.get $a)) (i32.const 1)))))))
+              (func (export "copy") (param $to i32) (param $from i32) (param $count i32) (result i32) (local $a (ref null $bytes))
+                (local.set $a (array.new_fixed $bytes 5 (i32.const 1) (i32.const 2) (i32.const 3) (i32.const 4) (i32.const 5)))
+                (array.copy $bytes $bytes (local.get $a) (local.get $to) (local.get $a) (local.get $from) (local.get $count))
+                (i32.add
+                  (i32.mul (i32.const 1000) (array.get_u $bytes (local.get $a) (i32.const 1)))
+                  (i32.add (i32.mul (i32.const 100) (array.get_u $bytes (local.get $a) (i32.const 2))) (array.get_u $bytes (local.get $a) (i32.const 3)))))
+              (func (export "null-array") (result i32) (array.get $ints (ref.null $ints) (i32.const 0)))
+              (func (export "null-length") (result i32) (array.len (ref.null $ints)))
+              (func (export "too-large") (result i32) (array.len (array.new_default $ints (i32.const -1))))
+              ;; The bits of the tests of a value: each type, then the same types with null
+              (func $value (param $n i32) (result anyref)
+                (if (i32.eq (local.get $n) (i32.const 1)) (then (return (struct.new_default $base))))
+                (if (i32.eq (local.get $n) (i32.const 2)) (then (return (call $create (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 3)) (then (return (struct.new_default $other))))
+                (if (i32.eq (local.get $n) (i32.const 4)) (then (return (array.new_default $bytes (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 5)) (then (return (array.new_default $bytes2 (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 6)) (then (return (ref.i31 (i32.const 1)))))
+                (ref.null any))
+              (func (export "test") (param $n i32) (result i32) (local $v anyref) (local $bits i32)
+                (local.set $v (call $value (local.get $n)))
+                (local.set $bits (ref.test (ref $base) (local.get $v)))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref $derived) (local.get $v)) (i32.const 1))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null $base) (local.get $v)) (i32.const 2))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref $bytes) (local.get $v)) (i32.const 3))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null $bytes2) (local.get $v)) (i32.const 4))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref i31) (local.get $v)) (i32.const 5))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref struct) (local.get $v)) (i32.const 6))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null array) (local.get $v)) (i32.const 7))))
+                (i32.or (local.get $bits) (i32.shl (ref.eq (ref.cast (ref null eq) (local.get $v)) (ref.i31 (i32.const 1))) (i32.const 8))))
+              (func (export "cast") (param $n i32) (result i32)
+                (struct.get $base $i32 (ref.cast (ref null $base) (call $value (local.get $n)))))
+              (func (export "branch") (param $n i32) (result i32)
+                (block $derived (result (ref $derived))
+                  (block $null (result anyref)
+                    (br_on_cast_fail $null anyref (ref $base)
+                      (br_on_cast $derived anyref (ref $derived) (call $value (local.get $n))))
+                    (return (i32.add (struct.get $base $i32) (i32.const 100))))
+                  (return (i32.add (ref.is_null) (i32.const 200))))
+                (struct.get $derived $i32))
+              (func (export "function") (result i32)
+                (i32.add (ref.test (ref $function) (ref.func $f)) (ref.test (ref null nofunc) (ref.func $f))))
+              (func (export "i31") (param $n i32) (result i64)
+                (i64.add
+                  (i64.mul (i64.extend_i32_s (i31.get_s (ref.i31 (local.get $n)))) (i64.const 1000000000))
+                  (i64.extend_i32_s (i31.get_u (ref.i31 (local.get $n))))))
+              (func (export "null-i31") (result i32) (i31.get_s (ref.null i31)))
+              (func (export "table") (param $n i32) (result i32)
+                (table.set $table (i32.const 1) (ref.i31 (i32.const 5)))
+                (table.set $table (local.get $n) (ref.i31 (i32.const 6)))
+                (i31.get_s (ref.cast (ref i31) (table.get $table (i32.const 1)))))
+              (func (export "table-get") (param $n i32) (result i32) (ref.is_null (table.get $table (local.get $n)))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        WasmValue Call(string name, params int[] arguments) => instance.GetFunction(name)!.Call(Array.ConvertAll(arguments, WasmValue.FromI32)) is [var result] ? result : default;
+
+        // i32 = 11, i8 = 0xFF, i16 = 0x8000, then f64 = -2.5 + 1.5 and f32 = 3, i64 = -5, and the i32 of the reference
+        Assert.Equal((((((((11L * 1000) - 1) * 1000) + 255) * 100000) - 32768) * 100000) + 32768 + 2 - 5 + 3, Call("fields", 10).I64);
+        Assert.Equal(1, Call("default").I32);
+        Assert.Throws<WasmTrapException>(() => Call("null-field"));
+        Assert.Throws<WasmTrapException>(() => Call("null-set"));
+        Assert.Equal(2222, Call("vector").I64);
+
+        Assert.Equal((-128 * 1000) + 128, Call("bytes", 0, 0x180).I32);
+        Assert.Equal((-2 * 1000) + 254, Call("bytes", 2, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("bytes", 4, 0));
+        Assert.Throws<WasmTrapException>(() => Call("bytes", -1, 0));
+        Assert.Equal((-32768 * 1000) + 32768, Call("shorts", 1, 0x18000).I32);
+        Assert.Equal((-2 * 1000) + 65534, Call("shorts", 2, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("shorts", 3, 0));
+        Assert.Equal(-3 - 9000000000d + 0.5 + 0.25, Call("numbers", 0).F64);
+        Assert.Equal(4 - 9000000000d + 0.5 + 100, Call("numbers", 1).F64);
+        Assert.Throws<WasmTrapException>(() => Call("numbers", 2));
+        Assert.Equal(42 + 9, Call("references", 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("references", 1));
+        Assert.Throws<WasmTrapException>(() => Call("references", 3));
+        Assert.Equal(1000 + 200 + 3, Call("copy", 1, 0, 4).I32);
+        Assert.Equal(3000 + 400 + 5, Call("copy", 0, 1, 4).I32);
+        Assert.Equal(2000 + 300 + 4, Call("copy", 5, 5, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("copy", 2, 0, 4));
+        Assert.Throws<WasmTrapException>(() => Call("copy", 0, 2, 4));
+        Assert.Throws<WasmTrapException>(() => Call("copy", -1, 0, 2));
+        Assert.Throws<WasmTrapException>(() => Call("null-array"));
+        Assert.Throws<WasmTrapException>(() => Call("null-length"));
+        Assert.Throws<WasmTrapException>(() => Call("too-large"));
+
+        // The bits: base, derived, null base, bytes, null bytes2, i31, struct, null array, i31 of the same value
+        int[] expectedTests = [0b0_1001_0100, 0b0_0100_0101, 0b0_0100_0111, 0b0_0100_0101, 0b0_1000_1000, 0b0_1001_1000, 0b1_0010_0000];
+        Assert.Equal(expectedTests, Enumerable.Range(0, 7).Select(n => Call("test", n).I32));
+        Assert.Equal(1, Call("cast", 2).I32);
+        Assert.Equal(0, Call("cast", 3).I32);
+        Assert.Throws<WasmTrapException>(() => Call("cast", 0));
+        Assert.Throws<WasmTrapException>(() => Call("cast", 4));
+        int[] expectedBranches = [201, 100, 1, 100, 200, 200, 200];
+        Assert.Equal(expectedBranches, Enumerable.Range(0, 7).Select(n => Call("branch", n).I32));
+        Assert.Equal(1, Call("function").I32);
+        Assert.Equal((-1 * 1000000000L) + 0x7FFF_FFFF, Call("i31", -1).I64);
+        Assert.Equal((-0x4000_0000 * 1000000000L) + 0x4000_0000, Call("i31", 0x4000_0000).I64);
+        Assert.Throws<WasmTrapException>(() => Call("null-i31"));
+        Assert.Equal(5, Call("table", 0).I32);
+        Assert.Equal(6, Call("table", 1).I32);
+        Assert.Throws<WasmTrapException>(() => Call("table", 3));
+        Assert.Throws<WasmTrapException>(() => Call("table", -1));
+        Assert.Equal(1, Call("table-get", 2).I32);
+        Assert.Throws<WasmTrapException>(() => Call("table-get", 3));
+    }
+
+    /// <summary>The atomic accesses of each size, on a memory that is shared or not.</summary>
+    [Theory]
+    [InlineData(-1, "")]
+    [InlineData(0, "")]
+    [InlineData(-1, " shared")]
+    [InlineData(0, " shared")]
+    public void AtomicAccesses(int threshold, string shared)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var operations = new StringBuilder();
+        string[] names = ["add", "sub", "and", "or", "xor", "xchg"];
+        (string Type, string Suffix, string Access, int Bits)[] sizes = [("i32", "", "", 32), ("i64", "", "", 64), ("i32", "_u", "8", 8), ("i32", "_u", "16", 16), ("i64", "_u", "8", 8), ("i64", "_u", "16", 16), ("i64", "_u", "32", 32)];
+        foreach (var (type, suffix, access, _) in sizes)
+        {
+            foreach (var name in names)
+            {
+                operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.{name}") (param i32 {type}) (result {type}) ({type}.atomic.rmw{access}.{name}{suffix} offset=8 (local.get 0) (local.get 1)))""");
+            }
+
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.cmpxchg") (param i32 {type} {type}) (result {type}) ({type}.atomic.rmw{access}.cmpxchg{suffix} offset=8 (local.get 0) (local.get 1) (local.get 2)))""");
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.load") (param i32) (result {type}) ({type}.atomic.load{access}{suffix} offset=8 (local.get 0)))""");
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.store") (param i32 {type}) ({type}.atomic.store{access} offset=8 (local.get 0) (local.get 1)))""");
+        }
+
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""(module (memory 1 1{shared}) (func (export "read") (result i64) (i64.load (i32.const 16))) (func (export "write") (param i64) (i64.store (i32.const 16) (local.get 0))) {operations})"""));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        const ulong Initial = 0xF1E2_D3C4_B5A6_9788;
+        const ulong Operand = 0x8F0F_7F3F_9F1F_CFE7;
+        foreach (var (type, _, access, bits) in sizes)
+        {
+            var mask = bits == 64 ? ulong.MaxValue : (1UL << bits) - 1;
+            var initial = Initial & mask;
+            foreach (var name in names)
+            {
+                var expected = name switch { "add" => initial + Operand, "sub" => initial - Operand, "and" => initial & Operand, "or" => initial | Operand, "xor" => initial ^ Operand, _ => Operand };
+                AssertAccess(name, expected, initial, Operand);
+            }
+
+            // The access compares the bits of its size: the replacement is not written when they differ
+            AssertAccess("cmpxchg", Operand, initial, initial, Operand);
+            AssertAccess("cmpxchg", initial, initial, initial ^ 1, Operand);
+            AssertAccess("load", initial, initial);
+            AssertAccess("store", Operand, result: null, Operand);
+
+            void AssertAccess(string name, ulong expectedMemory, ulong? result, params ulong[] operands)
+            {
+                instance.GetFunction("write")!.Call(WasmValue.FromI64(unchecked((long)Initial)));
+                var function = instance.GetFunction($"{type}.{access}.{name}")!;
+                WasmValue[] GetArguments(int address) => [WasmValue.FromI32(address), .. operands.Select(operand => type == "i32" ? WasmValue.FromI32(unchecked((int)operand)) : WasmValue.FromI64(unchecked((long)operand)))];
+                var results = function.Call(GetArguments(8));
+                if (result is { } value)
+                {
+                    Assert.Equal(type == "i32" ? WasmValue.FromI32(unchecked((int)value)) : WasmValue.FromI64(unchecked((long)value)), Assert.Single(results));
+                }
+
+                Assert.Equal((Initial & ~mask) | (expectedMemory & mask), unchecked((ulong)instance.GetFunction("read")!.Call()[0].I64));
+                Assert.Contains("out of bounds", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(65528))).Message, StringComparison.Ordinal);
+                Assert.Contains("out of bounds", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(-8))).Message, StringComparison.Ordinal);
+                if (bits > 8)
+                {
+                    Assert.Contains("unaligned", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(1))).Message, StringComparison.Ordinal);
+                }
+            }
+        }
+    }
+
+    /// <summary>The 128-bit arithmetic: the carry, the borrow, and the high half of the products.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void WideArithmetic(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (func (export "add") (param i64 i64 i64 i64) (result i64 i64) (i64.add128 (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
+              (func (export "sub") (param i64 i64 i64 i64) (result i64 i64) (i64.sub128 (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
+              (func (export "mul_s") (param i64 i64) (result i64 i64) (i64.mul_wide_s (local.get 0) (local.get 1)))
+              (func (export "mul_u") (param i64 i64) (result i64 i64) (i64.mul_wide_u (local.get 0) (local.get 1))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        long[] values = [0, 1, -1, long.MinValue, long.MaxValue, 0x0123_4567_89AB_CDEF, unchecked((long)0xFEDC_BA98_7654_3210)];
+        foreach (var a in values)
+        {
+            foreach (var b in values)
+            {
+                AssertResult((UInt128)((Int128)a * b), "mul_s", a, b);
+                AssertResult((UInt128)(ulong)a * (ulong)b, "mul_u", a, b);
+                foreach (var c in values)
+                {
+                    var left = new UInt128((ulong)b, (ulong)a);
+                    var right = new UInt128((ulong)a, (ulong)c);
+                    AssertResult(unchecked(left + right), "add", a, b, c, a);
+                    AssertResult(unchecked(left - right), "sub", a, b, c, a);
+                }
+            }
+        }
+
+        void AssertResult(UInt128 expected, string name, params long[] arguments)
+        {
+            var results = instance.GetFunction(name)!.Call(Array.ConvertAll(arguments, WasmValue.FromI64));
+            Assert.Equal(expected, new UInt128((ulong)results[1].I64, (ulong)results[0].I64));
+        }
     }
 
     /// <summary>The bytes of a memory move to an array when the host asks for them, in the middle of the code that uses the memory.</summary>

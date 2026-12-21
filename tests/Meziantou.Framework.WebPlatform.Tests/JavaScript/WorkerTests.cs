@@ -501,6 +501,101 @@ public sealed class WorkerTests : IDisposable
         Assert.Equal("1 true n|2 true n", title);
     }
 
+    /// <summary>
+    /// The workers of a worker that ends clean up on their own threads (e.g. they release their locks): a host that advances
+    /// a fake clock waits for them.
+    /// </summary>
+    [Fact]
+    public void HasRunningWorkers_NestedWorkerOfAnEndedWorker_IsTrueUntilItEnds()
+    {
+        var root = _contexts.Create(new BrowsingContextOptions()).EventLoop;
+        var worker = new DomEventLoop(root, static () => { });
+        worker.OnWorkerThreadStarted();
+        DomEventLoop? child = null;
+        DomEventLoop? grandchild = null;
+        child = new DomEventLoop(worker, () => child!.OnWorkerEnding());
+        child.OnWorkerThreadStarted();
+        grandchild = new DomEventLoop(child, () => grandchild!.OnWorkerEnding());
+        grandchild.OnWorkerThreadStarted();
+        var notStarted = new DomEventLoop(worker, static () => { });
+        Assert.False(root.HasRunningWorkers);
+
+        worker.Dispose();
+        Assert.True(root.HasRunningWorkers);
+
+        child.Dispose();
+        Assert.True(root.HasRunningWorkers);
+
+        grandchild.Dispose();
+        Assert.False(root.HasRunningWorkers);
+        Assert.False(root.HasWorkers);
+        notStarted.Dispose();
+    }
+
+    [Fact]
+    public void HasRunningWorkers_NestedWorkerOfAWorkerEndedBeforeItsOwner_IsTrueUntilItEnds()
+    {
+        var root = _contexts.Create(new BrowsingContextOptions()).EventLoop;
+        var worker = new DomEventLoop(root, static () => { });
+        worker.OnWorkerThreadStarted();
+        var child = new DomEventLoop(worker, static () => { });
+        child.OnWorkerThreadStarted();
+        DomEventLoop? grandchild = null;
+        grandchild = new DomEventLoop(child, () => grandchild!.OnWorkerEnding());
+        grandchild.OnWorkerThreadStarted();
+
+        child.Dispose();
+        worker.Dispose();
+        Assert.True(root.HasRunningWorkers);
+
+        grandchild.Dispose();
+        Assert.False(root.HasRunningWorkers);
+        Assert.False(root.HasWorkers);
+    }
+
+    [Fact]
+    public async Task SharedWorker_BroadcastsMessagesOnceItsCreatorIsClosed()
+    {
+        AddScript("https://example.com/dir/shared.js", """
+            const before = new BroadcastChannel('before');
+            onconnect = e => {
+              const port = e.ports[0];
+              port.onmessage = () => {
+                before.postMessage('before');
+                new BroadcastChannel('after').postMessage('after');
+              };
+              port.postMessage('connected');
+            };
+            """);
+        _loader.Resources["https://example.com/dir/popup.html"] = new DocumentResource("""
+            <script>
+              new SharedWorker('shared.js').port.onmessage = () => opener.connect();
+            </script>
+            """);
+        var document = Load("""
+            <script>
+              const results = [];
+              for (const name of ['before', 'after']) {
+                new BroadcastChannel(name).onmessage = e => { results.push(e.data); if (results.length === 2) document.title = results.join(); };
+              }
+
+              const popup = window.open('popup.html');
+              function connect() {
+                const port = new SharedWorker('shared.js').port;
+                port.onmessage = () => {
+                  popup.close();
+                  setTimeout(function wait() {
+                    if (popup.closed) setTimeout(() => port.postMessage('broadcast'), 10);
+                    else setTimeout(wait, 1);
+                  }, 1);
+                };
+              }
+            </script>
+            """);
+
+        Assert.Equal("before,after", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task SharedWorker_DistinctOpaqueOriginsDoNotShareAWorker()
     {

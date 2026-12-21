@@ -242,6 +242,9 @@
   "html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-cross-origin.html": {
     "total": 1
   },
+  "html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-samedoc-display-swap.html": {
+    "total": 1
+  },
   "html/browsers/browsing-the-web/history-traversal/persisted-user-state-restoration/scroll-restoration-navigation-samedoc.html": {
     "total": 1
   },
@@ -381,11 +384,9 @@
     "harness": "ERROR",
     "total": 6,
     "failures": {
-      "cross-origin grandparent sets location in same-doc navigation": "NOTRUN",
-      "cross-origin grandparent sets location to about:srcdoc": "TIMEOUT",
       "cross-origin grandparent with sandboxed srcdoc grandchild that self navigate": "NOTRUN",
       "same-origin grandparent sets location in same-doc navigation": "NOTRUN",
-      "same-origin grandparent sets location to about:srcdoc": "NOTRUN",
+      "same-origin grandparent sets location to about:srcdoc": "TIMEOUT",
       "same-origin grandparent with sandboxed srcdoc grandchild that self navigates": "NOTRUN"
     }
   },
@@ -586,6 +587,12 @@
   },
   "html/browsers/browsing-the-web/navigating-across-documents/refresh/subresource.any.js#dedicatedworker": {
     "total": 2
+  },
+  "html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html": {
+    "total": 3,
+    "failures": {
+      "Form submission should win out over reload if submit() is called after reload()": "FAIL"
+    }
   },
   "html/browsers/browsing-the-web/navigating-across-documents/replace-before-load/a-click-during-load.html": {
     "total": 1
@@ -986,6 +993,9 @@
   "html/browsers/browsing-the-web/scroll-to-fragid/fragment-and-encoding.html": {
     "total": 4
   },
+  "html/browsers/browsing-the-web/scroll-to-fragid/fragment-should-decode-invalid-utf-8-to-replacement-characters.html": {
+    "total": 6
+  },
   "html/browsers/browsing-the-web/scroll-to-fragid/html-fragment-in-svg-foreign-object-scrolls-ancestors.html": {
     "total": 1
   },
@@ -1206,7 +1216,16 @@
   "html/browsers/history/the-history-interface/history-associated-with-document.window.js": {
     "total": 4
   },
+  "html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html": {
+    "total": 3,
+    "failures": {
+      "A URL with the same username and password should be allowed": "FAIL"
+    }
+  },
   "html/browsers/history/the-history-interface/history-state-after-bfcache.window.js": {
+    "total": 1
+  },
+  "html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html": {
     "total": 1
   },
   "html/browsers/history/the-history-interface/history_back.html": {
@@ -1327,6 +1346,9 @@
     "total": 1
   },
   "html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html": {
+    "total": 1
+  },
+  "html/browsers/history/the-history-interface/replacestate-replaces-current-entry.html": {
     "total": 1
   },
   "html/browsers/history/the-history-interface/traverse-during-beforeunload.html": {
@@ -2038,6 +2060,9 @@
   },
   "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain.html": {
     "total": 4
+  },
+  "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_about_blank_access.https.html": {
+    "total": 1
   },
   "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html": {
     "total": 12

@@ -5,7 +5,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
 /// <summary>
 /// The used sizes of the tracks of a grid container in one axis and the names of its lines, recorded by the grid layout (see
-/// <see cref="LayoutContext.OnGridLaidOut"/>) for the resolved value of <c>grid-template-columns</c> and <c>grid-template-rows</c>
+/// <see cref="GridContainerState.TrackSizes"/>) for the resolved value of <c>grid-template-columns</c> and <c>grid-template-rows</c>
 /// (https://drafts.csswg.org/css-grid-2/#resolved-track-list).
 /// </summary>
 /// <param name="sizes">The used sizes of all the tracks, implicit and explicit, in the order of the lines (in px, zoomed: the coordinates of the fragment tree).</param>

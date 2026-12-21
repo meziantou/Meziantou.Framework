@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -703,5 +705,74 @@ public sealed class FlexFormattingContextTests : IDisposable
             </div>
             """);
         Assert.Equal(Rect(0, 0, 10, 100), GetRect(document, "a"));
+    }
+
+    [Fact]
+    public void FlexItem_UsedAgain_HasTheStateOfANewItem()
+    {
+        var document = Parse("<div id=a style='display: flex'><div id=b></div></div>");
+        var engine = document.GetLayoutEngine();
+        var context = new LayoutContext(engine, document, document.GetStyleEngine().Environment);
+        var styleA = document.GetStyleEngine().GetStyle(document.QuerySelector("#a")!).Layout;
+        var styleB = document.GetStyleEngine().GetStyle(document.QuerySelector("#b")!).Layout;
+        var (boxA, boxB) = ((ContainerBox)engine.EnsureLayout()!.Box, engine.GetFragments(document.QuerySelector("#b")!)[0].Box);
+        var item = FlexLayoutAlgorithm.FlexItem.Rent(context, boxA, styleA, 3, 4);
+
+        // Each field gets the bytes of a value that is not the default one (the references get an object)
+        var fields = typeof(FlexLayoutAlgorithm.FlexItem).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        Assert.True(fields.Length > 40);
+        foreach (var field in fields)
+        {
+            field.SetValue(item, CreateValue(field.FieldType));
+            Assert.NotEqual(GetDefault(field.FieldType), field.GetValue(item));
+        }
+
+        FlexLayoutAlgorithm.FlexItem.Return(context, item);
+        var other = FlexLayoutAlgorithm.FlexItem.Rent(context, boxB, styleB, 5, 6);
+        Assert.Same(item, other);
+        Assert.Same(boxB, other.Box);
+        Assert.Same(styleB, other.Style);
+        Assert.Equal((5, 6), (other.Index, other.Order));
+        foreach (var field in fields)
+        {
+            if (field.Name is "<Box>k__BackingField" or "<Style>k__BackingField" or "<Index>k__BackingField" or "<Order>k__BackingField")
+                continue;
+
+            Assert.True(Equals(GetDefault(field.FieldType), field.GetValue(other)), field.Name);
+        }
+
+        Assert.NotSame(other, FlexLayoutAlgorithm.FlexItem.Rent(context, boxA, styleA, 0, 0));
+
+        static object? GetDefault(Type type) => type.IsValueType && Nullable.GetUnderlyingType(type) is null ? RuntimeHelpers.GetUninitializedObject(type) : null;
+
+        static object CreateValue(Type type)
+        {
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            if (type == typeof(bool))
+                return true;
+
+            if (type == typeof(double))
+                return 12.5d;
+
+            if (type == typeof(int))
+                return 7;
+
+            if (type == typeof(long))
+                return 7L;
+
+            if (type.IsEnum)
+                return Enum.ToObject(type, 1);
+
+            var value = RuntimeHelpers.GetUninitializedObject(type);
+            if (type.IsValueType)
+            {
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+                {
+                    field.SetValue(value, CreateValue(field.FieldType));
+                }
+            }
+
+            return value;
+        }
     }
 }

@@ -422,6 +422,56 @@ public partial class JsObject
         }
     }
 
+    /// <summary>Sets slots of the dense storage to a value (the slots are in range); false when the storage is not of the kind of the value (it does not change).</summary>
+    private protected bool TryFillDenseSlots(int start, int count, JsValue value)
+    {
+        JsEngine.CountCurrentWork(count);
+        var position = start + _elementStart;
+        switch (_elementKind)
+        {
+            case ElementKind.Number when value.IsNumber:
+                {
+                    // As StoreDenseElement: a NaN that has the bits of a hole is not a hole
+                    var number = value.NumberValue;
+                    var slots = ((double[])_elements!).AsSpan(position, count);
+                    UpdateDenseCount(start, count);
+                    slots.Fill(double.IsNaN(number) ? double.NaN : number);
+                    return true;
+                }
+
+            case ElementKind.Reference when !value.IsNumber:
+                UpdateDenseCount(start, count);
+                ((CellSlot[])_elements!).AsSpan(position, count).Fill(new CellSlot(value.Cell));
+                return true;
+
+            case ElementKind.Mixed:
+                UpdateDenseCount(start, count);
+                ((JsValue[])_elements!).AsSpan(position, count).Fill(value);
+                return true;
+
+            default:
+                return false;
+        }
+
+        // The holes become elements
+        void UpdateDenseCount(int start, int count)
+        {
+            if (_denseCount == 0)
+            {
+                _denseCount = count;
+                return;
+            }
+
+            for (var i = start; i < start + count; i++)
+            {
+                if (IsDenseHole(i))
+                {
+                    _denseCount++;
+                }
+            }
+        }
+    }
+
     /// <summary>Truncates the dense elements (the length of an array decreased: the elements are below the previous length).</summary>
     internal void TruncateElements(uint length, uint previousLength)
     {

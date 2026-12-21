@@ -425,6 +425,12 @@
   "navigation-api/navigate-event/navigate-event-canintercept-cross-port.html": {
     "total": 1
   },
+  "navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html": {
+    "total": 3,
+    "failures": {
+      "canIntercept should be true for the same username and password": "FAIL"
+    }
+  },
   "navigation-api/navigate-event/navigate-form-get-sourceElement.html": {
     "total": 2
   },
@@ -517,6 +523,12 @@
   },
   "navigation-api/navigate-event/navigate-navigation-navigate.html": {
     "total": 1
+  },
+  "navigation-api/navigate-event/navigate-svg-anchor-download-userInitiated.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/navigate-svg-anchor-download.html": {
+    "total": 2
   },
   "navigation-api/navigate-event/navigate-svg-anchor-fragment.html": {
     "total": 1
@@ -1461,8 +1473,11 @@
   "navigation-api/precommit-handler/precommitHandler-redirect-replace.html": {
     "total": 1
   },
+  "navigation-api/precommit-handler/precommitHandler-redirect-throws-detached-iframe.html": {
+    "total": 1
+  },
   "navigation-api/precommit-handler/precommitHandler-redirect-throws.html": {
-    "total": 8
+    "total": 7
   },
   "navigation-api/precommit-handler/precommitHandler-reload.html": {
     "total": 3

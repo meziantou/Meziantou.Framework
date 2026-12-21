@@ -1635,6 +1635,53 @@ public sealed class JsEngineTests
         }
     }
 
+    [Fact]
+    public void Timeout_SetWhileTheScriptRuns_StartsAtTheNextCheckAndStopsTheScript()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var engineScope = engine.Enter();
+        var times = new List<TimeSpan?>();
+        realm.GlobalObject.SetProperty("setTimeLimit", realm.CreateFunction("setTimeLimit", 0, (_, _) =>
+        {
+            times.Add(engine.GetRemainingTime());
+            Thread.Sleep(20);
+
+            // The entry started without a timeout: the time before the first check is not counted
+            engine.Options.Timeout = TimeSpan.FromHours(1);
+            times.Add(engine.GetRemainingTime());
+
+            // The next changes keep the start
+            Thread.Sleep(20);
+            engine.Options.Timeout = TimeSpan.FromMilliseconds(10);
+            times.Add(engine.GetRemainingTime());
+            return JsValue.Undefined;
+        }));
+
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("setTimeLimit(); while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.Null(times[0]);
+        Assert.Equal(TimeSpan.FromHours(1), times[1]);
+        Assert.True(times[2] < TimeSpan.Zero);
+
+        // The next entries have the timeout from their start
+        exception = Assert.Throws<JsTerminationException>(() => realm.Execute("while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+        engine.Options.Timeout = null;
+        Assert.Equal(3, realm.Execute("1 + 2").AsNumber());
+    }
+
+    [Fact]
+    public void Timeout_SetByADebuggerCallback_StopsTheScript()
+    {
+        using var engine = new JsEngine();
+        engine.Options.Debugger = new DelegateDebugger(_ => engine.Options.Timeout = TimeSpan.FromMilliseconds(50));
+        var realm = engine.CreateRealm();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+    }
+
     // A long built-in checks the limits while it runs: the timeout of the scope elapses during the operation (nothing
     // else runs in the scope), and the script stops before the operation completes
     [Theory]
@@ -2248,6 +2295,45 @@ public sealed class JsEngineTests
         Assert.Equal(JsPromiseState.Rejected, state);
         Assert.True(module.HasEvaluationError);
         Assert.Equal(new JsSourceLocation("module.js", 2, 3), module.EvaluationErrorLocation);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecursionLimit_ConstructorCalledByABuiltIn_CountsOneCall(bool enableCompilation)
+    {
+        // Each level is 3 calls: the getter, Reflect.construct and the constructor (the limit is reached before the end of the
+        // stack of the threads of Windows)
+        using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 150, EnableCompilation = enableCompilation, CompilationThreshold = 2 });
+        var result = engine.CreateRealm().Execute("""
+            class C { constructor(value) { this.value = value.p; } }
+            let count = 0;
+            const value = { get p() { count++; return Reflect.construct(C, [value]); } };
+            const results = [];
+            for (let i = 0; i < 5; i++) { count = 0; try { new C(value); } catch (e) { results.push(count + e.name); } }
+            results.join();
+            """);
+        Assert.Equal("50RangeError,50RangeError,50RangeError,50RangeError,50RangeError", result.AsString());
+    }
+
+    [Theory]
+    [InlineData("function f() { !f(); } f()")]
+    [InlineData("function f() { return 1 + f(); } f()")]
+    [InlineData("class C { constructor() { !new C(); } } new C()")]
+    [InlineData("function leaf() { return 1; } function f(n) { return n === 0 ? 1 + leaf() : 1 + f(n - 1); } f(1); f(1); f(1); f(39)")]
+    [InlineData("class Leaf { } function f(n) { return n === 0 ? !new Leaf() : 1 + f(n - 1); } f(1); f(1); f(1); f(39)")]
+    public void RecursionLimit_LocationOfTheError_IsTheSameInTheCompiledCode(string code)
+    {
+        Assert.Equal(GetLocation(enableCompilation: false), GetLocation(enableCompilation: true));
+
+        JsSourceLocation? GetLocation(bool enableCompilation)
+        {
+            // (the compiled functions call each other without the interpreter below 64 nested calls)
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 40, EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+            var exception = Assert.Throws<JsException>(() => engine.CreateRealm().Execute(code));
+            Assert.Contains("Maximum call stack size exceeded", exception.Message);
+            return exception.Location;
+        }
     }
 
     [Fact]

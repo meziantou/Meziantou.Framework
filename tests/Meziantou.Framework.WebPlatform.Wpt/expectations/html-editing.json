@@ -720,6 +720,106 @@
   "html/editing/editing-0/making-entire-documents-editable-the-designmode-idl-attribute/user-interaction-editing-designMode.html": {
     "total": 3
   },
+  "html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/arguments.tentative.https.html": {
+    "total": 28,
+    "failures": {
+      "addWords() accepts a Set": "FAIL",
+      "addWords() accepts an empty array": "FAIL",
+      "addWords() consumes an iterable to the end": "FAIL",
+      "addWords() converts each element once, in order": "FAIL",
+      "addWords() converts non-string elements to strings": "FAIL",
+      "addWords() requires an argument": "FAIL",
+      "addWords() rethrows an exception from converting an element": "FAIL",
+      "addWords() rethrows an exception from the iterator": "FAIL",
+      "addWords() throws a TypeError for a Symbol element": "FAIL",
+      "addWords() throws a TypeError for a non-iterable object": "FAIL",
+      "addWords() throws a TypeError for a number": "FAIL",
+      "addWords() throws a TypeError for a string": "FAIL",
+      "addWords() throws a TypeError for null": "FAIL",
+      "addWords() throws a TypeError for undefined": "FAIL",
+      "removeWords() accepts a Set": "FAIL",
+      "removeWords() accepts an empty array": "FAIL",
+      "removeWords() consumes an iterable to the end": "FAIL",
+      "removeWords() converts each element once, in order": "FAIL",
+      "removeWords() converts non-string elements to strings": "FAIL",
+      "removeWords() requires an argument": "FAIL",
+      "removeWords() rethrows an exception from converting an element": "FAIL",
+      "removeWords() rethrows an exception from the iterator": "FAIL",
+      "removeWords() throws a TypeError for a Symbol element": "FAIL",
+      "removeWords() throws a TypeError for a non-iterable object": "FAIL",
+      "removeWords() throws a TypeError for a number": "FAIL",
+      "removeWords() throws a TypeError for a string": "FAIL",
+      "removeWords() throws a TypeError for null": "FAIL",
+      "removeWords() throws a TypeError for undefined": "FAIL"
+    }
+  },
+  "html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/frameless-document.tentative.https.html": {
+    "total": 7,
+    "failures": {
+      "A document from DOMParser has its own dictionary": "FAIL",
+      "A document from a template's content document has its own dictionary": "FAIL",
+      "A document from createDocument() has its own dictionary": "FAIL",
+      "A document from createHTMLDocument() has its own dictionary": "FAIL",
+      "A document from new Document() has its own dictionary": "FAIL",
+      "An iframe's document has its own dictionary from its own realm": "FAIL",
+      "Two created documents have different dictionaries": "FAIL"
+    }
+  },
+  "html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/idl.tentative.https.html": {
+    "total": 12,
+    "failures": {
+      "Assigning to spellCheckCustomDictionary throws in strict mode": "FAIL",
+      "SpellCheckCustomDictionary has no constructor": "FAIL",
+      "The spellCheckCustomDictionary getter requires a Document": "FAIL",
+      "addWords() is an operation on SpellCheckCustomDictionary.prototype": "FAIL",
+      "addWords() requires a SpellCheckCustomDictionary": "FAIL",
+      "addWords() returns undefined": "FAIL",
+      "removeWords() is an operation on SpellCheckCustomDictionary.prototype": "FAIL",
+      "removeWords() requires a SpellCheckCustomDictionary": "FAIL",
+      "removeWords() returns undefined": "FAIL",
+      "spellCheckCustomDictionary is a readonly attribute on Document.prototype": "FAIL",
+      "spellCheckCustomDictionary returns a SpellCheckCustomDictionary": "FAIL",
+      "spellCheckCustomDictionary returns the same object each time": "FAIL"
+    }
+  },
+  "html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/ignored-inputs.tentative.https.html": {
+    "total": 30,
+    "failures": {
+      "A very long word does not throw": "FAIL",
+      "Adding a word twice and removing it twice does not throw": "FAIL",
+      "Ignored words mixed with valid words do not throw": "FAIL",
+      "Removing a word that is not present does not throw": "FAIL",
+      "The dictionary of a document whose iframe was removed does not throw": "FAIL",
+      "Words with whitespace inside them do not throw": "FAIL",
+      "addWords() does not throw for a lone high surrogate": "FAIL",
+      "addWords() does not throw for a lone low surrogate inside a word": "FAIL",
+      "addWords() does not throw for a reversed surrogate pair": "FAIL",
+      "addWords() does not throw for a space": "FAIL",
+      "addWords() does not throw for a word that ends in whitespace once a soft hyphen is removed": "FAIL",
+      "addWords() does not throw for a word with a trailing U+3000 IDEOGRAPHIC SPACE": "FAIL",
+      "addWords() does not throw for a word with leading whitespace": "FAIL",
+      "addWords() does not throw for a word with trailing whitespace": "FAIL",
+      "addWords() does not throw for only U+00AD SOFT HYPHEN, empty after normalization": "FAIL",
+      "addWords() does not throw for only U+200B ZERO WIDTH SPACE, empty after normalization": "FAIL",
+      "addWords() does not throw for only U+FE0F VARIATION SELECTOR-16, empty after normalization": "FAIL",
+      "addWords() does not throw for the empty string": "FAIL",
+      "removeWords() does not throw for a lone high surrogate": "FAIL",
+      "removeWords() does not throw for a lone low surrogate inside a word": "FAIL",
+      "removeWords() does not throw for a reversed surrogate pair": "FAIL",
+      "removeWords() does not throw for a space": "FAIL",
+      "removeWords() does not throw for a word that ends in whitespace once a soft hyphen is removed": "FAIL",
+      "removeWords() does not throw for a word with a trailing U+3000 IDEOGRAPHIC SPACE": "FAIL",
+      "removeWords() does not throw for a word with leading whitespace": "FAIL",
+      "removeWords() does not throw for a word with trailing whitespace": "FAIL",
+      "removeWords() does not throw for only U+00AD SOFT HYPHEN, empty after normalization": "FAIL",
+      "removeWords() does not throw for only U+200B ZERO WIDTH SPACE, empty after normalization": "FAIL",
+      "removeWords() does not throw for only U+FE0F VARIATION SELECTOR-16, empty after normalization": "FAIL",
+      "removeWords() does not throw for the empty string": "FAIL"
+    }
+  },
+  "html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/secure-context.tentative.html": {
+    "total": 2
+  },
   "html/editing/editing-0/spelling-and-grammar-checking/spellcheck-default-behavior.html": {
     "total": 5,
     "failures": {

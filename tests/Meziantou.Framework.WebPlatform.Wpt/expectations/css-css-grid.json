@@ -653,6 +653,9 @@
   "css/css-grid/alignment/grid-align-baseline-005.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/alignment/grid-align-baseline-dynamic-resize-001.html": {
+    "total": 1
+  },
   "css/css-grid/alignment/grid-align-baseline-explicit-placement.html": {
     "reftest": "PASS"
   },
@@ -1073,6 +1076,12 @@
   "css/css-grid/alignment/grid-container-baseline-first-item-in-grid-order.html": {
     "total": 1
   },
+  "css/css-grid/alignment/grid-container-baseline-inline-block-first-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/alignment/grid-container-baseline-item-without-baseline-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/alignment/grid-content-alignment-and-self-alignment-001.html": {
     "total": 24
   },
@@ -1406,30 +1415,6 @@
   "css/css-grid/alignment/grid-item-auto-margins-overflow-002.html": {
     "reftest": "PASS"
   },
-  "css/css-grid/alignment/grid-item-content-baseline-001.html": {
-    "reftest": "FAIL"
-  },
-  "css/css-grid/alignment/grid-item-content-baseline-002.html": {
-    "reftest": "FAIL"
-  },
-  "css/css-grid/alignment/grid-item-content-baseline-003.html": {
-    "reftest": "FAIL"
-  },
-  "css/css-grid/alignment/grid-item-content-baseline-004.html": {
-    "reftest": "FAIL"
-  },
-  "css/css-grid/alignment/grid-item-mixed-baseline-001.html": {
-    "reftest": "FAIL"
-  },
-  "css/css-grid/alignment/grid-item-mixed-baseline-002.html": {
-    "reftest": "PASS"
-  },
-  "css/css-grid/alignment/grid-item-mixed-baseline-003.html": {
-    "reftest": "PASS"
-  },
-  "css/css-grid/alignment/grid-item-mixed-baseline-004.html": {
-    "reftest": "FAIL"
-  },
   "css/css-grid/alignment/grid-item-no-aspect-ratio-stretch-1.html": {
     "reftest": "PASS"
   },
@@ -1494,6 +1479,9 @@
     "reftest": "PASS"
   },
   "css/css-grid/alignment/grid-justify-content-space-between-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/alignment/grid-justify-content-start-overflow-001.html": {
     "reftest": "PASS"
   },
   "css/css-grid/alignment/grid-justify-content-vertical-lr-001.html": {
@@ -2739,6 +2727,24 @@
   "css/css-grid/grid-items/grid-item-direction-rtl-001.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-dynamic-abspos-child-007.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-items/grid-item-dynamic-min-contribution-001.html": {
     "total": 7
   },
@@ -3874,13 +3880,13 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003a.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003b.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003c.html": {
     "reftest": "PASS"
@@ -3913,6 +3919,12 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-008.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-009.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-010.html": {
     "reftest": "FAIL"
   },
   "css/css-grid/grid-lanes/baseline/column-grid-lanes-item-baseline-001.html": {
@@ -3950,9 +3962,6 @@
   },
   "css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html": {
     "reftest": "PASS"
-  },
-  "css/css-grid/grid-lanes/baseline/grid-lanes-grid-item-content-baseline-001.html": {
-    "reftest": "FAIL"
   },
   "css/css-grid/grid-lanes/baseline/grid-lanes-grid-item-self-baseline-001.html": {
     "reftest": "PASS"
@@ -4800,6 +4809,12 @@
   "css/css-grid/grid-lanes/row-min-max-content-container.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/column-subgrid-abs-pos-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/column-subgrid-abs-pos-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/column/grid-lanes-subgrid-001a.html": {
     "reftest": "PASS"
   },
@@ -4842,6 +4857,12 @@
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-006.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-008.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-010.html": {
     "reftest": "PASS"
   },
@@ -4878,6 +4899,12 @@
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-006.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-008.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-010.html": {
     "reftest": "PASS"
   },
@@ -4894,6 +4921,12 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/row-line-names-015.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row-subgrid-abs-pos-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row-subgrid-abs-pos-002.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row/grid-lanes-subgrid-001a.html": {
@@ -5023,11 +5056,50 @@
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignment-left-right-writing-modes.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/column-subgrid-align-content-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/column-subgrid-align-items-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/column-subgrid-alignment-in-stacking-axis-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/column-subgrid-alignment-in-subgridded-axis-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/column-subgrid-stretch-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/row-subgrid-alignment-in-stacking-axis-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/row-subgrid-alignment-in-subgridded-axis-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/row-subgrid-justify-content-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/row-subgrid-justify-items-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/row-subgrid-stretch-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001b.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002b.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002c.html": {
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-003.html": {
     "reftest": "PASS"
@@ -5039,19 +5111,136 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/independent-formatting-context.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-002.html": {
     "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-008.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-009.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-010.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-012.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-013.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-014.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-larger-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-larger-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-normal-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/column-subgrid-grid-gap-smaller-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-008.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-009.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-010.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-012.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-013.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-014.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-larger-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-larger-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-normal-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/gap/row-subgrid-grid-gap-smaller-001.html": {
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-001a.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-001b.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-002a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-002b.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-002c.html": {
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-003.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/independent-formatting-context.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid-001.html": {
     "reftest": "PASS"
@@ -5063,6 +5252,18 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/grid-lanes-subgrid.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/nested-subgrid-auto-and-explicit-placement.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/nested-subgrid-candidate-ranges.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/nested-subgrid-extra-margins.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/track-sizing/nested-subgrid-resolved-placement.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/alignment/column-subgrid-alignment-in-subgridded-axis-001.html": {
@@ -6283,7 +6484,7 @@
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-004.html": {
     "reftest": "PASS"
   },
-  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-005.tentative.html": {
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-005.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-006.html": {
@@ -6376,7 +6577,7 @@
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-fit-content-002.html": {
     "reftest": "PASS"
   },
-  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-fit-content-003.tentative.html": {
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-fit-content-003.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-fit-content-004.html": {
@@ -6391,7 +6592,7 @@
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-max-content-002.html": {
     "reftest": "PASS"
   },
-  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-max-content-003.tentative.html": {
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-max-content-003.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-max-content-004.html": {
@@ -6406,7 +6607,7 @@
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-min-content-002.html": {
     "reftest": "PASS"
   },
-  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-min-content-003.tentative.html": {
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-min-content-003.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-min-content-004.html": {
@@ -6818,6 +7019,9 @@
   "css/css-grid/grid-model/grid-painting-rtl-001.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-model/grid-scrollable-overflow-dynamic-transform-001.html": {
+    "total": 2
+  },
   "css/css-grid/grid-model/grid-scrolled-painting-001.html": {
     "reftest": "PASS"
   },
@@ -7163,6 +7367,9 @@
   "css/css-grid/layout-algorithm/grid-item-sizing-orthogonal-flows-001.html": {
     "total": 4
   },
+  "css/css-grid/layout-algorithm/grid-item-spanning-flexible-tracks-padding-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/layout-algorithm/grid-item-stale-block-size-001.html": {
     "total": 1
   },
@@ -7334,6 +7541,7 @@
   "css/css-grid/parsing/grid-content-sized-columns-resolution.html": {
     "total": 42,
     "failures": {
+      "Element 'gridAutoMaxContentUnsorted' grid-template-columns value computes to '40px 50px'": "FAIL",
       "Element 'gridAutoMaxContentUnsortedConstrained' grid-template-columns value computes to '40px 50px'": "FAIL",
       "Element 'gridFixedMinContentAndMaxContentUnsorted' grid-template-columns value computes to '30px 50px'": "FAIL",
       "Element 'gridFixedMinContentAndMaxContentUnsortedConstrained' grid-template-columns value computes to '30px 50px'": "FAIL",
@@ -7663,6 +7871,18 @@
     "crashtest": "PASS"
   },
   "css/css-grid/subgrid/crashtests/nested-row-subgrids-intrinsic-sizing.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/subgrid/crashtests/nested-subgrids-track-sizing-recursion-001.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/subgrid/crashtests/nested-subgrids-track-sizing-recursion-002.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/subgrid/crashtests/nested-subgrids-track-sizing-recursion-003.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/subgrid/crashtests/nested-subgrids-track-sizing-recursion-004.html": {
     "crashtest": "PASS"
   },
   "css/css-grid/subgrid/crashtests/subgrid-auto-placed-overflowing-span-crash.html": {

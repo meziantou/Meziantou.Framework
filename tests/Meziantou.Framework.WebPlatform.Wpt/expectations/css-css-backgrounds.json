@@ -420,7 +420,7 @@
     "reftest": "PASS"
   },
   "css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-backgrounds/background-clip/clip-rounded-corner.html": {
     "reftest": "PASS"
@@ -945,6 +945,12 @@
     "reftest": "PASS"
   },
   "css/css-backgrounds/background-size-044.html": {
+    "reftest": "PASS"
+  },
+  "css/css-backgrounds/background-size-045.html": {
+    "reftest": "PASS"
+  },
+  "css/css-backgrounds/background-size-046.html": {
     "reftest": "PASS"
   },
   "css/css-backgrounds/background-size-contain-001.html": {

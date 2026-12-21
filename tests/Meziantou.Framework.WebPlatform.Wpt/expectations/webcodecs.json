@@ -44,10 +44,10 @@
     }
   },
   "webcodecs/audio-decoder.https.any.js": {
-    "total": 34
+    "total": 35
   },
   "webcodecs/audio-decoder.https.any.js#dedicatedworker": {
-    "total": 34
+    "total": 35
   },
   "webcodecs/audio-encoder-aac-description.html": {
     "total": 3,
@@ -79,7 +79,7 @@
     }
   },
   "webcodecs/audio-encoder.https.any.js": {
-    "total": 27
+    "total": 28
   },
   "webcodecs/audio-serialization.crossAgentCluster.https.html": {
     "total": 7
@@ -272,111 +272,117 @@
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?adts_aac": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?flac": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?mp3": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?mp4_aac": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?opus": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_alaw": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_f32": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s16": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s24": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s32": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_u8": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_ulaw": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?vorbis": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?adts_aac": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?flac": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?mp3": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?mp4_aac": {
     "harness": "ERROR",
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test configure() with an unsupported codec outputs the audio decoded with the previous configuration": "NOTRUN",
       "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?opus": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_alaw": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_f32": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s16": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s24": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s32": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_u8": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_ulaw": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?vorbis": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/chunk-serialization.any.js": {
     "total": 3
@@ -930,14 +936,14 @@
     }
   },
   "webcodecs/video-decoder.https.any.js": {
-    "total": 33,
+    "total": 37,
     "failures": {
       "Test that VideoDecoder.isConfigSupported() accepts config:variant 1 of h264 codec string": "FAIL",
       "Test that VideoDecoder.isConfigSupported() accepts config:variant 2 of h264 codec string": "FAIL"
     }
   },
   "webcodecs/video-decoder.https.any.js#dedicatedworker": {
-    "total": 33,
+    "total": 37,
     "failures": {
       "Test that VideoDecoder.isConfigSupported() accepts config:variant 1 of h264 codec string": "FAIL",
       "Test that VideoDecoder.isConfigSupported() accepts config:variant 2 of h264 codec string": "FAIL"
@@ -1005,14 +1011,52 @@
     "total": 2
   },
   "webcodecs/video-encoder-h264.https.any.js#dedicatedworker?baseline": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/video-encoder-h264.https.any.js#dedicatedworker?high": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
@@ -1023,20 +1067,77 @@
     }
   },
   "webcodecs/video-encoder-h264.https.any.js#dedicatedworker?main": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/video-encoder-h264.https.any.js?baseline": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/video-encoder-h264.https.any.js?high": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
@@ -1047,8 +1148,27 @@
     }
   },
   "webcodecs/video-encoder-h264.https.any.js?main": {
-    "total": 1,
+    "total": 20,
     "failures": {
+      "H264 encoding preserves timestamp-to-picture association with reordered frames": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with an initial zero duration, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with equal frame end timestamps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with negative start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps in realtime, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with nonzero start and gaps, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with unset durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with variable durations and a forced keyframe, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero durations, prefer-software": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, no-preference": "PRECONDITION_FAILED",
+      "H264 encoding preserves timestamps with zero start, prefer-software": "PRECONDITION_FAILED",
       "Test that encoding with a specific H264 profile actually produces that profile.": "PRECONDITION_FAILED"
     }
   },
@@ -1683,10 +1803,10 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?av1": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h264_annexb": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1696,6 +1816,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1714,7 +1835,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h264_avc": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1724,6 +1845,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1742,16 +1864,16 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h265_annexb": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h265_hevc": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?vp8": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?vp9": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1761,6 +1883,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1779,10 +1902,10 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?av1": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h264_annexb": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1792,6 +1915,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1810,7 +1934,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h264_avc": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1820,6 +1944,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1838,16 +1963,16 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h265_annexb": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h265_hevc": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?vp8": {
-    "total": 23
+    "total": 24
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?vp9": {
-    "total": 23,
+    "total": 24,
     "failures": {
       "Close while decoding corrupt frame": "PRECONDITION_FAILED",
       "Decode a key frame": "PRECONDITION_FAILED",
@@ -1857,6 +1982,7 @@
       "Decode empty frame": "PRECONDITION_FAILED",
       "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
       "Test configure()": "PRECONDITION_FAILED",
+      "Test configure() outputs the frames of the chunks decoded before it": "PRECONDITION_FAILED",
       "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
       "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
       "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
@@ -1911,69 +2037,129 @@
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?av1": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h264_annexb": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h264_avc": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_annexb": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_hevc": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp8": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp9": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?av1": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h264_annexb": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h264_avc": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h265_annexb": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h265_hevc": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?vp8": {
-    "total": 2
+    "total": 3
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?vp9": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test configure() with an unsupported codec outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
       "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js#dedicatedworker?av1": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js#dedicatedworker?h264_annexb": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js#dedicatedworker?h264_avc": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js#dedicatedworker?vp8": {
+    "total": 1
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js#dedicatedworker?vp9_p0": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js?av1": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js?h264_annexb": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js?h264_avc": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js?vp8": {
+    "total": 1
+  },
+  "webcodecs/videoDecoder-resolution-change.https.any.js?vp9_p0": {
+    "total": 1,
+    "failures": {
+      "Test decoding across key frames that change the resolution": "PRECONDITION_FAILED"
     }
   },
   "webcodecs/videoFrame-alpha-discard.any.js": {
@@ -2037,10 +2223,10 @@
     "total": 10
   },
   "webcodecs/videoFrame-copyTo-rgb.any.js": {
-    "total": 561
+    "total": 562
   },
   "webcodecs/videoFrame-copyTo-rgb.any.js#dedicatedworker": {
-    "total": 561
+    "total": 562
   },
   "webcodecs/videoFrame-copyTo-rgbx.any.js": {
     "total": 14
@@ -2130,10 +2316,16 @@
     "total": 1
   },
   "webcodecs/videoFrame-odd-size.any.js": {
-    "total": 2
+    "total": 16
   },
   "webcodecs/videoFrame-odd-size.any.js#dedicatedworker": {
-    "total": 2
+    "total": 16
+  },
+  "webcodecs/videoFrame-orientation-createPattern.any.js": {
+    "total": 8
+  },
+  "webcodecs/videoFrame-orientation-createPattern.any.js#dedicatedworker": {
+    "total": 8
   },
   "webcodecs/videoFrame-orientation-drawImage.any.js": {
     "total": 14
@@ -2169,16 +2361,19 @@
     "total": 25
   },
   "webcodecs/videoFrame-rotation.any.js": {
-    "total": 112
+    "total": 115
   },
   "webcodecs/videoFrame-rotation.any.js#dedicatedworker": {
-    "total": 112
+    "total": 115
   },
   "webcodecs/videoFrame-serialization.crossAgentCluster.https.html": {
     "total": 2
   },
   "webcodecs/videoFrame-serialization.https.html": {
     "total": 12
+  },
+  "webcodecs/videoFrame-svg-view-fragment.html": {
+    "total": 1
   },
   "webcodecs/videoFrame-texImage.any.js": {
     "total": 6

@@ -180,19 +180,19 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-013.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-014.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-015.tentative.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-016.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-017.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-018.html": {
     "reftest": "PASS"
@@ -231,7 +231,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-030.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-031.html": {
     "reftest": "PASS"
@@ -264,18 +264,27 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-041.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-042.html": {
     "reftest": "PASS"
   },
-  "css/css-overflow/line-clamp/block-ellipsis-043.tentative.html": {
+  "css/css-overflow/line-clamp/block-ellipsis-043.html": {
     "reftest": "FAIL"
   },
-  "css/css-overflow/line-clamp/block-ellipsis-044.tentative.html": {
+  "css/css-overflow/line-clamp/block-ellipsis-044.html": {
     "reftest": "FAIL"
   },
-  "css/css-overflow/line-clamp/block-ellipsis-045.tentative.html": {
+  "css/css-overflow/line-clamp/block-ellipsis-045.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/block-ellipsis-046.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/block-ellipsis-047.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/block-ellipsis-048.html": {
     "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-bidi-001.html": {
@@ -324,12 +333,57 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/discard/discard-multicol-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/discard/discard-multicol-003.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/discard/discard-multicol-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-007.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-008.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-009.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-010.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-012.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-013.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-014.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-015.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-016.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-017.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-dynamic-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/discard/discard-multicol-dynamic-002.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/discard/line-clamp-056.html": {
@@ -503,6 +557,9 @@
   "css/css-overflow/line-clamp/line-clamp-055.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/line-clamp/line-clamp-057.html": {
+    "reftest": "PASS"
+  },
   "css/css-overflow/line-clamp/line-clamp-atomic-inline-after-clamp-point-crash.html": {
     "crashtest": "PASS"
   },
@@ -537,7 +594,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-auto-009.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/line-clamp-auto-010.html": {
     "reftest": "PASS"
@@ -882,7 +939,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-form-textarea-003.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-form-textarea-004.tentative.html": {
     "reftest": "PASS"
@@ -1103,6 +1160,9 @@
   "css/css-overflow/line-clamp/line-clamp-with-floats-017.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/line-clamp/line-clamp-with-floats-018.html": {
+    "reftest": "PASS"
+  },
   "css/css-overflow/line-clamp/line-clamp-with-popover-001.html": {
     "reftest": "PASS"
   },
@@ -1263,7 +1323,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-036.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-037.html": {
     "reftest": "PASS"
@@ -1312,6 +1372,9 @@
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-054-crash.html": {
     "crashtest": "PASS"
+  },
+  "css/css-overflow/line-clamp/webkit-line-clamp-054.html": {
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-abspos-001.html": {
     "reftest": "PASS"
@@ -1443,6 +1506,12 @@
     "reftest": "PASS"
   },
   "css/css-overflow/overflow-body-propagation-016.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/overflow-body-propagation-dynamic-contain-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/overflow-body-propagation-dynamic-contain-002.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/overflow-canvas.html": {
@@ -1949,6 +2018,9 @@
   "css/css-overflow/scroll-markers/column-scroll-marker-hidden-event-target-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-overflow/scroll-markers/column-scroll-marker-in-flex-intrinsic-sizing.html": {
+    "reftest": "PASS"
+  },
   "css/css-overflow/scroll-markers/column-scroll-marker-manual-slot-recalc-crash.html": {
     "crashtest": "PASS"
   },
@@ -2011,6 +2083,12 @@
   },
   "css/css-overflow/scroll-markers/scroll-button-elementFromPoint.html": {
     "total": 1
+  },
+  "css/css-overflow/scroll-markers/scroll-button-event-related-targets.html": {
+    "total": 7
+  },
+  "css/css-overflow/scroll-markers/scroll-button-event-related-targets.optional.html": {
+    "total": 3
   },
   "css/css-overflow/scroll-markers/scroll-button-event-target.html": {
     "total": 1
@@ -2168,6 +2246,9 @@
   "css/css-overflow/scroll-markers/scroll-marker-active-unreached-target.html": {
     "total": 1
   },
+  "css/css-overflow/scroll-markers/scroll-marker-as-ordered-list-item-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-overflow/scroll-markers/scroll-marker-click-remove-crash.html": {
     "crashtest": "PASS"
   },
@@ -2279,6 +2360,12 @@
   "css/css-overflow/scroll-markers/scroll-marker-group-add-dynamic-004.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/scroll-markers/scroll-marker-group-anchored-container-query.tentative.html": {
+    "total": 1,
+    "failures": {
+      "::scroll-marker-group skips originating element for anchored queries": "FAIL"
+    }
+  },
   "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-001-crash.html": {
     "crashtest": "PASS"
   },
@@ -2297,13 +2384,25 @@
   "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-003.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-004-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-004.html": {
     "reftest": "PASS"
+  },
+  "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-005-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-005.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-007.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-overflow/scroll-markers/scroll-marker-group-body-overflow-propagation-008.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-oof-container-query.html": {
@@ -2314,6 +2413,9 @@
   },
   "css/css-overflow/scroll-markers/scroll-marker-group-content-visibility-auto-size-container.html": {
     "total": 3
+  },
+  "css/css-overflow/scroll-markers/scroll-marker-group-in-flex-intrinsic-sizing-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-overflow/scroll-markers/scroll-marker-group-keeps-active-in-view.html": {
     "reftest": "PASS"
@@ -2506,6 +2608,9 @@
   },
   "css/css-overflow/scroll-markers/scroll-target-group-inline-targets.html": {
     "reftest": "PASS"
+  },
+  "css/css-overflow/scroll-markers/scroller-change-writing-mode-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-overflow/scroll-markers/target-current-scroll-marker-update.html": {
     "total": 1

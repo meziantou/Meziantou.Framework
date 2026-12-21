@@ -153,6 +153,9 @@ internal sealed class ContainerBox : LayoutBox
 
     public ContainerBoxKind Kind { get; }
 
+    /// <summary>The index of the box in tree order, valid for the painting order whose identifier is <c>Stamp</c> (see <see cref="PaintOrder"/>).</summary>
+    internal (int Stamp, int Index) PaintTreeIndex { get; set; }
+
     /// <summary>The fragment of the last layout of the box (<see cref="LayoutContext.LayoutBox"/>), for the anchor queries (see <see cref="BoxFragment.LayoutPass"/>).</summary>
     internal BoxFragment? LastLayoutFragment { get; set; }
 
@@ -385,6 +388,13 @@ internal sealed class ContainerBox : LayoutBox
         set => GetCaches(value is not null)?.MeasureLayoutResult = value;
     }
 
+    /// <summary>Whether the box only contains text (see <see cref="LayoutResultCache"/>), or null when it was not computed since its contents changed.</summary>
+    internal bool? HasOnlyText
+    {
+        get => _caches?.HasOnlyText;
+        set => GetCaches(value is not null)?.HasOnlyText = value;
+    }
+
     /// <summary>
     /// Whether the children are laid out by a formatting context other than block and inline layout (flex, grid, table,
     /// math...): their floats do not float (the float property does not apply) and they are not split around block-level boxes.
@@ -523,6 +533,7 @@ internal sealed class ContainerBox : LayoutBox
         public ContributionCache? Contribution;
         public LayoutResultCacheEntry? LayoutResult;
         public LayoutResultCacheEntry? MeasureLayoutResult;
+        public bool? HasOnlyText;
     }
 
     private sealed class RareData

@@ -5,6 +5,12 @@
   "webaudio/idlharness.https.window.js": {
     "total": 1168
   },
+  "webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/audioworklet-addmodule-while-interrupted.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "AudioWorklet.addModule() on hidden-at-creation interrupted AudioContext": "FAIL"
+    }
+  },
   "webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display": {
     "total": 1,
     "failures": {
@@ -452,6 +458,9 @@
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html": {
     "total": 3
   },
+  "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-after-creation-suspend-resume.html": {
+    "total": 1
+  },
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js": {
     "total": 3
   },
@@ -876,7 +885,7 @@
     "total": 4
   },
   "webaudio/the-audio-api/the-constantsourcenode-interface/constant-source-onended-not-connected.html": {
-    "total": 1
+    "total": 4
   },
   "webaudio/the-audio-api/the-constantsourcenode-interface/constant-source-onended.html": {
     "total": 1
@@ -956,7 +965,7 @@
     "total": 7
   },
   "webaudio/the-audio-api/the-delaynode-interface/delaynode-maxdelaylimit.html": {
-    "total": 12
+    "total": 16
   },
   "webaudio/the-audio-api/the-delaynode-interface/delaynode-scheduling.html": {
     "total": 7
@@ -1056,6 +1065,30 @@
       "Test stopping one MediaStream's tracks silences all detectors (shared tracks, MediaStreamTrackAudioSourceNode@32000, MediaStreamTrackAudioSourceNode@44100, MediaStreamTrackAudioSourceNode@96000)": "FAIL"
     }
   },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?cloned-ms": {
+    "total": 10
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?cloned-ms-mst": {
+    "total": 9
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?cloned-mst": {
+    "total": 9
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?cloned-mst-ms": {
+    "total": 9
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?shared-ms": {
+    "total": 10
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?shared-ms-mst": {
+    "total": 9
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?shared-mst": {
+    "total": 9
+  },
+  "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-from-context-with-different-rate.https.html?shared-mst-ms": {
+    "total": 9
+  },
   "webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/mediastreamaudiosourcenode-routing.html": {
     "total": 1
   },
@@ -1106,6 +1139,9 @@
   },
   "webaudio/the-audio-api/the-oscillatornode-interface/osc-basic-waveform.html": {
     "total": 33
+  },
+  "webaudio/the-audio-api/the-oscillatornode-interface/oscillator-onended-not-connected.html": {
+    "total": 4
   },
   "webaudio/the-audio-api/the-oscillatornode-interface/sub-sample-start.html": {
     "total": 10

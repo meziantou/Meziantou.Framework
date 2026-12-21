@@ -1994,6 +1994,9 @@
   "html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html": {
     "total": 126
   },
+  "html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html": {
+    "total": 7
+  },
   "html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html": {
     "total": 2
   },
@@ -2032,6 +2035,9 @@
   },
   "html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true": {
     "total": 79
+  },
+  "html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html": {
+    "total": 3
   },
   "html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js": {
     "total": 1
@@ -2311,6 +2317,12 @@
   "html/dom/render-blocking/element-render-blocking-042.html": {
     "total": 1
   },
+  "html/dom/render-blocking/element-render-blocking-043.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/element-render-blocking-044.html": {
+    "total": 1
+  },
   "html/dom/render-blocking/element-render-blocking-form-stack-removal.html?misnested": {
     "total": 1
   },
@@ -2332,8 +2344,29 @@
   "html/dom/render-blocking/expect-parser-associated-form.html": {
     "total": 1
   },
-  "html/dom/render-blocking/link-rel-expect-supported.html": {
+  "html/dom/render-blocking/link-rel-expect-document-link-shadow-target-parser.html": {
     "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-document-link-shadow-target-script.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-link-moved-into-shadow.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-link-moved-out-of-shadow.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-shadow-link-document-target-parser.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-shadow-link-document-target-script.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-shadow-link-shadow-target-script.html": {
+    "total": 1
+  },
+  "html/dom/render-blocking/link-rel-expect-supported.html": {
+    "total": 5
   },
   "html/dom/render-blocking/non-render-blocking-scripts.optional.html": {
     "total": 14

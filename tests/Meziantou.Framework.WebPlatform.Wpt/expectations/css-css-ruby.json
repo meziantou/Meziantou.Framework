@@ -370,6 +370,9 @@
   "css/css-ruby/ruby-line-break-suppression-005.html": {
     "reftest": "PASS"
   },
+  "css/css-ruby/ruby-line-break-suppression-006.tentative.html": {
+    "reftest": "FAIL"
+  },
   "css/css-ruby/ruby-line-breaking-001.html": {
     "reftest": "PASS"
   },

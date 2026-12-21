@@ -32,11 +32,12 @@ internal sealed class WastRunner : IDisposable
             InterruptionCheckInterval = TimeSpan.FromMilliseconds(50),
             CompilationThreshold = mode switch
             {
-                WastMode.Compiled => 0,
+                WastMode.Compiled or WastMode.Interrupted => 0,
                 WastMode.Osr => int.MaxValue,
                 _ => -1,
             },
             OsrThreshold = mode == WastMode.Osr ? 1 : null,
+            InterruptsAllLoops = mode == WastMode.Interrupted,
         });
         _store = _runtime.CreateStore(new WasmStoreOptions
         {
@@ -551,4 +552,7 @@ internal enum WastMode
 
     /// <summary>With the interpreter, and in .NET code from their first loop iteration (OSR).</summary>
     Osr,
+
+    /// <summary>Compiled to .NET code on their first call, their loops being interrupted at each iteration.</summary>
+    Interrupted,
 }

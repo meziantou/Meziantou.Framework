@@ -193,5 +193,29 @@
   },
   "forced-colors-mode/forced-colors-mode-61.html": {
     "total": 1
+  },
+  "forced-colors-mode/forced-colors-mode-background-pairing-animation.html": {
+    "total": 2,
+    "failures": {
+      "Forced background follows animated text color on a button": "FAIL",
+      "Forced background follows text color driven by an animated custom property": "FAIL"
+    }
+  },
+  "forced-colors-mode/forced-colors-mode-background-pairing-dynamic.html": {
+    "total": 1,
+    "failures": {
+      "Forced backgrounds reset when explicit and inherited system colors change": "FAIL"
+    }
+  },
+  "forced-colors-mode/forced-colors-mode-background-pairing.html": {
+    "reftest": "FAIL"
+  },
+  "forced-colors-mode/forced-colors-mode-interest-button.tentative.html": {
+    "total": 3,
+    "failures": {
+      "Forced colors mode applies Highlight border-color to ::interest-button:hover": "FAIL",
+      "Forced colors mode applies button system colors to ::interest-button on #default-btn": "FAIL",
+      "Forced colors mode applies button system colors to ::interest-button on #styled": "FAIL"
+    }
   }
 }

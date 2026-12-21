@@ -1285,6 +1285,9 @@
   "css/css-inline/text-box-trim/text-box-trim-on-button.html": {
     "reftest": "PASS"
   },
+  "css/css-inline/text-box-trim/text-box-trim-on-input.html": {
+    "reftest": "FAIL"
+  },
   "css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-001.html": {
     "reftest": "PASS"
   },

@@ -16,7 +16,8 @@ public sealed class MsQuicListenerOptions
     /// Gets or sets the number of connections whose handshake completed that can wait for
     /// <see cref="MsQuicListener.AcceptConnectionAsync"/>. The default is 512. While it is full, the listener refuses the new
     /// connections, and closes the ones whose handshake completes. The connections still in the handshake do not count:
-    /// MsQuic closes them after the handshake timeout.
+    /// the listener closes them when <see cref="ConnectionOptionsCallback"/> takes more than 10 seconds, then when the rest
+    /// of the handshake takes more than <see cref="MsQuicConnectionOptions.HandshakeTimeout"/>.
     /// </summary>
     public int ListenBacklog { get; set; } = 512;
 
@@ -24,10 +25,14 @@ public sealed class MsQuicListenerOptions
     /// Gets or sets the function that returns the options of a new connection, from the TLS client hello (server name).
     /// The listener creates the TLS configuration of each returned instance once, and keeps it as long as the instance is
     /// alive: return the same instance for the same options, instead of creating a configuration for each connection.
-    /// The token is canceled when the connection closes before the callback completes (the client left, or the handshake
-    /// timed out) and when the listener is disposed.
+    /// The callback runs on the thread pool and has 10 seconds to complete. Past this time, the listener closes the
+    /// connection, even when the callback ignores the token or blocks. The token is canceled then, when the connection closes before the callback completes (the client
+    /// left) and when the listener is disposed.
     /// </summary>
     public Func<SslClientHelloInfo, CancellationToken, ValueTask<MsQuicServerConnectionOptions>>? ConnectionOptionsCallback { get; set; }
+
+    // The handshake timeout of the connection is not known before the callback returns the options
+    internal TimeSpan ConnectionOptionsCallbackTimeout { get; set; } = MsQuicConnectionOptions.DefaultHandshakeTimeout;
 
     internal static void Validate(MsQuicListenerOptions options)
     {

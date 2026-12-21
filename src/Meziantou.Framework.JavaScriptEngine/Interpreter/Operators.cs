@@ -52,6 +52,9 @@ internal static class Operators
             return result;
         }
 
+        if (left.Cell is JsBigInt leftBigInt && right.Cell is JsBigInt rightBigInt)
+            return BigIntBinary(OpCode.Add, leftBigInt.Value, rightBigInt.Value);
+
         var leftPrimitive = JsOperations.ToPrimitive(left);
         var rightPrimitive = JsOperations.ToPrimitive(right);
         if (leftPrimitive.IsString || rightPrimitive.IsString)
@@ -63,7 +66,7 @@ internal static class Operators
             return new JsValue(leftNumeric.NumberValue + rightNumeric.NumberValue);
 
         if (leftNumeric.IsBigInt && rightNumeric.IsBigInt)
-            return JsValue.FromBigInt(BigIntOperations.Add(leftNumeric.AsBigInt(), rightNumeric.AsBigInt()));
+            return BigIntBinary(OpCode.Add, leftNumeric.AsBigInt(), rightNumeric.AsBigInt());
 
         return ThrowHelper.ThrowTypeError<JsValue>("Cannot mix BigInt and other types, use explicit conversions");
     }
@@ -72,6 +75,7 @@ internal static class Operators
     /// A short string concatenated with a number ('item' + i): the digits are written in the result (no string for the
     /// number, no intermediate string value).
     /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryConcatNumber(JsString str, double number, bool numberFirst, out JsValue result)
     {
         if (str.Length > 32)
@@ -102,13 +106,16 @@ internal static class Operators
         if (left.IsNumber && right.IsNumber)
             return new JsValue(NumberOperation(op, left.NumberValue, right.NumberValue));
 
+        if (left.Cell is JsBigInt leftBigInt && right.Cell is JsBigInt rightBigInt)
+            return BigIntBinary(op, leftBigInt.Value, rightBigInt.Value);
+
         var leftNumeric = JsOperations.ToNumeric(left);
         var rightNumeric = JsOperations.ToNumeric(right);
         if (leftNumeric.IsNumber && rightNumeric.IsNumber)
             return new JsValue(NumberOperation(op, leftNumeric.NumberValue, rightNumeric.NumberValue));
 
         if (leftNumeric.IsBigInt && rightNumeric.IsBigInt)
-            return JsValue.FromBigInt(BigIntOperation(op, leftNumeric.AsBigInt(), rightNumeric.AsBigInt()));
+            return BigIntBinary(op, leftNumeric.AsBigInt(), rightNumeric.AsBigInt());
 
         return ThrowHelper.ThrowTypeError<JsValue>("Cannot mix BigInt and other types, use explicit conversions");
     }
@@ -150,10 +157,66 @@ internal static class Operators
         return Math.Pow(baseValue, exponent);
     }
 
+    /// <summary>An operation on two BigInts: in 64-bit integers when they and the result fit in one (BigInteger works on arrays of digits).</summary>
+    private static JsValue BigIntBinary(OpCode op, in BigInteger left, in BigInteger right)
+    {
+        if (TryGetInt64(left, out var leftInteger) && TryGetInt64(right, out var rightInteger))
+        {
+            long result;
+            var isComputed = true;
+            switch (op)
+            {
+                case OpCode.Add:
+                    result = unchecked(leftInteger + rightInteger);
+                    isComputed = ((leftInteger ^ result) & (rightInteger ^ result)) >= 0;
+                    break;
+                case OpCode.Subtract:
+                    result = unchecked(leftInteger - rightInteger);
+                    isComputed = ((leftInteger ^ rightInteger) & (leftInteger ^ result)) >= 0;
+                    break;
+                case OpCode.Multiply:
+                    var high = Math.BigMul(leftInteger, rightInteger, out result);
+                    isComputed = high == result >> 63;
+                    break;
+                case OpCode.BitwiseAnd:
+                    result = leftInteger & rightInteger;
+                    break;
+                case OpCode.BitwiseOr:
+                    result = leftInteger | rightInteger;
+                    break;
+                case OpCode.BitwiseXor:
+                    result = leftInteger ^ rightInteger;
+                    break;
+                default:
+                    result = 0;
+                    isComputed = false;
+                    break;
+            }
+
+            if (isComputed)
+                return JsValue.FromBigInt(result);
+        }
+
+        return JsValue.FromBigInt(BigIntOperation(op, left, right));
+    }
+
+    private static bool TryGetInt64(in BigInteger value, out long result)
+    {
+        if (value.CompareTo(long.MinValue) < 0 || value.CompareTo(long.MaxValue) > 0)
+        {
+            result = 0;
+            return false;
+        }
+
+        result = (long)value;
+        return true;
+    }
+
     private static BigInteger BigIntOperation(OpCode op, BigInteger left, BigInteger right)
     {
         return op switch
         {
+            OpCode.Add => BigIntOperations.Add(left, right),
             OpCode.Subtract => BigIntOperations.Subtract(left, right),
             OpCode.Multiply => BigIntOperations.Multiply(left, right),
             OpCode.Divide => BigIntOperations.Divide(left, right),

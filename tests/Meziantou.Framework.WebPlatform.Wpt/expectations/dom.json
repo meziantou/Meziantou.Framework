@@ -177,13 +177,16 @@
     "total": 9
   },
   "dom/events/Event-dispatch-order-at-target.html": {
-    "total": 1
+    "total": 5
   },
   "dom/events/Event-dispatch-order.html": {
     "total": 1
   },
   "dom/events/Event-dispatch-other-document.html": {
     "total": 1
+  },
+  "dom/events/Event-dispatch-propagation-stopped-non-node.html": {
+    "total": 12
   },
   "dom/events/Event-dispatch-propagation-stopped.html": {
     "total": 1
@@ -231,7 +234,7 @@
     "total": 1
   },
   "dom/events/Event-stopPropagation-cancel-bubbling.html": {
-    "total": 1
+    "total": 6
   },
   "dom/events/Event-subclasses-constructors.html": {
     "total": 49
@@ -655,6 +658,9 @@
   "dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-start-block-start-behavior-smooth": {
     "total": 1
   },
+  "dom/events/scrolling/scrollend-event-fired-once-for-interrupted-smooth-scroll.html": {
+    "total": 2
+  },
   "dom/events/scrolling/scrollend-event-fired-to-document.html": {
     "total": 2
   },
@@ -1027,6 +1033,19 @@
   "dom/nodes/Document-importNode.html": {
     "total": 7
   },
+  "dom/nodes/Document-insertion-mutated-in-unload.https.html": {
+    "total": 8,
+    "failures": {
+      "Document after() when an unload handler appends an element to the document": "FAIL",
+      "Document append() when an unload handler appends an element to the document": "FAIL",
+      "Document appendChild() when an unload handler appends an element to the document": "FAIL",
+      "Document before() when an unload handler appends an element to the document": "FAIL",
+      "Document insertBefore() when an unload handler appends an element to the document": "FAIL",
+      "Document insertBefore() with a null child when an unload handler appends an element to the document": "FAIL",
+      "Document prepend() when an unload handler appends an element to the document": "FAIL",
+      "Document replaceChildren() when an unload handler appends an element to the document": "FAIL"
+    }
+  },
   "dom/nodes/DocumentFragment-constructor.html": {
     "total": 2
   },
@@ -1376,7 +1395,11 @@
     "total": 2
   },
   "dom/nodes/Node-normalize.html": {
-    "total": 4
+    "total": 8,
+    "failures": {
+      "normalize() appends each nonempty text sibling's data immediately before removing it": "FAIL",
+      "normalize() removes a trailing empty text node without changing the preceding text node": "FAIL"
+    }
   },
   "dom/nodes/Node-parentElement.html": {
     "total": 12
@@ -1582,6 +1605,9 @@
   "dom/nodes/ParentNode-querySelectors-space-and-dash-attribute-value.html": {
     "total": 2
   },
+  "dom/nodes/ParentNode-replaceChildren-mutated-in-unload.https.html": {
+    "total": 1
+  },
   "dom/nodes/ParentNode-replaceChildren.html": {
     "total": 31
   },
@@ -1618,6 +1644,31 @@
   "dom/nodes/attach-shadow-realm-after-adoption.html": {
     "total": 5
   },
+  "dom/nodes/attr-identity-preserved-across-gc.html": {
+    "total": 3
+  },
+  "dom/nodes/attr-realm-preserved-across-adoption-cases.html": {
+    "total": 12,
+    "failures": {
+      "Adoption back into the original realm and out again": "FAIL",
+      "Adoption into a third realm": "FAIL",
+      "Changing the value after adoption keeps the attribute": "FAIL",
+      "Element in a shadow tree": "FAIL",
+      "Element without a JavaScript object before adoption": "FAIL",
+      "NamedNodeMap item()": "FAIL",
+      "NamedNodeMap removeNamedItem()": "FAIL",
+      "Removing an earlier attribute after adoption": "FAIL",
+      "setAttributeNode() return value": "FAIL",
+      "setAttributeNodeNS() return value": "FAIL",
+      "style attribute added through CSSOM before adoption": "FAIL"
+    }
+  },
+  "dom/nodes/attr-realm-preserved-across-adoption.html": {
+    "total": 1,
+    "failures": {
+      "Attribute takes the realm of the element's node document when it is added": "FAIL"
+    }
+  },
   "dom/nodes/attributes-namednodemap-cross-document.window.js": {
     "total": 2
   },
@@ -1643,6 +1694,9 @@
     "crashtest": "PASS"
   },
   "dom/nodes/crashtests/documentElement-remove-descendant-query.html": {
+    "crashtest": "PASS"
+  },
+  "dom/nodes/crashtests/insertBefore-blur-adoptNode-crash.html": {
     "crashtest": "PASS"
   },
   "dom/nodes/crashtests/multiple-append-mutated-in-unload-document.https.html": {
@@ -1801,9 +1855,8 @@
   "dom/nodes/insertion-removing-steps/Node-appendChild-script-and-style.html": {
     "total": 5,
     "failures": {
-      "Earlier-inserted <script> (via a DocumentFragment) synchronously observes a later-inserted <link rel=stylesheet>'s CSSStyleSheet creation": "FAIL",
-      "Earlier-inserted <script> (via a append()) synchronously observes a later-inserted <link rel=stylesheet>'s CSSStyleSheet creation": "FAIL",
-      "Earlier-inserted <script> (via a div) synchronously observes a later-inserted <link rel=stylesheet>'s CSSStyleSheet creation": "FAIL"
+      "Earlier-inserted <script> (via a append()) observes a later-inserted <link rel=stylesheet> before its CSSStyleSheet is created": "FAIL",
+      "Earlier-inserted <script> (via a div) observes a later-inserted <link rel=stylesheet> before its CSSStyleSheet is created": "FAIL"
     }
   },
   "dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html": {
@@ -1828,7 +1881,7 @@
     "total": 2
   },
   "dom/nodes/insertion-removing-steps/change-event.window.js": {
-    "total": 2
+    "total": 3
   },
   "dom/nodes/insertion-removing-steps/frame-post-connection-steps.html": {
     "total": 4
@@ -1926,6 +1979,37 @@
   "dom/nodes/moveBefore/form-associated-custom-element-reset.html": {
     "total": 4
   },
+  "dom/nodes/moveBefore/form-owner-after-move.html": {
+    "total": 28,
+    "failures": {
+      "Moving a form away from an img it was associated with by the parser resets the img's form owner": "FAIL",
+      "Moving a form away from an input it was associated with by the parser resets the input's form owner": "FAIL",
+      "Moving a form away from an input type=image it was associated with by the parser resets the input's form owner": "FAIL",
+      "Moving a parser-associated img without its form resets the form owner": "FAIL",
+      "Moving a parser-associated input type=image without its form resets the form owner": "FAIL",
+      "Moving a parser-associated input without its form resets the form owner": "FAIL",
+      "Moving the cell containing a parser-associated img into another form associates the img with that form": "FAIL",
+      "Moving the cell containing a parser-associated img, but not its form, resets the form owner": "FAIL",
+      "Moving the cell containing a parser-associated input into another form associates the input with that form": "FAIL",
+      "Moving the cell containing a parser-associated input type=image into another form associates the input with that form": "FAIL",
+      "Moving the cell containing a parser-associated input, but not its form, resets the form owner": "FAIL"
+    }
+  },
+  "dom/nodes/moveBefore/fullscreen-preserve-ancestor.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/fullscreen-preserve-cross-origin-iframe-ancestor.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/fullscreen-preserve-into-display-none.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/fullscreen-preserve-nested-iframe-ancestor.html": {
+    "total": 2
+  },
+  "dom/nodes/moveBefore/fullscreen-preserve-pending-request.html": {
+    "total": 1
+  },
   "dom/nodes/moveBefore/fullscreen-preserve.html": {
     "total": 1
   },
@@ -1956,11 +2040,23 @@
   "dom/nodes/moveBefore/moveBefore-custom-element-registry.html": {
     "total": 4
   },
+  "dom/nodes/moveBefore/moveBefore-dir-auto-shadow-host.html": {
+    "total": 2
+  },
   "dom/nodes/moveBefore/moveBefore-dir.html": {
     "total": 1
   },
   "dom/nodes/moveBefore/moveBefore-disconnected-id-map.html": {
     "total": 4
+  },
+  "dom/nodes/moveBefore/moveBefore-display-contents-detach.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-display-lock-preserve.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-first-letter-detach.html": {
+    "total": 3
   },
   "dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html": {
     "total": 1
@@ -1977,6 +2073,9 @@
   "dom/nodes/moveBefore/moveBefore-image-map.html": {
     "total": 3
   },
+  "dom/nodes/moveBefore/moveBefore-img-fallback-shadow-detach.html": {
+    "total": 1
+  },
   "dom/nodes/moveBefore/moveBefore-img-usemap-crash.html": {
     "crashtest": "PASS"
   },
@@ -1985,6 +2084,17 @@
   },
   "dom/nodes/moveBefore/moveBefore-input-list-target-removed-crash.html": {
     "crashtest": "PASS"
+  },
+  "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html": {
+    "harness": "ERROR",
+    "total": 5,
+    "failures": {
+      "moveBefore() into a disconnecting subtree disconnects moved iframe": "FAIL",
+      "moveBefore() into shadow tree inside disconnecting subtree disconnects moved iframe": "FAIL",
+      "moveBefore() of wrapper containing iframe into disconnecting subtree disconnects iframe": "FAIL",
+      "moveBefore() re-validates preconditions if disconnecting moved iframe mutates DOM": "FAIL",
+      "moveBefore() uses updated document if disconnecting moved iframe adopts both nodes": "FAIL"
+    }
   },
   "dom/nodes/moveBefore/moveBefore-into-display-none.html": {
     "total": 1
@@ -1995,10 +2105,16 @@
   "dom/nodes/moveBefore/moveBefore-legend-input-crash.html": {
     "crashtest": "PASS"
   },
+  "dom/nodes/moveBefore/moveBefore-legend-into-content-visibility-hidden.html": {
+    "total": 1
+  },
   "dom/nodes/moveBefore/moveBefore-name-map.html": {
     "total": 3
   },
   "dom/nodes/moveBefore/moveBefore-nodeiterator.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-old-parent-removed-recalc.html": {
     "total": 1
   },
   "dom/nodes/moveBefore/moveBefore-optgroup-crash.html": {
@@ -2013,11 +2129,20 @@
   "dom/nodes/moveBefore/moveBefore-out-of-flow-sibling-crash.html": {
     "crashtest": "PASS"
   },
+  "dom/nodes/moveBefore/moveBefore-parent-slot-changed-detach.html": {
+    "total": 3
+  },
   "dom/nodes/moveBefore/moveBefore-radio-groups.html": {
     "total": 8
   },
   "dom/nodes/moveBefore/moveBefore-range-iframe-crash.html": {
     "crashtest": "PASS"
+  },
+  "dom/nodes/moveBefore/moveBefore-scroll-marker.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-scroll-offset-preserve.html": {
+    "total": 2
   },
   "dom/nodes/moveBefore/moveBefore-select-hr-crash.html": {
     "crashtest": "PASS"
@@ -2048,6 +2173,12 @@
   },
   "dom/nodes/moveBefore/moveBefore-slotted-text-crash.html": {
     "crashtest": "PASS"
+  },
+  "dom/nodes/moveBefore/moveBefore-source-in-picture.html": {
+    "total": 1
+  },
+  "dom/nodes/moveBefore/moveBefore-style-roots.html": {
+    "total": 4
   },
   "dom/nodes/moveBefore/moveBefore-subframe-count-crash.html": {
     "crashtest": "PASS"
@@ -2150,7 +2281,7 @@
     "total": 21
   },
   "dom/nodes/processing-instruction-attributes.html": {
-    "total": 755,
+    "total": 754,
     "failures": {
       "Invalid attribute name: \"$\" (source: html-dom)": "FAIL",
       "Invalid attribute name: \"$\" (source: html-parser)": "FAIL",
@@ -2339,124 +2470,11 @@
       "Invalid attribute value: \"a\\ufffeb\" (source: html-dom)": "FAIL",
       "Invalid attribute value: \"a\\ufffeb\" (source: html-parser)": "FAIL",
       "Invalid attribute value: \"a\\ufffeb\" (source: xml-dom)": "FAIL",
-      "Invalid attribute value: \"a\\ufffeb\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"$=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"$foo=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"-a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \".a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"1a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a$b=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&# 65;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#+65;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#0;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#1;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#4294967361;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#65\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#X41;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#x100000041;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#x110000;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#x;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#xDFFF;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#xFFFE;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&#xZZ;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&AMP;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&amp\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"&unknown;\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"a=\\\"<\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"·a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"×=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Invalid pseudo-attribute: \"\uDB80\uDC00=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"junk name=\\\"p\\\"\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\" =\\\"q\\\"\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\" junk\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\" name=\\\"q\\\"\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\" other=\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\" other=\\\"q\" yield no attributes (source: xml-parser)": "FAIL",
-      "Malformed pseudo-attributes \"name=\\\"p\\\"other=\\\"q\\\"\" yield no attributes (source: xml-parser)": "FAIL",
-      "Processing instruction attribute mutation from xml-parser": "FAIL",
-      "Processing instruction attribute parsing allows _ in attribute names from xml-parser": "FAIL",
-      "Processing instruction attributes with xml-stylesheet from xml-parser": "FAIL",
-      "Processing instruction toggleAttribute from xml-parser": "FAIL",
-      "Removing a non-existent PI attribute doesn't normalize data from xml-parser": "FAIL",
-      "Valid attribute name: \":\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \":foo\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"\\ufffd\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"_\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"_bar\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a-b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a.b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a0\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a:b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a:b:c\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a_b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a·b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"àb\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"a‿b\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"foo:\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"À\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"Ͱ\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"、\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"\uD800\uDC00\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"\uD83D\uDE00\" (source: xml-parser)": "FAIL",
-      "Valid attribute name: \"\uDB7F\uDFFF\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \" \" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"&\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"'\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"<\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"=\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \">\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\\\"\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\\n\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\\r\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\\t\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\\ufffd\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\u007F\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\u0080\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\u00A0\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uD7FF\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uD800\uDC00\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uDB80\uDC00\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uDBFF\uDFFE\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uDBFF\uDFFF\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uE000\" (source: xml-parser)": "FAIL",
-      "Valid attribute value: \"\uFDD0\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \":a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"\\ufffd=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"_a=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a-b=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a.b=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a0=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a:-b=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a:b=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#00065;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#38;lt;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#65;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#9;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#x10000;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#x10FFFF;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#x41;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#x4A;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#x4a;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#xFDD0;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&#xFFFD;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&amp;#65;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&amp;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&apos;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&gt;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&lt;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"&quot;\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\">\\\"\" (source: html-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\">\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"a\\nb\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a=\\\"a\\tb\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"a·=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"À=\\\"1\\\"\" (source: xml-parser)": "FAIL",
-      "Valid pseudo-attribute: \"\uD800\uDC00=\\\"1\\\"\" (source: xml-parser)": "FAIL"
+      "Invalid attribute value: \"a\\ufffeb\" (source: xml-parser)": "FAIL"
     }
+  },
+  "dom/nodes/processing-instruction-toggleAttribute.html": {
+    "total": 16
   },
   "dom/nodes/query-target-in-load-event.html": {
     "total": 1
@@ -2528,8 +2546,9 @@
     "total": 7
   },
   "dom/observable/tentative/observable-event-target-incumbent.html": {
-    "total": 4,
+    "total": 6,
     "failures": {
+      "Cross-agent EventTarget.when() performs a microtask checkpoint after dispatch without leaking outer incumbent": "FAIL",
       "Cross-origin focus() -> blur preserves subscription incumbent in EventTarget.when().first()": "FAIL"
     }
   },
@@ -2595,13 +2614,30 @@
     "total": 2
   },
   "dom/observable/tentative/observable-from-iterable-abort-incumbent.html": {
-    "total": 4
+    "total": 5,
+    "failures": {
+      "Timer-driven Observable.from(asyncIterable) abort performs a microtask checkpoint": "FAIL"
+    }
   },
   "dom/observable/tentative/observable-from.any.js": {
-    "total": 48
+    "total": 48,
+    "failures": {
+      "from(): Sync iterable: `Iterator#return()` must return an Object, or a TypeError is reported": "FAIL",
+      "from(): Sync iterable: error thrown from IteratorRecord#return() is reported to the global, not thrown synchronously from abort()": "FAIL"
+    }
   },
   "dom/observable/tentative/observable-from.any.js#dedicatedworker": {
-    "total": 48
+    "total": 48,
+    "failures": {
+      "from(): Sync iterable: `Iterator#return()` must return an Object, or a TypeError is reported": "FAIL",
+      "from(): Sync iterable: error thrown from IteratorRecord#return() is reported to the global, not thrown synchronously from abort()": "FAIL"
+    }
+  },
+  "dom/observable/tentative/observable-from.window.js": {
+    "total": 2,
+    "failures": {
+      "from(): Sync iterable: exception thrown by return() after it detaches the document is not reported and does not escape abort()": "FAIL"
+    }
   },
   "dom/observable/tentative/observable-inspect.any.js": {
     "total": 13
@@ -2805,7 +2841,10 @@
     "total": 382
   },
   "dom/ranges/Range-mutations-normalize.html": {
-    "total": 4
+    "total": 6,
+    "failures": {
+      "normalize() collapses a range at a trailing empty text node to a position in the parent": "FAIL"
+    }
   },
   "dom/ranges/Range-mutations-removeChild.html": {
     "total": 20

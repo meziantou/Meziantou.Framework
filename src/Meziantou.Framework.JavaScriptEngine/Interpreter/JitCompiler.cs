@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 using DynamicMethod = System.Reflection.Emit.DynamicMethod;
+using EmitOpCode = System.Reflection.Emit.OpCode;
 using EmitOpCodes = System.Reflection.Emit.OpCodes;
 using ILGenerator = System.Reflection.Emit.ILGenerator;
 using ILLabel = System.Reflection.Emit.Label;
@@ -33,13 +34,18 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// registers and the operand stack are in a local buffer of the compiled method while it runs
 /// (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied from the frame at the entry
 /// points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
-/// returns, and in an exception filter. The other functions write each slot about once between two copies, so they keep
+/// returns, and in an exception filter. In the smaller functions, the values are in separate locals, which the .NET JIT
+/// keeps in CPU registers (a buffer whose address is taken stays in memory, and each value read after a write waits for
+/// the store), and the buffer gets the values that changed before each instruction that may throw: the exception filter
+/// reads the buffer. The other functions write each slot about once between two copies, so they keep
 /// the values in the frame. The compiled code leaves to the interpreter the instructions that change the running frame (the calls that push a frame, return,
 /// throw, yield, await) and the paths the interpreter handles without a .NET exception (the TypeError of a property of
 /// null...). The interpreter enters the compiled code again when it enters a frame (a call, a return to the caller, a
 /// handler, a resumed generator) or takes a backward jump, at the positions that are entry points of the compiled code.
-/// The calls of JavaScript functions still push their frames in the loop of the interpreter: the compiled code never
-/// calls the compiled code of another function (no .NET recursion).
+/// The calls of JavaScript functions push their frames in the loop of the interpreter, without .NET recursion, except the
+/// calls of the leaf functions (<see cref="IsLeaf"/>, <see cref="FunctionTemplate.LeafJitCode"/>) and, up to a depth, of
+/// the functions without handler (<see cref="FunctionTemplate.DirectJitCode"/>): the compiled code calls their compiled
+/// code. A leaf function has its values in separate locals, without a buffer.
 /// </para>
 /// <para>
 /// The compiled code checks the depth of the stack when it is entered and after the instructions it runs in the
@@ -56,6 +62,15 @@ internal sealed class JitCompiler
 
     /// <summary>The largest number of values copied between the frame and the buffer by inline code, instead of a helper.</summary>
     private const int InlineCopyLimit = 8;
+
+    /// <summary>
+    /// The largest function whose calls are inline (<see cref="JsInterpreter.JitCall"/>): the calls create many locals, and the
+    /// .NET JIT does not inline anything after the 512th one.
+    /// </summary>
+    private const int MaxInlineCallCodeLength = 400;
+
+    /// <summary>The largest number of registers and slots of the operand stack kept in separate locals (which the .NET JIT can keep in CPU registers), instead of a buffer.</summary>
+    private const int MaxSlotLocals = 32;
     private static readonly int ValueSize = Unsafe.SizeOf<JsValue>();
     private static readonly ConcurrentDictionary<string, MethodInfo> Helpers = new(StringComparer.Ordinal);
 
@@ -63,11 +78,24 @@ internal sealed class JitCompiler
     private static readonly MethodInfo FrameGetArgumentCount = typeof(Frame).GetProperty(nameof(Frame.ArgumentCount))!.GetMethod!;
     private static readonly MethodInfo FrameGetCode = typeof(Frame).GetProperty(nameof(Frame.Code))!.GetMethod!;
     private static readonly MethodInfo FrameGetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.GetMethod!;
-    private static readonly MethodInfo FrameSetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.SetMethod!;
+    /// <summary>The largest number of arguments of a super call that the compiled code gives to a helper as separate values.</summary>
+    internal const int MaxInlineSuperCallArguments = 3;
+
     private static readonly MethodInfo FrameGetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.GetMethod!;
-    private static readonly MethodInfo FrameSetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.SetMethod!;
+
+    // The .NET JIT does not inline calls anymore in a method that has 512 locals, and the inlined calls create locals: the
+    // frequent operations of the large functions are written in IL, on the fields
+    private static readonly FieldInfo FramePc = typeof(Frame).GetField("_pc", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo FrameSp = typeof(Frame).GetField("_sp", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo ValueCell = typeof(JsValue).GetField(JsValue.CellFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo ValueNumber = typeof(JsValue).GetField(JsValue.NumberFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo FrameThis = typeof(Frame).GetField("_this", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo HoleCellInstance = typeof(HoleCell).GetField(nameof(HoleCell.Instance))!;
+    private static readonly FieldInfo NumberCellInstance = typeof(NumberCell).GetField(nameof(NumberCell.Instance))!;
     private static readonly MethodInfo TemplateGetConstants = typeof(FunctionTemplate).GetProperty(nameof(FunctionTemplate.Constants))!.GetMethod!;
     private static readonly MethodInfo CountInterruptPoint = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPoint), BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo CountInterruptPointIsDue = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPointIsDue), BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo CheckInterrupt = typeof(JsEngine).GetMethod(nameof(JsEngine.CheckInterrupt), BindingFlags.Instance | BindingFlags.Public)!;
     private static readonly MethodInfo Store = typeof(JsValue).GetMethod(nameof(JsValue.Store), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly MethodInfo StoreNumber = typeof(JsValue).GetMethod(nameof(JsValue.StoreNumber), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly ConstructorInfo NumberConstructor = typeof(JsValue).GetConstructor([typeof(double)])!;
@@ -77,6 +105,18 @@ internal sealed class JitCompiler
     private static readonly MethodInfo GetHole = typeof(JsValue).GetProperty(nameof(JsValue.Hole), BindingFlags.Static | BindingFlags.NonPublic)!.GetMethod!;
     private static readonly MethodInfo GetIsUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsUndefined))!.GetMethod!;
     private static readonly MethodInfo GetIsNullOrUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsNullOrUndefined))!.GetMethod!;
+
+    private static readonly MethodInfo AddOperator = typeof(Operators).GetMethod(nameof(Operators.Add))!;
+    private static readonly MethodInfo BinaryOperator = typeof(Operators).GetMethod(nameof(Operators.Binary))!;
+
+    private static readonly MethodInfo FrameGetCaches = typeof(Frame).GetProperty(nameof(Frame.Caches))!.GetMethod!;
+    private static readonly MethodInfo ObjectGetMap = typeof(JsObject).GetProperty(nameof(JsObject.Map), BindingFlags.Instance | BindingFlags.NonPublic)!.GetMethod!;
+    private static readonly MethodInfo ObjectGetSlots = typeof(JsObject).GetProperty(nameof(JsObject.Slots), BindingFlags.Instance | BindingFlags.NonPublic)!.GetMethod!;
+    private static readonly MethodInfo EntryGetMap = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Map))!.GetMethod!;
+    private static readonly MethodInfo EntryGetKind = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Kind))!.GetMethod!;
+    private static readonly MethodInfo EntryGetPosition = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Position))!.GetMethod!;
+    private static readonly MethodInfo GetPropertyHelper = typeof(JsInterpreter).GetMethod(nameof(JsInterpreter.GetProperty), BindingFlags.Static | BindingFlags.NonPublic, [typeof(Frame), typeof(int), typeof(int), typeof(JsValue)])!;
+    private static readonly MethodInfo SetPropertyHelper = typeof(JsInterpreter).GetMethod(nameof(JsInterpreter.SetProperty), BindingFlags.Static | BindingFlags.NonPublic, [typeof(Frame), typeof(int), typeof(int), typeof(JsValue), typeof(JsValue)])!;
 
     private readonly JitCodeKey _key;
     private readonly int[] _code;
@@ -90,6 +130,12 @@ internal sealed class JitCompiler
     private LocalBuilder _stack = null!;
     private LocalBuilder _constants = null!;
     private LocalBuilder _temp = null!;
+    private LocalBuilder _caches = null!;
+
+    // The temporary values of the operations written in IL
+    private LocalBuilder _object = null!;
+    private LocalBuilder _entry = null!;
+    private LocalBuilder _reference = null!;
 
     // The buffer of the registers and the operand stack (null when the function needs more values than the largest
     // buffer: the compiled code reads and writes the values of the frame), and whether the frame holds the values of the
@@ -98,8 +144,19 @@ internal sealed class JitCompiler
     private ulong[] _dirtyRegisters = null!;
     private ulong[] _dirtyStack = null!;
     private LocalBuilder? _buffer;
+    // The registers and the slots of the operand stack in separate locals (null when they are only in the buffer), and at
+    // each instruction, the locals that may differ from the buffer
+    private LocalBuilder[]? _slots;
+    private ulong[]? _shadowRegisters;
+    private ulong[]? _shadowStack;
+
+    // Whether the values are in separate locals without a buffer (see IsLeaf)
+    private bool _isLeaf;
     private LocalBuilder _synced = null!;
     private ILLabel _return;
+
+    /// <summary>Gets whether the registers and the operand stack are in locals of the compiled method (a buffer, or separate locals and their copy in the buffer).</summary>
+    private bool HasLocalValues => _buffer is not null || _slots is not null;
 
     private JitCompiler(JitCodeKey key)
     {
@@ -116,13 +173,33 @@ internal sealed class JitCompiler
     /// <summary>Gets whether the bytecode of a function (compiled by <see cref="FunctionTemplate.EnsureCompiled"/>) may be compiled: the runtime can compile code, and the function is not too large.</summary>
     public static bool CanCompile(FunctionTemplate template) => IsSupported && template.Code.Length <= MaxCodeLength;
 
+    /// <summary>Gets whether the compiled code of another function may call the compiled code of a function that is not a leaf: no handler, no tail call (it replaces the frame) and no suspension.</summary>
+    public static bool CanBeCalledDirectly(FunctionTemplate template)
+    {
+        if (template.Handlers.Length != 0)
+            return false;
+
+        var code = template.Code;
+        for (var pc = 0; pc < code.Length; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)code[pc]))
+        {
+            if ((OpCode)code[pc] is OpCode.TailCall or OpCode.TailCallSpread or OpCode.TailCallEval or OpCode.TailCallEvalSpread or OpCode.CallEval or OpCode.CallEvalSpread
+                or OpCode.GeneratorStart or OpCode.Yield or OpCode.Await)
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Compiles bytecode; null when it cannot be compiled. The compiler reads only the key (the IL references no object, and
     /// the constants, the keys, the objects and the inline caches are read from the frame when the code runs), so the code
     /// can run the frames of every function whose key is equal (<see cref="JitCodeCache"/>).
     /// </summary>
-    public static JitCode? Compile(JitCodeKey key)
+    /// <param name="key">The bytecode.</param>
+    /// <param name="isLeaf">Whether the code runs from the start of the function to its return (see <see cref="IsLeaf"/>).</param>
+    public static JitCode? Compile(JitCodeKey key, out bool isLeaf)
     {
+        isLeaf = false;
         if (!RuntimeFeature.IsDynamicCodeSupported || key.Code.Length > MaxCodeLength)
             return null;
 
@@ -130,6 +207,7 @@ internal sealed class JitCompiler
         if (!compiler.Analyze())
             return null;
 
+        isLeaf = compiler._isLeaf;
         return compiler.Emit();
     }
 
@@ -239,11 +317,71 @@ internal sealed class JitCompiler
         if (!hasLoopWithoutCall)
         {
             _bufferType = null;
+            if (IsLeaf())
+            {
+                _isLeaf = true;
+                AnalyzeDirtyValues();
+            }
         }
 
         if (_bufferType is not null)
         {
             AnalyzeDirtyValues();
+            if (_key.RegisterCount + _key.MaxStack <= MaxSlotLocals && !HasTemplate())
+            {
+                AnalyzeShadowValues();
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether the function builds a string from a template literal: the helpers read and write the slots in the buffer, so
+    /// the values in separate locals would be copied to the buffer and back each time, which costs more than it saves.
+    /// </summary>
+    private bool HasTemplate()
+    {
+        for (var pc = 0; pc < _code.Length; pc++)
+        {
+            if (_depths[pc] >= 0 && (OpCode)_code[pc] is (OpCode.TemplateToString or OpCode.TemplateConcat))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether the function runs in the compiled code from its start to its return, without a loop: no call that pushes
+    /// a frame, no handler, no instruction of the interpreter. The values are then in separate locals without a buffer: no
+    /// code reads the frame of a function that throws and has no handler, except its position.
+    /// </summary>
+    private bool IsLeaf()
+    {
+        if (_key.Handlers.Length != 0 || _key.RegisterCount + _key.MaxStack > MaxSlotLocals)
+            return false;
+
+        for (var pc = 0; pc < _code.Length; pc++)
+        {
+            if (_depths[pc] < 0)
+                continue;
+
+            var op = (OpCode)_code[pc];
+            var operand1 = pc + 1 < _code.Length ? _code[pc + 1] : 0;
+            if (pc != 0 && _isEntryPoint[pc])
+                return false;
+
+            var isSupported = IsPure(op, pc, operand1) || IsInlineInstruction(op) || op switch
+            {
+                OpCode.Return or OpCode.LoadThis or OpCode.DefineField or OpCode.LoadArgumentsElement
+                    or OpCode.RequireObjectCoercible or OpCode.RequireObjectCoercibleBase
+                    or OpCode.PushScope or OpCode.CopyScope => true,
+                OpCode.SuperCall => operand1 <= MaxInlineSuperCallArguments,
+                OpCode.GetPrivate or OpCode.SetPrivate => operand1 >= 0,
+                _ => false,
+            };
+            if (!isSupported)
+                return false;
         }
 
         return true;
@@ -318,6 +456,147 @@ internal sealed class JitCompiler
 
         _dirtyRegisters = dirtyRegisters;
         _dirtyStack = dirtyStack;
+    }
+
+    /// <summary>
+    /// Computes, at each instruction, the registers and the slots of the operand stack whose locals may differ from the
+    /// buffer, when the values are in separate locals: the .NET JIT keeps them in CPU registers, but the exception filter
+    /// reads the buffer (a local used by a filter would stay in memory). The code copies these locals to the buffer before
+    /// each instruction that is not pure (<see cref="IsPure"/>), the only ones that may throw; the copies of the frame
+    /// write both.
+    /// </summary>
+    private void AnalyzeShadowValues()
+    {
+        var code = _code;
+        var shadowRegisters = new ulong[code.Length];
+        var shadowStack = new ulong[code.Length];
+        var visited = new bool[code.Length];
+        var pending = new Stack<int>();
+        for (var pc = 0; pc < code.Length; pc++)
+        {
+            if (_depths[pc] >= 0)
+            {
+                pending.Push(pc);
+            }
+        }
+
+        while (pending.TryPop(out var pc))
+        {
+            visited[pc] = true;
+            var op = (OpCode)code[pc];
+            var operandCount = BytecodeBuilder.GetOperandCount(op);
+            var operand1 = operandCount > 0 ? code[pc + 1] : 0;
+            var depth = _depths[pc];
+            var (syncedRegisters, syncedStack) = GetShadowSync(pc, op, operand1, depth);
+            var registers = shadowRegisters[pc] & ~syncedRegisters;
+            var stack = shadowStack[pc] & ~syncedStack;
+            if (op is OpCode.StoreLocal or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal)
+            {
+                registers |= 1UL << operand1;
+            }
+
+            var after = depth + BytecodeBuilder.GetStackEffect(op, operand1);
+            stack |= GetWrittenSlots(op, depth, after);
+
+            if (IsJump(op))
+            {
+                Propagate(operand1);
+            }
+
+            if (op is not (OpCode.Jump or OpCode.Throw or OpCode.Return or OpCode.ThrowError or OpCode.TailCallEval or OpCode.TailCallEvalSpread
+                or OpCode.GeneratorStart or OpCode.Yield or OpCode.Await))
+            {
+                Propagate(pc + 1 + operandCount);
+            }
+
+            void Propagate(int target)
+            {
+                if ((uint)target < (uint)code.Length && _depths[target] >= 0
+                    && (!visited[target] || (shadowRegisters[target] | registers) != shadowRegisters[target] || (shadowStack[target] | stack) != shadowStack[target]))
+                {
+                    shadowRegisters[target] |= registers;
+                    shadowStack[target] |= stack;
+                    pending.Push(target);
+                }
+            }
+        }
+
+        _shadowRegisters = shadowRegisters;
+        _shadowStack = shadowStack;
+    }
+
+    /// <summary>
+    /// The registers and the slots of the operand stack copied to the buffer before an instruction (when they changed): the
+    /// values the frame needs when the instruction throws. The handler of the exception in the function (the first one
+    /// whose range has the instruction, as <see cref="JsInterpreter"/> finds it) reads the registers and the slots below
+    /// its depth; without a handler, the frame is discarded. The other instructions that are not pure (the instructions
+    /// of the interpreter, the calls, the templates: they read the slots of the buffer) copy every value.
+    /// </summary>
+    private (ulong Registers, ulong Stack) GetShadowSync(int pc, OpCode op, int operand1, int depth)
+    {
+        if (IsPure(op, pc, operand1))
+            return (0, 0);
+
+        var allRegisters = GetSlotMask(0, _key.RegisterCount);
+        if (!IsInlineInstruction(op))
+            return (allRegisters, GetSlotMask(0, depth));
+
+        foreach (var handler in _key.Handlers)
+        {
+            if (pc >= handler.Start && pc < handler.End)
+                return (allRegisters, GetSlotMask(0, Math.Clamp(handler.StackDepth, 0, depth)));
+        }
+
+        return (0, 0);
+    }
+
+    /// <summary>The instructions the compiled code runs without the interpreter, and that do not read the buffer.</summary>
+    private static bool IsInlineInstruction(OpCode op)
+    {
+        return op is OpCode.Add or OpCode.Subtract or OpCode.Multiply or OpCode.Divide or OpCode.Modulo
+            or OpCode.LeftShift or OpCode.RightShift or OpCode.UnsignedRightShift or OpCode.BitwiseAnd or OpCode.BitwiseOr or OpCode.BitwiseXor
+            or OpCode.BitwiseNot or OpCode.ToNumber or OpCode.Negate or OpCode.ToNumeric or OpCode.LogicalNot or OpCode.TypeOf
+            or OpCode.Increment or OpCode.Decrement
+            or OpCode.Equal or OpCode.NotEqual or OpCode.StrictEqual or OpCode.StrictNotEqual
+            or OpCode.LessThan or OpCode.GreaterThan or OpCode.LessThanOrEqual or OpCode.GreaterThanOrEqual
+            or OpCode.LoadLocalChecked or OpCode.StoreLocalChecked or OpCode.LoadContextChecked or OpCode.StoreContextChecked
+            or OpCode.LoadGlobal or OpCode.StoreGlobal or OpCode.GetProperty or OpCode.SetProperty or OpCode.GetElement or OpCode.SetElement
+            or OpCode.GetMethod or OpCode.ToPropertyKey or OpCode.InstanceOf or OpCode.NewObject or OpCode.NewArray or OpCode.ArrayAppend
+            or OpCode.CreateClosure or OpCode.Jump
+            or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.CreateArgumentsForRead or OpCode.GetTemplateObject or OpCode.CreateRegExp
+            or OpCode.LoadFunction or OpCode.LoadNewTarget or OpCode.LoadHomeObject or OpCode.LoadSuperBase or OpCode.GetSuperProperty
+            or OpCode.InitializeInstanceElements or OpCode.BindThis or OpCode.SuperCallForward
+            or OpCode.Rot4 or OpCode.In or OpCode.LoadGlobalOrUndefined or OpCode.DeleteProperty or OpCode.DeleteElement
+            or OpCode.DefineFieldComputed or OpCode.DefineMethod or OpCode.CopyDataProperties or OpCode.ArrayAppendSpread
+            or OpCode.ForInPrepare or OpCode.IteratorNextOrUndefined or OpCode.IteratorIsDone or OpCode.IteratorClose
+            || BytecodeBuilder.IsCompareJump(op);
+    }
+
+    /// <summary>The slots of the operand stack an instruction may write (see <see cref="AnalyzeDirtyValues"/>), exactly for the frequent instructions.</summary>
+    private static ulong GetWrittenSlots(OpCode op, int depth, int after)
+    {
+        return op switch
+        {
+            OpCode.PushUndefined or OpCode.PushNull or OpCode.PushTrue or OpCode.PushFalse or OpCode.PushHole or OpCode.PushInt or OpCode.PushConst
+                or OpCode.Dup or OpCode.LoadLocal or OpCode.LoadLocalChecked or OpCode.LoadContext or OpCode.LoadContextChecked or OpCode.LoadGlobal
+                or OpCode.LoadArgument or OpCode.LoadArgumentsLength or OpCode.LoadThis or OpCode.NewObject or OpCode.NewArray or OpCode.CreateClosure
+                => GetSlotMask(depth, depth + 1),
+            OpCode.Add or OpCode.Subtract or OpCode.Multiply or OpCode.Divide or OpCode.Modulo
+                or OpCode.LeftShift or OpCode.RightShift or OpCode.UnsignedRightShift or OpCode.BitwiseAnd or OpCode.BitwiseOr or OpCode.BitwiseXor
+                or OpCode.Equal or OpCode.NotEqual or OpCode.StrictEqual or OpCode.StrictNotEqual
+                or OpCode.LessThan or OpCode.GreaterThan or OpCode.LessThanOrEqual or OpCode.GreaterThanOrEqual or OpCode.GetElement
+                => GetSlotMask(depth - 2, depth - 1),
+            OpCode.BitwiseNot or OpCode.ToNumber or OpCode.Negate or OpCode.ToNumeric or OpCode.LogicalNot or OpCode.TypeOf
+                or OpCode.Increment or OpCode.Decrement or OpCode.GetProperty
+                => GetSlotMask(depth - 1, depth),
+            OpCode.Pop or OpCode.StoreLocal or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal or OpCode.StoreContext
+                or OpCode.Jump or OpCode.JumpIfTrue or OpCode.JumpIfFalse or OpCode.JumpIfTrueKeep or OpCode.JumpIfFalseKeep
+                or OpCode.JumpIfNullishKeep or OpCode.JumpIfNotNullishKeep or OpCode.JumpIfNotUndefinedKeep or OpCode.JumpIfUndefinedPop
+                => 0,
+            OpCode.Rot4 => GetSlotMask(depth - 4, depth),
+            _ when BytecodeBuilder.IsCompareJump(op) => 0,
+            _ => GetSlotMask(Math.Max(0, Math.Min(depth, after) - 3), Math.Max(depth, after)),
+        };
     }
 
     /// <summary>The bits of the slots [<paramref name="start"/>, <paramref name="end"/>) (the slots are below 64).</summary>
@@ -408,6 +687,10 @@ internal sealed class JitCompiler
         _constants = il.DeclareLocal(typeof(JsValue[]));
         _temp = il.DeclareLocal(typeof(int));
         _synced = il.DeclareLocal(typeof(int));
+        _caches = il.DeclareLocal(typeof(PropertyCacheEntry[]));
+        _object = il.DeclareLocal(typeof(JsObject));
+        _entry = il.DeclareLocal(typeof(PropertyCacheEntry));
+        _reference = il.DeclareLocal(typeof(JsValue).MakeByRefType());
         _return = il.DefineLabel();
 
         // values = frame.Values; stackBase = registerCount + frame.ArgumentCount (the operand stack is after the arguments)
@@ -425,13 +708,26 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Call, TemplateGetConstants);
         il.Emit(EmitOpCodes.Stloc, _constants);
 
+        il.Emit(EmitOpCodes.Ldarg_0);
+        il.Emit(EmitOpCodes.Call, FrameGetCaches);
+        il.Emit(EmitOpCodes.Stloc, _caches);
+
         if (_bufferType is not null)
         {
             // The registers and the stack are in a local buffer, copied from the frame (the slots are at constant offsets
             // of the local, so the .NET JIT knows the writes are not in the heap: no write barrier). The exception filter
             // copies them back to the frame.
             _buffer = il.DeclareLocal(_bufferType);
+            if (_shadowRegisters is not null)
+            {
+                DeclareSlots();
+            }
+
             il.BeginExceptionBlock();
+        }
+        else if (_isLeaf)
+        {
+            DeclareSlots();
         }
         else
         {
@@ -490,6 +786,15 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Leave, _return);
     }
 
+    private void DeclareSlots()
+    {
+        _slots = new LocalBuilder[_key.RegisterCount + _key.MaxStack];
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            _slots[i] = _il.DeclareLocal(typeof(JsValue));
+        }
+    }
+
     /// <summary>The exception filter of the buffer (it copies the values to the frame and does not catch the exception), then the return.</summary>
     private void EmitEpilogue()
     {
@@ -518,57 +823,111 @@ internal sealed class JitCompiler
     /// <summary>Copies the registers of the frame to the buffer.</summary>
     private void EmitLoadRegisters()
     {
-        if (_buffer is null || _key.RegisterCount == 0)
+        if (!HasLocalValues || _key.RegisterCount == 0)
             return;
+
+        if (_isLeaf)
+        {
+            // The only entry point is the start of the function: the registers of a frame are undefined, as the locals
+            return;
+        }
 
         if (_key.RegisterCount <= InlineCopyLimit)
         {
             for (var register = 0; register < _key.RegisterCount; register++)
             {
-                EmitBufferReference(register);
+                EmitShadowReference(register);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitInt(register);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
                 _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
             }
-
-            return;
+        }
+        else
+        {
+            var il = _il;
+            il.Emit(EmitOpCodes.Ldloc, _values);
+            il.Emit(EmitOpCodes.Ldloca, _buffer!);
+            EmitInt(_key.RegisterCount);
+            EmitCall(nameof(JsInterpreter.JitLoadRegisters));
         }
 
-        var il = _il;
-        il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_key.RegisterCount);
-        EmitCall(nameof(JsInterpreter.JitLoadRegisters));
+        EmitLoadLocalsFromShadow(0, _key.RegisterCount);
+    }
+
+    /// <summary>Copies values of the buffer to their locals (when the values are in locals).</summary>
+    private void EmitLoadLocalsFromShadow(int start, int count)
+    {
+        if (_slots is null)
+            return;
+
+        for (var index = start; index < start + count; index++)
+        {
+            EmitShadowReference(index);
+            _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
+            _il.Emit(EmitOpCodes.Stloc, _slots[index]);
+        }
+    }
+
+    /// <summary>Copies the locals that may differ from the buffer before the instruction at <paramref name="pc"/> to the buffer, which the exception filter copies to the frame.</summary>
+    private void EmitSyncShadow(int pc, OpCode op, int operand1, int depth)
+    {
+        if (_slots is null || _isLeaf)
+            return;
+
+        var (registers, stack) = GetShadowSync(pc, op, operand1, depth);
+        EmitSyncShadow(_shadowRegisters![pc] & registers, _shadowStack![pc] & stack);
+    }
+
+    private void EmitSyncShadow(ulong registers, ulong stack)
+    {
+        for (var mask = registers; mask != 0; mask &= mask - 1)
+        {
+            EmitSyncShadowValue(BitOperations.TrailingZeroCount(mask));
+        }
+
+        for (var mask = stack; mask != 0; mask &= mask - 1)
+        {
+            EmitSyncShadowValue(_key.RegisterCount + BitOperations.TrailingZeroCount(mask));
+        }
+    }
+
+    private void EmitSyncShadowValue(int index)
+    {
+        EmitShadowReference(index);
+        _il.Emit(EmitOpCodes.Ldloc, _slots![index]);
+        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
     }
 
     /// <summary>Copies the <paramref name="depth"/> slots of the operand stack of the frame to the buffer.</summary>
     private void EmitLoadStack(int depth)
     {
-        if (_buffer is null || depth == 0)
+        if (!HasLocalValues || depth == 0)
             return;
 
         if (depth <= InlineCopyLimit)
         {
             for (var slot = 0; slot < depth; slot++)
             {
-                EmitBufferReference(_key.RegisterCount + slot);
+                EmitShadowReference(_key.RegisterCount + slot);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
                 _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
             }
-
-            return;
+        }
+        else
+        {
+            var il = _il;
+            il.Emit(EmitOpCodes.Ldloc, _values);
+            il.Emit(EmitOpCodes.Ldloca, _buffer!);
+            EmitInt(_key.RegisterCount);
+            il.Emit(EmitOpCodes.Ldloc, _stackBase);
+            EmitInt(depth);
+            EmitCall(nameof(JsInterpreter.JitLoadStack));
         }
 
-        var il = _il;
-        il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_key.RegisterCount);
-        il.Emit(EmitOpCodes.Ldloc, _stackBase);
-        EmitInt(depth);
-        EmitCall(nameof(JsInterpreter.JitLoadStack));
+        EmitLoadLocalsFromShadow(_key.RegisterCount, depth);
     }
 
     /// <summary>
@@ -578,13 +937,39 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitSpillFrame(int pc, bool registers, int depth)
     {
-        if (_buffer is null)
+        if (!HasLocalValues)
             return;
 
         var dirtyRegisters = registers ? _dirtyRegisters[pc] : 0;
         var dirtyStack = depth == 0 ? 0 : _dirtyStack[pc] == ulong.MaxValue ? ulong.MaxValue : _dirtyStack[pc] & GetSlotMask(0, depth);
         if (dirtyRegisters == 0 && dirtyStack == 0)
             return;
+
+        if (_slots is not null)
+        {
+            // The locals are at most MaxSlotLocals: every register and slot has a bit
+            if (dirtyRegisters == ulong.MaxValue)
+            {
+                dirtyRegisters = GetSlotMask(0, _key.RegisterCount);
+            }
+
+            if (dirtyStack == ulong.MaxValue)
+            {
+                dirtyStack = GetSlotMask(0, depth);
+            }
+
+            for (var mask = dirtyRegisters; mask != 0; mask &= mask - 1)
+            {
+                EmitSpillSlot(BitOperations.TrailingZeroCount(mask), isRegister: true);
+            }
+
+            for (var mask = dirtyStack; mask != 0; mask &= mask - 1)
+            {
+                EmitSpillSlot(BitOperations.TrailingZeroCount(mask), isRegister: false);
+            }
+
+            return;
+        }
 
         if (dirtyRegisters != ulong.MaxValue && dirtyStack != ulong.MaxValue && BitOperations.PopCount(dirtyRegisters) + BitOperations.PopCount(dirtyStack) <= InlineCopyLimit)
         {
@@ -594,9 +979,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitInt(register);
                 _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-                EmitBufferReference(register);
-                _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-                _il.Emit(EmitOpCodes.Call, Store);
+                EmitStoreToHeap(() => EmitBufferReference(register));
             }
 
             for (var mask = dirtyStack; mask != 0; mask &= mask - 1)
@@ -605,9 +988,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-                EmitBufferReference(_key.RegisterCount + slot);
-                _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-                _il.Emit(EmitOpCodes.Call, Store);
+                EmitStoreToHeap(() => EmitBufferReference(_key.RegisterCount + slot));
             }
 
             return;
@@ -615,7 +996,7 @@ internal sealed class JitCompiler
 
         var il = _il;
         il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
+        il.Emit(EmitOpCodes.Ldloca, _buffer!);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyRegisters);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyStack);
         EmitInt(_key.RegisterCount);
@@ -624,10 +1005,27 @@ internal sealed class JitCompiler
         EmitCall(nameof(JsInterpreter.JitSpillFrame));
     }
 
+    /// <summary>Copies a register or a slot of the operand stack of the locals to the frame.</summary>
+    private void EmitSpillSlot(int index, bool isRegister)
+    {
+        _il.Emit(EmitOpCodes.Ldloc, _values);
+        if (isRegister)
+        {
+            EmitInt(index);
+        }
+        else
+        {
+            EmitAbsoluteIndex(index);
+        }
+
+        _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
+        EmitStoreToHeap(() => EmitBufferReference(isRegister ? index : _key.RegisterCount + index));
+    }
+
     /// <summary>Sets what the frame holds while an instruction of the interpreter runs (1: the stack, 2: the registers): the exception filter must not overwrite the values it wrote.</summary>
     private void EmitSetSynced(int synced)
     {
-        if (_buffer is null)
+        if (!HasLocalValues)
             return;
 
         EmitInt(synced);
@@ -671,6 +1069,7 @@ internal sealed class JitCompiler
         {
             // The position of the running instruction: the handlers, the locations of the errors, the stack traces
             EmitSetPc(pc);
+            EmitSyncShadow(pc, op, operand1, d);
         }
 
         if (TryEmitStoreToLocal(pc, op, operand1))
@@ -733,12 +1132,17 @@ internal sealed class JitCompiler
                 EmitSlot(d - 1);
                 EmitCall(nameof(JsInterpreter.JitRot3));
                 break;
+            case OpCode.Rot4:
+                EmitSlot(d - 4);
+                EmitSlot(d - 3);
+                EmitSlot(d - 2);
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitRot4));
+                break;
 
             // ---- Registers and environments -----------------------------------------------------------------------
             case OpCode.LoadLocal:
-                EmitSlot(d);
-                EmitRegisterValue(operand1);
-                EmitCopy();
+                EmitCopyValue(() => EmitSlot(d), () => EmitRegister(operand1));
                 break;
             case OpCode.LoadLocalChecked:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -748,9 +1152,7 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitLoadChecked));
                 break;
             case OpCode.StoreLocal:
-                EmitRegister(operand1);
-                EmitSlotValue(d - 1);
-                EmitCopy();
+                EmitCopyValue(() => EmitRegister(operand1), () => EmitSlot(d - 1));
                 break;
             case OpCode.StoreLocalChecked:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -844,22 +1246,32 @@ internal sealed class JitCompiler
                 break;
             case OpCode.LoadThis:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d);
-                EmitCall(nameof(JsInterpreter.JitLoadThis));
+                if (_slots is null)
+                {
+                    EmitSlot(d);
+                    EmitCall(nameof(JsInterpreter.JitLoadThis));
+                }
+                else
+                {
+                    _il.Emit(EmitOpCodes.Ldfld, FrameThis);
+                    _il.Emit(EmitOpCodes.Stloc, _slots[_key.RegisterCount + d]);
+                    EmitThrowIfThisIsHole(d);
+                }
+
                 break;
 
             // ---- Operators ------------------------------------------------------------------------------------------
             case OpCode.Add:
-                EmitBinary(d, nameof(JsInterpreter.JitAdd));
+                EmitArithmetic(d, op, EmitOpCodes.Add);
                 break;
             case OpCode.Subtract:
-                EmitBinary(d, nameof(JsInterpreter.JitSubtract));
+                EmitArithmetic(d, op, EmitOpCodes.Sub);
                 break;
             case OpCode.Multiply:
-                EmitBinary(d, nameof(JsInterpreter.JitMultiply));
+                EmitArithmetic(d, op, EmitOpCodes.Mul);
                 break;
             case OpCode.Divide:
-                EmitBinary(d, nameof(JsInterpreter.JitDivide));
+                EmitArithmetic(d, op, EmitOpCodes.Div);
                 break;
             case OpCode.Modulo:
                 EmitBinary(d, nameof(JsInterpreter.JitModulo));
@@ -884,17 +1296,19 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitToNumber));
                 break;
             case OpCode.TemplateToString:
-                EmitSlot(d - operand1 - 2);
+                EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitInt(operand2);
                 EmitCall(nameof(JsInterpreter.JitTemplateToString));
+                EmitSlotRangeResult(d - operand1 - 2, operand1, 2);
                 break;
             case OpCode.TemplateConcat:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - operand1 - 1);
+                EmitSlotRange(d - operand1 - 1);
                 EmitInt(operand1);
                 EmitInt(operand2);
                 EmitCall(nameof(JsInterpreter.JitTemplateConcat));
+                EmitSlotRangeResult(d - operand1 - 1, 0, 1);
                 break;
             case OpCode.Equal:
             case OpCode.NotEqual:
@@ -1010,29 +1424,28 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitArgumentListAppend));
                 break;
             case OpCode.GetProperty:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 1);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitGetProperty));
-                EmitExitIfFalse(pc, d);
+                EmitGetProperty(pc, d, operand1, operand2);
                 break;
             case OpCode.GetMethod:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 1);
-                EmitSlot(d);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitGetMethod));
-                EmitExitIfFalse(pc, d);
+                // object -> function object
+                if (_slots is null)
+                {
+                    _il.Emit(EmitOpCodes.Ldarg_0);
+                    EmitSlot(d - 1);
+                    EmitSlot(d);
+                    EmitInt(operand1);
+                    EmitInt(operand2);
+                    EmitCall(nameof(JsInterpreter.JitGetMethod));
+                    EmitExitIfFalse(pc, d);
+                    break;
+                }
+
+                EmitExitIfNullish(pc, d);
+                EmitCopyValue(() => EmitSlot(d), () => EmitSlot(d - 1));
+                EmitGetPropertyCall(d, operand1, operand2);
                 break;
             case OpCode.SetProperty:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 2);
-                EmitSlotValue(d - 1);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitSetProperty));
+                EmitSetProperty(d, operand1, operand2);
                 break;
             case OpCode.GetElement:
                 EmitSlot(d - 2);
@@ -1116,35 +1529,175 @@ internal sealed class JitCompiler
             case OpCode.Call:
             case OpCode.TailCall:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - operand1 - 2);
+                EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
-                EmitCall(nameof(JsInterpreter.JitCall));
+                EmitCall(op != OpCode.Call ? nameof(JsInterpreter.JitTailCall) : _code.Length <= MaxInlineCallCodeLength ? nameof(JsInterpreter.JitCall) : nameof(JsInterpreter.JitCallNotInlined));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(d - operand1 - 2, 0, 1);
                 break;
             case OpCode.CallSpread:
             case OpCode.TailCallSpread:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 3);
+                EmitSlotRange(d - 3);
                 EmitAbsoluteIndex(d - 3);
                 EmitCall(nameof(JsInterpreter.JitCallSpread));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(d - 3, 0, 1);
                 break;
             case OpCode.New:
             case OpCode.NewSpread:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(op == OpCode.New ? d - operand1 - 1 : d - 2);
+                EmitSlotRange(op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitInt(op == OpCode.New ? operand1 : 0);
                 EmitInt(op == OpCode.New ? 0 : 1);
                 EmitAbsoluteIndex(op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitCall(nameof(JsInterpreter.JitNew));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(op == OpCode.New ? d - operand1 - 1 : d - 2, 0, 1);
                 break;
             case OpCode.CreateClosure:
                 _il.Emit(EmitOpCodes.Ldarg_0);
                 EmitSlot(d);
                 EmitInt(operand1);
                 EmitCall(nameof(JsInterpreter.JitCreateClosure));
+                break;
+
+            // ---- The values of the frame, and super -----------------------------------------------------------------
+            case OpCode.LoadRestArguments:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadRestArguments), d, operand1);
+                break;
+            case OpCode.CreateArguments:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateArguments), d, operand1);
+                break;
+            case OpCode.CreateArgumentsForRead:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateArgumentsForRead), d, operand1);
+                break;
+            case OpCode.GetTemplateObject:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitGetTemplateObject), d, operand1);
+                break;
+            case OpCode.CreateRegExp:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateRegExp), d, operand1);
+                break;
+            case OpCode.LoadFunction:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadFunction), d, operand: null);
+                break;
+            case OpCode.LoadNewTarget:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadNewTarget), d, operand: null);
+                break;
+            case OpCode.LoadHomeObject:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadHomeObject), d, operand: null);
+                break;
+            case OpCode.LoadSuperBase:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitLoadSuperBase));
+                break;
+            case OpCode.GetSuperProperty:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitCall(nameof(JsInterpreter.JitGetSuperProperty));
+                break;
+            case OpCode.InitializeInstanceElements:
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitInitializeInstanceElements));
+                break;
+            case OpCode.BindThis:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitBindThis));
+                break;
+            case OpCode.SuperCallForward:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 2);
+                EmitCall(nameof(JsInterpreter.JitSuperCallForward));
+                break;
+            case OpCode.SuperCall when operand1 <= MaxInlineSuperCallArguments:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - operand1 - 2);
+                for (var i = 0; i <= MaxInlineSuperCallArguments; i++)
+                {
+                    // new.target, then the arguments (new.target again for those that are missing: they are not used)
+                    EmitSlotValue(d - operand1 - 1 + (i <= operand1 ? i : 0));
+                }
+
+                EmitInt(operand1);
+                EmitAbsoluteIndex(d - operand1 - 2);
+                EmitCall(nameof(JsInterpreter.JitSuperCall));
+                break;
+
+            // ---- Properties, iterations and destructuring --------------------------------------------------------------
+            case OpCode.In:
+                EmitBinary(d, nameof(JsInterpreter.JitIn));
+                break;
+            case OpCode.LoadGlobalOrUndefined:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadGlobalOrUndefined), d, operand1);
+                break;
+            case OpCode.DeleteProperty:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitDeleteProperty));
+                break;
+            case OpCode.DeleteElement:
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitCall(nameof(JsInterpreter.JitDeleteElement));
+                break;
+            case OpCode.DefineFieldComputed:
+                EmitSlotValue(d - 3);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitDefineFieldComputed));
+                break;
+            case OpCode.DefineMethod:
+                EmitSlotValue(d - 3);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitDefineMethod));
+                break;
+            case OpCode.CopyDataProperties:
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitCopyDataProperties));
+                break;
+            case OpCode.ArrayAppendSpread:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 1);
+                EmitCall(nameof(JsInterpreter.JitArrayAppendSpread));
+                break;
+            case OpCode.ForInPrepare:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitForInPrepare));
+                break;
+            case OpCode.ForInNext:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitForInNext));
+                EmitConditionalJump(pc, operand1, jumpIfTrue: false);
+                break;
+            case OpCode.IteratorNextOrUndefined:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorNextOrUndefined));
+                break;
+            case OpCode.IteratorIsDone:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorIsDone));
+                break;
+            case OpCode.IteratorClose:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorClose));
                 break;
 
             // ---- The instructions of the interpreter: they change the running frame, or suspend it ---------------------
@@ -1204,9 +1757,7 @@ internal sealed class JitCompiler
                 EmitCopy();
                 break;
             case OpCode.LoadLocal:
-                EmitRegister(register);
-                EmitRegisterValue(operand1);
-                EmitCopy();
+                EmitCopyValue(() => EmitRegister(register), () => EmitRegister(operand1));
                 break;
             default:
                 EmitRegister(register);
@@ -1276,7 +1827,7 @@ internal sealed class JitCompiler
         EmitSpillFrame(pc, registers: !registers, depth: 0);
         il.Emit(EmitOpCodes.Ldarg_0);
         il.Emit(EmitOpCodes.Ldloc, _temp);
-        il.Emit(EmitOpCodes.Call, FrameSetSp);
+        il.Emit(EmitOpCodes.Stfld, FrameSp);
         il.Emit(EmitOpCodes.Leave, _return);
     }
 
@@ -1293,6 +1844,19 @@ internal sealed class JitCompiler
         EmitAbsoluteIndex(depth);
         il.Emit(EmitOpCodes.Beq, _labels[target]);
         il.MarkLabel(skip);
+    }
+
+    /// <summary>A helper that writes a value of the frame to the next slot of the operand stack.</summary>
+    private void EmitLoadFrameValue(string helper, int d, int? operand)
+    {
+        _il.Emit(EmitOpCodes.Ldarg_0);
+        EmitSlot(d);
+        if (operand is { } value)
+        {
+            EmitInt(value);
+        }
+
+        EmitCall(helper);
     }
 
     private void EmitBinary(int d, string helper)
@@ -1331,8 +1895,22 @@ internal sealed class JitCompiler
 
     private void EmitCountInterruptPoint()
     {
+        if (_slots is null)
+        {
+            _il.Emit(EmitOpCodes.Ldarg_1);
+            _il.Emit(EmitOpCodes.Call, CountInterruptPoint);
+            return;
+        }
+
+        // The check of the limits may throw: the buffer gets the values of the locals first
+        var skip = _il.DefineLabel();
         _il.Emit(EmitOpCodes.Ldarg_1);
-        _il.Emit(EmitOpCodes.Call, CountInterruptPoint);
+        _il.Emit(EmitOpCodes.Call, CountInterruptPointIsDue);
+        _il.Emit(EmitOpCodes.Brfalse, skip);
+        EmitSyncShadow(GetSlotMask(0, _key.RegisterCount), GetSlotMask(0, _key.MaxStack));
+        _il.Emit(EmitOpCodes.Ldarg_1);
+        _il.Emit(EmitOpCodes.Callvirt, CheckInterrupt);
+        _il.MarkLabel(skip);
     }
 
     /// <summary>Leaves the instruction to the interpreter when the helper returned false.</summary>
@@ -1352,7 +1930,7 @@ internal sealed class JitCompiler
         EmitSetPc(pc);
         _il.Emit(EmitOpCodes.Ldarg_0);
         EmitAbsoluteIndex(d);
-        _il.Emit(EmitOpCodes.Call, FrameSetSp);
+        _il.Emit(EmitOpCodes.Stfld, FrameSp);
         _il.Emit(EmitOpCodes.Leave, _return);
     }
 
@@ -1360,7 +1938,7 @@ internal sealed class JitCompiler
     {
         _il.Emit(EmitOpCodes.Ldarg_0);
         EmitInt(pc);
-        _il.Emit(EmitOpCodes.Call, FrameSetPc);
+        _il.Emit(EmitOpCodes.Stfld, FramePc);
     }
 
     private void EmitInt(int value) => _il.Emit(EmitOpCodes.Ldc_I4, value);
@@ -1379,7 +1957,7 @@ internal sealed class JitCompiler
     /// <summary>A reference to a slot of the operand stack (the depth is checked by the analysis: it is below the size of the stack).</summary>
     private void EmitSlot(int depth)
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             EmitBufferReference(_key.RegisterCount + depth);
         }
@@ -1388,6 +1966,26 @@ internal sealed class JitCompiler
             EmitReference(_stack, depth);
         }
     }
+
+    /// <summary>
+    /// A reference to the first of consecutive slots of the operand stack, for a helper that reads them as a span: the slots
+    /// of the buffer when the values are in separate locals (the buffer has their values before an instruction that is not
+    /// pure, see <see cref="EmitSyncShadow(int, OpCode, int, int)"/>), and <see cref="EmitSlotRangeResult"/> copies the results to the locals.
+    /// </summary>
+    private void EmitSlotRange(int depth)
+    {
+        if (_slots is null)
+        {
+            EmitSlot(depth);
+        }
+        else
+        {
+            EmitShadowReference(_key.RegisterCount + depth);
+        }
+    }
+
+    /// <summary>Copies the slots written by a helper that received <see cref="EmitSlotRange"/> to the locals: <paramref name="count"/> slots from the <paramref name="offset"/>th one.</summary>
+    private void EmitSlotRangeResult(int depth, int offset, int count) => EmitLoadLocalsFromShadow(_key.RegisterCount + depth + offset, count);
 
     private void EmitSlotValue(int depth)
     {
@@ -1402,7 +2000,7 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitStore()
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
         }
@@ -1420,10 +2018,199 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitCopy() => _il.Emit(EmitOpCodes.Call, Store);
 
+    /// <summary><see cref="JsValue.Store"/> from a reference to the reference on the evaluation stack (in the heap): the cell is written only when it changes.</summary>
+    private void EmitStoreToHeap(Action emitSource)
+    {
+        var il = _il;
+        var sameCell = il.DefineLabel();
+        il.Emit(EmitOpCodes.Stloc, _reference);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Beq, sameCell);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Stfld, ValueCell);
+        il.MarkLabel(sameCell);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueNumber);
+        il.Emit(EmitOpCodes.Stfld, ValueNumber);
+    }
+
+    /// <summary>
+    /// Sets <see cref="_reference"/> to the own data property of the object of a slot that the first entry of the inline cache
+    /// describes (the first case of <see cref="JsInterpreter.GetProperty"/> and <see cref="JsInterpreter.SetProperty"/>), or jumps to <paramref name="miss"/>.
+    /// </summary>
+    private void EmitCachedPropertyReference(int depth, int cache, ILLabel miss)
+    {
+        var il = _il;
+        EmitSlot(depth);
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Isinst, typeof(JsObject));
+        il.Emit(EmitOpCodes.Stloc, _object);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Brfalse, miss);
+        il.Emit(EmitOpCodes.Ldloc, _caches);
+        EmitInt(cache);
+        il.Emit(EmitOpCodes.Ldelem_Ref);
+        il.Emit(EmitOpCodes.Stloc, _entry);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Brfalse, miss);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Call, ObjectGetMap);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetMap);
+        il.Emit(EmitOpCodes.Bne_Un, miss);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetKind);
+        EmitInt((int)PropertyCacheKind.OwnSlot);
+        il.Emit(EmitOpCodes.Bne_Un, miss);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Call, ObjectGetSlots);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetPosition);
+        il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
+        il.Emit(EmitOpCodes.Stloc, _reference);
+    }
+
+    /// <summary>object -> value, or leaves the instruction to the interpreter when the object is null or undefined (it throws the TypeError).</summary>
+    private void EmitGetProperty(int pc, int d, int name, int cache)
+    {
+        var il = _il;
+        var miss = il.DefineLabel();
+        var end = il.DefineLabel();
+        EmitCachedPropertyReference(d - 1, cache, miss);
+        EmitCopyValue(() => EmitSlot(d - 1), () => il.Emit(EmitOpCodes.Ldloc, _reference));
+        il.Emit(EmitOpCodes.Br, end);
+
+        il.MarkLabel(miss);
+        EmitExitIfNullish(pc, d);
+        EmitGetPropertyCall(d, name, cache);
+        il.MarkLabel(end);
+    }
+
+    private void EmitGetPropertyCall(int d, int name, int cache)
+    {
+        EmitSlot(d - 1);
+        _il.Emit(EmitOpCodes.Ldarg_0);
+        EmitInt(name);
+        EmitInt(cache);
+        EmitSlotValue(d - 1);
+        _il.Emit(EmitOpCodes.Call, GetPropertyHelper);
+        EmitStore();
+    }
+
+    /// <summary>Leaves the instruction to the interpreter when the object on the operand stack is null or undefined.</summary>
+    private void EmitExitIfNullish(int pc, int d)
+    {
+        EmitSlot(d - 1);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        EmitCall(nameof(JsInterpreter.JitIsNotNullish));
+        EmitExitIfFalse(pc, d);
+    }
+
+    private void EmitThrowIfThisIsHole(int depth)
+    {
+        var initialized = _il.DefineLabel();
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        _il.Emit(EmitOpCodes.Ldsfld, HoleCellInstance);
+        _il.Emit(EmitOpCodes.Bne_Un, initialized);
+        EmitCall(nameof(JsInterpreter.ThrowThisNotInitialized));
+        _il.MarkLabel(initialized);
+    }
+
+    /// <summary>object value -> value</summary>
+    private void EmitSetProperty(int d, int name, int cache)
+    {
+        var il = _il;
+        var miss = il.DefineLabel();
+        var end = il.DefineLabel();
+        EmitCachedPropertyReference(d - 2, cache, miss);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        EmitStoreToHeap(() => EmitSlot(d - 1));
+        il.Emit(EmitOpCodes.Br, end);
+
+        il.MarkLabel(miss);
+        il.Emit(EmitOpCodes.Ldarg_0);
+        EmitInt(name);
+        EmitInt(cache);
+        EmitSlotValue(d - 2);
+        EmitSlotValue(d - 1);
+        il.Emit(EmitOpCodes.Call, SetPropertyHelper);
+        il.MarkLabel(end);
+        EmitCopyValue(() => EmitSlot(d - 2), () => EmitSlot(d - 1));
+    }
+
+    /// <summary>As <see cref="EmitCopy"/>, from a reference to another one.</summary>
+    private void EmitCopyValue(Action emitDestination, Action emitSource)
+    {
+        if (_slots is null)
+        {
+            emitDestination();
+            emitSource();
+            _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
+            EmitCopy();
+            return;
+        }
+
+        foreach (var field in (ReadOnlySpan<FieldInfo>)[ValueCell, ValueNumber])
+        {
+            emitDestination();
+            emitSource();
+            _il.Emit(EmitOpCodes.Ldfld, field);
+            _il.Emit(EmitOpCodes.Stfld, field);
+        }
+    }
+
+    /// <summary>left right -> number, or the result of <see cref="Operators.Binary"/> (<see cref="Operators.Add"/>) when a value is not a number.</summary>
+    private void EmitArithmetic(int d, OpCode op, EmitOpCode operation)
+    {
+        var slow = _il.DefineLabel();
+        var end = _il.DefineLabel();
+        EmitBranchIfNotNumber(d - 2, slow);
+        EmitBranchIfNotNumber(d - 1, slow);
+        EmitSlot(d - 2);
+        EmitSlotNumber(d - 2);
+        EmitSlotNumber(d - 1);
+        _il.Emit(operation);
+        _il.Emit(EmitOpCodes.Stfld, ValueNumber);
+        _il.Emit(EmitOpCodes.Br, end);
+        _il.MarkLabel(slow);
+        EmitSlot(d - 2);
+        if (op != OpCode.Add)
+        {
+            EmitInt((int)op);
+        }
+
+        EmitSlotValue(d - 2);
+        EmitSlotValue(d - 1);
+        _il.Emit(EmitOpCodes.Call, op == OpCode.Add ? AddOperator : BinaryOperator);
+        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
+        _il.MarkLabel(end);
+    }
+
+    private void EmitBranchIfNotNumber(int depth, ILLabel target)
+    {
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        _il.Emit(EmitOpCodes.Ldsfld, NumberCellInstance);
+        _il.Emit(EmitOpCodes.Bne_Un, target);
+    }
+
+    private void EmitSlotNumber(int depth)
+    {
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueNumber);
+    }
+
     /// <summary>Stores the number on the evaluation stack to the slot below it (see <see cref="EmitStore"/>).</summary>
     private void EmitStoreNumber()
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             _il.Emit(EmitOpCodes.Newobj, NumberConstructor);
             _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
@@ -1444,7 +2231,7 @@ internal sealed class JitCompiler
     /// <summary>A reference to a register (the register is checked by the analysis: it is below the number of registers).</summary>
     private void EmitRegister(int register)
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             EmitBufferReference(register);
         }
@@ -1454,8 +2241,20 @@ internal sealed class JitCompiler
         }
     }
 
-    /// <summary>A reference to a value of the buffer: the address of the local at a constant offset.</summary>
+    /// <summary>A reference to a register or a slot of the operand stack: its local, or the buffer.</summary>
     private void EmitBufferReference(int index)
+    {
+        if (_slots is not null)
+        {
+            _il.Emit(EmitOpCodes.Ldloca, _slots[index]);
+            return;
+        }
+
+        EmitShadowReference(index);
+    }
+
+    /// <summary>A reference to a value of the buffer: the address of the local at a constant offset.</summary>
+    private void EmitShadowReference(int index)
     {
         _il.Emit(EmitOpCodes.Ldloca, _buffer!);
         if (index != 0)

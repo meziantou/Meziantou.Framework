@@ -92,6 +92,12 @@
   "shadow-dom/crashtests/detach-node-call-recalc-assignment-crash.html": {
     "crashtest": "PASS"
   },
+  "shadow-dom/crashtests/dir-auto-slot-insertion-dirty-shadow-root.html": {
+    "crashtest": "PASS"
+  },
+  "shadow-dom/crashtests/display-lock-forced-node-disconnected-dirty-shadow-root.html": {
+    "crashtest": "PASS"
+  },
   "shadow-dom/crashtests/editing-shadow-overflow-scroll-crash.html": {
     "crashtest": "PASS"
   },
@@ -99,6 +105,9 @@
     "crashtest": "PASS"
   },
   "shadow-dom/crashtests/highlight-api-remove-node-crash.html": {
+    "crashtest": "PASS"
+  },
+  "shadow-dom/crashtests/iframe-zoom-viewport-units-dirty-shadow-root.html": {
     "crashtest": "PASS"
   },
   "shadow-dom/crashtests/imperative-slot-api-crash.html": {
@@ -128,6 +137,9 @@
   "shadow-dom/crashtests/movebefore-host-or-slot-then-remove.html": {
     "crashtest": "PASS"
   },
+  "shadow-dom/crashtests/ordered-scope-disconnected-dirty-shadow-root.html": {
+    "crashtest": "PASS"
+  },
   "shadow-dom/crashtests/scrollbar-pseudo-attach-shadow-crash.html": {
     "crashtest": "PASS"
   },
@@ -147,6 +159,9 @@
     "crashtest": "PASS"
   },
   "shadow-dom/crashtests/slots-nested-in-document-tree-crash.html": {
+    "crashtest": "PASS"
+  },
+  "shadow-dom/crashtests/top-layer-removed-disconnected-dirty-shadow-root.html": {
     "crashtest": "PASS"
   },
   "shadow-dom/cross-shadow-boundary-selection-remove-splittext-crash.html": {
@@ -498,6 +513,17 @@
   "shadow-dom/event-post-dispatch.html": {
     "total": 16
   },
+  "shadow-dom/event-target-during-activation-behavior.html": {
+    "total": 8,
+    "failures": {
+      "Event.target is retargeted during DOMActivate (closed)": "FAIL",
+      "Event.target is retargeted during DOMActivate (open)": "FAIL",
+      "Event.target is retargeted while activation behavior runs (closed)": "FAIL",
+      "Event.target is retargeted while activation behavior runs (open)": "FAIL",
+      "Event.target of a non-composed event is null while activation behavior runs": "FAIL",
+      "Event.target seen while activation behavior runs is not affected by moving the target out of the shadow tree": "FAIL"
+    }
+  },
   "shadow-dom/event-with-related-target.html": {
     "total": 18
   },
@@ -508,6 +534,9 @@
     }
   },
   "shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/focus-navigation-radio-group-shadow-roots.html": {
     "total": 1
   },
   "shadow-dom/focus-navigation/focus-navigation-slot-fallback-default-tabindex.html": {
@@ -661,6 +690,54 @@
     "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-column-reading-flow-021.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-auto-placement-column-fill-reverse.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-auto-placement-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-auto-placement-row-vertical-rl-rtl.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-auto-placement-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dense-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dense-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-descendants-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dynamic-absolute-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dynamic-absolute-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dynamic-fixed-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-dynamic-fixed-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-fragmented-absolute-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-fragmented-absolute-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-fragmented-fixed-column.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-fragmented-fixed-row.tentative.html": {
+    "total": 1
+  },
+  "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-oof-reading-order-column.tentative.html": {
     "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-auto-placement-column-fill-reverse-track-reverse.tentative.html": {
@@ -1008,8 +1085,14 @@
   "shadow-dom/imperative-slot-layout-invalidation-001.html": {
     "reftest": "PASS"
   },
+  "shadow-dom/imperative-slot-print.html": {
+    "reftest": "PASS"
+  },
   "shadow-dom/imperative-slot-removed-slot-focused-host-removal.html": {
     "total": 4
+  },
+  "shadow-dom/imperative-slot-reorder-after-removal.html": {
+    "total": 1
   },
   "shadow-dom/innerHTML-setter.xhtml": {
     "total": 4
@@ -1151,6 +1234,29 @@
       "Shadow root reference target works with interestfor attribute.": "FAIL"
     }
   },
+  "shadow-dom/reference-target/tentative/label-descendant-dynamic-updates.html": {
+    "total": 18,
+    "failures": {
+      "Label association updates for label and labelable elements in a deep shadow DOM (id=labelAndLabelableInDeepShadowDOMAndReferenceTargetToInput5).": "FAIL",
+      "Label association updates for label and labelable elements in a deep shadow DOM (id=labelAndLabelableInDeepShadowDOMAndReferenceTargetToInput5_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in light DOM (id=labelAndLabelableInLightDOM).": "FAIL",
+      "Label association updates for label and labelable elements in light DOM (id=labelAndLabelableInLightDOM_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndNoReferenceTarget).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndNoReferenceTarget_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput1).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput1_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput2).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput2_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput3).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput3_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput4).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput4_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput5).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput5_disconnected).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput6).": "FAIL",
+      "Label association updates for label and labelable elements in shadow DOM (id=labelAndLabelableInShadowDOMAndReferenceTargetToInput6_disconnected).": "FAIL"
+    }
+  },
   "shadow-dom/reference-target/tentative/label-descendant.html": {
     "total": 22,
     "failures": {
@@ -1280,6 +1386,12 @@
   },
   "shadow-dom/restyle-on-disconnected-child-after-attach-crash.html": {
     "crashtest": "PASS"
+  },
+  "shadow-dom/retarget-cross-document-shadow-root.html": {
+    "total": 6,
+    "failures": {
+      "InputEvent.getTargetRanges() with range in another document's shadow root": "FAIL"
+    }
   },
   "shadow-dom/scroll-restore-shadow.html": {
     "total": 1

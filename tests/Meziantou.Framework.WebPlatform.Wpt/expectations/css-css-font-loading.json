@@ -12,7 +12,7 @@
     "total": 12
   },
   "css/css-font-loading/fontface-descriptor-updates-2.html": {
-    "total": 3
+    "total": 4
   },
   "css/css-font-loading/fontface-descriptor-updates.html": {
     "reftest": "PASS"
@@ -49,6 +49,9 @@
   },
   "css/css-font-loading/fontface-size-adjust-descriptor.html": {
     "reftest": "PASS"
+  },
+  "css/css-font-loading/fontface-unicode-range-serialization.tentative.html": {
+    "total": 9
   },
   "css/css-font-loading/fontface-width.html": {
     "total": 5

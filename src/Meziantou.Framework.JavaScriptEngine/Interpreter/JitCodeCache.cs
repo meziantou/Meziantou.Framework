@@ -123,22 +123,25 @@ internal sealed class JitCodeCache
     /// recently; null when the code cannot be compiled. Two threads can compile the same code at the same time: the first
     /// one is kept.
     /// </summary>
-    public JitCode? GetOrCompile(FunctionTemplate template)
+    /// <param name="template">The function.</param>
+    /// <param name="isLeaf">Whether the code runs from the start of the function to its return (<see cref="JitCompiler.Compile"/>).</param>
+    public JitCode? GetOrCompile(FunctionTemplate template, out bool isLeaf)
     {
+        isLeaf = false;
         if (!JitCompiler.CanCompile(template))
             return null;
 
         var key = new JitCodeKey(template);
         lock (_lock)
         {
-            if (TryGet(key, out var cached))
+            if (TryGet(key, out var cached, out isLeaf))
                 return cached;
         }
 
-        var code = JitCompiler.Compile(key);
+        var code = JitCompiler.Compile(key, out var isLeafCode);
         lock (_lock)
         {
-            if (TryGet(key, out var cached))
+            if (TryGet(key, out var cached, out isLeaf))
                 return cached;
 
             LinkedListNode<Entry> node;
@@ -148,21 +151,22 @@ internal sealed class JitCodeCache
                 node = _recentlyUsed.Last!;
                 _recentlyUsed.RemoveLast();
                 _entries.Remove(node.Value.Key);
-                node.Value = new Entry(key, code);
+                node.Value = new Entry(key, code, isLeafCode);
             }
             else
             {
-                node = new LinkedListNode<Entry>(new Entry(key, code));
+                node = new LinkedListNode<Entry>(new Entry(key, code, isLeafCode));
             }
 
             _recentlyUsed.AddFirst(node);
             _entries.Add(key, node);
         }
 
+        isLeaf = isLeafCode;
         return code;
     }
 
-    private bool TryGet(JitCodeKey key, out JitCode? code)
+    private bool TryGet(JitCodeKey key, out JitCode? code, out bool isLeaf)
     {
         if (_entries.TryGetValue(key, out var node))
         {
@@ -173,12 +177,14 @@ internal sealed class JitCodeCache
             }
 
             code = node.Value.Code;
+            isLeaf = node.Value.IsLeaf;
             return true;
         }
 
         code = null;
+        isLeaf = false;
         return false;
     }
 
-    private readonly record struct Entry(JitCodeKey Key, JitCode? Code);
+    private readonly record struct Entry(JitCodeKey Key, JitCode? Code, bool IsLeaf);
 }

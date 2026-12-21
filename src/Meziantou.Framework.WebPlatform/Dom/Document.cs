@@ -306,7 +306,8 @@ public partial class Document : Node
         TreeVersion++;
         if (parent.IsConnected)
         {
-            StyleInvalidations.Add(new StyleInvalidation(removed ? StyleInvalidationKind.ChildRemoved : StyleInvalidationKind.ChildInserted, parent, child));
+            var hasScope = removed && !StyleInvalidations.IsFull && child is Element removedElement && _styleEngine is not null ? _styleEngine.GetHasScopeOfRemovedElement(removedElement) : Css.Cascade.InvalidationScope.None;
+            StyleInvalidations.Add(new StyleInvalidation(removed ? StyleInvalidationKind.ChildRemoved : StyleInvalidationKind.ChildInserted, parent, child, RemovedHasScope: hasScope));
             if (removed && child is Element)
             {
                 OnElementRemovedForStyles(parent, child);

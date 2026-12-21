@@ -278,6 +278,18 @@
   "eventsource/format-utf-8.any.js#dedicatedworker": {
     "total": 1
   },
+  "eventsource/last-event-id-reset.any.js": {
+    "total": 1,
+    "failures": {
+      "An empty id field clears the Last-Event-ID header on the next reconnect": "FAIL"
+    }
+  },
+  "eventsource/last-event-id-reset.any.js#dedicatedworker": {
+    "total": 1,
+    "failures": {
+      "An empty id field clears the Last-Event-ID header on the next reconnect": "FAIL"
+    }
+  },
   "eventsource/request-accept.any.js": {
     "total": 1
   },

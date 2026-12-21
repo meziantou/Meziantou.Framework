@@ -55,7 +55,6 @@ internal sealed partial class LayoutEngine
     /// <see cref="TryGetLaidOutContainerSize"/>). The entries of the containers that were not laid out by the last pass are removed.
     /// </summary>
     private Dictionary<Element, ContainerSize>? _containerSizes;
-    private Dictionary<ContainerBox, (GridTrackSizes Columns, GridTrackSizes Rows)>? _gridTrackSizes;
     private List<BoxFragment>? _stickyFragments;
     private PhysicalSize _initialContainingBlockSize;
 
@@ -114,14 +113,28 @@ internal sealed partial class LayoutEngine
 
     /// <summary>
     /// Lays out the document again without the results of the previous passes and throws when the fragment tree differs from the
-    /// one of the incremental layout (see <see cref="VerifyIncrementalLayout"/>).
+    /// one of the incremental layout (see <see cref="VerifyIncrementalLayout"/>). Returns the context of the pass whose fragments
+    /// are the ones of the document.
     /// </summary>
-    private void VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
+    /// <remarks>
+    /// A pass that lays out a size container in several sizes (e.g. without, then with the scrollbar of the viewport) builds its
+    /// contents again for each of them, and so does the verification: the fragments are then of other instances of the same
+    /// boxes. The boxes in the tree are the ones of the verification, whose fragments replace the ones of the incremental layout.
+    /// </remarks>
+    private LayoutContext VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
     {
         var verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = false };
+        var contentsVersion = _boxTree!.ContentsVersion;
         var full = LayoutViewport(verificationContext, viewport);
-        if (LayoutResultCache.DescribeDifference(_root!, full) is { } difference)
+        var rebuiltBoxes = _boxTree.ContentsVersion != contentsVersion;
+        if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
+
+        if (!rebuiltBoxes)
+            return context;
+
+        _root = full;
+        return verificationContext;
     }
 
     /// <summary>Builds the box tree of the document again and throws when it differs from the patched tree (see <see cref="VerifyIncrementalLayout"/>).</summary>
@@ -300,7 +313,6 @@ internal sealed partial class LayoutEngine
             LayoutContext context;
             for (var attempt = 0; ; attempt++)
             {
-                _gridTrackSizes?.Clear();
                 ClearAnchorPositionedBoxes();
                 var usedAnchorPositioning = UsesAnchorPositioning;
                 context = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = CanUseLayoutCache() };
@@ -330,7 +342,7 @@ internal sealed partial class LayoutEngine
 
                     if (VerifyIncrementalLayout && context.LayoutCacheHitCount > 0 && _boxTree.Viewport is { } verifiedViewport)
                     {
-                        VerifyIncrementalLayoutResult(styleEngine, verifiedViewport, context);
+                        context = VerifyIncrementalLayoutResult(styleEngine, verifiedViewport, context);
                     }
                 }
 
@@ -541,30 +553,9 @@ internal sealed partial class LayoutEngine
         return false;
     }
 
-    /// <summary>
-    /// Returns the used track sizes of a grid container computed by the last layout (see <see cref="LayoutContext.OnGridLaidOut"/>):
-    /// the columns (the tracks of its inline axis) and the rows. It does not compute the layout: the box must come from the
-    /// fragments of the current layout (a forced layout may build the box tree again, e.g. when a style sheet of the document
-    /// changed, and the sizes are recorded for the new boxes).
-    /// </summary>
-    public bool TryGetGridTrackSizes(ContainerBox box, [NotNullWhen(true)] out GridTrackSizes? columns, [NotNullWhen(true)] out GridTrackSizes? rows)
-    {
-        if (_gridTrackSizes is not null && _gridTrackSizes.TryGetValue(box, out var value))
-        {
-            (columns, rows) = value;
-            return true;
-        }
-
-        columns = null;
-        rows = null;
-        return false;
-    }
-
     internal InlineLayoutAlgorithm RentInlineLayout() => _inlineLayouts.TryPop(out var algorithm) ? algorithm : new InlineLayoutAlgorithm();
 
     internal void ReturnInlineLayout(InlineLayoutAlgorithm algorithm) => _inlineLayouts.Push(algorithm);
-
-    internal void RecordGridTrackSizes(ContainerBox box, GridTrackSizes columns, GridTrackSizes rows) => (_gridTrackSizes ??= new(ReferenceEqualityComparer.Instance))[box] = (columns, rows);
 
     internal void RecordContainerSize(Element element, PhysicalSize size, bool hasBlockSize, int pass) => (_containerSizes ??= new(ReferenceEqualityComparer.Instance))[element] = new ContainerSize(size, hasBlockSize, pass);
 

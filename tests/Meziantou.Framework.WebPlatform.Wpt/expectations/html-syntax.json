@@ -846,6 +846,9 @@
       "Whitespace run in 'after body' coalesces into a single flush": "FAIL"
     }
   },
+  "html/syntax/parsing/processing-instruction-parsing.html": {
+    "total": 5
+  },
   "html/syntax/parsing/quotes-in-meta.html": {
     "total": 1
   },

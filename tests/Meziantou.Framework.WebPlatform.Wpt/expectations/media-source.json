@@ -230,7 +230,7 @@
     "total": 2
   },
   "media-source/mediasource-is-type-supported.html": {
-    "total": 55,
+    "total": 57,
     "failures": {
       "Test invalid MIME format \"audio/webm;aaacodecsbbb=opus\"": "FAIL",
       "Test invalid MIME format \"video/webm\"": "FAIL",

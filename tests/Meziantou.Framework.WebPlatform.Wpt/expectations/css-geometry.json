@@ -32,6 +32,9 @@
   "css/geometry/DOMMatrix-newobject.html": {
     "total": 30
   },
+  "css/geometry/DOMMatrix-setMatrixValue.html": {
+    "total": 1
+  },
   "css/geometry/DOMMatrix-stringifier.html": {
     "total": 78
   },

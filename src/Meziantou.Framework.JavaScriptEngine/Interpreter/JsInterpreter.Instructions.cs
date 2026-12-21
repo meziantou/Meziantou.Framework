@@ -19,11 +19,30 @@ internal static partial class JsInterpreter
     private static void ThrowTdz(Frame frame, int name) => ThrowTdz(frame.Code.Keys[name]);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ThrowThisNotInitialized() => ThrowHelper.ThrowReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+    internal static void ThrowThisNotInitialized() => ThrowHelper.ThrowReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 
 
     private static void SetElement(Frame frame, JsValue target, JsValue keyValue, JsValue value)
     {
+        // The existing elements of JsArray.Set and JsTypedArray.Set, without the property key and the virtual call
+        if (keyValue.IsNumber)
+        {
+            var number = keyValue.NumberValue;
+            var index = (uint)number;
+            if (index == number)
+            {
+                if (target.Cell is JsArray array)
+                {
+                    if (array.TryReplaceDenseElement(index, value))
+                        return;
+                }
+                else if (target.Cell is JsTypedArray typedArray && value.IsNumber && typedArray.TrySetNumber(index, value.NumberValue))
+                {
+                    return;
+                }
+            }
+        }
+
         if (target.IsNullOrUndefined)
         {
             ThrowHelper.ThrowTypeError($"Cannot set properties of {target}{DescribeKeyForError(keyValue, "setting")}");
@@ -272,23 +291,7 @@ internal static partial class JsInterpreter
         var code = frame.Code.Code;
         var pc = frame.Pc + 1;
         var index = code[pc++];
-        var arguments = frame.Arguments;
-        values[sp++] = JsArray.Create(frame.Realm, index < arguments.Length ? arguments[index..] : []);
-        frame.Pc = pc;
-        return sp;
-    }
-
-    private static int ExecuteLoadAllArguments(Frame frame, int sp)
-    {
-        var values = frame.Values;
-        var pc = frame.Pc + 1;
-        var list = new ArgumentList();
-        foreach (var argument in frame.Arguments)
-        {
-            list.Add(argument);
-        }
-
-        values[sp++] = new JsValue(list);
+        values[sp++] = CreateRestArguments(frame, index);
         frame.Pc = pc;
         return sp;
     }
@@ -362,12 +365,7 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        if (!frame.This.IsHole)
-        {
-            ThrowHelper.ThrowReferenceError("Super constructor may only be called once");
-        }
-
-        frame.This = values[sp - 1];
+        BindThis(frame, values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
@@ -429,15 +427,20 @@ internal static partial class JsInterpreter
         var values = frame.Values;
         var pc = frame.Pc + 1;
         sp--;
-        var target = values[sp];
+        values[sp - 1] = In(values[sp - 1], values[sp]);
+        frame.Pc = pc;
+        return sp;
+    }
+
+    /// <summary>key in target</summary>
+    private static JsValue In(JsValue key, JsValue target)
+    {
         if (target.Cell is not JsObject targetObject)
         {
             throw ThrowHelper.CreateException(ErrorType.TypeError, "Cannot use 'in' operator to search for a key in " + JsOperations.DescribeForError(target));
         }
 
-        values[sp - 1] = JsValue.FromBoolean(targetObject.HasProperty(JsOperations.ToPropertyKey(values[sp - 1])));
-        frame.Pc = pc;
-        return sp;
+        return JsValue.FromBoolean(targetObject.HasProperty(JsOperations.ToPropertyKey(key)));
     }
 
     private static int ExecutePrivateIn(Frame frame, int sp)
@@ -780,23 +783,28 @@ internal static partial class JsInterpreter
         var pc = frame.Pc + 1;
         var isStrict = code[pc++] != 0;
         var keyValue = values[--sp];
-        var target = values[sp - 1];
-        var targetObject = JsOperations.ToObject(target);
-        values[sp - 1] = DeleteProperty(targetObject, JsOperations.ToPropertyKey(keyValue), isStrict);
+        values[sp - 1] = DeleteElement(values[sp - 1], keyValue, isStrict);
         frame.Pc = pc;
         return sp;
+    }
+
+    private static JsValue DeleteElement(JsValue target, JsValue key, bool isStrict)
+    {
+        var targetObject = JsOperations.ToObject(target);
+        return DeleteProperty(targetObject, JsOperations.ToPropertyKey(key), isStrict);
     }
 
     private static int ExecuteDefineFieldComputed(Frame frame, int sp)
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        var value = values[--sp];
-        var key = JsOperations.ToPropertyKey(values[--sp]);
-        ((JsObject)values[sp - 1].Cell!).CreateDataPropertyOrThrow(key, value);
+        sp -= 2;
+        DefineFieldComputed(values[sp - 1], values[sp], values[sp + 1]);
         frame.Pc = pc;
         return sp;
     }
+
+    private static void DefineFieldComputed(JsValue target, JsValue key, JsValue value) => ((JsObject)target.Cell!).CreateDataPropertyOrThrow(JsOperations.ToPropertyKey(key), value);
 
     private static int ExecuteDefineMethod(Frame frame, int sp)
     {
@@ -866,7 +874,7 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        values[sp - 1] = values[sp - 1].AsObject().GetPrototypeOf() is { } superPrototype ? new JsValue(superPrototype) : JsValue.Null;
+        values[sp - 1] = GetSuperBase(values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
@@ -1001,16 +1009,20 @@ internal static partial class JsInterpreter
         var values = frame.Values;
         var code = frame.Code.Code;
         var pc = frame.Pc + 1;
-        JsValue[] arguments;
+        ReadOnlySpan<JsValue> arguments;
         if (op == OpCode.SuperCall)
         {
             var argumentCount = code[pc++];
-            arguments = values.AsSpan(sp - argumentCount, argumentCount).ToArray();
             sp -= argumentCount;
+            arguments = values.AsSpan(sp, argumentCount);
+        }
+        else if (op == OpCode.SuperCallForward)
+        {
+            arguments = frame.Arguments;
         }
         else
         {
-            arguments = GetSpreadArguments(values[--sp]).ToArray();
+            arguments = GetSpreadArguments(values[--sp]).Values;
         }
 
         var newTarget = values[--sp];
@@ -1115,19 +1127,6 @@ internal static partial class JsInterpreter
         var pc = frame.Pc + 1;
         var home = values[--sp];
         ((JsClosure)values[sp - 1].Cell!).HomeObject = home.TryGetObject();
-        frame.Pc = pc;
-        return sp;
-    }
-
-    private static int ExecuteDefineClassField(Frame frame, int sp)
-    {
-        var values = frame.Values;
-        var code = frame.Code.Code;
-        var pc = frame.Pc + 1;
-        var key = frame.Code.Keys[code[pc++]];
-        var value = values[--sp];
-        var target = (JsObject)values[--sp].Cell!;
-        target.CreateDataPropertyOrThrow(key, value);
         frame.Pc = pc;
         return sp;
     }
@@ -1242,18 +1241,12 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        var record = (IteratorRecord)values[sp - 1].Cell!;
-        if (record.Done)
-        {
-            values[sp - 1] = default;
-            frame.Pc = pc;
-            return sp;
-        }
-
-        values[sp - 1] = IteratorOperations.IteratorStepValue(record, out var value) ? value : default;
+        values[sp - 1] = IteratorNextOrUndefined((IteratorRecord)values[sp - 1].Cell!);
         frame.Pc = pc;
         return sp;
     }
+
+    private static JsValue IteratorNextOrUndefined(IteratorRecord record) => !record.Done && IteratorOperations.IteratorStepValue(record, out var value) ? value : default;
 
     private static int ExecuteIteratorRest(Frame frame, int sp)
     {
@@ -1315,14 +1308,18 @@ internal static partial class JsInterpreter
         var pc = frame.Pc + 1;
         var record = (IteratorRecord)values[--sp].Cell!;
         frame.Sp = sp;
+        CloseIterator(record);
+        frame.Pc = pc;
+        return sp;
+    }
+
+    private static void CloseIterator(IteratorRecord record)
+    {
         if (!record.Done)
         {
             record.Done = true;
             IteratorOperations.IteratorClose(record);
         }
-
-        frame.Pc = pc;
-        return sp;
     }
 
     private static int ExecuteIteratorCloseOnThrow(Frame frame, int sp)
@@ -1419,10 +1416,12 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        values[sp - 1] = new JsValue(new ForInEnumerator(JsOperations.ToObject(values[sp - 1])));
+        values[sp - 1] = CreateForInEnumerator(values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
+
+    private static JsValue CreateForInEnumerator(JsValue target) => new(new ForInEnumerator(JsOperations.ToObject(target)));
 
     private static int ExecuteForInNext(Frame frame, int sp)
     {

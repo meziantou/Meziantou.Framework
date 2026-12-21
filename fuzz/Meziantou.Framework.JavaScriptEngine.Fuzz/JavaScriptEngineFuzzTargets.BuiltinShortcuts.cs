@@ -5,7 +5,7 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// <summary>
 /// The shortcuts of the builtins give the results of their general algorithms: <c>replaceAll</c> with a constant
 /// replacement and with a function that returns it, <c>apply</c> and a call with a spread argument, <c>instanceof</c> and
-/// a call of <c>Function.prototype[Symbol.hasInstance]</c>.
+/// a call of <c>Function.prototype[Symbol.hasInstance]</c>, <c>fill</c> of an array and of a proxy of the array.
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
@@ -62,6 +62,32 @@ public static partial class JavaScriptEngineFuzzTargets
             for (const value of values) {
               const result = run(() => value instanceof target);
               if (result !== run(() => hasInstance.call(target, value))) return "instanceof " + targets.indexOf(target) + "." + values.indexOf(value) + ": " + result;
+            }
+          }
+
+          // fill: an array (its kinds of elements and its holes come from the input) and a proxy, which uses the general algorithm
+          const create = () => {
+            const array = [];
+            items.forEach((item, i) => {
+              switch (item.charCodeAt(0) & 3) {
+                case 0: array[i] = i; break;
+                case 1: array[i] = item; break;
+                case 2: array.length = i + 1; break;
+                default: array[i] = undefined; break;
+              }
+            });
+            array.length += search.length % 50;
+            return array;
+          };
+          const describe = array => array.length + ":" + Object.keys(array).map(key => key + "=" + typeof array[key] + String(array[key])).join();
+          for (const value of [1, NaN, null, undefined, replacement]) {
+            for (const [start, end] of [[0, undefined], [search.length % 7, undefined], [replacement.length % 11, -(search.length % 5)]]) {
+              const filled = create();
+              const general = create();
+              filled.fill(value, start, end);
+              Array.prototype.fill.call(new Proxy(general, {}), value, start, end);
+              for (const array of [filled, general]) { array.push(value, "end"); delete array[1]; }
+              if (describe(filled) !== describe(general)) return "fill(" + String(value) + ", " + start + ", " + end + "): " + describe(filled);
             }
           }
 

@@ -210,6 +210,9 @@
   "css/css-box/margin-trim/multicol-spanner-007.html": {
     "reftest": "PASS"
   },
+  "css/css-box/margin-trim/multicol-spanner-008.html": {
+    "reftest": "PASS"
+  },
   "css/css-box/negative-margin.html": {
     "total": 8
   },

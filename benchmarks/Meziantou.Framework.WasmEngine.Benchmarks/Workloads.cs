@@ -18,6 +18,10 @@ internal static class Workloads
         // Floating-point arithmetic: the points of the Mandelbrot set of a grid
         ["mandelbrot"] = 200,
 
+        // Vectors: a sum of products of f32x4 (floating-point numbers), and a search of a byte with i8x16 (integers)
+        ["simddot"] = 1_000_000,
+        ["simdcount"] = 1_000_000,
+
         // Calls of a host function from WebAssembly
         ["hostcall"] = 100_000,
 
@@ -114,6 +118,34 @@ internal static class Workloads
                   (then (local.set $count (i64.add (local.get $count) (i64.const 1)))))
                 (br_if $lx (i32.lt_u (local.tee $x (i32.add (local.get $x) (i32.const 1))) (local.get $n))))
               (br_if $ly (i32.lt_u (local.tee $y (i32.add (local.get $y) (i32.const 1))) (local.get $n))))
+            (local.get $count))
+
+          ;; The sum of the products of $n vectors of 4 numbers, read in the first 64 KiB of the memory
+          (func (export "run_simddot") (param $n i32) (result i64)
+            (local $acc v128)
+            (loop $l
+              (local.set $acc
+                (f32x4.add
+                  (local.get $acc)
+                  (f32x4.mul
+                    (v128.load (i32.and (i32.shl (local.get $n) (i32.const 4)) (i32.const 0x7fff)))
+                    (v128.load offset=32768 (i32.and (i32.shl (local.get $n) (i32.const 4)) (i32.const 0x7fff))))))
+              (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+            (i64x2.extract_lane 0
+              (f32x4.add (local.get $acc) (i8x16.shuffle 8 9 10 11 12 13 14 15 0 1 2 3 4 5 6 7 (local.get $acc) (local.get $acc)))))
+
+          ;; The number of zeros in $n blocks of 16 bytes, read in the first 64 KiB of the memory
+          (func (export "run_simdcount") (param $n i32) (result i64)
+            (local $count i64)
+            (loop $l
+              (local.set $count
+                (i64.add
+                  (local.get $count)
+                  (i64.extend_i32_u
+                    (i32.popcnt
+                      (i8x16.bitmask
+                        (i8x16.eq (v128.load (i32.and (i32.shl (local.get $n) (i32.const 4)) (i32.const 0xffff))) (v128.const i64x2 0 0)))))))
+              (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
             (local.get $count))
 
           (func (export "run_hostcall") (param $n i32) (result i64)

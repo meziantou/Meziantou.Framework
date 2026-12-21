@@ -143,18 +143,19 @@
     }
   },
   "ai/language-model/language-model-thinking-effort.tentative.https.window.js": {
-    "total": 6,
+    "total": 7,
     "failures": {
       "LanguageModel.availability() accepts all valid thinkingEffort values": "FAIL",
       "LanguageModel.availability() rejects invalid thinkingEffort values with TypeError": "FAIL",
       "LanguageModel.create() defaults readonly thinkingEffort to none and preserves valid values on clone()": "FAIL",
       "LanguageModel.create() rejects invalid thinkingEffort values with TypeError": "FAIL",
+      "Non-thinking session allows none, ignores thinkingEffort in measureContextUsage(), and rejects enabling thinkingEffort": "FAIL",
       "Per-call invalid thinkingEffort values reject or throw TypeError": "FAIL",
-      "Per-call thinkingEffort overrides work on prompt(), promptStreaming(), and measureContextUsage() without mutating session.thinkingEffort": "FAIL"
+      "Per-call thinkingEffort overrides stay within active tiers and reject toggling off on prompt() and promptStreaming()": "FAIL"
     }
   },
   "ai/language-model/language-model-tool-use.tentative.https.window.js": {
-    "total": 45,
+    "total": 49,
     "failures": {
       "Caller-supplied tool calls preserve structured initial history and normalize empty arguments": "FAIL",
       "Caller-supplied tool-call input rejects invalid arguments and unsupported sessions": "FAIL",
@@ -176,7 +177,11 @@
       "createLanguageModel should propagate V8 exception from custom toJSON()": "FAIL",
       "createLanguageModel should propagate exception when inputSchema getter throws.": "FAIL",
       "createLanguageModel should propagate exception when inputSchema type getter throws.": "FAIL",
+      "createLanguageModel should reject invalid tool names.": "FAIL",
+      "createLanguageModel should reject tool description exceeding max length.": "FAIL",
+      "createLanguageModel should reject tool schemas exceeding validation limits.": "FAIL",
       "createLanguageModel should reject when all tools have circular references": "FAIL",
+      "createLanguageModel should reject when tool count exceeds maximum.": "FAIL",
       "createLanguageModel should reject when tool has circular reference in inputSchema": "FAIL",
       "createLanguageModel should reject when tool has empty description.": "FAIL",
       "createLanguageModel should reject when tool has empty name.": "FAIL",

@@ -189,6 +189,9 @@
   "largest-contentful-paint/same-origin-redirects.html": {
     "total": 1
   },
+  "largest-contentful-paint/stop-on-input.html": {
+    "total": 1
+  },
   "largest-contentful-paint/supported-lcp-type.html": {
     "total": 1
   },

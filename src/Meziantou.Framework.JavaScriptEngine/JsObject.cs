@@ -53,6 +53,9 @@ public partial class JsObject : JsCell
 
     internal bool IsExotic => (Flags & ObjectFlags.Exotic) != 0;
 
+    /// <summary>Gets whether the object is extensible and is not exotic.</summary>
+    internal bool IsOrdinaryExtensible => (Flags & (ObjectFlags.Extensible | ObjectFlags.Exotic)) == ObjectFlags.Extensible;
+
     /// <summary>Gets whether the internal methods of the object are exotic for a key (<see cref="ObjectFlags.OrdinaryNonIndexProperties"/>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsExoticFor(in PropertyKey key) => (Flags & (ObjectFlags.Exotic | ObjectFlags.OrdinaryNonIndexProperties)) switch

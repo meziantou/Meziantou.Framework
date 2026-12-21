@@ -353,6 +353,12 @@
   "trusted-types/eval-with-permissive-csp.html": {
     "total": 9
   },
+  "trusted-types/event-handler-content-attribute-name-case-sensitivity-xhtml.xhtml": {
+    "total": 25
+  },
+  "trusted-types/event-handler-content-attribute-name-case-sensitivity.html": {
+    "total": 25
+  },
   "trusted-types/get-trusted-types-compliant-attribute-value.html": {
     "total": 5
   },
@@ -406,6 +412,9 @@
   },
   "trusted-types/navigate-to-javascript-url-csp-headers.html": {
     "total": 14
+  },
+  "trusted-types/navigate-to-javascript-url-window-open.html": {
+    "total": 6
   },
   "trusted-types/no-require-trusted-types-for-report-only.html": {
     "total": 9

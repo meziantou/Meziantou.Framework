@@ -32,6 +32,9 @@ internal sealed class FragmentBuilder
     /// <summary>The column boxes of a multi-column container (see <see cref="BoxFragment.ColumnRects"/>), or null.</summary>
     public LogicalRect[]? ColumnRects { get; set; }
 
+    /// <summary>The state of the layout of a grid container (see <see cref="BoxFragment.GridState"/>), or null.</summary>
+    public GridContainerState? GridState { get; set; }
+
     /// <summary>
     /// Adds a child fragment: <paramref name="offset"/> is the logical position of its inline-start/block-start corner (of the
     /// border box of a box fragment) relative to the inline-start/block-start corner of the border box of the container.
@@ -119,6 +122,7 @@ internal sealed class FragmentBuilder
         _builtOutOfFlow = null;
         GapGeometry = null;
         ColumnRects = null;
+        GridState = null;
     }
 
     /// <summary>

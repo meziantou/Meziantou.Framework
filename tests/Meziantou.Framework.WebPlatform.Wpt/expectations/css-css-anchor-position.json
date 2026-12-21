@@ -251,6 +251,15 @@
   "css/css-anchor-position/anchor-name-mutation.html": {
     "total": 15
   },
+  "css/css-anchor-position/anchor-name-shadow-higher-tree-rules.html": {
+    "total": 5,
+    "failures": {
+      "::slotted() rule referencing anchor-name in document tree resolves it": "FAIL",
+      ":host rule referencing anchor-name in document tree resolves it": "FAIL",
+      ":host rule using position-anchor resolves anchor-name in document tree": "FAIL",
+      "shadow-tree ::part() rule can reference anchor-name in document tree": "FAIL"
+    }
+  },
   "css/css-anchor-position/anchor-name-shadow-higher-tree.html": {
     "total": 1,
     "failures": {
@@ -821,6 +830,9 @@
   "css/css-anchor-position/chained-anchor-scrolled.html": {
     "total": 1
   },
+  "css/css-anchor-position/chained-anchor-through-ancestor-scrolled.html": {
+    "reftest": "PASS"
+  },
   "css/css-anchor-position/chrome-1512373-2-crash.html": {
     "crashtest": "PASS"
   },
@@ -916,6 +928,9 @@
   },
   "css/css-anchor-position/container-queries/at-container-anchored-serialization.html": {
     "total": 5
+  },
+  "css/css-anchor-position/container-queries/chrome-595873331-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-anchor-position/container-queries/container-type-anchored-computed.html": {
     "total": 3
@@ -1253,6 +1268,9 @@
   "css/css-anchor-position/position-area-wm-dir.html": {
     "total": 44
   },
+  "css/css-anchor-position/position-static-during-interleaved-recalc-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-anchor-position/position-try-001.html": {
     "total": 6
   },
@@ -1546,6 +1564,9 @@
   },
   "css/css-anchor-position/scroll-to-anchored-fixed-006.html": {
     "reftest": "PASS"
+  },
+  "css/css-anchor-position/scrollable-containing-block-dynamic.html": {
+    "total": 4
   },
   "css/css-anchor-position/scrollable-containing-block-position-area.html": {
     "total": 4

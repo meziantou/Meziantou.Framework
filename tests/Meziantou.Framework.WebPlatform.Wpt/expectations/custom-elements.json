@@ -102,7 +102,7 @@
     "total": 11
   },
   "custom-elements/element-internals-behaviors.tentative.html": {
-    "total": 15,
+    "total": 18,
     "failures": {
       "Behavior state is preserved across disconnect and reconnect": "FAIL",
       "HTMLSubmitButtonBehavior cannot be subclassed": "FAIL",
@@ -116,7 +116,10 @@
       "attachInternals throws TypeError for undefined in behaviors array": "FAIL",
       "attachInternals throws TypeError when behavior is already attached to another element": "FAIL",
       "behaviors array cannot be modified after attachment": "FAIL",
+      "behaviors empty array belongs to its own realm across iframes": "FAIL",
+      "behaviors empty array belongs to its own realm in a sandboxed iframe": "FAIL",
       "behaviors is a read-only frozen array": "FAIL",
+      "behaviors returns a distinct frozen array per element with stable identity": "FAIL",
       "behaviors returns empty array when no behaviors configured": "FAIL"
     }
   },
@@ -154,6 +157,15 @@
   "custom-elements/form-associated/ElementInternals-setValidity-normalize-newlines.html": {
     "total": 2
   },
+  "custom-elements/form-associated/ElementInternals-submit-behavior-default-invalidation.tentative.html": {
+    "harness": "ERROR",
+    "total": 3,
+    "failures": {
+      "Attaching, moving, removing, and displacing HTMLSubmitButtonBehavior invalidates :default": "FAIL",
+      "Removing an external form owner in a shadow root invalidates :default": "FAIL",
+      "Upgrading form-associated custom elements with HTMLSubmitButtonBehavior invalidates :default": "FAIL"
+    }
+  },
   "custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html": {
     "harness": "ERROR",
     "total": 0
@@ -185,6 +197,14 @@
   },
   "custom-elements/form-associated/form-associated-callback-form-attribute-removal.html": {
     "total": 3
+  },
+  "custom-elements/form-associated/form-associated-callback-order-move.html": {
+    "total": 3,
+    "failures": {
+      "Moving a control from one form to another calls connectedMoveCallback, then formAssociatedCallback once": "FAIL",
+      "Moving a control into a form calls connectedMoveCallback before formAssociatedCallback": "FAIL",
+      "Moving a control out of a form calls connectedMoveCallback before formAssociatedCallback": "FAIL"
+    }
   },
   "custom-elements/form-associated/form-associated-callback-order.html": {
     "total": 6
@@ -268,9 +288,11 @@
     }
   },
   "custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html": {
-    "total": 3,
+    "total": 7,
     "failures": {
       "<html is=...> overwrites constructor-set attribute observably": "FAIL",
+      "<html is=...> preserves constructor-set attributes and sets token attributes when constructor returns a different object": "FAIL",
+      "<html is=...> preserves constructor-set attributes and sets token attributes when constructor throws": "FAIL",
       "<html is=...> sets attributes observably after synchronous custom element constructor": "FAIL"
     }
   },
@@ -544,6 +566,9 @@
   "custom-elements/registries/Element-innerHTML.html": {
     "total": 12
   },
+  "custom-elements/registries/Node-cloneNode.html": {
+    "total": 2
+  },
   "custom-elements/registries/ShadowRoot-init-customElementRegistry.html": {
     "total": 13
   },
@@ -604,6 +629,10 @@
   "custom-elements/registries/initial-about-blank.window.js": {
     "total": 4
   },
+  "custom-elements/registries/parser-scoped-registry-will-execute-script.html": {
+    "harness": "ERROR",
+    "total": 3
+  },
   "custom-elements/registries/per-document.html": {
     "total": 4
   },
@@ -643,6 +672,9 @@
   "custom-elements/registries/scoped-registry-effective-global-registry.html": {
     "total": 66
   },
+  "custom-elements/registries/scoped-registry-foreign-elements.window.js": {
+    "total": 7
+  },
   "custom-elements/registries/scoped-registry-initialize-upgrades.html": {
     "total": 12
   },
@@ -672,6 +704,9 @@
   },
   "custom-elements/state/custom-state-set-strong-ref.html": {
     "total": 1
+  },
+  "custom-elements/state/state-css-selector-invalidation.html": {
+    "total": 6
   },
   "custom-elements/state/state-css-selector-nth-of.html": {
     "total": 3
@@ -713,7 +748,7 @@
     "total": 1
   },
   "custom-elements/upgrading/Node-cloneNode.html": {
-    "total": 10
+    "total": 13
   },
   "custom-elements/upgrading/upgrade-custom-element-error-event.html": {
     "total": 4

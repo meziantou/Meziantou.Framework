@@ -3725,6 +3725,9 @@
   "encoding/replacement-encodings.any.js#dedicatedworker": {
     "total": 12
   },
+  "encoding/sharedarraybuffer-chunk-boundaries.https.html": {
+    "total": 24
+  },
   "encoding/sharedarraybuffer.https.html": {
     "total": 1
   },
@@ -3736,6 +3739,9 @@
   },
   "encoding/single-byte-decoder.any.js?XMLHttpRequest": {
     "total": 168
+  },
+  "encoding/single-byte-encode-form.html": {
+    "total": 28
   },
   "encoding/sniffing.html": {
     "total": 1
@@ -3825,13 +3831,13 @@
     "total": 6
   },
   "encoding/streams/encode-utf8.any.js": {
-    "total": 22
+    "total": 26
   },
   "encoding/streams/encode-utf8.any.js#dedicatedworker": {
-    "total": 22
+    "total": 26
   },
   "encoding/streams/encode-utf8.any.js#sharedworker": {
-    "total": 22
+    "total": 26
   },
   "encoding/streams/invalid-realm.window.js": {
     "total": 4

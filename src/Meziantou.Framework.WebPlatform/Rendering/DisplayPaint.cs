@@ -217,6 +217,9 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
         return new DisplayColor((float)rgb[0], (float)rgb[1], (float)rgb[2], alpha);
     }
 
+    /// <summary>Whether the conversion of a CSS color to a display color only depends on the color: false in the scopes that change it (see <see cref="PaintForGamut"/>).</summary>
+    internal static bool IsConversionConstant => CurrentGamutScope is null && !CssColor.KeepsOutOfRangeRgb;
+
     /// <summary>Parses a used color serialized by the style engine (e.g. <c>rgb(255, 0, 0)</c>), or returns null when it is not a color.</summary>
     public static DisplayColor? Parse(string value)
     {
@@ -234,7 +237,7 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
 
         // The result only depends on the text (currentcolor, the system colors and light-dark() use their initial values), except
         // in the scopes that change how the colors are converted: the colors of the animations and of the other gamuts are not memoized
-        if (CurrentGamutScope is not null || CssColor.KeepsOutOfRangeRgb || value.Length > MaxParsedColorLength)
+        if (!IsConversionConstant || value.Length > MaxParsedColorLength)
             return ParseUncached(value);
 
         var colors = s_parsedColors ??= new Dictionary<string, DisplayColor?>(StringComparer.Ordinal);

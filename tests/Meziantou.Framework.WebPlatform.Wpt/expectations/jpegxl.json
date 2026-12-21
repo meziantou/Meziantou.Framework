@@ -195,6 +195,6 @@
     "reftest": "PASS"
   },
   "jpegxl/wide-gamut-rec2020.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   }
 }

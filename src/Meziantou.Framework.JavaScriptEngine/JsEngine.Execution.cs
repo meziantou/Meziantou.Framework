@@ -23,6 +23,8 @@ public sealed partial class JsEngine
     private readonly List<(int FrameCount, JsScriptOrModule? Script)> _scriptContexts = [];
     private long _interruptCounter;
     private long _nextInterruptCheck = InterruptCheckInterval;
+
+    // The timestamp of the start of the entry, or 0 when no timeout needed it yet (see GetExecutionElapsedTime)
     private long _executionStart;
     private long _executionStartCounter;
     private long _executionStartAllocatedBytes;
@@ -197,10 +199,27 @@ public sealed partial class JsEngine
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
 
         _pendingTermination = null;
-        _executionStart = Stopwatch.GetTimestamp();
+
+        // Reading the clock is a large part of the cost of a small entry, such as a promise job
+        _executionStart = options.Timeout is null ? 0 : Stopwatch.GetTimestamp();
         _executionStartCounter = _interruptCounter;
         _executionStartAllocatedBytes = options.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread();
         _nextInterruptCheck = GetNextInterruptCheck(options);
+    }
+
+    /// <summary>
+    /// Gets the time that <see cref="JsEngineOptions.Timeout"/> limits: since the start of the running entry, or since the
+    /// first call of this method when the timeout was set after the start of the entry.
+    /// </summary>
+    private TimeSpan GetExecutionElapsedTime()
+    {
+        if (_executionStart == 0)
+        {
+            _executionStart = Stopwatch.GetTimestamp();
+            return TimeSpan.Zero;
+        }
+
+        return Stopwatch.GetElapsedTime(_executionStart);
     }
 
     /// <summary>Ends the outermost entry: the next entry is not terminated by the termination of this one.</summary>
@@ -238,6 +257,10 @@ public sealed partial class JsEngine
         CheckLimits();
     }
 
+    /// <summary>Counts an interrupt point as <see cref="CountInterruptPoint"/>; true when the limits must be checked (<see cref="CheckInterrupt"/>): the compiled code saves its values first.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool CountInterruptPointIsDue() => ++_interruptCounter >= _nextInterruptCheck;
+
     /// <summary>
     /// Throws a <see cref="JsTerminationException"/> when the running script must stop: the execution is canceled
     /// (<see cref="JsEngineOptions.CancellationToken"/>), a limit of <see cref="JsEngineOptions"/> or of an execution scope
@@ -269,7 +292,7 @@ public sealed partial class JsEngine
         if (!IsExecuting)
             return;
 
-        if (options.Timeout is { } timeout && Stopwatch.GetElapsedTime(_executionStart) > timeout)
+        if (options.Timeout is { } timeout && GetExecutionElapsedTime() > timeout)
             ThrowTermination(JsTerminationReason.Timeout, "The script exceeded its time limit");
 
         if (options.MemoryLimit is { } memoryLimit && GetAllocatedBytesForCurrentThread() - _executionStartAllocatedBytes > memoryLimit)
@@ -362,7 +385,7 @@ public sealed partial class JsEngine
         TimeSpan? remaining = null;
         if (Options.Timeout is { } timeout)
         {
-            remaining = timeout - Stopwatch.GetElapsedTime(_executionStart);
+            remaining = timeout - GetExecutionElapsedTime();
         }
 
         foreach (var scope in _executionScopes)
@@ -431,7 +454,7 @@ public sealed partial class JsEngine
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
 
         var entry = EnterHostEntry();
-        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread());
+        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, limits.Timeout is null ? 0 : Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread());
         _executionScopes.Add(scope);
         _nextInterruptCheck = GetNextInterruptCheck(Options);
         return scope;

@@ -175,5 +175,11 @@
   },
   "paint-timing/with-paint-timing-mixin/paint-timing-mixin.html": {
     "total": 1
+  },
+  "paint-timing/with-paint-timing-mixin/render-time-visibility-change.tentative.html": {
+    "total": 1
+  },
+  "paint-timing/with-paint-timing-mixin/render-time.tentative.html": {
+    "total": 1
   }
 }

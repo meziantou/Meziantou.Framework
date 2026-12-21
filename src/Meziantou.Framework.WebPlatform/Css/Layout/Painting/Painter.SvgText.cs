@@ -154,7 +154,7 @@ internal sealed partial class Painter
 
             // The shadows of the highlights are under the shadows of the text (as in Chromium, see
             // css/css-pseudo/svg-text-selection-shadow.html), from the bottom highlight
-            var shadows = GetShadows(run.Style, "text-shadow");
+            var shadows = run.Style.Layout.Paint.TextShadows;
             if (run.Highlight >= 0 && highlights!.States[run.Highlight].Shadows is { Count: > 0 } highlightShadows)
             {
                 var all = new List<Shadow>(shadows ?? []);
@@ -655,7 +655,7 @@ internal sealed partial class Painter
                     state.StrokeWidthStyle = style;
                 }
 
-                if (GetShadows(style, "text-shadow") is { } shadows)
+                if (style.Layout.Paint.TextShadows is { } shadows)
                 {
                     state.Shadows.Add(shadows);
                 }

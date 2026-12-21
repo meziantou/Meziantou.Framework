@@ -646,7 +646,7 @@ internal sealed partial class GridLayoutAlgorithm
         ComputeLanesAlignmentContainers();
         ComputeItemBaselines(final: true);
         PlaceItems(builder);
-        RecordState();
+        RecordState(builder);
         builder.GapGeometry = BuildLanesGapGeometry();
 
         var (firstBaseline, lastBaseline) = _stackAxis == GridAxis.Rows ? ComputeLanesBaselines() : ComputeContainerBaselines();

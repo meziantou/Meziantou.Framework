@@ -595,6 +595,9 @@
   "upgrade-insecure-requests/gen/worker-module.http-rp/upgrade/xhr.https.html": {
     "total": 6
   },
+  "upgrade-insecure-requests/iframe-inherit.sub.https.html": {
+    "total": 8
+  },
   "upgrade-insecure-requests/link-upgrade.sub.https.html": {
     "total": 8
   },

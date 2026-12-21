@@ -889,11 +889,11 @@
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-alt-crash-001.html": {
     "total": 1
   },
+  "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text-no-src.html": {
+    "total": 11
+  },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text.html": {
-    "total": 2,
-    "failures": {
-      "An error image with alt text and height:100% fills its definite grid area": "FAIL"
-    }
+    "total": 2
   },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-lazy.html": {
     "total": 1
@@ -1156,6 +1156,12 @@
   "html/rendering/replaced-elements/the-select-element/select-button-min-height-001.html": {
     "reftest": "PASS"
   },
+  "html/rendering/replaced-elements/the-select-element/select-centering-001.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/replaced-elements/the-select-element/select-centering-002.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/replaced-elements/the-select-element/select-display-inline.html": {
     "reftest": "PASS"
   },
@@ -1366,6 +1372,9 @@
       "<input type=\"search\" value=\"x\" style=\"overflow: hidden; appearance: none;\">": "FAIL"
     }
   },
+  "html/rendering/widgets/button-layout/align-content.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/rendering/widgets/button-layout/anonymous-button-content-box.html": {
     "reftest": "PASS"
   },
@@ -1410,6 +1419,9 @@
       "display: table-row-group": "FAIL"
     }
   },
+  "html/rendering/widgets/button-layout/flex-wrap.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/widgets/button-layout/flex.html": {
     "total": 5
   },
@@ -1430,6 +1442,9 @@
   },
   "html/rendering/widgets/button-layout/input-type-button-newline.html": {
     "reftest": "PASS"
+  },
+  "html/rendering/widgets/button-layout/input-type-button-value-change.html": {
+    "total": 2
   },
   "html/rendering/widgets/button-layout/overflow-hidden-block-child-baseline.html": {
     "reftest": "PASS"
@@ -1575,6 +1590,9 @@
   "html/rendering/widgets/input-range-centering.tentative.html": {
     "reftest": "PASS"
   },
+  "html/rendering/widgets/input-range-flex-wrap.html": {
+    "reftest": "PASS"
+  },
   "html/rendering/widgets/input-text-overflow-ellipsis-focused.html": {
     "reftest": "PASS"
   },
@@ -1671,6 +1689,9 @@
   "html/rendering/widgets/the-select-element/option-rm-label.html": {
     "reftest": "PASS"
   },
+  "html/rendering/widgets/the-select-element/select-align-content.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/rendering/widgets/the-select-element/select-as-listbox-default-styles.tentative.html": {
     "total": 184,
     "failures": {
@@ -1702,6 +1723,12 @@
     }
   },
   "html/rendering/widgets/the-select-element/select-dir-invalidation.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/the-select-element/select-flex-properties.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/rendering/widgets/the-select-element/select-flex-wrap.tentative.html": {
     "reftest": "PASS"
   },
   "html/rendering/widgets/the-select-element/select-invalidation.html": {

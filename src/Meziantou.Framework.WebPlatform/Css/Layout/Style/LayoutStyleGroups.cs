@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -84,6 +86,57 @@ internal sealed class LayoutStyleGroupTable
     // The box models of the styles that declare none of their properties (see GetBoxModel), by value of interpolate-size, and the zoom they were built with
     private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModel;
     private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModelAllowKeywords;
+
+    // The groups of the styles that declare none of their properties: the initial values do not depend on the zoom (keywords,
+    // numbers and zero lengths)
+    private FlexLayoutStyle? _initialFlex;
+    private AlignmentStyle? _initialAlignment;
+    private GridLayoutStyle? _initialGrid;
+    private OverflowStyle? _initialOverflow;
+
+    /// <summary>Returns the flex properties of a style, shared with the other styles; their values are not computed when the style declares none of them.</summary>
+    public FlexLayoutStyle GetFlex(ComputedStyle style, double zoom)
+        => FlexLayoutStyle.IsInitial(style) ? _initialFlex ??= Share(new FlexLayoutStyle(style, zoom)) : Share(new FlexLayoutStyle(style, zoom));
+
+    /// <summary>Returns the alignment properties of a style (see <see cref="GetFlex"/>).</summary>
+    public AlignmentStyle GetAlignment(ComputedStyle style, double zoom)
+        => AlignmentStyle.IsInitial(style) ? _initialAlignment ??= Share(new AlignmentStyle(style, zoom)) : Share(new AlignmentStyle(style, zoom));
+
+    /// <summary>Returns the grid properties of a style (see <see cref="GetFlex"/>).</summary>
+    public GridLayoutStyle GetGrid(ComputedStyle style, double zoom)
+        => GridLayoutStyle.IsInitial(style) ? _initialGrid ??= new GridLayoutStyle(style, zoom) : new GridLayoutStyle(style, zoom);
+
+    /// <summary>Returns the overflow properties of a style (see <see cref="GetFlex"/>).</summary>
+    public OverflowStyle GetOverflow(ComputedStyle style, double zoom)
+        => OverflowStyle.IsInitial(style) ? _initialOverflow ??= new OverflowStyle(style, zoom) : new OverflowStyle(style, zoom);
+
+    // The computed values of the last corner radii built, as the ones of the last box model (see GetCornerRadii)
+    private readonly string?[] _lastCornerRadiiValues = new string?[4];
+    private double _lastCornerRadiiZoom = double.NaN;
+    private CornerRadii? _lastCornerRadii;
+
+    /// <summary>
+    /// Returns the radii of the corners of a style: <see cref="CornerRadii.None"/> when the style declares none of them, the last ones
+    /// built when their computed values are the same strings (e.g. the cards of a page), without parsing them.
+    /// </summary>
+    public CornerRadii GetCornerRadii(ComputedStyle style, double zoom)
+    {
+        if (BorderRadii.Properties.AreInitial(style))
+            return CornerRadii.None;
+
+        var topLeft = style.GetComputedValue("border-top-left-radius");
+        var topRight = style.GetComputedValue("border-top-right-radius");
+        var bottomRight = style.GetComputedValue("border-bottom-right-radius");
+        var bottomLeft = style.GetComputedValue("border-bottom-left-radius");
+        var last = _lastCornerRadiiValues;
+        if (_lastCornerRadii is { } lastRadii && zoom.Equals(_lastCornerRadiiZoom) && ReferenceEquals(topLeft, last[0]) && ReferenceEquals(topRight, last[1]) && ReferenceEquals(bottomRight, last[2]) && ReferenceEquals(bottomLeft, last[3]))
+            return lastRadii;
+
+        var radii = new CornerRadii(CornerRadius.Parse(topLeft, zoom), CornerRadius.Parse(topRight, zoom), CornerRadius.Parse(bottomRight, zoom), CornerRadius.Parse(bottomLeft, zoom));
+        (last[0], last[1], last[2], last[3]) = (topLeft, topRight, bottomRight, bottomLeft);
+        _lastCornerRadiiZoom = zoom;
+        return _lastCornerRadii = radii;
+    }
 
     /// <summary>
     /// Returns whether a declaration or an animation may set a property of the box model other than interpolate-size (see
@@ -296,6 +349,42 @@ internal sealed class LayoutStyleGroupProperties
 
         return true;
     }
+}
+
+/// <summary>
+/// Properties that are not inherited: a style that declares none of them (nor their flow-relative equivalents, nor <c>all</c>)
+/// and has no animation has their initial values, which are not computed.
+/// </summary>
+internal sealed class NonInheritedProperties
+{
+    private readonly FrozenSet<string> _names;
+
+    public NonInheritedProperties(params string[] names)
+    {
+        var allNames = new HashSet<string>(names, StringComparer.Ordinal) { "all" };
+        foreach (var name in names)
+        {
+            var definition = CssPropertyRegistry.Get(name) ?? throw new ArgumentException($"The property '{name}' is unknown", nameof(names));
+            if (definition.Inherited || definition.IsShorthand)
+                throw new ArgumentException($"The property '{name}' is inherited, or is a shorthand", nameof(names));
+
+            // The other properties of the logical property group are the flow-relative properties that may set the property (and
+            // the properties of the other sides)
+            if (definition.LogicalGroup is { } group)
+            {
+                allNames.UnionWith(CssPropertyRegistry.Entries.Where(entry => entry.Definition.LogicalGroup == group).Select(entry => entry.Name));
+            }
+        }
+
+        _names = allNames.ToFrozenSet(StringComparer.Ordinal);
+        Names = [.. names];
+    }
+
+    /// <summary>The names of the properties.</summary>
+    public ImmutableArray<string> Names { get; }
+
+    /// <summary>Returns whether the properties have their initial values in a style, without computing them.</summary>
+    public bool AreInitial(ComputedStyle style) => !style.MayHaveNonInheritedValue(_names);
 }
 
 /// <summary>The properties of the inline layout (https://drafts.csswg.org/css-inline-3/) and of the text (https://drafts.csswg.org/css-text-4/).</summary>
@@ -588,6 +677,13 @@ internal sealed class FontLayoutStyle
 /// <summary>The properties of the flex layout (https://drafts.csswg.org/css-flexbox-1/), and of the legacy -webkit-box (https://compat.spec.whatwg.org/#the-webkit-box-orient-property).</summary>
 internal sealed record FlexLayoutStyle
 {
+    internal static readonly NonInheritedProperties Properties = new(
+        "flex-direction", "flex-wrap", "flex-line-count", "flex-grow", "flex-shrink", "flex-basis", "order", "-webkit-box-orient",
+        "-webkit-box-align", "-webkit-box-pack", "-webkit-box-flex", "-webkit-box-ordinal-group");
+
+    /// <summary>Returns whether the properties have their initial values (-webkit-box-direction, the only inherited property, is computed).</summary>
+    internal static bool IsInitial(ComputedStyle style) => Properties.AreInitial(style) && style.GetComputedValue("-webkit-box-direction") == "normal";
+
     internal FlexLayoutStyle(ComputedStyle style, double zoom)
     {
         Direction = LayoutKeywords.ParseFlexDirection(style.GetComputedValue("flex-direction"));
@@ -675,6 +771,12 @@ internal sealed record FlexLayoutStyle
 /// <summary>The box alignment properties (https://drafts.csswg.org/css-align-3/) and the gaps.</summary>
 internal sealed record AlignmentStyle
 {
+    internal static readonly NonInheritedProperties Properties = new(
+        "align-content", "justify-content", "align-items", "justify-items", "align-self", "justify-self", "row-gap", "column-gap");
+
+    /// <summary>Returns whether the properties have their initial values (justify-items is computed: its initial value takes the legacy value of the parent).</summary>
+    internal static bool IsInitial(ComputedStyle style) => Properties.AreInitial(style) && style.GetComputedValue("justify-items") == "normal";
+
     internal AlignmentStyle(ComputedStyle style, double zoom)
     {
         AlignContent = Alignment.Parse(style.GetComputedValue("align-content"));
@@ -711,6 +813,13 @@ internal sealed record AlignmentStyle
 /// <summary>The properties of the grid layout (https://drafts.csswg.org/css-grid-2/).</summary>
 internal sealed class GridLayoutStyle
 {
+    internal static readonly NonInheritedProperties Properties = new(
+        "grid-template-rows", "grid-template-columns", "grid-template-areas", "grid-auto-rows", "grid-auto-columns", "grid-auto-flow",
+        "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end", "grid-lanes-direction", "grid-lanes-pack", "fit-tolerance");
+
+    /// <summary>Returns whether the properties have their initial values.</summary>
+    internal static bool IsInitial(ComputedStyle style) => Properties.AreInitial(style);
+
     internal GridLayoutStyle(ComputedStyle style, double zoom)
     {
         TemplateRows = GridTrackList.Parse(style.GetComputedValue("grid-template-rows"), zoom);
@@ -860,8 +969,17 @@ internal sealed record FragmentationStyle
 }
 
 /// <summary>The properties of the overflow (https://drafts.csswg.org/css-overflow-3/) and of the scroll containers.</summary>
-internal sealed class OverflowStyle
+internal sealed record OverflowStyle
 {
+    internal static readonly NonInheritedProperties Properties = new(
+        "overflow-clip-margin-top", "overflow-clip-margin-right", "overflow-clip-margin-bottom", "overflow-clip-margin-left", "scrollbar-gutter",
+        "scrollbar-width", "text-overflow", "max-lines", "scroll-behavior", "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom",
+        "scroll-margin-left", "scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left", "scroll-snap-type",
+        "scroll-snap-align", "scroll-snap-stop");
+
+    /// <summary>Returns whether the properties have their initial values (block-ellipsis, the only inherited property, is computed).</summary>
+    internal static bool IsInitial(ComputedStyle style) => Properties.AreInitial(style) && style.GetComputedValue("block-ellipsis") == "no-ellipsis";
+
     internal OverflowStyle(ComputedStyle style, double zoom)
     {
         OverflowClipMargin = new(

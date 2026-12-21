@@ -4286,6 +4286,12 @@
   "css/css-flexbox/table-as-item-percent-width-cell-001.html": {
     "reftest": "PASS"
   },
+  "css/css-flexbox/table-as-item-specified-height-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-flexbox/table-as-item-specified-height-003.html": {
+    "reftest": "PASS"
+  },
   "css/css-flexbox/table-as-item-specified-height.html": {
     "reftest": "PASS"
   },

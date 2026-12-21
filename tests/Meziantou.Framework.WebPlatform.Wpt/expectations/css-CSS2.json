@@ -62,6 +62,9 @@
   "css/CSS2/abspos/between-float-and-text.html": {
     "reftest": "PASS"
   },
+  "css/CSS2/abspos/crashtests/move-abspos-with-ol-list-item-into-new-anon.html": {
+    "crashtest": "PASS"
+  },
   "css/CSS2/abspos/hypothetical-box-dynamic.html": {
     "reftest": "PASS"
   },
@@ -4847,6 +4850,9 @@
   "css/CSS2/floats/float-avoids-float-with-margin-012.html": {
     "reftest": "PASS"
   },
+  "css/CSS2/floats/float-backface-visibility-change-overhanging.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/floats/float-below-float-with-fractional-height.html": {
     "reftest": "PASS"
   },
@@ -7001,6 +7007,12 @@
   "css/CSS2/linebox/vertical-align-baseline-010.xht": {
     "reftest": "PASS"
   },
+  "css/CSS2/linebox/vertical-align-middle-001.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/linebox/vertical-align-middle-002.html": {
+    "reftest": "PASS"
+  },
   "css/CSS2/linebox/vertical-align-negative-leading-001.html": {
     "reftest": "PASS"
   },
@@ -7015,6 +7027,12 @@
   },
   "css/CSS2/linebox/vertical-align-top-bottom-001.html": {
     "total": 20
+  },
+  "css/CSS2/linebox/vertical-align-top-bottom-aligned-subtree-line-box.html": {
+    "reftest": "PASS"
+  },
+  "css/CSS2/linebox/vertical-align-top-bottom-aligned-subtree-nested.html": {
+    "total": 9
   },
   "css/CSS2/linebox/vertical-align-top-bottom-padding.html": {
     "reftest": "PASS"
@@ -10164,6 +10182,9 @@
     "total": 1
   },
   "css/CSS2/normal-flow/crashtests/block-in-inline-ax-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/CSS2/normal-flow/crashtests/block-in-inline-frameset-child-change-crash.html": {
     "crashtest": "PASS"
   },
   "css/CSS2/normal-flow/crashtests/block-in-inline-remove-crash.html": {

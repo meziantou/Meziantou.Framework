@@ -210,6 +210,9 @@ internal static class PropertyOperations
         if (!obj.PreventExtensions())
             return false;
 
+        if (obj.TrySetShapeIntegrityLevel(level == IntegrityLevel.Frozen))
+            return true;
+
         var keys = obj.OwnPropertyKeys();
         if (level == IntegrityLevel.Sealed)
         {
@@ -240,6 +243,10 @@ internal static class PropertyOperations
     {
         if (obj.IsExtensible())
             return false;
+
+        // The accessors do not have the Writable attribute
+        if (obj.GetOrdinaryShapeForEnumeration() is { } shape)
+            return shape.HasNoFlag(level == IntegrityLevel.Frozen ? PropertyFlags.Configurable | PropertyFlags.Writable : PropertyFlags.Configurable);
 
         foreach (var key in obj.OwnPropertyKeys())
         {
@@ -277,8 +284,30 @@ internal static class PropertyOperations
         }
 
         JsEngine.CountCurrentWork(count);
+
+        // Most objects have a few properties: a large buffer takes longer to clear than the rest of the work
+        return count <= SmallShapePropertyCount
+            ? CreateEnumerableOwnPropertiesArrayOfSmallShape(realm, obj, shape, kind)
+            : CreateEnumerableOwnPropertiesArrayOfLargeShape(realm, obj, shape, kind);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static JsArray CreateEnumerableOwnPropertiesArrayOfSmallShape(JsRealm realm, JsObject obj, Shape shape, EnumerableOwnPropertiesKind kind)
+    {
+        var buffer = new SmallShapePropertyValues();
+        return CreateEnumerableOwnPropertiesArray(realm, obj, shape, kind, buffer);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static JsArray CreateEnumerableOwnPropertiesArrayOfLargeShape(JsRealm realm, JsObject obj, Shape shape, EnumerableOwnPropertiesKind kind)
+    {
         var buffer = new ShapePropertyValues();
-        Span<JsValue> values = buffer;
+        return CreateEnumerableOwnPropertiesArray(realm, obj, shape, kind, buffer);
+    }
+
+    private static JsArray CreateEnumerableOwnPropertiesArray(JsRealm realm, JsObject obj, Shape shape, EnumerableOwnPropertiesKind kind, Span<JsValue> values)
+    {
+        var count = shape.Count;
         var length = 0;
         for (var i = 0; i < count; i++)
         {
@@ -294,6 +323,15 @@ internal static class PropertyOperations
         }
 
         return JsArray.Create(realm, values[..length]);
+    }
+
+    private const int SmallShapePropertyCount = 8;
+
+    /// <summary>A buffer of the values of the properties of a shape that has a few of them.</summary>
+    [System.Runtime.CompilerServices.InlineArray(SmallShapePropertyCount)]
+    private struct SmallShapePropertyValues
+    {
+        private JsValue _value;
     }
 
     /// <summary>A buffer of the values of the properties of a shape (at most <see cref="Shape.MaxPropertyCount"/>).</summary>

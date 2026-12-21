@@ -234,7 +234,7 @@ internal static class LayoutResolvedValues
 
     /// <summary>
     /// Returns the used track sizes of a grid container (https://drafts.csswg.org/css-grid-2/#resolved-track-list), serialized:
-    /// null when the grid layout did not record them (see <see cref="LayoutContext.OnGridLaidOut"/>). The resolved value of an
+    /// null when the grid layout did not record them (see <see cref="GridContainerState.TrackSizes"/>). The resolved value of an
     /// element that is not a grid container is the computed value.
     /// </summary>
     public static LayoutResolution GetGridTrackList(ComputedStyle style, bool columns, out string? value)
@@ -248,9 +248,9 @@ internal static class LayoutResolvedValues
         if (box.Kind is not (ContainerBoxKind.Normal or ContainerBoxKind.Anonymous) || !box.Display.IsGridContainer)
             return LayoutResolution.ComputedValue;
 
-        if (GetLayoutEngine(style) is { } engine && engine.TryGetGridTrackSizes(box, out var columnTracks, out var rowTracks))
+        if (GridContainerState.GetTrackSizes(fragment) is { } sizes)
         {
-            var tracks = columns ? columnTracks : rowTracks;
+            var tracks = columns ? sizes.Columns : sizes.Rows;
             value = ReferenceEquals(tracks, GridTrackSizes.StackingAxis) ? null : tracks.Serialize(style.Layout.EffectiveZoom);
         }
 

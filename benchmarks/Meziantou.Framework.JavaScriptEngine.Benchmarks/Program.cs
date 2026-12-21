@@ -112,6 +112,7 @@ if (args is ["profile", var workload, var seconds])
     {
         var runStart = Stopwatch.GetTimestamp();
         engine.Call(run, JsValue.Undefined);
+        engine.RunJobs();
         best = Math.Min(best, Stopwatch.GetElapsedTime(runStart).TotalMilliseconds);
         count++;
     }
@@ -171,7 +172,7 @@ if (args is ["quick" or "quick-interpreted", ..])
             run = realm.GlobalObject.GetProperty("run");
         }
 
-        var mine = Measure(() => engine.Call(run, JsValue.Undefined), iterations);
+        var mine = Measure(() => { engine.Call(run, JsValue.Undefined); engine.RunJobs(); }, iterations);
         Console.WriteLine($"{name,-14} {mine,10:F3} ms");
     }
 

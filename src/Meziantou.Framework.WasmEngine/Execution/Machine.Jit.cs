@@ -61,6 +61,42 @@ internal sealed unsafe partial class Machine
     }
 
     /// <summary>
+    /// The checks of the start of a small frame (see <see cref="_jitStackBound"/>) of a function whose loops can be
+    /// interrupted: its <paramref name="depth"/>, the stack of .NET, the interruption, and that the stack of the machine has
+    /// at least <paramref name="size"/> slots (the frame of the function).
+    /// </summary>
+    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitEnterSmallFrame(int size, int depth)
+    {
+        byte probe = 0;
+        if (depth > _jitDepthLimit || (nuint)(&probe) < _jitStackBound || size > _highWater || size > _stack.Length || Volatile.Read(ref _interruptRequested))
+        {
+            JitEnterFrameSlow(size, depth, (nuint)(&probe) < _jitStackBound);
+        }
+    }
+
+    /// <summary>The checks of <see cref="JitEnterSmallFrame"/>, for a frame of any size.</summary>
+    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitEnterLargeFrame(int size, int depth) => JitEnterFrameSlow(size, depth, checkStack: true);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitEnterFrameSlow(int size, int depth, bool checkStack)
+    {
+        if (depth > _jitDepthLimit)
+            throw Traps.StackOverflow();
+
+        if (checkStack)
+        {
+            JitCheckStack();
+        }
+
+        JitStack(size);
+        CheckInterrupt();
+    }
+
+    /// <summary>
     /// Checks the stack of .NET before the machine calls .NET code: the check of .NET runs when the frame is below
     /// <see cref="_jitStackBound"/>, or when the bound was computed on another thread (the machine can run on another
     /// thread than before).
@@ -102,8 +138,7 @@ internal sealed unsafe partial class Machine
 
             try
             {
-                osr = IlCompiler.CompileOsr(function, out var loops);
-                code.OsrLoops = loops;
+                osr = CompileOsr(code, function.Instance);
             }
 #pragma warning disable CA1031 // A failure of the compiler must not fail the call: the function is interpreted
             catch (Exception ex) when (!JitOps.ThrowOnInvalidProgram && ex is not OutOfMemoryException)
@@ -114,8 +149,6 @@ internal sealed unsafe partial class Machine
 
             if (osr is null)
                 return false;
-
-            Volatile.Write(ref code.Osr, osr);
         }
 
         var entry = Array.IndexOf(code.OsrLoops, pc);
@@ -132,7 +165,8 @@ internal sealed unsafe partial class Machine
         _jitDepthLimit = _maxFrames - _frameCount;
         try
         {
-            osr(this, function.Instance, fp, depth, entry);
+            RunOsr(osr, code, function.Instance, fp, depth, entry);
+            exception = TakePendingException();
             return true;
         }
         catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
@@ -153,14 +187,107 @@ internal sealed unsafe partial class Machine
         }
     }
 
+    private static JitOsrFunction? CompileOsr(CompiledCode code, ManagedInstance instance)
+    {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return null;
+
+        var osr = IlCompiler.CompileOsr(code, instance.Module.Info, out var loops);
+        if (osr is not null)
+        {
+            code.OsrLoops = loops;
+            Volatile.Write(ref code.Osr, osr);
+        }
+
+        return osr;
+    }
+
+    /// <summary>The instruction of the loop at which an OSR method returned, because the machine interrupts it, or -1 when the method ended.</summary>
+    internal int _interruptedLoop = -1;
+
+    private void RunOsr(JitOsrFunction osr, CompiledCode code, ManagedInstance instance, int fp, int depth, int entry)
+    {
+        osr(this, instance, fp, depth, entry);
+        while (_interruptedLoop >= 0)
+        {
+            entry = Array.IndexOf(code.OsrLoops, _interruptedLoop);
+            _interruptedLoop = -1;
+            CheckInterruptSlow();
+            osr(this, instance, fp, depth, entry);
+        }
+    }
+
+    /// <summary>
+    /// Calls the action of the store for a frame of .NET code that left its loop <paramref name="loop"/>, and runs the rest of the
+    /// function: the frame at <paramref name="fp"/> has the locals and the operands of the loop, then the results.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitContinueInterruptedLoop(CompiledCode code, ManagedInstance instance, int fp, int depth, int loop)
+    {
+        CheckInterruptSlow();
+
+        // The function is already compiled, so its OSR method can be compiled too. Two threads can compile it
+        var osr = Volatile.Read(ref code.Osr) ?? CompileOsr(code, instance) ?? throw new InvalidOperationException("The OSR method of the function " + code.Name + " cannot be compiled");
+        RunOsr(osr, code, instance, fp, depth, Array.IndexOf(code.OsrLoops, loop));
+    }
+
     /// <summary>The exception of a frame deeper than <see cref="_jitDepthLimit"/>.</summary>
     internal static Exception JitStackOverflow() => Traps.StackOverflow();
 
     /// <summary>
     /// Calls a function whose arguments are at <paramref name="fp"/>, the slots from <paramref name="top"/> being free, from
-    /// a frame of .NET code at <paramref name="depth"/> of a function of <paramref name="caller"/>.
+    /// a frame of .NET code at <paramref name="depth"/> of a function of <paramref name="caller"/>, a module that throws no
+    /// exceptions.
     /// </summary>
+    /// <exception cref="WasmThrowException">The function threw an exception.</exception>
     internal void JitCall(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
+    {
+        JitCallWithExceptions(caller, callee, fp, top, depth);
+        ThrowPendingException();
+    }
+
+    /// <summary>Calls a function as <see cref="JitCall"/>, from the code of a module that throws exceptions: the exception of the function is in <see cref="_pendingException"/>.</summary>
+    internal void JitCallWithExceptions(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
+    {
+        if (callee.Entry is { } entry)
+        {
+            // The code ran before: it cannot throw the exception of the invalid programs. The frames of the machine are the
+            // same as in the caller: its limit of depth is right, and the machine reads its other fields when the code
+            // calls it only
+            if (depth >= _jitDepthLimit)
+                throw Traps.StackOverflow();
+
+            entry(this, callee.TypedInstance!, fp, depth + 1);
+            if (_tailCallee is not null)
+            {
+                JitCallTailCallees(fp, depth);
+            }
+        }
+        else
+        {
+            JitCallMachine(caller, callee, fp, top, depth);
+        }
+    }
+
+    /// <summary>Calls the function that the callee of <see cref="JitCall"/> tail-calls, and the functions that this one tail-calls.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitCallTailCallees(int fp, int depth)
+    {
+        while (TakeTailCall(out var caller) is { } callee)
+        {
+            if (callee.Entry is { } entry)
+            {
+                entry(this, callee.TypedInstance!, fp, depth + 1);
+            }
+            else
+            {
+                JitCallMachine(caller!, callee, fp, fp + callee.DefinedType.Parameters.Length, depth);
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitCallMachine(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
     {
         var savedTop = _top;
         var savedDepth = _nativeDepth;
@@ -168,7 +295,14 @@ internal sealed unsafe partial class Machine
         _nativeDepth = depth;
         try
         {
-            Call(callee, fp, caller);
+            if (callee is HostFunction host)
+            {
+                CallHost(host, fp, caller);
+            }
+            else
+            {
+                Call(callee, fp, caller);
+            }
         }
         finally
         {

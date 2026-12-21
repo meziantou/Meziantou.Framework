@@ -14,12 +14,6 @@
   "gamepad/gamepad-supported-by-permissions-policy.html": {
     "total": 1
   },
-  "gamepad/idlharness-extensions.https.window.js": {
-    "total": 1,
-    "failures": {
-      "idl_test setup": "FAIL"
-    }
-  },
   "gamepad/idlharness.window.js": {
     "total": 85
   },

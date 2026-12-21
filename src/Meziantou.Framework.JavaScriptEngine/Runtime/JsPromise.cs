@@ -108,7 +108,7 @@ internal sealed class JsPromise : JsObject
     public static JsValue PerformPromiseThen(JsPromise promise, JsValue onFulfilled, JsValue onRejected, PromiseCapability? resultCapability)
     {
         var engine = JsEngine.Current!;
-        var reaction = new PromiseReaction
+        var reaction = new HandlerPromiseReaction
         {
             Capability = resultCapability,
             OnFulfilled = onFulfilled.Cell is JsObject { IsCallable: true } fulfilledCallback ? engine.MakeJobCallback(fulfilledCallback) : null,
@@ -130,13 +130,13 @@ internal sealed class JsPromise : JsObject
     public static void PerformPromiseThen(JsPromise promise, PromiseContinuation onFulfilled, PromiseContinuation onRejected, object? state, JsRealm? realm = null)
     {
         var engine = JsEngine.Current!;
-        var reaction = new PromiseReaction
+        var reaction = new ContinuationPromiseReaction
         {
-            NativeOnFulfilled = onFulfilled,
-            NativeOnRejected = onRejected,
-            NativeState = state,
-            NativeHostDefined = engine.MakeContinuationHostDefined(),
-            NativeRealm = realm ?? engine.CurrentRealm,
+            OnFulfilled = onFulfilled,
+            OnRejected = onRejected,
+            State = state,
+            HostDefined = engine.MakeContinuationHostDefined(),
+            Realm = realm ?? engine.CurrentRealm,
         };
 
         promise.AddReaction(engine, reaction);
@@ -153,9 +153,10 @@ internal sealed class JsPromise : JsObject
                 return promise;
         }
 
-        var capability = PromiseCapability.CreateIntrinsic(realm);
-        capability.Resolve(value);
-        return (JsPromise)capability.Promise;
+        // Call(capability.[[Resolve]], undefined, [value]): nothing else can resolve the new promise
+        var result = Create(realm);
+        result.ResolveWith(value, realm);
+        return result;
     }
 
     /// <summary>PromiseResolve(C, x)</summary>
@@ -234,8 +235,12 @@ internal sealed class JsPromise : JsObject
     /// <summary>NewPromiseReactionJob(reaction, argument) + HostEnqueuePromiseJob</summary>
     private static void EnqueueReactionJob(JsEngine engine, PromiseReaction reaction, JsValue argument, bool fulfill)
     {
-        var handler = fulfill ? reaction.OnFulfilled : reaction.OnRejected;
-        var realm = handler is { } callback ? GetHandlerRealm(engine, callback.Callback) : reaction.NativeRealm;
+        var realm = reaction switch
+        {
+            ContinuationPromiseReaction continuation => continuation.Realm,
+            HandlerPromiseReaction handlers when (fulfill ? handlers.OnFulfilled : handlers.OnRejected) is { } callback => GetHandlerRealm(engine, callback.Callback),
+            _ => null,
+        };
         engine.EnqueuePromiseJob(fulfill ? FulfillReactionJobAction : RejectReactionJobAction, reaction, argument, realm);
     }
 
@@ -253,24 +258,25 @@ internal sealed class JsPromise : JsObject
     }
 
     /// <summary>The steps of the job of NewPromiseReactionJob.</summary>
-    private static void RunReactionJob(PromiseReaction reaction, JsValue argument, bool fulfill)
+    private static void RunReactionJob(PromiseReaction promiseReaction, JsValue argument, bool fulfill)
     {
-        if (reaction.NativeOnFulfilled is not null)
+        if (promiseReaction is ContinuationPromiseReaction continuationReaction)
         {
-            var continuation = fulfill ? reaction.NativeOnFulfilled : reaction.NativeOnRejected!;
-            if (reaction.NativeHostDefined is { } hostDefined)
+            var continuation = fulfill ? continuationReaction.OnFulfilled : continuationReaction.OnRejected;
+            if (continuationReaction.HostDefined is { } hostDefined)
             {
                 var engine = JsEngine.Current!;
-                engine.HostHooks.CallContinuation(engine, hostDefined, new JsContinuation(continuation, reaction.NativeState, argument));
+                engine.HostHooks.CallContinuation(engine, hostDefined, new JsContinuation(continuation, continuationReaction.State, argument));
             }
             else
             {
-                continuation(reaction.NativeState, argument);
+                continuation(continuationReaction.State, argument);
             }
 
             return;
         }
 
+        var reaction = (HandlerPromiseReaction)promiseReaction;
         var capability = reaction.Capability;
         var handler = fulfill ? reaction.OnFulfilled : reaction.OnRejected;
         JsValue handlerResult;
@@ -338,9 +344,12 @@ internal sealed class JsPromise : JsObject
 }
 
 /// <summary>A PromiseReaction Record (https://tc39.es/ecma262/#sec-promisereaction-records) for the two types: fulfill and reject.</summary>
-internal sealed class PromiseReaction
+internal abstract class PromiseReaction;
+
+/// <summary>A PromiseReaction whose handlers are functions.</summary>
+internal sealed class HandlerPromiseReaction : PromiseReaction
 {
-    /// <summary>[[Capability]]: null for the reactions created by the engine (await...).</summary>
+    /// <summary>[[Capability]]: null when the result of the handlers is not used.</summary>
     public PromiseCapability? Capability { get; init; }
 
     /// <summary>[[Handler]] of the fulfill reaction (null: empty).</summary>
@@ -348,25 +357,29 @@ internal sealed class PromiseReaction
 
     /// <summary>[[Handler]] of the reject reaction (null: empty).</summary>
     public JsJobCallback? OnRejected { get; init; }
+}
 
-    public PromiseContinuation? NativeOnFulfilled { get; init; }
+/// <summary>A PromiseReaction whose handlers are .NET continuations, without a capability (<c>await</c>...).</summary>
+internal sealed class ContinuationPromiseReaction : PromiseReaction
+{
+    public required PromiseContinuation OnFulfilled { get; init; }
 
-    public PromiseContinuation? NativeOnRejected { get; init; }
+    public required PromiseContinuation OnRejected { get; init; }
 
-    public object? NativeState { get; init; }
+    public object? State { get; init; }
 
-    /// <summary>The [[HostDefined]] value of the .NET continuations (<see cref="JsHost.MakeContinuationHostDefined"/>), or null.</summary>
-    public object? NativeHostDefined { get; init; }
+    /// <summary>The [[HostDefined]] value of the continuations (<see cref="JsHost.MakeContinuationHostDefined"/>), or null.</summary>
+    public object? HostDefined { get; init; }
 
-    /// <summary>The realm of the job of a .NET continuation (the realm of the handler function that it replaces).</summary>
-    public JsRealm? NativeRealm { get; init; }
+    /// <summary>The realm of the job of a continuation (the realm of the handler function that it replaces).</summary>
+    public JsRealm? Realm { get; init; }
 }
 
 /// <summary>
 /// The resolving functions of a promise (CreateResolvingFunctions): the shared "promise or empty" record, and the
 /// resolve and reject function objects, created when they are first needed.
 /// </summary>
-internal sealed class PromiseResolvingFunctions(JsPromise promise, JsRealm realm)
+internal class PromiseResolvingFunctions
 {
     private static readonly BuiltinFunctionCallback ResolveCallback = static (function, _, arguments, _) =>
     {
@@ -380,31 +393,56 @@ internal sealed class PromiseResolvingFunctions(JsPromise promise, JsRealm realm
         return JsValue.Undefined;
     };
 
-    private JsPromise? _promise = promise;
-    private JsBuiltinFunction? _resolve;
-    private JsBuiltinFunction? _reject;
+    private readonly JsRealm? _realm;
+    private JsPromise? _promise;
+    private JsObject? _resolve;
+    private JsObject? _reject;
 
-    /// <summary>Gets the realm of the functions (the current realm when CreateResolvingFunctions was called).</summary>
-    public JsRealm Realm { get; } = realm;
+    /// <param name="promise">The promise.</param>
+    /// <param name="realm">The realm of the functions (the current realm when CreateResolvingFunctions was called).</param>
+    public PromiseResolvingFunctions(JsPromise promise, JsRealm realm)
+    {
+        _promise = promise;
+        _realm = realm;
+    }
 
-    public JsBuiltinFunction ResolveFunction => _resolve ??= CreateFunction(ResolveCallback);
+    /// <summary>The functions given by the constructor of a promise that is not %Promise%.</summary>
+    protected PromiseResolvingFunctions(JsObject resolve, JsObject reject)
+    {
+        _resolve = resolve;
+        _reject = reject;
+    }
 
-    public JsBuiltinFunction RejectFunction => _reject ??= CreateFunction(RejectCallback);
+    public JsObject ResolveFunction => _resolve ??= CreateFunction(ResolveCallback);
 
-    /// <summary>The steps of the resolve function.</summary>
+    public JsObject RejectFunction => _reject ??= CreateFunction(RejectCallback);
+
+    /// <summary>The steps of the resolve function (or its call, when it comes from a constructor).</summary>
     public void Resolve(JsValue resolution)
     {
+        if (_realm is null)
+        {
+            _resolve!.Call(JsValue.Undefined, [resolution]);
+            return;
+        }
+
         var target = _promise;
         if (target is null)
             return;
 
         _promise = null;
-        target.ResolveWith(resolution, Realm);
+        target.ResolveWith(resolution, _realm);
     }
 
-    /// <summary>The steps of the reject function.</summary>
+    /// <summary>The steps of the reject function (or its call, when it comes from a constructor).</summary>
     public void Reject(JsValue reason)
     {
+        if (_realm is null)
+        {
+            _reject!.Call(JsValue.Undefined, [reason]);
+            return;
+        }
+
         var target = _promise;
         if (target is null)
             return;
@@ -415,51 +453,40 @@ internal sealed class PromiseResolvingFunctions(JsPromise promise, JsRealm realm
 
     private JsBuiltinFunction CreateFunction(BuiltinFunctionCallback callback)
     {
-        var function = Realm.CreateBuiltinFunction("", 1, callback);
+        var function = _realm!.CreateBuiltinFunction("", 1, callback);
         function.State = this;
         return function;
     }
 }
 
 /// <summary>
-/// A PromiseCapability Record (https://tc39.es/ecma262/#sec-promisecapability-records). The capabilities of %Promise%
-/// do not call the Promise constructor (it is not observable): their resolving functions are created on demand.
+/// A PromiseCapability Record (https://tc39.es/ecma262/#sec-promisecapability-records): a promise and its resolving
+/// functions. The capabilities of %Promise% do not call the Promise constructor (it is not observable): their resolving
+/// functions are created on demand.
 /// </summary>
-internal sealed class PromiseCapability
+internal sealed class PromiseCapability : PromiseResolvingFunctions
 {
     private static readonly PropertyKey ResolveKey = new("resolve");
 
-    private readonly PromiseResolvingFunctions? _resolvingFunctions;
-    private readonly JsValue _resolve;
-    private readonly JsValue _reject;
-
-    private PromiseCapability(JsObject promise, JsValue resolve, JsValue reject)
+    private PromiseCapability(JsObject promise, JsObject resolve, JsObject reject)
+        : base(resolve, reject)
     {
         Promise = promise;
-        _resolve = resolve;
-        _reject = reject;
     }
 
-    private PromiseCapability(JsPromise promise, PromiseResolvingFunctions resolvingFunctions)
+    private PromiseCapability(JsPromise promise, JsRealm realm)
+        : base(promise, realm)
     {
         Promise = promise;
-        _resolvingFunctions = resolvingFunctions;
     }
 
     /// <summary>[[Promise]]</summary>
     public JsObject Promise { get; }
 
-    /// <summary>[[Resolve]]</summary>
-    public JsValue ResolveFunction => _resolvingFunctions is { } functions ? functions.ResolveFunction : _resolve;
-
-    /// <summary>[[Reject]]</summary>
-    public JsValue RejectFunction => _resolvingFunctions is { } functions ? functions.RejectFunction : _reject;
-
     /// <summary>NewPromiseCapability(%Promise%) for the %Promise% of the realm.</summary>
     public static PromiseCapability CreateIntrinsic(JsRealm realm)
     {
-        var promise = JsPromise.Create(realm);
-        return new PromiseCapability(promise, new PromiseResolvingFunctions(promise, realm));
+        return new PromiseCapability(JsPromise.Create(realm), realm);
     }
 
     /// <summary>NewPromiseCapability(C)</summary>
@@ -482,33 +509,7 @@ internal sealed class PromiseCapability
         if (!record.Reject.IsCallable)
             return ThrowHelper.ThrowTypeError<PromiseCapability>("Promise reject function is not callable");
 
-        return new PromiseCapability(promise.AsObject(), record.Resolve, record.Reject);
-    }
-
-    /// <summary>Call(capability.[[Resolve]], undefined, [value])</summary>
-    public void Resolve(JsValue value)
-    {
-        if (_resolvingFunctions is { } functions)
-        {
-            functions.Resolve(value);
-        }
-        else
-        {
-            JsOperations.Call(_resolve, JsValue.Undefined, [value]);
-        }
-    }
-
-    /// <summary>Call(capability.[[Reject]], undefined, [reason])</summary>
-    public void Reject(JsValue reason)
-    {
-        if (_resolvingFunctions is { } functions)
-        {
-            functions.Reject(reason);
-        }
-        else
-        {
-            JsOperations.Call(_reject, JsValue.Undefined, [reason]);
-        }
+        return new PromiseCapability(promise.AsObject(), record.Resolve.AsObject(), record.Reject.AsObject());
     }
 
     /// <summary>GetPromiseResolve(promiseConstructor)</summary>

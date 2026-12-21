@@ -152,10 +152,14 @@
     "total": 1
   },
   "css/css-values/attr-security-animation.html": {
-    "total": 9
+    "total": 14,
+    "failures": {
+      "Stacked replace animation beneath cyclic neutral keyframe preserves attr taint": "FAIL",
+      "Stacked replace animation beneath neutral keyframe preserves value and attr taint": "FAIL"
+    }
   },
   "css/css-values/attr-security-if.html": {
-    "total": 20,
+    "total": 22,
     "failures": {
       "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1\"": "FAIL",
       "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"3\"": "FAIL",
@@ -536,6 +540,9 @@
   "css/css-values/calc-size/calc-size-flex-009.html": {
     "reftest": "PASS"
   },
+  "css/css-values/calc-size/calc-size-flex-010.html": {
+    "total": 4
+  },
   "css/css-values/calc-size/calc-size-flex-basis-on-column.html": {
     "total": 33
   },
@@ -571,6 +578,17 @@
   },
   "css/css-values/calc-size/calc-size-min-max-sizes-006.html": {
     "reftest": "PASS"
+  },
+  "css/css-values/calc-size/calc-size-min-max-sizes-007.html": {
+    "total": 10,
+    "failures": {
+      "min-height: calc-size(auto, size + 20px) on a block": "FAIL",
+      "min-width: calc-size(auto, size + 20px) on a zero-width block floors its parent's fit-content width": "FAIL",
+      "min-width: calc-size(auto, size + 30px) on a block floors its parent's fit-content width": "FAIL",
+      "min-width: calc-size(auto, size + 30px) on a block floors its parent's max-content width": "FAIL",
+      "min-width: calc-size(auto, size + 30px) on a block floors its parent's min-content width": "FAIL",
+      "min-width: calc-size(auto, size + 30px) on a block with inline padding floors its parent's fit-content width": "FAIL"
+    }
   },
   "css/css-values/calc-size/calc-size-no-body-height-quirk-001.html": {
     "reftest": "PASS"
@@ -723,7 +741,7 @@
     "total": 23
   },
   "css/css-values/clamp-length-serialize.html": {
-    "total": 50
+    "total": 52
   },
   "css/css-values/clamp-none-whitespace.html": {
     "total": 3
@@ -896,6 +914,18 @@
   "css/css-values/inherit-function-basic.html": {
     "total": 9
   },
+  "css/css-values/inherit-function-fallback-braces.html": {
+    "total": 7,
+    "failures": {
+      "Property color value 'inherit(--missing, { rgb(1, 2, 3) })'": "FAIL",
+      "Property color value 'inherit(--missing, {rgb(1, 2, 3)} )'": "FAIL",
+      "Property color value 'inherit(--missing, {rgb(1, 2, 3)})'": "FAIL",
+      "Property font-family value 'inherit(--missing, {Arial, sans-serif})'": "FAIL",
+      "e.style['color'] = \"inherit(--missing, rgb(1, 2, 3) {})\" should not set the property value": "FAIL",
+      "e.style['color'] = \"inherit(--missing, {rgb(1, 2, 3)} rgb(4, 5, 6))\" should not set the property value": "FAIL",
+      "e.style['font-family'] = \"inherit(--missing, {Arial}, sans-serif)\" should not set the property value": "FAIL"
+    }
+  },
   "css/css-values/inherit-function-invalidation.html": {
     "total": 4
   },
@@ -999,7 +1029,7 @@
     "total": 57
   },
   "css/css-values/minmax-length-serialize.html": {
-    "total": 24
+    "total": 30
   },
   "css/css-values/minmax-number-computed.html": {
     "total": 14
@@ -1103,6 +1133,9 @@
   "css/css-values/random-invalid.tentative.html": {
     "total": 39
   },
+  "css/css-values/random-item-attr-taint.tentative.html": {
+    "total": 2
+  },
   "css/css-values/random-item-computed.html": {
     "total": 37
   },
@@ -1119,16 +1152,27 @@
     "total": 14
   },
   "css/css-values/random-item-nested.html": {
-    "total": 5
+    "total": 7,
+    "failures": {
+      "random-item() accepts a {}-wrapped <random-key>": "FAIL",
+      "random-item() accepts a {}-wrapped <random-key> built from var()": "FAIL"
+    }
   },
   "css/css-values/random-item-serialize.html": {
     "total": 15
+  },
+  "css/css-values/random-item-taint-animation.html": {
+    "total": 4,
+    "failures": {
+      "animation taint from the <random-key> makes animation-name use its fallback": "FAIL",
+      "animation taint from the selected item makes animation-name use its fallback": "FAIL"
+    }
   },
   "css/css-values/random-item-unresolvable-argument.html": {
     "total": 3
   },
   "css/css-values/random-item-valid.html": {
-    "total": 21
+    "total": 26
   },
   "css/css-values/random-serialize.tentative.html": {
     "total": 71
@@ -1527,6 +1571,29 @@
   },
   "css/css-values/urls/referrer-policy/unsafe-url/url-image-referrer-policy-same-origin.html": {
     "reftest": "PASS"
+  },
+  "css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html?document-referrer-policy=default": {
+    "total": 4,
+    "failures": {
+      "cross-origin image in a style attribute with referrer-policy(unsafe-url) in a document with the default referrer policy sends the origin": "FAIL",
+      "cross-origin image in an external style sheet with Referrer-Policy: no-referrer with referrer-policy(unsafe-url) in a document with the default referrer policy sends no referrer": "FAIL"
+    }
+  },
+  "css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html?document-referrer-policy=no-referrer": {
+    "total": 8,
+    "failures": {
+      "cross-origin SVG filter in a <style> element with cross-origin(anonymous) referrer-policy(unsafe-url) in a document with no-referrer referrer policy sends no referrer": "FAIL",
+      "cross-origin font in a <style> element with cross-origin(anonymous) referrer-policy(unsafe-url) in a document with no-referrer referrer policy sends no referrer": "FAIL",
+      "cross-origin image in a style attribute with referrer-policy(unsafe-url) in a document with no-referrer referrer policy sends no referrer": "FAIL",
+      "cross-origin import in a <style> element with referrer-policy(unsafe-url) in a document with no-referrer referrer policy sends no referrer": "FAIL"
+    }
+  },
+  "css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html?document-referrer-policy=same-origin": {
+    "total": 4,
+    "failures": {
+      "cross-origin image in a <style> element with referrer-policy(origin) in a document with same-origin referrer policy sends no referrer": "FAIL",
+      "same-origin image in a <style> element with referrer-policy(origin) in a document with same-origin referrer policy sends no referrer": "FAIL"
+    }
   },
   "css/css-values/urls/resolve-relative-to-base.sub.html": {
     "total": 2

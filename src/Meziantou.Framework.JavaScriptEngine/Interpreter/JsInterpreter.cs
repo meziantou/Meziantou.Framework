@@ -16,7 +16,7 @@ internal static partial class JsInterpreter
         var engine = entry.Realm.Engine;
         var frame = entry;
         var previousRealm = engine.CurrentRealm;
-        engine.CurrentRealm = frame.Realm;
+        engine.SwitchRealm(frame.Realm);
         engine.PushFrame(frame);
         try
         {
@@ -65,8 +65,40 @@ internal static partial class JsInterpreter
             }
 
             engine.PopFrame();
-            engine.CurrentRealm = previousRealm;
+            engine.SwitchRealm(previousRealm);
             engine.FramePool.Return(entry);
+        }
+    }
+
+    /// <summary>The loop of <see cref="Run"/> for an entry frame that is already pushed, from its position: the caller pops it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue RunPushedFrame(Frame entry, JsEngine engine)
+    {
+        var frame = entry;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    return Execute(ref frame, entry, engine);
+                }
+                catch (JsException ex) when (HandleException(ref frame, entry, engine, ex.Value, ex.Location, isFaultingFrame: true))
+                {
+                    engine.CurrentRealm = frame.Realm;
+                }
+            }
+        }
+        finally
+        {
+            while (!ReferenceEquals(frame, entry))
+            {
+                engine.PopFrame();
+                engine.CallDepth--;
+                var discarded = frame;
+                frame = frame.Parent!;
+                engine.FramePool.Return(discarded);
+            }
         }
     }
 
@@ -1116,7 +1148,6 @@ internal static partial class JsInterpreter
             OpCode.SaveEnvironment => ExecuteSaveEnvironment(frame, sp),
             OpCode.RestoreEnvironment => ExecuteRestoreEnvironment(frame, sp),
             OpCode.LoadRestArguments => ExecuteLoadRestArguments(frame, sp),
-            OpCode.LoadAllArguments => ExecuteLoadAllArguments(frame, sp),
             OpCode.CreateArguments => ExecuteCreateArguments(frame, sp),
             OpCode.CreateArgumentsForRead => ExecuteCreateArgumentsForRead(frame, sp),
             OpCode.LoadFunction => ExecuteLoadFunction(frame, sp),
@@ -1181,6 +1212,7 @@ internal static partial class JsInterpreter
             OpCode.TailCallEvalSpread => ExecuteCallEval(frame, sp, OpCode.CallEvalSpread),
             OpCode.SuperCall => ExecuteSuperCall(frame, sp, op),
             OpCode.SuperCallSpread => ExecuteSuperCall(frame, sp, op),
+            OpCode.SuperCallForward => ExecuteSuperCall(frame, sp, op),
             OpCode.ImportCall => ExecuteImportCall(frame, sp),
             OpCode.ImportDeferCall => ExecuteImportCall(frame, sp, Modules.ModulePhase.Defer),
             OpCode.ImportSourceCall => ExecuteImportCall(frame, sp, Modules.ModulePhase.Source),
@@ -1204,7 +1236,6 @@ internal static partial class JsInterpreter
             OpCode.RunClassDecorationInitializers => ExecuteRunClassDecorationInitializers(frame, sp),
             OpCode.RunFieldInitializers => ExecuteRunFieldInitializers(frame, sp),
             OpCode.RunExtraInitializers => ExecuteRunExtraInitializers(frame, sp),
-            OpCode.DefineClassField => ExecuteDefineClassField(frame, sp),
             OpCode.DefineClassFieldComputed => ExecuteDefineClassFieldComputed(frame, sp),
             OpCode.DefinePrivateField => ExecuteDefinePrivateField(frame, sp),
             OpCode.SetFunctionName => ExecuteSetFunctionName(frame, sp),

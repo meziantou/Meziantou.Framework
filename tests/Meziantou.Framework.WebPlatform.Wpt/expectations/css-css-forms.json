@@ -32,6 +32,29 @@
       "cursor for base appearance <textarea>": "FAIL"
     }
   },
+  "css/css-forms/button-base-appearance-computed-style.html": {
+    "total": 19,
+    "failures": {
+      "UA :disabled styles of appearance: base #btn": "FAIL",
+      "UA :disabled styles of appearance: base #input-button": "FAIL",
+      "UA :disabled styles of appearance: base #input-color": "FAIL",
+      "UA :disabled styles of appearance: base #input-file::file-selector-button": "FAIL",
+      "UA :disabled styles of appearance: base #input-reset": "FAIL",
+      "UA :disabled styles of appearance: base #input-submit": "FAIL",
+      "UA :focus styles of appearance: base #btn": "FAIL",
+      "UA :focus styles of appearance: base #input-button": "FAIL",
+      "UA :focus styles of appearance: base #input-color": "FAIL",
+      "UA :focus styles of appearance: base #input-file::file-selector-button": "FAIL",
+      "UA :focus styles of appearance: base #input-reset": "FAIL",
+      "UA :focus styles of appearance: base #input-submit": "FAIL",
+      "UA default styles of appearance: base #btn": "FAIL",
+      "UA default styles of appearance: base #input-button": "FAIL",
+      "UA default styles of appearance: base #input-color": "FAIL",
+      "UA default styles of appearance: base #input-file::file-selector-button": "FAIL",
+      "UA default styles of appearance: base #input-reset": "FAIL",
+      "UA default styles of appearance: base #input-submit": "FAIL"
+    }
+  },
   "css/css-forms/button-base-appearance-rendering.html": {
     "reftest": "FAIL"
   },

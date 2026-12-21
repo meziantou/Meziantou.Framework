@@ -3,13 +3,13 @@
     "total": 2
   },
   "css/css-link-params/link-parameters-computed.html": {
-    "total": 12
+    "total": 23
   },
   "css/css-link-params/link-parameters-dynamic.html": {
     "total": 1
   },
   "css/css-link-params/link-parameters-invalid.html": {
-    "total": 13,
+    "total": 14,
     "failures": {
       "e.style['link-parameters'] = \"param(--)\" should not set the property value": "FAIL",
       "e.style['link-parameters'] = \"param(--a red)\" should not set the property value": "FAIL",
@@ -20,7 +20,7 @@
     }
   },
   "css/css-link-params/link-parameters-no-interpolation.html": {
-    "total": 42
+    "total": 126
   },
   "css/css-link-params/link-parameters-substitution.html": {
     "total": 5
@@ -29,7 +29,7 @@
     "total": 15
   },
   "css/css-link-params/link-parameters-valid.html": {
-    "total": 6
+    "total": 12
   },
   "css/css-link-params/url-modifier-param-typed.html": {
     "total": 3

@@ -507,7 +507,7 @@ internal sealed class BytecodeBuilder
                 or OpCode.GetSuperProperty or OpCode.SetSuperProperty
                 or OpCode.Call or OpCode.TailCall or OpCode.New or OpCode.SuperCall
                 or OpCode.CreateClosure or OpCode.CreateClass or OpCode.CreatePrivateName
-                or OpCode.DefineClassField or OpCode.SetFunctionNameComputed
+                or OpCode.SetFunctionNameComputed
                 or OpCode.DefineAutoAccessor or OpCode.SetDecoratedMethod or OpCode.ApplyClassDecorators or OpCode.RunClassDecorationInitializers
                 or OpCode.GetTemplateObject or OpCode.CreateRegExp
                 or OpCode.IteratorNext or OpCode.ForInNext or OpCode.IteratorDelegateStep or OpCode.CreateIterResultDone or OpCode.IteratorStepFinish
@@ -604,9 +604,9 @@ internal sealed class BytecodeBuilder
             OpCode.CallSpread or OpCode.CallEvalSpread or OpCode.TailCallSpread or OpCode.TailCallEvalSpread => -2,
             OpCode.New => -firstOperand,
             OpCode.NewSpread => -1,
-            OpCode.SuperCall => 1 - firstOperand,
-            OpCode.SuperCallSpread => 0,
-            OpCode.LoadAllArguments => 1,
+            OpCode.SuperCall => -(firstOperand + 1),
+            OpCode.SuperCallSpread => -2,
+            OpCode.SuperCallForward => -1,
             OpCode.ImportCall or OpCode.ImportDeferCall or OpCode.ImportSourceCall => -1,
             OpCode.CreateClosure => 1,
             OpCode.CreateClass => 1,
@@ -640,7 +640,6 @@ internal sealed class BytecodeBuilder
             OpCode.LoadResolved => 0,
             OpCode.StoreResolved => -1,
             OpCode.SetFieldInitializer => -2,
-            OpCode.DefineClassField => -2,
             OpCode.DefineClassFieldComputed or OpCode.DefinePrivateField => -3,
             OpCode.SetFunctionName or OpCode.SetFunctionNameComputed => -1,
             OpCode.GetTemplateObject or OpCode.CreateRegExp => 1,

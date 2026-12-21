@@ -413,17 +413,18 @@ public static class WasmComponentFuzzTargets
         FuzzAssert.True(value.Equals(copy), $"The value {FuzzAssert.Format(value.ToString())} is {FuzzAssert.Format(copy.ToString())} after it is stored and loaded");
 
         // Lowered to core values, and lifted again
+        var function = new ComponentFunctionType([new ComponentField("value", type)], result: null);
         List<WasmValue> flat;
         try
         {
-            flat = CanonicalAbi.LowerFlatValues(target, CanonicalAbi.MaxFlatParams, [value], [type]);
+            flat = CanonicalAbi.LowerFlatValues(target, CanonicalAbi.MaxFlatParams, [value], function, results: false);
         }
         catch (FuzzOutOfMemoryException)
         {
             return;
         }
 
-        var lifted = CanonicalAbi.LiftFlatValues(target.ReverseDirection(), CanonicalAbi.MaxFlatParams, new CanonicalAbi.CoreValueIterator(flat), [type]);
+        var lifted = CanonicalAbi.LiftFlatValues(target.ReverseDirection(), CanonicalAbi.MaxFlatParams, new CanonicalAbi.CoreValueIterator(flat), function, results: false);
         FuzzAssert.True(value.Equals(lifted[0]), $"The value {FuzzAssert.Format(value.ToString())} is {FuzzAssert.Format(lifted[0].ToString())} after it is lowered and lifted");
     }
 

@@ -1,4 +1,11 @@
 {
+  "scroll-animations/animation-trigger/animation-trigger-addAnimation-css-animation-style-change.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Changing the style of a CSS animation attached to a trigger using addAnimation() does not detach it from that trigger.": "FAIL",
+      "Setting animation-trigger on a CSS animation attached to a trigger using addAnimation() does not attach it to the trigger declared in style.": "FAIL"
+    }
+  },
   "scroll-animations/animation-trigger/animation-trigger-addAnimation.tentative.html": {
     "total": 3,
     "failures": {
@@ -47,6 +54,20 @@
   },
   "scroll-animations/animation-trigger/animation-trigger-fill-mode-none.tentative.html": {
     "reftest": "FAIL"
+  },
+  "scroll-animations/animation-trigger/animation-trigger-finished-rotate-clip.tentative.html": {
+    "reftest": "TIMEOUT"
+  },
+  "scroll-animations/animation-trigger/animation-trigger-held-at-start-events.tentative.html": {
+    "total": 5,
+    "failures": {
+      "An animation whose trigger activates with a none action remains held at its start": "FAIL",
+      "Seeking an animation awaiting its trigger releases it from its start": "FAIL",
+      "Seeking an animation reset by its trigger releases it from its start": "FAIL"
+    }
+  },
+  "scroll-animations/animation-trigger/animation-trigger-important-override.tentative.html": {
+    "reftest": "PASS"
   },
   "scroll-animations/animation-trigger/animation-trigger-late-attached-timeline.tentative.html": {
     "total": 1,
@@ -120,6 +141,12 @@
       "replay behavior restarts a paused animation": "FAIL"
     }
   },
+  "scroll-animations/animation-trigger/animation-trigger-set-to-none.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Setting animation-trigger to none plays an animation awaiting its trigger": "FAIL"
+    }
+  },
   "scroll-animations/animation-trigger/animation-trigger-state.tentative.html": {
     "total": 3,
     "failures": {
@@ -147,7 +174,7 @@
     "crashtest": "PASS"
   },
   "scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html": {
-    "total": 58,
+    "total": 78,
     "failures": {
       "e.style['animation-trigger'] = \"  --abc play --abc play\" should not set the property value": "FAIL",
       "e.style['animation-trigger'] = \"  --abc play --bcd play\" should not set the property value": "FAIL",
@@ -159,7 +186,13 @@
       "e.style['animation-trigger'] = \"--abc play --bcd play, --cde play --def play\" should not set the property value": "FAIL",
       "e.style['animation-trigger'] = \"--abc play pause reset\" should not set the property value": "FAIL",
       "e.style['animation-trigger'] = \"--abc play pause reset, --def pause reset play\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play play-alternate\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play play-pause\" should not set the property value": "FAIL",
       "e.style['animation-trigger'] = \"--abc play, play\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play-alternate pause\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play-alternate\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play-pause pause\" should not set the property value": "FAIL",
+      "e.style['animation-trigger'] = \"--abc play-pause\" should not set the property value": "FAIL",
       "e.style['animation-trigger'] = \"--abc, --def play\" should not set the property value": "FAIL"
     }
   },
@@ -294,10 +327,34 @@
   "scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html": {
     "total": 25
   },
+  "scroll-animations/animation-trigger/timeline-trigger-multiple-names.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Every trigger named in the timeline-trigger shorthand triggers its animations.": "FAIL",
+      "Every trigger named in the timeline-trigger-name longhand triggers its animations.": "FAIL"
+    }
+  },
+  "scroll-animations/animation-trigger/timeline-trigger-name-shadow.tentative.html": {
+    "total": 8,
+    "failures": {
+      "Outer animation starts using a trigger once it is no longer defined by :host": "FAIL",
+      "Outer animation stops using a trigger once it is defined by :host": "FAIL"
+    }
+  },
   "scroll-animations/animation-trigger/timeline-trigger-none-auto.tentative.html": {
     "total": 1,
     "failures": {
       "timeline-trigger-source: none does not trigger animation; auto does": "FAIL"
+    }
+  },
+  "scroll-animations/animation-trigger/timeline-trigger-source-named-dynamic.tentative.html": {
+    "total": 5,
+    "failures": {
+      "Named source resolves again when the declaring element moves": "FAIL",
+      "Named source resolves again when the timeline it resolved to is no longer declared": "FAIL",
+      "Named source resolves again when timeline-scope changes": "FAIL",
+      "Named source resolves again when timeline-trigger-source changes": "FAIL",
+      "Named source resolves to a timeline declared after the trigger": "FAIL"
     }
   },
   "scroll-animations/animation-trigger/timeline-trigger-source-starts-in-trigger-range.tentative.html": {
@@ -571,6 +628,9 @@
   "scroll-animations/css/scroll-timeline-name-parsing.html": {
     "total": 20
   },
+  "scroll-animations/css/scroll-timeline-name-shadow-style-change.html": {
+    "total": 4
+  },
   "scroll-animations/css/scroll-timeline-name-shadow.html": {
     "total": 4
   },
@@ -624,6 +684,9 @@
   },
   "scroll-animations/css/siblings-with-anonymous-timelines.html": {
     "total": 2
+  },
+  "scroll-animations/css/timeline-name-conflict-outside-hierarchy-tree-order.html": {
+    "total": 3
   },
   "scroll-animations/css/timeline-name-conflict-same-element-outside-hierarchy.html": {
     "total": 2
@@ -710,6 +773,9 @@
   },
   "scroll-animations/css/view-timeline-name-parsing.html": {
     "total": 20
+  },
+  "scroll-animations/css/view-timeline-name-shadow-style-change.html": {
+    "total": 4
   },
   "scroll-animations/css/view-timeline-name-shadow.html": {
     "total": 4
@@ -839,6 +905,13 @@
   },
   "scroll-animations/scroll-timelines/play-state-unresolved-timeline.tentative.html": {
     "total": 4
+  },
+  "scroll-animations/scroll-timelines/progress-at-end-of-multiple-iterations.html": {
+    "total": 2,
+    "failures": {
+      "A scroll-driven animation with 29 iterations is at the end of its last iteration at the end of its timeline": "FAIL",
+      "A scroll-driven animation with 31 iterations is at the end of its last iteration at the end of its timeline": "FAIL"
+    }
   },
   "scroll-animations/scroll-timelines/progress-based-effect-delay.tentative.html": {
     "reftest": "PASS"

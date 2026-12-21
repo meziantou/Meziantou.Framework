@@ -24,6 +24,30 @@ internal static class ImageIO
         return ImageInputPump.Run(data, parser, context);
     }
 
+    /// <summary>
+    /// Reads the durations of the frames of an animation that a decoder presents, in their order, from its structure: the
+    /// headers of the frames of a JPEG XL image, and the sample tables of an AVIF or HEIC image sequence. No pixel is decoded,
+    /// so the frames may still fail to decode.
+    /// </summary>
+    /// <param name="data">The file.</param>
+    /// <param name="format">The format of the file: JPEG XL, AVIF or HEIC.</param>
+    /// <param name="configuration">The configuration: each frame counts toward <see cref="ImageResourceLimits.MaxFrames"/>, as in a full identification.</param>
+    /// <exception cref="ImageException">The structure is malformed, not supported, or exceeds a limit.</exception>
+    public static List<FrameDuration> ReadFrameDurations(ReadOnlySpan<byte> data, ImageFormat format, ImageConfiguration configuration)
+    {
+        var durations = new List<FrameDuration>();
+        var context = new ImageCodecContext(configuration, "Identify", CancellationToken.None);
+        using ImageParser<ImageInfo> parser = format switch
+        {
+            ImageFormat.JpegXl => new JpegXlStructureParser(context, StructureWalk.FullScan) { FrameDurations = durations },
+            ImageFormat.Avif => new HeifStructureParser(context, AvifBinding.Instance, StructureWalk.FullScan) { FrameDurations = durations },
+            ImageFormat.Heic => new HeifStructureParser(context, HeicBinding.Instance, StructureWalk.FullScan) { FrameDurations = durations },
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The structure of the format does not give the durations of its frames."),
+        };
+        ImageInputPump.Run(data, parser, context);
+        return durations;
+    }
+
     public static ImageInfo Identify(Stream stream, ImageIdentifyOptions? options)
         => IdentifyCore(stream, ownsStream: false, options);
 

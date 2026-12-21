@@ -223,7 +223,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             _context.Tracker.ChargeHiddenPixels(hiddenPixels);
         }
 
-        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
+        var duration = structure.GetDuration(frame);
         using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken))
         {
             if (isDisplayed && _inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced))
@@ -507,7 +507,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     private void WriteRefinement(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, DecodedFrameSink sink, int downsampling, int passCount)
     {
         var header = structure.Header;
-        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
+        var duration = structure.GetDuration(frame);
         if (_inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced: false))
         {
             sink.BeginRefinement(duration);

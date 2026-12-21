@@ -1008,6 +1008,9 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         }
     }
 
+    /// <summary>Gets the list that a full scan adds the duration of each image of a sequence that is shown to, when a caller needs them.</summary>
+    public List<FrameDuration>? FrameDurations { get; init; }
+
     /// <summary>Gets the number of coded items whose bitstream the walk read the headers of: a diagnostic.</summary>
     public int InspectedItemCount { get; private set; }
 
@@ -1299,6 +1302,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             {
                 _context.Tracker.ChargeScannedFrame();
             }
+
+            AddFrameDurations(movie, 0);
         }
 
         // The samples whose data the walk captures
@@ -1327,6 +1332,22 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             _returnNow = _context.TryConsumeYield();
         }
 
+    }
+
+    // Adds the durations of the images that were described from an index of the track. Every sample is located: the frame
+    // limit applies to the samples of a track without timeline
+    private void AddFrameDurations(HeifMovieBox movie, long first)
+    {
+        if (FrameDurations is not { } durations)
+            return;
+
+        for (var i = first; i < movie.SampleCount; i++)
+        {
+            if (movie.TryGetNextDuration((int)i, out var duration))
+            {
+                durations.Add(duration);
+            }
+        }
     }
 
     // Charges the captures of the samples that are scheduled and of the ones that will be, before they are created
@@ -1388,6 +1409,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             {
                 _context.Tracker.ChargeScannedFrame();
             }
+
+            AddFrameDurations(movie, samplesBefore);
         }
 
         ChargeSampleCaptures((long)color.LocatedSampleCount - colorCount + (alpha is null ? 0 : (long)alpha.LocatedSampleCount - alphaCount));

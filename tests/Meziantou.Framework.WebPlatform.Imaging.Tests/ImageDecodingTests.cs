@@ -841,6 +841,23 @@ public sealed class ImageDecodingTests : IDisposable
         Assert.Equal((4, 4), (oriented.Width, oriented.Height));
     }
 
+    [Theory]
+    [InlineData("avif")]
+    [InlineData("jxl")]
+    public void Animation_IsOpenedWithoutDecodingItsFrames(string format)
+    {
+        // The data of the last frame is damaged: its duration is known, and only the decoding of the frame fails
+        var data = CreateAnimation(format, totalPlays: null);
+        data.AsSpan(data.Length - 20).Fill(0xFF);
+        using var decoder = _backend.CreateImageDecoder(data, mimeType: null);
+        Assert.NotNull(decoder);
+        Assert.Equal(3, decoder.FrameCount);
+        Assert.Equal([100, 200, 30], [decoder.GetFrameDuration(0), decoder.GetFrameDuration(1), decoder.GetFrameDuration(2)]);
+        AssertPixel(Colors.Red, DecodePixels(decoder, 0), 4, 1, 1);
+        AssertPixel(Colors.Blue, DecodePixels(decoder, 1), 4, 1, 1);
+        Assert.Null(decoder.DecodeFrame(2, ExifOrientation.TopLeft, convertToSrgb: true));
+    }
+
     [Fact]
     public void Animation_OfOneFrameIsAStillImage()
     {

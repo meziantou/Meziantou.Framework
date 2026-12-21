@@ -198,62 +198,6 @@ internal static partial class JsInterpreter
     // ---- Operators -----------------------------------------------------------------------------------------------------
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitAdd(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue + right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Add(leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitSubtract(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue - right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Subtract, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitMultiply(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue * right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Multiply, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitDivide(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue / right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Divide, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitModulo(ref JsValue left, JsValue right)
     {
         var leftValue = left;
@@ -452,24 +396,9 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitArgumentListAppend(JsValue list, JsValue value) => ((ArgumentList)list.Cell!).Add(value);
 
-    /// <summary>object -> value; false when the object is null or undefined (the interpreter throws the TypeError).</summary>
+    /// <summary>Whether the value of a cell is neither null nor undefined.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool JitGetProperty(Frame frame, ref JsValue slot, int name, int cache)
-    {
-        var target = slot;
-        if (target.IsNullOrUndefined)
-            return false;
-
-        // The own data property of the inline cache (the first case of GetProperty), without the call
-        if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && entry.Kind == PropertyCacheKind.OwnSlot)
-        {
-            JsValue.Store(ref slot, obj.Slots![entry.Position]);
-            return true;
-        }
-
-        JsValue.Store(ref slot, GetProperty(frame, name, cache, target));
-        return true;
-    }
+    internal static bool JitIsNotNullish(JsCell? cell) => cell is not null && !ReferenceEquals(cell, NullCell.Instance);
 
     /// <summary>object -> function object; false when the object is null or undefined.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -482,22 +411,6 @@ internal static partial class JsInterpreter
         slot = GetProperty(frame, name, cache, target);
         next = target;
         return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitSetProperty(Frame frame, ref JsValue target, JsValue value, int name, int cache)
-    {
-        // The own data property of the inline cache (the first case of SetProperty), without the call
-        if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && entry.Kind == PropertyCacheKind.OwnSlot)
-        {
-            JsValue.Store(ref obj.Slots![entry.Position], value);
-        }
-        else
-        {
-            SetProperty(frame, name, cache, target, value);
-        }
-
-        JsValue.Store(ref target, value);
     }
 
     /// <summary>object -> value: a private member whose name is in an environment.</summary>

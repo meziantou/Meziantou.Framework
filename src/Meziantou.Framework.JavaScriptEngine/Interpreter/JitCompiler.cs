@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 using DynamicMethod = System.Reflection.Emit.DynamicMethod;
+using EmitOpCode = System.Reflection.Emit.OpCode;
 using EmitOpCodes = System.Reflection.Emit.OpCodes;
 using ILGenerator = System.Reflection.Emit.ILGenerator;
 using ILLabel = System.Reflection.Emit.Label;
@@ -71,12 +72,18 @@ internal sealed class JitCompiler
     private static readonly MethodInfo FrameGetArgumentCount = typeof(Frame).GetProperty(nameof(Frame.ArgumentCount))!.GetMethod!;
     private static readonly MethodInfo FrameGetCode = typeof(Frame).GetProperty(nameof(Frame.Code))!.GetMethod!;
     private static readonly MethodInfo FrameGetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.GetMethod!;
-    private static readonly MethodInfo FrameSetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.SetMethod!;
     /// <summary>The largest number of arguments of a super call that the compiled code gives to a helper as separate values.</summary>
     internal const int MaxInlineSuperCallArguments = 3;
 
     private static readonly MethodInfo FrameGetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.GetMethod!;
-    private static readonly MethodInfo FrameSetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.SetMethod!;
+
+    // The .NET JIT does not inline calls anymore in a method that has 512 locals, and the inlined calls create locals: the
+    // frequent operations of the large functions are written in IL, on the fields
+    private static readonly FieldInfo FramePc = typeof(Frame).GetField("_pc", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo FrameSp = typeof(Frame).GetField("_sp", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo ValueCell = typeof(JsValue).GetField(JsValue.CellFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo ValueNumber = typeof(JsValue).GetField(JsValue.NumberFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo NumberCellInstance = typeof(NumberCell).GetField(nameof(NumberCell.Instance))!;
     private static readonly MethodInfo TemplateGetConstants = typeof(FunctionTemplate).GetProperty(nameof(FunctionTemplate.Constants))!.GetMethod!;
     private static readonly MethodInfo CountInterruptPoint = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPoint), BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly MethodInfo CountInterruptPointIsDue = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPointIsDue), BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -91,6 +98,18 @@ internal sealed class JitCompiler
     private static readonly MethodInfo GetIsUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsUndefined))!.GetMethod!;
     private static readonly MethodInfo GetIsNullOrUndefined = typeof(JsValue).GetProperty(nameof(JsValue.IsNullOrUndefined))!.GetMethod!;
 
+    private static readonly MethodInfo AddOperator = typeof(Operators).GetMethod(nameof(Operators.Add))!;
+    private static readonly MethodInfo BinaryOperator = typeof(Operators).GetMethod(nameof(Operators.Binary))!;
+
+    private static readonly MethodInfo FrameGetCaches = typeof(Frame).GetProperty(nameof(Frame.Caches))!.GetMethod!;
+    private static readonly MethodInfo ObjectGetMap = typeof(JsObject).GetProperty(nameof(JsObject.Map), BindingFlags.Instance | BindingFlags.NonPublic)!.GetMethod!;
+    private static readonly MethodInfo ObjectGetSlots = typeof(JsObject).GetProperty(nameof(JsObject.Slots), BindingFlags.Instance | BindingFlags.NonPublic)!.GetMethod!;
+    private static readonly MethodInfo EntryGetMap = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Map))!.GetMethod!;
+    private static readonly MethodInfo EntryGetKind = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Kind))!.GetMethod!;
+    private static readonly MethodInfo EntryGetPosition = typeof(PropertyCacheEntry).GetProperty(nameof(PropertyCacheEntry.Position))!.GetMethod!;
+    private static readonly MethodInfo GetPropertyHelper = typeof(JsInterpreter).GetMethod(nameof(JsInterpreter.GetProperty), BindingFlags.Static | BindingFlags.NonPublic, [typeof(Frame), typeof(int), typeof(int), typeof(JsValue)])!;
+    private static readonly MethodInfo SetPropertyHelper = typeof(JsInterpreter).GetMethod(nameof(JsInterpreter.SetProperty), BindingFlags.Static | BindingFlags.NonPublic, [typeof(Frame), typeof(int), typeof(int), typeof(JsValue), typeof(JsValue)])!;
+
     private readonly JitCodeKey _key;
     private readonly int[] _code;
     private readonly int[] _depths;
@@ -103,6 +122,12 @@ internal sealed class JitCompiler
     private LocalBuilder _stack = null!;
     private LocalBuilder _constants = null!;
     private LocalBuilder _temp = null!;
+    private LocalBuilder _caches = null!;
+
+    // The temporary values of the operations written in IL
+    private LocalBuilder _object = null!;
+    private LocalBuilder _entry = null!;
+    private LocalBuilder _reference = null!;
 
     // The buffer of the registers and the operand stack (null when the function needs more values than the largest
     // buffer: the compiled code reads and writes the values of the frame), and whether the frame holds the values of the
@@ -638,6 +663,10 @@ internal sealed class JitCompiler
         _constants = il.DeclareLocal(typeof(JsValue[]));
         _temp = il.DeclareLocal(typeof(int));
         _synced = il.DeclareLocal(typeof(int));
+        _caches = il.DeclareLocal(typeof(PropertyCacheEntry[]));
+        _object = il.DeclareLocal(typeof(JsObject));
+        _entry = il.DeclareLocal(typeof(PropertyCacheEntry));
+        _reference = il.DeclareLocal(typeof(JsValue).MakeByRefType());
         _return = il.DefineLabel();
 
         // values = frame.Values; stackBase = registerCount + frame.ArgumentCount (the operand stack is after the arguments)
@@ -654,6 +683,10 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Call, FrameGetCode);
         il.Emit(EmitOpCodes.Call, TemplateGetConstants);
         il.Emit(EmitOpCodes.Stloc, _constants);
+
+        il.Emit(EmitOpCodes.Ldarg_0);
+        il.Emit(EmitOpCodes.Call, FrameGetCaches);
+        il.Emit(EmitOpCodes.Stloc, _caches);
 
         if (_bufferType is not null)
         {
@@ -922,9 +955,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitInt(register);
                 _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-                EmitBufferReference(register);
-                _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-                _il.Emit(EmitOpCodes.Call, Store);
+                EmitStoreToHeap(() => EmitBufferReference(register));
             }
 
             for (var mask = dirtyStack; mask != 0; mask &= mask - 1)
@@ -933,9 +964,7 @@ internal sealed class JitCompiler
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-                EmitBufferReference(_key.RegisterCount + slot);
-                _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
-                _il.Emit(EmitOpCodes.Call, Store);
+                EmitStoreToHeap(() => EmitBufferReference(_key.RegisterCount + slot));
             }
 
             return;
@@ -966,8 +995,7 @@ internal sealed class JitCompiler
         }
 
         _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
-        _il.Emit(EmitOpCodes.Ldloc, _slots![isRegister ? index : _key.RegisterCount + index]);
-        _il.Emit(EmitOpCodes.Call, Store);
+        EmitStoreToHeap(() => EmitBufferReference(isRegister ? index : _key.RegisterCount + index));
     }
 
     /// <summary>Sets what the frame holds while an instruction of the interpreter runs (1: the stack, 2: the registers): the exception filter must not overwrite the values it wrote.</summary>
@@ -1090,9 +1118,7 @@ internal sealed class JitCompiler
 
             // ---- Registers and environments -----------------------------------------------------------------------
             case OpCode.LoadLocal:
-                EmitSlot(d);
-                EmitRegisterValue(operand1);
-                EmitCopy();
+                EmitCopyValue(() => EmitSlot(d), () => EmitRegister(operand1));
                 break;
             case OpCode.LoadLocalChecked:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -1102,9 +1128,7 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitLoadChecked));
                 break;
             case OpCode.StoreLocal:
-                EmitRegister(operand1);
-                EmitSlotValue(d - 1);
-                EmitCopy();
+                EmitCopyValue(() => EmitRegister(operand1), () => EmitSlot(d - 1));
                 break;
             case OpCode.StoreLocalChecked:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -1204,16 +1228,16 @@ internal sealed class JitCompiler
 
             // ---- Operators ------------------------------------------------------------------------------------------
             case OpCode.Add:
-                EmitBinary(d, nameof(JsInterpreter.JitAdd));
+                EmitArithmetic(d, op, EmitOpCodes.Add);
                 break;
             case OpCode.Subtract:
-                EmitBinary(d, nameof(JsInterpreter.JitSubtract));
+                EmitArithmetic(d, op, EmitOpCodes.Sub);
                 break;
             case OpCode.Multiply:
-                EmitBinary(d, nameof(JsInterpreter.JitMultiply));
+                EmitArithmetic(d, op, EmitOpCodes.Mul);
                 break;
             case OpCode.Divide:
-                EmitBinary(d, nameof(JsInterpreter.JitDivide));
+                EmitArithmetic(d, op, EmitOpCodes.Div);
                 break;
             case OpCode.Modulo:
                 EmitBinary(d, nameof(JsInterpreter.JitModulo));
@@ -1366,12 +1390,7 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitArgumentListAppend));
                 break;
             case OpCode.GetProperty:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 1);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitGetProperty));
-                EmitExitIfFalse(pc, d);
+                EmitGetProperty(pc, d, operand1, operand2);
                 break;
             case OpCode.GetMethod:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -1383,12 +1402,7 @@ internal sealed class JitCompiler
                 EmitExitIfFalse(pc, d);
                 break;
             case OpCode.SetProperty:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 2);
-                EmitSlotValue(d - 1);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitSetProperty));
+                EmitSetProperty(d, operand1, operand2);
                 break;
             case OpCode.GetElement:
                 EmitSlot(d - 2);
@@ -1700,9 +1714,7 @@ internal sealed class JitCompiler
                 EmitCopy();
                 break;
             case OpCode.LoadLocal:
-                EmitRegister(register);
-                EmitRegisterValue(operand1);
-                EmitCopy();
+                EmitCopyValue(() => EmitRegister(register), () => EmitRegister(operand1));
                 break;
             default:
                 EmitRegister(register);
@@ -1772,7 +1784,7 @@ internal sealed class JitCompiler
         EmitSpillFrame(pc, registers: !registers, depth: 0);
         il.Emit(EmitOpCodes.Ldarg_0);
         il.Emit(EmitOpCodes.Ldloc, _temp);
-        il.Emit(EmitOpCodes.Call, FrameSetSp);
+        il.Emit(EmitOpCodes.Stfld, FrameSp);
         il.Emit(EmitOpCodes.Leave, _return);
     }
 
@@ -1875,7 +1887,7 @@ internal sealed class JitCompiler
         EmitSetPc(pc);
         _il.Emit(EmitOpCodes.Ldarg_0);
         EmitAbsoluteIndex(d);
-        _il.Emit(EmitOpCodes.Call, FrameSetSp);
+        _il.Emit(EmitOpCodes.Stfld, FrameSp);
         _il.Emit(EmitOpCodes.Leave, _return);
     }
 
@@ -1883,7 +1895,7 @@ internal sealed class JitCompiler
     {
         _il.Emit(EmitOpCodes.Ldarg_0);
         EmitInt(pc);
-        _il.Emit(EmitOpCodes.Call, FrameSetPc);
+        _il.Emit(EmitOpCodes.Stfld, FramePc);
     }
 
     private void EmitInt(int value) => _il.Emit(EmitOpCodes.Ldc_I4, value);
@@ -1962,6 +1974,173 @@ internal sealed class JitCompiler
     /// iteration of the loops). Skipping the store of the cell when it does not change also keeps it out of the loops.
     /// </summary>
     private void EmitCopy() => _il.Emit(EmitOpCodes.Call, Store);
+
+    /// <summary><see cref="JsValue.Store"/> from a reference to the reference on the evaluation stack (in the heap): the cell is written only when it changes.</summary>
+    private void EmitStoreToHeap(Action emitSource)
+    {
+        var il = _il;
+        var sameCell = il.DefineLabel();
+        il.Emit(EmitOpCodes.Stloc, _reference);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Beq, sameCell);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Stfld, ValueCell);
+        il.MarkLabel(sameCell);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        emitSource();
+        il.Emit(EmitOpCodes.Ldfld, ValueNumber);
+        il.Emit(EmitOpCodes.Stfld, ValueNumber);
+    }
+
+    /// <summary>
+    /// Sets <see cref="_reference"/> to the own data property of the object of a slot that the first entry of the inline cache
+    /// describes (the first case of <see cref="JsInterpreter.GetProperty"/> and <see cref="JsInterpreter.SetProperty"/>), or jumps to <paramref name="miss"/>.
+    /// </summary>
+    private void EmitCachedPropertyReference(int depth, int cache, ILLabel miss)
+    {
+        var il = _il;
+        EmitSlot(depth);
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        il.Emit(EmitOpCodes.Isinst, typeof(JsObject));
+        il.Emit(EmitOpCodes.Stloc, _object);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Brfalse, miss);
+        il.Emit(EmitOpCodes.Ldloc, _caches);
+        EmitInt(cache);
+        il.Emit(EmitOpCodes.Ldelem_Ref);
+        il.Emit(EmitOpCodes.Stloc, _entry);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Brfalse, miss);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Call, ObjectGetMap);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetMap);
+        il.Emit(EmitOpCodes.Bne_Un, miss);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetKind);
+        EmitInt((int)PropertyCacheKind.OwnSlot);
+        il.Emit(EmitOpCodes.Bne_Un, miss);
+        il.Emit(EmitOpCodes.Ldloc, _object);
+        il.Emit(EmitOpCodes.Call, ObjectGetSlots);
+        il.Emit(EmitOpCodes.Ldloc, _entry);
+        il.Emit(EmitOpCodes.Call, EntryGetPosition);
+        il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
+        il.Emit(EmitOpCodes.Stloc, _reference);
+    }
+
+    /// <summary>object -> value, or leaves the instruction to the interpreter when the object is null or undefined (it throws the TypeError).</summary>
+    private void EmitGetProperty(int pc, int d, int name, int cache)
+    {
+        var il = _il;
+        var miss = il.DefineLabel();
+        var end = il.DefineLabel();
+        EmitCachedPropertyReference(d - 1, cache, miss);
+        EmitCopyValue(() => EmitSlot(d - 1), () => il.Emit(EmitOpCodes.Ldloc, _reference));
+        il.Emit(EmitOpCodes.Br, end);
+
+        il.MarkLabel(miss);
+        EmitSlot(d - 1);
+        il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        EmitCall(nameof(JsInterpreter.JitIsNotNullish));
+        EmitExitIfFalse(pc, d);
+        EmitSlot(d - 1);
+        il.Emit(EmitOpCodes.Ldarg_0);
+        EmitInt(name);
+        EmitInt(cache);
+        EmitSlotValue(d - 1);
+        il.Emit(EmitOpCodes.Call, GetPropertyHelper);
+        EmitStore();
+        il.MarkLabel(end);
+    }
+
+    /// <summary>object value -> value</summary>
+    private void EmitSetProperty(int d, int name, int cache)
+    {
+        var il = _il;
+        var miss = il.DefineLabel();
+        var end = il.DefineLabel();
+        EmitCachedPropertyReference(d - 2, cache, miss);
+        il.Emit(EmitOpCodes.Ldloc, _reference);
+        EmitStoreToHeap(() => EmitSlot(d - 1));
+        il.Emit(EmitOpCodes.Br, end);
+
+        il.MarkLabel(miss);
+        il.Emit(EmitOpCodes.Ldarg_0);
+        EmitInt(name);
+        EmitInt(cache);
+        EmitSlotValue(d - 2);
+        EmitSlotValue(d - 1);
+        il.Emit(EmitOpCodes.Call, SetPropertyHelper);
+        il.MarkLabel(end);
+        EmitCopyValue(() => EmitSlot(d - 2), () => EmitSlot(d - 1));
+    }
+
+    /// <summary>As <see cref="EmitCopy"/>, from a reference to another one.</summary>
+    private void EmitCopyValue(Action emitDestination, Action emitSource)
+    {
+        if (_slots is null)
+        {
+            emitDestination();
+            emitSource();
+            _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
+            EmitCopy();
+            return;
+        }
+
+        foreach (var field in (ReadOnlySpan<FieldInfo>)[ValueCell, ValueNumber])
+        {
+            emitDestination();
+            emitSource();
+            _il.Emit(EmitOpCodes.Ldfld, field);
+            _il.Emit(EmitOpCodes.Stfld, field);
+        }
+    }
+
+    /// <summary>left right -> number, or the result of <see cref="Operators.Binary"/> (<see cref="Operators.Add"/>) when a value is not a number.</summary>
+    private void EmitArithmetic(int d, OpCode op, EmitOpCode operation)
+    {
+        var slow = _il.DefineLabel();
+        var end = _il.DefineLabel();
+        EmitBranchIfNotNumber(d - 2, slow);
+        EmitBranchIfNotNumber(d - 1, slow);
+        EmitSlot(d - 2);
+        EmitSlotNumber(d - 2);
+        EmitSlotNumber(d - 1);
+        _il.Emit(operation);
+        _il.Emit(EmitOpCodes.Stfld, ValueNumber);
+        _il.Emit(EmitOpCodes.Br, end);
+        _il.MarkLabel(slow);
+        EmitSlot(d - 2);
+        if (op != OpCode.Add)
+        {
+            EmitInt((int)op);
+        }
+
+        EmitSlotValue(d - 2);
+        EmitSlotValue(d - 1);
+        _il.Emit(EmitOpCodes.Call, op == OpCode.Add ? AddOperator : BinaryOperator);
+        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
+        _il.MarkLabel(end);
+    }
+
+    private void EmitBranchIfNotNumber(int depth, ILLabel target)
+    {
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        _il.Emit(EmitOpCodes.Ldsfld, NumberCellInstance);
+        _il.Emit(EmitOpCodes.Bne_Un, target);
+    }
+
+    private void EmitSlotNumber(int depth)
+    {
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueNumber);
+    }
 
     /// <summary>Stores the number on the evaluation stack to the slot below it (see <see cref="EmitStore"/>).</summary>
     private void EmitStoreNumber()

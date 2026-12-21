@@ -51,7 +51,7 @@ internal static partial class JsInterpreter
     // Get
     // ------------------------------------------------------------------------------------------------------------------
 
-    private static JsValue GetProperty(Frame frame, int name, int cache, JsValue target)
+    internal static JsValue GetProperty(Frame frame, int name, int cache, JsValue target)
     {
         if (target.Cell is JsObject obj)
         {
@@ -461,7 +461,7 @@ internal static partial class JsInterpreter
     // Set
     // ------------------------------------------------------------------------------------------------------------------
 
-    private static void SetProperty(Frame frame, int name, int cache, JsValue target, JsValue value)
+    internal static void SetProperty(Frame frame, int name, int cache, JsValue target, JsValue value)
     {
         if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map))
         {

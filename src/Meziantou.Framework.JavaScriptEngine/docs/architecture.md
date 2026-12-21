@@ -321,7 +321,10 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   rather than leaving it to `ExecuteCold`: it copies the stack to the frame and back, and the function is not a leaf. The
   depth of the stack after such an instruction comes from `BytecodeBuilder.GetStackEffect`: when it is wrong, the compiled
   code returns to the interpreter each time. The accesses to own data properties that hit the first entry of their inline
-  cache, and the reads and writes of dense array elements with a number key, are inline too. The interpreter enters the compiled code again at an entry point (the start, the
+  cache are inline too. The .NET JIT stops inlining in a method that has 512 locals, and each inlined call creates some:
+  the frequent operations (the position, the copies, the arithmetic, the cached properties) are written in IL on the
+  fields, with shared locals, so that the large functions stay below this limit. A helper that is not inlined must
+  receive the values, not references to the locals: they would not be in CPU registers anymore. The interpreter enters the compiled code again at an entry point (the start, the
   handlers, after a call, a yield or an await, the targets of the backward jumps: on-stack replacement), which checks
   `frame.Sp` and returns at once when it is not the expected depth. Any change to the semantics of an instruction of
   the dispatch loop must be made in its `Jit*` helper too: `InterpreterTests.Run`, test262 (each test runs

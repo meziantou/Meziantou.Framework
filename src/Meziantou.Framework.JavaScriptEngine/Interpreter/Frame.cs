@@ -14,6 +14,10 @@ namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
 /// </remarks>
 internal sealed class Frame
 {
+    // Fields (not automatic properties): the compiled code writes them without a call (JitCompiler)
+    private int _pc;
+    private int _sp;
+
     public Frame(FunctionTemplate code, JsRealm realm, Environment environment, ReadOnlySpan<JsValue> arguments)
     {
         Values = new JsValue[code.RegisterCount + arguments.Length + code.MaxStack];
@@ -174,10 +178,18 @@ internal sealed class Frame
     public JsValue[] Values { get; internal set; }
 
     /// <summary>Gets or sets the position of the top of the operand stack in <see cref="Values"/>.</summary>
-    public int Sp { get; set; }
+    public int Sp
+    {
+        get => _sp;
+        set => _sp = value;
+    }
 
     /// <summary>Gets or sets the position of the current instruction (while running) or of the next one (suspended, or a caller).</summary>
-    public int Pc { get; set; }
+    public int Pc
+    {
+        get => _pc;
+        set => _pc = value;
+    }
 
     /// <summary>Gets the number of arguments (stored after the registers).</summary>
     public int ArgumentCount { get; private set; }

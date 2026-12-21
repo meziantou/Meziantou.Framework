@@ -42,6 +42,11 @@ the same properties many times per pass, so it reads them through a typed view: 
   | `Overflow` (`OverflowStyle`) | `overflow-clip-margin-*`, `scrollbar-gutter`, `scrollbar-width`, `text-overflow`, `max-lines` (the number of lines and `auto`), `block-ellipsis` (`TextOverflowSide`), `scroll-behavior`, `scroll-margin-*`, `scroll-padding-*` |
   | `Replaced` (`ReplacedStyle`) | `object-fit`, `object-position`, `image-orientation` |
 
+  Most styles declare few of these properties: a style that declares none of the properties of `Box`, `Flex`, `Alignment`,
+  `Grid` or `Overflow` uses the group of the initial values, shared by the styles of the engine
+  (`LayoutStyleGroupTable`), without computing them. A property added to one of these groups must be added to its
+  `Properties` (`NonInheritedProperties`), or tested by `IsInitial` when it is inherited.
+
   The properties that have no typed accessor are read with `LayoutStyle.Style.GetComputedValue()`; add them to a group
   (or as a memoized field when they are read alone) rather than parsing strings in the layout code.
 - The conversions reuse the parsers of the cascade (`CssParser`, `CssCalc`, `CssValueComputer.SplitComponents`); the

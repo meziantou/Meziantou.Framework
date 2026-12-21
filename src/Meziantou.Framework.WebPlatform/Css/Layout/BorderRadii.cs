@@ -10,12 +10,17 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
 internal readonly record struct BorderRadii((double X, double Y) TopLeft, (double X, double Y) TopRight, (double X, double Y) BottomRight, (double X, double Y) BottomLeft)
 {
+    internal static readonly NonInheritedProperties Properties = new("border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius");
+
     /// <summary>Returns the used radii of the corners of a border box of the given size, or null when all of them are 0.</summary>
     public static BorderRadii? Get(ComputedStyle style, PhysicalSize size) => Get(style, size, squareSide: null, otherSquareSide: null);
 
     /// <summary>Returns the used radii of the corners of a border box whose corners of some sides are square (the sides where the box is broken): they do not reduce the other ones.</summary>
     private static BorderRadii? Get(ComputedStyle style, PhysicalSize size, PhysicalSide? squareSide, PhysicalSide? otherSquareSide)
     {
+        if (Properties.AreInitial(style))
+            return null;
+
         var zoom = style.Layout.EffectiveZoom;
         var topLeft = IsSquare(PhysicalSide.Top, PhysicalSide.Left) ? default : GetRadius(style, "border-top-left-radius", size, zoom);
         var topRight = IsSquare(PhysicalSide.Top, PhysicalSide.Right) ? default : GetRadius(style, "border-top-right-radius", size, zoom);

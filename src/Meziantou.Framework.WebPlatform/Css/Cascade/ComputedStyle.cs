@@ -561,6 +561,24 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns whether a property that is not inherited may have a value other than its initial value: a declaration of it or of <c>all</c>, or an animation.</summary>
     internal bool MayHaveCascadedValue(string property) => _effects is not null || _smilAnimations is not null || _cascaded.ContainsKey(property) || _cascaded.ContainsKey("all");
 
+    /// <summary>
+    /// Returns whether one of the properties, which are not inherited, may have a value other than its initial value (see
+    /// <see cref="MayHaveNonInheritedValue(string)"/>). The set has the flow-relative equivalents of the properties, and <c>all</c>.
+    /// </summary>
+    internal bool MayHaveNonInheritedValue(System.Collections.Frozen.FrozenSet<string> properties)
+    {
+        if (IsHighlight || UnvisitedStyle is not null || _effects is not null || _smilAnimations is not null)
+            return true;
+
+        foreach (var (property, _) in _cascaded)
+        {
+            if (properties.Contains(property))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Returns whether a property that is not a logical property has a cascaded value.</summary>
     internal bool HasCascadedValue(string property) => _cascaded.ContainsKey(property);
 

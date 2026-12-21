@@ -113,14 +113,28 @@ internal sealed partial class LayoutEngine
 
     /// <summary>
     /// Lays out the document again without the results of the previous passes and throws when the fragment tree differs from the
-    /// one of the incremental layout (see <see cref="VerifyIncrementalLayout"/>).
+    /// one of the incremental layout (see <see cref="VerifyIncrementalLayout"/>). Returns the context of the pass whose fragments
+    /// are the ones of the document.
     /// </summary>
-    private void VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
+    /// <remarks>
+    /// A pass that lays out a size container in several sizes (e.g. without, then with the scrollbar of the viewport) builds its
+    /// contents again for each of them, and so does the verification: the fragments are then of other instances of the same
+    /// boxes. The boxes in the tree are the ones of the verification, whose fragments replace the ones of the incremental layout.
+    /// </remarks>
+    private LayoutContext VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
     {
         var verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = false };
+        var contentsVersion = _boxTree!.ContentsVersion;
         var full = LayoutViewport(verificationContext, viewport);
-        if (LayoutResultCache.DescribeDifference(_root!, full) is { } difference)
+        var rebuiltBoxes = _boxTree.ContentsVersion != contentsVersion;
+        if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
+
+        if (!rebuiltBoxes)
+            return context;
+
+        _root = full;
+        return verificationContext;
     }
 
     /// <summary>Builds the box tree of the document again and throws when it differs from the patched tree (see <see cref="VerifyIncrementalLayout"/>).</summary>
@@ -328,7 +342,7 @@ internal sealed partial class LayoutEngine
 
                     if (VerifyIncrementalLayout && context.LayoutCacheHitCount > 0 && _boxTree.Viewport is { } verifiedViewport)
                     {
-                        VerifyIncrementalLayoutResult(styleEngine, verifiedViewport, context);
+                        context = VerifyIncrementalLayoutResult(styleEngine, verifiedViewport, context);
                     }
                 }
 

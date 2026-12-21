@@ -507,8 +507,9 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
-  edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1`
-  disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
+  edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). When the
+  verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
+  fragments replace the ones of the pass. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
 - **Algorithms.** The cache is outside of the formatting contexts: a new input of a layout algorithm must be in the
   constraint space (or make the layout not kept with `PreventLayoutCaching`), and a new change of the state of the block
   formatting context must be recorded as an operation.

@@ -364,10 +364,13 @@ internal static class LayoutResultCache
     /// sizes of the fragments, the edges, the baselines, the scrollbars and the grid tracks of the box fragments, the texts of the text fragments
     /// (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
     /// </summary>
-    internal static string? DescribeDifference(Fragment incremental, Fragment full)
+    /// <param name="incremental">The fragment of the incremental layout.</param>
+    /// <param name="full">The fragment of the layout without the results of the previous passes.</param>
+    /// <param name="rebuiltBoxes">Whether the layout of <paramref name="full"/> built boxes again: the boxes of the fragments are compared by what they are generated for, not by reference.</param>
+    internal static string? DescribeDifference(Fragment incremental, Fragment full, bool rebuiltBoxes = false)
     {
         const double Tolerance = 1e-6;
-        if (incremental.GetType() != full.GetType() || !ReferenceEquals(incremental.Box, full.Box))
+        if (incremental.GetType() != full.GetType() || !(ReferenceEquals(incremental.Box, full.Box) || (rebuiltBoxes && IsSameBox(incremental.Box, full.Box))))
             return $"{Describe(full)}: the fragment is {Describe(incremental)}";
 
         // (the sticky offsets of the previous pass stay in the offsets of the fragments that were not placed again by the pass:
@@ -415,11 +418,19 @@ internal static class LayoutResultCache
             if (!ReferenceEquals(children[i].Parent, incremental))
                 return $"{Describe(fullChildren[i])}: the parent of the fragment is not its parent in the tree";
 
-            if (DescribeDifference(children[i], fullChildren[i]) is { } difference)
+            if (DescribeDifference(children[i], fullChildren[i], rebuiltBoxes) is { } difference)
                 return difference;
         }
 
         return null;
+
+        static bool IsSameBox(LayoutBox? box, LayoutBox? other)
+            => (box, other) switch
+            {
+                (ContainerBox container, ContainerBox otherContainer) => container.Kind == otherContainer.Kind && ReferenceEquals(container.Element, otherContainer.Element) && container.PseudoElement == otherContainer.PseudoElement,
+                (TextRun run, TextRun otherRun) => run.Kind == otherRun.Kind && ReferenceEquals(run.Node, otherRun.Node) && run.PseudoElement == otherRun.PseudoElement && run.Start == otherRun.Start && run.Data == otherRun.Data,
+                _ => false,
+            };
 
         static bool Equal(double x, double y) => Math.Abs(x - y) <= Tolerance || (double.IsNaN(x) && double.IsNaN(y)) || x == y;
 

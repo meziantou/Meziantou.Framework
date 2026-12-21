@@ -953,6 +953,84 @@ public sealed class ExrDecoderTests
         Assert.InRange(exception.Message.Length, 1, 1000);
     }
 
+    [Fact]
+    public void TheHeadersOfPartsAreMetadata()
+    {
+        // Headers of one empty attribute: they have nine bytes each
+        using var stream = new MemoryStream();
+        stream.Write([0x76, 0x2F, 0x31, 0x01, 0x02, 0x10, 0x00, 0x00]);
+        for (var i = 0; i < 1000; i++)
+        {
+            stream.Write("a\0b\0\0\0\0\0\0"u8);
+        }
+
+        stream.WriteByte(0);
+        AssertMetadataLimit(stream.ToArray(), 500_000);
+
+        // Empty attributes with names of their own, and channels
+        var builder = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("R")).AddScanLineChunk(0, ExrFileBuilder.Halves(1f));
+        for (var i = 0; i < 1000; i++)
+        {
+            builder.Set(string.Create(CultureInfo.InvariantCulture, $"a{i}"), "b", []);
+        }
+
+        AssertMetadataLimit(builder.Build(), 60_000);
+        AssertMetadataLimit(ExrFileBuilder.ScanLines(1, 1, None, [.. Enumerable.Range(0, 1000).Select(i => HalfChannel(string.Create(CultureInfo.InvariantCulture, $"{i:D3}")))]).Build(), 60_000);
+
+        static void AssertMetadataLimit(byte[] data, long limit)
+        {
+            var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = limit } };
+            var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration }));
+            Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
+        }
+    }
+
+    [Fact]
+    public void AFileOfHundredsOfPartsIsFarBelowTheMetadataLimit()
+    {
+        const int PartCount = 500;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write([0x76, 0x2F, 0x31, 0x01, 0x02, 0x10, 0x00, 0x00]);
+        for (var i = 0; i < PartCount; i++)
+        {
+            var part = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("A"), HalfChannel("B"), HalfChannel("G"), HalfChannel("R"))
+                .Set("name", "string", ExrFileBuilder.Text(string.Create(CultureInfo.InvariantCulture, $"part{i}")))
+                .Set("type", "string", ExrFileBuilder.Text("scanlineimage"))
+                .Set("chunkCount", "int", ExrFileBuilder.Ints(1))
+                .Set("comments", "string", ExrFileBuilder.Text("A comment of the renderer"));
+            writer.Write(part.Build().AsSpan(8));
+        }
+
+        writer.Write((byte)0);
+        var firstChunk = stream.Length + (8 * PartCount);
+        for (var i = 0; i < PartCount; i++)
+        {
+            writer.Write(firstChunk + (20 * i));
+        }
+
+        for (var i = 0; i < PartCount; i++)
+        {
+            writer.Write(i);
+            writer.Write(0);
+            writer.Write(8);
+            writer.Write(ExrFileBuilder.Halves(1f, 0f, 0f, i));
+        }
+
+        // At most a tenth of the default limit
+        var configuration = new ImageConfiguration
+        {
+            OpenExrDecoding = new OpenExrDecodingOptions { Part = "part321" },
+            Limits = new ImageResourceLimits { MaxMetadataBytes = ImageResourceLimits.Default.MaxMetadataBytes / 10 },
+        };
+        using var image = Image.Load<RgbaHalf>(stream.ToArray(), new ImageDecodeOptions { Configuration = configuration });
+        Assert.Equal((Half)321, image.Frames[0][0, 0].R);
+
+        // Without a part, the message names the first ones
+        var message = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(stream.ToArray())).Message;
+        Assert.Contains("'part15' and 484 more", message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("4854000000040001")]
     [InlineData("485400000004000100")]

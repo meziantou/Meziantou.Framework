@@ -87,6 +87,7 @@ public sealed class KeyedLock<TKey> where TKey : notnull
         private readonly KeyedLock<TKey> _owner;
         private readonly TKey _key;
         private readonly Entry _entry;
+        private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
         private bool _disposed;
 
         public LockLease(KeyedLock<TKey> owner, TKey key, Entry entry)
@@ -100,10 +101,15 @@ public sealed class KeyedLock<TKey> where TKey : notnull
         {
             if (!_disposed)
             {
-                // Exit throws when the lease is disposed on a thread that does not own the lock. The lock is then
-                // still held by the owning thread, so the reservation must stay: releasing it could evict the entry
-                // and let another thread acquire a brand new lock for the same key while the critical section is
-                // still running. The lease stays undisposed so the owning thread can release the lock afterwards.
+                // A disposal on a thread that did not acquire the lease must not touch the lock. Lock.Exit only
+                // checks that the current thread owns the lock: once the owning thread has exited it, another thread
+                // can acquire the same key and would then release its own acquisition through this lease. The lock
+                // is still held by the owning thread, so the reservation must stay too: releasing it could evict the
+                // entry and let another thread acquire a brand new lock for the same key while the critical section
+                // is still running. The lease stays undisposed so the owning thread can release the lock afterwards.
+                if (Environment.CurrentManagedThreadId != _ownerThreadId)
+                    throw new SynchronizationLockException("The lock must be released on the thread that acquired it.");
+
                 _entry.Lock.Exit();
 
                 // Marked as disposed as soon as the lock is released: the table release below can still throw when

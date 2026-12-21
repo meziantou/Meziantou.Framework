@@ -194,7 +194,18 @@ public sealed class MonoThreadedTaskScheduler : TaskScheduler, IDisposable
         {
             // Rethrowing here would take the process down, but silently returning would leave a scheduler that
             // accepts tasks nobody will ever run. Record the failure instead; QueueTask reports it to callers.
-            Volatile.Write(ref _workerException, ex);
+            // Publishing it under the gate means QueueTask either enqueued its task before the failure is
+            // recorded, so the drain below runs it, or sees the failure and rejects the task.
+            lock (_gate)
+            {
+                _workerException = ex;
+            }
+
+            // The tasks already accepted must still run when the scheduler promised to run them on dispose.
+            if (_shutdownRequested && DequeueOnDispose)
+            {
+                Dequeue(untilEmpty: true);
+            }
         }
         finally
         {
@@ -206,7 +217,20 @@ public sealed class MonoThreadedTaskScheduler : TaskScheduler, IDisposable
     {
         do
         {
-            var i = WaitHandle.WaitAny(_waitHandles, Volatile.Read(ref _waitTimeout));
+            int i;
+            try
+            {
+                i = WaitHandle.WaitAny(_waitHandles, Volatile.Read(ref _waitTimeout));
+            }
+            catch (ThreadInterruptedException)
+            {
+                // A task running on the worker can interrupt its own thread, and the interrupt is delivered at the
+                // next wait, which is this one. The thread is private to the scheduler, so nothing else is waiting
+                // for the interrupt: the exception consumed it, so wait again. Letting it terminate the worker would
+                // leave the queued tasks unprocessed, even when DequeueOnDispose is set.
+                continue;
+            }
+
             if (i == 0)
                 break;
 

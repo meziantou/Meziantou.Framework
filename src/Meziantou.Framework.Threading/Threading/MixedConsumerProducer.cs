@@ -15,6 +15,12 @@ public static class MixedConsumerProducer
     /// <exception cref="AggregateException">One or more invocations of <paramref name="action"/> threw an exception. Remaining items are still processed, and all exceptions are reported once processing completes.</exception>
     /// <exception cref="OperationCanceledException"><see cref="ParallelOptions.CancellationToken"/> was canceled.</exception>
     /// <exception cref="TaskSchedulerException"><see cref="ParallelOptions.TaskScheduler"/> rejected a consumer. The consumers that did start are completed before the exception is thrown.</exception>
+    /// <remarks>
+    /// <see cref="ParallelOptions.TaskScheduler"/> must run every task it accepts until the returned task completes: the consumers
+    /// and the actions are started on it, and the processing waits for all of them, even when it is canceled. A scheduler that
+    /// abandons a task, such as a <see cref="MonoThreadedTaskScheduler"/> disposed with <see cref="MonoThreadedTaskScheduler.DequeueOnDispose"/>
+    /// set to <see langword="false"/>, makes the returned task never complete.
+    /// </remarks>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Threading.Tests/MixedConsumerProducerTests.cs" ref:region="MixedConsumerProducer_Process" ref:dedent="true">
     /// // A fake website where each page links to other pages
@@ -156,6 +162,7 @@ public static class MixedConsumerProducer
 
         async Task ConsumeAsync()
         {
+            context.EnterFlow();
             var reader = pendingItems.Reader;
             while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
             {

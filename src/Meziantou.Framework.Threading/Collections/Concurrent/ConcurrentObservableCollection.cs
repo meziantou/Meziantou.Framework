@@ -330,24 +330,30 @@ public class ConcurrentObservableCollection<T> : IList<T>, IReadOnlyList<T>, ILi
     /// <returns><see langword="true"/> if the item was removed; otherwise, <see langword="false"/>.</returns>
     public bool Remove(T item)
     {
-        DispatchedObservableCollection<T>? observableCollection;
-        lock (_lock)
+        try
         {
-            var items = Items;
-            var index = items.IndexOf(item);
-            ThrowIfModifiedByCallback(items);
-            if (index < 0)
-                return false;
+            lock (_lock)
+            {
+                var items = Items;
+                var index = items.IndexOf(item);
+                ThrowIfModifiedByCallback(items);
+                if (index < 0)
+                    return false;
 
-            // The view replays the removal by position, so it removes the item that was stored in the collection
-            // rather than searching again for a value the caller can still modify.
-            Items = items.RemoveAt(index);
-            observableCollection = _observableCollection;
-            observableCollection?.EnqueueRemoveAt(index);
+                // The view replays the removal by position, so it removes the item that was stored in the collection
+                // rather than searching again for a value the caller can still modify.
+                Items = items.RemoveAt(index);
+                _observableCollection?.EnqueueRemoveAt(index);
+            }
+
+            return true;
         }
-
-        observableCollection?.ProcessPendingEventsIfOnSynchronizationContextThread();
-        return true;
+        finally
+        {
+            // Also when Equals modified the collection and the removal is rejected: the notifications of that
+            // modification were not raised while the lock was held.
+            ProcessPendingEventsIfOnSynchronizationContextThread();
+        }
     }
 
     /// <summary>Removes the item at the specified index.</summary>
@@ -420,18 +426,23 @@ public class ConcurrentObservableCollection<T> : IList<T>, IReadOnlyList<T>, ILi
     /// <exception cref="InvalidOperationException"><paramref name="comparer"/> modified the collection. The collection is not sorted.</exception>
     public void Sort(IComparer<T>? comparer)
     {
-        DispatchedObservableCollection<T>? observableCollection;
-        lock (_lock)
+        try
         {
-            var items = Items;
-            var sortedItems = items.Sort(comparer);
-            ThrowIfModifiedByCallback(items);
-            Items = sortedItems;
-            observableCollection = _observableCollection;
-            observableCollection?.EnqueueReset(Items);
+            lock (_lock)
+            {
+                var items = Items;
+                var sortedItems = items.Sort(comparer);
+                ThrowIfModifiedByCallback(items);
+                Items = sortedItems;
+                _observableCollection?.EnqueueReset(Items);
+            }
         }
-
-        observableCollection?.ProcessPendingEventsIfOnSynchronizationContextThread();
+        finally
+        {
+            // Also when the comparer modified the collection and the sort is rejected: the notifications of that
+            // modification were not raised while the lock was held.
+            ProcessPendingEventsIfOnSynchronizationContextThread();
+        }
     }
 
     /// <summary>Performs a stable sort on the collection using the default comparer.</summary>
@@ -445,18 +456,23 @@ public class ConcurrentObservableCollection<T> : IList<T>, IReadOnlyList<T>, ILi
     /// <exception cref="InvalidOperationException"><paramref name="comparer"/> modified the collection. The collection is not sorted.</exception>
     public void StableSort(IComparer<T>? comparer)
     {
-        DispatchedObservableCollection<T>? observableCollection;
-        lock (_lock)
+        try
         {
-            var items = Items;
-            var sortedItems = ImmutableList.CreateRange(items.Order(comparer));
-            ThrowIfModifiedByCallback(items);
-            Items = sortedItems;
-            observableCollection = _observableCollection;
-            observableCollection?.EnqueueReset(Items);
+            lock (_lock)
+            {
+                var items = Items;
+                var sortedItems = ImmutableList.CreateRange(items.Order(comparer));
+                ThrowIfModifiedByCallback(items);
+                Items = sortedItems;
+                _observableCollection?.EnqueueReset(Items);
+            }
         }
-
-        observableCollection?.ProcessPendingEventsIfOnSynchronizationContextThread();
+        finally
+        {
+            // Also when the comparer modified the collection and the sort is rejected: the notifications of that
+            // modification were not raised while the lock was held.
+            ProcessPendingEventsIfOnSynchronizationContextThread();
+        }
     }
 
     int IList.Add(object? value)
@@ -534,9 +550,17 @@ public class ConcurrentObservableCollection<T> : IList<T>, IReadOnlyList<T>, ILi
         ((ICollection)Items).CopyTo(array, index);
     }
 
+    /// <summary>Gets a value indicating whether the current thread holds the lock of the collection.</summary>
+    internal bool IsLockHeldByCurrentThread => _lock.IsHeldByCurrentThread;
+
+    private void ProcessPendingEventsIfOnSynchronizationContextThread()
+    {
+        Volatile.Read(ref _observableCollection)?.ProcessPendingEventsIfOnSynchronizationContextThread();
+    }
+
     /// <summary>
     /// Throws when a callback invoked while holding the lock, such as a comparer or an <c>Equals</c> method, modified the
-    /// collection. The lock is reentrant, so the modification succeeded and was notified; replacing the list computed from
+    /// collection. The lock is reentrant, so the modification succeeded and was queued; replacing the list computed from
     /// <paramref name="snapshot"/> would silently lose it and leave <see cref="AsObservable"/> different from this collection.
     /// </summary>
     private void ThrowIfModifiedByCallback(ImmutableList<T> snapshot)

@@ -939,6 +939,62 @@ public sealed partial class ObservableCollectionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Remove")]
+    [InlineData("Sort")]
+    [InlineData("StableSort")]
+    public void CallbackModifyingTheCollection_NotifiesOnceTheLockIsReleased(string operation)
+    {
+        var collection = CreateCollection<ReentrantEquals>();
+        var observable = collection.AsObservable;
+        var modified = false;
+        void AddItemOnce()
+        {
+            if (!modified)
+            {
+                modified = true;
+                collection.Add(new ReentrantEquals());
+            }
+        }
+
+        collection.AddRange(new ReentrantEquals { OnEquals = AddItemOnce }, new ReentrantEquals());
+
+        var notifications = 0;
+        var notifiedUnderLock = false;
+        observable.CollectionChanged += (_, _) =>
+        {
+            notifications++;
+            notifiedUnderLock |= collection.IsLockHeldByCurrentThread;
+        };
+
+        var comparer = Comparer<ReentrantEquals>.Create((x, y) =>
+        {
+            AddItemOnce();
+            return 0;
+        });
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            switch (operation)
+            {
+                case "Remove":
+                    collection.Remove(new ReentrantEquals { OnEquals = AddItemOnce });
+                    break;
+                case "Sort":
+                    collection.Sort(comparer);
+                    break;
+                default:
+                    collection.StableSort(comparer);
+                    break;
+            }
+        });
+
+        Assert.False(notifiedUnderLock);
+        Assert.Equal(1, notifications);
+        Assert.HasCount(3, collection);
+        Assert.Equal(collection.ToList(), observable.ToList(), ReferenceEqualityComparer.Instance);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Sort_ComparerModifyingTheCollectionThrows(bool stable)

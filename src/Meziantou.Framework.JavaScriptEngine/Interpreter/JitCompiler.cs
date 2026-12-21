@@ -368,15 +368,15 @@ internal sealed class JitCompiler
             var op = (OpCode)code[pc];
             var operandCount = BytecodeBuilder.GetOperandCount(op);
             var operand1 = operandCount > 0 ? code[pc + 1] : 0;
-            var isPure = IsPure(op, pc, operand1);
-            var registers = isPure ? shadowRegisters[pc] : 0;
-            var stack = isPure ? shadowStack[pc] : 0;
+            var depth = _depths[pc];
+            var (syncedRegisters, syncedStack) = GetShadowSync(pc, op, operand1, depth);
+            var registers = shadowRegisters[pc] & ~syncedRegisters;
+            var stack = shadowStack[pc] & ~syncedStack;
             if (op is OpCode.StoreLocal or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal)
             {
                 registers |= 1UL << operand1;
             }
 
-            var depth = _depths[pc];
             var after = depth + BytecodeBuilder.GetStackEffect(op, operand1);
             stack |= GetWrittenSlots(op, depth, after);
 
@@ -405,6 +405,47 @@ internal sealed class JitCompiler
 
         _shadowRegisters = shadowRegisters;
         _shadowStack = shadowStack;
+    }
+
+    /// <summary>
+    /// The registers and the slots of the operand stack copied to the buffer before an instruction (when they changed): the
+    /// values the frame needs when the instruction throws. The handler of the exception in the function (the first one
+    /// whose range has the instruction, as <see cref="JsInterpreter"/> finds it) reads the registers and the slots below
+    /// its depth; without a handler, the frame is discarded. The other instructions that are not pure (the instructions
+    /// of the interpreter, the calls, the templates: they read the slots of the buffer) copy every value.
+    /// </summary>
+    private (ulong Registers, ulong Stack) GetShadowSync(int pc, OpCode op, int operand1, int depth)
+    {
+        if (IsPure(op, pc, operand1))
+            return (0, 0);
+
+        var allRegisters = GetSlotMask(0, _key.RegisterCount);
+        if (!IsInlineInstruction(op))
+            return (allRegisters, GetSlotMask(0, depth));
+
+        foreach (var handler in _key.Handlers)
+        {
+            if (pc >= handler.Start && pc < handler.End)
+                return (allRegisters, GetSlotMask(0, Math.Clamp(handler.StackDepth, 0, depth)));
+        }
+
+        return (0, 0);
+    }
+
+    /// <summary>The instructions the compiled code runs without the interpreter, and that do not read the buffer.</summary>
+    private static bool IsInlineInstruction(OpCode op)
+    {
+        return op is OpCode.Add or OpCode.Subtract or OpCode.Multiply or OpCode.Divide or OpCode.Modulo
+            or OpCode.LeftShift or OpCode.RightShift or OpCode.UnsignedRightShift or OpCode.BitwiseAnd or OpCode.BitwiseOr or OpCode.BitwiseXor
+            or OpCode.BitwiseNot or OpCode.ToNumber or OpCode.Negate or OpCode.ToNumeric or OpCode.LogicalNot or OpCode.TypeOf
+            or OpCode.Increment or OpCode.Decrement
+            or OpCode.Equal or OpCode.NotEqual or OpCode.StrictEqual or OpCode.StrictNotEqual
+            or OpCode.LessThan or OpCode.GreaterThan or OpCode.LessThanOrEqual or OpCode.GreaterThanOrEqual
+            or OpCode.LoadLocalChecked or OpCode.StoreLocalChecked or OpCode.LoadContextChecked or OpCode.StoreContextChecked
+            or OpCode.LoadGlobal or OpCode.StoreGlobal or OpCode.GetProperty or OpCode.SetProperty or OpCode.GetElement or OpCode.SetElement
+            or OpCode.GetMethod or OpCode.ToPropertyKey or OpCode.InstanceOf or OpCode.NewObject or OpCode.NewArray or OpCode.ArrayAppend
+            or OpCode.CreateClosure or OpCode.Jump
+            || BytecodeBuilder.IsCompareJump(op);
     }
 
     /// <summary>The slots of the operand stack an instruction may write (see <see cref="AnalyzeDirtyValues"/>), exactly for the frequent instructions.</summary>
@@ -681,12 +722,13 @@ internal sealed class JitCompiler
     }
 
     /// <summary>Copies the locals that may differ from the buffer before the instruction at <paramref name="pc"/> to the buffer, which the exception filter copies to the frame.</summary>
-    private void EmitSyncShadow(int pc, int depth)
+    private void EmitSyncShadow(int pc, OpCode op, int operand1, int depth)
     {
         if (_slots is null)
             return;
 
-        EmitSyncShadow(_shadowRegisters![pc], _shadowStack![pc] & GetSlotMask(0, depth));
+        var (registers, stack) = GetShadowSync(pc, op, operand1, depth);
+        EmitSyncShadow(_shadowRegisters![pc] & registers, _shadowStack![pc] & stack);
     }
 
     private void EmitSyncShadow(ulong registers, ulong stack)
@@ -884,7 +926,7 @@ internal sealed class JitCompiler
         {
             // The position of the running instruction: the handlers, the locations of the errors, the stack traces
             EmitSetPc(pc);
-            EmitSyncShadow(pc, d);
+            EmitSyncShadow(pc, op, operand1, d);
         }
 
         if (TryEmitStoreToLocal(pc, op, operand1))
@@ -1625,7 +1667,7 @@ internal sealed class JitCompiler
     /// <summary>
     /// A reference to the first of consecutive slots of the operand stack, for a helper that reads them as a span: the slots
     /// of the buffer when the values are in separate locals (the buffer has their values before an instruction that is not
-    /// pure, see <see cref="EmitSyncShadow(int, int)"/>), and <see cref="EmitSlotRangeResult"/> copies the results to the locals.
+    /// pure, see <see cref="EmitSyncShadow(int, OpCode, int, int)"/>), and <see cref="EmitSlotRangeResult"/> copies the results to the locals.
     /// </summary>
     private void EmitSlotRange(int depth)
     {

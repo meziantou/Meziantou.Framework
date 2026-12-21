@@ -153,6 +153,9 @@ internal sealed class ContainerBox : LayoutBox
 
     public ContainerBoxKind Kind { get; }
 
+    /// <summary>The index of the box in tree order, valid for the painting order whose identifier is <c>Stamp</c> (see <see cref="PaintOrder"/>).</summary>
+    internal (int Stamp, int Index) PaintTreeIndex { get; set; }
+
     /// <summary>The fragment of the last layout of the box (<see cref="LayoutContext.LayoutBox"/>), for the anchor queries (see <see cref="BoxFragment.LayoutPass"/>).</summary>
     internal BoxFragment? LastLayoutFragment { get; set; }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Globalization.Tests;
 
@@ -97,9 +98,10 @@ public sealed class LocaleTests
     }
 
     [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public void Get_Culture()
     {
-#pragma warning disable MFGS0001 // The locale reads only the name of the culture, not its ICU data
+#pragma warning disable MFGS0001 // The test does not run in invariant globalization mode
         var culture = CultureInfo.GetCultureInfo("fr-CA", predefinedOnly: false);
 #pragma warning restore MFGS0001
         Assert.Equal("fr-CA", Locale.Get(culture).Name);

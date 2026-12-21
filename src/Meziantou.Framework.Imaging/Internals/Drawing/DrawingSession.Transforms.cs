@@ -289,6 +289,7 @@ internal sealed partial class DrawingSession
             var projected = _projectiveSink ??= new ProjectiveSink();
             projected.Configure(sink, GeometryView, isPolyline: false);
             projected.Tolerance = _curveTolerance;
+            projected.CancellationToken = _cancellationToken;
             return projected;
         }
 
@@ -298,6 +299,7 @@ internal sealed partial class DrawingSession
         var transformed = _transformSink ??= new TransformSink();
         transformed.Configure(sink, _transformMatrix, _transformScale, _originX, _originY, IsRangeChecked);
         transformed.Tolerance = _curveTolerance;
+        transformed.CancellationToken = _cancellationToken;
 
         // A transformation that enlarges a length more than a projection ever cuts a curve finer for makes the curves
         // far larger than the canvas: cut uniformly for the whole factor, a single glyph would get millions of chords
@@ -320,6 +322,49 @@ internal sealed partial class DrawingSession
         sink.Scale = _transformScale;
         sink.Tolerance = _curveTolerance;
         sink.Projection = UsesProjectiveGeometry ? GeometryView.Inflate(0, reach, endReach) : null;
+        sink.CancellationToken = _cancellationToken;
+    }
+
+    /// <summary>
+    /// Makes the curves that a transformation enlarges far beyond the canvas be cut finely only where their stroke is
+    /// seen: a curve cut uniformly for the whole factor would get millions of chords, each one a piece of the stroke. The
+    /// strokes whose curves get fewer chords (<see cref="PathFlattener.MaxUniformSegmentCount"/>) are cut as they always are.
+    /// </summary>
+    /// <param name="sink">The sink the curves are sent to.</param>
+    /// <param name="pen">The pen, which the transformation enlarges with the path.</param>
+    /// <param name="widthFactor">What the width of the pen is multiplied by.</param>
+    /// <param name="isCurveDrawn">Whether the path is the border of a clip too.</param>
+    private void SetLargeCurves(PathSink sink, Pen pen, double widthFactor, bool isCurveDrawn)
+    {
+        if (!(_hasTransform && _transformScale > 1))
+        {
+            // Not enlarged: the coordinates bound the chords of a curve
+            sink.LargeCurveView = null;
+            return;
+        }
+
+        // The markers are drawn at the ends of the path: they are not around the inside of its curves
+        var half = pen.StrokeWidth * widthFactor / 2;
+        var reach = pen.LineCap == LineCap.Square ? half * Math.Sqrt(2) : half;
+        var view = GeometryView.Inflate(0, reach, pen.GetStrokeReach(widthFactor));
+        var keepsLengths = pen.IsDashed || pen.HasMarkers;
+        if (!keepsLengths || pen.LineCap != LineCap.Round)
+        {
+            view = view.WithOutline(half, keepsLengths && pen.LineCap == LineCap.Square ? half : 0, isCurveDrawn);
+        }
+
+        SetLargeCurves(sink, view, keepsLengths);
+    }
+
+    /// <summary>Makes the curves that a transformation enlarges far beyond the canvas be cut finely only where a view sees them.</summary>
+    /// <param name="sink">The sink the curves are sent to.</param>
+    /// <param name="view">What is seen of a curve and of what is drawn around it.</param>
+    /// <param name="keepsLengths">Whether what is drawn depends on the length of the parts of a curve that are not seen.</param>
+    private void SetLargeCurves(PathSink sink, in ProjectiveView view, bool keepsLengths)
+    {
+        sink.LargeCurveView = _hasTransform && _transformScale > 1 ? view.WithoutMaxScale() : null;
+        sink.KeepsLargeCurveLengths = keepsLengths;
+        sink.LimitsLargeCurveParts = true;
     }
 
     /// <summary>A transformation of the stack, as it was before the one that follows it started.</summary>

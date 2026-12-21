@@ -284,6 +284,7 @@ internal sealed partial class DrawingSession
             else
             {
                 emboldener.SetOutput(_hasTransform, _transformMatrix, _transformScale, _originX, _originY, IsRangeChecked);
+                SetLargeCurves(emboldener, GeometryView.Inflate(0, boldWidth / 2, boldWidth * GlyphRun.BoldMiterLimit / 2).WithOutline(boldWidth / 2, along: 0), keepsLengths: false);
             }
 
             emboldener.Configure(boldWidth, LineJoin.Miter, GlyphRun.BoldMiterLimit);

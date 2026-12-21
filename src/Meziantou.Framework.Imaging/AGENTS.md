@@ -1795,6 +1795,12 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   (`DrawingSession.Projections.cs`), then drawn in perspective; a plane seen from its edge (`IsFlat`) draws nothing,
   since its pieces on one line would cross each other everywhere. Transformations of space nest in 4x4
   (`_transform3D`), so that z is kept.
+- Under an affine transformation that enlarges, a curve that would get more than `MaxUniformSegmentCount` chords is cut
+  adaptively too (`PathSink.LargeCurveView`): a fill for what the canvas sees of it, a stroke for where its outline lands
+  (`SetLargeCurves`), or for all the pen reaches with round dashes and markers. When what is seen depends on the length
+  of the rest of the curve (dashes, markers), its parts are never longer than 1/65,536 of an ellipse
+  (`KeepsLargeCurveLengths`), and the parts of a curve whose whole stroke is seen are limited (`MaxLargeCurveParts`).
+  Smaller curves are cut as they always were, bit for bit.
 - Every rental of a draw call happens before its first pixel write (edges, then the sweep and gradient scratch in
   `Render`). Draw calls allocate nothing once the scratch of the session has grown (`PerformanceContractTests`).
 - The cost of a shape follows its edges and their crossings. Keep the events of the sweep logarithmic: no pass over

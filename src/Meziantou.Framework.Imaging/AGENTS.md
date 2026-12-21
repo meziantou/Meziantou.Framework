@@ -1994,6 +1994,11 @@ thin public types over its `FontFace`.
   paint that refers to a glyph or a layer that is being painted. Drawing runs the list on a `ColorSurface`: layers of
   premultiplied single precision colors and clip masks over the box of the glyph on the canvas, filled row by row
   from the unchanged `CoverageRasterizer`, then composited onto the frames as a paint with a color per pixel.
+  - **The surface a glyph paints is charged before it is drawn**, by the walk (`ColrTable.Builder`) and by
+    `SvgGlyphRenderer.ChargePaintedSurface`: a few hundred bytes nest layers that cover the glyph a million times. It is
+    counted in squares of an em, not in pixels, so that a glyph that loads at a size loads at every size; the first 32
+    squares are free, and the default budget holds 154. The glyphs of the emoji fonts of the corpus paint 15.2 at most
+    (Noto, median 4). A layer of an SVG glyph covers what is drawn on it, not the whole glyph.
   - `FillText` prepares every color glyph (`paint: false`: the surface of the largest one, the sweep of every
     outline) before any shape of the call is painted, then paints them after the shapes of the brushes.
   - Angles go through `DeterministicAngle` (series and square roots, in half turns), never `Math.Sin`, `Cos` or

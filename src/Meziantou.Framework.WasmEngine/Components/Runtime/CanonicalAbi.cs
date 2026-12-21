@@ -15,16 +15,15 @@ internal enum LiftLowerDirection
 /// <summary>The context of a conversion between component values and core values (canonical ABI "LiftLowerContext").</summary>
 internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOptions options, ComponentInstanceState instance, object? borrowScope = null)
 {
-    /// <summary>
-    /// The size of the .NET objects that the values lifted by a call can use. The canonical ABI limits the length of each list and
-    /// of each string only, so nested lists whose ranges overlap describe a huge number of values with a few bytes of memory.
-    /// </summary>
-    internal const long MaxLiftedSize = 512L * 1024 * 1024;
-
     /// <summary>The approximate size of an object (an array, a string, a case) without its elements.</summary>
     private const int ObjectSize = 48;
 
-    private long _remainingLiftedSize = MaxLiftedSize;
+    /// <summary>
+    /// The size of the .NET objects that the values lifted by the call can still use (see <see cref="WasmStoreOptions.MaxComponentValuesSize"/>).
+    /// The canonical ABI limits the length of each list and of each string only, so nested lists whose ranges overlap describe
+    /// a huge number of values with a few bytes of memory.
+    /// </summary>
+    private long _remainingLiftedSize = instance.Store.Store.Options.MaxComponentValuesSize;
 
     public LiftLowerDirection Direction { get; } = direction;
 
@@ -37,7 +36,7 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
 
     public LiftLowerContext ReverseDirection() => new(Direction == LiftLowerDirection.Lift ? LiftLowerDirection.Lower : LiftLowerDirection.Lift, Options, Instance, BorrowScope);
 
-    /// <summary>Counts an object that contains <paramref name="count"/> values, before it is allocated. Traps when the values of the call are too large (see <see cref="MaxLiftedSize"/>).</summary>
+    /// <summary>Counts an object that contains <paramref name="count"/> values, before it is allocated. Traps when the values of the call are too large (see <see cref="WasmStoreOptions.MaxComponentValuesSize"/>).</summary>
     public void CountLiftedValues(ulong count) => CountLiftedObject(count, Unsafe.SizeOf<ComponentValue>());
 
     /// <summary>Counts an object that contains <paramref name="count"/> elements of <paramref name="elementSize"/> bytes, before it is allocated.</summary>
@@ -49,7 +48,7 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     }
 
     /// <summary>Starts a new count: the values lifted before belong to another operation, such as the previous part of the buffer of a stream.</summary>
-    public void ResetLiftedSize() => _remainingLiftedSize = MaxLiftedSize;
+    public void ResetLiftedSize() => _remainingLiftedSize = Instance.Store.Store.Options.MaxComponentValuesSize;
 
     public WasmMemory Memory => Options.Memory ?? throw ComponentTrap.Create("canonical option `memory` is required");
 

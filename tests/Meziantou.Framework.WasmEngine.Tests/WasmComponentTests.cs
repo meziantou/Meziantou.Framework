@@ -804,4 +804,39 @@ public sealed class WasmComponentTests
             Assert.Contains("lifted values are too large", exception.Message);
         }
     }
+
+    [Theory]
+    [InlineData(1120, false)] // 72 bytes for the tuple of the results, 48 bytes for the list, and 1 byte for each element
+    [InlineData(1119, true)]
+    [InlineData(0, true)]
+    [InlineData(long.MaxValue, false)]
+    public void LiftedValues_MaxComponentValuesSize(long maxSize, bool traps)
+    {
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm("""
+            (component
+              (core module $M
+                (memory (export "memory") 1)
+                (func (export "values") (result i32)
+                  (i32.store (i32.const 0) (i32.const 1024))
+                  (i32.store (i32.const 4) (i32.const 1000))
+                  (i32.const 0)))
+              (core instance $m (instantiate $M))
+              (func (export "values") (result (list u8))
+                (canon lift (core func $m "values") (memory (core memory $m "memory")))))
+            """));
+        using var store = runtime.CreateStore(new WasmStoreOptions { MaxComponentValuesSize = maxSize });
+        var function = store.InstantiateComponent(component).GetFunction("values")!;
+        if (traps)
+        {
+            Assert.Contains("lifted values are too large", Assert.Throws<WasmTrapException>(() => function.Call()).Message);
+            return;
+        }
+
+        // The limit applies to each call
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(1000, function.Call()!.Value.AsList().Count);
+        }
+    }
 }

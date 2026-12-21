@@ -290,6 +290,7 @@ namespace Meziantou.Framework.WasmEngine
     public sealed class WasmStoreOptions
     {
         public System.Action? CheckInterrupt { get => throw null; init { } }
+        public long MaxComponentValuesSize { get => throw null; init { } }
         public long MaxTableElements { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.WasmSharedMemoryAllocator? SharedMemoryAllocator { get => throw null; init { } }
     }

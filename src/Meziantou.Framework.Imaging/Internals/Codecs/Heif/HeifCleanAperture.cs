@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class HeifCleanAperture
 {
+    /// <summary>The number of bytes of the fields of the box: eight 32-bit numbers.</summary>
+    public const int Length = 32;
+
     /// <summary>Reads a <c>clap</c> box.</summary>
     /// <param name="reader">The payload of the box.</param>
     /// <param name="image">The size of the image that the aperture is a part of.</param>

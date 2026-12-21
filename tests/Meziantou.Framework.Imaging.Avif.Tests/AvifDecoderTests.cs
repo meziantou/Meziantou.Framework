@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -831,6 +832,78 @@ public sealed class AvifDecoderTests
         var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data));
         Assert.Contains("16384", exception.Message, StringComparison.Ordinal);
         Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose());
+    }
+
+    [Fact]
+    public void TheTransformationsOfTheTilesAreComparedByValue()
+    {
+        // A rotation is one byte: what follows it in the box is not a part of it, whatever its length
+        byte[] Grid(int secondRotation)
+        {
+            var builder = new HeifFileBuilder { PrimaryItemId = 1 };
+            var size = builder.AddProperty(HeifFileBuilder.ImageSize(8, 6));
+            var configuration = builder.AddProperty(HeifFileBuilder.Av1Configuration(1, 0, 8, monochrome: false, 0, 0));
+            builder.AddItem(1, "grid", HeifFileBuilder.GridDescriptor(1, 2, 16, 6), builder.AddProperty(HeifFileBuilder.ImageSize(16, 6)), -builder.AddProperty(HeifFileBuilder.Rotation(1)));
+            builder.AddItem(2, "av01", Payload, size, -configuration, -builder.AddProperty(HeifFileBuilder.Box("irot", [1, .. new byte[100_000]]))).IsHidden = true;
+            builder.AddItem(3, "av01", Payload, size, -configuration, -builder.AddProperty(HeifFileBuilder.Box("irot", [(byte)secondRotation, 5, 6]))).IsHidden = true;
+            builder.References.Add(("dimg", 1, [2, 3]));
+            return builder.Build();
+        }
+
+        Assert.Equal((16, 6), Image.Identify(Grid(1)) is var info ? (info.Width, info.Height) : default);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Grid(3)));
+    }
+
+    [Fact]
+    public void TheAuxiliaryTypeOfAnItemIsReadOnceWhateverItsReferences()
+    {
+        // 200 references from an item whose auxiliary type is a string of 100,000 characters, which is not a type of the library
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var auxiliary = builder.AddItem(100, "av01", Payload, builder.AddProperty(HeifFileBuilder.AuxiliaryType(new string('a', 100_000))));
+        for (var i = 0; i < 200; i++)
+        {
+            builder.References.Add(("auxl", auxiliary.Id, [builder.PrimaryItemId!.Value]));
+        }
+
+        var data = builder.Build();
+        Assert.Equal((8, 4), Image.Identify(data) is var info ? (info.Width, info.Height) : default);
+        _ = AuxiliaryImageCollection.Load(data);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        _ = AuxiliaryImageCollection.Load(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 5_000_000);
+
+        // The type is not read from the box again
+        var file = data.AsSpan();
+        var start = file.IndexOf("meta"u8) + 4;
+        var length = BinaryPrimitives.ReadInt32BigEndian(file[(start - 8)..]) - 8;
+        var payload = file.Slice(start, length).ToArray();
+        var meta = HeifMetaBox.Parse(payload, AvifBinding.Instance, TestContext.Current.CancellationToken);
+        Assert.False(meta.IsAlphaAuxiliary(AvifBinding.Instance, payload, meta.Items[auxiliary.Id]));
+        Assert.False(meta.IsAlphaAuxiliary(AvifBinding.Instance, default, meta.Items[auxiliary.Id]));
+    }
+
+    [Fact]
+    public void TheDerivedImagesOfAListingShareTheImageTheyDeriveFrom()
+    {
+        // 200 thumbnails that are identity derivations of one grid of 64 x 64 uses of a coded image
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize(512, 256));
+        builder.AddItem(100, "grid", HeifFileBuilder.GridDescriptor(64, 64, 512, 256), size).IsHidden = true;
+        builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(coded.Id, 4096)]));
+        for (var id = 101u; id <= 300; id++)
+        {
+            builder.AddItem(id, "iden", [], size).Storage = HeifFileBuilder.ItemStorage.None;
+            builder.References.Add(("dimg", id, [100]));
+            builder.References.Add(("thmb", id, [coded.Id]));
+        }
+
+        var data = builder.Build();
+        _ = AuxiliaryImageCollection.Load(data);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var images = AuxiliaryImageCollection.Load(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 20_000_000);
+        Assert.HasCount(200, images);
     }
 
     [Theory]

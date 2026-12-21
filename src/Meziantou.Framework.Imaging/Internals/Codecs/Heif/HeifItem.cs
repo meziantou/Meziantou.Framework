@@ -6,12 +6,16 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class HeifItem
 {
-    public HeifItem(uint id)
+    public HeifItem(uint id, int ordinal)
     {
         Id = id;
+        Ordinal = ordinal;
     }
 
     public uint Id { get; }
+
+    /// <summary>Gets the position of the item among the items of its box, in the order the box describes them.</summary>
+    public int Ordinal { get; }
 
     /// <summary>Gets or sets the type of the item, 0 when the item has no <c>infe</c> entry.</summary>
     public uint Type { get; set; }

@@ -54,6 +54,31 @@ public sealed class Http3ProtocolTests
         Assert.Equal(value, Encoding.ASCII.GetString(Huffman.Decode(Convert.FromHexString(hex))));
     }
 
+    [Fact]
+    public async Task FrameReader_ReadAheadInProgressDoesNotDelayTheData()
+    {
+        var pipe = new System.IO.Pipelines.Pipe();
+        var reader = new Http3FrameReader(pipe.Reader.AsStream());
+        await pipe.Writer.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, "first"u8));
+        var endOfStream = reader.ReadAheadAsync();
+
+        Assert.Equal("first"u8.ToArray(), await ReadFrameAsync());
+        Assert.False(endOfStream.IsCompleted);
+
+        await pipe.Writer.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, "second"u8));
+        Assert.Equal("second"u8.ToArray(), await ReadFrameAsync());
+        await pipe.Writer.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, "third"u8));
+        Assert.Equal("third"u8.ToArray(), await ReadFrameAsync());
+        Assert.False(await endOfStream);
+
+        async Task<byte[]> ReadFrameAsync()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var header = await reader.ReadFrameHeaderAsync(timeout.Token);
+            return await reader.ReadPayloadAsync(header!.Value.Length, 100, timeout.Token);
+        }
+    }
+
     [Theory]
     [InlineData(100, true)]
     [InlineData(100_000, false)] // More than the buffer: the end of the stream is not reached

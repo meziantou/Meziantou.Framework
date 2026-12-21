@@ -10,8 +10,9 @@ internal sealed class Http3FrameReader
     private int _start;
     private int _end;
     private long _consumed;
-    private Task<bool>? _readAhead;
-    private volatile bool _stopReadAhead;
+    private readonly Lock _readAheadLock = new();
+    private bool _isReadingAhead;
+    private Task<int>? _pendingRead; // Writes to the buffer from _end
 
     public Http3FrameReader(Stream stream) => _stream = stream;
 
@@ -19,34 +20,48 @@ internal sealed class Http3FrameReader
 
     // Reads the stream while nobody reads its frames, until the buffer is full: the end of the stream is otherwise only known
     // once the data that precedes it is read. The data stays in the buffer, for the next read. Returns true when the peer
-    // ended the stream. The next read waits for the read in progress.
-    public Task<bool> ReadAheadAsync()
+    // ended the stream. The next read stops it, and takes over the read in progress once it needs more than the buffered data.
+    public async Task<bool> ReadAheadAsync()
     {
-        _readAhead = ReadAheadCoreAsync();
-        return _readAhead;
-    }
+        lock (_readAheadLock)
+        {
+            Compact();
+            _isReadingAhead = true;
+        }
 
-    private async Task<bool> ReadAheadCoreAsync()
-    {
-        Compact();
         try
         {
-            // An empty destination would read 0 bytes, as the end of the stream does
-            while (!_stopReadAhead && _end < _buffer.Length)
+            while (true)
             {
-                var read = await _stream.ReadAsync(_buffer.AsMemory(_end), CancellationToken.None).ConfigureAwait(false);
+                Task<int> pendingRead;
+                lock (_readAheadLock)
+                {
+                    // An empty destination would read 0 bytes, as the end of the stream does
+                    if (!_isReadingAhead || _end == _buffer.Length)
+                        return false;
+
+                    pendingRead = _pendingRead = _stream.ReadAsync(_buffer.AsMemory(_end), CancellationToken.None).AsTask();
+                }
+
+                var read = await pendingRead.ConfigureAwait(false);
+                lock (_readAheadLock)
+                {
+                    if (!_isReadingAhead)
+                        return read == 0;
+
+                    _pendingRead = null;
+                    _end += read;
+                }
+
                 if (read == 0)
                     return true;
-
-                _end += read;
             }
         }
         catch (Exception ex) when (ex is MsQuicException or ObjectDisposedException)
         {
             // The next read throws it again
+            return false;
         }
-
-        return false;
     }
 
     // The number of bytes of the stream the reader returned or skipped, as they were encoded
@@ -127,18 +142,25 @@ internal sealed class Http3FrameReader
 
     private async ValueTask<bool> EnsureAsync(int count, CancellationToken cancellationToken)
     {
-        if (_readAhead is { } readAhead)
+        lock (_readAheadLock)
         {
-            _stopReadAhead = true;
-            await readAhead.WaitAsync(cancellationToken).ConfigureAwait(false);
-            _readAhead = null;
+            _isReadingAhead = false;
         }
 
         while (Buffered < count)
         {
-            Compact();
+            int read;
+            if (_pendingRead is { } pendingRead)
+            {
+                read = await pendingRead.WaitAsync(cancellationToken).ConfigureAwait(false);
+                _pendingRead = null;
+            }
+            else
+            {
+                Compact();
+                read = await _stream.ReadAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            }
 
-            var read = await _stream.ReadAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
             if (read == 0)
                 return false;
 

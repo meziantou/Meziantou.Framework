@@ -1138,19 +1138,6 @@ internal static partial class JsInterpreter
         return sp;
     }
 
-    private static int ExecuteDefineClassField(Frame frame, int sp)
-    {
-        var values = frame.Values;
-        var code = frame.Code.Code;
-        var pc = frame.Pc + 1;
-        var key = frame.Code.Keys[code[pc++]];
-        var value = values[--sp];
-        var target = (JsObject)values[--sp].Cell!;
-        target.CreateDataPropertyOrThrow(key, value);
-        frame.Pc = pc;
-        return sp;
-    }
-
     private static int ExecuteDefineClassFieldComputed(Frame frame, int sp)
     {
         var values = frame.Values;

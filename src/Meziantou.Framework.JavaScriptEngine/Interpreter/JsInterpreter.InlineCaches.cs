@@ -662,7 +662,7 @@ internal static partial class JsInterpreter
     private static void DefineField(Frame frame, int name, int cache, JsValue target, JsValue value)
     {
         var obj = (JsObject)target.Cell!;
-        if (frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && obj.IsExtensibleSlot && ReferenceEquals(entry.Engine, frame.Realm.Engine))
+        if (frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && obj.IsOrdinaryExtensible && ReferenceEquals(entry.Engine, frame.Realm.Engine))
         {
             obj.AddPropertyForCache(entry.NextShape!, value);
             return;

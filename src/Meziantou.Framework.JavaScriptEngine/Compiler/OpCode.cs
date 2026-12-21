@@ -555,9 +555,6 @@ internal enum OpCode
     /// <summary>constructor function ->: sets the [[Fields]] initializer of the class</summary>
     SetFieldInitializer,
 
-    /// <summary>(key) object value ->: DefineField with a constant key (class fields)</summary>
-    DefineClassField,
-
     /// <summary>object key value ->: DefineField with a computed key</summary>
     DefineClassFieldComputed,
 

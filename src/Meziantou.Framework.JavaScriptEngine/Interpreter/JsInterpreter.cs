@@ -1204,7 +1204,6 @@ internal static partial class JsInterpreter
             OpCode.RunClassDecorationInitializers => ExecuteRunClassDecorationInitializers(frame, sp),
             OpCode.RunFieldInitializers => ExecuteRunFieldInitializers(frame, sp),
             OpCode.RunExtraInitializers => ExecuteRunExtraInitializers(frame, sp),
-            OpCode.DefineClassField => ExecuteDefineClassField(frame, sp),
             OpCode.DefineClassFieldComputed => ExecuteDefineClassFieldComputed(frame, sp),
             OpCode.DefinePrivateField => ExecuteDefinePrivateField(frame, sp),
             OpCode.SetFunctionName => ExecuteSetFunctionName(frame, sp),

@@ -664,7 +664,7 @@ internal static partial class JsInterpreter
         HostEnsureCanAddPrivateElement(obj);
 
         // Non-extensible Applies to Private (https://github.com/tc39/proposal-nonextensible-applies-to-private)
-        if (!obj.IsExtensible())
+        if (!obj.IsOrdinaryExtensible && !obj.IsExtensible())
         {
             ThrowHelper.ThrowTypeError($"Cannot add {name} to a non-extensible object");
         }

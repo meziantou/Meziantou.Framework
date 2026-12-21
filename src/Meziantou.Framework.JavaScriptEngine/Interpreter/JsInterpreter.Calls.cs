@@ -693,6 +693,15 @@ internal static partial class JsInterpreter
     /// <summary>PrivateGet(O, P)</summary>
     private static JsValue PrivateGet(JsValue value, PrivateName name)
     {
+        if (value.Cell is JsObject { PrivateElements: { } fields } && fields.TryGetValue(name, out var fieldValue))
+            return fieldValue;
+
+        return PrivateGetCore(value, name);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue PrivateGetCore(JsValue value, PrivateName name)
+    {
         if (value.Cell is not JsObject obj || obj.PrivateElements is not { } elements || elements.Find(name) is var index && index < 0)
             return ThrowHelper.ThrowTypeError<JsValue>($"Cannot read private member {name} from an object whose class did not declare it");
 
@@ -712,6 +721,15 @@ internal static partial class JsInterpreter
 
     /// <summary>PrivateSet(O, P, value)</summary>
     private static void PrivateSet(JsValue value, PrivateName name, JsValue newValue)
+    {
+        if (value.Cell is JsObject { PrivateElements: { } fields } && fields.TrySetField(name, newValue))
+            return;
+
+        PrivateSetCore(value, name, newValue);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PrivateSetCore(JsValue value, PrivateName name, JsValue newValue)
     {
         if (value.Cell is not JsObject obj || obj.PrivateElements is not { } elements || elements.Find(name) is var index && index < 0)
         {

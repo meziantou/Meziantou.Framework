@@ -33,6 +33,44 @@ internal sealed class PrivateElementTable
         return -1;
     }
 
+    /// <summary>Gets the value of a field or a method; false for the other elements (and when there is no element).</summary>
+    public bool TryGetValue(PrivateName name, out JsValue value)
+    {
+        var entries = _entries;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref var entry = ref entries[i];
+            if (ReferenceEquals(entry.Name, name))
+            {
+                value = entry.Value;
+                return entry.Kind != PrivateElementKind.Accessor;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>Sets the value of a field; false (without a change) for the other elements, and when there is no element.</summary>
+    public bool TrySetField(PrivateName name, JsValue value)
+    {
+        var entries = _entries;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref var entry = ref entries[i];
+            if (ReferenceEquals(entry.Name, name))
+            {
+                if (entry.Kind != PrivateElementKind.Field)
+                    return false;
+
+                JsValue.Store(ref entry.Value, value);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public bool Contains(PrivateName name) => Find(name) >= 0;
 
     public void AddField(PrivateName name, JsValue value) => Add(name, PrivateElementKind.Field, value, setter: null);

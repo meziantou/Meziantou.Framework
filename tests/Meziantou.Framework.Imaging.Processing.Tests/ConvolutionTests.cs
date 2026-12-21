@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
@@ -577,6 +578,54 @@ public sealed class ConvolutionTests
         small.Frames[0][3, 3] = new Gray8(255);
         small.GaussianBlur(1, cancellationToken: Ct);
         Assert.Equal([0, 5, 25, 41, 25, 5, 0], CopyRow(small.Frames[0], 3).Select(pixel => (int)pixel.Value));
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-200)]
+    [InlineData(5e-155)]
+    [InlineData(1e-100)]
+    [InlineData(0.02)]
+    public void ADeviationFarBelowAPixelKeepsThePixels(double sigma)
+    {
+        // The square of the deviation underflows below 1.6e-162: the weights of the neighbors are 0, and the pixel keeps its own
+        Assert.Equal([0, 1, 0], GaussianKernel.Create(sigma));
+
+        var color = new Rgba32(90, 60, 200, 255);
+        var square = new Rectangle(1, 1, 2, 2);
+        Action<Image<Rgba32>, double>[] operations =
+        [
+            (image, deviation) => image.GaussianBlur(deviation, cancellationToken: Ct),
+            (image, deviation) => image.Sharpen(deviation, cancellationToken: Ct),
+            (image, deviation) => image.Convolve(new ConvolutionOptions(ConvolutionKernel.CreateGaussianBlur(deviation)), Ct),
+            (image, deviation) => image.Draw(canvas => canvas.Blur(deviation, layer => layer.FillRectangle(color, square)), Ct),
+            (image, deviation) => image.Draw(canvas => canvas.Shadow(color, new PointD(1, 1), deviation, layer => layer.FillRectangle(color, square)), Ct),
+            (image, deviation) => image.Draw(canvas => canvas.Filter(new BlurFilter(deviation), layer => layer.FillRectangle(color, square)), Ct),
+            (image, deviation) => image.Draw(canvas => canvas.Filter(new DropShadowFilter(color, new PointD(1, 1), deviation), layer => layer.FillRectangle(color, square)), Ct),
+        ];
+        foreach (var operation in operations)
+        {
+            using var expected = CreateImage();
+            using var actual = CreateImage();
+            operation(expected, 0);
+            operation(actual, sigma);
+            Assert.Equal(GetPixels(expected), GetPixels(actual));
+        }
+
+        using var unchanged = CreateImage();
+        using var filtered = CreateImage();
+        filtered.BilateralFilter(1, sigma, sigma, cancellationToken: Ct);
+        Assert.Equal(GetPixels(unchanged), GetPixels(filtered));
+
+        static Image<Rgba32> CreateImage()
+        {
+            var image = new Image<Rgba32>(5, 4, new Rgba32(10, 200, 30, 255));
+            image.Frames[0][2, 1] = new Rgba32(250, 0, 90, 255);
+            image.Frames[0][4, 3] = new Rgba32(1, 2, 3, 128);
+            return image;
+        }
+
+        static Rgba32[] GetPixels(Image<Rgba32> image) => [.. Enumerable.Range(0, 20).Select(i => image.Frames[0][i % 5, i / 5])];
     }
 
     [Fact]

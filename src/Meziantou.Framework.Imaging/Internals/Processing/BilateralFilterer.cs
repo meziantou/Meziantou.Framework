@@ -59,7 +59,7 @@ internal static class BilateralFilterer
         var spatialWeights = CreateSpatialWeights(radius, spatialSigma);
         var height = copy.Size.Height;
         var workers = copy.Workers;
-        var rangeFactor = 1 / (2 * rangeSigma * rangeSigma);
+        var rangeFactor = GetFactor(rangeSigma);
         if (workers == 1)
         {
             FilterRows(storage, copy, radius, spatialWeights, rangeFactor, worker: 0, 0, height, cancellationToken);
@@ -83,12 +83,15 @@ internal static class BilateralFilterer
         return low + (fraction * (RangeWeights[index + 1] - low));
     }
 
+    /// <summary>Gets <c>1 / (2 σ²)</c>. It stays finite when the square of a tiny deviation underflows: the weight of a distance of 0 is 1.</summary>
+    private static double GetFactor(double sigma) => Math.Min(1 / (2 * sigma * sigma), double.MaxValue);
+
     /// <summary>Gets the spatial weights of the disk, row by row: entry <c>(dy + radius) × (2 radius + 1) + dx + radius</c>, 0 outside the disk.</summary>
     private static double[] CreateSpatialWeights(int radius, double spatialSigma)
     {
         var diameter = (2 * radius) + 1;
         var weights = new double[diameter * diameter];
-        var factor = 1 / (2 * spatialSigma * spatialSigma);
+        var factor = GetFactor(spatialSigma);
         for (var dy = -radius; dy <= radius; dy++)
         {
             for (var dx = -radius; dx <= radius; dx++)

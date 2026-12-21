@@ -1751,7 +1751,8 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
 - A shadow (`DrawingSession.Shadows.cs`) is a layer whose alpha is blurred, moved and painted before the layer is
   drawn: the layer covers a margin around the bounds of the clip (the reach of the blur and of the offset), and the
   blur reads beyond it as its edge pixels (a shape that leaves the canvas keeps its shadow along the edge). The
-  weights are those of `GaussianKernel`, shared with `GaussianBlur`: computed without `Math.Exp`. A shadow and a blur
+  weights are those of `GaussianKernel`, shared with `GaussianBlur`: computed without `Math.Exp`, whose argument is
+  infinite for the smallest accepted deviations (the weights of the neighbors are then 0). A shadow and a blur
   read only the rows and the columns of the layer their passes reach; a row that is transparent there adds nothing
   and is skipped, which is exact because compositing a zero coverage, or a transparent paint with `Source` over a
   transparent pixel, changes nothing.

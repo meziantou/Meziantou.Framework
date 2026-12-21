@@ -194,16 +194,17 @@ decides when, see [Incremental update](#incremental-update)).
   [CSS Counter Styles 3](https://drafts.csswg.org/css-counter-styles-3/)): `list-style-type`, `counter()` and `counters()`
   take a counter style name or a `symbols()` function.
   - A `CounterStyle` is an algorithm (`cyclic`, `fixed`, `symbolic`, `alphabetic`, `numeric`, `additive`, and the algorithms
-    of the longhand East Asian styles and of `ethiopic-numeric`) with its symbols, negative sign, prefix, suffix, ranges,
+    of the longhand East Asian styles, of `ethiopic-numeric` and of `nko-ordinal`) with its symbols, negative sign, prefix, suffix, ranges,
     padding and fallback style. `CounterStyle.Generate` returns null when the style cannot represent a value (out of its
     range, no symbol for it, or a representation longer than 120 UTF-16 code units for the systems that repeat symbols);
     `CounterStyleResolver.Generate` then uses the fallback style, and `decimal` when the fallback styles loop. The padding
     counts grapheme clusters, the negative sign included. The marker string is the prefix, the representation and the
     suffix; `counter()` and `counters()` only use the representation.
   - The predefined styles are a style sheet of `@counter-style` rules parsed once (`PredefinedCounterStyles`, the rules of
-    the specification), plus the styles that have their own algorithm: the Chinese, Japanese and Korean longhand styles
+    the specification, then the ones of [Ready-made Counter Styles](https://www.w3.org/TR/predefined-counter-styles/), which
+    the specification requires), plus the styles that have their own algorithm: the Chinese, Japanese and Korean longhand styles
     use the optional extended algorithm of the specification (groups of four digits, up to 10^16 exclusive, then
-    `cjk-decimal`; the counters are 32-bit integers), `cjk-ideographic` is `trad-chinese-informal`. The symbols of
+    `cjk-decimal`; the counters are 32-bit integers), and `nko-ordinal` adds a dot above or below its final digit. The symbols of
     `disclosure-open` and `disclosure-closed` depend on the writing mode and on the direction of the box (the closed
     triangle points to the inline-end direction, the open one to the block-end direction), also for the styles that
     extend them.
@@ -215,7 +216,11 @@ decides when, see [Incremental update](#incremental-update)).
     then in the trees of the shadow hosts, then in the predefined styles; the `extends` and `fallback` names of a rule are
     looked up from the tree of the rule, the ones of a predefined style in the predefined styles. An unknown name is
     `decimal`, and the rules that extend each other in a cycle extend `decimal`. The predefined names are ASCII
-    case-insensitive (lowercased where they are used), the other names are case-sensitive; `decimal`, `disc`, `square`,
+    case-insensitive (lowercased on parse, in the rules, the descriptors and the properties), the other names are
+    case-sensitive. The legacy aliases (`japanese-informal`, `korean-hangul-formal`, `korean-hanja-informal`,
+    `simp-chinese-informal`, `trad-chinese-informal`, `cjk-ideographic`) are converted to the canonical names on parse
+    (`CounterStyle.NormalizeName`) in the properties and in the descriptors. A rule keeps the alias as its name in the CSSOM
+    (they are aliases of values), but it is collected with the canonical name: it redefines the style of both names; `decimal`, `disc`, `square`,
     `circle`, `disclosure-open` and `disclosure-closed` cannot be redefined. The integers of the descriptors may be math
     functions (computed with the initial font size). The image symbols are not supported, as in the browsers: the rule
     defines no counter style. `speak-as` is parsed and has no effect.

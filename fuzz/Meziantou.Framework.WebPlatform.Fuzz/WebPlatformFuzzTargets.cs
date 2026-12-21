@@ -262,6 +262,11 @@ public static partial class WebPlatformFuzzTargets
     [FuzzDictionary(nameof(SvgMinifyTokens))]
     internal static void WebplatformSvgMinifyValue(ReadOnlySpan<byte> data) => SvgMinifyValue(data);
 
+    [FuzzTarget("webplatform-counter-styles", MaxLength = CounterStylesMaxLength)]
+    [FuzzSeedSource(nameof(GetCounterStylesSeeds))]
+    [FuzzDictionary(nameof(CounterStylesTokens))]
+    internal static void WebplatformCounterStyles(string text) => CounterStyles(text);
+
     [FuzzTarget("webplatform-view-timeline-inset", MaxLength = ViewTimelineInsetMaxLength)]
     [FuzzSeedSource(nameof(GetViewTimelineInsetSeeds))]
     [FuzzDictionary(nameof(ViewTimelineInsetTokens))]

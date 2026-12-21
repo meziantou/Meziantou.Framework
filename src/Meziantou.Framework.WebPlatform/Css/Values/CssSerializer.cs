@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -517,6 +518,27 @@ internal static partial class CssSerializer
         }
     }
 
+    /// <summary>
+    /// Returns the index of the counter style name of a counter function (https://drafts.csswg.org/css-lists-3/#counter-functions,
+    /// https://drafts.csswg.org/css-content-3/#cross-references) and its canonical name: the predefined names are in lowercase,
+    /// and their legacy aliases are replaced by the canonical names. Returns null when the function has no counter style name.
+    /// </summary>
+    private static (int Index, string Name)? GetCounterStyleArgument(string functionName, List<CssComponentValue> arguments)
+    {
+        var commaCount = functionName switch
+        {
+            "counter" => 1,
+            "counters" or "target-counter" => 2,
+            "target-counters" => 3,
+            _ => -1,
+        };
+        if (commaCount < 0 || arguments.Count(static argument => argument is CssPreservedToken { Type: CssTokenType.Comma }) != commaCount)
+            return null;
+
+        var index = arguments.FindLastIndex(static argument => argument is not CssPreservedToken { Type: CssTokenType.Whitespace });
+        return arguments[index] is CssPreservedToken { Type: CssTokenType.Ident } style ? (index, CounterStyle.NormalizeName(style.Value)) : null;
+    }
+
     private static void SerializeList(StringBuilder builder, IReadOnlyList<CssComponentValue> values, HashSet<string>? keywords, bool zeroIsLength)
     {
         var pendingSpace = false;
@@ -754,6 +776,15 @@ internal static partial class CssSerializer
                 if (name is "counter" or "counters" && ValueMatcher.RemoveWhitespace(arguments) is [.., CssPreservedToken { Type: CssTokenType.Comma }, CssPreservedToken { Type: CssTokenType.Ident } style] && InfraAscii.EqualsIgnoreAsciiCase(style.Value, "decimal"))
                 {
                     arguments = arguments[..arguments.FindLastIndex(argument => argument is CssPreservedToken { Type: CssTokenType.Comma })];
+                }
+
+                // The counter style is a name, not a keyword (Red is not a color)
+                if (GetCounterStyleArgument(name, arguments) is var (styleIndex, counterStyle))
+                {
+                    var counterArguments = new StringBuilder();
+                    SerializeList(counterArguments, arguments[..styleIndex], keywords, zeroIsLength: false);
+                    builder.Append(name).Append('(').Append(TrimWhitespace(counterArguments.ToString())).Append(' ').Append(SerializeIdentifier(counterStyle)).Append(')');
+                    return;
                 }
 
                 if (name == "cross-fade")

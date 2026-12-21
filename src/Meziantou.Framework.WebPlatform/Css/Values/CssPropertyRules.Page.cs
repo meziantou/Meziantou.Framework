@@ -12,7 +12,12 @@ internal static partial class CssPropertyRules
     /// </summary>
     public static string? CanonicalizeDescriptor(CssDescriptorDefinition descriptor, List<CssComponentValue> significant)
     {
-        return descriptor is { AtRule: "@page", Name: "size" } ? CanonicalizePageSize(significant) : null;
+        return descriptor switch
+        {
+            { AtRule: "@page", Name: "size" } => CanonicalizePageSize(significant),
+            { AtRule: "@counter-style", Name: "system" or "fallback" or "speak-as" } => CanonicalizeCounterStyleReference(significant),
+            _ => null,
+        };
     }
 
     /// <summary>

@@ -684,7 +684,8 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   [Paint worklet images](rendering.md#paint-worklet-images)), `clip` (the legacy `rect()` without commas is serialized with commas), the `<position-area>` of
   `position-area` and `position-try-fallbacks` (two identical keywords are one keyword: `start start` is `start`), the
   counters (the omitted integer of `counter-increment` is `1`, of `counter-reset` and `counter-set` `0`, except for a
-  `reversed()` counter; `none` is not a counter name nor a counter style name), `symbols()` (the default `symbolic` type is
+  `reversed()` counter; `none` is not a counter name nor a counter style name), the counter style names (the predefined
+  ones in lowercase, their legacy aliases as the canonical names: `Japanese-Informal` is `japanese`), `symbols()` (the default `symbolic` type is
   omitted; the `alphabetic` and `numeric` types need two symbols), the `list-style` shorthand (a `none` sets
   `list-style-image` and `list-style-type` when they are not otherwise set; the initial values are omitted), the color
   stops with two positions of the computed gradients (two color stops: `red 10% 20%` is `rgb(255, 0, 0) 10%,

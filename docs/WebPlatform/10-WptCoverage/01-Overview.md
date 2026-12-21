@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,285,879 | 2,300,495 | 45 | 99% |
+| [Stable](#stable-tests) | 2,285,935 | 2,300,495 | 45 | 99% |
 | [Tentative](#tentative-tests) | 35,662 | 43,656 | 1 | 82% |
-| [Reftests](#reftests) | 30,041 | 30,901 | 1 | 97% |
+| [Reftests](#reftests) | 30,181 | 30,901 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,264 | 2,270 | 0 | 99.7% |
-| **All** | **2,353,846** | **2,377,322** | **47** | **99%** |
+| **All** | **2,354,042** | **2,377,322** | **47** | **99%** |
 
 ## Failure reasons
 
@@ -63,7 +63,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **BUG**: 144 (23 passed by two browsers or more)
 - **TEST BUG**: 962 (68 passed by two browsers or more)
 - **JS ENGINE**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,469 (45 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,326 (45 passed by two browsers or more)
 - **REQUIRES**: 125 (5 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 111
@@ -112,7 +112,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cors`](cors.md) | 459 | 459 | 0 | 100% |
 | [`cpu-performance`](cpu-performance.md) | 1 | 1 | 0 | 100% |
 | [`credential-management`](credential-management.md) | 122 | 161 | 0 | 76% |
-| [`css`](css/01-Overview.md) | 194,008 | 195,086 | 0 | 99% |
+| [`css`](css/01-Overview.md) | 194,064 | 195,086 | 0 | 99% |
 | [`custom-elements`](custom-elements.md) | 4,977 | 4,985 | 0 | 99.8% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
 | [`density-size-correction`](density-size-correction.md) | 6 | 6 | 0 | 100% |
@@ -321,7 +321,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 164 | 164 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,370 | 2,372 | 0 | 99.9% |
 | [`xml`](xml.md) | 83 | 90 | 0 | 92% |
-| **Total (246 directories)** | **2,285,879** | **2,300,495** | **45** | **99%** |
+| **Total (246 directories)** | **2,285,935** | **2,300,495** | **45** | **99%** |
 
 ## Tentative tests
 
@@ -453,7 +453,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-dpr`](content-dpr.md#reftests) | 5 | 5 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#reftests) | 8 | 8 | 0 | 100% |
 | [`contenteditable`](contenteditable.md#reftests) | 1 | 1 | 0 | 100% |
-| [`css`](css/01-Overview.md#reftests) | 26,786 | 27,405 | 1 | 98% |
+| [`css`](css/01-Overview.md#reftests) | 26,926 | 27,405 | 1 | 98% |
 | [`custom-elements`](custom-elements.md#reftests) | 2 | 4 | 0 | 50% |
 | [`density-size-correction`](density-size-correction.md#reftests) | 18 | 20 | 0 | 90% |
 | [`dom`](dom.md#reftests) | 5 | 5 | 0 | 100% |
@@ -490,7 +490,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 203 | 255 | 0 | 80% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **30,041** | **30,901** | **1** | **97%** |
+| **Total (45 directories)** | **30,181** | **30,901** | **1** | **98%** |
 
 ## Crash tests
 

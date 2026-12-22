@@ -31,7 +31,10 @@ public sealed class YamlSerializerContextAnalyzer : DiagnosticAnalyzer
         var validationResult = YamlSerializerContextGenerator.ValidateContext(context.SemanticModel.Compilation, model);
         foreach (var diagnostic in validationResult.Diagnostics)
         {
-            context.ReportDiagnostic(diagnostic);
+            if (!YamlSerializerContextGenerator.IsReportedByGenerator(diagnostic))
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
         }
     }
 }

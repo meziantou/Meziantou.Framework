@@ -684,6 +684,68 @@ public sealed class RegExpMatcherTests
         Assert.Null(Exec("(a|b)*d", "", input[..2000]));
     }
 
+    // The matcher checks the limits after a number of steps, and a step whose cost depends on the length of a capture or on
+    // the number of groups counts for several ones: these matches have a few steps, and exceed the time limit
+    [Fact]
+    public void Exec_StepsOnLargeCapturesCheckTheLimits()
+    {
+        var literal = new string('a', 500_000);
+        var groups = string.Concat(Enumerable.Repeat("()", 100_000));
+        (string Name, string Pattern, string Input)[] cases =
+        [
+            ("backreference", $"({literal})\\1\\1\\1", new string('a', 2_000_000)),
+            ("backreference that ignores the case", $"({literal})(?i:\\1)", new string('a', 1_000_000)),
+            ("literals", $"^(?:{literal}b|{literal}c|{literal}d|{literal}e)", literal),
+            ("starts", $"a(?:b|c{groups})", new string('a', 20)),
+            ("iterations", $"^(?:a|b{groups})*c", "aaaa"),
+            ("lookarounds", $"^(?=a|b{groups})(?=a)(?=a|b{groups})(?=a|b{groups})(?!b{groups})c", "a"),
+        ];
+
+        foreach (var (name, pattern, input) in cases)
+        {
+            foreach (var flags in new[] { "", "u" })
+            {
+                var program = Compile(pattern, flags);
+                Exception? exception = null;
+
+                // A new thread has a new matcher, that did not count any step
+                var thread = new Thread(() =>
+                {
+                    using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromTicks(1) });
+                    exception = Record.Exception(() => program.Exec(input, 0, sticky: false, engine));
+                });
+                thread.Start();
+                thread.Join();
+                Assert.True(exception is JsTerminationException { Reason: JsTerminationReason.Timeout }, $"{name} (flags: '{flags}'): {exception}");
+            }
+        }
+    }
+
+    // The search of a long prefix uses smaller chunks
+    [Fact]
+    public void Exec_LongPrefix()
+    {
+        var literal = string.Concat(Enumerable.Repeat("abc", 10_000));
+        foreach (var start in new[] { 0, 1, 2235, 2236, 2237, 2238, 4473, 50_000 })
+        {
+            var padding = new string('x', start);
+            Assert.Equal(start, Index(literal, "", padding + literal + "x"));
+            Assert.Equal(start, Index(literal + "d", "", padding + literal + "d"));
+            Assert.Equal(start, Index(literal + "d", "i", padding + literal + "D"));
+            Assert.Equal(-1, Index(literal + "d", "", padding + literal + "abc"));
+        }
+
+        // The first and the last characters of the prefix are found at each position, and its middle is not
+        var half = new string('a', 3_000_000);
+        var program = Compile(half + "b" + half.Replace('a', 'c'), "");
+        var input = half + half + half.Replace('a', 'c') + half.Replace('a', 'c');
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromMilliseconds(50) });
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var exception = Assert.Throws<JsTerminationException>(() => program.Exec(input, 0, sticky: false, engine));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"Elapsed: {stopwatch.Elapsed}");
+    }
+
     [Fact]
     public void Exec_DeepNesting()
     {

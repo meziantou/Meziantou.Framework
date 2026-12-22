@@ -16,6 +16,13 @@ internal sealed class RegExpRunner
     // one step per code unit, so that a long search checks the limits of the engine as backtracking does
     private const int ScanChunkLength = 1 << 14;
 
+    // The most characters that the search of a prefix compares in a chunk: the positions times the length of the prefix
+    private const int MaxPrefixComparisonsPerChunk = 1 << 26;
+
+    // The steps that copy or compare a range of values with a vectorized operation count one step per VectorizedStepLength
+    // values: a large capture, or a large number of groups, does not delay the checks of the limits
+    private const int VectorizedStepLength = 16;
+
     // The scans check this many code units one at a time before they use a vectorized search, which costs more for a
     // short run
     private const int ScalarScanLength = 16;
@@ -167,6 +174,17 @@ internal sealed class RegExpRunner
     {
         var input = _input;
         var pos = start;
+
+        // The search can compare a long prefix with the input at each position: the chunks have fewer positions, and count
+        // more steps, so that the limits are checked in time
+        var chunkLength = ScanChunkLength;
+        var chunkCost = 0;
+        if (prefix.Length > MaxPrefixComparisonsPerChunk / ScanChunkLength)
+        {
+            chunkLength = Math.Max(MaxPrefixComparisonsPerChunk / prefix.Length, 1);
+            chunkCost = StepsBetweenBudgetChecks / 16;
+        }
+
         while (true)
         {
             var remaining = input.Length - pos;
@@ -174,7 +192,7 @@ internal sealed class RegExpRunner
                 return -1;
 
             // Consecutive chunks overlap so that an occurrence across two chunks is found
-            var length = Math.Min(remaining, ScanChunkLength + prefix.Length - 1);
+            var length = (int)Math.Min(remaining, (long)chunkLength + prefix.Length - 1);
             var found = input.AsSpan(pos, length).IndexOf(prefix, comparison);
             if (found >= 0)
             {
@@ -184,7 +202,7 @@ internal sealed class RegExpRunner
 
             var scanned = length - prefix.Length + 1;
             pos += scanned;
-            ChargeScan(scanned);
+            ChargeScan(scanned + chunkCost);
         }
     }
 
@@ -259,7 +277,9 @@ internal sealed class RegExpRunner
         var input = _input;
         var captures = _captures;
         var registers = _registers;
-        captures.AsSpan(0, (program.GroupCount + 1) * 2).Fill(-1);
+        var slotCount = (program.GroupCount + 1) * 2;
+        captures.AsSpan(0, slotCount).Fill(-1);
+        _budget -= slotCount / VectorizedStepLength;
         _sp = 0;
         var pc = 0;
         var pos = start;
@@ -309,6 +329,7 @@ internal sealed class RegExpRunner
                 case RegExpOpCode.String:
                     {
                         var value = program.Strings[code[pc + 1]];
+                        _budget -= value.Length / VectorizedStepLength;
                         if (pos <= input.Length - value.Length && input.AsSpan(pos, value.Length).SequenceEqual(value))
                         {
                             pos += value.Length;
@@ -322,6 +343,7 @@ internal sealed class RegExpRunner
                 case RegExpOpCode.StringBack:
                     {
                         var value = program.Strings[code[pc + 1]];
+                        _budget -= value.Length / VectorizedStepLength;
                         if (pos >= value.Length && input.AsSpan(pos - value.Length, value.Length).SequenceEqual(value))
                         {
                             pos -= value.Length;
@@ -442,6 +464,7 @@ internal sealed class RegExpRunner
                         registers[register] = pos;
                         var firstSlot = code[pc + 2];
                         var end = firstSlot + code[pc + 3];
+                        _budget -= end - firstSlot;
                         for (var slot = firstSlot; slot < end; slot++)
                         {
                             if (captures[slot] != -1)
@@ -522,6 +545,7 @@ internal sealed class RegExpRunner
                         var index = code[pc + 1];
                         var info = program.Lookarounds[index];
                         EnsureStack(info.SlotCount + 3);
+                        _budget -= info.SlotCount / VectorizedStepLength;
                         var stack = _stack;
                         Array.Copy(captures, info.FirstSlot, stack, _sp, info.SlotCount);
                         _sp += info.SlotCount;
@@ -562,6 +586,7 @@ internal sealed class RegExpRunner
                         // The body of a negative lookaround matched: the assertion fails
                         var snapshot = markerTop - 3 - info.SlotCount;
                         Array.Copy(stack, snapshot, captures, info.FirstSlot, info.SlotCount);
+                        _budget -= info.SlotCount / VectorizedStepLength;
                         _sp = snapshot;
                         break;
                     }
@@ -720,6 +745,7 @@ internal sealed class RegExpRunner
                         var info = _program.Lookarounds[stack[sp - 2]];
                         var snapshot = sp - 3 - info.SlotCount;
                         Array.Copy(stack, snapshot, captures, info.FirstSlot, info.SlotCount);
+                        _budget -= info.SlotCount / VectorizedStepLength;
                         _sp = snapshot;
                         continue;
                     }
@@ -1034,6 +1060,7 @@ internal sealed class RegExpRunner
         var captures = _captures;
         var start = -1;
         var end = -1;
+        _budget -= info.Groups.Length;
         foreach (var group in info.Groups)
         {
             if (captures[group * 2] >= 0 && captures[(group * 2) + 1] >= 0)
@@ -1069,6 +1096,7 @@ internal sealed class RegExpRunner
         var candidate = input.AsSpan(target, length);
         if (!info.IgnoreCase)
         {
+            _budget -= length / VectorizedStepLength;
             if (!captured.SequenceEqual(candidate))
                 return false;
         }
@@ -1077,8 +1105,13 @@ internal sealed class RegExpRunner
             for (var i = 0; i < length; i++)
             {
                 if (RegExpCaseFolding.CanonicalizeNonUnicode(captured[i]) != RegExpCaseFolding.CanonicalizeNonUnicode(candidate[i]))
+                {
+                    _budget -= i;
                     return false;
+                }
             }
+
+            _budget -= length;
         }
         else
         {
@@ -1088,10 +1121,15 @@ internal sealed class RegExpRunner
                 var a = ReadCodePoint(captured, i, out var sizeA);
                 var b = ReadCodePoint(candidate, i, out var sizeB);
                 if (sizeA != sizeB || RegExpCaseFolding.CanonicalizeUnicode(a) != RegExpCaseFolding.CanonicalizeUnicode(b))
+                {
+                    _budget -= i;
                     return false;
+                }
 
                 i += sizeA;
             }
+
+            _budget -= length;
         }
 
         pos = info.Backward ? target : target + length;

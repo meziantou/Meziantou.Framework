@@ -32,6 +32,7 @@ namespace Meziantou.Framework.Language.Shell
     {
         public Meziantou.Framework.Language.Shell.ShellStatementSyntax Body { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public string? CommandText { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken DoKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ForKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken InKeyword { get => throw null; }
@@ -104,6 +105,8 @@ namespace Meziantou.Framework.Language.Shell
     public sealed class CmdParenthesizedBlockSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> LeadingElements { get => throw null; }
+        public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> LeadingRedirections { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> Redirections { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellStatementListSyntax Statements { get => throw null; }
@@ -111,7 +114,9 @@ namespace Meziantou.Framework.Language.Shell
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
+        public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithLeadingElements(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithRedirections(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithStatements(Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements) => throw null;
@@ -1768,6 +1773,7 @@ namespace Meziantou.Framework.Language.Shell
         public static Meziantou.Framework.Language.Shell.CmdLabelStatementSyntax CmdLabelStatement(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
+        public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdSetStatementSyntax CmdSetStatement(Meziantou.Framework.Language.SyntaxToken setKeyword, Meziantou.Framework.Language.SyntaxToken switchToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdSetStatementSyntax CmdSetStatement(Meziantou.Framework.Language.SyntaxToken setKeyword, Meziantou.Framework.Language.SyntaxToken switchToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdVariableReferenceSyntax CmdVariableReference(Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
@@ -2091,6 +2097,7 @@ namespace Meziantou.Framework.Language.Shell
         PowerShellWorkflowDefinition = 198,
         PosixRedirectedStatement = 199,
         SemicolonPipeToken = 200,
+        GreaterThanGreaterThanAmpersandToken = 201,
     }
 
     public sealed class ZshAlwaysStatementSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax

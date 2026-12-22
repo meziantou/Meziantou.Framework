@@ -52,6 +52,7 @@ public static class SyntaxFacts
         SyntaxKind.GreaterThanPipeToken => ">|",
         SyntaxKind.LessThanAmpersandToken => "<&",
         SyntaxKind.GreaterThanAmpersandToken => ">&",
+        SyntaxKind.GreaterThanGreaterThanAmpersandToken => ">>&",
         SyntaxKind.LessThanGreaterThanToken => "<>",
         SyntaxKind.LessThanLessThanToken => "<<",
         SyntaxKind.LessThanLessThanDashToken => "<<-",

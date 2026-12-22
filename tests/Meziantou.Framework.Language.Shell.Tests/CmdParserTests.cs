@@ -387,7 +387,7 @@ public sealed class CmdParserTests
     {
         var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("@remove file.txt", ShellDialect.Cmd));
 
-        Assert.Equal("@remove", command.NameValue);
+        Assert.Equal("remove", command.NameValue);
     }
 
     [Fact]
@@ -718,7 +718,7 @@ public sealed class CmdParserTests
     {
         var block = Assert.IsType<CmdParenthesizedBlockSyntax>(SingleStatement(text));
 
-        Assert.Equal(expectedRedirections, block.Redirections.Count);
+        Assert.HasCount(expectedRedirections, block.Redirections);
         Assert.Empty(DiagnosticIds(text));
     }
 
@@ -1077,5 +1077,466 @@ public sealed class CmdParserTests
         var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
 
         Assert.Empty(tree.GetDiagnostics());
+    }
+
+    /// <summary>
+    /// The commands that the tree shows, in the order of the text, as their name and arguments. Every expected value of
+    /// the tests that use it was compared with what cmd.exe runs.
+    /// </summary>
+    private static string[] Commands(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        return [.. tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().Select(command => string.Join(' ', command.Elements.OfType<ShellWordSyntax>().Select(word => word.Value ?? word.ToString())))];
+    }
+
+    private static ShellCommandSyntax[] CommandNodes(string text) => [.. ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd).GetRoot().DescendantNodes().OfType<ShellCommandSyntax>()];
+
+    [Theory]
+    [InlineData(";echo a", "echo a")]
+    [InlineData(",echo a", "echo a")]
+    [InlineData("=echo a", "echo a")]
+    [InlineData(";, = echo a", "echo a")]
+    [InlineData("\vecho a", "echo a")]
+    [InlineData("\fecho a", "echo a")]
+    [InlineData("echo a&;echo b", "echo a", "echo b")]
+    [InlineData("echo a &&,echo b", "echo a", "echo b")]
+    [InlineData("echo a | =findstr a", "echo a", "findstr a")]
+    [InlineData("if 1==1 ;echo a", "echo a")]
+    [InlineData("for %%i in (1) do,echo a", "echo a")]
+    [InlineData("if 1==2 (echo a) else;echo b", "echo a", "echo b")]
+    [InlineData(";(echo a)", "echo a")]
+    [InlineData(">out;echo a", "echo a")]
+    [InlineData("call ;echo a", "echo a")]
+    [InlineData("call ^ echo a", "echo a")]
+    [InlineData("call ^;echo a", "echo a")]
+    [InlineData("(echo a),;& echo b", "echo a", "echo b")]
+    public void DelimitersBeforeACommandAreIgnored(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("echo;a", "echo a")]
+    [InlineData("echo,a", "echo a")]
+    [InlineData("echo=a", "echo a")]
+    [InlineData("echo;;a", "echo ;a")]
+    [InlineData("echo\va", "echo a")]
+    [InlineData("cmd,/c,echo a", "cmd /c,echo a")]
+    [InlineData("cmd/c echo a", "cmd /c echo a")]
+    [InlineData("where/?", "where /?")]
+    [InlineData(".\\tool/x", ".\\tool /x")]
+    [InlineData("\"cmd\"/c echo a", "cmd /c echo a")]
+    [InlineData("cmd(/c", "cmd (/c")]
+    [InlineData("echo^;a", "echo ;a")]
+    [InlineData("cmd^/c echo a", "cmd /c echo a")]
+    [InlineData("cmd^ /c echo a", "cmd  /c echo a")]
+    [InlineData("cmd^(/c", "cmd( /c")]
+    [InlineData("del.\\x", "del .\\x")]
+    [InlineData("type.\\file", "type .\\file")]
+    [InlineData("cd..", "cd ..")]
+    [InlineData("cd\\", "cd \\")]
+    [InlineData("echo.", "echo .")]
+    [InlineData("echo:a", "echo :a")]
+    [InlineData("echo+a", "echo +a")]
+    [InlineData("echo[a", "echo [a")]
+    [InlineData("tool.exe a", "tool.exe a")]
+    [InlineData(".\\echo.exe a", ".\\echo.exe a")]
+    [InlineData("c:\\dir\\tool a", "c:\\dir\\tool a")]
+    [InlineData("echo-a", "echo-a")]
+    [InlineData("echo)a", "echo)a")]
+    [InlineData("call :x;b", ":x b")]
+    [InlineData("call :x+b", ":x +b")]
+    [InlineData("call :x/b", ":x/b")]
+    public void CommandNameEndsAtADelimiter(string text, params string[] expectedCommands)
+    {
+        // The delimiter that ends the name separates it from the arguments, as a space does
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("@echo a", "echo a")]
+    [InlineData("@@echo a", "echo a")]
+    [InlineData("@ @;echo a", "echo a")]
+    [InlineData(";@echo a", "echo a")]
+    [InlineData("@^\r\necho a", "echo a")]
+    [InlineData("@\"echo\" a", "echo a")]
+    [InlineData("echo a & @echo b", "echo a", "echo b")]
+    [InlineData("echo a && @@echo b", "echo a", "echo b")]
+    [InlineData("if 1==1 @echo a", "echo a")]
+    [InlineData("@@if 1==1 echo a", "echo a")]
+    [InlineData("@@(echo a)", "echo a")]
+    [InlineData("@>out echo a", "echo a")]
+    [InlineData(">out @echo a", "@echo a")]
+    [InlineData("^@echo a", "@echo a")]
+    [InlineData("call @echo a", "@echo a")]
+    public void EveryAtInFrontOfACommandIsIgnored(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Fact]
+    public void AtInFrontOfACommandIsAnElementWithoutAValue()
+    {
+        var command = Assert.Single(CommandNodes("@echo a"));
+
+        Assert.Equal("echo", command.Name!.ToString());
+        Assert.Equal(["a"], command.Arguments.Select(argument => argument.Value));
+        var prefix = Assert.IsType<ShellLiteralWordPartSyntax>(command.Elements[0]);
+        Assert.Equal("@", prefix.TextToken.Text);
+        Assert.Empty(prefix.TextToken.ValueText);
+    }
+
+    [Theory]
+    [InlineData(":x & echo a")]
+    [InlineData("@:x & echo a")]
+    [InlineData(";:x & echo a")]
+    [InlineData("^:x & echo a")]
+    [InlineData("echo a & :x & echo b", "echo a")]
+    [InlineData("if 1==1 echo a & :x & echo b", "echo a")]
+    [InlineData("echo a && @:x & echo b", "echo a")]
+    [InlineData("echo a && :x & echo b", "echo a", "echo b")]
+    [InlineData("echo a && ::x & echo b", "echo a", "::x", "echo b")]
+    [InlineData("echo a || :x && echo b", "echo a", "echo b")]
+    [InlineData("echo a | :x & echo b", "echo a", "echo b")]
+    [InlineData("echo a && :x>out & echo b", "echo a", ":x", "echo b")]
+    [InlineData(">out :x & echo b", ":x", "echo b")]
+    [InlineData("echo a && :x \"& echo b", "echo a")]
+    [InlineData("echo a && :x ^& echo b", "echo a")]
+    [InlineData("(\r\n:x) & echo a\r\necho b)", "echo b")]
+    [InlineData("(\r\n::x) & echo a\r\necho b)", "echo b")]
+    public void LabelHidesTheRestOfItsLineOnlyAtTheStartOfACommandList(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("(\r\n:x\r\n:y & echo a\r\necho b\r\n)", "echo a", "echo b")]
+    [InlineData("(\r\n::x\r\n::y & echo a\r\necho b\r\n)", "::y", "echo a", "echo b")]
+    [InlineData("(\r\n:x\r\n:y\r\n:z & echo a\r\necho b\r\n)", "echo b")]
+    [InlineData("(\r\n:x\r\n:y) & echo a\r\necho b", "echo a", "echo b")]
+    [InlineData("(\r\n:x\r\n@echo a & echo b\r\n)", "@echo a", "echo b")]
+    [InlineData("(\r\n:x\r\n(echo a & echo b)\r\necho c", "(echo a", "echo b", "echo c")]
+    [InlineData("(\r\n:x\r\nrem y & echo a\r\n:z & echo b\r\necho c\r\n)", "echo c")]
+    public void SecondLabelInABlockDoesNotHideWhatFollowsAnOperator(string text, params string[] expectedCommands)
+    {
+        // The line after a label holds the command that the label is in front of, so cmd runs what follows an operator there
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("(\r\necho a\r\n:x\r\n)")]
+    [InlineData("(\r\necho a\r\n::x\r\n)")]
+    [InlineData("(\r\n:x\r\n\r\necho a\r\n)")]
+    public void LabelInABlockNeedsACommandOnTheNextLine(string text)
+    {
+        ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Equal(["SHELL0001"], DiagnosticIds(text));
+    }
+
+    [Theory]
+    [InlineData("if 1==1 :x")]
+    [InlineData("if 1==1 ::x")]
+    [InlineData("if 1==2 (echo a) else :x")]
+    [InlineData("for %%i in (1) do :x")]
+    public void LabelAsABody_IsReported(string text)
+    {
+        ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Equal(["SHELL0002"], DiagnosticIds(text));
+    }
+
+    [Theory]
+    [InlineData(") echo a & echo b")]
+    [InlineData("echo a & ) x & echo b", "echo a")]
+    [InlineData(")(x & echo b")]
+    [InlineData(") \"& x\r\necho b", "echo b")]
+    [InlineData(") x ^\r\necho a\r\necho b", "echo b")]
+    [InlineData(")x & echo b", ")x", "echo b")]
+    [InlineData(")/x & echo b", ") /x", "echo b")]
+    [InlineData("echo a && ) x & echo b", "echo a", ") x", "echo b")]
+    [InlineData(">out ) x & echo b", ") x", "echo b")]
+    public void CloseParenWithNoOpenBlockOnlyHidesItsLineWhenItIsAWord(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("rem x & echo a")]
+    [InlineData("@@rem x & echo a")]
+    [InlineData(";rem x & echo a")]
+    [InlineData("r^em x & echo a")]
+    [InlineData("rem& echo a")]
+    [InlineData("rem;x| echo a")]
+    [InlineData("rem>out & echo a")]
+    [InlineData("echo a || rem x & echo b", "echo a", "rem x & echo b")]
+    [InlineData("echo a && rem x", "echo a", "rem x")]
+    [InlineData("echo a | rem x & echo b", "echo a", "rem x & echo b")]
+    [InlineData("if 1==1 rem x & echo b", "rem x & echo b")]
+    [InlineData("if 1==2 (echo a) else rem x & echo b", "echo a", "rem x & echo b")]
+    [InlineData("for %%i in (1) do rem x & echo b", "rem x & echo b")]
+    [InlineData(">out rem x & echo b", "rem x & echo b")]
+    [InlineData("if 1==1 echo a & rem x & echo b", "echo a")]
+    [InlineData("(rem x)\r\necho a)", "echo a")]
+    [InlineData("rem.x & echo b", "rem .x", "echo b")]
+    [InlineData("rem/x & echo b", "rem /x", "echo b")]
+    [InlineData("rem:x & echo b", "rem :x", "echo b")]
+    [InlineData("rem) & echo b", "rem)", "echo b")]
+    [InlineData("\"rem\" x & echo b", "rem x", "echo b")]
+    [InlineData("call rem x & echo b", "rem x", "echo b")]
+    [InlineData("remx & echo b", "remx", "echo b")]
+    public void RemAnywhereHidesTheRestOfTheLine(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("rem ^\r\necho a\r\necho b", "echo b")]
+    [InlineData("rem x^\r\necho a\r\necho b", "echo b")]
+    [InlineData("rem \"a b\"^\r\necho a\r\necho b", "echo b")]
+    [InlineData("rem ;x^\r\necho a\r\necho b", "echo b")]
+    [InlineData("echo a && rem ^\r\necho b\r\necho c", "echo a", "rem echo b", "echo c")]
+    [InlineData("rem x ^\r\necho a", "echo a")]
+    [InlineData("rem \"a b^\r\necho a", "echo a")]
+    [InlineData("rem x;^\r\necho a", "echo a")]
+    [InlineData("rem x>y^\r\necho a", "echo a")]
+    [InlineData("(rem )^\r\necho a\r\n)", "echo a")]
+    [InlineData("rem x^^\r\necho a", "echo a")]
+    [InlineData(":: x ^\r\necho a\r\necho b", "echo b")]
+    [InlineData(":x ^\r\necho a\r\necho b", "echo b")]
+    [InlineData(":x^\r\necho a\r\necho b", "echo b")]
+    [InlineData(":x ^\r\n\r\necho a\r\necho b", "echo b")]
+    [InlineData(":x ^^\r\necho a", "echo a")]
+    [InlineData(":x \"^\r\necho a", "echo a")]
+    public void CaretAtTheEndOfACommentLineJoinsTheNextLine(string text, params string[] expectedCommands)
+    {
+        // A rem only reads its first word like other commands do; the carets after it are text
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData(">out (echo a & echo b)", 1, 0)]
+    [InlineData(">out;(echo a & echo b)", 1, 0)]
+    [InlineData(">out 2>&1 (echo a & echo b)", 2, 0)]
+    [InlineData("2>&1(echo a & echo b)", 1, 0)]
+    [InlineData("@>out (echo a & echo b) 2>nul", 1, 1)]
+    [InlineData("echo x && >out (echo a & echo b)", 1, 0)]
+    [InlineData("if 1==1 >out (echo a & echo b) else echo c", 1, 0)]
+    [InlineData("for %%i in (1) do >out (echo a & echo b)", 1, 0)]
+    public void RedirectionsInFrontOfABlockBelongToTheBlock(string text, int expectedLeadingRedirections, int expectedRedirections)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+        var block = Assert.Single(tree.GetRoot().DescendantNodes().OfType<CmdParenthesizedBlockSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.HasCount(expectedLeadingRedirections, block.LeadingRedirections);
+        Assert.HasCount(expectedRedirections, block.Redirections);
+        Assert.Equal(2, block.Statements.Statements.Count);
+    }
+
+    [Fact]
+    public void BlockUpdateWithoutLeadingElements_KeepsThem()
+    {
+        var block = Assert.Single(ShellSyntaxTree.ParseText(">out (echo a)", ShellDialect.Cmd).GetRoot().DescendantNodes().OfType<CmdParenthesizedBlockSyntax>());
+
+        var updated = block.Update(block.OpenParenToken, block.Statements, block.CloseParenToken, redirections: default);
+
+        Assert.Equal(">out (echo a)", updated.ToFullString());
+        Assert.Equal(" (echo a)", SyntaxFactory.CmdParenthesizedBlock(block.OpenParenToken, block.Statements, block.CloseParenToken, redirections: default).ToFullString());
+    }
+
+    [Theory]
+    [InlineData("echo a 2>out", "2")]
+    [InlineData("echo a;1>out", "1")]
+    [InlineData("echo a(1>out", "1")]
+    [InlineData("echo \"a\"1>out", "1")]
+    [InlineData("echo a&1>out echo b", "1")]
+    [InlineData("echo 14 12>out", null)]
+    [InlineData("echo a1>out", null)]
+    [InlineData("echo a/1>out", null)]
+    [InlineData("echo ^1>out", null)]
+    public void RedirectionHandleIsOneDigitThatStartsAWord(string text, string? expectedHandle)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+        var redirection = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+
+        Assert.Equal(expectedHandle, redirection.IoNumberToken.IsKind(SyntaxKind.IoNumberToken) ? redirection.IoNumberToken.Text : null);
+        Assert.Equal("out", redirection.Target!.Value);
+    }
+
+    [Theory]
+    [InlineData("echo a <&0", SyntaxKind.LessThanAmpersandToken, "0")]
+    [InlineData("echo a 0<&3", SyntaxKind.LessThanAmpersandToken, "3")]
+    [InlineData("echo a >&2", SyntaxKind.GreaterThanAmpersandToken, "2")]
+    [InlineData("echo a >& 2", SyntaxKind.GreaterThanAmpersandToken, "2")]
+    [InlineData("echo a >>&2", SyntaxKind.GreaterThanGreaterThanAmpersandToken, "2")]
+    public void HandleDuplication_ExposesItsOperatorAndHandle(string text, SyntaxKind expectedOperator, string expectedTarget)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+        var redirection = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellRedirectionSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(expectedOperator, redirection.OperatorToken.Kind());
+        Assert.Equal(SyntaxFacts.GetText(expectedOperator), redirection.OperatorToken.Text);
+        Assert.Equal(expectedTarget, redirection.Target!.Value);
+        Assert.Equal(["echo a"], Commands(text));
+    }
+
+    [Theory]
+    [InlineData("echo a >&x")]
+    [InlineData("echo a <&")]
+    public void HandleDuplicationWithoutAHandle_IsReported(string text)
+    {
+        ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Equal(["SHELL0004"], DiagnosticIds(text));
+    }
+
+    [Theory]
+    [InlineData(">&2echo a", "echo a")]
+    [InlineData("2>&1echo a", "echo a")]
+    [InlineData(">&2;echo a", "echo a")]
+    [InlineData("echo a >&22 b", "echo a 2 b")]
+    [InlineData("echo a 2>&1>out", "echo a")]
+    [InlineData("echo a >out;b", "echo a ;b")]
+    [InlineData("echo a>&2^\r\n& echo b", "echo a", "echo b")]
+    [InlineData("echo a >out ^\r\n& echo b", "echo a", "echo b")]
+    [InlineData("echo a>out,^\r\n& echo b", "echo a", "echo b")]
+    [InlineData("echo a>out;b ^\r\n& echo b", "echo a ;b & echo b")]
+    [InlineData("set V=a >&2,^\r\n& echo b", "echo b")]
+    [InlineData("set V=a >&2 ^\r\n& echo b", "echo b")]
+    [InlineData("(echo a) ^\r\n& echo b", "echo a", "echo b")]
+    [InlineData("(echo a>&2^\r\n) & echo b", "echo a", "echo b")]
+    [InlineData("echo a ^\r\n& echo b", "echo a & echo b")]
+    [InlineData("set V=a >&2b")]
+    [InlineData("goto x 2>&1 & echo b", "echo b")]
+    [InlineData("goto x \"a&b\" & echo c", "echo c")]
+    [InlineData(">out a^\r\necho b", "echo b")]
+    [InlineData(">out rem^\r\necho b", "echo b")]
+    public void TextAfterARedirectionGoesOnWithTheCommand(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("if,1==1,echo 21")]
+    [InlineData("if;/i;1==1;echo 21")]
+    [InlineData("if not,1==2,echo 21")]
+    [InlineData("if,exist,file,echo 21")]
+    [InlineData("if defined;V;echo 21")]
+    [InlineData("if exist=file=echo 21")]
+    [InlineData("if 1,equ,1,echo 21")]
+    [InlineData("if 1== =1 echo 21")]
+    [InlineData("for,%%i,in,(23),do,echo 21")]
+    [InlineData("for;/l;%%i;in;(1,1,2);do;echo 21")]
+    [InlineData("for /f,\"tokens=1\",%%i,in,(\"a b\"),do,echo 21")]
+    [InlineData("i^f 1==1 echo 21")]
+    [InlineData("if n^ot 1==2 echo 21")]
+    [InlineData("if e^xist file echo 21")]
+    [InlineData("if 1 e^qu 1 echo 21")]
+    [InlineData("if /^i 1==1 echo 21")]
+    [InlineData("f^or /^l %%i i^n (1,1,2) d^o echo 21")]
+    public void HeadersCanUseDelimitersAndCarets(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(["echo 21"], Commands(text));
+    }
+
+    [Theory]
+    [InlineData("if,1==1,echo 21", "1", "1")]
+    [InlineData("if 1===1 echo 21", "1", "=1")]
+    [InlineData("if a==b=c echo 21", "a", "b=c")]
+    public void IfComparison_ExposesItsOperands(string text, string expectedLeft, string expectedRight)
+    {
+        var condition = Assert.IsType<ShellBinaryExpressionSyntax>(Assert.IsType<CmdIfStatementSyntax>(SingleStatement(text)).Condition);
+
+        Assert.Equal(expectedLeft, Assert.IsType<ShellOperandExpressionSyntax>(condition.Left).Word.Value);
+        Assert.Equal(expectedRight, Assert.IsType<ShellOperandExpressionSyntax>(condition.Right).Word.Value);
+    }
+
+    [Theory]
+    [InlineData("if 1==2 (echo a) else(echo a)")]
+    [InlineData("for %%i in (1) do(echo a)")]
+    [InlineData("for %%i in(1) do echo a")]
+    public void OpenParenRightAfterAKeyword_IsReported(string text)
+    {
+        ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Equal(["SHELL0002"], DiagnosticIds(text));
+    }
+
+    [Theory]
+    [InlineData("rem x\u001Aecho a", "echo a")]
+    [InlineData("echo a\u001Aecho b", "echo a", "echo b")]
+    [InlineData(":x\u001Aecho a", "echo a")]
+    public void EndOfFileCharacterEndsTheLine(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("ec\rho a", "echo a")]
+    [InlineData("i\rf 1==1 echo a", "echo a")]
+    [InlineData("echo a\recho b", "echo aecho b")]
+    [InlineData("rem x\recho a")]
+    [InlineData("^\recho a", "echo a")]
+    public void CarriageReturnWithoutALineFeedIsIgnored(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("%=echo a", "echo a")]
+    [InlineData("%echo a", "echo a")]
+    [InlineData("%@echo a", "echo a")]
+    public void PercentSignThatStartsNoReferenceDoesNotHideACommand(string text, params string[] expectedCommands)
+    {
+        Assert.Equal(expectedCommands, Commands(text));
+    }
+
+    [Theory]
+    [InlineData("echo x%V:& echo a%")]
+    [InlineData("echo x%V:a& echo a%")]
+    [InlineData("echo x%V:~1& echo a%")]
+    public void ReferenceWithAnInvalidModifierDoesNotHideACommand(string text)
+    {
+        Assert.Equal("echo a", CommandNodes(text)[^1].ToString().TrimEnd('%'));
+    }
+
+    [Theory]
+    [InlineData("for /f %%i in ('dir /b') do echo %%i", "dir /b")]
+    [InlineData("for /f \"tokens=*\" %%i in ( 'dir /b ^| findstr \"a;b\"' ) do echo %%i", "dir /b | findstr \"a;b\"")]
+    [InlineData("for /f %%i in ('cmd;/c,dir %V%') do echo %%i", "cmd /c dir %V%")]
+    [InlineData("for /f \"usebackq\" %%i in (`dir 'a'`) do echo %%i", "dir 'a'")]
+    [InlineData("for /F %%i in ('di^\r\nr^\r\n /b') do echo %%i", "dir /b")]
+    [InlineData("for /f %%i in (file.txt) do echo %%i", null)]
+    [InlineData("for /f %%i in (\"text\") do echo %%i", null)]
+    [InlineData("for /f \"usebackq\" %%i in ('text') do echo %%i", null)]
+    [InlineData("for %%i in ('dir') do echo %%i", null)]
+    [InlineData("for /f %%i in () do echo %%i", null)]
+    public void ForF_ExposesTheTextOfItsCommand(string text, string? expectedCommandText)
+    {
+        ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Cmd);
+
+        Assert.Equal(expectedCommandText, Assert.IsType<CmdForStatementSyntax>(SingleStatement(text)).CommandText);
+    }
+
+    [Fact]
+    public void ForF_CommandTextCanBeParsed()
+    {
+        #region CmdForStatementSyntax_CommandText
+        var tree = ShellSyntaxTree.ParseText("for /f %%i in ('dir /b ^| findstr log') do echo %%i", ShellDialect.Cmd);
+        var loop = tree.GetRoot().DescendantNodes().OfType<CmdForStatementSyntax>().Single();
+
+        // The caret protects the pipe from the first cmd.exe, not from the one that runs the command
+        Assert.Equal("dir /b | findstr log", loop.CommandText);
+
+        var commandTree = ShellSyntaxTree.ParseText(loop.CommandText!, ShellDialect.Cmd);
+        var commands = commandTree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>();
+        Assert.Equal(["dir", "findstr"], commands.Select(command => command.NameValue));
+        #endregion
     }
 }

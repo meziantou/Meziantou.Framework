@@ -245,4 +245,7 @@ public enum SyntaxKind
 
     /// <summary>The zsh <c>;|</c> case terminator, which tests the following patterns too.</summary>
     SemicolonPipeToken,
+
+    /// <summary>The cmd operator <c>&gt;&gt;&amp;</c>, which redirects to another handle like <c>&gt;&amp;</c>.</summary>
+    GreaterThanGreaterThanAmpersandToken,
 }

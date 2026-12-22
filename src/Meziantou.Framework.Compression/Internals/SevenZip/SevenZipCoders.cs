@@ -50,7 +50,7 @@ internal static class SevenZipCoders
             throw new InvalidDataException("The LZMA properties of the 7z archive are truncated.");
 
         CheckDictionarySize(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context);
-        return new LzmaDecoderStream(input, properties, unpackSize, leaveOpen: false);
+        return new LzmaDecoderStream(input, properties, unpackSize, leaveOpen: false, context.MaxMemoryUsage);
     }
 
     private static Lzma2DecoderStream CreateLzma2Decoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
@@ -64,7 +64,7 @@ internal static class SevenZipCoders
 
         var dictionarySize = property is 40 ? uint.MaxValue : (2u | (property & 1u)) << ((property / 2) + 11);
         CheckDictionarySize(dictionarySize, unpackSize, context);
-        return new Lzma2DecoderStream(input, property, leaveOpen: false);
+        return new Lzma2DecoderStream(input, property, leaveOpen: false, unpackSize, context.MaxMemoryUsage);
     }
 
     private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)

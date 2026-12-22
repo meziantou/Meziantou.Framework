@@ -1,7 +1,5 @@
 // The XZ container, after the XZ file format specification and xz-utils (liblzma), which is in the public domain.
-using System.Buffers.Binary;
-using System.IO.Hashing;
-using Meziantou.Framework.Compression.Internals.Filters;
+using System.Runtime.ExceptionServices;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
@@ -10,40 +8,79 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 /// Decodes XZ data: concatenated streams with stream padding, blocks with a chain of filters (LZMA2, delta and the BCJ
 /// filters), the checks of the blocks, and the index, which must describe the blocks.
 /// </summary>
+/// <remarks>
+/// With several threads, the blocks whose header declares their sizes are read whole, decompressed on the thread pool, and
+/// returned in order. The other blocks are decompressed by the calling thread, after the previous ones are returned.
+/// </remarks>
 internal sealed class XzReader : ReadOnlyStreamBase
 {
-    private const int MaxFilters = 4;
-
     private readonly LzmaInputBuffer _input;
-    private readonly List<(ulong UnpaddedSize, ulong UncompressedSize)> _records = [];
-    private readonly byte[] _streamFlags = new byte[2];
-    private readonly byte[] _scratch = new byte[1024];
-    private State _state = State.FirstStreamHeader;
+    private readonly long _maxMemoryUsage;
+    private readonly bool _throwOnUnsupportedCheck;
+    private readonly XzBlockSummary _blocks = new();
+    private readonly XzBlockSummary _records = new();
+    private State _state = State.StreamHeader;
+    private long _streamPadding;
     private XzFormat.Check? _check;
     private int _checkType;
-    private Stream? _blockStream;
-    private Lzma2DecoderStream? _lzma2;
-    private long _blockStart;
-    private int _blockHeaderSize;
-    private long _declaredCompressedSize;
-    private long _declaredUncompressedSize;
-    private long _uncompressedSize;
+    private XzBlockHeader? _blockHeader;
+    private XzBlockDecoder? _block;
+    private XzIndexReader? _index;
     private bool _disposed;
-    private readonly long _maxMemoryUsage;
 
-    public XzReader(Stream input, bool leaveOpen, long maxMemoryUsage = long.MaxValue)
+    // The blocks that are decompressed on the thread pool, in order
+    private readonly int _maxJobs;
+    private readonly Queue<XzBlockJob> _jobs = new();
+    private readonly Stack<XzBlockJob> _freeJobs = new();
+    private readonly CancellationTokenSource? _jobsCancellation;
+    private XzBlockJob? _collectedJob;
+    private bool _waitForJob;
+    private ExceptionDispatchInfo? _inputFailure;
+
+    /// <param name="input">The XZ data. The caller owns the buffer.</param>
+    /// <param name="maxMemoryUsage">The number of bytes the decoders may allocate for their windows and for the blocks they keep in memory.</param>
+    /// <param name="maxDegreeOfParallelism">The maximum number of blocks to decompress at the same time.</param>
+    /// <param name="throwOnUnsupportedCheck">Whether to throw when the integrity check of a stream cannot be verified.</param>
+    public XzReader(LzmaInputBuffer input, long maxMemoryUsage, int maxDegreeOfParallelism, bool throwOnUnsupportedCheck)
     {
-        _input = new LzmaInputBuffer(input, leaveOpen);
+        _input = input;
         _maxMemoryUsage = maxMemoryUsage;
+        _throwOnUnsupportedCheck = throwOnUnsupportedCheck;
+        _maxJobs = maxDegreeOfParallelism;
+        if (_maxJobs > 1)
+        {
+            _jobsCancellation = new CancellationTokenSource();
+        }
     }
 
     private enum State
     {
-        FirstStreamHeader,
+        StreamHeader,
         StreamPadding,
         BlockHeaderOrIndex,
-        Block,
+        BlockStart,
+        CollectBlock,
+        BlockData,
+        BlockTrailer,
+        IndexRecords,
+        IndexEnd,
         End,
+    }
+
+    /// <summary>What the decoder needs before it can continue.</summary>
+    private enum Need
+    {
+        /// <summary>Nothing: the read is complete.</summary>
+        None,
+
+        /// <summary>The bytes that were requested from the input.</summary>
+        Input,
+
+        /// <summary>A read of the data of the current block.</summary>
+        BlockData,
+
+        /// <summary>The completion of the first job.</summary>
+        Job,
     }
 
     protected override int ReadCore(Span<byte> buffer)
@@ -54,304 +91,331 @@ internal sealed class XzReader : ReadOnlyStreamBase
 
         while (true)
         {
-            switch (_state)
+            switch (Decode(buffer, out var read))
             {
-                case State.FirstStreamHeader:
-                    ReadStreamHeader(_input.ReadByteOrThrow());
-                    _state = State.BlockHeaderOrIndex;
+                case Need.None:
+                    return read;
+
+                case Need.Input:
+                    _input.Fill();
                     break;
 
-                case State.StreamPadding:
-                    if (!ReadStreamPadding())
-                    {
-                        _state = State.End;
-                        return 0;
-                    }
-
-                    _state = State.BlockHeaderOrIndex;
-                    break;
-
-                case State.BlockHeaderOrIndex:
-                    var first = _input.ReadByteOrThrow();
-                    if (first == 0)
-                    {
-                        ReadIndexAndFooter();
-                        _state = State.StreamPadding;
-                    }
-                    else
-                    {
-                        ReadBlockHeader(first);
-                        _state = State.Block;
-                    }
-
-                    break;
-
-                case State.Block:
-                    var read = _blockStream!.Read(buffer);
-                    if (read > 0)
-                    {
-                        _uncompressedSize += read;
-                        if (_declaredUncompressedSize >= 0 && _uncompressedSize > _declaredUncompressedSize)
-                            throw new InvalidDataException("The XZ data is corrupt: a block is longer than its declared uncompressed size.");
-
-                        _check!.Append(buffer[..read]);
+                case Need.BlockData:
+                    read = _block!.Data.Read(buffer);
+                    if (EndBlockRead(buffer[..read]))
                         return read;
-                    }
 
-                    EndBlock();
-                    _state = State.BlockHeaderOrIndex;
                     break;
 
                 default:
-                    return 0;
+                    _jobs.Peek().Completion.Wait(CancellationToken.None);
+                    break;
             }
         }
     }
 
-    private void ReadStreamHeader(byte first)
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        Span<byte> header = stackalloc byte[XzFormat.StreamHeaderSize];
-        header[0] = first;
-        _input.ReadExactly(header[1..]);
-        if (!header[..6].SequenceEqual(XzFormat.HeaderMagic))
-            throw new InvalidDataException("The data is not in the XZ format.");
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (buffer.IsEmpty)
+            return 0;
 
-        if (Crc32.HashToUInt32(header.Slice(6, 2)) != BinaryPrimitives.ReadUInt32LittleEndian(header[8..]))
-            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of the stream header does not match.");
-
-        if (header[6] != 0 || (header[7] & 0xF0) != 0)
-            throw new NotSupportedException("The XZ stream uses unsupported options.");
-
-        header.Slice(6, 2).CopyTo(_streamFlags);
-        _checkType = header[7];
-        _check?.Dispose();
-        _check = new XzFormat.Check(_checkType);
-        _records.Clear();
-    }
-
-    /// <summary>Skips the stream padding, then reads the header of the next stream.</summary>
-    /// <returns><see langword="false"/> at the end of the data.</returns>
-    private bool ReadStreamPadding()
-    {
-        long padding = 0;
         while (true)
         {
-            var value = _input.ReadByte();
-            if (value < 0)
+            // The input may contain any number of empty blocks and streams
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (Decode(buffer.Span, out var read))
             {
-                if (padding % 4 != 0)
-                    throw new InvalidDataException("The XZ data is corrupt: the stream padding is not a multiple of 4 bytes.");
+                case Need.None:
+                    return read;
 
-                return false;
+                case Need.Input:
+                    await _input.FillAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case Need.BlockData:
+                    read = await _block!.Data.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    if (EndBlockRead(buffer.Span[..read]))
+                        return read;
+
+                    break;
+
+                default:
+                    await _jobs.Peek().Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Adds the data that was read from the current block to its check.</summary>
+    /// <returns><see langword="false"/> at the end of the block.</returns>
+    private bool EndBlockRead(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            _state = State.BlockTrailer;
+            return false;
+        }
+
+        _block!.Append(data);
+        return true;
+    }
+
+    /// <summary>Decodes the next bytes, or returns what is needed first. The state does not change until the need is met.</summary>
+    private Need Decode(Span<byte> buffer, out int read)
+    {
+        while (true)
+        {
+            if (_jobs.TryPeek(out var job) && (_waitForJob || job.IsCompleted))
+            {
+                read = 0;
+                if (!job.IsCompleted)
+                    return Need.Job;
+
+                read = job.Read(buffer);
+                if (read > 0)
+                    return Need.None;
+
+                _freeJobs.Push(_jobs.Dequeue());
+
+                // The other jobs are returned before the failure of the input that follows them
+                _waitForJob = _inputFailure is not null;
+                continue;
             }
 
-            if (value != 0)
+            _inputFailure?.Throw();
+            try
             {
-                if (padding % 4 != 0)
-                    throw new InvalidDataException("The XZ data is corrupt: the stream padding is not a multiple of 4 bytes.");
+                if (DecodeInput(out var need))
+                {
+                    read = 0;
+                    return need;
+                }
+            }
+            catch (Exception ex) when (_jobs.Count > 0 && IsPermanentFailure(ex))
+            {
+                _inputFailure = ExceptionDispatchInfo.Capture(ex);
+                _waitForJob = true;
+            }
+        }
+    }
 
-                ReadStreamHeader((byte)value);
+    /// <summary>Reads the next part of the input.</summary>
+    /// <returns><see langword="true"/> when the decoder needs <paramref name="need"/> to continue.</returns>
+    private bool DecodeInput(out Need need)
+    {
+        need = Need.Input;
+        switch (_state)
+        {
+            case State.StreamHeader:
+                if (!_input.IsBuffered(XzFormat.StreamHeaderSize))
+                    return true;
+
+                ReadStreamHeader();
+                _state = State.BlockHeaderOrIndex;
+                return false;
+
+            case State.StreamPadding:
+                SkipStreamPadding();
+                return _state is State.StreamPadding;
+
+            case State.BlockHeaderOrIndex:
+                return !TryReadBlockHeaderOrIndex();
+
+            case State.BlockStart:
+                StartBlock();
+                return false;
+
+            case State.CollectBlock:
+                if (!_input.IsBuffered(1))
+                    return true;
+
+                if (_collectedJob!.Collect(_input) || _input.IsEndOfStream)
+                {
+                    _collectedJob.Start(_jobsCancellation!.Token);
+                    _jobs.Enqueue(_collectedJob);
+                    _collectedJob = null;
+                    _blocks.Add((ulong)(_blockHeader!.Size + _blockHeader.CompressedSize + _check!.Size), (ulong)_blockHeader.UncompressedSize);
+                    _state = State.BlockHeaderOrIndex;
+                }
+
+                return false;
+
+            case State.BlockData:
+                need = Need.BlockData;
+                return true;
+
+            case State.BlockTrailer:
+                if (!_input.IsBuffered(_block!.TrailerSize))
+                    return true;
+
+                _block.ReadTrailer();
+                _blocks.Add((ulong)_block.UnpaddedSize, (ulong)_block.UncompressedSize);
+                _block.Dispose();
+                _block = null;
+                _state = State.BlockHeaderOrIndex;
+                return false;
+
+            case State.IndexRecords:
+                return !TryReadIndexRecords();
+
+            case State.IndexEnd:
+                if (!_index!.TryReadEnd(_checkType))
+                    return true;
+
+                _index = null;
+                _streamPadding = 0;
+                _state = State.StreamPadding;
+                return false;
+
+            default:
+                need = Need.None;
+                return true;
+        }
+    }
+
+    private void ReadStreamHeader()
+    {
+        var checkType = XzFormat.ParseStreamHeader(_input.ReadExactly(XzFormat.StreamHeaderSize));
+        if (_check is null || checkType != _checkType)
+        {
+            _check?.Dispose();
+            _check = new XzFormat.Check(checkType);
+            _checkType = checkType;
+        }
+
+        if (_throwOnUnsupportedCheck && !_check.IsSupported)
+            throw XzFormat.UnsupportedCheck(checkType);
+
+        _blocks.Reset();
+        _records.Reset();
+    }
+
+    /// <summary>Skips the stream padding up to the next stream or to the end of the data. The state does not change when the input must be filled.</summary>
+    private void SkipStreamPadding()
+    {
+        var padding = _input.AvailableSpan.IndexOfAnyExcept((byte)0);
+        var count = padding < 0 ? _input.Available : padding;
+        _streamPadding += count;
+        _input.Position += count;
+        if (padding < 0 && !_input.IsBuffered(1))
+            return;
+
+        if (_streamPadding % 4 != 0)
+            throw new InvalidDataException("The XZ data is corrupt: the stream padding is not a multiple of 4 bytes.");
+
+        _state = padding < 0 ? State.End : State.StreamHeader;
+    }
+
+    private bool TryReadBlockHeaderOrIndex()
+    {
+        if (!_input.IsBuffered(1))
+            return false;
+
+        var first = _input.Available > 0 ? _input.AvailableSpan[0] : throw new InvalidDataException("Unexpected end of data.");
+        if (first == 0)
+        {
+            // The data of the blocks is returned without waiting for what follows them
+            if (_jobs.Count > 0)
+            {
+                _waitForJob = true;
                 return true;
             }
 
-            padding++;
+            _index ??= new XzIndexReader(_input);
+            if (!_index.TryReadCount())
+                return false;
+
+            if (_index.RemainingRecords != _blocks.Count)
+                throw new InvalidDataException("The XZ data is corrupt: the index does not have a record per block.");
+
+            _state = State.IndexRecords;
+            return true;
         }
+
+        var size = XzBlockHeader.GetSize(first);
+        if (!_input.IsBuffered(size))
+            return false;
+
+        _blockHeader = XzBlockHeader.Parse(_input.ReadExactly(size));
+        _state = State.BlockStart;
+        return true;
     }
 
-    private void ReadBlockHeader(byte sizeByte)
+    /// <summary>Starts to collect the block for a job, or to decode it. The state does not change when a job must complete first.</summary>
+    private void StartBlock()
     {
-        var headerSize = (sizeByte + 1) * 4;
-        var header = _scratch.AsSpan(0, headerSize);
-        header[0] = sizeByte;
-        _input.ReadExactly(header[1..]);
-        if (Crc32.HashToUInt32(header[..^4]) != BinaryPrimitives.ReadUInt32LittleEndian(header[^4..]))
-            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of a block header does not match.");
-
-        var flags = header[1];
-        if ((flags & 0x3C) != 0)
-            throw new NotSupportedException("The XZ block header uses unsupported options.");
-
-        var content = header[..^4];
-        var position = 2;
-        _declaredCompressedSize = -1;
-        _declaredUncompressedSize = -1;
-        if ((flags & 0x40) != 0)
+        var header = _blockHeader!;
+        var memoryUsage = _maxJobs > 1 ? XzBlockJob.GetMemoryUsage(header, _check!.Size) : -1;
+        if (memoryUsage >= 0 && memoryUsage <= _maxMemoryUsage)
         {
-            var value = XzFormat.ReadVarInt(content, ref position);
-            if (value == 0 || value > long.MaxValue)
-                throw new InvalidDataException("The XZ data is corrupt: the compressed size of a block is invalid.");
-
-            _declaredCompressedSize = (long)value;
-        }
-
-        if ((flags & 0x80) != 0)
-        {
-            var value = XzFormat.ReadVarInt(content, ref position);
-            if (value > long.MaxValue)
-                throw new InvalidDataException("The XZ data is corrupt: the uncompressed size of a block is invalid.");
-
-            _declaredUncompressedSize = (long)value;
-        }
-
-        var filterCount = (flags & 3) + 1;
-        Span<ulong> ids = stackalloc ulong[MaxFilters];
-        Span<int> propertiesStarts = stackalloc int[MaxFilters];
-        Span<int> propertiesLengths = stackalloc int[MaxFilters];
-        for (var i = 0; i < filterCount; i++)
-        {
-            ids[i] = XzFormat.ReadVarInt(content, ref position);
-            var size = XzFormat.ReadVarInt(content, ref position);
-            if (size > (ulong)(content.Length - position))
-                throw new InvalidDataException("The XZ data is corrupt: the properties of a filter are truncated.");
-
-            propertiesStarts[i] = position;
-            propertiesLengths[i] = (int)size;
-            position += (int)size;
-        }
-
-        foreach (var b in content[position..])
-        {
-            if (b != 0)
-                throw new InvalidDataException("The XZ data is corrupt: the padding of a block header is not zero.");
-        }
-
-        // The last filter is LZMA2, the others are the delta and BCJ filters
-        if (ids[filterCount - 1] != XzFormat.FilterLzma2)
-        {
-            if (ids[filterCount - 1] is XzFormat.FilterDelta or (>= XzFormat.FilterX86 and <= XzFormat.FilterRiscV))
-                throw new InvalidDataException("The XZ data is corrupt: the last filter of a block is not LZMA2.");
-
-            throw new NotSupportedException($"The XZ filter 0x{ids[filterCount - 1]:X} is not supported.");
-        }
-
-        var lzma2Properties = content.Slice(propertiesStarts[filterCount - 1], propertiesLengths[filterCount - 1]);
-        if (lzma2Properties.Length != 1 || lzma2Properties[0] > 40)
-            throw new InvalidDataException("The XZ data is corrupt: the properties of the LZMA2 filter are invalid.");
-
-        _blockStart = _input.TotalConsumed;
-        _blockHeaderSize = headerSize;
-        _lzma2 = new Lzma2DecoderStream(_input, lzma2Properties[0], ownsInput: false, _maxMemoryUsage);
-        Stream stream = _lzma2;
-        for (var i = filterCount - 2; i >= 0; i--)
-        {
-            var properties = content.Slice(propertiesStarts[i], propertiesLengths[i]);
-            stream = ids[i] switch
+            if (_jobs.Count >= _maxJobs)
             {
-                XzFormat.FilterDelta => properties.Length == 1 ? new DeltaDecoderStream(stream, properties[0] + 1, leaveOpen: false) : throw new InvalidDataException("The XZ data is corrupt: the properties of the delta filter are invalid."),
-                XzFormat.FilterX86 => CreateBranchFilter(stream, BranchFilterKind.X86, properties),
-                XzFormat.FilterPowerPC => CreateBranchFilter(stream, BranchFilterKind.PowerPC, properties),
-                XzFormat.FilterIA64 => CreateBranchFilter(stream, BranchFilterKind.IA64, properties),
-                XzFormat.FilterArm => CreateBranchFilter(stream, BranchFilterKind.Arm, properties),
-                XzFormat.FilterArmThumb => CreateBranchFilter(stream, BranchFilterKind.ArmThumb, properties),
-                XzFormat.FilterSparc => CreateBranchFilter(stream, BranchFilterKind.Sparc, properties),
-                XzFormat.FilterArm64 => CreateBranchFilter(stream, BranchFilterKind.Arm64, properties),
-                XzFormat.FilterRiscV => CreateBranchFilter(stream, BranchFilterKind.RiscV, properties),
-                XzFormat.FilterLzma2 => throw new InvalidDataException("The XZ data is corrupt: LZMA2 is not the last filter of a block."),
-                _ => throw new NotSupportedException($"The XZ filter 0x{ids[i]:X} is not supported."),
-            };
+                _waitForJob = true;
+                return;
+            }
+
+            // The buffers of the completed jobs are used again, unless they and the new ones exceed the limit
+            _freeJobs.TryPop(out var job);
+            if (GetJobsMemoryUsage() + (job?.MemoryUsage ?? 0) + memoryUsage > _maxMemoryUsage)
+            {
+                job = null;
+                _freeJobs.Clear();
+                if (GetJobsMemoryUsage() + memoryUsage > _maxMemoryUsage)
+                {
+                    _waitForJob = true;
+                    return;
+                }
+            }
+
+            _collectedJob = job ?? new XzBlockJob();
+            _collectedJob.Initialize(header, _checkType, _check!.Size);
+            _state = State.CollectBlock;
+            return;
         }
 
-        _blockStream = stream;
-        _uncompressedSize = 0;
+        if (_jobs.Count > 0)
+        {
+            _waitForJob = true;
+            return;
+        }
+
+        _freeJobs.Clear();
+        _block = new XzBlockDecoder(header, _input, _check!, _maxMemoryUsage);
+        _state = State.BlockData;
     }
 
-    private static BranchFilterDecoderStream CreateBranchFilter(Stream stream, BranchFilterKind kind, ReadOnlySpan<byte> properties)
+    private long GetJobsMemoryUsage()
     {
-        var startOffset = properties.Length switch
+        long result = 0;
+        foreach (var job in _jobs)
         {
-            0 => 0u,
-            4 => BinaryPrimitives.ReadUInt32LittleEndian(properties),
-            _ => throw new InvalidDataException("The XZ data is corrupt: the properties of a BCJ filter are invalid."),
-        };
+            result += job.MemoryUsage;
+        }
 
-        return new BranchFilterDecoderStream(stream, kind, startOffset, leaveOpen: false);
+        foreach (var job in _freeJobs)
+        {
+            result += job.MemoryUsage;
+        }
+
+        return result;
     }
 
-    private void EndBlock()
+    private bool TryReadIndexRecords()
     {
-        if (!_lzma2!.IsFinished)
-            throw new InvalidDataException("The XZ data is corrupt: a block ends before the end of its LZMA2 data.");
-
-        _blockStream!.Dispose();
-        _blockStream = null;
-        _lzma2 = null;
-
-        var compressedSize = _input.TotalConsumed - _blockStart;
-        if (_declaredCompressedSize >= 0 && compressedSize != _declaredCompressedSize)
-            throw new InvalidDataException("The XZ data is corrupt: the compressed size of a block does not match its header.");
-
-        if (_declaredUncompressedSize >= 0 && _uncompressedSize != _declaredUncompressedSize)
-            throw new InvalidDataException("The XZ data is corrupt: the uncompressed size of a block does not match its header.");
-
-        var padding = (int)((4 - (compressedSize & 3)) & 3);
-        for (var i = 0; i < padding; i++)
+        while (_index!.RemainingRecords > 0)
         {
-            if (_input.ReadByteOrThrow() != 0)
-                throw new InvalidDataException("The XZ data is corrupt: the padding of a block is not zero.");
+            if (!_index.TryReadRecord(out var unpaddedSize, out var uncompressedSize))
+                return false;
+
+            _records.Add(unpaddedSize, uncompressedSize);
         }
 
-        var checkSize = _check!.Size;
-        var expected = _scratch.AsSpan(0, checkSize);
-        _input.ReadExactly(expected);
-        if (_check.IsSupported)
-        {
-            Span<byte> actual = stackalloc byte[64];
-            _check.GetValueAndReset(actual);
-            if (!expected.SequenceEqual(actual[..checkSize]))
-                throw new InvalidDataException("The XZ data is corrupt: the check of a block does not match its data.");
-        }
+        if (!_records.IsSameAs(_blocks))
+            throw new InvalidDataException("The XZ data is corrupt: the index does not match the blocks.");
 
-        var unpaddedSize = (ulong)(_blockHeaderSize + compressedSize + checkSize);
-        _records.Add((unpaddedSize, (ulong)_uncompressedSize));
-    }
-
-    private void ReadIndexAndFooter()
-    {
-        var crc = new Crc32();
-        crc.Append([0]);
-        var indexStart = _input.TotalConsumed - 1;
-        var count = XzFormat.ReadVarInt(_input, crc);
-        if (count != (ulong)_records.Count)
-            throw new InvalidDataException("The XZ data is corrupt: the index does not have a record per block.");
-
-        foreach (var record in _records)
-        {
-            var unpaddedSize = XzFormat.ReadVarInt(_input, crc);
-            var uncompressedSize = XzFormat.ReadVarInt(_input, crc);
-            if (unpaddedSize != record.UnpaddedSize || uncompressedSize != record.UncompressedSize)
-                throw new InvalidDataException("The XZ data is corrupt: the index does not match the blocks.");
-        }
-
-        var padding = (int)((4 - ((_input.TotalConsumed - indexStart) & 3)) & 3);
-        for (var i = 0; i < padding; i++)
-        {
-            var b = _input.ReadByteOrThrow();
-            if (b != 0)
-                throw new InvalidDataException("The XZ data is corrupt: the padding of the index is not zero.");
-
-            crc.Append([b]);
-        }
-
-        Span<byte> crcBytes = stackalloc byte[4];
-        _input.ReadExactly(crcBytes);
-        if (crc.GetCurrentHashAsUInt32() != BinaryPrimitives.ReadUInt32LittleEndian(crcBytes))
-            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of the index does not match.");
-
-        var indexSize = _input.TotalConsumed - indexStart;
-        Span<byte> footer = stackalloc byte[XzFormat.StreamFooterSize];
-        _input.ReadExactly(footer);
-        if (!footer[10..].SequenceEqual(XzFormat.FooterMagic))
-            throw new InvalidDataException("The XZ data is corrupt: the stream footer is invalid.");
-
-        if (Crc32.HashToUInt32(footer.Slice(4, 6)) != BinaryPrimitives.ReadUInt32LittleEndian(footer))
-            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of the stream footer does not match.");
-
-        if (!footer.Slice(8, 2).SequenceEqual(_streamFlags))
-            throw new InvalidDataException("The XZ data is corrupt: the flags of the stream footer do not match the stream header.");
-
-        var backwardSize = ((long)BinaryPrimitives.ReadUInt32LittleEndian(footer[4..]) + 1) * 4;
-        if (backwardSize != indexSize)
-            throw new InvalidDataException("The XZ data is corrupt: the size of the index does not match the stream footer.");
+        _state = State.IndexEnd;
+        return true;
     }
 
     protected override void Dispose(bool disposing)
@@ -359,10 +423,12 @@ internal sealed class XzReader : ReadOnlyStreamBase
         if (disposing && !_disposed)
         {
             _disposed = true;
-            _blockStream?.Dispose();
-            _lzma2?.Dispose();
+            _block?.Dispose();
             _check?.Dispose();
-            _input.Dispose();
+
+            // The jobs only use their own buffers: they stop without anything to wait for
+            _jobsCancellation?.Cancel();
+            _jobsCancellation?.Dispose();
         }
 
         base.Dispose(disposing);

@@ -46,7 +46,25 @@ using (var xz = new XzStream(compressed, options, leaveOpen: true))
 ```
 <!-- endref -->
 
-The blocks are compressed independently, so the output is a bit larger, and it is the same for all the values other than 1. Without a [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize), the blocks are 3 times the size of the dictionary (24 MiB for the preset 6): use smaller blocks to compress small data on more threads. Data that fits in one block uses at most 2 threads, from the preset 4. The blocks are kept in memory until they are compressed, and [Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) ends the current block, so avoid calling it often. The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. The header of each block has its size, so tools such as `xz --threads` can also decompress the blocks in parallel.
+The blocks are compressed independently, so the output is a bit larger, and it is the same for all the values other than 1. Without a [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize), the blocks are 3 times the size of the dictionary (24 MiB for the preset 6): use smaller blocks to compress small data on more threads. Data that fits in one block uses at most 2 threads, from the preset 4. The blocks are kept in memory until they are compressed, and [Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) ends the current block, so avoid calling it often. The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. The header of each block has its size, so the blocks can also be decompressed in parallel.
+
+### Decompression options
+
+[XzDecompressionOptions](cref:Meziantou.Framework.Compression.XzDecompressionOptions) changes how the data is decompressed:
+
+- [MaxMemoryUsage](cref:Meziantou.Framework.Compression.XzDecompressionOptions.MaxMemoryUsage) limits the memory of the dictionaries, whose size comes from the data (2 GiB by default): see [Untrusted archives](07-Security.md).
+- [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.XzDecompressionOptions.MaxDegreeOfParallelism) decompresses the blocks on several threads. Only the blocks whose header has their sizes can be decompressed in parallel: the ones written with [XzCompressionOptions.MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.XzCompressionOptions.MaxDegreeOfParallelism) or by `xz --threads`. The blocks being decompressed are kept in memory, and `MaxMemoryUsage` applies to their total. A read may wait for the next blocks before it returns the first one, so keep the default, 1, to read a connection that sends the data little by little.
+- [EnableSeeking](cref:Meziantou.Framework.Compression.XzDecompressionOptions.EnableSeeking) makes the stream seekable when the base stream is: see below.
+- [ThrowOnUnsupportedCheck](cref:Meziantou.Framework.Compression.XzDecompressionOptions.ThrowOnUnsupportedCheck) rejects the data whose integrity check has an unknown type. By default, such data is decompressed without being verified, and nothing reports it (`xz` prints a warning).
+
+### Random access
+
+The index at the end of the XZ data gives the position of the blocks. With `EnableSeeking`, the stream supports `Length`, `Position` and `Seek`, and a read decompresses the block that contains the position, from the start of the block:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/LzmaDecompressionTests.cs;region=XzStream_Seek;format=md-fenced-code-block;dedent=true -->
+<!-- endref -->
+
+Write blocks that are small enough with [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize): data of a single block, which is the default, is decompressed from the start each time the position moves backward. The integrity check of a block is verified only when the block is read to its end. `MaxDegreeOfParallelism` is ignored when the stream is seekable.
 
 ## bzip2
 
@@ -72,8 +90,14 @@ The block size of [BZip2CompressionOptions](cref:Meziantou.Framework.Compression
 
 ## LZMA and lzip
 
-[LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream) reads and writes the `.lzma` files of the LZMA SDK and of `xz --format=lzma`, and [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) the `.lz` files of lzip. Their options are [LzmaCompressionOptions](cref:Meziantou.Framework.Compression.LzmaCompressionOptions) and [LZipCompressionOptions](cref:Meziantou.Framework.Compression.LZipCompressionOptions).
+[LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream) reads and writes the `.lzma` files of the LZMA SDK and of `xz --format=lzma`, and [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) the `.lz` files of lzip. Their options are [LzmaCompressionOptions](cref:Meziantou.Framework.Compression.LzmaCompressionOptions) and [LZipCompressionOptions](cref:Meziantou.Framework.Compression.LZipCompressionOptions) to compress, and [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions) and [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions), which limit the memory, to decompress.
+
+Data after the end of a `.lzma` file is ignored. Set [ThrowOnTrailingData](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions.ThrowOnTrailingData) to reject it, as `xz` does. Data after the last member of a `.lz` file is ignored, as `lzip` does.
 
 ## Unix compress
 
 [UnixCompressStream](cref:Meziantou.Framework.Compression.UnixCompressStream) decompresses the `.Z` files of the `compress` command. It cannot compress.
+
+## Asynchronous reads
+
+`ReadAsync` of `XzStream`, `LzmaStream` and `LZipStream` never reads the base stream synchronously, so they can decompress the body of an HTTP request. A read waits for the base stream only when no data can be decompressed from what was already received. After an `IOException` or a cancellation of a read of the base stream, the next read continues where the previous one stopped; after an `InvalidDataException`, the next reads throw the same exception.

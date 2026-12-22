@@ -38,7 +38,9 @@ When you extract the entries yourself with [ExtractToFile](cref:Meziantou.Framew
 
 ## Memory
 
-The size of the dictionary of LZMA, the model of PPMd and the window of RAR come from the archive, and can be large. [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits what a decoder allocates (2 GiB by default): an archive that needs more throws an `InvalidDataException`. The LZ windows grow with the data they produce, so a small archive that declares a large dictionary allocates little.
+The size of the dictionary of LZMA, the model of PPMd and the window of RAR come from the archive, and can be large. [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits what a decoder allocates (2 GiB by default): an archive that needs more throws an `InvalidDataException`. The LZ windows grow with the data they produce, so a small archive that declares a large dictionary allocates little. While a window grows, the limit includes the window it replaces: when the limit is close to the size of the dictionary, the whole window is allocated at once.
+
+The streams that decompress XZ, LZMA and lzip data have the same limit, 2 GiB by default: set `MaxMemoryUsage` of [XzDecompressionOptions](cref:Meziantou.Framework.Compression.XzDecompressionOptions.MaxMemoryUsage), [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions.MaxMemoryUsage) or [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions.MaxMemoryUsage) to a smaller value for untrusted data. With several threads, the limit of XZ applies to the total of the blocks in memory.
 
 Before .NET 11, which has a streaming Zstandard decoder, the Zstandard data (zip entries and `.tar.zst` archives) are decoded whole in memory: the compressed data and the decoded data are both limited by `MaxMemoryUsage`.
 

@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Compression.Internals.IO;
 /// never reads the base stream synchronously. A decoder must ask for data only when it cannot produce output without them:
 /// on a connection that stays open, waiting for more would block the data that are already decoded.
 /// </summary>
+[SuppressMessage("Design", "MA0182:Avoid unused internal types", Justification = "Shared by the decoders that read a Stream, whichever they are")]
 internal sealed class PrefetchingReadStream : ReadOnlyStreamBase
 {
     private const int DefaultBufferSize = 1 << 16;

@@ -115,7 +115,7 @@ internal static class ZipEntryOpener
         if (window > options.MaxMemoryUsage)
             throw new InvalidDataException($"The LZMA dictionary of the zip entry '{info.FullName}' ({dictionarySize} bytes) exceeds the maximum memory usage.");
 
-        return new LzmaDecoderStream(input, properties, uncompressedSize, leaveOpen: false);
+        return new LzmaDecoderStream(input, properties, uncompressedSize, leaveOpen: false, options.MaxMemoryUsage);
     }
 
     /// <summary>

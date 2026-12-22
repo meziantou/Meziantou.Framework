@@ -8,11 +8,10 @@ internal static class LzmaAloneFormat
 {
     public const int HeaderSize = 13;
 
-    /// <summary>Reads the header and returns a decoder of the data that follows it in <paramref name="input"/>.</summary>
+    /// <summary>Reads the header, which must be buffered, and returns a decoder of the data that follows it in <paramref name="input"/>.</summary>
     public static LzmaDecoderStream CreateDecoder(LzmaInputBuffer input, long maxMemoryUsage)
     {
-        Span<byte> header = stackalloc byte[HeaderSize];
-        input.ReadExactly(header);
+        var header = input.ReadExactly(HeaderSize);
         if (!LzmaDecoder.TryDecodeProperties(header[0], out var lc, out var lp, out var pb))
             throw new InvalidDataException("The LZMA data is corrupt: the properties are invalid.");
 

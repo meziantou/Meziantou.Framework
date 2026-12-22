@@ -11,13 +11,14 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 internal sealed class CodecStreamCore
 {
     private readonly bool _leaveOpen;
-    private readonly PrefetchingReadStream? _input;
+    private readonly LzmaInputBuffer? _input;
     private readonly Stream? _decoder;
     private readonly PendingWriteStream? _output;
     private readonly Stream? _encoder;
+    private int _readState;
     private bool _disposed;
 
-    private CodecStreamCore(Stream stream, bool leaveOpen, PrefetchingReadStream? input, Stream? decoder, PendingWriteStream? output, Stream? encoder)
+    private CodecStreamCore(Stream stream, bool leaveOpen, LzmaInputBuffer? input, Stream? decoder, PendingWriteStream? output, Stream? encoder)
     {
         BaseStream = stream;
         _leaveOpen = leaveOpen;
@@ -33,13 +34,25 @@ internal sealed class CodecStreamCore
 
     public bool CanWrite => !_disposed && _encoder is not null;
 
-    public static CodecStreamCore CreateDecompressor(Stream stream, bool leaveOpen, Func<Stream, Stream> createDecoder)
+    public bool CanSeek => !_disposed && _decoder is { CanSeek: true };
+
+    public long Length => GetSeekableDecoder().Length;
+
+    public long Position
+    {
+        get => GetSeekableDecoder().Position;
+        set => GetSeekableDecoder().Position = value;
+    }
+
+    public long Seek(long offset, SeekOrigin origin) => GetSeekableDecoder().Seek(offset, origin);
+
+    public static CodecStreamCore CreateDecompressor(Stream stream, bool leaveOpen, Func<LzmaInputBuffer, Stream> createDecoder)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead)
             throw new ArgumentException("The stream must be readable.", nameof(stream));
 
-        var input = new PrefetchingReadStream(stream);
+        var input = new LzmaInputBuffer(stream, leaveOpen: true);
         return new CodecStreamCore(stream, leaveOpen, input, createDecoder(input), output: null, encoder: null);
     }
 
@@ -56,7 +69,7 @@ internal sealed class CodecStreamCore
         return core;
     }
 
-    public static CodecStreamCore Create(Stream stream, CompressionMode mode, bool leaveOpen, Func<Stream, Stream> createDecoder, Func<Stream, Stream> createEncoder)
+    public static CodecStreamCore Create(Stream stream, CompressionMode mode, bool leaveOpen, Func<LzmaInputBuffer, Stream> createDecoder, Func<Stream, Stream> createEncoder)
     {
         return mode switch
         {
@@ -82,17 +95,31 @@ internal sealed class CodecStreamCore
     public int Read(Span<byte> buffer)
     {
         var decoder = EnsureDecoder();
+        if (Volatile.Read(ref _readState) != ReadState.Idle)
+            throw PendingRead();
+
         return decoder.Read(buffer);
     }
 
     public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         var decoder = EnsureDecoder();
-        if (buffer.IsEmpty)
-            return 0;
+        if (Interlocked.CompareExchange(ref _readState, ReadState.Reading, ReadState.Idle) != ReadState.Idle)
+            throw PendingRead();
 
-        await _input!.FillAsync(1, cancellationToken).ConfigureAwait(false);
-        return decoder.Read(buffer.Span);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return await decoder.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Interlocked.CompareExchange(ref _readState, ReadState.Idle, ReadState.Reading) == ReadState.Disposed)
+            {
+                decoder.Dispose();
+                _input!.Dispose();
+            }
+        }
     }
 
     public void Write(ReadOnlySpan<byte> buffer)
@@ -149,8 +176,7 @@ internal sealed class CodecStreamCore
         }
         finally
         {
-            _decoder?.Dispose();
-            _input?.Dispose();
+            DisposeDecoder();
             if (!_leaveOpen)
             {
                 BaseStream.Dispose();
@@ -175,13 +201,41 @@ internal sealed class CodecStreamCore
         }
         finally
         {
-            _decoder?.Dispose();
-            _input?.Dispose();
+            DisposeDecoder();
             if (!_leaveOpen)
             {
                 await BaseStream.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Disposes the decoder, whose buffers return to the shared pool. A pending asynchronous read still uses them: it fails
+    /// when the base stream completes, and disposes the decoder itself.
+    /// </summary>
+    private void DisposeDecoder()
+    {
+        if (_decoder is null)
+            return;
+
+        if (Interlocked.CompareExchange(ref _readState, ReadState.Disposed, ReadState.Reading) == ReadState.Reading)
+        {
+            _input!.Abort();
+            return;
+        }
+
+        _decoder.Dispose();
+        _input!.Dispose();
+    }
+
+    private static InvalidOperationException PendingRead() => new("Another read of the stream is pending.");
+
+    private Stream GetSeekableDecoder()
+    {
+        if (_decoder is not { CanSeek: true })
+            throw new NotSupportedException("The stream does not support seeking.");
+
+        return EnsureDecoder();
     }
 
     private Stream EnsureDecoder()
@@ -194,5 +248,17 @@ internal sealed class CodecStreamCore
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _encoder ?? throw new NotSupportedException("The stream is a decompression stream: it does not support writing.");
+    }
+
+    /// <summary>The values of <see cref="_readState"/>.</summary>
+    private static class ReadState
+    {
+        public const int Idle = 0;
+
+        /// <summary>An asynchronous read uses the decoder.</summary>
+        public const int Reading = 1;
+
+        /// <summary>The stream was disposed during an asynchronous read.</summary>
+        public const int Disposed = 2;
     }
 }

@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Compression;
 /// <para>
 /// The format is a 13-byte header (the LZMA properties, the dictionary size and the uncompressed size), then the LZMA data.
 /// The decompression reads the data up to the uncompressed size of the header, or up to the end marker when the size is
-/// unknown. Corrupt data throws an <see cref="InvalidDataException"/>.
+/// unknown. Corrupt data throws an <see cref="InvalidDataException"/>. Data after this end are ignored, unless
+/// <see cref="LzmaDecompressionOptions.ThrowOnTrailingData"/> is <see langword="true"/>.
 /// </para>
 /// <para>
 /// The compression writes an unknown size and an end marker. LZMA cannot end a block in the middle of the data:
@@ -28,13 +29,13 @@ public sealed class LzmaStream : Stream
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the stream is disposed.</param>
     public LzmaStream(Stream stream, CompressionMode mode, bool leaveOpen = false)
     {
-        _core = CodecStreamCore.Create(stream, mode, leaveOpen, input => new LzmaAloneReader(input, leaveOpen: true), output => CreateWriter(output, new LzmaCompressionOptions()));
+        _core = CodecStreamCore.Create(stream, mode, leaveOpen, input => CreateReader(input, new LzmaDecompressionOptions()), output => CreateWriter(output, new LzmaCompressionOptions()));
     }
 
     /// <summary>Initializes a decompression stream whose decoder allocates at most <paramref name="maxMemoryUsage"/> bytes for its window (the archive readers).</summary>
     internal LzmaStream(Stream stream, bool leaveOpen, long maxMemoryUsage)
     {
-        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => new LzmaAloneReader(input, leaveOpen: true, maxMemoryUsage));
+        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => new LzmaAloneReader(input, maxMemoryUsage, throwOnTrailingData: false));
     }
 
     /// <summary>Initializes a new instance of the <see cref="LzmaStream"/> class that compresses at a compression level.</summary>
@@ -55,6 +56,16 @@ public sealed class LzmaStream : Stream
     {
         ArgumentNullException.ThrowIfNull(options);
         _core = CodecStreamCore.CreateCompressor(stream, leaveOpen, output => CreateWriter(output, options));
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LzmaStream"/> class that decompresses with options.</summary>
+    /// <param name="stream">The stream to read the compressed data from.</param>
+    /// <param name="options">The options of the decompression.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the stream is disposed.</param>
+    public LzmaStream(Stream stream, LzmaDecompressionOptions options, bool leaveOpen = false)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => CreateReader(input, options));
     }
 
     /// <summary>Gets the stream that contains the compressed data.</summary>
@@ -80,6 +91,8 @@ public sealed class LzmaStream : Stream
     }
 
     private static LzmaEncoderStream CreateWriter(Stream output, LzmaCompressionOptions options) => LzmaAloneFormat.CreateEncoder(output, options.CreateSettings());
+
+    private static LzmaAloneReader CreateReader(LzmaInputBuffer input, LzmaDecompressionOptions options) => new(input, options.MaxMemoryUsage, options.ThrowOnTrailingData);
 
     /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count)

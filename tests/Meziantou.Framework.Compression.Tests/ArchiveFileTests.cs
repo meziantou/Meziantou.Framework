@@ -1563,8 +1563,8 @@ public sealed class ArchiveFileTests
     [Fact]
     public void MaxMemoryUsage_AppliesToTheDecompressionOfTheTarArchive()
     {
-        // xz -6 uses an 8 MiB dictionary
-        var options = new ArchiveReaderOptions { MaxMemoryUsage = 1024 * 1024 };
+        // xz -6 uses an 8 MiB dictionary, and the block declares the size of its data, which is smaller
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 4096 };
         Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath("Archive/sample.tar.xz"), options));
         Assert.Throws<InvalidDataException>(() =>
         {

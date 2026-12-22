@@ -623,7 +623,7 @@ internal static class YamlSourceEditor
             if (mapping[i].Value is YamlValue { AliasStart: null } value && SnapshotOf(value) is { } snapshot && !ReferenceEquals(value.Scalar, snapshot.Header))
             {
                 var start = snapshot.Start.Index;
-                if (start == snapshot.End.Index && start > 0 && source[start - 1] is not (':' or ' ' or '\t' or '\n' or '\r'))
+                if (start == snapshot.End.Index && start > 0 && (start <= KeyEnd(mapping[i].Key) || source[start - 1] is not (':' or ' ' or '\t' or '\n' or '\r')))
                     return true;
             }
         }
@@ -945,7 +945,10 @@ internal static class YamlSourceEditor
         if (slot.IsFlow)
         {
             var flowText = Emit(value, valueColumn, inFlow: true, out _);
-            edits.Add(new Edit(start, end, needsSpace && source[start - 1] is not ('[' or '{' or ',') ? " " + flowText : flowText));
+
+            // After a ':', most of the characters would continue a plain scalar
+            needsSpace = start > 0 && source[start - 1] is ':' or '?';
+            edits.Add(new Edit(start, end, needsSpace ? " " + flowText : flowText));
             return true;
         }
 
@@ -1221,7 +1224,7 @@ internal static class YamlSourceEditor
             {
                 i = NextLineStart(source, i) - 1;
             }
-            else if (source[i] == '?' && isTokenStart && IsSeparation(source[i + 1]))
+            else if (source[i] == '?' && isTokenStart && (i + 1 == source.Length || IsSeparation(source[i + 1])))
             {
                 result = i;
             }

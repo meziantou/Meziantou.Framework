@@ -429,12 +429,13 @@ public sealed class YamlStreamPreservingFormattingTests
     }
 
     [Theory]
-    [InlineData("[a, b]: 1 # c\n", "x\ny", "? [a, \"x\\ny\"]\n: 1 # c\n")]
-    [InlineData("[a, b]: 1 # c\n", "x", "[a, x]: 1 # c\n")]
-    public void ChangedItemOfAFlowCollectionKey_KeepsAValidKey(string yaml, string text, string expected)
+    [InlineData("[a, b]: 1 # c\n", "x\ny", ScalarStyle.Any, "[a, \"x\\ny\"]: 1 # c\n")]
+    [InlineData("[a, b]: 1 # c\n", "x\ny", ScalarStyle.SingleQuoted, "? [a, 'x\n\n      y']\n: 1 # c\n")]
+    [InlineData("[a, b]: 1 # c\n", "x", ScalarStyle.Any, "[a, x]: 1 # c\n")]
+    public void ChangedItemOfAFlowCollectionKey_KeepsAValidKey(string yaml, string text, ScalarStyle style, string expected)
     {
         var stream = Load(yaml);
-        ((YamlSequence)Root(stream)[0].Key)[1] = new YamlValue(text);
+        ((YamlSequence)Root(stream)[0].Key)[1] = new YamlValue(text) { Style = style };
         AssertPreserved(expected, stream);
     }
 

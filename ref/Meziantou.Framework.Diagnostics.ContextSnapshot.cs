@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Diagnostics.ContextSnapshot.AssemblySnapshot> Assemblies { get => throw null; }
         public bool IsCollectible { get => throw null; }
         public string? Name { get => throw null; }
+        internal AssemblyLoadContextSnapshot() { }
     }
 
     public sealed class AssemblySnapshot
@@ -23,6 +24,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public System.Collections.Immutable.ImmutableArray<byte>? PublicKeyToken { get => throw null; }
         public bool ReflectionOnly { get => throw null; }
         public System.Version? Version { get => throw null; }
+        internal AssemblySnapshot() { }
     }
 
     public sealed class ConsoleSnapshot
@@ -89,12 +91,14 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public int? PhysicalCoreCount { get => throw null; }
         public int? PhysicalProcessorCount { get => throw null; }
         public string? ProcessorName { get => throw null; }
+        internal CpuSnapshot() { }
     }
 
     public sealed class CultureInfoSnapshot
     {
         public bool IsReadOnly { get => throw null; }
         public string Name { get => throw null; }
+        internal CultureInfoSnapshot() { }
     }
 
     public sealed class CultureSnapshot
@@ -105,6 +109,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public Meziantou.Framework.Diagnostics.ContextSnapshot.CultureInfoSnapshot? DefaultThreadCurrentUICulture { get => throw null; }
         public bool GlobalizationInvariant { get => throw null; }
         public bool? UsePredefinedCulturesOnly { get => throw null; }
+        internal CultureSnapshot() { }
     }
 
     public sealed class CurrentProcessSnapshot : Meziantou.Framework.Diagnostics.ContextSnapshot.ProcessSnapshot
@@ -113,6 +118,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public bool IsPrivilegedProcess { get => throw null; }
         public System.Runtime.InteropServices.Architecture ProcessArchitecture { get => throw null; }
         public string? ProcessPath { get => throw null; }
+        internal CurrentProcessSnapshot() { }
     }
 
     public sealed class DotnetRuntimeSnapshot
@@ -133,6 +139,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public long TotalFreeSpace { get => throw null; }
         public long TotalSize { get => throw null; }
         public string? VolumeLabel { get => throw null; }
+        internal DriveSnapshot() { }
     }
 
     public sealed class EncodingSnapshot
@@ -140,6 +147,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public bool IsReadOnly { get => throw null; }
         public string Name { get => throw null; }
         public string WebName { get => throw null; }
+        internal EncodingSnapshot() { }
     }
 
     public sealed class GarbageCollectorSnapshot
@@ -149,6 +157,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public long TotalAllocatedBytes { get => throw null; }
         public long TotalMemory { get => throw null; }
         public System.TimeSpan TotalPauseDuration { get => throw null; }
+        internal GarbageCollectorSnapshot() { }
     }
 
     public sealed class HardwareIntrinsicsSnapshot
@@ -192,16 +201,19 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public bool IsX86SseSupported { get => throw null; }
         public bool IsX86Ssse3Supported { get => throw null; }
         public int VectorLength { get => throw null; }
+        internal HardwareIntrinsicsSnapshot() { }
     }
 
     public sealed class HypervisorSnapshot
     {
         public string Hypervisor { get => throw null; }
+        internal HypervisorSnapshot() { }
     }
 
     public sealed class ModuleSnapshot
     {
         public string Name { get => throw null; }
+        internal ModuleSnapshot() { }
     }
 
     public sealed class OperatingSystemSnapshot
@@ -222,12 +234,14 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public string? ServicePack { get => throw null; }
         public System.Version? Version { get => throw null; }
         public int? WindowsUpdateBuildRevision { get => throw null; }
+        internal OperatingSystemSnapshot() { }
     }
 
     public sealed class PowerManagementSnapshot
     {
         public string? FriendlyName { get => throw null; }
         public System.Guid Id { get => throw null; }
+        internal PowerManagementSnapshot() { }
     }
 
     public sealed class ProcessModuleSnapshot
@@ -236,6 +250,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public string? FileVersion { get => throw null; }
         public string? ModuleName { get => throw null; }
         public string? ProductVersion { get => throw null; }
+        internal ProcessModuleSnapshot() { }
     }
 
     public class ProcessSnapshot
@@ -259,6 +274,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public System.TimeSpan UserProcessorTime { get => throw null; }
         public long VirtualMemorySize64 { get => throw null; }
         public long WorkingSet64 { get => throw null; }
+        internal ProcessSnapshot() { }
     }
 
     public sealed class SecurityProviderSnapshot
@@ -268,6 +284,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public string? State { get => throw null; }
         public string? StateTimestamp { get => throw null; }
         public string? Status { get => throw null; }
+        internal SecurityProviderSnapshot() { }
     }
 
     public sealed class SecurityProvidersSnapshot
@@ -276,6 +293,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Diagnostics.ContextSnapshot.SecurityProviderSnapshot> Antivirus { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Diagnostics.ContextSnapshot.SecurityProviderSnapshot> Firewall { get => throw null; }
         public string? HealthStatus { get => throw null; }
+        internal SecurityProvidersSnapshot() { }
     }
 
     public sealed class SpecialFolderSnapshot
@@ -338,6 +356,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public int MinCompletionPortThreadCount { get => throw null; }
         public int MinWorkerThreadCount { get => throw null; }
         public int ThreadCount { get => throw null; }
+        internal ThreadPoolSnapshot() { }
     }
 
     public sealed class TimeZoneSnapshot
@@ -346,6 +365,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public string Id { get => throw null; }
         public string StandardName { get => throw null; }
         public bool SupportsDaylightSavingTime { get => throw null; }
+        internal TimeZoneSnapshot() { }
     }
 
     public sealed class UserSnapshot
@@ -353,5 +373,6 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public string UserDomainName { get => throw null; }
         public bool UserInteractive { get => throw null; }
         public string UserName { get => throw null; }
+        internal UserSnapshot() { }
     }
 }

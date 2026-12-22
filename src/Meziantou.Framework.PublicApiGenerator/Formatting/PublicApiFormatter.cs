@@ -17,7 +17,7 @@ public static class PublicApiFormatter
         var writer = new DeclarationWriter(options.NewLine);
         if (options.Style == PublicApiDeclarationStyle.Compilable)
         {
-            new CSharpCompilableFormatter(options).WriteSymbol(writer, symbol);
+            new CSharpCompilableFormatter(options, symbol.Assembly).WriteSymbol(writer, symbol);
         }
         else
         {
@@ -36,7 +36,7 @@ public static class PublicApiFormatter
         var writer = new DeclarationWriter(options.NewLine);
         if (options.Style == PublicApiDeclarationStyle.Compilable)
         {
-            CSharpCompilableFormatter.WriteTypeReference(writer, type, includeNullableAnnotations: true);
+            CSharpCompilableFormatter.Unscoped.WriteTypeReference(writer, type, includeNullableAnnotations: true);
         }
         else
         {

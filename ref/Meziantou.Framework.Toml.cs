@@ -25,6 +25,7 @@ namespace Meziantou.Framework.Toml
         public int Count { get => throw null; }
         public bool HasErrors { get => throw null; }
         public Meziantou.Framework.Toml.DiagnosticMessage this[int index] { get => throw null; }
+        public DiagnosticsBag() { }
         public DiagnosticsBag(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage> messages) { }
         public void Add(Meziantou.Framework.Toml.DiagnosticMessage message) { }
         public void AddRange(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage> messages) { }
@@ -122,6 +123,7 @@ namespace Meziantou.Framework.Toml
     {
         public Meziantou.Framework.Toml.TomlElement RootElement { get => throw null; }
         public System.ReadOnlyMemory<byte> Utf8Text { get => throw null; }
+        internal TomlDocument() { }
         public void Dispose() { }
         public static Meziantou.Framework.Toml.TomlDocument Parse(System.IO.Stream utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
         public static Meziantou.Framework.Toml.TomlDocument Parse(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
@@ -226,6 +228,7 @@ namespace Meziantou.Framework.Toml
         public int? Offset { get => throw null; }
         public string? SourceName { get => throw null; }
         public Meziantou.Framework.Toml.Text.TomlSourceSpan? Span { get => throw null; }
+        public TomlException() { }
         public TomlException(Meziantou.Framework.Toml.DiagnosticsBag diagnostics) { }
         public TomlException(string message) { }
         public TomlException(Meziantou.Framework.Toml.Text.TomlSourceSpan span, string message) { }
@@ -769,6 +772,7 @@ namespace Meziantou.Framework.Toml.Nodes
         public int Count { get => throw null; }
         bool System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlNode>.IsReadOnly { get => throw null; }
         public new Meziantou.Framework.Toml.Nodes.TomlNode this[int index] { get => throw null; set { } }
+        public TomlArray() { }
         public TomlArray(params System.ReadOnlySpan<Meziantou.Framework.Toml.Nodes.TomlNode> items) { }
         public void Add(Meziantou.Framework.Toml.Nodes.TomlNode item) { }
         public void Clear() { }
@@ -792,6 +796,7 @@ namespace Meziantou.Framework.Toml.Nodes
         public Meziantou.Framework.Toml.Nodes.TomlNode? this[string key] { get => throw null; set { } }
         public Meziantou.Framework.Toml.Nodes.TomlNode? Parent { get => throw null; }
         public Meziantou.Framework.Toml.Nodes.TomlNode Root { get => throw null; }
+        internal TomlNode() { }
         public Meziantou.Framework.Toml.Nodes.TomlArray AsArray() => throw null;
         public Meziantou.Framework.Toml.Nodes.TomlTable AsTable() => throw null;
         public Meziantou.Framework.Toml.Nodes.TomlTableArray AsTableArray() => throw null;
@@ -836,32 +841,33 @@ namespace Meziantou.Framework.Toml.Nodes
     {
         public int Count { get => throw null; }
         public bool IsInline { get => throw null; set { } }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.IsReadOnly { get => throw null; }
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.IsReadOnly { get => throw null; }
         public new Meziantou.Framework.Toml.Nodes.TomlNode? this[string key] { get => throw null; set { } }
-        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; set { } }
-        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; }
+        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; set { } }
+        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; }
         public System.Collections.Generic.ICollection<string> Keys { get => throw null; }
-        System.Collections.Generic.IEnumerable<string> System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.Keys { get => throw null; }
+        System.Collections.Generic.IEnumerable<string> System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>.Keys { get => throw null; }
         public System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlNode> Values { get => throw null; }
-        System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlNode> System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.Values { get => throw null; }
+        System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlNode> System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>.Values { get => throw null; }
+        public TomlTable() { }
         public TomlTable(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>> properties) { }
         public TomlTable(bool inline) { }
         public void Add(string key, Meziantou.Framework.Toml.Nodes.TomlNode value) { }
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Add(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.Add(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) { }
         public void Clear() { }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Contains(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.Contains(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
         public bool ContainsKey(string key) => throw null;
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.CopyTo(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>[] array, int arrayIndex) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.CopyTo(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>[] array, int arrayIndex) { }
         public override Meziantou.Framework.Toml.Nodes.TomlNode DeepClone() => throw null;
         public Meziantou.Framework.Toml.Nodes.TomlTable.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public override Meziantou.Framework.Toml.TomlValueKind GetValueKind() => throw null;
         public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(System.IO.Stream utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
         public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
         public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(string toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
         public bool Remove(string key) => throw null;
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Remove(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>.Remove(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
         public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
         public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
         public struct Enumerator : System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.IEnumerator, System.IDisposable
@@ -898,6 +904,7 @@ namespace Meziantou.Framework.Toml.Nodes
     public abstract class TomlValue : Meziantou.Framework.Toml.Nodes.TomlNode, System.IEquatable<Meziantou.Framework.Toml.Nodes.TomlValue>
     {
         public abstract object Value { get; }
+        internal TomlValue() { }
         public static Meziantou.Framework.Toml.Nodes.TomlValue Create(Meziantou.Framework.Toml.TomlDateTime value) => throw null;
         public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.DateOnly value) => throw null;
         public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.DateTime value) => throw null;
@@ -1079,9 +1086,9 @@ namespace Meziantou.Framework.Toml.Serialization
     public sealed class TomlPolymorphicTypeInfo<TBase> : Meziantou.Framework.Toml.TomlTypeInfo<TBase>
     {
         public override bool WritesTable { get => throw null; }
-        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator) { }
-        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator, Meziantou.Framework.Toml.TomlTypeInfo? defaultDerivedTypeInfo) { }
-        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator, Meziantou.Framework.Toml.TomlTypeInfo? defaultDerivedTypeInfo, Meziantou.Framework.Toml.TomlUnknownDerivedTypeHandling? unknownDerivedTypeHandling) { }
+        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator) : base(default(Meziantou.Framework.Toml.TomlSerializerOptions)) { }
+        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator, Meziantou.Framework.Toml.TomlTypeInfo? defaultDerivedTypeInfo) : base(default(Meziantou.Framework.Toml.TomlSerializerOptions)) { }
+        public TomlPolymorphicTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.TomlTypeInfo<TBase>? baseTypeInfo, string? discriminatorPropertyName, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.TomlTypeInfo> derivedTypeInfoByDiscriminator, Meziantou.Framework.Toml.TomlTypeInfo? defaultDerivedTypeInfo, Meziantou.Framework.Toml.TomlUnknownDerivedTypeHandling? unknownDerivedTypeHandling) : base(default(Meziantou.Framework.Toml.TomlSerializerOptions)) { }
         public override TBase? Read(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         public override void Write(Meziantou.Framework.Toml.Serialization.TomlWriter writer, TBase value) { }
     }
@@ -1152,6 +1159,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public string? PropertyName { get => throw null; }
         public string? SourceName { get => throw null; }
         public Meziantou.Framework.Toml.Serialization.TomlTokenType TokenType { get => throw null; }
+        internal TomlReader() { }
         public static Meziantou.Framework.Toml.Serialization.TomlReader Create(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public static Meziantou.Framework.Toml.Serialization.TomlReader Create(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public static Meziantou.Framework.Toml.Serialization.TomlReader Create(string toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
@@ -1197,6 +1205,7 @@ namespace Meziantou.Framework.Toml.Serialization
     public abstract class TomlSerializerContext : Meziantou.Framework.Toml.ITomlTypeInfoResolver
     {
         public Meziantou.Framework.Toml.TomlSerializerOptions Options { get => throw null; }
+        protected TomlSerializerContext() { }
         protected TomlSerializerContext(Meziantou.Framework.Toml.TomlSerializerOptions options) { }
         protected static object AddCollectionToSingleOrArrayCollection<T>(object existingValue, System.Collections.Generic.IEnumerable<T> incomingCollection) => throw null;
         protected static object AddSingleElementToSingleOrArrayCollection<T>(object existingValue, T element) => throw null;

@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Language.Regex
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxToken> BarTokens { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSequenceSyntax> Branches { get => throw null; }
         public bool HasAlternatives { get => throw null; }
+        internal RegexAlternationSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexAlternationSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSequenceSyntax> branches) => throw null;
@@ -36,6 +37,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public Meziantou.Framework.Language.Regex.RegexAnchorKind AnchorKind { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken AnchorToken { get => throw null; }
+        internal RegexAnchorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexAnchorSyntax Update(Meziantou.Framework.Language.SyntaxToken anchorToken) => throw null;
@@ -45,6 +47,7 @@ namespace Meziantou.Framework.Language.Regex
     public sealed class RegexAnyCharacterSyntax : Meziantou.Framework.Language.Regex.RegexAtomSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken DotToken { get => throw null; }
+        internal RegexAnyCharacterSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexAnyCharacterSyntax Update(Meziantou.Framework.Language.SyntaxToken dotToken) => throw null;
@@ -53,6 +56,7 @@ namespace Meziantou.Framework.Language.Regex
 
     public abstract class RegexAtomSyntax : Meziantou.Framework.Language.Regex.RegexTermSyntax
     {
+        internal RegexAtomSyntax() { }
     }
 
     public sealed class RegexAtomicGroupSyntax : Meziantou.Framework.Language.Regex.RegexGroupSyntax
@@ -61,6 +65,7 @@ namespace Meziantou.Framework.Language.Regex
         public override Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken GroupKindToken { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexAtomicGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexAtomicGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -74,6 +79,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public Meziantou.Framework.Language.SyntaxToken BackreferenceToken { get => throw null; }
         public int Number { get => throw null; }
+        internal RegexBackreferenceSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexBackreferenceSyntax Update(Meziantou.Framework.Language.SyntaxToken backreferenceToken) => throw null;
@@ -86,6 +92,7 @@ namespace Meziantou.Framework.Language.Regex
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken VerbToken { get => throw null; }
+        internal RegexBacktrackingVerbSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexBacktrackingVerbSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken verbToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -107,6 +114,7 @@ namespace Meziantou.Framework.Language.Regex
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public string PreviousName { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken PreviousNameToken { get => throw null; }
+        internal RegexBalancingGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexBalancingGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken hyphenToken, Meziantou.Framework.Language.SyntaxToken previousNameToken, Meziantou.Framework.Language.SyntaxToken closeNameToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -126,6 +134,7 @@ namespace Meziantou.Framework.Language.Regex
         public override Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken GroupKindToken { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexBranchResetGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexBranchResetGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -142,6 +151,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken QuestionToken { get => throw null; }
         public string Value { get => throw null; }
+        internal RegexCalloutSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCalloutSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken bodyToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -176,6 +186,7 @@ namespace Meziantou.Framework.Language.Regex
         public override Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public int Number { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexCapturingGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCapturingGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -188,6 +199,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public Meziantou.Framework.Language.SyntaxToken EscapeToken { get => throw null; }
         public bool IsNegated { get => throw null; }
+        internal RegexCharacterClassEscapeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCharacterClassEscapeSyntax Update(Meziantou.Framework.Language.SyntaxToken escapeToken) => throw null;
@@ -201,6 +213,7 @@ namespace Meziantou.Framework.Language.Regex
         public bool IsNegated { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Regex.RegexSyntaxNode> Members { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBracketToken { get => throw null; }
+        internal RegexCharacterClassSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCharacterClassSyntax Update(Meziantou.Framework.Language.SyntaxToken openBracketToken, Meziantou.Framework.Language.SyntaxToken caretToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Regex.RegexSyntaxNode> members, Meziantou.Framework.Language.SyntaxToken closeBracketToken) => throw null;
@@ -214,6 +227,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public Meziantou.Framework.Language.SyntaxToken EscapeToken { get => throw null; }
         public string Value { get => throw null; }
+        internal RegexCharacterEscapeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCharacterEscapeSyntax Update(Meziantou.Framework.Language.SyntaxToken escapeToken) => throw null;
@@ -225,6 +239,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.Regex.RegexSyntaxNode? End { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken HyphenToken { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexSyntaxNode Start { get => throw null; }
+        internal RegexCharacterRangeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCharacterRangeSyntax Update(Meziantou.Framework.Language.Regex.RegexSyntaxNode start, Meziantou.Framework.Language.SyntaxToken hyphenToken, Meziantou.Framework.Language.Regex.RegexSyntaxNode? end) => throw null;
@@ -239,6 +254,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSyntaxNode> Operands { get => throw null; }
         public string OperatorText { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxToken> OperatorTokens { get => throw null; }
+        internal RegexClassSetOperationSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexClassSetOperationSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSyntaxNode> operands) => throw null;
@@ -252,6 +268,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken StartToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
         public string Value { get => throw null; }
+        internal RegexClassStringLiteralSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexClassStringLiteralSyntax Update(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
@@ -264,6 +281,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public Meziantou.Framework.Language.SyntaxToken HyphenToken { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexCharacterClassSyntax Subtracted { get => throw null; }
+        internal RegexClassSubtractionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexClassSubtractionSyntax Update(Meziantou.Framework.Language.SyntaxToken hyphenToken, Meziantou.Framework.Language.Regex.RegexCharacterClassSyntax subtracted) => throw null;
@@ -277,6 +295,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken StartToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
         public string Value { get => throw null; }
+        internal RegexCollatingElementSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexCollatingElementSyntax Update(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken endToken) => throw null;
@@ -291,6 +310,7 @@ namespace Meziantou.Framework.Language.Regex
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexConditionalReferenceSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexConditionalReferenceSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -306,6 +326,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.Regex.RegexSyntaxNode? Condition { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken QuestionToken { get => throw null; }
+        internal RegexConditionalSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexConditionalSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.Regex.RegexSyntaxNode? condition, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -327,6 +348,7 @@ namespace Meziantou.Framework.Language.Regex
         public static Meziantou.Framework.Language.Regex.RegexDialect PcrePerl { get => throw null; }
         public static Meziantou.Framework.Language.Regex.RegexDialect PosixBasic { get => throw null; }
         public static Meziantou.Framework.Language.Regex.RegexDialect PosixExtended { get => throw null; }
+        internal RegexDialect() { }
         public bool HasFeature(Meziantou.Framework.Language.Regex.RegexDialectFeatures feature) => throw null;
         public override string ToString() => throw null;
         public static bool TryParse(string? name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Language.Regex.RegexDialect? dialect) => throw null;
@@ -398,6 +420,7 @@ namespace Meziantou.Framework.Language.Regex
         public abstract Meziantou.Framework.Language.SyntaxToken CloseParenToken { get; }
         public Meziantou.Framework.Language.Regex.RegexPatternOptions InnerOptions { get => throw null; }
         public abstract Meziantou.Framework.Language.SyntaxToken OpenParenToken { get; }
+        internal RegexGroupSyntax() { }
     }
 
     public sealed class RegexInlineOptionsSyntax : Meziantou.Framework.Language.Regex.RegexAtomSyntax
@@ -408,6 +431,7 @@ namespace Meziantou.Framework.Language.Regex
         public string OptionsText { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OptionsToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken QuestionToken { get => throw null; }
+        internal RegexInlineOptionsSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexInlineOptionsSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken optionsToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -422,6 +446,7 @@ namespace Meziantou.Framework.Language.Regex
         public int CodePoint { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken LiteralToken { get => throw null; }
         public char Value { get => throw null; }
+        internal RegexLiteralSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexLiteralSyntax Update(Meziantou.Framework.Language.SyntaxToken literalToken) => throw null;
@@ -445,6 +470,7 @@ namespace Meziantou.Framework.Language.Regex
         public bool IsNegative { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexLookaroundKind LookaroundKind { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexLookaroundSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexLookaroundSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -461,6 +487,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenNameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken StartToken { get => throw null; }
+        internal RegexNamedBackreferenceSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexNamedBackreferenceSyntax Update(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken openNameToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeNameToken) => throw null;
@@ -480,6 +507,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public int Number { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexNamedGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexNamedGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeNameToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -497,6 +525,7 @@ namespace Meziantou.Framework.Language.Regex
         public override Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken GroupKindToken { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal RegexNonCapturingGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexNonCapturingGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken groupKindToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -515,6 +544,7 @@ namespace Meziantou.Framework.Language.Regex
         public string OptionsText { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OptionsToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken QuestionToken { get => throw null; }
+        internal RegexOptionsGroupSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexOptionsGroupSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken optionsToken, Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -575,6 +605,7 @@ namespace Meziantou.Framework.Language.Regex
         public bool IsJavaScriptLiteral { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenSlashToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TrailingToken { get => throw null; }
+        internal RegexPatternSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexPatternSyntax Update(Meziantou.Framework.Language.SyntaxToken openSlashToken, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeSlashToken, Meziantou.Framework.Language.SyntaxToken flagsToken, Meziantou.Framework.Language.SyntaxToken trailingToken, Meziantou.Framework.Language.SyntaxToken endOfPatternToken) => throw null;
@@ -593,6 +624,7 @@ namespace Meziantou.Framework.Language.Regex
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken StartToken { get => throw null; }
+        internal RegexPosixCharacterClassSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexPosixCharacterClassSyntax Update(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken endToken) => throw null;
@@ -606,6 +638,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.Regex.RegexQuantifierMode Mode { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexQuantifierSyntax Quantifier { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexTermSyntax Term { get => throw null; }
+        internal RegexQuantifiedSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Update(Meziantou.Framework.Language.Regex.RegexTermSyntax term, Meziantou.Framework.Language.Regex.RegexQuantifierSyntax quantifier) => throw null;
@@ -626,6 +659,7 @@ namespace Meziantou.Framework.Language.Regex
         public abstract int MinCount { get; }
         public Meziantou.Framework.Language.Regex.RegexQuantifierMode Mode { get => throw null; }
         public abstract Meziantou.Framework.Language.SyntaxToken ModifierToken { get; }
+        internal RegexQuantifierSyntax() { }
     }
 
     public sealed class RegexQuotedLiteralSyntax : Meziantou.Framework.Language.Regex.RegexAtomSyntax
@@ -634,6 +668,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken StartToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
         public string Value { get => throw null; }
+        internal RegexQuotedLiteralSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexQuotedLiteralSyntax Update(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken endToken) => throw null;
@@ -652,6 +687,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken MinToken { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken ModifierToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
+        internal RegexRangeQuantifierSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexRangeQuantifierSyntax Update(Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken minToken, Meziantou.Framework.Language.SyntaxToken commaToken, Meziantou.Framework.Language.SyntaxToken maxToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken, Meziantou.Framework.Language.SyntaxToken modifierToken) => throw null;
@@ -669,6 +705,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken QuestionToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TargetToken { get => throw null; }
+        internal RegexRecursionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexRecursionSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken targetToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -681,6 +718,7 @@ namespace Meziantou.Framework.Language.Regex
     public sealed class RegexSequenceSyntax : Meziantou.Framework.Language.Regex.RegexSyntaxNode
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Regex.RegexTermSyntax> Terms { get => throw null; }
+        internal RegexSequenceSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexSequenceSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Regex.RegexTermSyntax> terms) => throw null;
@@ -694,6 +732,7 @@ namespace Meziantou.Framework.Language.Regex
         public override int MinCount { get => throw null; }
         public override Meziantou.Framework.Language.SyntaxToken ModifierToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OperatorToken { get => throw null; }
+        internal RegexSimpleQuantifierSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexSimpleQuantifierSyntax Update(Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken modifierToken) => throw null;
@@ -705,6 +744,7 @@ namespace Meziantou.Framework.Language.Regex
     {
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal RegexSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexSkippedTextSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -717,6 +757,7 @@ namespace Meziantou.Framework.Language.Regex
         public Meziantou.Framework.Language.Regex.RegexPatternOptions Options { get => throw null; }
         public new Meziantou.Framework.Language.Regex.RegexSyntaxNode? Parent { get => throw null; }
         public new Meziantou.Framework.Language.Regex.RegexSyntaxTree? SyntaxTree { get => throw null; }
+        internal RegexSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor);
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxTrivia> DescendantComments() => throw null;
@@ -778,6 +819,7 @@ namespace Meziantou.Framework.Language.Regex
         public override string? FilePath { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexParseOptions Options { get => throw null; }
         public Meziantou.Framework.Language.Regex.RegexPatternOptions PatternOptions { get => throw null; }
+        internal RegexSyntaxTree() { }
         public override System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.SyntaxTree oldTree) => throw null;
         public override System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Diagnostic> GetDiagnostics() => throw null;
         public new Meziantou.Framework.Language.Regex.RegexPatternSyntax GetRoot() => throw null;
@@ -890,6 +932,7 @@ namespace Meziantou.Framework.Language.Regex
 
     public abstract class RegexTermSyntax : Meziantou.Framework.Language.Regex.RegexSyntaxNode
     {
+        internal RegexTermSyntax() { }
     }
 
     public sealed class RegexUnicodeCategorySyntax : Meziantou.Framework.Language.Regex.RegexAtomSyntax
@@ -900,6 +943,7 @@ namespace Meziantou.Framework.Language.Regex
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
+        internal RegexUnicodeCategorySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Regex.RegexUnicodeCategorySyntax Update(Meziantou.Framework.Language.SyntaxToken categoryStartToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;

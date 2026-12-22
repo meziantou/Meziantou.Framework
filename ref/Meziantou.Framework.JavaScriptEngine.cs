@@ -17,6 +17,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     {
         public Meziantou.Framework.JavaScriptEngine.JsValue this[uint index] { get => throw null; set { } }
         public uint Length { get => throw null; }
+        internal JsArray() { }
         public Meziantou.Framework.JavaScriptEngine.JsValue[] ToArray() => throw null;
     }
 
@@ -37,12 +38,14 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool IsEnabled { get => throw null; set { } }
         public int Line { get => throw null; }
         public string? Url { get => throw null; }
+        internal JsBreakpoint() { }
     }
 
     public class JsBreakpointDebugger : Meziantou.Framework.JavaScriptEngine.JsDebugger
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.JavaScriptEngine.JsBreakpoint> Breakpoints { get => throw null; }
         public bool PauseOnDebuggerStatements { get => throw null; set { } }
+        protected JsBreakpointDebugger() { }
         public JsBreakpointDebugger(System.Func<Meziantou.Framework.JavaScriptEngine.JsDebugPause, Meziantou.Framework.JavaScriptEngine.JsStepAction> onPaused) { }
         public Meziantou.Framework.JavaScriptEngine.JsBreakpoint AddBreakpoint(string? url, int line, int? column = null, string? condition = null) => throw null;
         public void ClearBreakpoints() { }
@@ -74,6 +77,7 @@ namespace Meziantou.Framework.JavaScriptEngine
 
     public abstract class JsCell
     {
+        internal JsCell() { }
     }
 
     public abstract class JsClass
@@ -107,13 +111,14 @@ namespace Meziantou.Framework.JavaScriptEngine
     {
     }
 
-    public ref struct JsContinuation
+    public readonly ref struct JsContinuation
     {
         public void Invoke() { }
     }
 
     public abstract class JsCyclicModule : Meziantou.Framework.JavaScriptEngine.JsModule
     {
+        internal JsCyclicModule() { }
     }
 
     public readonly struct JsDebugEvent
@@ -135,6 +140,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public string? FunctionName { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsSourceLocation Location { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsRealm Realm { get => throw null; }
+        internal JsDebugFrame() { }
         public Meziantou.Framework.JavaScriptEngine.JsValue Evaluate(string code) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.JavaScriptEngine.JsDebugScope> GetScopes() => throw null;
     }
@@ -152,6 +158,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject? BindingObject { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsDebugScopeKind Kind { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.JavaScriptEngine.JsDebugVariable> Variables { get => throw null; }
+        internal JsDebugScope() { }
         public bool TryGetVariable(string name, out Meziantou.Framework.JavaScriptEngine.JsDebugVariable variable) => throw null;
     }
 
@@ -281,6 +288,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public string? JavaScriptStackTrace { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsSourceLocation? Location { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsValue Value { get => throw null; }
+        public JsException() { }
         public JsException(Meziantou.Framework.JavaScriptEngine.JsValue value) { }
         public JsException(string message) { }
         public JsException(Meziantou.Framework.JavaScriptEngine.JsValue value, Meziantou.Framework.JavaScriptEngine.JsSourceLocation? location) { }
@@ -299,6 +307,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsExecutionScope : System.IDisposable
     {
         public Meziantou.Framework.JavaScriptEngine.JsExecutionLimits Limits { get => throw null; }
+        internal JsExecutionScope() { }
         public void Dispose() { }
     }
 
@@ -311,6 +320,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public abstract class JsFunction : Meziantou.Framework.JavaScriptEngine.JsObject
     {
         public Meziantou.Framework.JavaScriptEngine.JsRealm Realm { get => throw null; }
+        internal JsFunction() { }
     }
 
     public readonly struct JsFunctionSourceLocation : System.IEquatable<Meziantou.Framework.JavaScriptEngine.JsFunctionSourceLocation>
@@ -354,6 +364,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public System.Collections.Generic.IReadOnlyList<string> ExportNames { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string, string>> ImportedNames { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> RequestedModuleSpecifiers { get => throw null; }
+        internal JsHostDefinedModule() { }
         public Meziantou.Framework.JavaScriptEngine.JsModuleBinding GetImport(string specifier, string importName) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsModule GetRequestedModule(string specifier) => throw null;
         public void SetExport(string name, Meziantou.Framework.JavaScriptEngine.JsValue value) { }
@@ -363,6 +374,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsHostJob
     {
         public Meziantou.Framework.JavaScriptEngine.JsRealm? Realm { get => throw null; }
+        internal JsHostJob() { }
         public void Run() { }
     }
 
@@ -444,6 +456,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool HasEvaluationError { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject? ModuleSource { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsModuleStatus Status { get => throw null; }
+        internal JsModule() { }
         public Meziantou.Framework.JavaScriptEngine.JsValue Evaluate() => throw null;
         public static Meziantou.Framework.JavaScriptEngine.JsModule? FromNamespace(Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsValue GetNamespace() => throw null;
@@ -456,6 +469,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public string? BindingName { get => throw null; }
         public bool IsNamespace { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsModule Module { get => throw null; }
+        internal JsModuleBinding() { }
         public Meziantou.Framework.JavaScriptEngine.JsValue GetValue() => throw null;
         public bool TryGetValue(out Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
     }
@@ -472,6 +486,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public string? ReferrerUrl { get => throw null; }
         public string Specifier { get => throw null; }
         public string? Type { get => throw null; }
+        internal JsModuleLoadRequest() { }
         public void Complete(Meziantou.Framework.JavaScriptEngine.JsModule module) { }
         public void Fail(Meziantou.Framework.JavaScriptEngine.JsException exception) { }
         public void Fail(Meziantou.Framework.JavaScriptEngine.JsValue error) { }
@@ -511,6 +526,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool IsCallable { get => throw null; }
         public bool IsConstructor { get => throw null; }
         public int OwnPropertyCount { get => throw null; }
+        internal JsObject() { }
         public bool ContainsProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key) => throw null;
         public void DefineLazyAccessorProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, System.Func<Meziantou.Framework.JavaScriptEngine.JsValue> getterFactory, System.Func<Meziantou.Framework.JavaScriptEngine.JsValue>? setterFactory, bool enumerable, bool configurable) { }
         public void DefineLazyAccessorProperty(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, System.Func<object?, Meziantou.Framework.JavaScriptEngine.JsValue> getterFactory, object? getterState, System.Func<object?, Meziantou.Framework.JavaScriptEngine.JsValue>? setterFactory, object? setterState, bool enumerable, bool configurable) { }
@@ -550,6 +566,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsPreparedModule
     {
         public string? Url { get => throw null; }
+        internal JsPreparedModule() { }
         public static Meziantou.Framework.JavaScriptEngine.JsPreparedModule Parse(string code, string? url = null, int lineOffset = 0, int columnOffset = 0) => throw null;
         public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedModule? module, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
     }
@@ -557,6 +574,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsPreparedScript
     {
         public string? Url { get => throw null; }
+        internal JsPreparedScript() { }
         public static Meziantou.Framework.JavaScriptEngine.JsPreparedScript Parse(string code, string? url = null, int lineOffset = 0, int columnOffset = 0) => throw null;
         public static Meziantou.Framework.JavaScriptEngine.JsPreparedScript Parse(string code, string? url, int lineOffset, int columnOffset, int unboundNameFunctionStart) => throw null;
         public static bool TryParse(string code, string? url, int lineOffset, int columnOffset, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsPreparedScript? script, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException? error) => throw null;
@@ -567,6 +585,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     {
         public Meziantou.Framework.JavaScriptEngine.JsObject Promise { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsValue Reason { get => throw null; }
+        internal JsPromiseRejectionEventArgs() { }
     }
 
     public enum JsPromiseRejectionOperation
@@ -640,6 +659,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject? Handler { get => throw null; }
         public bool IsRevoked { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject? Target { get => throw null; }
+        internal JsProxy() { }
     }
 
     public sealed class JsRealm
@@ -651,6 +671,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsValue GlobalThis { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject ObjectPrototype { get => throw null; }
         public System.Random? Random { get => throw null; set { } }
+        internal JsRealm() { }
         public Meziantou.Framework.JavaScriptEngine.JsArray CreateArray(System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> items) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateArrayBuffer(System.ReadOnlySpan<byte> bytes) => throw null;
         public Meziantou.Framework.JavaScriptEngine.JsObject CreateArrayBuffer(System.Memory<byte> memory, Meziantou.Framework.JavaScriptEngine.JsValue detachKey) => throw null;
@@ -697,6 +718,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsScript : Meziantou.Framework.JavaScriptEngine.JsScriptOrModule
     {
         public bool MutedErrors { get => throw null; }
+        internal JsScript() { }
     }
 
     public readonly struct JsScriptContextScope : System.IDisposable, System.IEquatable<Meziantou.Framework.JavaScriptEngine.JsScriptContextScope>
@@ -714,6 +736,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public object? HostDefined { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsRealm Realm { get => throw null; }
         public string? Url { get => throw null; }
+        internal JsScriptOrModule() { }
     }
 
     public sealed class JsSharedDataBlock
@@ -723,6 +746,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool IsGrowable { get => throw null; }
         public int? MaxByteLength { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsSharedDataBlockWaiters? Waiters { get => throw null; set { } }
+        internal JsSharedDataBlock() { }
         public System.Memory<byte> GetMemory() => throw null;
         public ref byte GetReference(int byteIndex) => throw null;
         public ref byte GetReference(int byteIndex, int byteCount) => throw null;
@@ -763,6 +787,7 @@ namespace Meziantou.Framework.JavaScriptEngine
     {
         public string? File { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Sources { get => throw null; }
+        internal JsSourceMap() { }
         public static Meziantou.Framework.JavaScriptEngine.JsSourceMap Parse(string json, string? url = null) => throw null;
         public bool TryGetOriginalLocation(int line, int column, out Meziantou.Framework.JavaScriptEngine.JsSourceLocation location) => throw null;
         public static bool TryParse(string json, string? url, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.JavaScriptEngine.JsSourceMap? sourceMap) => throw null;
@@ -770,6 +795,7 @@ namespace Meziantou.Framework.JavaScriptEngine
 
     public sealed class JsSourceMapper
     {
+        public JsSourceMapper() { }
         public JsSourceMapper(System.Func<string, Meziantou.Framework.JavaScriptEngine.JsSourceMap?> resolver) { }
         public void Add(string url, Meziantou.Framework.JavaScriptEngine.JsSourceMap sourceMap) { }
         public Meziantou.Framework.JavaScriptEngine.JsSourceLocation MapLocation(Meziantou.Framework.JavaScriptEngine.JsSourceLocation location) => throw null;
@@ -779,6 +805,7 @@ namespace Meziantou.Framework.JavaScriptEngine
 
     public sealed class JsSourceTextModule : Meziantou.Framework.JavaScriptEngine.JsCyclicModule
     {
+        internal JsSourceTextModule() { }
     }
 
     public enum JsStepAction
@@ -809,6 +836,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public static Meziantou.Framework.JavaScriptEngine.JsSymbol ToPrimitive { get => throw null; }
         public static Meziantou.Framework.JavaScriptEngine.JsSymbol ToStringTag { get => throw null; }
         public static Meziantou.Framework.JavaScriptEngine.JsSymbol Unscopables { get => throw null; }
+        internal JsSymbol() { }
         public static Meziantou.Framework.JavaScriptEngine.JsSymbol Create(string? description = null) => throw null;
         public override string ToString() => throw null;
     }
@@ -819,6 +847,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public int Line { get => throw null; }
         public int Offset { get => throw null; }
         public string? Url { get => throw null; }
+        public JsSyntaxErrorException() { }
         public JsSyntaxErrorException(string message) { }
         public JsSyntaxErrorException(string message, System.Exception innerException) { }
         public JsSyntaxErrorException(string message, string? url, int offset, int line, int column) { }
@@ -827,12 +856,14 @@ namespace Meziantou.Framework.JavaScriptEngine
     public sealed class JsSyntheticModule : Meziantou.Framework.JavaScriptEngine.JsModule
     {
         public System.Collections.Generic.IReadOnlyList<string> ExportNames { get => throw null; }
+        internal JsSyntheticModule() { }
         public void SetExport(string name, Meziantou.Framework.JavaScriptEngine.JsValue value) { }
     }
 
     public sealed class JsTerminationException : System.Exception
     {
         public Meziantou.Framework.JavaScriptEngine.JsTerminationReason Reason { get => throw null; }
+        public JsTerminationException() { }
         public JsTerminationException(string message) { }
         public JsTerminationException(Meziantou.Framework.JavaScriptEngine.JsTerminationReason reason, string message) { }
         public JsTerminationException(string message, System.Exception innerException) { }

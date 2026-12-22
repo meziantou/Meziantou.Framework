@@ -556,6 +556,198 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
         Assert.Contains("public class Sample", await File.ReadAllTextAsync(projectDirectory / "Relative" / "PublicApi.g.cs", XunitCancellationToken));
     }
 
+    [Theory]
+    [InlineData("<TargetFramework>net10.0</TargetFramework>")]
+    [InlineData("<TargetFrameworks>net10.0;net11.0</TargetFrameworks>")]
+    public async Task TransitiveReference_GeneratesNothing(string targetFramework)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateGlobalJson(temporaryDirectory, fixture.DotnetSdkVersion);
+        CreateNuGetConfig(temporaryDirectory, fixture.PackagesDirectory, localPackages: ["LibraryWithGenerator"]);
+
+        // The output path is set for all the projects of the repository, so a project that uses the package generates a file
+        temporaryDirectory.CreateTextFile("Directory.Build.props", """
+            <Project>
+              <PropertyGroup>
+                <PublicApiGeneratorOutputPath>Api/Api.g.cs</PublicApiGeneratorOutputPath>
+                <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+              </PropertyGroup>
+            </Project>
+            """);
+        temporaryDirectory.CreateTextFile("Library/LibraryWithGenerator.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <PackageOutputPath>../LocalPackages</PackageOutputPath>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Meziantou.Framework.PublicApiGenerator.MSBuild" Version="{fixture.PackageVersion}" />
+              </ItemGroup>
+            </Project>
+            """);
+        temporaryDirectory.CreateDirectory("LocalPackages");
+        await RunDotNetCommand(temporaryDirectory / "Library", ["pack", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+        Assert.True(File.Exists(temporaryDirectory / "Library" / "Api" / "Api.g.cs"));
+
+        foreach (var (name, reference) in new[]
+        {
+            ("ProjectConsumer", """<ProjectReference Include="../Library/LibraryWithGenerator.csproj" />"""),
+            ("PackageConsumer", """<PackageReference Include="LibraryWithGenerator" Version="1.0.0" />"""),
+        })
+        {
+            temporaryDirectory.CreateTextFile($"{name}/{name}.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>{targetFramework}</PropertyGroup>
+                  <ItemGroup>{reference}</ItemGroup>
+                </Project>
+                """);
+            await RunDotNetCommand(temporaryDirectory / name, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+            Assert.False(Directory.Exists(temporaryDirectory / name / "Api"));
+        }
+    }
+
+    [Fact]
+    public void Package_IsADevelopmentDependency()
+    {
+        using var package = System.IO.Compression.ZipFile.OpenRead(fixture.PackagePath);
+        using var stream = package.Entries.Single(static entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).Open();
+        var nuspec = System.Xml.Linq.XDocument.Load(stream);
+        Assert.Equal("true", nuspec.Descendants().Single(static element => element.Name.LocalName is "developmentDependency").Value);
+        Assert.DoesNotContain(package.Entries, static entry => entry.FullName.StartsWith("buildTransitive/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateOnBuild_UnchangedFileIsNotWritten()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, "<TargetFramework>net10.0</TargetFramework>");
+        await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+
+        var date = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(temporaryDirectory / "Api" / "Api.g.cs", date);
+        await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo", "--no-restore"], expectedExitCode: 0);
+        Assert.Equal(date, File.GetLastWriteTimeUtc(temporaryDirectory / "Api" / "Api.g.cs"));
+    }
+
+    [Fact]
+    public async Task GenerateOnBuild_MultiTarget_Platforms()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, "<TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks><EnableWindowsTargeting>true</EnableWindowsTargeting>");
+        temporaryDirectory.CreateTextFile("Sample.cs", """
+            public class Sample
+            {
+                public void Common() { }
+            #if WINDOWS
+                public void Windows() { }
+            #endif
+            }
+            """);
+
+        await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+        Assert.Equal("""
+            // Target Frameworks: net10.0, net10.0-windows
+            #nullable enable
+
+            public class Sample
+            {
+                public void Common() { }
+                #if NET10_0 && WINDOWS
+                public void Windows() { }
+                #endif
+            }
+
+            """.ReplaceLineEndings("\n"), (await File.ReadAllTextAsync(temporaryDirectory / "Api" / "Api.g.cs", XunitCancellationToken)).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task VerifyNoChangeOnBuild_MultiTarget_WarnsWhenOnlyOneTargetFrameworkIsBuilt()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, "<TargetFrameworks>net10.0;net11.0</TargetFrameworks>");
+        temporaryDirectory.CreateTextFile("App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../Sample.csproj" /></ItemGroup>
+            </Project>
+            """);
+        temporaryDirectory.CreateTextFile("All.slnx", """
+            <Solution>
+              <Project Path="App/App.csproj" />
+              <Project Path="Sample.csproj" />
+            </Solution>
+            """);
+        await RunDotNetCommand(temporaryDirectory, ["build", "All.slnx", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
+
+        // The project is the entry point of the build
+        Assert.True(await HasWarning("Sample.csproj", "-f", "net10.0"));
+        Assert.True(await HasWarning("Sample.csproj", "-p:TargetFramework=net11.0"));
+
+        Assert.False(await HasWarning("Sample.csproj"));
+        Assert.False(await HasWarning("Sample.csproj", "-graph"));
+        Assert.False(await HasWarning("All.slnx"));
+        Assert.False(await HasWarning("App/App.csproj"));
+
+        async Task<bool> HasWarning(string project, params string[] arguments)
+        {
+            var result = await RunDotNetCommand(temporaryDirectory, ["build", project, "--disable-build-servers", "-nologo", "--no-restore", "-p:PublicApiGeneratorVerifyNoChangeOnBuild=true", .. arguments], expectedExitCode: 0);
+            return result.Output.Any(static line => line.Text.Contains("warning MFPG0002", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("<TargetFramework>net10.0</TargetFramework>")]
+    [InlineData("<TargetFrameworks>net10.0;net11.0</TargetFrameworks>")]
+    public async Task UnsupportedMSBuild_LogsAWarning(string targetFramework)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, targetFramework);
+
+        // The property is only empty in MSBuild.exe and Visual Studio before the version 18
+        var result = await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo", "-p:_PublicApiGeneratorIsMSBuildSupported=false"], expectedExitCode: 0);
+
+        // The summary repeats the warnings of the build
+        Assert.Single(result.Output.Select(static line => line.Text.Trim()).Where(static line => line.Contains("warning MFPG0001", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal));
+        Assert.False(Directory.Exists(temporaryDirectory / "Api"));
+    }
+
+    [Fact]
+    public async Task InvalidAssembly_LogsAnError()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, "<TargetFramework>net10.0</TargetFramework>", """
+              <Target Name="GenerateFromInvalidAssembly" AfterTargets="GeneratePublicApiOnBuild">
+                <GeneratePublicApiTask Assemblies="Sample.cs" OutputPath="Api/Other.g.cs" ProjectDirectory="$(MSBuildProjectDirectory)" />
+              </Target>
+            """);
+
+        var result = await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo"], expectedExitCode: 1);
+        Assert.Contains(result.Output, static line => line.Text.Contains("Sample.cs' is not a valid .NET assembly", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Output, static line => line.Text.Contains("MSB4018", StringComparison.Ordinal));
+    }
+
+    private void CreateSampleProject(TemporaryDirectory temporaryDirectory, string properties, string additionalContent = "")
+    {
+        CreateGlobalJson(temporaryDirectory, fixture.DotnetSdkVersion);
+        CreateNuGetConfig(temporaryDirectory, fixture.PackagesDirectory);
+        temporaryDirectory.CreateTextFile("Sample.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                {properties}
+                <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+                <PublicApiGeneratorOutputPath>Api/Api.g.cs</PublicApiGeneratorOutputPath>
+                <PublicApiGeneratorIncludeAutoGeneratedComment>false</PublicApiGeneratorIncludeAutoGeneratedComment>
+              </PropertyGroup>
+              <ItemGroup>
+                <Compile Include="Sample.cs" />
+                <PackageReference Include="Meziantou.Framework.PublicApiGenerator.MSBuild" Version="{fixture.PackageVersion}" PrivateAssets="all" />
+              </ItemGroup>
+            {additionalContent}
+            </Project>
+            """);
+        temporaryDirectory.CreateTextFile("Sample.cs", "public class Sample { }");
+    }
+
     private static void CreateGlobalJson(FullPath projectDirectory, string dotnetSdkVersion)
     {
         File.WriteAllText(projectDirectory / "global.json", $$"""
@@ -568,9 +760,12 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
             """);
     }
 
-    private static void CreateNuGetConfig(FullPath projectDirectory, FullPath packagesDirectory)
+    private static void CreateNuGetConfig(FullPath projectDirectory, FullPath packagesDirectory, string[]? localPackages = null)
     {
-        var packagesCachePath = packagesDirectory / "global-packages";
+        // The packages created by a test are not in the cache shared by the tests
+        var packagesCachePath = localPackages is null ? packagesDirectory / "global-packages" : projectDirectory / "global-packages";
+        var localSource = localPackages is null ? "" : """<add key="test" value="LocalPackages" />""";
+        var localMapping = localPackages is null ? "" : $"""<packageSource key="test">{string.Concat(localPackages.Select(static name => $"<package pattern=\"{name}\" />"))}</packageSource>""";
         File.WriteAllText(projectDirectory / "NuGet.config", $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <configuration>
@@ -580,9 +775,11 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
               <packageSources>
                 <clear />
                 <add key="local" value="{{packagesDirectory}}" />
+                {{localSource}}
                 <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
               </packageSources>
               <packageSourceMapping>
+                {{localMapping}}
                 <packageSource key="local">
                   <package pattern="Meziantou.Framework.PublicApiGenerator.MSBuild*" />
                 </packageSource>
@@ -599,7 +796,11 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
         var result = await ProcessWrapper.Create("dotnet")
             .WithArguments(arguments)
             .WithWorkingDirectory(workingDirectory)
-            .WithEnvironmentVariables(env => env.Set("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"))
+            .WithEnvironmentVariables(env => env
+                .Set("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
+
+                // The variable has priority over NuGet.config. The version of the package is always the same, so a cache that is not specific to the tests can have another build of the package.
+                .Set("NUGET_PACKAGES", ""))
             .WithValidation(ProcessValidationMode.None)
             .ExecuteBufferedAsync(XunitCancellationToken);
 

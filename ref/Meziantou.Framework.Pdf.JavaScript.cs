@@ -13,6 +13,7 @@ namespace Meziantou.Framework.Pdf.JavaScript
         public Meziantou.Framework.Pdf.PdfFormField Field { get => throw null; }
         public string? NewValue { get => throw null; }
         public string? OldValue { get => throw null; }
+        internal PdfFormFieldChange() { }
         public override string ToString() => throw null;
     }
 
@@ -22,6 +23,7 @@ namespace Meziantou.Framework.Pdf.JavaScript
         public string? FieldName { get => throw null; }
         public Meziantou.Framework.Pdf.JavaScript.PdfFormScriptDiagnosticKind Kind { get => throw null; }
         public string Message { get => throw null; }
+        internal PdfFormScriptDiagnostic() { }
         public override string ToString() => throw null;
     }
 
@@ -44,6 +46,7 @@ namespace Meziantou.Framework.Pdf.JavaScript
 
     public sealed class PdfFormScriptException : System.Exception
     {
+        public PdfFormScriptException() { }
         public PdfFormScriptException(string? message) { }
         public PdfFormScriptException(string? message, System.Exception? innerException) { }
     }
@@ -65,11 +68,13 @@ namespace Meziantou.Framework.Pdf.JavaScript
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.JavaScript.PdfFormFieldChange> Changes { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.JavaScript.PdfFormScriptDiagnostic> Diagnostics { get => throw null; }
         public bool IsAccepted { get => throw null; }
+        internal PdfFormScriptResult() { }
     }
 
     public sealed class PdfFormScriptSession : System.IDisposable
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.JavaScript.PdfFormScriptDiagnostic> InitializationDiagnostics { get => throw null; }
+        internal PdfFormScriptSession() { }
         public void Dispose() { }
         public Meziantou.Framework.Pdf.JavaScript.PdfFormScriptResult Recalculate() => throw null;
         public Meziantou.Framework.Pdf.JavaScript.PdfFormScriptResult SetValue(string fullName, string? value) => throw null;

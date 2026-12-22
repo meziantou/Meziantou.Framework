@@ -6,11 +6,15 @@
     <Version>2.0.22</Version>
     <Description>Generate compilable C# public API stubs from .NET assemblies.</Description>
     <PackageTags>public-api, api-approval, api-diff, reflection, testing</PackageTags>
+    <!-- BadImageFormatException is the exception thrown by System.Reflection.Metadata when the metadata is not valid, so the checks of the reader throw it too -->
+    <NoWarn>$(NoWarn);MA0012</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.PublicApiGenerator.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.PublicApiGenerator.MSBuild" />
     <InternalsVisibleTo Include="Meziantou.Framework.PublicApiGenerator.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.PublicApiGenerator.Tool" />
   </ItemGroup>
 
 </Project>

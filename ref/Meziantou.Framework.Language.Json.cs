@@ -12,6 +12,7 @@ namespace Meziantou.Framework.Language.Json
         public Meziantou.Framework.Language.SyntaxToken CloseBracketToken { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Json.JsonValueSyntax> Elements { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBracketToken { get => throw null; }
+        internal JsonArraySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonArraySyntax AddElements(params Meziantou.Framework.Language.Json.JsonValueSyntax[] items) => throw null;
@@ -26,6 +27,7 @@ namespace Meziantou.Framework.Language.Json
         public Meziantou.Framework.Language.SyntaxToken EndOfFileToken { get => throw null; }
         public Meziantou.Framework.Language.Json.JsonValueSyntax? Value { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Json.JsonValueSyntax> Values { get => throw null; }
+        internal JsonDocumentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonDocumentSyntax AddValues(params Meziantou.Framework.Language.Json.JsonValueSyntax[] items) => throw null;
@@ -50,6 +52,7 @@ namespace Meziantou.Framework.Language.Json
     public sealed class JsonLiteralSyntax : Meziantou.Framework.Language.Json.JsonValueSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken LiteralToken { get => throw null; }
+        internal JsonLiteralSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonLiteralSyntax Update(Meziantou.Framework.Language.SyntaxToken literalToken) => throw null;
@@ -62,6 +65,7 @@ namespace Meziantou.Framework.Language.Json
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.Json.JsonValueSyntax Value { get => throw null; }
+        internal JsonMemberSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonMemberSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.Json.JsonValueSyntax value) => throw null;
@@ -75,6 +79,7 @@ namespace Meziantou.Framework.Language.Json
     {
         public Meziantou.Framework.Language.SyntaxToken NumberToken { get => throw null; }
         public string Text { get => throw null; }
+        internal JsonNumberSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonNumberSyntax Update(Meziantou.Framework.Language.SyntaxToken numberToken) => throw null;
@@ -87,6 +92,7 @@ namespace Meziantou.Framework.Language.Json
         public Meziantou.Framework.Language.SyntaxToken CloseBraceToken { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Json.JsonMemberSyntax> Members { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
+        internal JsonObjectSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonObjectSyntax AddMembers(params Meziantou.Framework.Language.Json.JsonMemberSyntax[] items) => throw null;
@@ -128,6 +134,7 @@ namespace Meziantou.Framework.Language.Json
     public sealed class JsonSkippedTextSyntax : Meziantou.Framework.Language.Json.JsonValueSyntax
     {
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal JsonSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonSkippedTextSyntax AddTokens(params Meziantou.Framework.Language.SyntaxToken[] items) => throw null;
@@ -139,6 +146,7 @@ namespace Meziantou.Framework.Language.Json
     {
         public Meziantou.Framework.Language.SyntaxToken StringToken { get => throw null; }
         public string Value { get => throw null; }
+        internal JsonStringSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Json.JsonStringSyntax Update(Meziantou.Framework.Language.SyntaxToken stringToken) => throw null;
@@ -149,6 +157,7 @@ namespace Meziantou.Framework.Language.Json
     public abstract class JsonSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Language.Json.JsonSyntaxNode? Parent { get => throw null; }
+        internal JsonSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Json.JsonSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Json.JsonSyntaxVisitor<TResult> visitor);
         public Meziantou.Framework.Language.Json.SyntaxKind Kind() => throw null;
@@ -176,6 +185,7 @@ namespace Meziantou.Framework.Language.Json
     public sealed class JsonSyntaxTree : Meziantou.Framework.Language.SyntaxTree
     {
         public override string? FilePath { get => throw null; }
+        internal JsonSyntaxTree() { }
         public static Meziantou.Framework.Language.Json.JsonSyntaxTree Create(Meziantou.Framework.Language.Json.JsonDocumentSyntax root, string? path = null) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.Json.JsonSyntaxTree oldTree) => throw null;
         public override System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Diagnostic> GetDiagnostics() => throw null;
@@ -232,6 +242,7 @@ namespace Meziantou.Framework.Language.Json
 
     public abstract class JsonValueSyntax : Meziantou.Framework.Language.Json.JsonSyntaxNode
     {
+        internal JsonValueSyntax() { }
     }
 
     public static class SyntaxFactory

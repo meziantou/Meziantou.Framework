@@ -44,12 +44,10 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingCompleteEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.TimeSpanToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("dur")]
         public System.TimeSpan Duration { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("estack")]
         public System.Collections.Generic.IEnumerable<string>? EndStackTrace { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.NullableTimeSpanToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("tdur")]
         public System.TimeSpan? ThreadDuration { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -112,10 +110,8 @@ namespace Meziantou.Framework.ChromiumTracing
         public System.Collections.Generic.IEnumerable<string>? StackTrace { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("tid")]
         public int? ThreadId { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.NullableDateTimeOffsetToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("tts")]
         public System.DateTimeOffset? ThreadTimestamp { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.DateTimeOffsetToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("ts")]
         public System.DateTimeOffset Timestamp { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -130,7 +126,6 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingFlowEndEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.BindingPointJsonConverter))]
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         [System.Text.Json.Serialization.JsonPropertyName("bp")]
         public Meziantou.Framework.ChromiumTracing.BindingPoint BindingPoint { get => throw null; set { } }
@@ -150,7 +145,6 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingInstantEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEventScopeJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("s")]
         public Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEventScope? Scope { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]

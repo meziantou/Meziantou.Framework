@@ -21,6 +21,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists
         public string Status { get => throw null; }
         public System.DateTimeOffset? StatusStartingTime { get => throw null; }
         public string? Territory { get => throw null; }
+        internal PdfTrustService() { }
         public Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus? GetStatus(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.DateTimeOffset time, System.Security.Cryptography.X509Certificates.X509Certificate2 trustAnchor) => throw null;
     }
 
@@ -51,6 +52,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists
         public int SequenceNumber { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.TrustedLists.PdfTrustService> Services { get => throw null; }
         public string? Territory { get => throw null; }
+        internal PdfTrustedList() { }
         public Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus? GetTrustService(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Collections.Generic.IReadOnlyCollection<System.Security.Cryptography.X509Certificates.X509Certificate2> otherCertificates, System.DateTimeOffset time) => throw null;
         public static Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList Load(System.IO.Stream stream) => throw null;
         public void Save(System.IO.Stream stream) { }
@@ -89,6 +91,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists
         public System.Uri Location { get => throw null; }
         public string? MimeType { get => throw null; }
         public string? Territory { get => throw null; }
+        internal PdfTrustedListPointer() { }
     }
 
     public sealed class PdfTrustedListSet : Meziantou.Framework.Pdf.Signing.IPdfTrustServiceProvider
@@ -96,6 +99,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListFailure> Failures { get => throw null; }
         public Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList ListOfTrustedLists { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList> Lists { get => throw null; }
+        internal PdfTrustedListSet() { }
         public Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus? GetTrustService(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Collections.Generic.IReadOnlyCollection<System.Security.Cryptography.X509Certificates.X509Certificate2> otherCertificates, System.DateTimeOffset time) => throw null;
         public static Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet Load(System.IO.Stream stream) => throw null;
         public void Save(System.IO.Stream stream) { }

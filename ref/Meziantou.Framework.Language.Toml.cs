@@ -152,6 +152,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.SyntaxToken CloseBracketToken { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Toml.TomlValueSyntax> Elements { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBracketToken { get => throw null; }
+        internal TomlArraySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlArraySyntax AddElements(params Meziantou.Framework.Language.Toml.TomlValueSyntax[] items) => throw null;
@@ -165,6 +166,7 @@ namespace Meziantou.Framework.Language.Toml
     {
         public Meziantou.Framework.Language.SyntaxToken BooleanToken { get => throw null; }
         public bool Value { get => throw null; }
+        internal TomlBooleanSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlBooleanSyntax Update(Meziantou.Framework.Language.SyntaxToken booleanToken) => throw null;
@@ -176,6 +178,7 @@ namespace Meziantou.Framework.Language.Toml
     {
         public Meziantou.Framework.Language.SyntaxToken DateTimeToken { get => throw null; }
         public object Value { get => throw null; }
+        internal TomlDateTimeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlDateTimeSyntax Update(Meziantou.Framework.Language.SyntaxToken dateTimeToken) => throw null;
@@ -188,6 +191,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Toml.TomlEntrySyntax> Entries { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Toml.TomlPropertySyntax> RootProperties { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Toml.TomlTableSyntax> Tables { get => throw null; }
+        internal TomlDocumentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlDocumentSyntax AddEntries(params Meziantou.Framework.Language.Toml.TomlEntrySyntax[] items) => throw null;
@@ -200,6 +204,7 @@ namespace Meziantou.Framework.Language.Toml
 
     public abstract class TomlEntrySyntax : Meziantou.Framework.Language.Toml.TomlSyntaxNode
     {
+        internal TomlEntrySyntax() { }
     }
 
     public static class TomlExtensions
@@ -218,6 +223,7 @@ namespace Meziantou.Framework.Language.Toml
     {
         public Meziantou.Framework.Language.SyntaxToken FloatToken { get => throw null; }
         public double Value { get => throw null; }
+        internal TomlFloatSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlFloatSyntax Update(Meziantou.Framework.Language.SyntaxToken floatToken) => throw null;
@@ -230,6 +236,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.SyntaxToken CloseBraceToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Toml.TomlPropertySyntax> Properties { get => throw null; }
+        internal TomlInlineTableSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlInlineTableSyntax AddProperties(params Meziantou.Framework.Language.Toml.TomlPropertySyntax[] items) => throw null;
@@ -243,6 +250,7 @@ namespace Meziantou.Framework.Language.Toml
     {
         public Meziantou.Framework.Language.SyntaxToken IntegerToken { get => throw null; }
         public long Value { get => throw null; }
+        internal TomlIntegerSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlIntegerSyntax Update(Meziantou.Framework.Language.SyntaxToken integerToken) => throw null;
@@ -256,6 +264,7 @@ namespace Meziantou.Framework.Language.Toml
         public System.Collections.Immutable.ImmutableArray<string> Names { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> Parts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal TomlKeySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlKeySyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -269,6 +278,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.Toml.TomlPropertySyntax Property { get => throw null; }
         public Meziantou.Framework.Language.Toml.TomlTableSyntax? Table { get => throw null; }
         public Meziantou.Framework.Language.Toml.TomlValueSyntax Value { get => throw null; }
+        internal TomlKeyValue() { }
         public override string ToString() => throw null;
     }
 
@@ -291,6 +301,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
         public Meziantou.Framework.Language.Toml.TomlKeySyntax Key { get => throw null; }
         public Meziantou.Framework.Language.Toml.TomlValueSyntax Value { get => throw null; }
+        internal TomlPropertySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlPropertySyntax Update(Meziantou.Framework.Language.Toml.TomlKeySyntax key, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Toml.TomlValueSyntax value) => throw null;
@@ -302,6 +313,7 @@ namespace Meziantou.Framework.Language.Toml
     public sealed class TomlSkippedTextSyntax : Meziantou.Framework.Language.Toml.TomlEntrySyntax
     {
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal TomlSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlSkippedTextSyntax AddTokens(params Meziantou.Framework.Language.SyntaxToken[] items) => throw null;
@@ -312,6 +324,7 @@ namespace Meziantou.Framework.Language.Toml
     public sealed class TomlSkippedValueSyntax : Meziantou.Framework.Language.Toml.TomlValueSyntax
     {
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal TomlSkippedValueSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlSkippedValueSyntax AddTokens(params Meziantou.Framework.Language.SyntaxToken[] items) => throw null;
@@ -325,6 +338,7 @@ namespace Meziantou.Framework.Language.Toml
         public bool IsMultiLine { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken StringToken { get => throw null; }
         public string Value { get => throw null; }
+        internal TomlStringSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlStringSyntax Update(Meziantou.Framework.Language.SyntaxToken stringToken) => throw null;
@@ -335,6 +349,7 @@ namespace Meziantou.Framework.Language.Toml
     public abstract class TomlSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Language.Toml.TomlSyntaxNode? Parent { get => throw null; }
+        internal TomlSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor);
         public Meziantou.Framework.Language.Toml.SyntaxKind Kind() => throw null;
@@ -368,6 +383,7 @@ namespace Meziantou.Framework.Language.Toml
     {
         public override string? FilePath { get => throw null; }
         public Meziantou.Framework.Language.Toml.TomlParseOptions Options { get => throw null; }
+        internal TomlSyntaxTree() { }
         public static Meziantou.Framework.Language.Toml.TomlSyntaxTree Create(Meziantou.Framework.Language.Toml.TomlDocumentSyntax root, string? path = null) => throw null;
         public static Meziantou.Framework.Language.Toml.TomlSyntaxTree Create(Meziantou.Framework.Language.Toml.TomlDocumentSyntax root, Meziantou.Framework.Language.Toml.TomlParseOptions? options, string? path = null) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.Toml.TomlSyntaxTree oldTree) => throw null;
@@ -445,6 +461,7 @@ namespace Meziantou.Framework.Language.Toml
         public Meziantou.Framework.Language.Toml.TomlKeySyntax Key { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBracketToken { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Toml.TomlPropertySyntax> Properties { get => throw null; }
+        internal TomlTableSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Toml.TomlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Toml.TomlTableSyntax Update(Meziantou.Framework.Language.SyntaxToken openBracketToken, Meziantou.Framework.Language.Toml.TomlKeySyntax key, Meziantou.Framework.Language.SyntaxToken closeBracketToken) => throw null;
@@ -455,6 +472,7 @@ namespace Meziantou.Framework.Language.Toml
 
     public abstract class TomlValueSyntax : Meziantou.Framework.Language.Toml.TomlSyntaxNode
     {
+        internal TomlValueSyntax() { }
     }
 
     public enum TomlVersion

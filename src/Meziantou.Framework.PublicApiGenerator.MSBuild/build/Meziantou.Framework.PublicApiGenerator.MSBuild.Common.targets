@@ -1,0 +1,35 @@
+<Project>
+  <!-- Imported by the targets of the build and buildMultiTargeting folders -->
+  <PropertyGroup>
+    <_PublicApiGeneratorTaskAssemblyPath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tasks', 'Meziantou.Framework.PublicApiGenerator.MSBuild.dll'))</_PublicApiGeneratorTaskAssemblyPath>
+    <_PublicApiGeneratorResolvedOutputPath Condition="'$(PublicApiGeneratorOutputPath)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublicApiGeneratorOutputPath)'))</_PublicApiGeneratorResolvedOutputPath>
+
+    <!-- The task needs .NET. MSBuild.exe and Visual Studio run on .NET Framework, and can only run a .NET task in another process since the version 18. -->
+    <_PublicApiGeneratorIsMSBuildSupported Condition="'$(_PublicApiGeneratorIsMSBuildSupported)' == '' and ('$(MSBuildRuntimeType)' == 'Core' or $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0')))">true</_PublicApiGeneratorIsMSBuildSupported>
+    <_PublicApiGeneratorIsRequested Condition="('$(PublicApiGeneratorGenerateOnBuild)' == 'true' or '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true') and '$(DesignTimeBuild)' != 'true'">true</_PublicApiGeneratorIsRequested>
+    <_PublicApiGeneratorEnabled Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' == 'true'">true</_PublicApiGeneratorEnabled>
+  </PropertyGroup>
+
+  <UsingTask TaskName="Meziantou.Framework.PublicApiGenerator.MSBuild.GeneratePublicApiTask"
+             AssemblyFile="$(_PublicApiGeneratorTaskAssemblyPath)"
+             Condition="'$(MSBuildRuntimeType)' == 'Core' and Exists('$(_PublicApiGeneratorTaskAssemblyPath)')" />
+  <UsingTask TaskName="Meziantou.Framework.PublicApiGenerator.MSBuild.GeneratePublicApiTask"
+             AssemblyFile="$(_PublicApiGeneratorTaskAssemblyPath)"
+             Runtime="NET"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(MSBuildRuntimeType)' != 'Core' and '$(_PublicApiGeneratorIsMSBuildSupported)' == 'true' and Exists('$(_PublicApiGeneratorTaskAssemblyPath)')" />
+
+  <Target Name="_PublicApiGeneratorValidateConfiguration"
+          Condition="'$(_PublicApiGeneratorEnabled)' == 'true'">
+    <Error Condition="'$(PublicApiGeneratorOutputPath)' == ''"
+           Text="The 'PublicApiGeneratorOutputPath' property must be set when 'PublicApiGeneratorGenerateOnBuild' or 'PublicApiGeneratorVerifyNoChangeOnBuild' is true." />
+  </Target>
+
+  <!-- Logged once per project: the builds of the target frameworks of a multi-targeted project do not log it -->
+  <Target Name="_PublicApiGeneratorWarnUnsupportedMSBuild"
+          AfterTargets="Build"
+          Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' != 'true' and ('$(IsCrossTargetingBuild)' == 'true' or '$(TargetFrameworks)' == '')">
+    <Warning Code="MFPG0001"
+             Text="The public API files are not generated nor checked: Meziantou.Framework.PublicApiGenerator.MSBuild requires 'dotnet build', or MSBuild 18 or later (Visual Studio 2026). The current version is MSBuild $(MSBuildVersion)." />
+  </Target>
+</Project>

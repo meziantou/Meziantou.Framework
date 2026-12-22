@@ -50,6 +50,7 @@ namespace Meziantou.Framework.WebTransport
         public Meziantou.Framework.WebTransport.WebTransportError Error { get => throw null; }
         public int? StatusCode { get => throw null; init { } }
         public uint? StreamErrorCode { get => throw null; init { } }
+        public WebTransportException() { }
         public WebTransportException(string message) { }
         public WebTransportException(string message, System.Exception? innerException) { }
         public WebTransportException(Meziantou.Framework.WebTransport.WebTransportError error, string message, System.Exception? innerException = null) { }
@@ -58,6 +59,7 @@ namespace Meziantou.Framework.WebTransport
     public sealed class WebTransportListener : System.IAsyncDisposable
     {
         public System.Net.IPEndPoint LocalEndPoint { get => throw null; }
+        internal WebTransportListener() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.WebTransport.WebTransportSessionRequest> AcceptAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public static System.Threading.Tasks.ValueTask<Meziantou.Framework.WebTransport.WebTransportListener> ListenAsync(Meziantou.Framework.WebTransport.WebTransportListenerOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -87,6 +89,7 @@ namespace Meziantou.Framework.WebTransport
         public System.Net.IPEndPoint? RemoteEndPoint { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string, string>> ResponseHeaders { get => throw null; }
         public long SessionId { get => throw null; }
+        internal WebTransportSession() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.WebTransport.WebTransportStream> AcceptStreamAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask CloseAsync(uint errorCode = 0U, string reason = "", System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.ValueTask<Meziantou.Framework.WebTransport.WebTransportSession> ConnectAsync(System.Uri uri, Meziantou.Framework.WebTransport.WebTransportClientOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -107,6 +110,7 @@ namespace Meziantou.Framework.WebTransport
         public string Path { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Protocols { get => throw null; }
         public System.Net.IPEndPoint? RemoteEndPoint { get => throw null; }
+        internal WebTransportSessionRequest() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.WebTransport.WebTransportSession> AcceptAsync(string? protocol = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? headers = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask RejectAsync(int statusCode = 404, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>? headers = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
@@ -127,6 +131,7 @@ namespace Meziantou.Framework.WebTransport
         public Meziantou.Framework.WebTransport.WebTransportSession Session { get => throw null; }
         public Meziantou.Framework.MsQuic.MsQuicStreamType Type { get => throw null; }
         public System.Threading.Tasks.Task WritesClosed { get => throw null; }
+        internal WebTransportStream() { }
         public void Abort(Meziantou.Framework.MsQuic.MsQuicAbortDirection abortDirection, uint errorCode) { }
         public void CompleteWrites() { }
         protected override void Dispose(bool disposing) { }

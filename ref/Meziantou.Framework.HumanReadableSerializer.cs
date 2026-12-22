@@ -109,6 +109,7 @@ namespace Meziantou.Framework.HumanReadable
 
     public class HumanReadableSerializerException : System.Exception
     {
+        public HumanReadableSerializerException() { }
         public HumanReadableSerializerException(string message) { }
         public HumanReadableSerializerException(string message, System.Exception innerException) { }
     }
@@ -208,6 +209,7 @@ namespace Meziantou.Framework.HumanReadable.Converters
         public System.Collections.Generic.ISet<string> ExcludedHeaderNames { get => throw null; }
         public System.Collections.Generic.IList<Meziantou.Framework.HumanReadable.Converters.HttpHeaderValueFormatter> HeaderValueTransformer { get => throw null; }
         public bool OmitProtocolVersion { get => throw null; set { } }
+        public HumanReadableHttpMessageOptions() { }
         protected HumanReadableHttpMessageOptions(Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpMessageOptions original) { }
         public virtual bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpMessageOptions? other) => throw null;
         public override bool Equals(object? obj) => throw null;
@@ -269,6 +271,7 @@ namespace Meziantou.Framework.HumanReadable.ValueFormatters
 
     public sealed class JsonFormatter : Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter
     {
+        public JsonFormatter() { }
         public JsonFormatter(Meziantou.Framework.HumanReadable.ValueFormatters.JsonFormatterOptions? options) { }
         public override void Format(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, string? value, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }
@@ -312,6 +315,7 @@ namespace Meziantou.Framework.HumanReadable.ValueFormatters
 
     public sealed class XmlFormatter : Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter
     {
+        public XmlFormatter() { }
         public XmlFormatter(Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions? options) { }
         public override void Format(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, string? value, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }

@@ -13,6 +13,7 @@ namespace Meziantou.Framework.Globalization
         public string NumberingSystem { get => throw null; }
         public Meziantou.Framework.Globalization.RelativeTimeNumeric Numeric { get => throw null; }
         public Meziantou.Framework.Globalization.RelativeTimeStyle Style { get => throw null; }
+        internal RelativeTimeFormatter() { }
         public string Format(System.TimeSpan offset) => throw null;
         public string Format(System.DateTime dateTime, System.TimeProvider? timeProvider = null) => throw null;
         public string Format(System.DateTimeOffset dateTime, System.DateTimeOffset relativeTo) => throw null;

@@ -12,9 +12,9 @@ namespace Meziantou.Framework
         public static string RevealToString(this Meziantou.Framework.SensitiveData<char> secret) => throw null;
     }
 
-    [System.ComponentModel.TypeConverter(typeof(Meziantou.Framework.SensitiveDataTypeConverter))]
     public sealed class SensitiveData<T> : System.IDisposable where T : unmanaged
     {
+        internal SensitiveData() { }
         public Meziantou.Framework.SensitiveData<T> Clone() => throw null;
         public void Dispose() { }
         public int GetLength() => throw null;

@@ -62,6 +62,7 @@ namespace Meziantou.Framework.Diagrams
     public abstract class ArchitectureNode
     {
         public string Id { get => throw null; }
+        internal ArchitectureNode() { }
         public override string ToString() => throw null;
     }
 
@@ -141,6 +142,7 @@ namespace Meziantou.Framework.Diagrams
     public abstract class BlockDiagramItem
     {
         public int Span { get => throw null; set { } }
+        internal BlockDiagramItem() { }
     }
 
     public sealed class BlockDiagramSpace : Meziantou.Framework.Diagrams.BlockDiagramItem
@@ -224,6 +226,7 @@ namespace Meziantou.Framework.Diagrams
         public string? Link { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
         public string? Tags { get => throw null; set { } }
+        internal C4Item() { }
         public override string ToString() => throw null;
     }
 
@@ -289,6 +292,7 @@ namespace Meziantou.Framework.Diagrams
         public string? Link { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
         public string? Tooltip { get => throw null; set { } }
+        internal ClassDiagramElement() { }
         public override string ToString() => throw null;
     }
 
@@ -424,6 +428,7 @@ namespace Meziantou.Framework.Diagrams
         public Meziantou.Framework.VectorGraphics.ITextMeasurer? TextMeasurer { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramTheme Theme { get => throw null; set { } }
         public string? Title { get => throw null; set { } }
+        internal Diagram() { }
         public Meziantou.Framework.VectorGraphics.Scene CreateScene(Meziantou.Framework.VectorGraphics.ITextMeasurer? textMeasurer = null) => throw null;
         public string ToSvg(Meziantou.Framework.VectorGraphics.SvgRenderOptions? options = null) => throw null;
         public void WriteSvg(System.IO.Stream stream, Meziantou.Framework.VectorGraphics.SvgRenderOptions? options = null) { }
@@ -596,6 +601,7 @@ namespace Meziantou.Framework.Diagrams
         public string Id { get => throw null; }
         public Meziantou.Framework.Diagrams.DiagramText? Label { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
+        internal ErElement() { }
         public override string ToString() => throw null;
     }
 
@@ -761,6 +767,7 @@ namespace Meziantou.Framework.Diagrams
         public string? Link { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
         public string? Tooltip { get => throw null; set { } }
+        internal FlowchartElement() { }
         public override string ToString() => throw null;
     }
 
@@ -1018,6 +1025,7 @@ namespace Meziantou.Framework.Diagrams
 
     public abstract class GitGraphOperation
     {
+        internal GitGraphOperation() { }
     }
 
     public enum GitGraphOrientation
@@ -1159,6 +1167,7 @@ namespace Meziantou.Framework.Diagrams
 
     public abstract class RailroadExpression
     {
+        internal RailroadExpression() { }
         public static Meziantou.Framework.Diagrams.RailroadChoice Choice(params System.Collections.Generic.IEnumerable<Meziantou.Framework.Diagrams.RailroadExpression> alternatives) => throw null;
         public static Meziantou.Framework.Diagrams.RailroadNonterminal Nonterminal(string name) => throw null;
         public static Meziantou.Framework.Diagrams.RailroadRepetition OneOrMore(Meziantou.Framework.Diagrams.RailroadExpression expression) => throw null;
@@ -1248,6 +1257,7 @@ namespace Meziantou.Framework.Diagrams
         public System.Collections.Generic.IList<string> CssClasses { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
+        internal RequirementDiagramNode() { }
         public override string ToString() => throw null;
     }
 
@@ -1440,6 +1450,7 @@ namespace Meziantou.Framework.Diagrams
 
     public abstract class SequenceStep
     {
+        internal SequenceStep() { }
     }
 
     public sealed class StateDiagram : Meziantou.Framework.Diagrams.Diagram
@@ -1651,6 +1662,7 @@ namespace Meziantou.Framework.Diagrams
         public string Id { get => throw null; }
         public Meziantou.Framework.Diagrams.DiagramText? Label { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramStyle? Style { get => throw null; set { } }
+        internal UseCaseDiagramElement() { }
         public override string ToString() => throw null;
     }
 

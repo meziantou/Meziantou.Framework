@@ -7,8 +7,7 @@ namespace Meziantou.Framework.PublicApiGenerator;
 /// It is used to find the members that hide an inherited member (<c>new</c> in C#), as this is not recorded in metadata.
 /// </summary>
 /// <remarks>
-/// Types are compared using a canonical name, so both the reflection and the metadata readers get the same result:
-/// the metadata full name of the type, <c>!0</c> for the generic parameters of the type that declares the hiding member
+/// Types are compared using a canonical name, so that the types of several assemblies can be compared: the metadata full name of the type, <c>!0</c> for the generic parameters of the type that declares the hiding member
 /// and <c>!!0</c> for the generic parameters of a method.
 /// </remarks>
 internal sealed class InheritedMemberSet

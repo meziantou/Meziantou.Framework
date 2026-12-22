@@ -48,6 +48,7 @@ namespace Meziantou.Framework.DiffEngine
         public string Name { get => throw null; }
         public bool SupportsText { get => throw null; }
         public Meziantou.Framework.DiffEngine.DiffTool Tool { get => throw null; }
+        internal ResolvedTool() { }
         public string GetArguments(string tempFile, string targetFile) => throw null;
     }
 }

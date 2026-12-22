@@ -10,7 +10,7 @@ namespace Meziantou.Framework.WasmEngine
         public WasmAllocationException(string message, System.Exception? innerException) { }
     }
 
-    public ref struct WasmCaller
+    public readonly ref struct WasmCaller
     {
         public Meziantou.Framework.WasmEngine.WasmInstance? Instance { get => throw null; }
         public Meziantou.Framework.WasmEngine.WasmStore Store { get => throw null; }
@@ -26,12 +26,14 @@ namespace Meziantou.Framework.WasmEngine
 
     public abstract class WasmException : System.Exception
     {
+        internal WasmException() { }
     }
 
     public abstract class WasmExceptionReference
     {
         public abstract int ArgumentCount { get; }
         public abstract Meziantou.Framework.WasmEngine.WasmTag Tag { get; }
+        internal WasmExceptionReference() { }
         public abstract Meziantou.Framework.WasmEngine.WasmValue GetArgument(int index);
     }
 
@@ -52,6 +54,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmExtern
     {
         public abstract Meziantou.Framework.WasmEngine.WasmExternKind Kind { get; }
+        internal WasmExtern() { }
     }
 
     public enum WasmExternKind : byte
@@ -66,6 +69,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmExternType
     {
         public abstract Meziantou.Framework.WasmEngine.WasmExternKind Kind { get; }
+        internal WasmExternType() { }
     }
 
     public abstract class WasmFunction : Meziantou.Framework.WasmEngine.WasmExtern
@@ -73,6 +77,7 @@ namespace Meziantou.Framework.WasmEngine
         public object? HostState { get => throw null; }
         public override Meziantou.Framework.WasmEngine.WasmExternKind Kind { get => throw null; }
         public abstract Meziantou.Framework.WasmEngine.WasmFunctionType Type { get; }
+        internal WasmFunction() { }
         public Meziantou.Framework.WasmEngine.WasmValue[] Call(params System.ReadOnlySpan<Meziantou.Framework.WasmEngine.WasmValue> arguments) => throw null;
         public abstract void Invoke(System.ReadOnlySpan<Meziantou.Framework.WasmEngine.WasmValue> arguments, System.Span<Meziantou.Framework.WasmEngine.WasmValue> results);
     }
@@ -88,12 +93,14 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmGcObject
     {
         public abstract bool IsArray { get; }
+        internal WasmGcObject() { }
     }
 
     public abstract class WasmGlobal : Meziantou.Framework.WasmEngine.WasmExtern
     {
         public override Meziantou.Framework.WasmEngine.WasmExternKind Kind { get => throw null; }
         public abstract Meziantou.Framework.WasmEngine.WasmGlobalType Type { get; }
+        internal WasmGlobal() { }
         public abstract Meziantou.Framework.WasmEngine.WasmValue Get();
         public abstract void Set(Meziantou.Framework.WasmEngine.WasmValue value);
     }
@@ -177,6 +184,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmInstance
     {
         public abstract System.Collections.Generic.IReadOnlyList<(string Name, Meziantou.Framework.WasmEngine.WasmExtern Value)> Exports { get; }
+        internal WasmInstance() { }
         public Meziantou.Framework.WasmEngine.WasmExtern? GetExport(string name) => throw null;
         public Meziantou.Framework.WasmEngine.WasmFunction? GetFunction(string name) => throw null;
         public Meziantou.Framework.WasmEngine.WasmGlobal? GetGlobal(string name) => throw null;
@@ -199,6 +207,7 @@ namespace Meziantou.Framework.WasmEngine
         public abstract ulong Size { get; }
         public abstract Meziantou.Framework.WasmEngine.WasmMemoryType Type { get; }
         public event System.EventHandler? DataChanged;
+        internal WasmMemory() { }
         public virtual uint AtomicNotify(ulong address, uint count) => throw null;
         public virtual Meziantou.Framework.WasmEngine.WasmWaitResult AtomicWait(ulong address, long expected, int size, System.TimeSpan? timeout, Meziantou.Framework.WasmEngine.WasmWaitSignal? signal = null) => throw null;
         public virtual System.Span<byte> GetSpan() => throw null;
@@ -224,6 +233,7 @@ namespace Meziantou.Framework.WasmEngine
         public abstract System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.WasmImport> Imports { get; }
         public abstract bool IsLoadedFromCodeCache { get; }
         public abstract Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get; }
+        internal WasmModule() { }
         public abstract byte[] CreateCodeCache();
         public System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>> GetCustomSections(string name) => throw null;
         public virtual bool IsMutableI16ArrayParameter(Meziantou.Framework.WasmEngine.WasmFunctionType functionType, int parameterIndex) => throw null;
@@ -268,6 +278,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmStore : System.IDisposable
     {
         public abstract Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get; }
+        internal WasmStore() { }
         public virtual void CheckInterrupt() { }
         public abstract Meziantou.Framework.WasmEngine.WasmExceptionReference CreateException(Meziantou.Framework.WasmEngine.WasmTag tag, System.ReadOnlySpan<Meziantou.Framework.WasmEngine.WasmValue> payload);
         public abstract Meziantou.Framework.WasmEngine.WasmFunction CreateFunction(Meziantou.Framework.WasmEngine.WasmFunctionType type, Meziantou.Framework.WasmEngine.WasmHostCallback callback, object? state = null);
@@ -300,6 +311,7 @@ namespace Meziantou.Framework.WasmEngine
         public override Meziantou.Framework.WasmEngine.WasmExternKind Kind { get => throw null; }
         public abstract ulong Size { get; }
         public abstract Meziantou.Framework.WasmEngine.WasmTableType Type { get; }
+        internal WasmTable() { }
         public abstract Meziantou.Framework.WasmEngine.WasmValue Get(ulong index);
         public abstract ulong Grow(ulong delta, Meziantou.Framework.WasmEngine.WasmValue value);
         public abstract void Set(ulong index, Meziantou.Framework.WasmEngine.WasmValue value);
@@ -319,6 +331,7 @@ namespace Meziantou.Framework.WasmEngine
     {
         public override Meziantou.Framework.WasmEngine.WasmExternKind Kind { get => throw null; }
         public abstract Meziantou.Framework.WasmEngine.WasmTagType Type { get; }
+        internal WasmTag() { }
     }
 
     public sealed class WasmTagType : Meziantou.Framework.WasmEngine.WasmExternType
@@ -443,6 +456,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public abstract class ComponentAsyncValueType : Meziantou.Framework.WasmEngine.Components.ComponentValueType
     {
         public Meziantou.Framework.WasmEngine.Components.ComponentValueType? ElementType { get => throw null; }
+        internal ComponentAsyncValueType() { }
         public override bool Equals(Meziantou.Framework.WasmEngine.Components.ComponentValueType? other) => throw null;
         public override int GetHashCode() => throw null;
     }
@@ -458,6 +472,7 @@ namespace Meziantou.Framework.WasmEngine.Components
         public Meziantou.Framework.WasmEngine.WasmStore Store { get => throw null; }
         public System.Threading.CancellationToken StoreDisposedToken { get => throw null; }
         public Meziantou.Framework.WasmEngine.Components.ComponentFunctionType Type { get => throw null; }
+        internal ComponentCallContext() { }
         public void RunInBackground(System.Func<System.Threading.Tasks.Task> operation) { }
     }
 
@@ -483,6 +498,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.WasmEngine.Components.ComponentExternDescriptor> Exports { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.WasmEngine.Components.ComponentExternDescriptor> Imports { get => throw null; }
+        internal ComponentComponentType() { }
         public override string ToString() => throw null;
     }
 
@@ -532,6 +548,7 @@ namespace Meziantou.Framework.WasmEngine.Components
         public Meziantou.Framework.WasmEngine.Components.ComponentModuleType? ModuleType { get => throw null; }
         public Meziantou.Framework.WasmEngine.Components.ComponentType? Type { get => throw null; }
         public Meziantou.Framework.WasmEngine.Components.ComponentValueType? ValueType { get => throw null; }
+        internal ComponentExternType() { }
         public override string ToString() => throw null;
     }
 
@@ -561,6 +578,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public sealed class ComponentFunction
     {
         public Meziantou.Framework.WasmEngine.Components.ComponentFunctionType? Type { get => throw null; }
+        internal ComponentFunction() { }
         public Meziantou.Framework.WasmEngine.Components.ComponentValue? Call(params Meziantou.Framework.WasmEngine.Components.ComponentValue[] arguments) => throw null;
         public static Meziantou.Framework.WasmEngine.Components.ComponentFunction FromAsyncCallback(Meziantou.Framework.WasmEngine.Components.ComponentHostAsyncCallback callback, Meziantou.Framework.WasmEngine.Components.ComponentFunctionType? type = null) => throw null;
         public static Meziantou.Framework.WasmEngine.Components.ComponentFunction FromCallback(Meziantou.Framework.WasmEngine.Components.ComponentHostCallback callback, Meziantou.Framework.WasmEngine.Components.ComponentFunctionType? type = null) => throw null;
@@ -581,6 +599,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public sealed class ComponentFutureReader : System.IDisposable
     {
         public Meziantou.Framework.WasmEngine.Components.ComponentValueType? ElementType { get => throw null; }
+        internal ComponentFutureReader() { }
         public void Dispose() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.WasmEngine.Components.ComponentValue?> ReadAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
@@ -592,6 +611,7 @@ namespace Meziantou.Framework.WasmEngine.Components
 
     public sealed class ComponentFutureWriter
     {
+        internal ComponentFutureWriter() { }
         public static Meziantou.Framework.WasmEngine.Components.ComponentFutureWriter Create(Meziantou.Framework.WasmEngine.Components.ComponentValueType? elementType, out Meziantou.Framework.WasmEngine.Components.ComponentValue readable) => throw null;
         public void Write(Meziantou.Framework.WasmEngine.Components.ComponentValue? value) { }
     }
@@ -599,6 +619,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public abstract class ComponentHandleType : Meziantou.Framework.WasmEngine.Components.ComponentValueType
     {
         public Meziantou.Framework.WasmEngine.Components.ComponentResourceType Resource { get => throw null; }
+        internal ComponentHandleType() { }
         public override bool Equals(Meziantou.Framework.WasmEngine.Components.ComponentValueType? other) => throw null;
         public override int GetHashCode() => throw null;
     }
@@ -622,6 +643,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public sealed class ComponentInstanceType : Meziantou.Framework.WasmEngine.Components.ComponentType
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.WasmEngine.Components.ComponentExternDescriptor> Exports { get => throw null; }
+        internal ComponentInstanceType() { }
         public Meziantou.Framework.WasmEngine.Components.ComponentExternType? GetExport(string name) => throw null;
         public override string ToString() => throw null;
     }
@@ -629,6 +651,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public abstract class ComponentLabelsType : Meziantou.Framework.WasmEngine.Components.ComponentValueType
     {
         public System.Collections.Immutable.ImmutableArray<string> Labels { get => throw null; }
+        internal ComponentLabelsType() { }
         public override bool Equals(Meziantou.Framework.WasmEngine.Components.ComponentValueType? other) => throw null;
         public override int GetHashCode() => throw null;
     }
@@ -655,6 +678,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.WasmEngine.WasmExport> Exports { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.WasmEngine.WasmImport> Imports { get => throw null; }
+        internal ComponentModuleType() { }
     }
 
     public sealed class ComponentOptionType : Meziantou.Framework.WasmEngine.Components.ComponentValueType
@@ -672,6 +696,7 @@ namespace Meziantou.Framework.WasmEngine.Components
 
     public sealed class ComponentPrimitiveType : Meziantou.Framework.WasmEngine.Components.ComponentValueType
     {
+        internal ComponentPrimitiveType() { }
         public override bool Equals(Meziantou.Framework.WasmEngine.Components.ComponentValueType? other) => throw null;
         public override int GetHashCode() => throw null;
     }
@@ -713,6 +738,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     {
         public Meziantou.Framework.WasmEngine.Components.ComponentValueType? ElementType { get => throw null; }
         public bool IsCompleted { get => throw null; }
+        internal ComponentStreamReader() { }
         public void Dispose() { }
         public System.Threading.Tasks.ValueTask<int> ReadAsync(System.Memory<byte> destination, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.WasmEngine.Components.ComponentValue[]> ReadAsync(int maxCount, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -727,6 +753,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     {
         public bool IsReaderDropped { get => throw null; }
         public System.Threading.CancellationToken ReaderDroppedToken { get => throw null; }
+        internal ComponentStreamWriter() { }
         public static Meziantou.Framework.WasmEngine.Components.ComponentStreamWriter Create(Meziantou.Framework.WasmEngine.Components.ComponentValueType? elementType, out Meziantou.Framework.WasmEngine.Components.ComponentValue readable) => throw null;
         public void Dispose() { }
         public System.Threading.Tasks.ValueTask<int> WriteAsync(Meziantou.Framework.WasmEngine.Components.ComponentValue[] values, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -743,6 +770,7 @@ namespace Meziantou.Framework.WasmEngine.Components
 
     public abstract class ComponentType
     {
+        internal ComponentType() { }
     }
 
     public readonly struct ComponentValue : System.IEquatable<Meziantou.Framework.WasmEngine.Components.ComponentValue>
@@ -850,9 +878,10 @@ namespace Meziantou.Framework.WasmEngine.Components
         public static Meziantou.Framework.WasmEngine.Components.ComponentPrimitiveType U32 { get => throw null; }
         public static Meziantou.Framework.WasmEngine.Components.ComponentPrimitiveType U64 { get => throw null; }
         public static Meziantou.Framework.WasmEngine.Components.ComponentPrimitiveType U8 { get => throw null; }
+        internal ComponentValueType() { }
         public abstract bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.WasmEngine.Components.ComponentValueType? other);
         public sealed override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
-        public abstract int GetHashCode();
+        public abstract override int GetHashCode();
         public sealed override string ToString() => throw null;
     }
 
@@ -901,6 +930,7 @@ namespace Meziantou.Framework.WasmEngine.Components
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.Components.WasmComponentImport> Exports { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.Components.WasmComponentImport> Imports { get => throw null; }
         public Meziantou.Framework.WasmEngine.WasmRuntime Runtime { get => throw null; }
+        internal WasmComponent() { }
     }
 
     public readonly struct WasmComponentImport : System.IEquatable<Meziantou.Framework.WasmEngine.Components.WasmComponentImport>
@@ -924,6 +954,7 @@ namespace Meziantou.Framework.WasmEngine.Components
     public sealed class WasmComponentInstance
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.Components.WasmComponentImport> Exports { get => throw null; }
+        internal WasmComponentInstance() { }
         public Meziantou.Framework.WasmEngine.Components.ComponentFunction? GetFunction(string name) => throw null;
         public Meziantou.Framework.WasmEngine.Components.WasmComponentInstance? GetInstance(string name) => throw null;
         public Meziantou.Framework.WasmEngine.Components.ComponentType? GetType(string name) => throw null;

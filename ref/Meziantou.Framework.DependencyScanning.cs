@@ -12,7 +12,7 @@
 
 namespace Meziantou.Framework.DependencyScanning
 {
-    public ref struct CandidateFileContext
+    public readonly ref struct CandidateFileContext
     {
         public System.ReadOnlySpan<char> Directory { get => throw null; }
         public System.ReadOnlySpan<char> FileName { get => throw null; }
@@ -65,6 +65,7 @@ namespace Meziantou.Framework.DependencyScanning
 
     public class DependencyScannerException : System.Exception
     {
+        public DependencyScannerException() { }
         public DependencyScannerException(string? message) { }
         public DependencyScannerException(string? message, System.Exception? innerException) { }
     }

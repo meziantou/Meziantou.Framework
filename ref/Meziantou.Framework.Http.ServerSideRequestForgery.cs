@@ -26,6 +26,7 @@ namespace Meziantou.Framework.Http.ServerSideRequestForgery
 
     public sealed class ServerSideRequestForgeryException : System.Exception
     {
+        public ServerSideRequestForgeryException() { }
         public ServerSideRequestForgeryException(string message) { }
         public ServerSideRequestForgeryException(string message, System.Exception innerException) { }
     }

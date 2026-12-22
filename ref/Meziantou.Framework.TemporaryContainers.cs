@@ -10,7 +10,6 @@ namespace Meziantou.Framework.TemporaryContainers
 {
     public sealed class BindMount : Meziantou.Framework.TemporaryContainers.IMount, System.IEquatable<Meziantou.Framework.TemporaryContainers.BindMount>
     {
-        string Meziantou.Framework.TemporaryContainers.IMount.ContainerPath { get => throw null; }
         public bool ReadOnly { get => throw null; init { } }
         public string Source { get => throw null; init { } }
         public string Target { get => throw null; init { } }
@@ -43,6 +42,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public System.Collections.Generic.IReadOnlyList<string> RemovedImages { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> RemovedNetworks { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> RemovedVolumes { get => throw null; }
+        internal ContainerCleanupResult() { }
     }
 
     public enum ContainerCleanupScope
@@ -54,6 +54,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerCommandCollection : System.Collections.Generic.IEnumerable<string>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerCommandCollection() { }
         public void Add(string value) { }
         public void AddRange(System.Collections.Generic.IEnumerable<string> values) { }
         public void Clear() { }
@@ -138,6 +139,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerEnvironmentCollection : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerEnvironmentCollection() { }
         public void Add(string name, string value) { }
         public bool Contains(string name) => throw null;
         public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, string>> GetEnumerator() => throw null;
@@ -152,6 +154,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public int ExitCode { get => throw null; }
         public string StandardError { get => throw null; }
         public string StandardOutput { get => throw null; }
+        public ContainerExecException() { }
         public ContainerExecException(string message) { }
         public ContainerExecException(string message, System.Exception innerException) { }
     }
@@ -234,6 +237,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerLabelCollection : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerLabelCollection() { }
         public void Add(string name, string value) { }
         public bool Contains(string name) => throw null;
         public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, string>> GetEnumerator() => throw null;
@@ -246,6 +250,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public bool CaptureStandardError { get => throw null; set { } }
         public bool CaptureStandardOutput { get => throw null; set { } }
         public Microsoft.Extensions.Logging.ILogger? Logger { get => throw null; set { } }
+        internal ContainerLoggingOptions() { }
     }
 
     public sealed class ContainerLogsOptions
@@ -261,6 +266,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerMountCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.TemporaryContainers.IMount>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerMountCollection() { }
         public void Add(Meziantou.Framework.TemporaryContainers.IMount mount) { }
         public void AddBindMount(string hostPath, string containerPath, bool readOnly = false) { }
         public void AddTmpfs(string containerPath) { }
@@ -277,6 +283,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public System.Collections.Generic.IReadOnlyList<string> Aliases { get => throw null; }
         public string Network { get => throw null; }
         public Meziantou.Framework.TemporaryContainers.TemporaryNetwork? TemporaryNetwork { get => throw null; }
+        internal ContainerNetworkAttachment() { }
     }
 
     public sealed class ContainerNetworkOptions
@@ -284,6 +291,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public string? Alias { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.TemporaryContainers.ContainerNetworkAttachment> Attachments { get => throw null; }
         public string? Network { get => throw null; set { } }
+        internal ContainerNetworkOptions() { }
         public void Add(Meziantou.Framework.TemporaryContainers.TemporaryNetwork network, params string[] aliases) { }
         public void Add(string network, params string[] aliases) { }
         public bool Remove(string network) => throw null;
@@ -310,6 +318,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerPortCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.TemporaryContainers.ContainerPort>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerPortCollection() { }
         public void Add(Meziantou.Framework.TemporaryContainers.ContainerPort port) { }
         public void Add(int containerPort) { }
         public void Add(int hostPort, int containerPort) { }
@@ -328,6 +337,7 @@ namespace Meziantou.Framework.TemporaryContainers
     {
         public string ContainerId { get => throw null; }
         public string SessionId { get => throw null; }
+        internal ContainerReaper() { }
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
     }
 
@@ -346,6 +356,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public bool ReadOnlyRootFilesystem { get => throw null; set { } }
         public long? SharedMemorySize { get => throw null; set { } }
         public System.Collections.Generic.IList<Meziantou.Framework.TemporaryContainers.ContainerUlimit> Ulimits { get => throw null; }
+        internal ContainerResourceOptions() { }
     }
 
     public abstract class ContainerRuntime
@@ -356,6 +367,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public static Meziantou.Framework.TemporaryContainers.ContainerRuntime DockerApi { get => throw null; }
         public static Meziantou.Framework.TemporaryContainers.ContainerRuntime Podman { get => throw null; }
         public static Meziantou.Framework.TemporaryContainers.ContainerRuntime Wslc { get => throw null; }
+        internal ContainerRuntime() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.TemporaryContainers.ContainerCleanupResult> CleanupAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.TemporaryContainers.ContainerCleanupResult> CleanupAsync(Meziantou.Framework.TemporaryContainers.ContainerCleanupOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public virtual System.Threading.Tasks.Task<bool> IsSupportedAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -372,6 +384,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public string? StandardError { get => throw null; }
         public string? StandardOutput { get => throw null; }
         public System.Net.HttpStatusCode? StatusCode { get => throw null; }
+        public ContainerRuntimeException() { }
         public ContainerRuntimeException(string message) { }
         public ContainerRuntimeException(string message, System.Exception innerException) { }
     }
@@ -405,6 +418,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class ContainerWaitStrategyCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.TemporaryContainers.IWaitStrategy>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal ContainerWaitStrategyCollection() { }
         public void Add(Meziantou.Framework.TemporaryContainers.IWaitStrategy strategy) { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.TemporaryContainers.IWaitStrategy> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -474,6 +488,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public closed class ImageSource : System.IEquatable<Meziantou.Framework.TemporaryContainers.ImageSource>
     {
         protected virtual System.Type EqualityContract { get => throw null; }
+        protected ImageSource() { }
         protected ImageSource(Meziantou.Framework.TemporaryContainers.ImageSource original) { }
         public virtual bool Equals(Meziantou.Framework.TemporaryContainers.ImageSource? other) => throw null;
         public override bool Equals(object? obj) => throw null;
@@ -513,6 +528,7 @@ namespace Meziantou.Framework.TemporaryContainers
 
     public sealed class MongoDbContainer : Meziantou.Framework.TemporaryContainers.TemporaryContainer
     {
+        internal MongoDbContainer() { }
         public string GetConnectionString(bool enableJournaling = false) => throw null;
     }
 
@@ -520,6 +536,7 @@ namespace Meziantou.Framework.TemporaryContainers
     {
         public string RootPassword { get => throw null; set { } }
         public string RootUsername { get => throw null; set { } }
+        internal MongoDbContainerDefinition() : base(default(Meziantou.Framework.TemporaryContainers.ContainerDefinition)) { }
         public override Meziantou.Framework.TemporaryContainers.MongoDbContainer CreateContainer() => throw null;
     }
 
@@ -532,6 +549,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public string? Name { get => throw null; set { } }
         public string? ReuseId { get => throw null; set { } }
         public Meziantou.Framework.TemporaryContainers.ContainerRuntime Runtime { get => throw null; set { } }
+        public NetworkDefinition() { }
         public NetworkDefinition(Meziantou.Framework.TemporaryContainers.NetworkDefinition other) { }
         public Meziantou.Framework.TemporaryContainers.TemporaryNetwork CreateNetwork() => throw null;
     }
@@ -543,12 +561,14 @@ namespace Meziantou.Framework.TemporaryContainers
 
     public sealed class PostgreSqlContainer : Meziantou.Framework.TemporaryContainers.TemporaryContainer
     {
+        internal PostgreSqlContainer() { }
         public string GetConnectionString() => throw null;
     }
 
     public sealed class PostgreSqlContainerDefinition : Meziantou.Framework.TemporaryContainers.ContainerDefinition
     {
         public string Password { get => throw null; set { } }
+        internal PostgreSqlContainerDefinition() : base(default(Meziantou.Framework.TemporaryContainers.ContainerDefinition)) { }
         public override Meziantou.Framework.TemporaryContainers.PostgreSqlContainer CreateContainer() => throw null;
     }
 
@@ -561,22 +581,26 @@ namespace Meziantou.Framework.TemporaryContainers
 
     public sealed class RedisContainer : Meziantou.Framework.TemporaryContainers.TemporaryContainer
     {
+        internal RedisContainer() { }
         public string GetConnectionString() => throw null;
     }
 
     public sealed class RedisContainerDefinition : Meziantou.Framework.TemporaryContainers.ContainerDefinition
     {
+        internal RedisContainerDefinition() : base(default(Meziantou.Framework.TemporaryContainers.ContainerDefinition)) { }
         public override Meziantou.Framework.TemporaryContainers.RedisContainer CreateContainer() => throw null;
     }
 
     public sealed class SqlServerContainer : Meziantou.Framework.TemporaryContainers.TemporaryContainer
     {
+        internal SqlServerContainer() { }
         public string GetConnectionString() => throw null;
     }
 
     public sealed class SqlServerContainerDefinition : Meziantou.Framework.TemporaryContainers.ContainerDefinition
     {
         public string SaPassword { get => throw null; set { } }
+        internal SqlServerContainerDefinition() : base(default(Meziantou.Framework.TemporaryContainers.ContainerDefinition)) { }
         public override Meziantou.Framework.TemporaryContainers.SqlServerContainer CreateContainer() => throw null;
     }
 
@@ -586,6 +610,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public string Id { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.TemporaryContainers.ContainerRuntime Runtime { get => throw null; }
+        internal TemporaryContainer() { }
         public System.Threading.Tasks.Task CopyFromContainerAsync(string source, string destination, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task CopyToContainerAsync(string source, string destination, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task DeleteAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -614,6 +639,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public Meziantou.Framework.TemporaryContainers.NetworkDefinition Definition { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.TemporaryContainers.ContainerRuntime Runtime { get => throw null; }
+        internal TemporaryNetwork() { }
         public System.Threading.Tasks.Task DeleteAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public System.Threading.Tasks.Task EnsureCreatedAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -625,6 +651,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public Meziantou.Framework.TemporaryContainers.VolumeDefinition Definition { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.TemporaryContainers.ContainerRuntime Runtime { get => throw null; }
+        internal TemporaryVolume() { }
         public System.Threading.Tasks.Task DeleteAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public System.Threading.Tasks.Task EnsureCreatedAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -633,7 +660,6 @@ namespace Meziantou.Framework.TemporaryContainers
 
     public sealed class TmpfsMount : Meziantou.Framework.TemporaryContainers.IMount, System.IEquatable<Meziantou.Framework.TemporaryContainers.TmpfsMount>
     {
-        string Meziantou.Framework.TemporaryContainers.IMount.ContainerPath { get => throw null; }
         public System.IO.UnixFileMode? Mode { get => throw null; init { } }
         public long? Size { get => throw null; init { } }
         public string Target { get => throw null; init { } }
@@ -656,6 +682,7 @@ namespace Meziantou.Framework.TemporaryContainers
         public string? Name { get => throw null; set { } }
         public string? ReuseId { get => throw null; set { } }
         public Meziantou.Framework.TemporaryContainers.ContainerRuntime Runtime { get => throw null; set { } }
+        public VolumeDefinition() { }
         public VolumeDefinition(Meziantou.Framework.TemporaryContainers.VolumeDefinition other) { }
         public Meziantou.Framework.TemporaryContainers.TemporaryVolume CreateVolume() => throw null;
     }
@@ -663,6 +690,7 @@ namespace Meziantou.Framework.TemporaryContainers
     public sealed class VolumeDriverOptionCollection : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal VolumeDriverOptionCollection() { }
         public void Add(string name, string value) { }
         public bool Contains(string name) => throw null;
         public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, string>> GetEnumerator() => throw null;
@@ -672,7 +700,6 @@ namespace Meziantou.Framework.TemporaryContainers
 
     public sealed class VolumeMount : Meziantou.Framework.TemporaryContainers.IMount, System.IEquatable<Meziantou.Framework.TemporaryContainers.VolumeMount>
     {
-        string Meziantou.Framework.TemporaryContainers.IMount.ContainerPath { get => throw null; }
         public string Name { get => throw null; init { } }
         public bool ReadOnly { get => throw null; init { } }
         public string Target { get => throw null; init { } }

@@ -28,6 +28,17 @@ internal static class PublicApiDeclarationComparer
         "System.Runtime.CompilerServices.ClosedAttribute",
         "System.Runtime.CompilerServices.IsClosedTypeAttribute",
         PublicApiMetadataReader.RequiresUnsafeAttributeFullName,
+
+        // The state machine of a method is an implementation detail. The number in its name depends on the other members of the type.
+        "System.Runtime.CompilerServices.AsyncStateMachineAttribute",
+        "System.Runtime.CompilerServices.IteratorStateMachineAttribute",
+        "System.Runtime.CompilerServices.AsyncIteratorStateMachineAttribute",
+        "System.Diagnostics.DebuggerStepThroughAttribute",
+        "System.Diagnostics.DebuggerNonUserCodeAttribute",
+        "System.Runtime.CompilerServices.CompilerGeneratedAttribute",
+        "System.Runtime.CompilerServices.SkipLocalsInitAttribute",
+        "System.Runtime.InteropServices.LibraryImportAttribute",
+        "System.CodeDom.Compiler.GeneratedCodeAttribute",
     };
 
     public static PublicApiSymbolDifferences Compare(PublicApiSymbol x, PublicApiSymbol y)

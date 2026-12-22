@@ -52,6 +52,7 @@ namespace Meziantou.Framework.UndoRedo
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.UndoRedo.IUndoRedoAction> UndoableActions { get => throw null; }
         public event System.EventHandler? HistoryChanged;
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public UndoRedoManager() { }
         public UndoRedoManager(int maxHistoryDepth) { }
         public void Clear() { }
         public Meziantou.Framework.UndoRedo.UndoRedoTransaction CreateTransaction(Meziantou.Framework.UndoRedo.TransactionExecutionMode mode = Meziantou.Framework.UndoRedo.TransactionExecutionMode.Deferred) => throw null;
@@ -66,6 +67,7 @@ namespace Meziantou.Framework.UndoRedo
 
     public sealed class UndoRedoNotificationException : System.Exception
     {
+        public UndoRedoNotificationException() { }
         public UndoRedoNotificationException(string message) { }
         public UndoRedoNotificationException(string message, System.Exception innerException) { }
     }
@@ -76,6 +78,7 @@ namespace Meziantou.Framework.UndoRedo
         public string? Description { get => throw null; set { } }
         public bool IsCompleted { get => throw null; }
         public Meziantou.Framework.UndoRedo.TransactionExecutionMode Mode { get => throw null; }
+        internal UndoRedoTransaction() { }
         public System.Threading.Tasks.ValueTask CommitAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         System.Threading.Tasks.ValueTask Meziantou.Framework.UndoRedo.IUndoRedoAction.ExecuteAsync(System.Threading.CancellationToken cancellationToken) => throw null;

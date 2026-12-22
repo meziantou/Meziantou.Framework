@@ -150,7 +150,8 @@ internal static class PublicApiEmitter
         if (targetFrameworks.Count > 0)
         {
             sb.Append("// Target Frameworks: ");
-            sb.AppendJoin(", ", targetFrameworks).Append(newLine);
+            AppendCommentText(sb, string.Join(", ", targetFrameworks));
+            sb.Append(newLine);
         }
 
         if (assemblyReferences.Count > 0)
@@ -158,11 +159,22 @@ internal static class PublicApiEmitter
             sb.Append("// Assembly References:").Append(newLine);
             foreach (var assemblyReference in assemblyReferences)
             {
-                sb.Append("//   ").Append(assemblyReference).Append(newLine);
+                sb.Append("//   ");
+                AppendCommentText(sb, assemblyReference);
+                sb.Append(newLine);
             }
         }
 
         return sb.ToString();
+    }
+
+    // The names come from metadata: a line break would end the comment
+    private static void AppendCommentText(StringBuilder sb, string text)
+    {
+        foreach (var character in text)
+        {
+            sb.Append(char.IsControl(character) || character is '\u2028' or '\u2029' ? ' ' : character);
+        }
     }
 
     private static StringBuilder CreateFileHeader(string header, string assemblyAttributesSource, string newLine)
@@ -180,7 +192,6 @@ internal static class PublicApiEmitter
         if (orderedTypes.Count == 0)
             return;
 
-        var conflictingNamespaceReference = GetConflictingNamespaceReference(namespaceName);
         if (string.IsNullOrEmpty(namespaceName))
         {
             for (var i = 0; i < orderedTypes.Count; i++)
@@ -190,15 +201,14 @@ internal static class PublicApiEmitter
                     sb.Append(newLine);
                 }
 
-                var source = conflictingNamespaceReference is not null ? QualifyConflictingNamespaceReferences(orderedTypes[i].Source, conflictingNamespaceReference) : orderedTypes[i].Source;
-                AppendIndented(sb, source, indentationLevel: 0, newLine);
+                AppendIndented(sb, orderedTypes[i].Source, indentationLevel: 0, newLine);
             }
 
             return;
         }
 
         sb.Append("namespace ");
-        sb.Append(namespaceName).Append(newLine);
+        sb.Append(CSharpIdentifierHelper.GetValidNamespace(namespaceName)).Append(newLine);
         sb.Append('{').Append(newLine);
         for (var i = 0; i < orderedTypes.Count; i++)
         {
@@ -207,138 +217,10 @@ internal static class PublicApiEmitter
                 sb.Append(newLine);
             }
 
-            var source = conflictingNamespaceReference is not null ? QualifyConflictingNamespaceReferences(orderedTypes[i].Source, conflictingNamespaceReference) : orderedTypes[i].Source;
-            AppendIndented(sb, source, indentationLevel: 1, newLine);
+            AppendIndented(sb, orderedTypes[i].Source, indentationLevel: 1, newLine);
         }
 
         sb.Append('}').Append(newLine);
-    }
-
-    // Returns the last segment of the namespace followed by a dot (e.g. "Generic." for "System.Collections.Generic"), or null when there is none.
-    // Inside the namespace, a reference that starts with this identifier binds to the namespace itself, so it must be qualified with "global::".
-    internal static string? GetConflictingNamespaceReference(string namespaceName)
-    {
-        if (string.IsNullOrEmpty(namespaceName))
-            return null;
-
-        var lastSeparatorIndex = namespaceName.LastIndexOf('.', StringComparison.Ordinal);
-        var lastSegment = lastSeparatorIndex < 0
-            ? namespaceName
-            : namespaceName[(lastSeparatorIndex + 1)..];
-
-        if (string.IsNullOrEmpty(lastSegment))
-            return null;
-
-        return lastSegment + ".";
-    }
-
-    internal static string QualifyConflictingNamespaceReferences(string source, string conflictingNamespaceReference)
-    {
-        // Every qualified reference contains the identifier followed by a dot, so a source without it is unchanged
-        if (!source.Contains(conflictingNamespaceReference, StringComparison.Ordinal))
-            return source;
-
-        var sb = new StringBuilder(source.Length);
-        var inString = false;
-        var inChar = false;
-        var escapeNext = false;
-        for (var i = 0; i < source.Length; i++)
-        {
-            if (!inString && !inChar && TryGetConflictingIdentifierLength(source, i, conflictingNamespaceReference, out var identifierLength))
-            {
-                sb.Append("global::");
-                sb.Append(source, i, identifierLength + 1);
-                i += identifierLength;
-                continue;
-            }
-
-            var ch = source[i];
-            sb.Append(ch);
-
-            if (inString)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (ch == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (ch == '"')
-                {
-                    inString = false;
-                }
-
-                continue;
-            }
-
-            if (inChar)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (ch == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (ch == '\'')
-                {
-                    inChar = false;
-                }
-
-                continue;
-            }
-
-            if (ch == '"')
-            {
-                inString = true;
-                continue;
-            }
-
-            if (ch == '\'')
-            {
-                inChar = true;
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static bool TryGetConflictingIdentifierLength(string source, int index, string conflictingNamespaceReference, out int identifierLength)
-    {
-        identifierLength = 0;
-        if (index >= source.Length || (!char.IsLetter(source[index]) && source[index] != '_'))
-            return false;
-
-        // An identifier that follows another identifier or a dot is not the start of a reference.
-        // This is checked first, as it rejects most positions without scanning the identifier.
-        if (index > 0)
-        {
-            var previousCharacter = source[index - 1];
-            if (char.IsLetterOrDigit(previousCharacter) || previousCharacter is '_' or '.')
-                return false;
-        }
-
-        var currentIndex = index + 1;
-        while (currentIndex < source.Length && (char.IsLetterOrDigit(source[currentIndex]) || source[currentIndex] == '_'))
-        {
-            currentIndex++;
-        }
-
-        if (currentIndex >= source.Length || source[currentIndex] != '.')
-            return false;
-
-        // The identifier and the dot that follows it
-        if (!source.AsSpan(index, currentIndex + 1 - index).SequenceEqual(conflictingNamespaceReference))
-            return false;
-
-        if (source.AsSpan(0, index).EndsWith("global::", StringComparison.Ordinal))
-            return false;
-
-        identifierLength = currentIndex - index;
-        return true;
     }
 
     // Splits the lines like StringReader.ReadLine ("\r\n", "\r" or "\n", and no empty line after the last line break)

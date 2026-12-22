@@ -11,6 +11,7 @@ namespace Meziantou.AspNetCore.Components.WebAssembly
         public Microsoft.AspNetCore.Components.WebAssembly.Http.BrowserRequestCache DefaultBrowserRequestCache { get => throw null; set { } }
         public Microsoft.AspNetCore.Components.WebAssembly.Http.BrowserRequestCredentials DefaultBrowserRequestCredentials { get => throw null; set { } }
         public Microsoft.AspNetCore.Components.WebAssembly.Http.BrowserRequestMode DefaultBrowserRequestMode { get => throw null; set { } }
+        public DefaultBrowserOptionsMessageHandler() { }
         public DefaultBrowserOptionsMessageHandler(System.Net.Http.HttpMessageHandler innerHandler) { }
         protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken) => throw null;
     }

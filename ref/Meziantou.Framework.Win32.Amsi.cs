@@ -7,6 +7,7 @@ namespace Meziantou.Framework.Win32
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240")]
     public sealed class AmsiContext : System.IDisposable
     {
+        internal AmsiContext() { }
         public static Meziantou.Framework.Win32.AmsiContext Create(string applicationName) => throw null;
         public Meziantou.Framework.Win32.AmsiSession CreateSession() => throw null;
         public void Dispose() { }
@@ -23,6 +24,7 @@ namespace Meziantou.Framework.Win32
         public string? DisplayName { get => throw null; }
         public System.Guid Id { get => throw null; }
         public string? ModulePath { get => throw null; }
+        internal AmsiProvider() { }
         public override string ToString() => throw null;
     }
 
@@ -45,6 +47,7 @@ namespace Meziantou.Framework.Win32
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240")]
     public sealed class AmsiSession : System.IDisposable
     {
+        internal AmsiSession() { }
         public void Dispose() { }
         public bool IsMalware(byte[] payload, string contentName) => throw null;
         public bool IsMalware(string payload, string contentName) => throw null;

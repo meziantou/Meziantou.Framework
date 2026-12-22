@@ -18,6 +18,7 @@ namespace Meziantou.Framework.Scheduling
         , System.IParsable<Meziantou.Framework.Scheduling.CronExpression>, System.ISpanParsable<Meziantou.Framework.Scheduling.CronExpression>
     #endif
     {
+        internal CronExpression() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Scheduling.CronExpression? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -26,9 +27,17 @@ namespace Meziantou.Framework.Scheduling
         public System.Collections.Generic.IEnumerable<System.DateTimeOffset> GetNextOccurrences(System.DateTimeOffset startDate, System.TimeZoneInfo timeZone) => throw null;
         public static Meziantou.Framework.Scheduling.CronExpression Parse(System.ReadOnlySpan<char> expression) => throw null;
         public static Meziantou.Framework.Scheduling.CronExpression Parse(string expression) => throw null;
+        #if NET10_0 || NET11_0
+        static Meziantou.Framework.Scheduling.CronExpression System.IParsable<Meziantou.Framework.Scheduling.CronExpression>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Scheduling.CronExpression System.ISpanParsable<Meziantou.Framework.Scheduling.CronExpression>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        #endif
         public override string ToString() => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> expression, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.CronExpression? cronExpression) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? expression, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.CronExpression? cronExpression) => throw null;
+        #if NET10_0 || NET11_0
+        static bool System.IParsable<Meziantou.Framework.Scheduling.CronExpression>.TryParse(string? s, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.CronExpression? result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Scheduling.CronExpression>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Scheduling.CronExpression? result) => throw null;
+        #endif
         public static bool operator ==(Meziantou.Framework.Scheduling.CronExpression? left, Meziantou.Framework.Scheduling.CronExpression? right) => throw null;
         public static bool operator !=(Meziantou.Framework.Scheduling.CronExpression? left, Meziantou.Framework.Scheduling.CronExpression? right) => throw null;
     }

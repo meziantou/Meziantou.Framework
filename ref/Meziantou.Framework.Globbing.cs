@@ -6,6 +6,7 @@ namespace Meziantou.Framework.Globbing
 {
     public sealed class GitIgnoreDirectory
     {
+        internal GitIgnoreDirectory() { }
         public Meziantou.Framework.Globbing.GitIgnoreDirectory GetSubdirectory(System.ReadOnlySpan<char> name) => throw null;
         public bool IsIgnored(System.ReadOnlySpan<char> name, Meziantou.Framework.Globbing.PathItemType itemType) => throw null;
     }
@@ -33,6 +34,7 @@ namespace Meziantou.Framework.Globbing
         bool Meziantou.Framework.Globbing.IGlobEvaluatable.CanMatchFiles { get => throw null; }
         public Meziantou.Framework.Globbing.GlobMode Mode { get => throw null; }
         bool Meziantou.Framework.Globbing.IGlobEvaluatable.TraverseDirectories { get => throw null; }
+        internal Glob() { }
         public static string Escape(System.ReadOnlySpan<char> text, Meziantou.Framework.Globbing.GlobDialect dialect) => throw null;
         public static string Escape(string text, Meziantou.Framework.Globbing.GlobDialect dialect) => throw null;
         public bool IsMatch(System.ReadOnlySpan<char> directory, System.ReadOnlySpan<char> filename, Meziantou.Framework.Globbing.PathItemType? itemType) => throw null;
@@ -110,13 +112,13 @@ namespace Meziantou.Framework.Globbing
 
     public sealed class GlobFileSystemEnumerator : Meziantou.Framework.Globbing.GlobFileSystemEnumerator<string>
     {
-        public GlobFileSystemEnumerator(Meziantou.Framework.Globbing.IGlobEvaluatable glob, string directory, System.IO.EnumerationOptions? options = null) { }
+        public GlobFileSystemEnumerator(Meziantou.Framework.Globbing.IGlobEvaluatable glob, string directory, System.IO.EnumerationOptions? options = null) : base(default(Meziantou.Framework.Globbing.IGlobEvaluatable), default(string), default(System.IO.EnumerationOptions)) { }
         protected override string TransformEntry(ref System.IO.Enumeration.FileSystemEntry entry) => throw null;
     }
 
     public abstract class GlobFileSystemEnumerator<T> : System.IO.Enumeration.FileSystemEnumerator<T>
     {
-        protected GlobFileSystemEnumerator(Meziantou.Framework.Globbing.IGlobEvaluatable glob, string directory, System.IO.EnumerationOptions? options = null) { }
+        protected GlobFileSystemEnumerator(Meziantou.Framework.Globbing.IGlobEvaluatable glob, string directory, System.IO.EnumerationOptions? options = null) : base(default(string), default(System.IO.EnumerationOptions)) { }
         protected override bool ShouldIncludeEntry(ref System.IO.Enumeration.FileSystemEntry entry) => throw null;
         protected override bool ShouldRecurseIntoEntry(ref System.IO.Enumeration.FileSystemEntry entry) => throw null;
     }

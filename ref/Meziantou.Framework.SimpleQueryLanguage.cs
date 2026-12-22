@@ -7,6 +7,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
     public sealed class ExpressionQueryBuilder<T>
     {
         public bool Strict { get => throw null; set { } }
+        public ExpressionQueryBuilder() { }
         public ExpressionQueryBuilder(System.TimeProvider? timeProvider) { }
         public ExpressionQueryBuilder(System.TimeProvider? timeProvider, System.TimeZoneInfo? timeZone) { }
         public void AddHandler(string key, System.Func<string, System.Linq.Expressions.Expression<System.Func<T, bool>>> handler) { }
@@ -24,6 +25,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.SimpleQueryLanguage.QueryDiagnostic> Diagnostics { get => throw null; }
         public System.Linq.Expressions.Expression<System.Func<T, bool>>? Predicate { get => throw null; }
         public string Text { get => throw null; }
+        internal ExpressionQuery() { }
         public System.Linq.IQueryable<T> Apply(System.Linq.IQueryable<T> queryable) => throw null;
     }
 
@@ -33,6 +35,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.SimpleQueryLanguage.QueryDiagnostic> Diagnostics { get => throw null; }
         public string Query { get => throw null; }
+        public InvalidQueryException() { }
         public InvalidQueryException(string? message) { }
         public InvalidQueryException(string query, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.SimpleQueryLanguage.QueryDiagnostic> diagnostics) { }
         public InvalidQueryException(string? message, System.Exception? innerException) { }
@@ -51,6 +54,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
     public sealed class QueryBuilder<T>
     {
         public bool Strict { get => throw null; set { } }
+        public QueryBuilder() { }
         public QueryBuilder(System.TimeProvider? timeProvider) { }
         public QueryBuilder(System.TimeProvider? timeProvider, System.TimeZoneInfo? timeZone) { }
         public void AddHandler(string key, System.Func<T, Meziantou.Framework.SimpleQueryLanguage.KeyValueOperator, string, bool> predicate) { }
@@ -73,6 +77,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
         public Meziantou.Framework.SimpleQueryLanguage.QueryDiagnosticCode Code { get => throw null; }
         public string Message { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
+        internal QueryDiagnostic() { }
         public override string ToString() => throw null;
     }
 
@@ -89,6 +94,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
 
     public sealed class QueryTooComplexException : System.Exception
     {
+        public QueryTooComplexException() { }
         public QueryTooComplexException(string? message) { }
         public QueryTooComplexException(string? message, System.Exception? innerException) { }
     }
@@ -97,6 +103,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.SimpleQueryLanguage.QueryDiagnostic> Diagnostics { get => throw null; }
         public string Text { get => throw null; }
+        internal Query() { }
         public bool Evaluate(T value) => throw null;
     }
 
@@ -120,6 +127,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Binding
     {
         public Meziantou.Framework.SimpleQueryLanguage.Binding.BoundQuery Left { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Binding.BoundQuery Right { get => throw null; }
+        internal BoundAndQuery() { }
     }
 
     public sealed class BoundKeyValueQuery : Meziantou.Framework.SimpleQueryLanguage.Binding.BoundQuery
@@ -128,6 +136,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Binding
         public string Key { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.KeyValueOperator Operator { get => throw null; }
         public string Value { get => throw null; }
+        internal BoundKeyValueQuery() { }
     }
 
     public sealed class BoundNegatedQuery : Meziantou.Framework.SimpleQueryLanguage.Binding.BoundQuery
@@ -153,12 +162,14 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Binding
     {
         public bool IsNegated { get => throw null; }
         public string Text { get => throw null; }
+        internal BoundTextQuery() { }
     }
 }
 namespace Meziantou.Framework.SimpleQueryLanguage.Ranges
 {
     public abstract class RangeSyntax<T>
     {
+        internal RangeSyntax() { }
         public bool IsInRange(T value) => throw null;
         public abstract bool IsInRange(T value, System.Collections.Generic.IComparer<T>? comparer);
     }
@@ -173,6 +184,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken? Operator { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QuerySyntax Right { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
+        internal AndQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 
@@ -183,6 +195,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken OperatorToken { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken ValueToken { get => throw null; }
+        internal KeyValueQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 
@@ -192,6 +205,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken OperatorToken { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QuerySyntax Query { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
+        internal NegatedQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 
@@ -202,6 +216,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken OperatorToken { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QuerySyntax Right { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
+        internal OrQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 
@@ -212,6 +227,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken OpenParenthesisToken { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QuerySyntax Query { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
+        internal ParenthesizedQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 
@@ -263,6 +279,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
         public string Text { get => throw null; }
         public string? Value { get => throw null; }
+        internal QueryToken() { }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken AsText() => throw null;
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
         public override string ToString() => throw null;
@@ -273,6 +290,7 @@ namespace Meziantou.Framework.SimpleQueryLanguage.Syntax
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QuerySyntaxKind Kind { get => throw null; }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.TextSpan Span { get => throw null; }
         public Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryToken TextToken { get => throw null; }
+        internal TextQuerySyntax() { }
         public override Meziantou.Framework.SimpleQueryLanguage.Syntax.QueryNodeOrToken[] GetChildren() => throw null;
     }
 

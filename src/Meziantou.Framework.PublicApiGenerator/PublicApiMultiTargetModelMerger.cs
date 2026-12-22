@@ -1,499 +1,250 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.PublicApiGenerator;
 
-internal static class PublicApiMultiTargetModelMerger
+/// <summary>
+/// Merges the sources of the same assembly built for several target frameworks. What every target framework declares is written once,
+/// and the rest is written in conditional blocks, so evaluating the directives for a target framework gives the source of this target framework.
+/// </summary>
+internal sealed class PublicApiMultiTargetModelMerger
 {
     private const string Indentation = "    ";
 
-    public static PublicApiModel Merge(IReadOnlyDictionary<string, PublicApiModel> modelsBySymbol, string assemblyName)
+    private static readonly HashSet<string> TypeModifiers = new(StringComparer.Ordinal)
     {
-        ArgumentNullException.ThrowIfNull(modelsBySymbol);
+        "public", "protected", "internal", "private", "new", "static", "abstract", "sealed", "closed", "readonly", "ref", "unsafe", "partial",
+    };
 
-        if (modelsBySymbol.Count == 0)
-        {
-            throw new ArgumentException("At least one model must be provided.", nameof(modelsBySymbol));
-        }
+    private static readonly HashSet<string> TypeKeywords = new(StringComparer.Ordinal)
+    {
+        "class", "struct", "interface", "enum", "union",
+    };
 
-        if (modelsBySymbol.Count == 1)
-        {
-            return modelsBySymbol.Values.Single();
-        }
+    private readonly ImmutableArray<string> _conditions;
 
-        var orderedSymbols = SortSymbols(modelsBySymbol.Keys);
-        var typesByQualifiedName = new Dictionary<string, Dictionary<string, PublicApiTypeModel>>(StringComparer.Ordinal);
-        foreach (var symbol in orderedSymbols)
+    private PublicApiMultiTargetModelMerger(IEnumerable<string> conditions)
+    {
+        _conditions = [.. conditions.OrderBy(static condition => condition, StringComparer.Ordinal)];
+    }
+
+    /// <param name="modelsByCondition">The models by the condition that is only true for their target framework. See <see cref="PublicApiTargetFramework.GetPreprocessorConditions(IReadOnlyList{string}, string)"/>.</param>
+    /// <param name="assemblyName">The name of the assembly.</param>
+    public static PublicApiModel Merge(IReadOnlyDictionary<string, PublicApiModel> modelsByCondition, string assemblyName)
+    {
+        ArgumentNullException.ThrowIfNull(modelsByCondition);
+
+        if (modelsByCondition.Count == 0)
+            throw new ArgumentException("At least one model must be provided.", nameof(modelsByCondition));
+
+        if (modelsByCondition.Count == 1)
+            return modelsByCondition.Values.Single();
+
+        return new PublicApiMultiTargetModelMerger(modelsByCondition.Keys).MergeModels(modelsByCondition, assemblyName);
+    }
+
+    /// <summary>Merges the sources of the same type.</summary>
+    internal static string MergeTypeSources(IReadOnlyDictionary<string, string> sourcesByCondition)
+    {
+        return new PublicApiMultiTargetModelMerger(sourcesByCondition.Keys).MergeType(sourcesByCondition);
+    }
+
+    private PublicApiModel MergeModels(IReadOnlyDictionary<string, PublicApiModel> modelsByCondition, string assemblyName)
+    {
+        var typesByQualifiedName = new SortedDictionary<string, Dictionary<string, PublicApiTypeModel>>(StringComparer.Ordinal);
+        foreach (var condition in _conditions)
         {
-            foreach (var type in modelsBySymbol[symbol].Types)
+            foreach (var type in modelsByCondition[condition].Types)
             {
-                if (!typesByQualifiedName.TryGetValue(type.QualifiedName, out var typeBySymbol))
+                if (!typesByQualifiedName.TryGetValue(type.QualifiedName, out var typeByCondition))
                 {
-                    typeBySymbol = new Dictionary<string, PublicApiTypeModel>(StringComparer.Ordinal);
-                    typesByQualifiedName[type.QualifiedName] = typeBySymbol;
+                    typeByCondition = new Dictionary<string, PublicApiTypeModel>(StringComparer.Ordinal);
+                    typesByQualifiedName[type.QualifiedName] = typeByCondition;
                 }
 
-                typeBySymbol[symbol] = type;
+                typeByCondition[condition] = type;
             }
         }
 
-        var mergedTypes = new List<PublicApiTypeModel>(typesByQualifiedName.Count);
-        foreach (var typeGroup in typesByQualifiedName.OrderBy(value => value.Key, StringComparer.Ordinal))
+        var mergedTypes = typesByQualifiedName.Values.Select(typeByCondition => typeByCondition.Values.First() with
         {
-            mergedTypes.Add(MergeType(typeGroup.Value, orderedSymbols));
-        }
+            Source = MergeType(typeByCondition.ToDictionary(static item => item.Key, static item => item.Value.Source, StringComparer.Ordinal)),
+        });
 
-        return new PublicApiModel(assemblyName, MergeAssemblyAttributes(modelsBySymbol, orderedSymbols), [.. mergedTypes], AssemblyReferences: []);
+        // Each assembly attribute is on its own line
+        var assemblyAttributes = new StringBuilder();
+        AppendMergedMembers(assemblyAttributes, _conditions.ToDictionary(static condition => condition, condition => ParseLines(modelsByCondition[condition].AssemblyAttributesSource), StringComparer.Ordinal), indentationLevel: 0);
+
+        return new PublicApiModel(assemblyName, assemblyAttributes.ToString(), [.. mergedTypes], AssemblyReferences: []);
     }
 
-    // Each attribute is on its own line, so the attributes are merged as the members of a type
-    private static string MergeAssemblyAttributes(IReadOnlyDictionary<string, PublicApiModel> modelsBySymbol, string[] orderedSymbols)
+    private string MergeType(IReadOnlyDictionary<string, string> sourcesByCondition)
     {
-        var attributesBySymbol = orderedSymbols.ToDictionary(
-            symbol => symbol,
-            symbol => modelsBySymbol[symbol].AssemblyAttributesSource.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToImmutableArray(),
-            StringComparer.Ordinal);
+        if (sourcesByCondition.Count == _conditions.Length)
+        {
+            if (AreAllEqual(sourcesByCondition.Values))
+                return sourcesByCondition[_conditions[0]];
+
+            if (TryMergeBlocks(sourcesByCondition, out var mergedSource))
+                return mergedSource;
+        }
 
         var sb = new StringBuilder();
-        AppendMergedMembers(sb, attributesBySymbol, orderedSymbols, indentationLevel: 0);
+        AppendConditionalSegment(sb, _conditions.ToDictionary(
+            static condition => condition,
+            condition => sourcesByCondition.TryGetValue(condition, out var source) ? [new SourceMember(source, source)] : ImmutableArray<SourceMember>.Empty,
+            StringComparer.Ordinal), indentationLevel: 0);
         return sb.ToString();
     }
 
-    private static PublicApiTypeModel MergeType(IReadOnlyDictionary<string, PublicApiTypeModel> typesBySymbol, string[] orderedSymbols)
-    {
-        var sampleType = typesBySymbol.Values.First();
-        if (AllTypesAreIdentical(typesBySymbol, orderedSymbols))
-        {
-            return sampleType;
-        }
-
-        if (typesBySymbol.Count == orderedSymbols.Length && TryMergeMembers(typesBySymbol, orderedSymbols, out var mergedSource))
-        {
-            return sampleType with
-            {
-                Source = mergedSource,
-            };
-        }
-
-        var conditionalTypeSource = BuildConditionalTypeSource(typesBySymbol, orderedSymbols);
-        return sampleType with
-        {
-            Source = conditionalTypeSource,
-        };
-    }
-
-    private static bool AllTypesAreIdentical(IReadOnlyDictionary<string, PublicApiTypeModel> typesBySymbol, string[] orderedSymbols)
-    {
-        if (typesBySymbol.Count != orderedSymbols.Length)
-        {
-            return false;
-        }
-
-        var source = typesBySymbol[orderedSymbols[0]].Source;
-        foreach (var symbol in orderedSymbols)
-        {
-            if (!string.Equals(source, typesBySymbol[symbol].Source, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool TryMergeMembers(IReadOnlyDictionary<string, PublicApiTypeModel> typesBySymbol, string[] orderedSymbols, out string mergedSource)
+    /// <summary>Merges the declarations of a type or of an extension block found in every target framework.</summary>
+    private bool TryMergeBlocks(IReadOnlyDictionary<string, string> sourcesByCondition, out string mergedSource)
     {
         mergedSource = string.Empty;
-
-        var parsedTypes = new Dictionary<string, ParsedTypeSource>(StringComparer.Ordinal);
-        foreach (var symbol in orderedSymbols)
+        var blocks = new Dictionary<string, SourceBlock>(StringComparer.Ordinal);
+        foreach (var condition in _conditions)
         {
-            if (!TryParseTypeSource(typesBySymbol[symbol].Source, out var parsedType))
-            {
+            if (!TryParseBlock(sourcesByCondition[condition], out var block))
                 return false;
-            }
 
-            parsedTypes[symbol] = parsedType;
+            blocks.Add(condition, block);
         }
 
-        var parsedPrefixes = new Dictionary<string, ParsedTypePrefix>(StringComparer.Ordinal);
-        foreach (var symbol in orderedSymbols)
-        {
-            if (!TryParseTypePrefix(parsedTypes[symbol].Prefix, out var parsedPrefix))
-            {
-                return false;
-            }
-
-            parsedPrefixes[symbol] = parsedPrefix;
-        }
-
-        var firstParsedType = parsedTypes[orderedSymbols[0]];
-        var firstParsedPrefix = parsedPrefixes[orderedSymbols[0]];
-        foreach (var symbol in orderedSymbols)
-        {
-            var parsedType = parsedTypes[symbol];
-            var parsedPrefix = parsedPrefixes[symbol];
-            if (!string.Equals(firstParsedPrefix.Body, parsedPrefix.Body, StringComparison.Ordinal) ||
-                !string.Equals(firstParsedType.Suffix, parsedType.Suffix, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        if (!TryMergeDeclarations(parsedPrefixes, orderedSymbols, out var mergedDeclaration))
-        {
+        if (!TryMergeDeclarations(blocks, out var mergedDeclaration))
             return false;
-        }
-
-        var membersBySymbol = orderedSymbols.ToDictionary(
-            symbol => symbol,
-            symbol => parsedTypes[symbol].Members,
-            StringComparer.Ordinal);
 
         var sb = new StringBuilder();
-        var typeAttributesBySymbol = orderedSymbols.ToDictionary(
-            symbol => symbol,
-            symbol => parsedPrefixes[symbol].Attributes,
-            StringComparer.Ordinal);
-
-        AppendConditionalSegment(sb, typeAttributesBySymbol, orderedSymbols, indentationLevel: 0);
+        AppendMergedMembers(sb, SelectMembers(static block => block.LeadingLines), indentationLevel: 0);
         sb.Append(mergedDeclaration);
-        AppendMergedMembers(sb, membersBySymbol, orderedSymbols, indentationLevel: 1);
-        sb.Append(firstParsedType.Suffix);
+        sb.AppendLine("{");
+        AppendMergedMembers(sb, SelectMembers(static block => block.Members), indentationLevel: 1);
+        sb.AppendLine("}");
+        AppendMergedMembers(sb, SelectMembers(static block => block.TrailingLines), indentationLevel: 0);
         mergedSource = sb.ToString();
         return true;
+
+        Dictionary<string, ImmutableArray<SourceMember>> SelectMembers(Func<SourceBlock, ImmutableArray<SourceMember>> selector)
+        {
+            return blocks.ToDictionary(static item => item.Key, item => selector(item.Value), StringComparer.Ordinal);
+        }
     }
 
-    // The members found in every target framework are written as is, and the others are wrapped in conditional blocks.
-    // An extension block is found by its declaration, and its members are merged the same way, so a member that is not
-    // in every target framework does not make the whole block conditional.
-    private static void AppendMergedMembers(StringBuilder sb, Dictionary<string, ImmutableArray<string>> membersBySymbol, string[] orderedSymbols, int indentationLevel)
+    // The members found in every target framework are written as is, and the others are written in conditional blocks.
+    // The types and the extension blocks are found by their name, and their members are merged the same way.
+    private void AppendMergedMembers(StringBuilder sb, Dictionary<string, ImmutableArray<SourceMember>> membersByCondition, int indentationLevel)
     {
-        var commonAnchors = FindCommonAnchors(membersBySymbol, orderedSymbols);
-        var previousIndexesBySymbol = orderedSymbols.ToDictionary(symbol => symbol, _ => -1, StringComparer.Ordinal);
-        foreach (var commonAnchor in commonAnchors)
+        var previousIndexes = _conditions.ToDictionary(static condition => condition, static _ => -1, StringComparer.Ordinal);
+        foreach (var member in membersByCondition[_conditions[0]])
         {
-            var segmentBySymbol = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
-            var anchorBySymbol = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
-            foreach (var symbol in orderedSymbols)
+            var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var condition in _conditions)
             {
-                var members = membersBySymbol[symbol];
-                var startIndex = previousIndexesBySymbol[symbol] + 1;
-                var endIndex = commonAnchor.IndexesBySymbol[symbol];
-                segmentBySymbol[symbol] = Slice(members, startIndex, endIndex);
-                anchorBySymbol[symbol] = [members[endIndex]];
-            }
-
-            AppendConditionalSegment(sb, segmentBySymbol, orderedSymbols, indentationLevel);
-            if (!TryAppendMergedExtensionBlock(sb, anchorBySymbol, orderedSymbols, indentationLevel))
-            {
-                AppendConditionalSegment(sb, anchorBySymbol, orderedSymbols, indentationLevel);
-            }
-
-            foreach (var symbol in orderedSymbols)
-            {
-                previousIndexesBySymbol[symbol] = commonAnchor.IndexesBySymbol[symbol];
-            }
-        }
-
-        var trailingSegmentBySymbol = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
-        foreach (var symbol in orderedSymbols)
-        {
-            var members = membersBySymbol[symbol];
-            var startIndex = previousIndexesBySymbol[symbol] + 1;
-            trailingSegmentBySymbol[symbol] = Slice(members, startIndex, members.Length);
-        }
-
-        AppendConditionalSegment(sb, trailingSegmentBySymbol, orderedSymbols, indentationLevel);
-    }
-
-    private static bool TryAppendMergedExtensionBlock(StringBuilder sb, Dictionary<string, ImmutableArray<string>> blockBySymbol, string[] orderedSymbols, int indentationLevel)
-    {
-        var firstBlock = blockBySymbol[orderedSymbols[0]][0];
-        if (orderedSymbols.All(symbol => string.Equals(blockBySymbol[symbol][0], firstBlock, StringComparison.Ordinal)))
-            return false;
-
-        var membersBySymbol = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
-        string? header = null;
-        foreach (var symbol in orderedSymbols)
-        {
-            if (!TryParseExtensionBlock(blockBySymbol[symbol][0], out var blockHeader, out var members))
-                return false;
-
-            header ??= blockHeader;
-            membersBySymbol[symbol] = members;
-        }
-
-        AppendIndentedBlock(sb, header!, indentationLevel);
-        AppendIndentedDirective(sb, "{", indentationLevel);
-        AppendMergedMembers(sb, membersBySymbol, orderedSymbols, indentationLevel + 1);
-        AppendIndentedDirective(sb, "}", indentationLevel);
-        return true;
-    }
-
-    // An extension block is "extension(...)" (with its constraints), a line with "{", the members, and a line with "}"
-    private static bool IsExtensionBlock(string member)
-    {
-        return member.StartsWith("extension(", StringComparison.Ordinal) || member.StartsWith("extension<", StringComparison.Ordinal);
-    }
-
-    private static string GetMergeKey(string member)
-    {
-        return IsExtensionBlock(member) && TryParseExtensionBlock(member, out var header, out _) ? header : member;
-    }
-
-    private static bool TryParseExtensionBlock(string member, out string header, out ImmutableArray<string> members)
-    {
-        header = string.Empty;
-        members = [];
-        if (!IsExtensionBlock(member))
-            return false;
-
-        var lines = member.ReplaceLineEndings("\n").Split('\n');
-        var openingBraceLine = Array.FindIndex(lines, line => line == "{");
-        if (openingBraceLine <= 0 || lines[^1] != "}")
-            return false;
-
-        if (!TryParseMembers(string.Join('\n', lines[(openingBraceLine + 1)..^1]), out var parsedMembers))
-            return false;
-
-        header = string.Join(Environment.NewLine, lines[..openingBraceLine]);
-        members = [.. parsedMembers];
-        return true;
-    }
-
-    private static void AppendConditionalSegment(StringBuilder sb, IReadOnlyDictionary<string, ImmutableArray<string>> segmentBySymbol, string[] orderedSymbols, int indentationLevel)
-    {
-        var groups = GroupSegmentBySymbols(segmentBySymbol, orderedSymbols);
-        var nonEmptyGroups = groups
-            .Where(group => group.Members.Length > 0)
-            .OrderBy(group => BuildCondition(group.Symbols), StringComparer.Ordinal)
-            .ThenBy(group => string.Join('\u001f', group.Members), StringComparer.Ordinal)
-            .ToArray();
-        if (nonEmptyGroups.Length == 0)
-        {
-            return;
-        }
-
-        if (nonEmptyGroups.Length == 1 && nonEmptyGroups[0].Symbols.Count == orderedSymbols.Length)
-        {
-            AppendMembers(sb, nonEmptyGroups[0].Members, indentationLevel);
-            return;
-        }
-
-        if (nonEmptyGroups.Length == 1)
-        {
-            AppendConditionalDirective(sb, "#if", nonEmptyGroups[0].Symbols, indentationLevel);
-            AppendMembers(sb, nonEmptyGroups[0].Members, indentationLevel);
-            AppendIndentedDirective(sb, "#endif", indentationLevel);
-            return;
-        }
-
-        for (var index = 0; index < nonEmptyGroups.Length; index++)
-        {
-            var directive = index == 0 ? "#if" : "#elif";
-            AppendConditionalDirective(sb, directive, nonEmptyGroups[index].Symbols, indentationLevel);
-            AppendMembers(sb, nonEmptyGroups[index].Members, indentationLevel);
-        }
-
-        AppendIndentedDirective(sb, "#endif", indentationLevel);
-    }
-
-    private static List<SegmentGroup> GroupSegmentBySymbols(IReadOnlyDictionary<string, ImmutableArray<string>> segmentBySymbol, string[] orderedSymbols)
-    {
-        var groupsByKey = new Dictionary<string, SegmentGroup>(StringComparer.Ordinal);
-        var groups = new List<SegmentGroup>();
-        foreach (var symbol in orderedSymbols)
-        {
-            var members = segmentBySymbol[symbol];
-            var key = string.Join("\u001f", members);
-            if (!groupsByKey.TryGetValue(key, out var group))
-            {
-                group = new SegmentGroup
-                {
-                    Members = members,
-                };
-                groupsByKey[key] = group;
-                groups.Add(group);
-            }
-
-            group.Symbols.Add(symbol);
-        }
-
-        return groups;
-    }
-
-    private static void AppendMembers(StringBuilder sb, ImmutableArray<string> members, int indentationLevel)
-    {
-        foreach (var member in members)
-        {
-            AppendIndentedBlock(sb, member, indentationLevel);
-        }
-    }
-
-    private static void AppendConditionalDirective(StringBuilder sb, string directive, IReadOnlyList<string> symbols, int indentationLevel)
-    {
-        AppendIndentedDirective(sb, directive + " " + BuildCondition(symbols), indentationLevel);
-    }
-
-    private static void AppendIndentedDirective(StringBuilder sb, string directive, int indentationLevel)
-    {
-        if (indentationLevel > 0)
-        {
-            sb.Append(' ', indentationLevel * Indentation.Length);
-        }
-
-        sb.AppendLine(directive);
-    }
-
-    private static string BuildCondition(IReadOnlyList<string> symbols)
-    {
-        return string.Join(" || ", SortSymbols(symbols));
-    }
-
-    private static string[] SortSymbols(IEnumerable<string> symbols)
-    {
-        return symbols.OrderBy(symbol => symbol, StringComparer.Ordinal).ToArray();
-    }
-
-    private static string BuildConditionalTypeSource(IReadOnlyDictionary<string, PublicApiTypeModel> typesBySymbol, string[] orderedSymbols)
-    {
-        var sourceGroups = GroupSources(typesBySymbol, orderedSymbols)
-            .OrderBy(group => BuildCondition(group.Symbols), StringComparer.Ordinal)
-            .ThenBy(group => group.Source, StringComparer.Ordinal)
-            .ToList();
-        if (sourceGroups.Count == 1 && sourceGroups[0].Symbols.Count == orderedSymbols.Length)
-        {
-            return sourceGroups[0].Source;
-        }
-
-        var sb = new StringBuilder();
-        for (var index = 0; index < sourceGroups.Count; index++)
-        {
-            var directive = index == 0 ? "#if" : "#elif";
-            var condition = BuildCondition(sourceGroups[index].Symbols);
-            sb.Append(directive);
-            sb.Append(' ');
-            sb.AppendLine(condition);
-            sb.Append(sourceGroups[index].Source);
-        }
-
-        sb.AppendLine("#endif");
-        return sb.ToString();
-    }
-
-    private static List<SourceGroup> GroupSources(IReadOnlyDictionary<string, PublicApiTypeModel> typesBySymbol, string[] orderedSymbols)
-    {
-        var sourceGroupsBySource = new Dictionary<string, SourceGroup>(StringComparer.Ordinal);
-        var sourceGroups = new List<SourceGroup>();
-        foreach (var symbol in orderedSymbols)
-        {
-            if (!typesBySymbol.TryGetValue(symbol, out var type))
-            {
-                continue;
-            }
-
-            if (!sourceGroupsBySource.TryGetValue(type.Source, out var group))
-            {
-                group = new SourceGroup(type.Source);
-                sourceGroupsBySource[type.Source] = group;
-                sourceGroups.Add(group);
-            }
-
-            group.Symbols.Add(symbol);
-        }
-
-        return sourceGroups;
-    }
-
-    private static List<MemberAnchor> FindCommonAnchors(Dictionary<string, ImmutableArray<string>> membersBySymbol, string[] orderedSymbols)
-    {
-        var anchors = new List<MemberAnchor>();
-        var firstSymbol = orderedSymbols[0];
-        var referenceMembers = membersBySymbol[firstSymbol];
-        var currentIndexesBySymbol = orderedSymbols.ToDictionary(symbol => symbol, _ => -1, StringComparer.Ordinal);
-        foreach (var referenceKey in referenceMembers.Select(GetMergeKey))
-        {
-            var indexesBySymbol = new Dictionary<string, int>(StringComparer.Ordinal);
-            var foundInAllSymbols = true;
-            foreach (var symbol in orderedSymbols)
-            {
-                var memberIndex = IndexOf(membersBySymbol[symbol], referenceKey, currentIndexesBySymbol[symbol] + 1);
-                if (memberIndex < 0)
-                {
-                    foundInAllSymbols = false;
+                var index = IndexOf(membersByCondition[condition], member.Key, previousIndexes[condition] + 1);
+                if (index < 0)
                     break;
-                }
 
-                indexesBySymbol[symbol] = memberIndex;
+                indexes.Add(condition, index);
             }
 
-            if (!foundInAllSymbols)
-            {
+            if (indexes.Count != _conditions.Length)
                 continue;
+
+            AppendConditionalSegment(sb, _conditions.ToDictionary(
+                static condition => condition,
+                condition => membersByCondition[condition][(previousIndexes[condition] + 1)..indexes[condition]],
+                StringComparer.Ordinal), indentationLevel);
+
+            var commonMembers = _conditions.ToDictionary(static condition => condition, condition => membersByCondition[condition][indexes[condition]], StringComparer.Ordinal);
+            if (AreAllEqual(commonMembers.Values.Select(static member => member.Text)))
+            {
+                AppendIndentedBlock(sb, member.Text, indentationLevel);
+            }
+            else if (TryMergeBlocks(commonMembers.ToDictionary(static item => item.Key, static item => item.Value.Text, StringComparer.Ordinal), out var mergedSource))
+            {
+                AppendIndentedBlock(sb, mergedSource, indentationLevel);
+            }
+            else
+            {
+                AppendConditionalSegment(sb, commonMembers.ToDictionary(static item => item.Key, static item => ImmutableArray.Create(item.Value), StringComparer.Ordinal), indentationLevel);
             }
 
-            anchors.Add(new MemberAnchor(referenceKey, indexesBySymbol));
-            foreach (var symbol in orderedSymbols)
-            {
-                currentIndexesBySymbol[symbol] = indexesBySymbol[symbol];
-            }
+            previousIndexes = indexes;
         }
 
-        return anchors;
+        AppendConditionalSegment(sb, _conditions.ToDictionary(
+            static condition => condition,
+            condition => membersByCondition[condition][(previousIndexes[condition] + 1)..],
+            StringComparer.Ordinal), indentationLevel);
     }
 
-    private static int IndexOf(ImmutableArray<string> items, string value, int startIndex)
+    private static int IndexOf(ImmutableArray<SourceMember> members, string key, int startIndex)
     {
-        for (var index = startIndex; index < items.Length; index++)
+        for (var index = startIndex; index < members.Length; index++)
         {
-            if (string.Equals(GetMergeKey(items[index]), value, StringComparison.Ordinal))
-            {
+            if (string.Equals(members[index].Key, key, StringComparison.Ordinal))
                 return index;
-            }
         }
 
         return -1;
     }
 
-    private static ImmutableArray<string> Slice(ImmutableArray<string> items, int startIndex, int endIndex)
+    private void AppendConditionalSegment(StringBuilder sb, Dictionary<string, ImmutableArray<SourceMember>> segmentByCondition, int indentationLevel)
     {
-        if (startIndex >= endIndex)
+        var groups = GroupByValue(segmentByCondition.ToDictionary(static item => item.Key, static item => item.Value.Select(static member => member.Text).ToImmutableArray(), StringComparer.Ordinal));
+        if (groups.Count == 0)
+            return;
+
+        if (groups.Count == 1 && groups[0].Conditions.Length == _conditions.Length)
         {
-            return [];
+            AppendMembers(groups[0].Values);
+            return;
         }
 
-        var builder = ImmutableArray.CreateBuilder<string>(endIndex - startIndex);
-        for (var index = startIndex; index < endIndex; index++)
+        for (var index = 0; index < groups.Count; index++)
         {
-            builder.Add(items[index]);
+            AppendIndentedBlock(sb, (index == 0 ? "#if " : "#elif ") + groups[index].Condition, indentationLevel);
+            AppendMembers(groups[index].Values);
         }
 
-        return builder.MoveToImmutable();
+        AppendIndentedBlock(sb, "#endif", indentationLevel);
+
+        void AppendMembers(ImmutableArray<string> members)
+        {
+            foreach (var member in members)
+            {
+                AppendIndentedBlock(sb, member, indentationLevel);
+            }
+        }
     }
 
-    private static bool TryParseTypeSource(string source, out ParsedTypeSource parsedType)
+    /// <summary>Groups the target frameworks that have the same values. The ones without any value are not returned.</summary>
+    private List<ConditionalGroup> GroupByValue(Dictionary<string, ImmutableArray<string>> valuesByCondition)
     {
-        parsedType = null!;
-        if (!TryGetOuterBraces(source, out var openingBraceIndex, out var closingBraceIndex))
+        return [.. _conditions
+            .Where(condition => !valuesByCondition[condition].IsEmpty)
+            .GroupBy(condition => string.Join('\u001f', valuesByCondition[condition]), StringComparer.Ordinal)
+            .Select(group => new ConditionalGroup(BuildCondition([.. group]), [.. group], valuesByCondition[group.First()]))
+            .OrderBy(static group => group.Condition, StringComparer.Ordinal)];
+    }
+
+    private string BuildCondition(ImmutableArray<string> conditions)
+    {
+        var terms = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var condition in conditions)
         {
-            return false;
+            // The platform does not matter when all the target frameworks of the same version are in the condition
+            var version = GetVersionSymbol(condition);
+            var isWholeVersion = _conditions.All(other => !string.Equals(GetVersionSymbol(other), version, StringComparison.Ordinal) || conditions.Contains(other, StringComparer.Ordinal));
+            terms.Add(isWholeVersion ? version : condition);
         }
 
-        var prefix = source[..(openingBraceIndex + 1)];
-        if (!prefix.EndsWith("\n", StringComparison.Ordinal))
-        {
-            prefix += Environment.NewLine;
-        }
+        return terms.Count == 1 ? terms.Min! : string.Join(" || ", terms.Select(static term => term.Contains(' ', StringComparison.Ordinal) ? "(" + term + ")" : term));
+    }
 
-        var body = source[(openingBraceIndex + 1)..closingBraceIndex];
-        var suffix = source[closingBraceIndex..];
-        if (!TryParseMembers(body, out var members))
-        {
-            return false;
-        }
-
-        parsedType = new ParsedTypeSource(prefix, [.. members], suffix);
-        return true;
+    private static string GetVersionSymbol(string condition)
+    {
+        var separatorIndex = condition.IndexOf(' ', StringComparison.Ordinal);
+        return separatorIndex < 0 ? condition : condition[..separatorIndex];
     }
 
     /// <summary>
@@ -501,130 +252,82 @@ internal static class PublicApiMultiTargetModelMerger
     /// shared leading base types stay on the declaration line and only the target-specific ones are wrapped in a
     /// conditional block, which keeps the type itself unconditional.
     /// </summary>
-    private static bool TryMergeDeclarations(IReadOnlyDictionary<string, ParsedTypePrefix> parsedPrefixes, string[] orderedSymbols, out string mergedDeclaration)
+    private bool TryMergeDeclarations(Dictionary<string, SourceBlock> blocks, out string mergedDeclaration)
     {
         mergedDeclaration = string.Empty;
-
-        var firstPrefix = parsedPrefixes[orderedSymbols[0]];
-        var allDeclarationsAreIdentical = orderedSymbols.All(symbol => string.Equals(firstPrefix.DeclarationLine, parsedPrefixes[symbol].DeclarationLine, StringComparison.Ordinal));
-        if (allDeclarationsAreIdentical)
+        if (AreAllEqual(blocks.Values.Select(static block => block.Declaration)))
         {
-            mergedDeclaration = firstPrefix.DeclarationLine + Environment.NewLine + firstPrefix.Body;
+            mergedDeclaration = blocks[_conditions[0]].Declaration + Environment.NewLine;
             return true;
         }
 
-        var parsedDeclarations = new Dictionary<string, ParsedDeclaration>(StringComparer.Ordinal);
-        foreach (var symbol in orderedSymbols)
+        var declarations = new Dictionary<string, ParsedDeclaration>(StringComparer.Ordinal);
+        foreach (var condition in _conditions)
         {
-            if (!TryParseDeclarationLine(parsedPrefixes[symbol].DeclarationLine, out var parsedDeclaration))
-            {
+            if (!TryParseDeclaration(blocks[condition].Declaration, out var declaration))
                 return false;
-            }
 
-            parsedDeclarations[symbol] = parsedDeclaration;
+            declarations.Add(condition, declaration);
         }
 
-        var firstDeclaration = parsedDeclarations[orderedSymbols[0]];
-        foreach (var symbol in orderedSymbols)
-        {
-            var declaration = parsedDeclarations[symbol];
-            if (!string.Equals(firstDeclaration.Head, declaration.Head, StringComparison.Ordinal) ||
-                !string.Equals(firstDeclaration.Trailer, declaration.Trailer, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        var commonBaseTypeCount = GetCommonBaseTypeCount(parsedDeclarations, orderedSymbols);
-        var remainingBaseTypesBySymbol = orderedSymbols.ToDictionary(
-            symbol => symbol,
-            symbol => Slice(parsedDeclarations[symbol].BaseTypes, commonBaseTypeCount, parsedDeclarations[symbol].BaseTypes.Length),
-            StringComparer.Ordinal);
-        var groups = GroupSegmentBySymbols(remainingBaseTypesBySymbol, orderedSymbols)
-            .Where(group => group.Members.Length > 0)
-            .OrderBy(group => BuildCondition(group.Symbols), StringComparer.Ordinal)
-            .ThenBy(group => string.Join(", ", group.Members), StringComparer.Ordinal)
-            .ToArray();
-        if (groups.Length == 0)
-        {
+        if (!AreAllEqual(declarations.Values.Select(static declaration => declaration.Head)) || !AreAllEqual(declarations.Values.Select(static declaration => declaration.Trailer)))
             return false;
+
+        var firstDeclaration = declarations[_conditions[0]];
+        var commonBaseTypeCount = 0;
+        while (declarations.Values.All(declaration => commonBaseTypeCount < declaration.BaseTypes.Length && string.Equals(declaration.BaseTypes[commonBaseTypeCount], firstDeclaration.BaseTypes[commonBaseTypeCount], StringComparison.Ordinal)))
+        {
+            commonBaseTypeCount++;
         }
+
+        var groups = GroupByValue(declarations.ToDictionary(static item => item.Key, item => item.Value.BaseTypes[commonBaseTypeCount..], StringComparer.Ordinal));
+        if (groups.Count == 0)
+            return false;
 
         var sb = new StringBuilder();
         sb.Append(firstDeclaration.Head);
         if (commonBaseTypeCount > 0)
         {
-            sb.Append(" : ");
-            sb.AppendJoin(", ", firstDeclaration.BaseTypes.Take(commonBaseTypeCount));
+            sb.Append(" : ").AppendJoin(", ", firstDeclaration.BaseTypes.Take(commonBaseTypeCount));
         }
 
         sb.AppendLine();
-
-        var baseTypeSeparator = commonBaseTypeCount > 0 ? ", " : ": ";
-        for (var index = 0; index < groups.Length; index++)
+        for (var index = 0; index < groups.Count; index++)
         {
-            AppendConditionalDirective(sb, index == 0 ? "#if" : "#elif", groups[index].Symbols, indentationLevel: 0);
-            sb.Append(' ', Indentation.Length);
-            sb.Append(baseTypeSeparator);
-            sb.AppendJoin(", ", groups[index].Members);
-            sb.AppendLine();
+            sb.Append(index == 0 ? "#if " : "#elif ").AppendLine(groups[index].Condition);
+            sb.Append(Indentation).Append(commonBaseTypeCount > 0 ? ", " : ": ").AppendJoin(", ", groups[index].Values).AppendLine();
         }
 
-        AppendIndentedDirective(sb, "#endif", indentationLevel: 0);
+        sb.AppendLine("#endif");
 
         // Generic constraints must follow the base type list, so they cannot stay on the declaration line
         if (firstDeclaration.Trailer.Length > 0)
         {
-            sb.Append(' ', Indentation.Length);
-            sb.AppendLine(firstDeclaration.Trailer.Trim());
+            sb.Append(Indentation).AppendLine(firstDeclaration.Trailer.Trim());
         }
 
-        sb.Append(firstPrefix.Body);
         mergedDeclaration = sb.ToString();
         return true;
     }
 
-    private static int GetCommonBaseTypeCount(IReadOnlyDictionary<string, ParsedDeclaration> parsedDeclarations, string[] orderedSymbols)
-    {
-        var referenceBaseTypes = parsedDeclarations[orderedSymbols[0]].BaseTypes;
-        var count = referenceBaseTypes.Length;
-        foreach (var symbol in orderedSymbols)
-        {
-            var baseTypes = parsedDeclarations[symbol].BaseTypes;
-            count = Math.Min(count, baseTypes.Length);
-            for (var index = 0; index < count; index++)
-            {
-                if (!string.Equals(referenceBaseTypes[index], baseTypes[index], StringComparison.Ordinal))
-                {
-                    count = index;
-                    break;
-                }
-            }
-        }
-
-        return count;
-    }
-
-    private static bool TryParseDeclarationLine(string declarationLine, out ParsedDeclaration parsedDeclaration)
+    private static bool TryParseDeclaration(string declaration, out ParsedDeclaration parsedDeclaration)
     {
         parsedDeclaration = null!;
 
-        var constraintsIndex = IndexOfTopLevelToken(declarationLine, " where ");
-        var baseTypesEndIndex = constraintsIndex < 0 ? declarationLine.Length : constraintsIndex;
-        var trailer = declarationLine[baseTypesEndIndex..];
-        var separatorIndex = IndexOfTopLevelToken(declarationLine[..baseTypesEndIndex], " : ");
+        var constraintsIndex = IndexOfTopLevelToken(declaration, " where ");
+        var baseTypesEndIndex = constraintsIndex < 0 ? declaration.Length : constraintsIndex;
+        var trailer = declaration[baseTypesEndIndex..];
+        var separatorIndex = IndexOfTopLevelToken(declaration[..baseTypesEndIndex], " : ");
         if (separatorIndex < 0)
         {
-            parsedDeclaration = new ParsedDeclaration(declarationLine[..baseTypesEndIndex], [], trailer);
+            parsedDeclaration = new ParsedDeclaration(declaration[..baseTypesEndIndex], [], trailer);
             return true;
         }
 
-        if (!TrySplitTopLevel(declarationLine[(separatorIndex + 3)..baseTypesEndIndex], out var baseTypes))
-        {
+        if (!TrySplitTopLevel(declaration[(separatorIndex + 3)..baseTypesEndIndex], out var baseTypes))
             return false;
-        }
 
-        parsedDeclaration = new ParsedDeclaration(declarationLine[..separatorIndex], baseTypes, trailer);
+        parsedDeclaration = new ParsedDeclaration(declaration[..separatorIndex], baseTypes, trailer);
         return true;
     }
 
@@ -635,9 +338,7 @@ internal static class PublicApiMultiTargetModelMerger
         for (var index = 0; index < value.Length; index++)
         {
             if (depth == 0 && value.AsSpan(index).StartsWith(token, StringComparison.Ordinal))
-            {
                 return index;
-            }
 
             switch (value[index])
             {
@@ -664,9 +365,9 @@ internal static class PublicApiMultiTargetModelMerger
         var builder = ImmutableArray.CreateBuilder<string>();
         var depth = 0;
         var startIndex = 0;
-        for (var index = 0; index < value.Length; index++)
+        for (var index = 0; index <= value.Length; index++)
         {
-            switch (value[index])
+            switch (index == value.Length ? ',' : value[index])
             {
                 case '<' or '(' or '[':
                     depth++;
@@ -680,342 +381,251 @@ internal static class PublicApiMultiTargetModelMerger
                     break;
 
                 case ',' when depth == 0:
-                    if (!TryAddPart(builder, value[startIndex..index]))
+                    var part = value[startIndex..index].Trim();
+                    if (part.Length == 0)
                         return false;
 
+                    builder.Add(part);
                     startIndex = index + 1;
                     break;
             }
         }
 
-        if (depth != 0 || !TryAddPart(builder, value[startIndex..]))
-        {
+        if (depth != 0)
             return false;
-        }
 
         parts = builder.ToImmutable();
         return true;
-
-        static bool TryAddPart(ImmutableArray<string>.Builder builder, string part)
-        {
-            var trimmed = part.Trim();
-            if (trimmed.Length == 0)
-                return false;
-
-            builder.Add(trimmed);
-            return true;
-        }
     }
 
-    private static bool TryParseTypePrefix(string prefix, out ParsedTypePrefix parsedPrefix)
+    /// <summary>Parses a type or an extension block: the lines of the attributes and directives, the declaration line, the members between braces, and the directives that follow.</summary>
+    private static bool TryParseBlock(string source, out SourceBlock block)
     {
-        parsedPrefix = null!;
+        block = null!;
 
-        var lines = new List<string>();
-        using (var reader = new StringReader(prefix))
-        {
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
-            {
-                lines.Add(line);
-            }
-        }
-
-        if (lines.Count == 0)
-        {
+        var declarationIndex = GetDeclarationIndex(source);
+        var declarationEnd = source.AsSpan(declarationIndex).IndexOfAny('\r', '\n');
+        if (declarationEnd < 0)
             return false;
-        }
 
-        var declarationStartIndex = -1;
-        for (var index = 0; index < lines.Count; index++)
-        {
-            var trimmed = lines[index].TrimStart();
-            if (trimmed.Length == 0)
-            {
-                continue;
-            }
-
-            if (trimmed.StartsWith("[", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            declarationStartIndex = index;
-            break;
-        }
-
-        if (declarationStartIndex < 0)
-        {
+        var declaration = source.Substring(declarationIndex, declarationEnd);
+        var key = GetBlockKey(declaration);
+        if (key is null)
             return false;
-        }
 
-        var attributes = lines
-            .Take(declarationStartIndex)
-            .Where(static line => !string.IsNullOrWhiteSpace(line))
-            .ToImmutableArray();
+        var openingBraceIndex = SkipWhiteSpaces(source, declarationIndex + declarationEnd);
+        if (openingBraceIndex >= source.Length || source[openingBraceIndex] != '{')
+            return false;
 
-        var declarationLine = lines[declarationStartIndex];
-        var body = string.Join(Environment.NewLine, lines.Skip(declarationStartIndex + 1));
-        if (body.Length > 0 && !body.EndsWith(Environment.NewLine, StringComparison.Ordinal))
-        {
-            body += Environment.NewLine;
-        }
+        var end = FindEndOfMember(source, openingBraceIndex, isEnum: false);
+        if (source[end - 1] != '}')
+            return false;
 
-        parsedPrefix = new ParsedTypePrefix(attributes, declarationLine, body);
+        if (!TryParseMembers(source[(openingBraceIndex + 1)..(end - 1)], isEnum: key.StartsWith("enum ", StringComparison.Ordinal), out var members))
+            return false;
+
+        block = new SourceBlock(ParseLines(source[..declarationIndex]), declaration, members, ParseLines(source[end..]));
         return true;
     }
 
-    private static bool TryGetOuterBraces(string source, out int openingBraceIndex, out int closingBraceIndex)
+    private static ImmutableArray<SourceMember> ParseLines(string source)
     {
-        openingBraceIndex = -1;
-        closingBraceIndex = -1;
-        var braceDepth = 0;
-        var inString = false;
-        var inChar = false;
-        var escapeNext = false;
-        for (var index = 0; index < source.Length; index++)
-        {
-            var character = source[index];
-            if (inString)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (character == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (character == '"')
-                {
-                    inString = false;
-                }
-
-                continue;
-            }
-
-            if (inChar)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (character == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (character == '\'')
-                {
-                    inChar = false;
-                }
-
-                continue;
-            }
-
-            if (character == '"')
-            {
-                inString = true;
-                continue;
-            }
-
-            if (character == '\'')
-            {
-                inChar = true;
-                continue;
-            }
-
-            if (character == '{')
-            {
-                if (braceDepth == 0)
-                {
-                    openingBraceIndex = index;
-                }
-
-                braceDepth++;
-                continue;
-            }
-
-            if (character != '}')
-            {
-                continue;
-            }
-
-            braceDepth--;
-            if (braceDepth == 0)
-            {
-                closingBraceIndex = index;
-                return true;
-            }
-
-            if (braceDepth < 0)
-            {
-                return false;
-            }
-        }
-
-        return false;
+        return [.. source.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => new SourceMember(line, line))];
     }
 
-    private static bool TryParseMembers(string body, out List<string> members)
+    private static bool TryParseMembers(string body, bool isEnum, out ImmutableArray<SourceMember> members)
     {
-        members = new List<string>();
-        var index = 0;
+        members = [];
+        var builder = ImmutableArray.CreateBuilder<SourceMember>();
+        var index = SkipWhiteSpaces(body, 0);
         while (index < body.Length)
         {
-            while (index < body.Length && char.IsWhiteSpace(body[index]))
+            var end = FindEndOfMember(body, index, isEnum);
+            if (end < 0)
+                return false;
+
+            // The directive that ends the context of a member is a part of this member
+            var nextIndex = SkipWhiteSpaces(body, end);
+            if (body.AsSpan(nextIndex).StartsWith("#nullable restore", StringComparison.Ordinal))
             {
-                index++;
+                end = nextIndex + "#nullable restore".Length;
+                nextIndex = SkipWhiteSpaces(body, end);
             }
 
-            if (index >= body.Length)
+            var text = RemoveSingleIndentationLevel(body[index..end].TrimEnd());
+            builder.Add(new SourceMember(isEnum ? text : GetMemberKey(text), text));
+            index = nextIndex;
+        }
+
+        members = builder.ToImmutable();
+        return true;
+    }
+
+    private static string GetMemberKey(string member)
+    {
+        var declaration = member.AsSpan(GetDeclarationIndex(member));
+        var declarationEnd = declaration.IndexOfAny('\r', '\n');
+        return declarationEnd < 0 ? member : GetBlockKey(declaration[..declarationEnd].ToString()) ?? member;
+    }
+
+    /// <summary>Gets what identifies a type or an extension block among the members of a type, or <see langword="null"/> when the line declares another kind of member.</summary>
+    private static string? GetBlockKey(string declaration)
+    {
+        if (declaration.StartsWith("extension(", StringComparison.Ordinal) || declaration.StartsWith("extension<", StringComparison.Ordinal))
+            return declaration;
+
+        var index = 0;
+        while (true)
+        {
+            var length = declaration.AsSpan(index).IndexOf(' ');
+            if (length < 0)
+                return null;
+
+            var word = declaration.Substring(index, length);
+            index += length + 1;
+            if (TypeModifiers.Contains(word))
+                continue;
+
+            if (!TypeKeywords.Contains(word))
+                return null;
+
+            var nameLength = declaration.AsSpan(index).IndexOfAny(" <(");
+            var name = nameLength < 0 ? declaration[index..] : declaration.Substring(index, nameLength);
+            var arity = 0;
+            if (nameLength >= 0 && declaration[index + nameLength] == '<')
             {
-                return true;
-            }
-
-            var startIndex = index;
-            var localBraceDepth = 0;
-            var inString = false;
-            var inChar = false;
-            var escapeNext = false;
-            while (index < body.Length)
-            {
-                var character = body[index];
-                if (inString)
+                var depth = 0;
+                for (var i = index + nameLength; i < declaration.Length; i++)
                 {
-                    if (escapeNext)
+                    if (declaration[i] is '<' or '(' or '[')
                     {
-                        escapeNext = false;
+                        depth++;
                     }
-                    else if (character == '\\')
-                    {
-                        escapeNext = true;
-                    }
-                    else if (character == '"')
-                    {
-                        inString = false;
-                    }
-
-                    index++;
-                    continue;
-                }
-
-                if (inChar)
-                {
-                    if (escapeNext)
-                    {
-                        escapeNext = false;
-                    }
-                    else if (character == '\\')
-                    {
-                        escapeNext = true;
-                    }
-                    else if (character == '\'')
-                    {
-                        inChar = false;
-                    }
-
-                    index++;
-                    continue;
-                }
-
-                if (character == '"')
-                {
-                    inString = true;
-                    index++;
-                    continue;
-                }
-
-                if (character == '\'')
-                {
-                    inChar = true;
-                    index++;
-                    continue;
-                }
-
-                if (character == '{')
-                {
-                    localBraceDepth++;
-                    index++;
-                    continue;
-                }
-
-                if (character == '}')
-                {
-                    if (localBraceDepth <= 0)
-                    {
-                        return false;
-                    }
-
-                    localBraceDepth--;
-                    index++;
-                    if (localBraceDepth == 0)
+                    else if (declaration[i] is '>' or ')' or ']' && --depth == 0)
                     {
                         break;
                     }
 
-                    continue;
-                }
-
-                index++;
-                if (character == ';' && localBraceDepth == 0)
-                {
-                    break;
+                    if (depth == 1 && declaration[i] is '<' or ',')
+                    {
+                        arity++;
+                    }
                 }
             }
 
-            if (index > body.Length)
-            {
-                return false;
-            }
+            return string.Create(CultureInfo.InvariantCulture, $"{word} {name}`{arity}");
+        }
+    }
 
-            var member = body[startIndex..index].Trim();
-            if (member.Length == 0)
-            {
-                continue;
-            }
+    /// <summary>Gets the index of the first line that is not an attribute nor a directive.</summary>
+    private static int GetDeclarationIndex(string source)
+    {
+        var index = 0;
+        while (index < source.Length && source[index] is '[' or '#')
+        {
+            var lineLength = source.AsSpan(index).IndexOfAny('\r', '\n');
+            if (lineLength < 0)
+                break;
 
-            members.Add(RemoveSingleIndentationLevel(member));
+            index = SkipWhiteSpaces(source, index + lineLength);
         }
 
-        return true;
+        return index;
+    }
+
+    private static int SkipWhiteSpaces(string text, int index)
+    {
+        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>Gets the index that follows a member: its semicolon, its closing brace or its comma (enum). Returns -1 when a closing brace is not opened.</summary>
+    private static int FindEndOfMember(string text, int startIndex, bool isEnum)
+    {
+        var braceDepth = 0;
+        var bracketDepth = 0;
+        for (var index = startIndex; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '"' or '\'':
+                    index = FindEndOfLiteral(text, index);
+                    break;
+
+                case '/' when text.AsSpan(index).StartsWith("/*", StringComparison.Ordinal):
+                    var commentLength = text.AsSpan(index + 2).IndexOf("*/", StringComparison.Ordinal);
+                    index = commentLength < 0 ? text.Length : index + commentLength + 3;
+                    break;
+
+                // The generated code only contains directives at the start of the lines
+                case '#':
+                    var lineLength = text.AsSpan(index).IndexOfAny('\r', '\n');
+                    index = lineLength < 0 ? text.Length : index + lineLength;
+                    break;
+
+                case '(' or '[':
+                    bracketDepth++;
+                    break;
+
+                case ')' or ']':
+                    bracketDepth--;
+                    break;
+
+                // The braces and the commas in parentheses or in brackets are in an argument, such as a new T[] { } expression in an attribute
+                case '{' when bracketDepth <= 0:
+                    braceDepth++;
+                    break;
+
+                case '}' when bracketDepth <= 0:
+                    braceDepth--;
+                    if (braceDepth < 0)
+                        return -1;
+
+                    if (braceDepth == 0)
+                        return index + 1;
+
+                    break;
+
+                case ';' when braceDepth == 0 && bracketDepth <= 0:
+                case ',' when isEnum && braceDepth == 0 && bracketDepth <= 0:
+                    return index + 1;
+            }
+        }
+
+        return text.Length;
+    }
+
+    /// <summary>Gets the index of the closing quote.</summary>
+    private static int FindEndOfLiteral(string text, int startIndex)
+    {
+        for (var index = startIndex + 1; index < text.Length; index++)
+        {
+            if (text[index] == '\\')
+            {
+                index++;
+            }
+            else if (text[index] == text[startIndex])
+            {
+                return index;
+            }
+        }
+
+        return text.Length;
     }
 
     private static string RemoveSingleIndentationLevel(string value)
     {
-        var sb = new StringBuilder(value.Length);
-        using var reader = new StringReader(value);
-        string? line;
-        var firstLine = true;
-        while ((line = reader.ReadLine()) is not null)
-        {
-            if (!firstLine)
-            {
-                sb.AppendLine();
-            }
-
-            firstLine = false;
-            if (line.StartsWith(Indentation, StringComparison.Ordinal))
-            {
-                sb.Append(line.AsSpan(Indentation.Length));
-            }
-            else if (line.StartsWith('\t', StringComparison.Ordinal))
-            {
-                sb.Append(line.AsSpan(1));
-            }
-            else
-            {
-                sb.Append(line);
-            }
-        }
-
-        return sb.ToString();
+        return value.ReplaceLineEndings("\n").Replace("\n" + Indentation, "\n", StringComparison.Ordinal).ReplaceLineEndings();
     }
 
     private static void AppendIndentedBlock(StringBuilder sb, string block, int indentationLevel)
     {
         using var reader = new StringReader(block);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        while (reader.ReadLine() is { } line)
         {
             if (line.Length > 0)
             {
@@ -1026,23 +636,19 @@ internal static class PublicApiMultiTargetModelMerger
         }
     }
 
-    private sealed record ParsedTypeSource(string Prefix, ImmutableArray<string> Members, string Suffix);
+    private static bool AreAllEqual(IEnumerable<string> values)
+    {
+        return values.Distinct(StringComparer.Ordinal).Take(2).Count() == 1;
+    }
 
-    private sealed record ParsedTypePrefix(ImmutableArray<string> Attributes, string DeclarationLine, string Body);
+    /// <param name="Key">What identifies the member in the other target frameworks: the text of the member, except for the types and the extension blocks, whose members are merged.</param>
+    /// <param name="Text">The source of the member, without indentation.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct SourceMember(string Key, string Text);
+
+    private sealed record SourceBlock(ImmutableArray<SourceMember> LeadingLines, string Declaration, ImmutableArray<SourceMember> Members, ImmutableArray<SourceMember> TrailingLines);
 
     private sealed record ParsedDeclaration(string Head, ImmutableArray<string> BaseTypes, string Trailer);
 
-    private sealed record MemberAnchor(string Key, IReadOnlyDictionary<string, int> IndexesBySymbol);
-
-    private sealed record SourceGroup(string Source)
-    {
-        public List<string> Symbols { get; } = [];
-    }
-
-    private sealed class SegmentGroup
-    {
-        public required ImmutableArray<string> Members { get; init; }
-
-        public List<string> Symbols { get; } = [];
-    }
+    private sealed record ConditionalGroup(string Condition, ImmutableArray<string> Conditions, ImmutableArray<string> Values);
 }

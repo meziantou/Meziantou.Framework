@@ -21,6 +21,7 @@ namespace Meziantou.Framework.Csv
         public string Message { get => throw null; }
         public long Position { get => throw null; }
         public long? RowIndex { get => throw null; }
+        internal CsvBadDataContext() { }
     }
 
     public delegate Meziantou.Framework.Csv.CsvBadDataAction CsvBadDataHandler(Meziantou.Framework.Csv.CsvBadDataContext context);
@@ -40,11 +41,12 @@ namespace Meziantou.Framework.Csv
         public long? LineNumber { get => throw null; }
         public long? Position { get => throw null; }
         public long? RowIndex { get => throw null; }
+        public CsvException() { }
         public CsvException(string? message) { }
         public CsvException(string? message, System.Exception? innerException) { }
     }
 
-    public ref struct CsvField
+    public readonly ref struct CsvField
     {
         public int ColumnIndex { get => throw null; }
         public bool IsEmpty { get => throw null; }
@@ -61,6 +63,7 @@ namespace Meziantou.Framework.Csv
     {
         public int ColumnCount { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> ColumnNames { get => throw null; }
+        internal CsvHeader() { }
         public int IndexOf(string columnName) => throw null;
         public override string ToString() => throw null;
         public bool TryGetIndex(string columnName, out int index) => throw null;
@@ -81,6 +84,7 @@ namespace Meziantou.Framework.Csv
         public long Position { get => throw null; }
         public long RowIndex { get => throw null; }
         public char Separator { get => throw null; }
+        internal CsvReader() { }
         public static Meziantou.Framework.Csv.CsvReader Create(System.ReadOnlyMemory<char> csv, Meziantou.Framework.Csv.CsvReaderOptions? options = null) => throw null;
         public static Meziantou.Framework.Csv.CsvReader Create(System.IO.TextReader reader, Meziantou.Framework.Csv.CsvReaderOptions? options = null, bool leaveOpen = false) => throw null;
         public static Meziantou.Framework.Csv.CsvReader Create(System.IO.Stream stream, System.Text.Encoding? encoding = null, Meziantou.Framework.Csv.CsvReaderOptions? options = null, bool leaveOpen = false) => throw null;
@@ -127,7 +131,7 @@ namespace Meziantou.Framework.Csv
         public static bool operator !=(Meziantou.Framework.Csv.CsvReaderOptions? left, Meziantou.Framework.Csv.CsvReaderOptions? right) => throw null;
     }
 
-    public ref struct CsvRecord
+    public readonly ref struct CsvRecord
     {
         public int ColumnCount { get => throw null; }
         public Meziantou.Framework.Csv.CsvField this[System.Index index] { get => throw null; }
@@ -152,6 +156,7 @@ namespace Meziantou.Framework.Csv
 
     public sealed class CsvWriter : System.IAsyncDisposable, System.IDisposable
     {
+        internal CsvWriter() { }
         public static Meziantou.Framework.Csv.CsvWriter Create(System.Buffers.IBufferWriter<char> bufferWriter, Meziantou.Framework.Csv.CsvWriterOptions? options = null) => throw null;
         public static Meziantou.Framework.Csv.CsvWriter Create(System.Text.StringBuilder builder, Meziantou.Framework.Csv.CsvWriterOptions? options = null) => throw null;
         public static Meziantou.Framework.Csv.CsvWriter Create(System.IO.TextWriter writer, Meziantou.Framework.Csv.CsvWriterOptions? options = null, bool leaveOpen = false) => throw null;
@@ -193,7 +198,7 @@ namespace Meziantou.Framework.Csv
         public static bool operator !=(Meziantou.Framework.Csv.CsvWriterOptions? left, Meziantou.Framework.Csv.CsvWriterOptions? right) => throw null;
     }
 
-    public ref struct Utf8CsvField
+    public readonly ref struct Utf8CsvField
     {
         public int ColumnIndex { get => throw null; }
         public bool IsEmpty { get => throw null; }
@@ -216,6 +221,7 @@ namespace Meziantou.Framework.Csv
         public long Position { get => throw null; }
         public long RowIndex { get => throw null; }
         public char Separator { get => throw null; }
+        internal Utf8CsvReader() { }
         public static Meziantou.Framework.Csv.Utf8CsvReader Create(System.ReadOnlyMemory<byte> utf8Csv, Meziantou.Framework.Csv.CsvReaderOptions? options = null) => throw null;
         public static Meziantou.Framework.Csv.Utf8CsvReader Create(System.IO.Stream stream, Meziantou.Framework.Csv.CsvReaderOptions? options = null, bool leaveOpen = false) => throw null;
         public static Meziantou.Framework.Csv.Utf8CsvReader CreateFromFile(string path, Meziantou.Framework.Csv.CsvReaderOptions? options = null) => throw null;
@@ -231,7 +237,7 @@ namespace Meziantou.Framework.Csv
         }
     }
 
-    public ref struct Utf8CsvRecord
+    public readonly ref struct Utf8CsvRecord
     {
         public int ColumnCount { get => throw null; }
         public Meziantou.Framework.Csv.Utf8CsvField this[System.Index index] { get => throw null; }
@@ -247,6 +253,7 @@ namespace Meziantou.Framework.Csv
 
     public sealed class Utf8CsvWriter : System.IAsyncDisposable, System.IDisposable
     {
+        internal Utf8CsvWriter() { }
         public static Meziantou.Framework.Csv.Utf8CsvWriter Create(System.Buffers.IBufferWriter<byte> bufferWriter, Meziantou.Framework.Csv.CsvWriterOptions? options = null) => throw null;
         public static Meziantou.Framework.Csv.Utf8CsvWriter Create(System.IO.Stream stream, Meziantou.Framework.Csv.CsvWriterOptions? options = null, bool leaveOpen = false) => throw null;
         public static Meziantou.Framework.Csv.Utf8CsvWriter CreateToFile(string path, Meziantou.Framework.Csv.CsvWriterOptions? options = null) => throw null;
@@ -288,6 +295,7 @@ namespace Meziantou.Framework.Csv.Serialization
     public abstract class CsvConverter
     {
         public abstract System.Type? TypeToConvert { get; }
+        internal CsvConverter() { }
         public abstract bool CanConvert(System.Type typeToConvert);
     }
 
@@ -346,6 +354,7 @@ namespace Meziantou.Framework.Csv.Serialization
         public string? RawValue { get => throw null; }
         public long? RowIndex { get => throw null; }
         public System.Type Type { get => throw null; }
+        internal CsvDeserializationErrorContext() { }
     }
 
     public delegate Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorAction CsvDeserializationErrorHandler(Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorContext context);
@@ -549,6 +558,7 @@ namespace Meziantou.Framework.Csv.Serialization
         public Meziantou.Framework.Csv.Serialization.ICsvTypeInfoResolver? TypeInfoResolver { get => throw null; init { } }
         public Meziantou.Framework.Csv.Serialization.CsvUnmappedColumnHandling UnmappedColumnHandling { get => throw null; init { } }
         public bool ValidateColumnCount { get => throw null; init { } }
+        public CsvSerializerOptions() { }
         public CsvSerializerOptions(Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options) { }
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
@@ -621,6 +631,7 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
     public sealed class CsvConstructorArguments
     {
         public int Count { get => throw null; }
+        internal CsvConstructorArguments() { }
         public TValue GetValue<TValue>(int index) => throw null;
     }
 
@@ -675,6 +686,7 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
         public string Name { get => throw null; }
         public int Order { get => throw null; }
         public System.Type PropertyType { get => throw null; }
+        internal CsvPropertyInfo() { }
         public override string ToString() => throw null;
     }
 
@@ -693,22 +705,27 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
         public Meziantou.Framework.Csv.Serialization.Metadata.CsvPropertySetter<TDeclaring, TValue>? Setter { get => throw null; init { } }
     }
 
-    public delegate void CsvPropertySetter<TDeclaring, TValue>(ref TDeclaring obj, TValue value);
+    public delegate void CsvPropertySetter<TDeclaring, in TValue>(ref TDeclaring obj, TValue value);
 
     public abstract class CsvTypeInfo
     {
         public Meziantou.Framework.Csv.Serialization.CsvSerializerOptions Options { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Csv.Serialization.Metadata.CsvPropertyInfo> Properties { get => throw null; }
         public System.Type Type { get => throw null; }
+        internal CsvTypeInfo() { }
     }
 
     public sealed class CsvTypeInfo<T> : Meziantou.Framework.Csv.Serialization.Metadata.CsvTypeInfo
     {
+        internal CsvTypeInfo() { }
     }
 
     public sealed class ReflectionCsvTypeInfoResolver : Meziantou.Framework.Csv.Serialization.ICsvTypeInfoResolver
     {
-        public static Meziantou.Framework.Csv.Serialization.Metadata.ReflectionCsvTypeInfoResolver Default { get => throw null; }
+        public static Meziantou.Framework.Csv.Serialization.Metadata.ReflectionCsvTypeInfoResolver Default { [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")] [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")] get => throw null; }
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based CSV serialization is not compatible with trimming and Native AOT. Use a generated CsvSerializerContext and the overloads that take a CsvTypeInfo.")]
+        public ReflectionCsvTypeInfoResolver() { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The constructor of the resolver requires dynamic code.")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The constructor of the resolver requires unreferenced code.")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The constructor of the resolver requires unreferenced code.")]

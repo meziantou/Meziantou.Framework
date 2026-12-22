@@ -91,6 +91,7 @@ namespace Meziantou.Framework.OpenTelemetryCollector
         public System.Collections.Generic.IReadOnlyList<OpenTelemetry.Proto.Trace.V1.Span> Spans { get => throw null; }
         public bool TimedOut { get => throw null; }
         public string TraceId { get => throw null; }
+        internal OpenTelemetryTailTraceContext() { }
     }
 
     public delegate System.Threading.Tasks.ValueTask<bool> OpenTelemetryTraceTailSampling(Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailTraceContext context, System.Threading.CancellationToken cancellationToken);
@@ -108,11 +109,20 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
     {
         public const int ErrorMessageFieldNumber = 2;
         public const int RejectedLogRecordsFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string ErrorMessage { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsPartialSuccess> Parser { get => throw null; }
+        #nullable restore
         public long RejectedLogRecords { get => throw null; set { } }
+        public ExportLogsPartialSuccess() { }
         #nullable disable
         public ExportLogsPartialSuccess(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsPartialSuccess other) { }
         #nullable restore
@@ -127,8 +137,8 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -147,10 +157,19 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
     public sealed class ExportLogsServiceRequest : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest>, System.IEquatable<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest>
     {
         public const int ResourceLogsFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Logs.V1.ResourceLogs> ResourceLogs { get => throw null; }
+        #nullable restore
+        public ExportLogsServiceRequest() { }
         #nullable disable
         public ExportLogsServiceRequest(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest other) { }
         #nullable restore
@@ -165,8 +184,8 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -185,10 +204,19 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
     public sealed class ExportLogsServiceResponse : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse>, System.IEquatable<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse>
     {
         public const int PartialSuccessFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsPartialSuccess PartialSuccess { get => throw null; set { } }
+        #nullable restore
+        public ExportLogsServiceResponse() { }
         #nullable disable
         public ExportLogsServiceResponse(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse other) { }
         #nullable restore
@@ -203,8 +231,8 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -221,7 +249,9 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
 
     public static class LogsService
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.ServiceDescriptor Descriptor { get => throw null; }
+        #nullable restore
         #nullable disable
         public static Grpc.Core.ServerServiceDefinition BindService(OpenTelemetry.Proto.Collector.Logs.V1.LogsService.LogsServiceBase serviceImpl) => throw null;
         #nullable restore
@@ -236,6 +266,7 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
         }
         public class LogsServiceClient : Grpc.Core.ClientBase<OpenTelemetry.Proto.Collector.Logs.V1.LogsService.LogsServiceClient>
         {
+            protected LogsServiceClient() { }
             #nullable disable
             public LogsServiceClient(Grpc.Core.CallInvoker callInvoker) { }
             #nullable restore
@@ -248,29 +279,15 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
             #nullable disable
             public virtual OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse Export(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse Export(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request,
+            public virtual OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse Export(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse> ExportAsync(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request,
+            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             protected override OpenTelemetry.Proto.Collector.Logs.V1.LogsService.LogsServiceClient NewInstance(Grpc.Core.ClientBase.ClientBaseConfiguration configuration) => throw null;
             #nullable restore
@@ -279,7 +296,9 @@ namespace OpenTelemetry.Proto.Collector.Logs.V1
 
     public static class LogsServiceReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 }
 namespace OpenTelemetry.Proto.Collector.Metrics.V1
@@ -289,11 +308,20 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
     {
         public const int ErrorMessageFieldNumber = 2;
         public const int RejectedDataPointsFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string ErrorMessage { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsPartialSuccess> Parser { get => throw null; }
+        #nullable restore
         public long RejectedDataPoints { get => throw null; set { } }
+        public ExportMetricsPartialSuccess() { }
         #nullable disable
         public ExportMetricsPartialSuccess(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsPartialSuccess other) { }
         #nullable restore
@@ -308,8 +336,8 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -328,10 +356,19 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
     public sealed class ExportMetricsServiceRequest : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest>, System.IEquatable<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest>
     {
         public const int ResourceMetricsFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Metrics.V1.ResourceMetrics> ResourceMetrics { get => throw null; }
+        #nullable restore
+        public ExportMetricsServiceRequest() { }
         #nullable disable
         public ExportMetricsServiceRequest(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest other) { }
         #nullable restore
@@ -346,8 +383,8 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -366,10 +403,19 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
     public sealed class ExportMetricsServiceResponse : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse>, System.IEquatable<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse>
     {
         public const int PartialSuccessFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsPartialSuccess PartialSuccess { get => throw null; set { } }
+        #nullable restore
+        public ExportMetricsServiceResponse() { }
         #nullable disable
         public ExportMetricsServiceResponse(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse other) { }
         #nullable restore
@@ -384,8 +430,8 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -402,7 +448,9 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
 
     public static class MetricsService
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.ServiceDescriptor Descriptor { get => throw null; }
+        #nullable restore
         #nullable disable
         public static Grpc.Core.ServerServiceDefinition BindService(OpenTelemetry.Proto.Collector.Metrics.V1.MetricsService.MetricsServiceBase serviceImpl) => throw null;
         #nullable restore
@@ -417,6 +465,7 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
         }
         public class MetricsServiceClient : Grpc.Core.ClientBase<OpenTelemetry.Proto.Collector.Metrics.V1.MetricsService.MetricsServiceClient>
         {
+            protected MetricsServiceClient() { }
             #nullable disable
             public MetricsServiceClient(Grpc.Core.CallInvoker callInvoker) { }
             #nullable restore
@@ -429,29 +478,15 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
             #nullable disable
             public virtual OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse Export(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse Export(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request,
+            public virtual OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse Export(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse> ExportAsync(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request,
+            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             protected override OpenTelemetry.Proto.Collector.Metrics.V1.MetricsService.MetricsServiceClient NewInstance(Grpc.Core.ClientBase.ClientBaseConfiguration configuration) => throw null;
             #nullable restore
@@ -460,7 +495,9 @@ namespace OpenTelemetry.Proto.Collector.Metrics.V1
 
     public static class MetricsServiceReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 }
 namespace OpenTelemetry.Proto.Collector.Trace.V1
@@ -470,11 +507,20 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
     {
         public const int ErrorMessageFieldNumber = 2;
         public const int RejectedSpansFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string ErrorMessage { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Trace.V1.ExportTracePartialSuccess> Parser { get => throw null; }
+        #nullable restore
         public long RejectedSpans { get => throw null; set { } }
+        public ExportTracePartialSuccess() { }
         #nullable disable
         public ExportTracePartialSuccess(OpenTelemetry.Proto.Collector.Trace.V1.ExportTracePartialSuccess other) { }
         #nullable restore
@@ -489,8 +535,8 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -509,10 +555,19 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
     public sealed class ExportTraceServiceRequest : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest>, System.IEquatable<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest>
     {
         public const int ResourceSpansFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Trace.V1.ResourceSpans> ResourceSpans { get => throw null; }
+        #nullable restore
+        public ExportTraceServiceRequest() { }
         #nullable disable
         public ExportTraceServiceRequest(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest other) { }
         #nullable restore
@@ -527,8 +582,8 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -547,10 +602,19 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
     public sealed class ExportTraceServiceResponse : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse>, System.IEquatable<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse>
     {
         public const int PartialSuccessFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Collector.Trace.V1.ExportTracePartialSuccess PartialSuccess { get => throw null; set { } }
+        #nullable restore
+        public ExportTraceServiceResponse() { }
         #nullable disable
         public ExportTraceServiceResponse(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse other) { }
         #nullable restore
@@ -565,8 +629,8 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -583,7 +647,9 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
 
     public static class TraceService
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.ServiceDescriptor Descriptor { get => throw null; }
+        #nullable restore
         #nullable disable
         public static Grpc.Core.ServerServiceDefinition BindService(OpenTelemetry.Proto.Collector.Trace.V1.TraceService.TraceServiceBase serviceImpl) => throw null;
         #nullable restore
@@ -598,6 +664,7 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
         }
         public class TraceServiceClient : Grpc.Core.ClientBase<OpenTelemetry.Proto.Collector.Trace.V1.TraceService.TraceServiceClient>
         {
+            protected TraceServiceClient() { }
             #nullable disable
             public TraceServiceClient(Grpc.Core.CallInvoker callInvoker) { }
             #nullable restore
@@ -610,29 +677,15 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
             #nullable disable
             public virtual OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse Export(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse Export(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request,
+            public virtual OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse Export(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request, Grpc.Core.CallOptions options) => throw null;
             #nullable restore
-            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse> ExportAsync(
             #nullable disable
-                OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request,
+            public virtual Grpc.Core.AsyncUnaryCall<OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse> ExportAsync(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest request, Grpc.Core.Metadata headers = null, System.DateTime? deadline = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
             #nullable restore
-            #nullable disable
-                Grpc.Core.Metadata headers = null,
-            #nullable restore
-                System.DateTime? deadline = null,
-                System.Threading.CancellationToken cancellationToken = default
-                ) => throw null;
             #nullable disable
             protected override OpenTelemetry.Proto.Collector.Trace.V1.TraceService.TraceServiceClient NewInstance(Grpc.Core.ClientBase.ClientBaseConfiguration configuration) => throw null;
             #nullable restore
@@ -641,7 +694,9 @@ namespace OpenTelemetry.Proto.Collector.Trace.V1
 
     public static class TraceServiceReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 }
 namespace OpenTelemetry.Proto.Common.V1
@@ -655,9 +710,15 @@ namespace OpenTelemetry.Proto.Common.V1
         public const int IntValueFieldNumber = 3;
         public const int StringValueFieldNumber = 1;
         public bool BoolValue { get => throw null; set { } }
+        #nullable disable
         public Google.Protobuf.ByteString BytesValue { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
         public double DoubleValue { get => throw null; set { } }
         public bool HasBoolValue { get => throw null; }
         public bool HasBytesValue { get => throw null; }
@@ -665,9 +726,14 @@ namespace OpenTelemetry.Proto.Common.V1
         public bool HasIntValue { get => throw null; }
         public bool HasStringValue { get => throw null; }
         public long IntValue { get => throw null; set { } }
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.AnyValue> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string StringValue { get => throw null; set { } }
+        #nullable restore
         public OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase ValueCase { get => throw null; }
+        public AnyValue() { }
         #nullable disable
         public AnyValue(OpenTelemetry.Proto.Common.V1.AnyValue other) { }
         #nullable restore
@@ -688,8 +754,8 @@ namespace OpenTelemetry.Proto.Common.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -715,7 +781,9 @@ namespace OpenTelemetry.Proto.Common.V1
 
     public static class CommonReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 
     [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
@@ -724,12 +792,25 @@ namespace OpenTelemetry.Proto.Common.V1
         public const int AttributesFieldNumber = 3;
         public const int NameFieldNumber = 1;
         public const int VersionFieldNumber = 2;
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Common.V1.KeyValue> Attributes { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Name { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.InstrumentationScope> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Version { get => throw null; set { } }
+        #nullable restore
+        public InstrumentationScope() { }
         #nullable disable
         public InstrumentationScope(OpenTelemetry.Proto.Common.V1.InstrumentationScope other) { }
         #nullable restore
@@ -744,8 +825,8 @@ namespace OpenTelemetry.Proto.Common.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -765,11 +846,22 @@ namespace OpenTelemetry.Proto.Common.V1
     {
         public const int KeyFieldNumber = 1;
         public const int ValueFieldNumber = 2;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Key { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Common.V1.KeyValue> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Common.V1.AnyValue Value { get => throw null; set { } }
+        #nullable restore
+        public KeyValue() { }
         #nullable disable
         public KeyValue(OpenTelemetry.Proto.Common.V1.KeyValue other) { }
         #nullable restore
@@ -784,8 +876,8 @@ namespace OpenTelemetry.Proto.Common.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -808,12 +900,23 @@ namespace OpenTelemetry.Proto.Logs.V1
         public const int AttributesFieldNumber = 6;
         public const int BodyFieldNumber = 5;
         public const int TimeUnixNanoFieldNumber = 1;
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Common.V1.KeyValue> Attributes { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Common.V1.AnyValue Body { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Logs.V1.LogRecord> Parser { get => throw null; }
+        #nullable restore
         public ulong TimeUnixNano { get => throw null; set { } }
+        public LogRecord() { }
         #nullable disable
         public LogRecord(OpenTelemetry.Proto.Logs.V1.LogRecord other) { }
         #nullable restore
@@ -828,8 +931,8 @@ namespace OpenTelemetry.Proto.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -846,7 +949,9 @@ namespace OpenTelemetry.Proto.Logs.V1
 
     public static class LogsReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 
     [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
@@ -855,12 +960,25 @@ namespace OpenTelemetry.Proto.Logs.V1
         public const int ResourceFieldNumber = 1;
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeLogsFieldNumber = 2;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Logs.V1.ResourceLogs> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Resource.V1.Resource Resource { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Logs.V1.ScopeLogs> ScopeLogs { get => throw null; }
+        #nullable restore
+        public ResourceLogs() { }
         #nullable disable
         public ResourceLogs(OpenTelemetry.Proto.Logs.V1.ResourceLogs other) { }
         #nullable restore
@@ -875,8 +993,8 @@ namespace OpenTelemetry.Proto.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -897,12 +1015,25 @@ namespace OpenTelemetry.Proto.Logs.V1
         public const int LogRecordsFieldNumber = 2;
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Logs.V1.LogRecord> LogRecords { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Logs.V1.ScopeLogs> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Common.V1.InstrumentationScope Scope { get => throw null; set { } }
+        #nullable restore
+        public ScopeLogs() { }
         #nullable disable
         public ScopeLogs(OpenTelemetry.Proto.Logs.V1.ScopeLogs other) { }
         #nullable restore
@@ -917,8 +1048,8 @@ namespace OpenTelemetry.Proto.Logs.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -941,12 +1072,25 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public const int DescriptionFieldNumber = 2;
         public const int NameFieldNumber = 1;
         public const int UnitFieldNumber = 3;
+        #nullable disable
         public string Description { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Name { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Metrics.V1.Metric> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Unit { get => throw null; set { } }
+        #nullable restore
+        public Metric() { }
         #nullable disable
         public Metric(OpenTelemetry.Proto.Metrics.V1.Metric other) { }
         #nullable restore
@@ -961,8 +1105,8 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -979,7 +1123,9 @@ namespace OpenTelemetry.Proto.Metrics.V1
 
     public static class MetricsReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 
     [System.Diagnostics.DebuggerDisplay("{ToString(),nq}")]
@@ -988,12 +1134,25 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public const int ResourceFieldNumber = 1;
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeMetricsFieldNumber = 2;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Metrics.V1.ResourceMetrics> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Resource.V1.Resource Resource { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Metrics.V1.ScopeMetrics> ScopeMetrics { get => throw null; }
+        #nullable restore
+        public ResourceMetrics() { }
         #nullable disable
         public ResourceMetrics(OpenTelemetry.Proto.Metrics.V1.ResourceMetrics other) { }
         #nullable restore
@@ -1008,8 +1167,8 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1030,12 +1189,25 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public const int MetricsFieldNumber = 2;
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Metrics.V1.Metric> Metrics { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Metrics.V1.ScopeMetrics> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Common.V1.InstrumentationScope Scope { get => throw null; set { } }
+        #nullable restore
+        public ScopeMetrics() { }
         #nullable disable
         public ScopeMetrics(OpenTelemetry.Proto.Metrics.V1.ScopeMetrics other) { }
         #nullable restore
@@ -1050,8 +1222,8 @@ namespace OpenTelemetry.Proto.Metrics.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1072,10 +1244,19 @@ namespace OpenTelemetry.Proto.Resource.V1
     public sealed class Resource : Google.Protobuf.IBufferMessage, Google.Protobuf.IDeepCloneable<OpenTelemetry.Proto.Resource.V1.Resource>, Google.Protobuf.IMessage, Google.Protobuf.IMessage<OpenTelemetry.Proto.Resource.V1.Resource>, System.IEquatable<OpenTelemetry.Proto.Resource.V1.Resource>
     {
         public const int AttributesFieldNumber = 1;
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Common.V1.KeyValue> Attributes { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Resource.V1.Resource> Parser { get => throw null; }
+        #nullable restore
+        public Resource() { }
         #nullable disable
         public Resource(OpenTelemetry.Proto.Resource.V1.Resource other) { }
         #nullable restore
@@ -1090,8 +1271,8 @@ namespace OpenTelemetry.Proto.Resource.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1108,7 +1289,9 @@ namespace OpenTelemetry.Proto.Resource.V1
 
     public static class ResourceReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 }
 namespace OpenTelemetry.Proto.Trace.V1
@@ -1119,12 +1302,25 @@ namespace OpenTelemetry.Proto.Trace.V1
         public const int ResourceFieldNumber = 1;
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeSpansFieldNumber = 2;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Trace.V1.ResourceSpans> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Resource.V1.Resource Resource { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Trace.V1.ScopeSpans> ScopeSpans { get => throw null; }
+        #nullable restore
+        public ResourceSpans() { }
         #nullable disable
         public ResourceSpans(OpenTelemetry.Proto.Trace.V1.ResourceSpans other) { }
         #nullable restore
@@ -1139,8 +1335,8 @@ namespace OpenTelemetry.Proto.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1161,12 +1357,25 @@ namespace OpenTelemetry.Proto.Trace.V1
         public const int SchemaUrlFieldNumber = 3;
         public const int ScopeFieldNumber = 1;
         public const int SpansFieldNumber = 2;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Trace.V1.ScopeSpans> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string SchemaUrl { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public OpenTelemetry.Proto.Common.V1.InstrumentationScope Scope { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.Collections.RepeatedField<OpenTelemetry.Proto.Trace.V1.Span> Spans { get => throw null; }
+        #nullable restore
+        public ScopeSpans() { }
         #nullable disable
         public ScopeSpans(OpenTelemetry.Proto.Trace.V1.ScopeSpans other) { }
         #nullable restore
@@ -1181,8 +1390,8 @@ namespace OpenTelemetry.Proto.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1204,13 +1413,28 @@ namespace OpenTelemetry.Proto.Trace.V1
         public const int ParentSpanIdFieldNumber = 4;
         public const int SpanIdFieldNumber = 2;
         public const int TraceIdFieldNumber = 1;
+        #nullable disable
         public static Google.Protobuf.Reflection.MessageDescriptor Descriptor { get => throw null; }
-        Google.Protobuf.Reflection.MessageDescriptor pb::Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
+        Google.Protobuf.Reflection.MessageDescriptor Google.Protobuf.IMessage.Descriptor { get => throw null; }
+        #nullable restore
+        #nullable disable
         public string Name { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.ByteString ParentSpanId { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public static Google.Protobuf.MessageParser<OpenTelemetry.Proto.Trace.V1.Span> Parser { get => throw null; }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.ByteString SpanId { get => throw null; set { } }
+        #nullable restore
+        #nullable disable
         public Google.Protobuf.ByteString TraceId { get => throw null; set { } }
+        #nullable restore
+        public Span() { }
         #nullable disable
         public Span(OpenTelemetry.Proto.Trace.V1.Span other) { }
         #nullable restore
@@ -1225,8 +1449,8 @@ namespace OpenTelemetry.Proto.Trace.V1
         public override bool Equals(object other) => throw null;
         #nullable restore
         public override int GetHashCode() => throw null;
-        void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
-        void pb::Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
+        void Google.Protobuf.IBufferMessage.InternalMergeFrom(ref Google.Protobuf.ParseContext input) { }
+        void Google.Protobuf.IBufferMessage.InternalWriteTo(ref Google.Protobuf.WriteContext output) { }
         #nullable disable
         public void MergeFrom(Google.Protobuf.CodedInputStream input) { }
         #nullable restore
@@ -1243,6 +1467,8 @@ namespace OpenTelemetry.Proto.Trace.V1
 
     public static class TraceReflection
     {
+        #nullable disable
         public static Google.Protobuf.Reflection.FileDescriptor Descriptor { get => throw null; }
+        #nullable restore
     }
 }

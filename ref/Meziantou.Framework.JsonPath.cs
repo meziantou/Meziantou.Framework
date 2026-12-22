@@ -6,6 +6,7 @@ namespace Meziantou.Framework.Json
 {
     public sealed class JsonPath : System.IParsable<Meziantou.Framework.Json.JsonPath>, System.ISpanParsable<Meziantou.Framework.Json.JsonPath>
     {
+        internal JsonPath() { }
         public int Add(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value) => throw null;
         public int Add(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonDocument? root) => throw null;
@@ -44,6 +45,8 @@ namespace Meziantou.Framework.Json
         public static Meziantou.Framework.Json.JsonPath Parse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathParseOptions options) => throw null;
         public static Meziantou.Framework.Json.JsonPath Parse(string expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions) => throw null;
         public static Meziantou.Framework.Json.JsonPath Parse(string expression, Meziantou.Framework.Json.JsonPathParseOptions options) => throw null;
+        static Meziantou.Framework.Json.JsonPath System.IParsable<Meziantou.Framework.Json.JsonPath>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Json.JsonPath System.ISpanParsable<Meziantou.Framework.Json.JsonPath>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
         public int Remove(System.Text.Json.Nodes.JsonNode? root) => throw null;
         public int Remove(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public int Set(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value) => throw null;
@@ -67,10 +70,13 @@ namespace Meziantou.Framework.Json
         public static bool TryParse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathParseOptions options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
         public static bool TryParse(string? expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
         public static bool TryParse(string? expression, Meziantou.Framework.Json.JsonPathParseOptions options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Json.JsonPath>.TryParse(string? s, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Json.JsonPath>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
     }
 
     public sealed class JsonPathEvaluationException : System.InvalidOperationException
     {
+        public JsonPathEvaluationException() { }
         public JsonPathEvaluationException(string message) { }
         public JsonPathEvaluationException(string message, System.Exception innerException) { }
     }
@@ -145,6 +151,7 @@ namespace Meziantou.Framework.Json
     public sealed class JsonPathFunctionRegistry
     {
         public static Meziantou.Framework.Json.JsonPathFunctionRegistry Default { get => throw null; }
+        internal JsonPathFunctionRegistry() { }
         public Meziantou.Framework.Json.JsonPathFunctionRegistry WithFunction(Meziantou.Framework.Json.JsonPathFunction function) => throw null;
     }
 
@@ -211,6 +218,7 @@ namespace Meziantou.Framework.Json
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Json.JsonPathMatch this[int index] { get => throw null; }
+        internal JsonPathResult() { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Json.JsonPathMatch> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public System.Text.Json.Nodes.JsonArray ToJsonArray() => throw null;
@@ -220,6 +228,7 @@ namespace Meziantou.Framework.Json
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Json.JsonPathMatch<TValue> this[int index] { get => throw null; }
+        internal JsonPathResult() { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Json.JsonPathMatch<TValue>> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
     }

@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Compiled from the .cs.txt files of the folder. The first line of these files is the command. -->
+    <EmbeddedResource Include="Seeds\*.dll" LogicalName="%(FileName)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.PublicApiGenerator\Meziantou.Framework.PublicApiGenerator.csproj" />
   </ItemGroup>

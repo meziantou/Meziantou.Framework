@@ -28,6 +28,7 @@ namespace Meziantou.Framework.Win32
     public sealed class JobObject : System.IDisposable
     {
         public bool CreatedNew { get => throw null; }
+        public JobObject() { }
         public JobObject(string? name) { }
         public JobObject(string? name, bool inheritHandle) { }
         public void AssignProcess(System.Diagnostics.Process process) { }

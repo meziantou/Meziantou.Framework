@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Bencode
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Bencode.BencodeString> Keys { get => throw null; }
         public override Meziantou.Framework.Bencode.BencodeValueKind Kind { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Bencode.BencodeValue> Values { get => throw null; }
+        public BencodeDictionary() { }
         public BencodeDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Bencode.BencodeString, Meziantou.Framework.Bencode.BencodeValue>> entries) { }
         public void Add(Meziantou.Framework.Bencode.BencodeString key, Meziantou.Framework.Bencode.BencodeValue value) { }
         public bool ContainsKey(Meziantou.Framework.Bencode.BencodeString key) => throw null;
@@ -52,6 +53,7 @@ namespace Meziantou.Framework.Bencode
         public int Count { get => throw null; }
         public Meziantou.Framework.Bencode.BencodeValue this[int index] { get => throw null; }
         public override Meziantou.Framework.Bencode.BencodeValueKind Kind { get => throw null; }
+        public BencodeList() { }
         public BencodeList(System.Collections.Generic.IEnumerable<Meziantou.Framework.Bencode.BencodeValue> values) { }
         public void Add(Meziantou.Framework.Bencode.BencodeValue value) { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Bencode.BencodeValue> GetEnumerator() => throw null;

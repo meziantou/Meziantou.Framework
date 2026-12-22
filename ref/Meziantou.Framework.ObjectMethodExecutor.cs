@@ -7,6 +7,7 @@ namespace Meziantou.Framework
     public sealed class ObjectMethodExecutor
     {
         public bool IsMethodAsync { get => throw null; }
+        internal ObjectMethodExecutor() { }
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("ObjectMethodExecutor compiles expression trees and may construct generic types at runtime.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("ObjectMethodExecutor performs reflection on arbitrary types.")]
         public static Meziantou.Framework.ObjectMethodExecutor Create(System.Reflection.MethodInfo methodInfo) => throw null;

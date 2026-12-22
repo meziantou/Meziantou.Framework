@@ -48,6 +48,7 @@ namespace Meziantou.Framework.DnsClient
 
     public sealed class DnsProtocolException : System.Exception
     {
+        public DnsProtocolException() { }
         public DnsProtocolException(string message) { }
         public DnsProtocolException(string message, System.Exception innerException) { }
     }
@@ -275,6 +276,7 @@ namespace Meziantou.Framework.DnsClient.Response
         public Meziantou.Framework.DnsClient.Response.DnssecValidationResult DnssecValidationResult { get => throw null; }
         public Meziantou.Framework.DnsClient.Response.DnsResponseHeader Header { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsClient.DnsQuestion> Questions { get => throw null; }
+        internal DnsResponseMessage() { }
     }
 
     public sealed class DnssecValidationIssue
@@ -283,6 +285,7 @@ namespace Meziantou.Framework.DnsClient.Response
         public string Message { get => throw null; }
         public string? Name { get => throw null; }
         public Meziantou.Framework.DnsClient.Query.DnsQueryType? RecordType { get => throw null; }
+        internal DnssecValidationIssue() { }
     }
 
     public enum DnssecValidationIssueCode
@@ -310,6 +313,7 @@ namespace Meziantou.Framework.DnsClient.Response
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsClient.Response.DnssecValidationIssue> Issues { get => throw null; }
         public Meziantou.Framework.DnsClient.Response.DnssecValidationStatus Status { get => throw null; }
+        internal DnssecValidationResult() { }
     }
 
     public enum DnssecValidationStatus

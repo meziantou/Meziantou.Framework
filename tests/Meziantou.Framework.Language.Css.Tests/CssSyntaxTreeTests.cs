@@ -1081,7 +1081,7 @@ public sealed class CssSyntaxTreeTests
         var first = root.Statements[0].DescendantTokens().ToArray();
         var last = root.Statements[^1].DescendantTokens().ToArray();
 
-        Assert.Equal(first.Length, last.Length);
+        Assert.HasCount(first.Length, last);
         for (var i = 0; i < first.Length; i++)
         {
             Assert.Equal(first[i].Text, last[i].Text);

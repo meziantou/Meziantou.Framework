@@ -84,7 +84,7 @@ public static class CssFuzzTargets
     /// <summary>A byte order mark is trivia: the text after it has the same diagnostics, one character further.</summary>
     private static void CheckByteOrderMark(Diagnostic[] diagnostics, string text, CssParseOptions options)
     {
-        if (text.StartsWith('\uFEFF'))
+        if (text is ['\uFEFF', ..])
             return;
 
         var expected = diagnostics.Select(diagnostic => (diagnostic.Id, Start: diagnostic.Location.SourceSpan.Start + 1, diagnostic.Location.SourceSpan.Length, diagnostic.Message));

@@ -3,9 +3,9 @@
   "snapshots": {
     "npm-tarballs/npm-packages": {
       "pin": [
-        "package-lock.json sha256:94057f6e73e2413615d8945bc6179d9ef11c884ad51eed467f2866237e9bb59b"
+        "package-lock.json sha256:324f084e198e9cb5f4b2167879f490e423c77d91a3e9c7f11afbb8eada91664c"
       ],
-      "snapshot": "4c148055629c86b0da4d20db803a234f55800b19"
+      "snapshot": "b12b5060e39877feaf1e38046d22ffe3c1493eb3"
     },
     "npm-tarballs/web-tooling-benchmark": {
       "pin": [

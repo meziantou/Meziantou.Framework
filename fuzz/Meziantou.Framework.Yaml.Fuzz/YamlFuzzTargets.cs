@@ -308,8 +308,8 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static readonly Regex CoreIntRegex = new(@"\A(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)\z", RegexOptions.CultureInvariant);
-    private static readonly Regex CoreFloatRegex = new(@"\A(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?(?:\.inf|\.Inf|\.INF)|\.nan|\.NaN|\.NAN)\z", RegexOptions.CultureInvariant);
+    private static readonly Regex CoreIntRegex = new(@"\A(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+    private static readonly Regex CoreFloatRegex = new(@"\A(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?(?:\.inf|\.Inf|\.INF)|\.nan|\.NaN|\.NAN)\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
 
     // The typed values of a scalar are the ones of the regular expressions of the core schema (YAML 1.2.2 §10.3.2), for a
     // plain scalar whose tag allows them

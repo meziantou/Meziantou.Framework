@@ -766,7 +766,7 @@ internal static class YamlTypedFuzzTarget
         [YamlIgnore(Condition = YamlIgnoreCondition.WhenReading)]
         public int Level { get; } = level;
 
-        public int Computed => 42;
+        public int Computed { get; } = 42;
 
         // Not written: reading it back would add the items to the initial one again
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]

@@ -48,7 +48,8 @@ internal static class YamlModelText
         }
 
         var documentIndex = 0;
-        foreach (var evnt in new YamlNodeEventEnumerator(node))
+        using var events = new YamlNodeEventEnumerator(node);
+        foreach (var evnt in events)
         {
             if (evnt is DocumentStart documentStart)
             {
@@ -209,7 +210,8 @@ internal static class YamlModelText
                 if (depth > MaxDirectDepth)
                 {
                     emitter.Emit(documentStart);
-                    foreach (var evnt in new YamlNodeEventEnumerator(contents))
+                    using var events = new YamlNodeEventEnumerator(contents);
+                    foreach (var evnt in events)
                     {
                         emitter.Emit(evnt);
                     }
@@ -238,7 +240,8 @@ internal static class YamlModelText
             // The events of the document after its start, which is the copy
             emitter.Emit(documentStart);
             var isStart = true;
-            foreach (var evnt in new YamlNodeEventEnumerator(document))
+            using var events = new YamlNodeEventEnumerator(document);
+            foreach (var evnt in events)
             {
                 if (!isStart)
                 {

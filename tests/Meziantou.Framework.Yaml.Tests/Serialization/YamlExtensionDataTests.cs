@@ -65,7 +65,7 @@ public sealed class YamlExtensionDataTests
 
         foreach (var extra in new[] { Read<MappingExtensionDataContextModel>(yaml, useSourceGeneration, options)!.Extra!, Read<MappingExtensionDataParameterModel>("Name: a\n" + yaml, useSourceGeneration, options)!.Extra! })
         {
-            Assert.Equal(2000, extra.Count);
+            Assert.HasCount(2000, extra);
             Assert.Equal("last", ((YamlValue)extra["key5"]!).Value);
             Assert.Equal("key5", ((YamlValue)extra[5].Key).Value);
             Assert.Equal("1999", ((YamlValue)extra["key1999"]!).Value);
@@ -341,7 +341,7 @@ public sealed class YamlExtensionDataTests
 #pragma warning disable MA0048 // File name must match type name
 internal sealed class ReadOnlyMemberExtensionDataModel
 {
-    public int Computed => 42;
+    public int Computed { get; } = 42;
 
     public string? Null { get; }
 
@@ -353,7 +353,7 @@ internal sealed class ReadOnlyMemberExtensionDataParameterModel(string name)
 {
     public string Name { get; } = name;
 
-    public int Computed => 42;
+    public int Computed { get; } = 42;
 
     public string? Null { get; }
 

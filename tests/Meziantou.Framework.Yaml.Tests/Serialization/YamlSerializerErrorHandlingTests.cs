@@ -13,7 +13,7 @@ internal sealed class ErrorHandlingNonNullableInitObject
     public object Obj { get; init; } = "";
 }
 
-internal class ErrorHandlingThrowingConstructor
+internal sealed class ErrorHandlingThrowingConstructor
 {
     public ErrorHandlingThrowingConstructor() => throw new InvalidOperationException("Explains the problem");
 
@@ -29,11 +29,13 @@ internal sealed class ErrorHandlingThrowingParameterizedConstructor
 
 internal struct ErrorHandlingThrowingMembers
 {
+#pragma warning disable CA1822 // The serializer only accesses instance members
     public int A
     {
         readonly get => throw new InvalidOperationException("Explains the read");
         set => throw new InvalidOperationException("Explains the write");
     }
+#pragma warning restore CA1822
 }
 
 internal sealed class ErrorHandlingMissingMethodConstructor

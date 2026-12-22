@@ -128,8 +128,8 @@ public sealed class YamlUntypedObjectTests
         var mapping = Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object>(yaml));
 
         Assert.HasCount(Count, mapping);
-        Assert.True(mapping.Keys.Select(mapping.Comparer.GetHashCode).Distinct().Count() > Count - 10);
-        Assert.All(keys, key => Assert.True(mapping.ContainsKey(key)));
+        Assert.HasCountGreaterThan(Count - 10, mapping.Keys.Select(mapping.Comparer.GetHashCode).Distinct());
+        Assert.All(keys, key => Assert.Contains(key, mapping));
     }
 
     [Fact]

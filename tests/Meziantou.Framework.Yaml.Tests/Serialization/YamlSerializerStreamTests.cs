@@ -312,7 +312,9 @@ public sealed class YamlSerializerStreamTests
         ];
         foreach (var read in reads)
         {
-            foreach (var stream in (Stream[])[new MemoryStream(utf8), new ParserTests.TrickleStream(utf8)])
+            using var memoryStream = new MemoryStream(utf8);
+            using var trickleStream = new ParserTests.TrickleStream(utf8);
+            foreach (var stream in (Stream[])[memoryStream, trickleStream])
             {
                 var value = Assert.IsType<GeneratedPerson>(await read(stream));
                 Assert.Equal(("Zoé", 42), (value.FirstName, value.Age));

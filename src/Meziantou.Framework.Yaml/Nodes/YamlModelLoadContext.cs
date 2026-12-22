@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Yaml.Nodes;
 
 /// <summary>
@@ -42,6 +44,7 @@ internal sealed class YamlModelLoadContext
     }
 
     // The number of nodes of a tree, and the number of nested collections of its deepest branch: 0 for a scalar
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct NodeSize(long Count, int Depth);
 
     // The last declaration of each anchor of the current document. A collection declares its anchor before its children

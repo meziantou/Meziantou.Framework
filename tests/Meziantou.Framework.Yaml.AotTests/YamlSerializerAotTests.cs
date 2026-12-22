@@ -168,6 +168,7 @@ internal sealed class SmokeGenericInitConfig<T>(int id)
     public required T Value { get; init; }
 }
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
 internal readonly struct SmokeInitStruct
 {
     [YamlConstructor]

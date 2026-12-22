@@ -55,6 +55,7 @@ internal static partial class GeneratedCompilationModels
         public required int X { get; set; } = x;
     }
 
+#pragma warning disable CA1069 // The members with the same value are what is tested
     public enum Alias
     {
         [YamlEnumMemberName("a")]
@@ -66,6 +67,7 @@ internal static partial class GeneratedCompilationModels
         [YamlEnumMemberName("c")]
         @class = 2,
     }
+#pragma warning restore CA1069
 
     public sealed class WithEnum
     {
@@ -78,7 +80,9 @@ internal static partial class GeneratedCompilationModels
     {
         public int X { get; set; }
 
+#pragma warning disable CA1822 // The generator only reads instance members
         public Span<int> Span => default;
+#pragma warning restore CA1822
 
         [Obsolete("Do not use", error: true)]
         public int Y { get; set; }
@@ -1034,7 +1038,7 @@ internal sealed partial class ParityFactoryFirstContext : YamlSerializerContext;
 [YamlSerializable(typeof(ParityConvertedMembers))]
 internal sealed partial class ParityConverterFirstContext : YamlSerializerContext;
 
-internal class ParityInitConstructed
+internal sealed class ParityInitConstructed
 {
     [ThreadStatic]
     public static int CreatedCount;
@@ -1075,6 +1079,7 @@ internal sealed class ParityInParameter(in int id)
     public required string Name { get; init; }
 }
 
+[StructLayout(LayoutKind.Auto)]
 internal readonly struct ParityInitStruct
 {
     [YamlConstructor]
@@ -3464,7 +3469,7 @@ public class YamlSerializerSourceGenerationTests
         Assert.Equal("a", value.Name);
         Assert.Equal(2, value.Mutable);
         Assert.Equal(5, value.WithDefault);
-        Assert.Equal(2, value.Extra.Count);
+        Assert.HasCount(2, value.Extra);
         Assert.Equal(6, YamlSerializer.Deserialize<ParityInitConstructed>("Name: a\nId: 1\nMutable: 2\nWithDefault: 6\n", options)!.WithDefault);
 
         var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityInitConstructed>("Id: 1\nMutable: 2\n", options));
@@ -3666,7 +3671,7 @@ public class YamlSerializerSourceGenerationTests
         {
             var exception = Record.Exception(() => YamlSerializer.Deserialize<T>(yaml, GetParityOptions(useSourceGeneration)));
             Assert.True(exception is null or YamlException, exception?.ToString() ?? "");
-            Assert.True(expected == exception is null, $"{typeof(T)}, source generation: {useSourceGeneration}, {exception?.Message}");
+            Assert.Equal(expected, exception is null, $"{typeof(T)}, source generation: {useSourceGeneration}, {exception?.Message}");
         }
     }
 

@@ -364,7 +364,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 continue;
             }
 
-            ReadAndApplyMemberValue(reader, instance, contract, member, key, keyLocation);
+            ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
         }
 
         seenKeys.Return(reader);
@@ -499,7 +499,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 continue;
             }
 
-            ReadAndApplyMemberValue(reader, instance, contract, member, key, keyLocation);
+            ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
         }
 
         reader.ReturnPropertyNameKeySet(seenKeys);
@@ -782,7 +782,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 deferredReader.Read();
                 if (deferredRead.Member is { } deferredMember)
                 {
-                    ReadAndApplyMemberValue(deferredReader, instance, contract, deferredMember, deferredRead.Key, deferredRead.KeyLocation);
+                    ReadAndApplyMemberValue(deferredReader, instance, contract, deferredMember, deferredRead.KeyLocation);
                 }
                 else
                 {
@@ -986,7 +986,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
-                ReadAndApplyMemberValue(reader, instance, contract, member, key, keyLocation);
+                ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
                 continue;
             }
 
@@ -1096,7 +1096,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
-                ReadAndApplyMemberValue(reader, instance, contract, member, key, keyLocation);
+                ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
                 continue;
             }
 
@@ -1113,7 +1113,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         reader.Read();
     }
 
-    private static void ReadAndApplyMemberValue(YamlReader reader, object instance, Contract contract, Member member, string key, in YamlLocation keyLocation)
+    private static void ReadAndApplyMemberValue(YamlReader reader, object instance, Contract contract, Member member, in YamlLocation keyLocation)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(instance);

@@ -1797,7 +1797,7 @@ public class YamlPolymorphismTests
                     value = value.Child!;
                 }
 
-                Assert.Equal(5000, Assert.IsType<BufferedListNode>(value).Items!.Count);
+                Assert.HasCount(5000, Assert.IsType<BufferedListNode>(value).Items!);
             }
 
             return result;
@@ -1813,7 +1813,7 @@ public class YamlPolymorphismTests
         var options = new YamlSerializerOptions { MaxDepth = 6, ReferenceHandling = referenceHandling };
         var yaml = "{$type: list, Children: [" + string.Join(", ", Enumerable.Repeat("{$type: list, Child: {$type: list, Items: [1]}}", 50)) + "]}";
         var value = Assert.IsType<BufferedListNode>(YamlSerializer.Deserialize<BufferedNode>(yaml, options));
-        Assert.Equal(50, value.Children!.Count);
+        Assert.HasCount(50, value.Children!);
         Assert.All(value.Children, child => Assert.Equal([1], Assert.IsType<BufferedListNode>(child.Child).Items!));
     }
 

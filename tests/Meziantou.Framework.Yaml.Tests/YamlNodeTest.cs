@@ -233,14 +233,14 @@ public class YamlNodeTest
 
         AssertReported(() => node.ToString());
         AssertReported(() => node.DeepClone());
-        AssertReported(() => node.EnumerateEvents().Count());
+        AssertReported(() => _ = node.EnumerateEvents().Count());
         AssertReported(() => node.WriteTo(new Emitter(TextWriter.Null)));
         Assert.Throws<YamlException>(() => YamlSerializer.Serialize(node));
 
         var document = new YamlStreamDocument { Contents = node };
         AssertReported(() => document.ToString());
         AssertReported(() => document.DeepClone());
-        AssertReported(() => new YamlStream { document }.EnumerateEvents().Count());
+        AssertReported(() => _ = new YamlStream { document }.EnumerateEvents().Count());
 
         var stream = YamlStream.Load(new StringReader("a: [1]\nb: 2\n"));
         ((YamlMapping)stream[0].Contents!)["b"] = node;
@@ -260,7 +260,7 @@ public class YamlNodeTest
             node = new YamlSequence { node };
         }
 
-        Assert.Equal(node.EnumerateEvents().Count(), node.DeepClone().EnumerateEvents().Count());
+        Assert.HasCount(node.EnumerateEvents().Count(), node.DeepClone().EnumerateEvents());
         Assert.NotEmpty(node.ToString());
     }
 

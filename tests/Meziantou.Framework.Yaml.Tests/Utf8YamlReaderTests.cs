@@ -387,7 +387,7 @@ public sealed class Utf8YamlReaderTests
     {
         var options = new Utf8YamlReaderOptions { MaxInputLength = 6 };
         _ = new Utf8YamlReader("a: bcd"u8, options);
-        Assert.Throws<YamlException>(() => new Utf8YamlReader("a: bcde"u8, options));
+        Assert.Throws<YamlException>(() => { _ = new Utf8YamlReader("a: bcde"u8, options); });
 
         var reader = new Utf8YamlReader("- a\n"u8, isFinalBlock: false, new Utf8YamlReaderState(options));
         while (reader.Read())
@@ -397,7 +397,7 @@ public sealed class Utf8YamlReaderTests
         var consumed = (int)reader.BytesConsumed;
         var state = reader.CurrentState;
         _ = new Utf8YamlReader("- a\n- "u8[consumed..], isFinalBlock: false, state);
-        Assert.Throws<YamlException>(() => new Utf8YamlReader("- a\n- b"u8[consumed..], isFinalBlock: false, state));
+        Assert.Throws<YamlException>(() => { _ = new Utf8YamlReader("- a\n- b"u8[consumed..], isFinalBlock: false, state); });
     }
 
     [Fact]

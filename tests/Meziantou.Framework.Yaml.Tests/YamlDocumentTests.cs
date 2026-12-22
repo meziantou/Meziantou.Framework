@@ -264,7 +264,8 @@ public sealed class YamlDocumentTests
             YamlDocument.Parse(Yaml, accepted).Dispose();
             YamlDocument.Parse(utf8, accepted).Dispose();
             YamlDocument.Parse(new MemoryStream(utf8), accepted).Dispose();
-            YamlDocument.Parse(new ParserTests.TrickleStream(utf8), accepted).Dispose();
+            using var trickleStream = new ParserTests.TrickleStream(utf8);
+            YamlDocument.Parse(trickleStream, accepted).Dispose();
             Assert.Throws<YamlException>(() => YamlDocument.Parse(Yaml, rejected));
             Assert.Throws<YamlException>(() => YamlDocument.Parse(utf8, rejected));
             Assert.Throws<YamlException>(() => YamlDocument.Parse(new MemoryStream(utf8), rejected));

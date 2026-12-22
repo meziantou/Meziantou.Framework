@@ -56,7 +56,7 @@ internal static class YamlMergeFuzzTarget
             return;
 
         FuzzAssert.True(actual is not null, $"The dictionary is read, but not {name}");
-        FuzzAssert.Equal(expected.Count, actual!.Count, $"The dictionary and {name} have different numbers of mappings");
+        FuzzAssert.Equal(expected.Count, actual.Count, $"The dictionary and {name} have different numbers of mappings");
         foreach (var (key, value) in expected)
         {
             FuzzAssert.True(actual.TryGetValue(key, out var other), $"A mapping of the dictionary is missing: {name}");

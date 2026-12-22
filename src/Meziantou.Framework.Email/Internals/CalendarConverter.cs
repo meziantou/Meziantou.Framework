@@ -877,7 +877,7 @@ internal static class CalendarConverter
                 if (modified.TryGetValue(occurrence, out var replacement))
                 {
                     deleted.Add(occurrence.Date);
-                    if (!string.Equals(replacement.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) && exceptions.Count < ushort.MaxValue)
+                    if (!IsCancelled(replacement) && exceptions.Count < ushort.MaxValue)
                     {
                         exceptions.Add(ToException(replacement, occurrence, ev, timeZone, builder));
                     }
@@ -914,6 +914,8 @@ internal static class CalendarConverter
         return true;
     }
 
+    private static bool IsCancelled(VEvent ev) => string.Equals(ev.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Returns the events that replace an occurrence of a recurring event, by the start of the occurrence.</summary>
     private static Dictionary<DateTime, VEvent> GetModifiedOccurrences(VEvent ev, CalendarDateTime start, VTimeZone? timeZone)
     {
@@ -925,7 +927,8 @@ internal static class CalendarConverter
 
         foreach (var occurrence in ev.Calendar.FindModifiedOccurrences(uid))
         {
-            if (occurrence.RecurrenceId is not { } id || occurrence.Start is null)
+            // An occurrence that is cancelled does not need its times
+            if (occurrence.RecurrenceId is not { } id || (occurrence.Start is null && !IsCancelled(occurrence)))
             {
                 continue;
             }
@@ -949,14 +952,22 @@ internal static class CalendarConverter
         var (startUtc, endUtc) = GetUtcTimes(occurrence);
         var start = startUtc ?? original;
         var end = endUtc ?? start;
-        var duration = end > start ? end - start : TimeSpan.Zero;
+        end = end > start ? end : start;
         var isAllDay = occurrence.IsAllDay;
-        var localStart = !isAllDay && timeZone?.GetOffsetsAtUtc(start) is { } offsets ? AddClamped(start, offsets.Offset) : start;
+        var localStart = ToLocal(start);
+
+        // The offset can change during the occurrence. The end has the time after the start in a time that is repeated.
+        var localEnd = ToLocal(end);
+        if (localEnd < localStart)
+        {
+            localEnd = AddClamped(localStart, end - start);
+        }
+
         var exception = new MapiRecurrenceException
         {
             OriginalStartDate = DateTime.SpecifyKind(original, DateTimeKind.Unspecified),
             StartDateTime = DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified),
-            EndDateTime = DateTime.SpecifyKind(AddClamped(localStart, duration), DateTimeKind.Unspecified),
+            EndDateTime = DateTime.SpecifyKind(localEnd, DateTimeKind.Unspecified),
             Subject = occurrence.Summary == series.Summary ? null : occurrence.Summary,
             Location = occurrence.Location == series.Location ? null : occurrence.Location,
             IsAllDay = isAllDay == series.IsAllDay ? null : isAllDay,
@@ -980,6 +991,8 @@ internal static class CalendarConverter
         }
 
         return exception;
+
+        DateTime ToLocal(DateTime value) => !isAllDay && timeZone?.GetOffsetsAtUtc(value) is { } offsets ? AddClamped(value, offsets.Offset) : value;
     }
 
     private static IEnumerable<DayOfWeek> GetDays(MapiDaysOfWeek days)

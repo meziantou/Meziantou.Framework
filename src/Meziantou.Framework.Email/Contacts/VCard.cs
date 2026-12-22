@@ -25,6 +25,10 @@ public sealed class VCard
     // The first property of each name that has members for a single value: its group, its parameters, and the parts of its value the members do not have
     private readonly Dictionary<string, ContentLine> _lines = new(StringComparer.Ordinal);
 
+    // The properties of the lists of texts: each one has its group and its parameters, such as its language
+    private readonly List<ContentLine> _nicknameLines = [];
+    private readonly List<ContentLine> _categoryLines = [];
+
     // The backslashes and the commas do not have the same meaning in vCard 2.1: its values are not written in the other versions as they were read
     private bool _isReadAsVCard21;
 
@@ -273,6 +277,23 @@ public sealed class VCard
             }
         }
 
+        void AddList(string name, IList<string> values, List<ContentLine> sources)
+        {
+            if (values.Count == 0)
+            {
+                return;
+            }
+
+            if (sources.Count > 1 && sources.SelectMany(source => source.GetValues()).SequenceEqual(values, StringComparer.Ordinal))
+            {
+                lines.AddRange(sources.Select(source => CreateLine(name, string.Join(",", source.GetValues().Select(ListItem)), source)));
+                return;
+            }
+
+            // The parameters of one of several properties do not apply to the values of the others
+            lines.Add(CreateLine(name, string.Join(",", values.Select(ListItem)), sources is [var single] ? single : null));
+        }
+
         // vCard 3.0 and 4.0 require FN and 3.0 requires N: they are written even when they are empty
         Add("FN", Text(FormattedName ?? string.Join(" ", new[] { NamePrefix, GivenName, AdditionalNames, FamilyName, NameSuffix }.Where(part => !string.IsNullOrEmpty(part)))));
         if (FamilyName is not null || GivenName is not null || AdditionalNames is not null || NamePrefix is not null || NameSuffix is not null || version != VCardVersion.V40)
@@ -280,10 +301,7 @@ public sealed class VCard
             Add("N", Components(_lines.GetValueOrDefault("N")?.Value, FamilyName, GivenName, AdditionalNames, NamePrefix, NameSuffix));
         }
 
-        if (Nicknames.Count > 0)
-        {
-            Add("NICKNAME", string.Join(",", Nicknames.Select(ListItem)));
-        }
+        AddList("NICKNAME", Nicknames, _nicknameLines);
 
         foreach (var email in Emails)
         {
@@ -317,15 +335,20 @@ public sealed class VCard
         AddText("ROLE", Role);
         if (Birthday is { } birthday)
         {
-            Add("BDAY", birthday.ToString(version == VCardVersion.V40 ? "yyyyMMdd" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + GetBirthdayTime(birthday, version));
+            var time = GetBirthdayTime(birthday, version);
+            var line = CreateLine("BDAY", birthday.ToString(version == VCardVersion.V40 ? "yyyyMMdd" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + time);
+            if (time.Length == 0 && line.GetParameter("VALUE") is { } type && !type.Equals("date", StringComparison.OrdinalIgnoreCase))
+            {
+                // The type of the value that was read, such as a date and a time. The default type accepts a date.
+                line.SetParameter("VALUE", value: null);
+            }
+
+            lines.Add(line);
         }
 
         AddText("NOTE", Note);
         AddText("UID", Uid);
-        if (Categories.Count > 0)
-        {
-            Add("CATEGORIES", string.Join(",", Categories.Select(ListItem)));
-        }
+        AddList("CATEGORIES", Categories, _categoryLines);
 
         if (Photo is { } photo)
         {
@@ -359,10 +382,13 @@ public sealed class VCard
     }
 
     /// <summary>Returns a property with the group and the parameters of the one the card was read from.</summary>
-    private ContentLine CreateLine(string name, string value)
+    private ContentLine CreateLine(string name, string value) => CreateLine(name, value, _lines.GetValueOrDefault(name));
+
+    /// <summary>Returns a property with the group and the parameters of another one.</summary>
+    private static ContentLine CreateLine(string name, string value, ContentLine? source)
     {
         var line = new ContentLine(name, value);
-        if (_lines.TryGetValue(name, out var source))
+        if (source is not null)
         {
             line.Group = source.Group;
             foreach (var parameter in source.Parameters)
@@ -498,11 +524,7 @@ public sealed class VCard
                 }
 
             case "NICKNAME":
-                _lines.TryAdd(line.Name, line);
-                foreach (var value in line.GetValues())
-                {
-                    Nicknames.Add(value);
-                }
+                ReadList(line, Nicknames, _nicknameLines);
 
                 break;
             case "EMAIL":
@@ -566,11 +588,7 @@ public sealed class VCard
                 Uid = line.GetText();
                 break;
             case "CATEGORIES":
-                _lines.TryAdd(line.Name, line);
-                foreach (var value in line.GetValues())
-                {
-                    Categories.Add(value);
-                }
+                ReadList(line, Categories, _categoryLines);
 
                 break;
             case "BDAY" when ParseDate(line.Value) is { } date && _lines.TryAdd(line.Name, line):
@@ -582,6 +600,21 @@ public sealed class VCard
             default:
                 OtherProperties.Add(line);
                 break;
+        }
+    }
+
+    private static void ReadList(ContentLine line, IList<string> values, List<ContentLine> lines)
+    {
+        var lineValues = line.GetValues();
+        if (lineValues.Count == 0)
+        {
+            return;
+        }
+
+        lines.Add(line);
+        foreach (var value in lineValues)
+        {
+            values.Add(value);
         }
     }
 

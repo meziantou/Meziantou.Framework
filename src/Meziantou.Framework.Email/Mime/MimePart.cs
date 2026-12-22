@@ -104,6 +104,12 @@ public sealed class MimePart : MimeEntity
         }
 
         MimeWriter.WriteHeaders(stream, Headers);
+        if (encoding is "base64" && stream is MimeOutput { IsChecking: true })
+        {
+            // Base64 cannot have a delimiter
+            return;
+        }
+
         stream.Write(encoding switch
         {
             "base64" => MimeEncoding.EncodeBase64(_content),

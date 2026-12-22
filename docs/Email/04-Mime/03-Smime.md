@@ -40,7 +40,7 @@ A `multipart/signed` must have exactly two parts, the content and its signature:
 
 ### Check the certificates
 
-`Verify` checks the certificates of the signers in one of three ways:
+[Verify](cref:Meziantou.Framework.Email.Smime.Verify) checks the certificates of the signers in one of three ways:
 
 | Call | Checks |
 | --- | --- |
@@ -48,7 +48,7 @@ A `multipart/signed` must have exactly two parts, the content and its signature:
 | `Verify(entity, chainPolicy)` | The same, with your [X509ChainPolicy](https://learn.microsoft.com/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy): the roots of a company, the date, whether the revocation is checked |
 | `Verify(entity, verifySignatureOnly: true)` | Only that the content was signed by the key of the certificate, which anybody can create |
 
-The usage of a certificate that limits it must allow digital signatures and protecting emails: the certificate of a web server does not sign an email. `extraStore` gives other certificates to build the chains.
+The usage of a certificate that limits it must allow digital signatures and protecting emails: the certificate of a web server does not sign an email. So must the usage of the authorities of its chain. `extraStore` gives other certificates to build the chains.
 
 `Verify(entity)` checks the revocation online: it sends requests to the addresses that the certificate, and so the sender, gives. In a service, use a chain policy whose `RevocationMode` is `NoCheck` or `Offline` and whose `DisableCertificateDownloads` is `true` when you do not want these requests.
 
@@ -66,7 +66,7 @@ Assert.True(signed.IsValid);
 
 // The signature does not cover the headers: check that the signer is the sender the message shows
 var sender = message.From.Single();
-Assert.All(signed.Signatures, signature => signature.MatchesAddress(sender));
+Assert.All(signed.Signatures, signature => Assert.True(signature.MatchesAddress(sender)));
 
 // Only this content is signed
 Assert.Equal("Hello", ((MimePart)signed.Content).GetText());

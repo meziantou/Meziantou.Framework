@@ -126,6 +126,22 @@ public static partial class EmailFuzzTargets
             FuzzAssert.Equal(2, copy?.Parts.Count ?? 0, "A multipart does not have its parts");
             CheckContent(copy!.Parts[0], content, "in a multipart");
             CheckContent(copy.Parts[1], content, "at the end of a multipart");
+
+            // An embedded message whose multipart has a boundary that starts with the one of the multipart that contains it
+            var inner = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "XYZ-" } };
+            inner.Parts.Add(part);
+            var outer = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "XYZ" } };
+            outer.Parts.Add(new MimeMessagePart(new MimeMessage { Body = inner }) { ContentDisposition = new MimeContentDisposition("inline") });
+            outer.Parts.Add(part);
+            var message = new MimeMessage { Body = outer };
+            var bytes = message.ToByteArray();
+            FuzzAssert.True(bytes.AsSpan().SequenceEqual(message.ToByteArray()), "A message is not written twice with the same bytes");
+            var outerCopy = MimeMessage.Load(bytes).Body as MimeMultipart;
+            FuzzAssert.Equal(2, outerCopy?.Parts.Count ?? 0, "A multipart with an embedded message does not have its parts");
+            CheckContent(outerCopy!.Parts[1], content, "after an embedded message");
+            var innerCopy = (outerCopy.Parts[0] as MimeMessagePart)?.Message.Body as MimeMultipart;
+            FuzzAssert.Equal(1, innerCopy?.Parts.Count ?? 0, "An embedded message does not have its part");
+            CheckContent(innerCopy!.Parts[0], content, "in an embedded message");
         }
 
         var email = new EmailMessage { TextBody = "Text" };

@@ -92,81 +92,63 @@ public sealed class MimeMultipart : MimeEntity
 
         if (string.IsNullOrEmpty(contentType.Boundary))
         {
-            SetNewBoundary(contentType);
+            SetNewBoundary();
         }
 
-        // The multipart is written in memory, and written again with another boundary when a part has a line that starts with
-        // the delimiter. The multiparts it contains are written in the same buffer.
-        if (stream is Buffer buffer)
+        // Another boundary is chosen when a part has a line that starts with the delimiter
+        if (stream is Internals.MimeOutput output)
         {
-            FormatTo(buffer, contentType);
-            return;
+            FormatTo(output);
         }
-
-        using var newBuffer = new Buffer();
-        FormatTo(newBuffer, contentType);
-        newBuffer.WriteTo(stream);
-    }
-
-    private void FormatTo(Buffer buffer, MimeContentType contentType)
-    {
-        var start = (int)buffer.Length;
-        while (!TryFormatTo(buffer, contentType.Boundary!))
+        else
         {
-            buffer.SetLength(start);
-            SetNewBoundary(contentType);
+            Internals.MimeOutput.Write(stream, FormatTo);
         }
     }
 
-    private void SetNewBoundary(MimeContentType contentType)
+    /// <summary>Replaces the boundary with a random one.</summary>
+    internal void SetNewBoundary()
     {
+        var contentType = ContentType;
         contentType.Boundary = "=_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12));
         ContentType = contentType;
     }
 
-    /// <summary>Writes the multipart, and returns <see langword="false"/> when its preamble or one of its parts has a line that starts with its delimiter.</summary>
-    private bool TryFormatTo(Buffer buffer, string boundary)
+    private void FormatTo(Internals.MimeOutput output)
     {
         // Encoded as the parser decodes it: a boundary read from raw UTF-8 bytes is written back with the same bytes
-        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + boundary);
-        if (HasLineStartingWith(Preamble.Span, delimiter))
-        {
-            return false;
-        }
-
-        Internals.MimeWriter.WriteHeaders(buffer, Headers);
+        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + ContentType.Boundary);
+        Internals.MimeWriter.WriteHeaders(output, Headers);
         // The line break before a delimiter belongs to the delimiter ([RFC 2046] 5.1.1)
         if (!Preamble.IsEmpty || HasEmptyPreambleLine)
         {
-            buffer.Write(Preamble.Span);
-            buffer.Write("\r\n"u8);
+            output.StartPart(this, delimiter);
+            output.Write(Preamble.Span);
+            output.EndPart();
+            output.Write("\r\n"u8);
         }
 
         for (var i = 0; i < Parts.Count; i++)
         {
-            buffer.Write(delimiter);
-            buffer.Write("\r\n"u8);
-            var partStart = (int)buffer.Length;
-            Parts[i].WriteTo(buffer);
-            if (HasLineStartingWith(buffer.GetBuffer().AsSpan(partStart, (int)buffer.Length - partStart), delimiter))
-            {
-                return false;
-            }
-
+            output.Write(delimiter);
+            output.Write("\r\n"u8);
+            output.StartPart(this, delimiter);
+            Parts[i].WriteTo(output);
+            output.EndPart();
             if (IsClosed || i < Parts.Count - 1)
             {
-                buffer.Write("\r\n"u8);
+                output.Write("\r\n"u8);
             }
         }
 
         if (!IsClosed)
         {
-            return true;
+            return;
         }
 
         // The line break before the next delimiter of the enclosing multipart is written by the enclosing multipart
-        buffer.Write(delimiter);
-        buffer.Write("--"u8);
+        output.Write(delimiter);
+        output.Write("--"u8);
         // A multipart read from a message keeps the transport padding and the line break that followed its close delimiter.
         // The delimiters are written with CRLF, so that line break is written as CRLF too.
         var padding = CloseDelimiterSuffix.Span;
@@ -180,39 +162,12 @@ public sealed class MimeMultipart : MimeEntity
             }
         }
 
-        buffer.Write(padding);
+        output.Write(padding);
         if (hasLineBreak || !Epilogue.IsEmpty)
         {
-            buffer.Write("\r\n"u8);
+            output.Write("\r\n"u8);
         }
 
-        buffer.Write(Epilogue.Span);
-        return true;
+        output.Write(Epilogue.Span);
     }
-
-    private static bool HasLineStartingWith(ReadOnlySpan<byte> content, ReadOnlySpan<byte> delimiter)
-    {
-        var position = 0;
-        while (position < content.Length)
-        {
-            var index = content[position..].IndexOf(delimiter);
-            if (index < 0)
-            {
-                return false;
-            }
-
-            position += index;
-            if (position == 0 || content[position - 1] == '\n')
-            {
-                return true;
-            }
-
-            position++;
-        }
-
-        return false;
-    }
-
-    /// <summary>The bytes of a multipart and of the entities it contains, which are written in the same buffer.</summary>
-    private sealed class Buffer : MemoryStream;
 }

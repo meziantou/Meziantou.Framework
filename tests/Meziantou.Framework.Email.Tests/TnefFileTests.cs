@@ -185,6 +185,30 @@ public sealed class TnefFileTests
         Assert.Equal("\u041F\u0440\u0438", TnefFile.Load(bytes, new PstReadOptions { VerifyChecksums = false, DefaultCodePage = 1251 }).Subject);
     }
 
+    [Fact]
+    public void EmbeddedMessages_OtherObjectsAreNotCounted()
+    {
+        var message = new MapiMessageBuilder { Subject = "Parent" };
+        foreach (var name in new[] { "Object", "Message" })
+        {
+            message.Attachments.Add(new MapiAttachmentBuilder { FileName = name, EmbeddedMessage = new MapiMessageBuilder { Subject = name } });
+        }
+
+        // The first attachment has the interface of another object: two bytes are swapped, so that the checksum does not change
+        var bytes = TnefFile.ToByteArray(message);
+        var index = bytes.AsSpan().IndexOf(TnefAttributes.MessageInterface.ToByteArray());
+        Assert.NotEqual(-1, index);
+        (bytes[index], bytes[index + 1]) = (bytes[index + 1], bytes[index]);
+
+        var item = TnefFile.Load(bytes, new PstReadOptions { MaxEmbeddedMessageCount = 1 });
+        Assert.HasCount(2, item.Attachments);
+        Assert.Null(item.Attachments[0].GetEmbeddedMessage());
+        Assert.Null(item.Attachments[0].GetEmbeddedMessage());
+        var embedded = item.Attachments[1].GetEmbeddedMessage();
+        Assert.Equal("Message", embedded?.Subject);
+        Assert.Same(embedded, item.Attachments[1].GetEmbeddedMessage());
+    }
+
     /// <summary>Creates a stream with attributes of the message, without their checksums.</summary>
     private static byte[] CreateStream(params (uint Id, byte[] Value)[] attributes)
     {

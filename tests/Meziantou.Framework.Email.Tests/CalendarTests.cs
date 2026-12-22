@@ -1512,6 +1512,39 @@ public sealed class CalendarTests
     }
 
     [Fact]
+    public void ToMapiAppointmentBuilder_CancelledOccurrenceWithoutStart()
+    {
+        // A cancellation needs only the identifier of the occurrence. An occurrence that is not cancelled needs a start.
+        var calendar = CreateCalendar("BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260101T090000Z\r\nDTEND:20260101T100000Z\r\nRRULE:FREQ=DAILY;COUNT=4\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260102T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\n");
+        var recurrence = RoundTrip<MapiAppointment>(calendar.Events.First().ToMapiAppointmentBuilder()).GetRecurrence()!;
+        Assert.Equal([new DateTime(2026, 1, 2)], recurrence.DeletedInstanceDates);
+        Assert.Empty(recurrence.Exceptions);
+    }
+
+    [Theory]
+    [InlineData("20260329T013000", "20260329T043000", "20260329T043000")]
+    [InlineData("20261025T013000", "20261025T043000", "20261025T043000")]
+    [InlineData("20260329T040000", "20260329T050000", "20260329T050000")]
+    // 45 minutes until the time that is repeated, whose local time is before the start
+    [InlineData("20261025T003000Z", "20261025T011500Z", "20261025T031500")]
+    public void ToMapiAppointmentBuilder_ModifiedOccurrence_OffsetChange(string start, string end, string expectedEnd)
+    {
+        static string Format(string name, string value) => value[^1] == 'Z' ? name + ":" + value : name + ";TZID=Europe/Paris:" + value;
+        var date = start[..8];
+        var calendar = CreateCalendar(ParisTimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/Paris:20260101T090000\r\nDTEND;TZID=Europe/Paris:20260101T100000\r\nRRULE:FREQ=DAILY;COUNT=365\r\nEND:VEVENT\r\n"
+            + "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=Europe/Paris:" + date + "T090000\r\n" + Format("DTSTART", start) + "\r\n" + Format("DTEND", end) + "\r\nEND:VEVENT\r\n");
+        var appointment = RoundTrip<MapiAppointment>(calendar.Events.First().ToMapiAppointmentBuilder());
+        var exception = Assert.Single(appointment.GetRecurrence()!.Exceptions);
+        Assert.Equal(DateTime.ParseExact(expectedEnd, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), exception.EndDateTime);
+
+        var copy = new VCalendar();
+        copy.AddAppointment(appointment);
+        Assert.Equal("DTEND;TZID=Europe/Paris:" + expectedEnd, Assert.Single(copy.Events, ev => ev.RecurrenceId is not null).GetProperty("DTEND")!.ToString());
+    }
+
+    [Fact]
     public void ToMapiAppointmentBuilder_AdditionalDates_AreNotConverted()
     {
         var ev = CreateEvent("DTSTART:20260101T090000Z\r\nRDATE:20260105T090000Z,20260109T090000Z");
@@ -1728,7 +1761,7 @@ public sealed class CalendarTests
         var changed = card.ToString();
         Assert.Contains("\r\nN:Lee;Ann;Philip\\, Paul;;\r\n", changed, StringComparison.Ordinal);
         Assert.Contains("\r\nitem2.ORG;LANGUAGE=en:One;Sales\r\n", changed, StringComparison.Ordinal);
-        Assert.Contains("\r\nBDAY;VALUE=date-time:1981-05-06\r\n", changed, StringComparison.Ordinal);
+        Assert.Contains("\r\nBDAY:1981-05-06\r\n", changed, StringComparison.Ordinal);
         Assert.Contains("\r\nADR;TYPE=home:;;a\\,b;Paris;;75001;France\r\n", changed, StringComparison.Ordinal);
         Assert.Contains("\r\nTEL;TYPE=cell:+1 555 0100\r\n", changed, StringComparison.Ordinal);
     }
@@ -1758,6 +1791,37 @@ public sealed class CalendarTests
 
         card.Emails[1].Types.Remove("pref");
         Assert.Contains("\r\nEMAIL;TYPE=home:second@example.com\r\n", card.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("BDAY;VALUE=date:1980-05-06", "BDAY;VALUE=date:1981-05-06")]
+    [InlineData("item1.BDAY;X-A=1;VALUE=DATE-TIME:1980-05-06T10:20:30Z", "item1.BDAY;X-A=1:1981-05-06")]
+    public void VCard_ChangedBirthday_HasTheTypeOfADate(string line, string expected)
+    {
+        var text = FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", line);
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(text, card.ToString());
+        card.Birthday = new DateOnly(1981, 5, 6);
+        Assert.Equal(FormatCard(VCardVersion.V30, "FN:Ann", "N:Lee;Ann;;;", expected), card.ToString());
+    }
+
+    [Fact]
+    public void VCard_RepeatedLists_KeepTheirParameters()
+    {
+        var text = FormatCard(VCardVersion.V40, "FN:Ann", "NICKNAME;LANGUAGE=en:Annie,A\\,B", "item1.NICKNAME;LANGUAGE=fr:Nanou", "CATEGORIES;LANGUAGE=en:Work", "item2.CATEGORIES;LANGUAGE=fr:Travail,Famille");
+        var card = VCard.Parse(text).Single();
+        Assert.Equal(["Annie", "A,B", "Nanou"], card.Nicknames);
+        Assert.Equal(["Work", "Travail", "Famille"], card.Categories);
+        Assert.Equal(text, card.ToString());
+
+        // The new list does not have the language of one of the lines
+        card.Categories.Add("New");
+        Assert.Contains("\r\nCATEGORIES:Work,Travail,Famille,New\r\n", card.ToString(), StringComparison.Ordinal);
+
+        // A single line keeps its parameters, as the other properties
+        card = VCard.Parse(FormatCard(VCardVersion.V40, "FN:Ann", "CATEGORIES;LANGUAGE=en:Work")).Single();
+        card.Categories.Add("Family");
+        Assert.Contains("\r\nCATEGORIES;LANGUAGE=en:Work,Family\r\n", card.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

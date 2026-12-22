@@ -37,7 +37,13 @@ public static partial class EmailFuzzTargets
     [FuzzDictionary(nameof(CalendarTokens))]
     internal static void VCardRead(ReadOnlySpan<byte> data)
     {
-        foreach (var card in VCard.Load(data))
+        var cards = VCard.Load(data);
+        if (cards is [var single])
+        {
+            CheckLists(Internals.ContentLineReader.DecodeFile(data), single);
+        }
+
+        foreach (var card in cards)
         {
             var hasFormattedName = card.FormattedName is not null;
             var expected = DescribeCard(card, hasFormattedName);
@@ -427,6 +433,24 @@ public static partial class EmailFuzzTargets
         card.Photo is { } photo ? Convert.ToHexString(photo.Span) : null,
         string.Join(",", card.OtherProperties.Where(property => property.Name is not ("BEGIN" or "END")).Select(property => property.Group + "." + property.Name + ":" + Parameters(property.Parameters)))));
 
+    /// <summary>The lists of a card that was not modified are written with the group, the parameters and the values of each property.</summary>
+    private static void CheckLists(string text, VCard card)
+    {
+        var lines = Internals.ContentLineReader.Parse(text).ToList();
+        if (lines.Count(line => line.Name is "BEGIN" or "END") != 2 || lines is not [{ Name: "BEGIN" }, .., { Name: "END" }])
+        {
+            // A nested card
+            return;
+        }
+
+        foreach (var name in new[] { "NICKNAME", "CATEGORIES" })
+        {
+            FuzzAssert.Equal(Describe(lines, name), Describe(Internals.ContentLineReader.Parse(card.ToString()), name), "The properties " + name + " are written differently");
+        }
+
+        static string Describe(IEnumerable<ContentLine> lines, string name) => NormalizeLineBreaks(string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
+    }
+
     // The number of properties, and the group and the parameters of each one
     private static string DescribeProperties(string text) => NormalizeLineBreaks(string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
 
@@ -459,6 +483,7 @@ public static partial class EmailFuzzTargets
         string[] cards =
         [
             "VERSION:3.0\r\nFN:Ann\r\nN:Lee;Ann;Philip,Paul;;\r\nitem1.TEL;TYPE=cell:+1 555 0100\r\nitem1.X-ABLABEL:Private line\r\nORG;LANGUAGE=en:One;Sales;;Europe\r\nORG:Two\r\nTITLE:CTO\r\nTITLE:Founder\r\nBDAY;VALUE=date-time:1980-05-06T10:20:30-05:00",
+            "VERSION:4.0\r\nFN:Ann\r\nNICKNAME:A\r\nCATEGORIES;LANGUAGE=en:Work,A\\,B\r\nitem1.CATEGORIES;LANGUAGE=fr:Travail\r\nitem2.NICKNAME;LANGUAGE=fr:B",
             "VERSION:4.0\r\nFN:Ann\r\nEMAIL;PREF=1:a@example.com\r\nEMAIL;PREF=2:b@example.com\r\nTEL;VALUE=uri;TYPE=home:tel:+33-1\r\nADR;LABEL=\"1 Rue, Paris\";GEO=\"geo:1,2\":;;1 Rue,Bis;Paris;;;",
             "VERSION:2.1\r\nFN:Ann\r\nNOTE:one two\r\n three\r\nTITLE;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n au=0D=0Alait\r\nPHOTO;ENCODING=BASE64;PNG:AAEC\r\n  AwQF\r\n\r\nKEY;BASE64:AAEC\r\n AwQF",
             "VERSION:2.1\r\nFN:Ann\r\nURL:https://example.com/a/very/long/address/that/does/not/fit/on/a/single/line/of/75/bytes\r\nADR;WORK:;;1\\,2;Paris;;;",
@@ -484,6 +509,8 @@ public static partial class EmailFuzzTargets
             ("period", TimeZone + "BEGIN:VEVENT\r\nDTSTART;TZID=T:20260101T090000\r\nRDATE;VALUE=PERIOD;TZID=T:20260102T090000/PT1H,20260103T090000/20260103T100000\r\nEND:VEVENT\r\n"),
             ("deleted", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20260104T090000Z,20260102T090000Z,20260102T090000Z\r\nRDATE:20260103T150000Z\r\nEND:VEVENT\r\n"),
             ("modified", "METHOD:REQUEST\r\n" + TimeZone + "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260101T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260102T090000\r\nDTSTART:20260102T130000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T080000Z\r\nDTSTART:20260103T080000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
+            ("cancelled-without-start", "BEGIN:VEVENT\r\n" + Start + "RRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260103T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n"),
+            ("modified-offset-change", "BEGIN:VTIMEZONE\r\nTZID:T\r\nBEGIN:STANDARD\r\nDTSTART:20251026T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=T:20260327T090000\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID;TZID=T:20260329T090000\r\nDTSTART;TZID=T:20260329T013000\r\nDTEND;TZID=T:20260329T043000\r\nEND:VEVENT\r\n"),
             ("all-day", "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY;UNTIL=20260105\r\nBEGIN:VALARM\r\nTRIGGER;RELATED=END:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n"),
             ("task", TimeZone + "BEGIN:VTODO\r\nDTSTART:20260104T230000Z\r\nDUE;TZID=T:20260105T000000\r\nEND:VTODO\r\n"),
         ];

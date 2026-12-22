@@ -167,6 +167,51 @@ public sealed class SmimeTests
         Assert.Empty(policy.ExtraStore);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("1.3.6.1.5.5.7.3.4", true)]
+    [InlineData("2.5.29.37.0", true)]
+    [InlineData("1.3.6.1.5.5.7.3.1", false)]
+    public void Verify_ChainPolicy_ExtendedKeyUsageOfTheAuthority(string? usages, bool isValid)
+    {
+        // An authority for web servers cannot issue the certificate of an email signer
+        var start = DateTimeOffset.UtcNow.AddDays(-10);
+        var end = DateTimeOffset.UtcNow.AddDays(30);
+        using var rootKey = RSA.Create(2048);
+        using var root = CreateRequest("CN=Root", rootKey, isAuthority: true, usages: null).CreateSelfSigned(start, end);
+        using var authorityKey = RSA.Create(2048);
+        using var authorityCertificate = CreateRequest("CN=Authority", authorityKey, isAuthority: true, usages).Create(root, start, end, [1]);
+        using var authority = authorityCertificate.CopyWithPrivateKey(authorityKey);
+        using var signerKey = RSA.Create(2048);
+        using var signerCertificate = CreateRequest("E=alice@example.com, CN=Alice", signerKey, isAuthority: false, "1.3.6.1.5.5.7.3.4").Create(authority, start, end, [2]);
+        using var signer = signerCertificate.CopyWithPrivateKey(signerKey);
+        using var certificate = LoadCertificate(signer);
+
+        var message = MimeMessage.Load(ToBytes(Sign(CreateBody("Signed"), certificate)));
+        var policy = CreateChainPolicy(root);
+        var signature = Assert.Single(Smime.Verify(message.Body, policy, [authorityCertificate]).Signatures);
+        Assert.Equal(isValid, signature.Error is null);
+        Assert.Empty(policy.ApplicationPolicy);
+
+        // The policy already has the usage
+        policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.4"));
+        Assert.Equal(isValid, Smime.Verify(message.Body, policy, [authorityCertificate]).IsValid);
+        Assert.HasCount(1, policy.ApplicationPolicy);
+
+        static CertificateRequest CreateRequest(string subject, RSA key, bool isAuthority, string? usages)
+        {
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(isAuthority, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(isAuthority ? X509KeyUsageFlags.KeyCertSign : X509KeyUsageFlags.DigitalSignature, critical: true));
+            if (usages is not null)
+            {
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usages)], critical: false));
+            }
+
+            return request;
+        }
+    }
+
     [Fact]
     public void Verify_ChainPolicy_KeyUsageAndValidity()
     {
@@ -203,7 +248,7 @@ public sealed class SmimeTests
 
         // The signature does not cover the headers: check that the signer is the sender the message shows
         var sender = message.From.Single();
-        Assert.All(signed.Signatures, signature => signature.MatchesAddress(sender));
+        Assert.All(signed.Signatures, signature => Assert.True(signature.MatchesAddress(sender)));
 
         // Only this content is signed
         Assert.Equal("Hello", ((MimePart)signed.Content).GetText());
@@ -447,7 +492,11 @@ public sealed class SmimeTests
         }
 
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-10), notAfter ?? DateTimeOffset.UtcNow.AddDays(30));
+        return LoadCertificate(certificate);
+    }
 
+    private static X509Certificate2 LoadCertificate(X509Certificate2 certificate)
+    {
         // macOS does not support EphemeralKeySet: the key goes to a temporary keychain instead
         var keyStorageFlags = OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx, "test"), "test", keyStorageFlags);

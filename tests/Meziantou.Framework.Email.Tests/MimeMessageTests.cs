@@ -234,6 +234,93 @@ public sealed class MimeMessageTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("base64")]
+    public void WriteTo_NestedMultiparts_WriteOtherBoundaries(string? encoding)
+    {
+        // Each multipart has the boundary of the one that contains it, and a text with its delimiter, 40 levels deep
+        var text = new MimePart();
+        text.SetText("--b\r\ntext\r\n--b--");
+        MimeEntity entity = text;
+        for (var i = 0; i < 20; i++)
+        {
+            var multipart = new MimeMultipart { ContentType = new MimeContentType("multipart", "mixed") { Boundary = "b" }, Preamble = "--b"u8.ToArray() };
+            multipart.Parts.Add(entity);
+            entity = new MimeMessagePart(new MimeMessage { Subject = "Level " + i, Body = multipart });
+            if (encoding is not null)
+            {
+                entity.Headers.Add(MimeHeader.Create("Content-Transfer-Encoding", encoding));
+            }
+
+            // Base64 adds a third to the size at each level
+            if (encoding is not null && i == 5)
+            {
+                break;
+            }
+        }
+
+        var bytes = new MimeMessage { Body = entity }.ToByteArray();
+        entity = MimeMessage.Load(bytes, new MimeReadOptions { MaxDepth = 100 }).Body;
+        while (entity is MimeMessagePart part)
+        {
+            entity = Assert.Single(Assert.IsType<MimeMultipart>(part.Message.Body).Parts);
+        }
+
+        Assert.Equal("--b\r\ntext\r\n--b--", Assert.IsType<MimePart>(entity).GetText());
+    }
+
+    [Fact]
+    public void WriteTo_DelimiterWrittenInSeveralWrites_WritesAnotherBoundary()
+    {
+        // The line that starts with the delimiter is the header of an embedded message, then a line break written apart
+        var message = MimeMessage.Load("Content-Type: multipart/mixed; boundary=\"b: c\"\r\n\r\n--b: c\r\n\r\nText\r\n--b: c--\r\n"u8.ToArray());
+        var multipart = Assert.IsType<MimeMultipart>(message.Body);
+        var embedded = new MimeMessage();
+        embedded.Headers.Add(MimeHeader.CreateRaw("--b", "c"));
+        multipart.Parts.Add(new MimeMessagePart(embedded));
+        var copy = Assert.IsType<MimeMultipart>(MimeMessage.Load(message.ToByteArray()).Body);
+        Assert.NotEqual("b: c", copy.ContentType.Boundary);
+        Assert.HasCount(2, copy.Parts);
+    }
+
+    [Fact]
+    public void WriteTo_Stream_DoesNotKeepTheMultipartInMemory()
+    {
+        // Each part is written alone, also in an embedded message
+        const int PartSize = 100_000;
+        var inner = new MimeMultipart();
+        var outer = new MimeMultipart();
+        foreach (var multipart in new[] { inner, outer })
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                var part = new MimePart { ContentTransferEncoding = "binary" };
+                part.SetContent(new byte[PartSize]);
+                multipart.Parts.Add(part);
+            }
+        }
+
+        outer.Parts.Add(new MimeMessagePart(new MimeMessage { Body = inner }));
+        using var stream = new LargestWriteStream();
+        var message = new MimeMessage { Body = outer };
+        message.WriteTo(stream);
+        Assert.Equal(PartSize, stream.LargestWrite);
+        Assert.Equal(message.ToByteArray(), stream.ToArray());
+    }
+
+    private sealed class LargestWriteStream : MemoryStream
+    {
+        public int LargestWrite { get; private set; }
+
+        // The other overload calls this one in a class derived from MemoryStream
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            LargestWrite = Math.Max(LargestWrite, count);
+            base.Write(buffer, offset, count);
+        }
+    }
+
+    [Theory]
     [InlineData("text/csv", "a;b\nc;d\n")]
     [InlineData("text/csv", "a;b\rc;d\r")]
     [InlineData("text/csv", "a;b\r\nc;d\r\n")]

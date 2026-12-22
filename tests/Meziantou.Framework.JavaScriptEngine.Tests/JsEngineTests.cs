@@ -6,7 +6,10 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.JavaScriptEngine.Compiler;
+using Meziantou.Framework.JavaScriptEngine.Parsing;
 using Meziantou.Framework.JavaScriptEngine.Samples;
+using Meziantou.Framework.JavaScriptEngine.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests;
 
@@ -3467,6 +3470,84 @@ public sealed class JsEngineTests
         Assert.Equal(JsPromiseState.Rejected, state);
         Assert.True(JsEngine.SameValue(module.EvaluationError, reason));
         Assert.True(realm.Execute("started").AsBoolean());
+    }
+
+    // The quadratic algorithms allocated hundreds of megabytes for these sources
+    [Theory]
+    [InlineData("jumps through finally")]
+    [InlineData("jumps through using")]
+    [InlineData("private names")]
+    [InlineData("imports")]
+    [InlineData("import and export")]
+    public void Compilation_AllocatedMemoryIsLinear(string name)
+    {
+        static string Repeat(int count, Func<int, string> getText) => string.Concat(Enumerable.Range(0, count).Select(getText));
+        var code = name switch
+        {
+            "jumps through finally" => "a: {" + Repeat(200, _ => "try {") + Repeat(10_000, _ => "break a;") + Repeat(200, _ => "} finally { }") + "}",
+            "jumps through using" => "a: {" + Repeat(200, i => "{ using r" + i + " = null;") + Repeat(10_000, _ => "break a;") + Repeat(200, _ => "}") + "}",
+            "private names" => "class A { #x; m() {" + Repeat(400, _ => "class A { m() {") + Repeat(50_000, _ => "this.#x;") + Repeat(400, _ => "} }") + "} }",
+            "imports" => "import {" + Repeat(20_000, i => "a" + i + ",") + "} from 'lib';",
+            "import and export" => "import {" + Repeat(20_000, i => "a" + i + ",") + "} from 'lib'; export {" + Repeat(20_000, i => "a" + i + ",") + "};",
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        if (name.StartsWith("import", StringComparison.Ordinal))
+        {
+            _ = realm.ParseModule(code, "main");
+        }
+        else
+        {
+            realm.Execute(code);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.True(allocated < 100_000_000, "allocated: " + allocated.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Compilation_ManyParameters()
+    {
+        // A search of each parameter in the list of the parameters would take minutes
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(1) });
+        var realm = engine.CreateRealm();
+        var result = realm.Execute("Function(Array.from({ length: 400_000 }, (_, i) => 'a' + i).join(), 'return a399999 + arguments.length')()");
+        Assert.True(double.IsNaN(result.AsNumber()));
+    }
+
+    [Fact]
+    public void Compilation_ResolutionOfTheNamesChecksTheLimits()
+    {
+        // The source has fewer nodes than the period of the checks, but each name is searched in all the scopes
+        var code = string.Concat(Enumerable.Range(0, 200).Select(i => "{ let a" + i + ";")) + string.Concat(Enumerable.Repeat("x;", 500)) + new string('}', 200);
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
+        var realm = engine.CreateRealm();
+        var isCanceled = false;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("analyze", realm.CreateFunction("analyze", 0, (_, _) =>
+            {
+                var program = JsParser.ParseScript(new SourceText(code), ParserOptions.Script);
+                cancellation.Cancel();
+                try
+                {
+                    ScopeAnalyzer.Analyze(program, ProgramKind.Script, isStrict: false, isDebuggable: false);
+                }
+                catch (JsTerminationException)
+                {
+                    isCanceled = true;
+                }
+
+                return JsValue.Undefined;
+            }));
+        }
+
+        Assert.Throws<JsTerminationException>(() => realm.Execute("analyze()"));
+        Assert.True(isCanceled);
     }
 
     // Each module of the chain imports the next one: a recursive algorithm needs much more than the stack of the thread. The

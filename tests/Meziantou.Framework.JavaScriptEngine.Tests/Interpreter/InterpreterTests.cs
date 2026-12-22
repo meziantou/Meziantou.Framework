@@ -263,6 +263,8 @@ public sealed class InterpreterTests
     [InlineData("var o = { a: 1, get b() { return this.a + 1; } }; o.b", "2")]
     [InlineData("var r; try { throw new Error('x'); } catch (e) { r = e.message; } finally { r += '!'; } r", "x!")]
     [InlineData("function f() { try { return 1; } finally { g = 2; } } var g; f() + g", "3")]
+    [InlineData("var log = []; a: for (var i = 0; i < 6; i++) { b: for (var j = 0; j < 2; j++) { try { try { if (i === 0) break b; if (i === 1) continue a; if (i === 2) break b; if (i === 3) continue b; if (i === 4) continue a; if (i === 5) break a; } finally { log.push('f' + i + j); } } finally { log.push('g' + i + j); } log.push('end'); } log.push('b' + i); } log.join()", "f00,g00,b0,f10,g10,f20,g20,b2,f30,g30,f31,g31,b3,f40,g40,f50,g50")]
+    [InlineData("var log = []; function f(n) { a: { b: { using r = { [Symbol.dispose]() { log.push('d' + n); } }; if (n === 0) break a; if (n === 1) break b; if (n === 2) break a; if (n === 3) return 'r'; log.push('n'); } log.push('b'); } return 'e'; } for (var i = 0; i < 5; i++) log.push(f(i)); log.join()", "d0,e,d1,b,e,d2,e,d3,r,n,d4,b,e")]
     [InlineData("class A { #x = 1; static s = 5; get x() { return this.#x; } } new A().x + A.s", "6")]
     [InlineData("class A { constructor(v) { this.v = v; } } class B extends A { constructor() { super(3); } m() { return this.v; } } new B().m()", "3")]
     [InlineData("class R { constructor(o) { return o; } } class F extends R { #x = 1; } try { new F(Object.preventExtensions({})); 'added' } catch (e) { e.constructor.name }", "TypeError")]

@@ -301,6 +301,20 @@ public sealed class JsParserTests
         Assert.Throws<JsSyntaxErrorException>(() => ParseModule(code));
     }
 
+    [Theory]
+    [InlineData("class A { m() { this.#a; } }", 'a', 22)]
+    [InlineData("class A { #x; m() { this.#x; this.#b; this.#a; this.#b; } }", 'b', 35)]
+    [InlineData("class A { m() { class B { #a; m() { this.#a; this.#b; } } this.#a; } }", 'b', 51)]
+    [InlineData("class A { #b; m() { class B { #a; m() { this.#a; this.#b; } } this.#a; } }", 'a', 68)]
+    [InlineData("class A { m() { this.#c; class B { m() { this.#a; this.#b; } } this.#a; } }", 'c', 22)]
+    [InlineData("class A { m() { class B { m() { this.#a; this.#b; } } this.#c; this.#d; this.#e; } }", 'a', 38)]
+    public void UndeclaredPrivateName_ErrorIsTheFirstUse(string code, char name, int column)
+    {
+        var exception = AssertSyntaxError(code);
+        Assert.Contains("'#" + name + "' must be declared in an enclosing class", exception.Message);
+        Assert.Equal(column, exception.Column);
+    }
+
     [Fact]
     public void ErrorLocation()
     {

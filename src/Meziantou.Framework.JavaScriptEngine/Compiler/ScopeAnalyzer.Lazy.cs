@@ -88,6 +88,7 @@ internal sealed partial class ScopeAnalyzer
         {
             for (var current = scope; current is not null; current = current.Parent)
             {
+                CompilerStack.CountNode();
                 if (current.Kind != ScopeKind.With && current.Find(name) is { } variable)
                 {
                     CheckNotRegisterOfEnclosingFunction(variable);

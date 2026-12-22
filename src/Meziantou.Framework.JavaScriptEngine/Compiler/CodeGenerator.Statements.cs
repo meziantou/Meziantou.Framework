@@ -113,9 +113,7 @@ internal sealed partial class CodeGenerator
             }
             else if (control.Kind == ControlKind.Finally)
             {
-                var id = CompletionFirstJump + control.Jumps.Count;
-                control.Jumps.Add((target, isContinue, id));
-                _builder.EmitPushNumber(id);
+                _builder.EmitPushNumber(GetJumpId(control, target, isContinue));
                 _builder.Emit(OpCode.StoreLocal, control.TypeRegister);
                 _builder.EmitJump(OpCode.Jump, control.FinallyLabel);
                 _scope = savedScope;
@@ -127,6 +125,20 @@ internal sealed partial class CodeGenerator
         EmitPopScopesTo(targetScope);
         _builder.EmitJump(OpCode.Jump, isContinue ? target.ContinueLabel : target.BreakLabel);
         _scope = savedScope;
+    }
+
+    /// <summary>Gets the completion type of a jump through a finally block or a disposal: the jumps to the same target share it.</summary>
+    private static int GetJumpId(ControlScope control, ControlScope target, bool isContinue)
+    {
+        foreach (var jump in control.Jumps)
+        {
+            if (jump.Target == target && jump.IsContinue == isContinue)
+                return jump.Id;
+        }
+
+        var id = CompletionFirstJump + control.Jumps.Count;
+        control.Jumps.Add((target, isContinue, id));
+        return id;
     }
 
     /// <summary>Emits a return of the value on the stack: through the finally blocks and the for-of loops.</summary>

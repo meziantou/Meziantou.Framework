@@ -211,7 +211,16 @@ internal sealed partial class LanguageParser
 
                 var kind = GetConditionFunctionKind(flavor, Current.ValueText);
                 if (kind == SyntaxKind.None)
-                    return ParseGeneralEnclosed(failure: null, reportFailure: false);
+                {
+                    // An unknown function may only be newer than this parser. An operator that touches its parenthesis is a
+                    // function too, but a mistake.
+                    var name = Current.ValueText;
+                    if (CssIdentifier.ToAsciiLowerCase(name) is not ("not" or "and" or "or"))
+                        return ParseGeneralEnclosed(failure: null, reportFailure: false);
+
+                    var missingSpace = new PendingDiagnostic(TextStart(openIndex), Current.Text.Length, CssDiagnosticDescriptors.InvalidCondition, ["'" + Current.Text + "' is a function, because no space is between '" + name + "' and '('"]);
+                    return ParseGeneralEnclosed(missingSpace, reportFailure: true);
+                }
 
                 var point = Mark();
                 _failure = null;

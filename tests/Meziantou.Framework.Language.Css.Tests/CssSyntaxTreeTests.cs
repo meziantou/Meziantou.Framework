@@ -334,6 +334,11 @@ public sealed class CssSyntaxTreeTests
         "@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {}",
         "@layer x; @import 'a.css'; @import url(b.css) layer; @layer y;",
         "@layer x; @namespace a 'b'; a|c {}",
+        "@keyframes a { entry 150% {} entry -10%, scroll 10%, 0% {} }",
+        "@color-profile --a { src: url(a.icc) } @color-profile Device-CMYK { rendering-intent: auto }",
+        "@custom-selector :--heading h1, h2; :--heading:hover {}",
+        ":heading, a:target-before, a:target-after, a:interest-source, :local-link(1), meter:low-value {}",
+        "::slider-thumb, ::first-letter::prefix, ::field-component:hover, ::view-transition-group-children(card) {}",
         "@container style(--x > 10px) and (width > 1px) {}",
         "@container style((--x >= 10px) and (not (--y = a b))) {}",
         "@container style(10px < --x <= 20px), style(calc(1px + 2px) < var(--x)), style((calc(1px) > --x)), style((--x) = 1) {}",
@@ -479,6 +484,23 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@layer a.b.REVERT-rule {}", "CSS0046@11:11")]
     [InlineData("@import 'a' layer(a.unset);", "CSS0046@20:5")]
     [InlineData("@layer a, b {}", "CSS0040@8:1")]
+    [InlineData("@supports not(display: grid) {}", "CSS0045@10:18")]
+    [InlineData("@media not(color) {}", "CSS0045@7:10")]
+    [InlineData("@container OR(width > 1px) {}", "CSS0045@11:15")]
+    [InlineData("@supports not (and(a)) {}", "CSS0045@15:6")]
+    [InlineData("@supports foo(a) {}", "")]
+    [InlineData("@keyframes a { 150% {} }", "CSS0047@15:4")]
+    [InlineData("@keyframes a { -10% {} }", "CSS0047@15:4")]
+    [InlineData("@keyframes a { foo 10% {} }", "CSS0047@15:3")]
+    [InlineData("@keyframes a { entry from {} }", "CSS0047@15:5")]
+    [InlineData("@color-profile a { src: url(a) }", "CSS0050@15:1")]
+    [InlineData("@color-profile --a;", "CSS0015@18:0")]
+    [InlineData("@color-profile {}", "CSS0040@14:0")]
+    [InlineData("@custom-selector;", "CSS0040@0:16")]
+    [InlineData("@custom-selector --a b;", "CSS0040@0:16")]
+    [InlineData("@custom-selector :--a b {}", "CSS0015@0:16")]
+    [InlineData("a::--foo {}", "CSS0028@3:5")]
+    [InlineData("a::first-letter::before {}", "CSS0031@17:6")]
     [InlineData("@layer;", "CSS0040@6:0")]
     [InlineData("@import \"a.css\"; @namespace svg url(x); a{} @import \"b.css\";", "CSS0017@44:7")]
     [InlineData("a{} @namespace svg url(x);", "CSS0017@4:10")]
@@ -615,6 +637,10 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal(
             "ContainerPrelude[ContainerCondition[OrCondition[StyleQuery[style( RangeFeature[FeatureValue[TokenValue[1px]] LessThanComparison[<] FeatureValue[TokenValue[--x]] LessThanOrEqualComparison[< =] FeatureValue[Function[f( )] TokenValue[a]]] )] or StyleQuery[style( RangeFeature[( FeatureValue[TokenValue[--x]] EqualComparison[=] FeatureValue[TokenValue[1px]] )] )]]]]",
             DumpPrelude("@container style(1px < --x <= f() a) or style((--x = 1px)) {}"));
+        Assert.Equal(
+            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group-children( ViewTransitionPartSelector[card ClassSelector[. a]] )]]]]]",
+            DumpPrelude("::view-transition-group-children(card.a) {}"));
+        Assert.Equal("NamePrelude[--a]", DumpPrelude("@color-profile --a {}"));
         Assert.Equal("PageSelectorList[PageSelector[wide PseudoPage[: left]] , PageSelector[PseudoPage[: first]]]", DumpPrelude("@page wide:left, :first {}"));
         Assert.Equal("NameList[Font One , \"Two\"]", DumpPrelude("@font-feature-values Font One, \"Two\" { @swash { fancy: 1 } }"));
         Assert.Equal("CustomMediaPrelude[--narrow MediaQueryList[MediaConditionQuery[RangeFeature[( FeatureValue[TokenValue[width]] LessThanComparison[<] FeatureValue[TokenValue[30em]] )]]]]", DumpPrelude("@custom-media --narrow (width < 30em);"));

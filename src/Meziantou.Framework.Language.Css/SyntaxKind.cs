@@ -148,6 +148,8 @@ public enum SyntaxKind
     ViewTransitionRule = 9029,
     CustomMediaRule = 9030,
     FunctionRule = 9031,
+    ColorProfileRule = 9032,
+    CustomSelectorRule = 9033,
 
     /// <summary>An at-rule this parser does not know, or a known one where it does not belong.</summary>
     UnknownAtRule = 9049,

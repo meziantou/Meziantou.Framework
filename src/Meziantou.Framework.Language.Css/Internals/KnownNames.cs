@@ -12,24 +12,26 @@ internal static class KnownNames
     public static readonly FrozenSet<string> PseudoClasses = Set(
         "active", "active-view-transition", "any-link", "autofill", "blank", "buffering", "checked", "closed", "current", "default", "defined",
         "disabled", "empty", "enabled", "first-child", "first-of-type", "focus", "focus-visible", "focus-within", "fullscreen",
-        "future", "has-slotted", "host", "hover", "in-range", "indeterminate", "invalid", "last-child", "last-of-type", "link",
-        "local-link", "modal", "muted", "only-child", "only-of-type", "open", "optional", "out-of-range", "past", "paused",
+        "future", "has-slotted", "heading", "high-value", "host", "hover", "in-range", "indeterminate", "interest-source", "interest-target",
+        "invalid", "last-child", "last-of-type", "link", "local-link", "low-value", "modal", "muted", "only-child", "only-of-type", "open", "optimal-value", "optional", "out-of-range", "past", "paused",
         "picture-in-picture", "placeholder-shown", "playing", "popover-open", "read-only", "read-write", "required", "root",
-        "scope", "seeking", "stalled", "target", "target-current", "target-within", "user-invalid", "user-valid", "valid", "visited",
+        "scope", "seeking", "stalled", "target", "target-after", "target-before", "target-current", "target-within", "user-invalid", "user-valid", "valid", "visited",
         "volume-locked", "xr-overlay");
 
     public static readonly FrozenSet<string> FunctionalPseudoClasses = Set(
-        "active-view-transition-type", "current", "dir", "has", "heading", "host", "host-context", "is", "lang", "not", "nth-child",
+        "active-view-transition-type", "current", "dir", "has", "heading", "host", "host-context", "is", "lang", "local-link", "not", "nth-child",
         "nth-col", "nth-last-child", "nth-last-col", "nth-last-of-type", "nth-of-type", "state", "where");
 
     public static readonly FrozenSet<string> PseudoElements = Set(
-        "after", "backdrop", "before", "checkmark", "column", "cue", "cue-region", "details-content", "file-selector-button", "first-letter",
-        "first-line", "grammar-error", "marker", "picker-icon", "placeholder", "scroll-marker", "scroll-marker-group", "search-text",
-        "selection", "spelling-error", "target-text", "view-transition");
+        "after", "backdrop", "before", "checkmark", "clear-icon", "color-swatch", "column", "cue", "cue-region", "details-content", "field-component", "field-content",
+        "field-separator", "file-selector-button", "first-letter", "first-line", "grammar-error", "interest-button", "marker", "picker-icon",
+        "placeholder", "prefix", "reveal-icon", "scroll-marker", "scroll-marker-group", "search-text",
+        "selection", "slider-fill", "slider-thumb", "slider-track", "spelling-error", "step-control", "step-down", "step-up", "suffix",
+        "target-text", "view-transition");
 
     public static readonly FrozenSet<string> FunctionalPseudoElements = Set(
-        "cue", "cue-region", "highlight", "part", "picker", "scroll-button", "slotted", "view-transition-group", "view-transition-image-pair",
-        "view-transition-new", "view-transition-old");
+        "cue", "cue-region", "highlight", "part", "picker", "scroll-button", "slotted", "view-transition-group", "view-transition-group-children",
+        "view-transition-image-pair", "view-transition-new", "view-transition-old");
 
     /// <summary>Determines whether <paramref name="name"/> is a pseudo-element, written with or without arguments.</summary>
     public static bool IsPseudoElement(string name) => PseudoElements.Contains(name) || FunctionalPseudoElements.Contains(name);
@@ -50,9 +52,10 @@ internal static class KnownNames
         {
             "before" or "after" => next is "marker",
             "column" => next is "scroll-marker",
-            "backdrop" or "cue" or "cue-region" or "first-letter" or "first-line" or "grammar-error" or "highlight" or "marker" or "placeholder" or "scroll-button"
-                or "scroll-marker" or "scroll-marker-group" or "search-text" or "selection" or "spelling-error" or "target-text" or "view-transition"
-                or "view-transition-group" or "view-transition-image-pair" or "view-transition-new" or "view-transition-old" => false,
+            "first-letter" => next is "prefix" or "suffix",
+            "backdrop" or "cue" or "cue-region" or "first-line" or "grammar-error" or "highlight" or "interest-button" or "marker" or "placeholder" or "prefix"
+                or "scroll-button" or "scroll-marker" or "scroll-marker-group" or "search-text" or "selection" or "spelling-error" or "suffix" or "target-text"
+                or "view-transition" or "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-new" or "view-transition-old" => false,
             _ => true,
         };
     }

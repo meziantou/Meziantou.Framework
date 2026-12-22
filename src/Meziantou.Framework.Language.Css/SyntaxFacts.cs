@@ -116,6 +116,8 @@ public static class SyntaxFacts
             "view-transition" => SyntaxKind.ViewTransitionRule,
             "custom-media" => SyntaxKind.CustomMediaRule,
             "function" => SyntaxKind.FunctionRule,
+            "color-profile" => SyntaxKind.ColorProfileRule,
+            "custom-selector" => SyntaxKind.CustomSelectorRule,
             _ => SyntaxKind.UnknownAtRule,
         };
     }

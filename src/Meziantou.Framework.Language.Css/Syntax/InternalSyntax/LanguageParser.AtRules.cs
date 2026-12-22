@@ -25,7 +25,7 @@ internal sealed partial class LanguageParser
         }
 
         var hasBlock = end < _limit && KindAt(end) == SyntaxKind.OpenBraceToken;
-        var prelude = ParseAtRulePrelude(kind, name, end, hasBlock, out var isValid);
+        var prelude = ParseAtRulePrelude(start, kind, name, end, hasBlock, out var isValid);
         var isBlockAllowed = RequiresBlock(kind) || kind is SyntaxKind.LayerRule or SyntaxKind.UnknownAtRule;
         isValid &= hasBlock ? isBlockAllowed : !RequiresBlock(kind);
 
@@ -72,7 +72,7 @@ internal sealed partial class LanguageParser
 
     private static bool RequiresBlock(SyntaxKind kind) => kind switch
     {
-        SyntaxKind.CharsetRule or SyntaxKind.ImportRule or SyntaxKind.NamespaceRule or SyntaxKind.CustomMediaRule => false,
+        SyntaxKind.CharsetRule or SyntaxKind.ImportRule or SyntaxKind.NamespaceRule or SyntaxKind.CustomMediaRule or SyntaxKind.CustomSelectorRule => false,
         SyntaxKind.LayerRule or SyntaxKind.UnknownAtRule => false,
         _ => true,
     };
@@ -93,7 +93,7 @@ internal sealed partial class LanguageParser
         SyntaxKind.FontFeatureValuesRule => BlockContext.FontFeatureValues,
         SyntaxKind.FunctionRule => BlockContext.Function,
         SyntaxKind.FontFaceRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule
-            or SyntaxKind.ViewTransitionRule or SyntaxKind.PageMarginRule or SyntaxKind.FontFeatureValueBlockRule => BlockContext.DeclarationsOnly,
+            or SyntaxKind.ColorProfileRule or SyntaxKind.ViewTransitionRule or SyntaxKind.PageMarginRule or SyntaxKind.FontFeatureValueBlockRule => BlockContext.DeclarationsOnly,
         _ => BlockContext.Unknown,
     };
 
@@ -209,11 +209,17 @@ internal sealed partial class LanguageParser
         }
     }
 
-    private GreenNode? ParseAtRulePrelude(SyntaxKind kind, string name, int end, bool hasBlock, out bool isValid)
+    private GreenNode? ParseAtRulePrelude(int start, SyntaxKind kind, string name, int end, bool hasBlock, out bool isValid)
     {
         if (!HasPreludeGrammar(kind))
         {
             isValid = true;
+            if (kind == SyntaxKind.CustomSelectorRule && !(KindAt(_index) == SyntaxKind.ColonToken && KindAt(_index + 1) == SyntaxKind.IdentToken && !HasWhitespaceBefore(_index + 1) && SyntaxFacts.IsCustomPropertyName(_tokens[_index + 1].ValueText)))
+            {
+                isValid = false;
+                AddError(start, CssDiagnosticDescriptors.InvalidPrelude, name, "expected a name starting with ':--'");
+            }
+
             return _index == end ? null : ParseGenericPrelude(end);
         }
 
@@ -226,7 +232,7 @@ internal sealed partial class LanguageParser
             SyntaxKind.SupportsRule => "expected a condition",
             SyntaxKind.ContainerRule => "expected a container name or query",
             SyntaxKind.LayerRule when !hasBlock => "expected a layer name",
-            SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule => "expected a name",
+            SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule or SyntaxKind.ColorProfileRule => "expected a name",
             SyntaxKind.FontFeatureValuesRule => "expected a font family name",
             _ => null,
         };
@@ -236,7 +242,7 @@ internal sealed partial class LanguageParser
     }
 
     /// <summary>Determines whether the prelude of a rule is parsed with a grammar, rather than kept as component values.</summary>
-    private static bool HasPreludeGrammar(SyntaxKind kind) => kind is not (SyntaxKind.UnknownAtRule or SyntaxKind.FunctionRule);
+    private static bool HasPreludeGrammar(SyntaxKind kind) => kind is not (SyntaxKind.UnknownAtRule or SyntaxKind.FunctionRule or SyntaxKind.CustomSelectorRule);
 
     private GreenNode? ParseAtRulePreludeGrammar(SyntaxKind kind, string name, bool hasBlock) => kind switch
     {
@@ -250,7 +256,7 @@ internal sealed partial class LanguageParser
         SyntaxKind.ScopeRule => ParseScopePrelude(),
         SyntaxKind.PageRule => ParsePageSelectorList(),
         SyntaxKind.FontFeatureValuesRule => ParseFamilyNameList(name),
-        SyntaxKind.CharsetRule or SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule => ParseNamePrelude(kind, name),
+        SyntaxKind.CharsetRule or SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule or SyntaxKind.ColorProfileRule => ParseNamePrelude(kind, name),
         _ => Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidPrelude, name, "it takes no prelude"),
     };
 
@@ -277,6 +283,7 @@ internal sealed partial class LanguageParser
                 SyntaxKind.IdentToken => null,
                 _ => "expected an identifier",
             },
+            SyntaxKind.ColorProfileRule when tokenKind == SyntaxKind.IdentToken && CssIdentifier.EqualsIgnoreAsciiCase(value, "device-cmyk") => null,
             _ => tokenKind == SyntaxKind.IdentToken && SyntaxFacts.IsCustomPropertyName(value) ? null : "expected a name starting with '--'",
         };
 
@@ -567,7 +574,7 @@ internal sealed partial class LanguageParser
             var offsetIndex = _index;
             if (CurrentKind == SyntaxKind.IdentToken && KindAt(_index + 1) == SyntaxKind.PercentageToken)
             {
-                if (CssIdentifier.ToAsciiLowerCase(Current.ValueText) is not ("cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing"))
+                if (CssIdentifier.ToAsciiLowerCase(Current.ValueText) is not ("cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing" or "scroll"))
                     return Fail<CssKeyframeSelectorListSyntax>(_index, CssDiagnosticDescriptors.InvalidKeyframeSelector, Current.Text);
 
                 rangeName = EatToken();
@@ -577,7 +584,9 @@ internal sealed partial class LanguageParser
             var valid = CurrentKind switch
             {
                 SyntaxKind.IdentToken => rangeName is null && CssIdentifier.ToAsciiLowerCase(Current.ValueText) is "from" or "to",
-                SyntaxKind.PercentageToken => Current.GetValue() is double value && value is >= 0 and <= 100,
+
+                // An offset in a timeline range can be outside the range
+                SyntaxKind.PercentageToken => rangeName is not null || Current.GetValue() is >= 0d and <= 100d,
                 _ => false,
             };
 

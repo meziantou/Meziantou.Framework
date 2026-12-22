@@ -355,9 +355,10 @@ internal sealed partial class LanguageParser
                 if (isPseudoElement && !CheckPseudoElement(name, ref pseudoElement))
                     return null;
 
+                // A pseudo-class whose name starts with two dashes is one the author defines with @custom-selector
                 if (!SyntaxFacts.IsVendorPrefixed(name))
                 {
-                    if (secondColon is not null ? !SyntaxFacts.IsKnownPseudoElement(name) : !SyntaxFacts.IsKnownPseudoClass(name) && !SyntaxFacts.IsLegacyPseudoElement(name))
+                    if (secondColon is not null ? !SyntaxFacts.IsKnownPseudoElement(name) : !SyntaxFacts.IsKnownPseudoClass(name) && !SyntaxFacts.IsLegacyPseudoElement(name) && !SyntaxFacts.IsCustomPropertyName(name))
                     {
                         AddError(nameIndex, secondColon is not null ? CssDiagnosticDescriptors.UnknownPseudoElement : CssDiagnosticDescriptors.UnknownPseudoClass, name);
                     }
@@ -438,7 +439,7 @@ internal sealed partial class LanguageParser
                 "highlight" or "picker" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 "scroll-button" => ParseNameList(displayName, kind => kind is SyntaxKind.IdentToken or SyntaxKind.AsteriskToken, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 "cue" or "cue-region" => ParseSelectorList(SelectorListMode.Complex),
-                "view-transition-group" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => ParseViewTransitionPartSelector(displayName),
+                "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => ParseViewTransitionPartSelector(displayName),
                 _ => ParseUnknownPseudoArgument(functionIndex, isPseudoElement),
             };
         }
@@ -456,6 +457,7 @@ internal sealed partial class LanguageParser
                 "dir" or "state" => ParseNameList(displayName, IsIdent, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 "active-view-transition-type" => ParseNameList(displayName, IsIdent, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
                 "heading" => ParseNameList(displayName, kind => kind == SyntaxKind.NumberToken, SyntaxKind.CommaToken, minCount: 1, maxCount: int.MaxValue),
+                "local-link" => ParseNameList(displayName, kind => kind == SyntaxKind.NumberToken, separator: SyntaxKind.None, minCount: 1, maxCount: 1),
                 _ => ParseUnknownPseudoArgument(functionIndex, isPseudoElement),
             };
         }

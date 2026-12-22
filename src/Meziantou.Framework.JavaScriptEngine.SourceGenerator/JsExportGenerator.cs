@@ -71,6 +71,14 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor AttributeHasNoEffect = new(
+        id: "MFJS007",
+        title: "Attribute has no effect",
+        messageFormat: "[{0}] has no effect on '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -140,6 +148,23 @@ public sealed class JsExportGenerator : IIncrementalGenerator
             }
         }
 
+        var model = CreateTypeModel(type, className, knownTypes, diagnostics);
+        if (!type.IsStatic && !type.IsAbstract)
+        {
+            model.Constructor = SelectConstructor(type, typeLocation, knownTypes, diagnostics);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (diagnostics.Count > 0)
+            return new ExportOutput(hintName, Source: null, diagnostics.ToImmutableEquatableArray());
+
+        var source = Emit(model);
+        return new ExportOutput(hintName, source, ImmutableEquatableArray<DiagnosticInfo>.Empty);
+    }
+
+    // The class without its constructor
+    private static TypeModel CreateTypeModel(INamedTypeSymbol type, string className, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
+    {
         // The members of the non-exported base classes are members of the class: the nearest exported base class defines its own
         var walkedTypes = new List<INamedTypeSymbol> { type };
         INamedTypeSymbol? exportedBase = null;
@@ -155,19 +180,8 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
 
         var model = new TypeModel(type, className, exportedBase);
-        if (!type.IsStatic && !type.IsAbstract)
-        {
-            model.Constructor = SelectConstructor(type, typeLocation, knownTypes, diagnostics);
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
         CollectMembers(model, walkedTypes, knownTypes, diagnostics);
-
-        if (diagnostics.Count > 0)
-            return new ExportOutput(hintName, Source: null, diagnostics.ToImmutableEquatableArray());
-
-        var source = Emit(model);
-        return new ExportOutput(hintName, source, ImmutableEquatableArray<DiagnosticInfo>.Empty);
+        return model;
     }
 
     private static bool ValidateType(INamedTypeSymbol type, Location location, List<DiagnosticInfo> diagnostics)
@@ -267,31 +281,51 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         // A member of a derived class hides the members of its base classes that have the same name
         var hiddenNames = new HashSet<string>(StringComparer.Ordinal);
 
-        // The virtual members of the walked base classes that an override with [JsName] defines under its own name
-        var renamedMembers = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        // The declarations of the virtual members that an override defines (with [JsName]) or hides (with [JsIgnore]): the
+        // attribute of the most derived class applies
+        var resolvedMembers = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        // The declarations of the accessors that an override hides with [JsIgnore]
+        var ignoredAccessors = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var exportedBaseMembers = new ExportedBaseMembers(model.ExportedBase, knownTypes);
         foreach (var walkedType in walkedTypes)
         {
             var declaredNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var member in walkedType.GetMembers())
             {
-                if (member.DeclaredAccessibility != Accessibility.Public || member.IsImplicitlyDeclared || hiddenNames.Contains(member.Name))
+                if (member.IsImplicitlyDeclared || member is not (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IPropertySymbol { IsIndexer: false } or IFieldSymbol))
                     continue;
 
-                if (member is not (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IPropertySymbol { IsIndexer: false } or IFieldSymbol))
-                    continue;
-
+                var location = member.Locations.FirstOrDefault();
+                var original = GetOriginalDefinition(member);
                 if (knownTypes.HasIgnoreAttribute(member))
                 {
-                    // An ignored member still hides the members of the base classes that have its name
                     if (!member.IsOverride)
                     {
+                        // An ignored member still hides the members of the base classes that have its name
                         declaredNames.Add(member.Name);
+                    }
+                    else if (resolvedMembers.Add(original) && exportedBaseMembers.Find(original) is { } exposedMember)
+                    {
+                        // The scripts call the override through the prototype of the exported base class
+                        diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, location, "JsIgnore", member.ToDisplayString(), GetExportedBaseReason(exposedMember, "Mark this member with [JsIgnore] instead.")));
                     }
 
                     continue;
                 }
 
-                if (renamedMembers.Contains(member))
+                if (member.DeclaredAccessibility != Accessibility.Public)
+                    continue;
+
+                if (member is IPropertySymbol property)
+                {
+                    AddIgnoredAccessors(property, location);
+                }
+
+                if (hiddenNames.Contains(member.Name))
+                    continue;
+
+                if (!member.IsOverride && resolvedMembers.Contains(original))
                 {
                     declaredNames.Add(member.Name);
                     continue;
@@ -302,18 +336,17 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 {
                     // An override is defined by the base class that declares the member. An override with [JsName] defines it
                     // under its name when the member is declared by System.Object or by a base class of this binding.
-                    var original = GetOriginalDefinition(member);
-                    if (!hasNameAttribute || renamedMembers.Contains(original))
+                    if (!hasNameAttribute || resolvedMembers.Contains(original))
                         continue;
 
                     if (original.ContainingType.SpecialType == SpecialType.System_Object)
                     {
                         declaredNames.Add(member.Name);
                     }
-                    else if (walkedTypes.Contains(original.ContainingType, SymbolEqualityComparer.Default))
+                    else if (walkedTypes.Any(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, original.ContainingType)))
                     {
                         // Only this member is renamed: the overloads of the base classes keep their names
-                        renamedMembers.Add(original);
+                        resolvedMembers.Add(original);
                     }
                     else
                     {
@@ -325,7 +358,6 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                     declaredNames.Add(member.Name);
                 }
 
-                var location = member.Locations.FirstOrDefault();
                 if (hasNameAttribute && string.IsNullOrWhiteSpace(jsName))
                 {
                     diagnostics.Add(DiagnosticInfo.Create(InvalidName, location, member.ToDisplayString()));
@@ -333,7 +365,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 }
 
                 jsName ??= ToCamelCase(member.Name);
-                var memberModel = CreateMember(member, jsName, location, knownTypes, diagnostics);
+                var memberModel = CreateMember(member, jsName, location, ignoredAccessors, knownTypes, diagnostics);
                 if (memberModel is null)
                     continue;
 
@@ -350,8 +382,29 @@ public sealed class JsExportGenerator : IIncrementalGenerator
 
             hiddenNames.UnionWith(declaredNames);
         }
+
+        void AddIgnoredAccessors(IPropertySymbol property, Location? location)
+        {
+            foreach (var accessor in (IMethodSymbol?[])[property.GetMethod, property.SetMethod])
+            {
+                if (accessor is null || !knownTypes.HasIgnoreAttribute(accessor))
+                    continue;
+
+                ignoredAccessors.Add(GetOriginalDefinition(accessor));
+                if (property.IsOverride
+                    && exportedBaseMembers.Find(GetOriginalDefinition(property)) is { } exposedMember
+                    && (accessor.MethodKind == MethodKind.PropertyGet || exposedMember.HasSetter))
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, accessor.Locations.FirstOrDefault() ?? location, "JsIgnore", accessor.ToDisplayString(), GetExportedBaseReason(exposedMember, "Mark the accessor of this member with [JsIgnore] instead.")));
+                }
+            }
+        }
     }
 
+    private static string GetExportedBaseReason(MemberModel member, string fix) => $"the member is exposed as '{member.JsName}' by the exported base class, through '{member.Symbol.ToDisplayString()}'. {fix}";
+
+    // The declaration of a virtual member, without the type arguments of a generic base class: a class derives from a single
+    // construction of a generic class, so the definition identifies the member
     private static ISymbol GetOriginalDefinition(ISymbol member)
     {
         var current = member;
@@ -364,13 +417,13 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 _ => null,
             };
             if (overridden is null)
-                return current;
+                return current.OriginalDefinition;
 
             current = overridden;
         }
     }
 
-    private static MemberModel? CreateMember(ISymbol member, string jsName, Location? location, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
+    private static MemberModel? CreateMember(ISymbol member, string jsName, Location? location, HashSet<ISymbol> ignoredAccessors, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
         switch (member)
         {
@@ -398,8 +451,8 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 if (property.ReturnsByRef || property.ReturnsByRefReadonly)
                     return ReportUnsupported(member, location, "it returns a reference", diagnostics);
 
-                var hasGetter = GetOwnOrInheritedAccessor(property, getter: true) is { DeclaredAccessibility: Accessibility.Public };
-                var hasSetter = GetOwnOrInheritedAccessor(property, getter: false) is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false };
+                var hasGetter = GetOwnOrInheritedAccessor(property, getter: true) is { DeclaredAccessibility: Accessibility.Public } getter && !IsIgnoredAccessor(getter);
+                var hasSetter = GetOwnOrInheritedAccessor(property, getter: false) is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter && !IsIgnoredAccessor(setter);
                 return CreateAccessor(member, property.Type, jsName, hasGetter, hasSetter, location, knownTypes, diagnostics);
             }
 
@@ -408,6 +461,18 @@ public sealed class JsExportGenerator : IIncrementalGenerator
 
             default:
                 return null;
+        }
+
+        // [JsIgnore] on an accessor hides it, whether it is on the declaration or on an override
+        bool IsIgnoredAccessor(IMethodSymbol accessor)
+        {
+            for (var current = accessor; current is not null; current = current.OverriddenMethod)
+            {
+                if (knownTypes.HasIgnoreAttribute(current))
+                    return true;
+            }
+
+            return ignoredAccessors.Contains(GetOriginalDefinition(accessor));
         }
     }
 
@@ -907,6 +972,40 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         public ConstructorModel? Constructor { get; set; }
 
         public List<MemberModel> Members { get; } = [];
+    }
+
+    // The members that the exported base classes define on their prototypes: a derived class cannot hide or rename them
+    private sealed class ExportedBaseMembers(INamedTypeSymbol? exportedBase, KnownTypes knownTypes)
+    {
+        private Dictionary<ISymbol, MemberModel>? _members;
+
+        /// <summary>Finds a member from its original definition.</summary>
+        public MemberModel? Find(ISymbol originalDefinition)
+        {
+            if (_members is null)
+            {
+                _members = new Dictionary<ISymbol, MemberModel>(SymbolEqualityComparer.Default);
+
+                // The errors of a base class are reported on its own output
+                var ignoredDiagnostics = new List<DiagnosticInfo>();
+                for (var current = exportedBase; current is not null;)
+                {
+                    var model = CreateTypeModel(current, current.Name, knownTypes, ignoredDiagnostics);
+                    foreach (var member in model.Members)
+                    {
+                        var key = GetOriginalDefinition(member.Symbol);
+                        if (!_members.ContainsKey(key))
+                        {
+                            _members.Add(key, member);
+                        }
+                    }
+
+                    current = model.ExportedBase;
+                }
+            }
+
+            return _members.TryGetValue(originalDefinition, out var result) ? result : null;
+        }
     }
 
     private sealed record ConstructorModel(ImmutableEquatableArray<ParameterModel> Parameters);

@@ -29,7 +29,11 @@ public sealed class JsNameAttribute(string name) : Attribute
     public string Name { get; } = name;
 }
 
-/// <summary>Hides a public member of a class marked with <see cref="JsExportAttribute"/> from the scripts.</summary>
+/// <summary>Hides a public member of a class marked with <see cref="JsExportAttribute"/>, or an accessor of a property, from the scripts.</summary>
+/// <remarks>
+/// On an override, the attribute hides the member of the base class, unless an exported base class exposes the member on its
+/// own prototype: the source generator then reports an error, and the attribute must be on the member of the base class.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
 public sealed class JsIgnoreAttribute : Attribute
 {

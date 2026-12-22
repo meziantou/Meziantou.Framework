@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine.SourceGeneration;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -34,6 +35,13 @@ public sealed class JsExportGeneratorTests
     [InlineData("MFJS005", "[JsExport] public partial class A { [JsConstructor] public A() { } [JsConstructor] public A(int a) { } }")]
     [InlineData("MFJS006", "[JsExport] public partial class A { [JsName(\"\")] public int X => 1; }")]
     [InlineData("MFJS006", "[JsExport(Name = \" \")] public partial class A { }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { public virtual string Delete() => \"\"; } [JsExport] public partial class A : B { [JsIgnore] public override string Delete() => \"\"; }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { public virtual int P { get; set; } } [JsExport] public partial class A : B { [JsIgnore] public override int P { get; set; } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { public virtual int P { get; set; } } [JsExport] public partial class A : B { public override int P { get; [JsIgnore] set; } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { [JsName(\"toString\")] public override string ToString() => \"\"; } [JsExport] public partial class A : B { [JsIgnore] public override string ToString() => \"\"; }")]
+    [InlineData("MFJS007", "public class C { public virtual void M() { } } [JsExport] public partial class B : C { } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class C { public virtual void M() { } } [JsExport] public partial class B : C { } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class C { public virtual void M() { } } public class B : C { [JsIgnore] public override void M() { } } [JsExport] public partial class A : B { }")]
     public void Generator_UnsupportedDeclaration_ReportsADiagnostic(string id, string declarations)
     {
         var result = RunGenerator("#nullable enable\nusing Meziantou.Framework.JavaScriptEngine;\n" + declarations);
@@ -42,7 +50,74 @@ public sealed class JsExportGeneratorTests
         Assert.Equal(id, diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.True(diagnostic.Location.IsInSource, diagnostic.ToString());
-        Assert.Empty(result.GeneratedSources);
+
+        // The other classes of the declarations are generated
+        Assert.DoesNotContain(result.GeneratedSources, source => source.Contains("partial class @A ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generator_IgnoredOverrideOfAnExportedClass_SaysWhereToPutTheAttribute()
+    {
+        const string Source = """
+            using Meziantou.Framework.JavaScriptEngine;
+
+            [JsExport]
+            public partial class Entity
+            {
+                [JsName("remove")]
+                public virtual void Delete() { }
+            }
+
+            [JsExport]
+            public partial class Doc : Entity
+            {
+                [JsIgnore]
+                public override void Delete() { }
+            }
+            """;
+
+        var diagnostic = Assert.Single(RunGenerator(Source).GeneratorDiagnostics);
+
+        Assert.Equal("[JsIgnore] has no effect on 'Doc.Delete()': the member is exposed as 'remove' by the exported base class, through 'Entity.Delete()'. Mark this member with [JsIgnore] instead.", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Equal("Delete", diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan));
+        Assert.Equal(13, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
+    }
+
+    // The attribute has an effect, or there is nothing to hide
+    [Theory]
+    [InlineData("[JsExport] public partial class B { [JsIgnore] public virtual void M() { } } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
+    [InlineData("[JsExport] public partial class B { public virtual int P { get; } } [JsExport] public partial class A : B { [JsIgnore] public new int P { get; set; } }")]
+    [InlineData("[JsExport] public partial class B { public virtual int P { get; [JsIgnore] set; } } [JsExport] public partial class A : B { public override int P { get; [JsIgnore] set; } }")]
+    [InlineData("[JsExport] public partial class B { } [JsExport] public partial class A : B { [JsIgnore] public override string ToString() => \"\"; }")]
+    [InlineData("public class C { public virtual void M() { } } [JsExport] public partial class B : C { [JsIgnore] public override void M() { } } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
+    public void Generator_IgnoredMember_NoDiagnostic(string declarations)
+    {
+        var result = RunGenerator("#nullable enable\nusing Meziantou.Framework.JavaScriptEngine;\n" + declarations);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.HasCount(2, result.GeneratedSources);
+    }
+
+    [Fact]
+    public void IgnoredOverride_IsNotExposed()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("ignored", realm.FromDotNet(new IgnoredOverrides()));
+            realm.GlobalObject.SetProperty("inherited", realm.FromDotNet(new IgnoredOverridesOfExportedIntermediate()));
+        }
+
+        Assert.Equal("constructor,count,delete2,notRestored,readOnly,restored", realm.Execute("Object.getOwnPropertyNames(Object.getPrototypeOf(ignored)).sort().join()").AsString());
+        Assert.Equal("TypeError", realm.Execute("try { ignored.delete(); } catch (e) { e.name }").AsString());
+        Assert.Equal("base 1|restored|0", realm.Execute("[ignored.delete2(1), ignored.restored(), ignored.count].join('|')").AsString());
+
+        // An ignored accessor
+        Assert.Equal("undefined|undefined", realm.Execute("['readOnly', 'notRestored'].map(name => typeof Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ignored), name).set).join('|')").AsString());
+
+        // The intermediate class that ignores the override is exported: the member is on none of the prototypes
+        Assert.Equal("undefined|visible", realm.Execute("[typeof inherited.delete, inherited.visible()].join('|')").AsString());
     }
 
     [Fact]
@@ -325,4 +400,98 @@ public sealed class JsExportGeneratorTests
     }
 
     private readonly record struct GeneratorTestResult(ImmutableArray<Diagnostic> GeneratorDiagnostics, ImmutableArray<Diagnostic> OutputDiagnostics, ImmutableArray<string> GeneratedSources);
+}
+
+public class IgnoredOverridesRoot<T>
+{
+    // Overridden two levels below
+    public virtual string Delete(T value) => "base";
+
+    // Overloads: only the one of the ignored override is hidden
+    public virtual string Delete() => "base";
+
+    [JsName("delete2")]
+    public virtual string Delete(int value) => "base " + value.ToString(CultureInfo.InvariantCulture);
+
+    public virtual T? Property { get; set; }
+
+    // Ignored by the intermediate class
+    public virtual string Intermediate() => "base";
+
+    public virtual int IntermediateProperty { get; set; }
+
+    // Ignored by the intermediate class, and exposed again by the derived class
+    public virtual string Restored() => "base";
+
+    public virtual int ReadOnly { get; set; }
+
+    public virtual int NotRestored { get; [JsIgnore] set; }
+
+    // Hidden by a member of the derived class that is not public
+    public string Internal() => "base";
+}
+
+public abstract class IgnoredOverridesIntermediate : IgnoredOverridesRoot<string>
+{
+    [JsIgnore]
+    public override string Intermediate() => "ignored";
+
+    [JsIgnore]
+    public override int IntermediateProperty { get; set; }
+
+    [JsIgnore]
+    public override string Restored() => "ignored";
+
+    public override int ReadOnly { get; [JsIgnore] set; }
+
+    // Not ignored: the scripts would see it if the generator looked for the attribute on the nearest override only
+    public override string Delete() => "intermediate";
+
+    public virtual int Count => 0;
+}
+
+[JsExport]
+public sealed partial class IgnoredOverrides : IgnoredOverridesIntermediate
+{
+    [JsIgnore]
+    public override string Delete(string value) => "ignored";
+
+    [JsIgnore]
+    public override string Delete() => "ignored";
+
+    [JsIgnore]
+    public override string? Property { get; set; }
+
+    public override string Intermediate() => "derived";
+
+    [JsName("restored")]
+    public override string Restored() => "restored";
+
+    public override int ReadOnly { get; set; }
+
+    [JsName("notRestored")]
+    public override int NotRestored { get; set; }
+
+    [JsIgnore]
+    internal new string Internal() => "ignored";
+}
+
+public class IgnoredOverridesExportedRoot
+{
+    public virtual string Delete() => "base";
+
+    public string Visible() => "visible";
+}
+
+[JsExport]
+public partial class IgnoredOverridesExportedIntermediate : IgnoredOverridesExportedRoot
+{
+    [JsIgnore]
+    public override string Delete() => "ignored";
+}
+
+[JsExport]
+public sealed partial class IgnoredOverridesOfExportedIntermediate : IgnoredOverridesExportedIntermediate
+{
+    public override string Delete() => "derived";
 }

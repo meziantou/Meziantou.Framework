@@ -77,7 +77,9 @@ internal sealed class SevenZipWriterSettings
     /// <returns><see langword="true"/> when the encrypted folders of the archive cannot be copied, because their password changes.</returns>
     public bool InheritEncryption(SevenZipDatabase database, string? archivePassword)
     {
-        if (string.IsNullOrEmpty(archivePassword) || (!database.HasEncryptedHeaders && !database.Folders.Exists(folder => folder.IsEncrypted)))
+        // Nothing says whether an archive without content is encrypted: the password shows that its new content must be
+        var isEncrypted = database.HasEncryptedHeaders || database.Folders.Exists(folder => folder.IsEncrypted);
+        if (string.IsNullOrEmpty(archivePassword) || (!isEncrypted && database.Folders.Count > 0))
             return false;
 
         Options.Password ??= archivePassword;
@@ -86,7 +88,7 @@ internal sealed class SevenZipWriterSettings
             Options.EncryptHeaders |= database.HasEncryptedHeaders;
         }
 
-        return !string.Equals(Options.Password, archivePassword, StringComparison.Ordinal);
+        return isEncrypted && !string.Equals(Options.Password, archivePassword, StringComparison.Ordinal);
     }
 
     public bool IsEncrypted => !string.IsNullOrEmpty(Options.Password);

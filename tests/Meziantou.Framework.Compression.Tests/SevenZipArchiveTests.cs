@@ -2125,6 +2125,22 @@ public sealed class SevenZipArchiveTests
     }
 
     [Fact]
+    public void Update_ArchiveWithoutContent_UsesThePassword()
+    {
+        // The archive has no encrypted data, although it was created with the password
+        using var stream = CreateExpandableStream(CreateArchive(new SevenZipCompressionOptions { Password = Password }, ("empty.txt", [])));
+        using (var archive = OpenUpdate(stream, Password))
+        {
+            using var content = archive.CreateEntry("b.txt").Open();
+            content.Write(DataContent);
+        }
+
+        using var result = OpenRead(stream, Password);
+        Assert.True(result.Entries[1].IsEncrypted);
+        Assert.Equal(DataContent, ReadAll(result.Entries[1]));
+    }
+
+    [Fact]
     public void Update_NotEncryptedArchiveStaysNotEncrypted()
     {
         using var stream = CreateExpandableStream(CreateArchive(new SevenZipCompressionOptions { Level = 1 }, ("a.txt", HelloContent)));

@@ -108,7 +108,7 @@ The directories come first in the archive. The files of solid blocks are then so
 - [Filter](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filter): the default, [SevenZipFilter.Auto](cref:Meziantou.Framework.Compression.SevenZipFilter.Auto), applies the x86 BCJ filter to the executables (`.exe`, `.dll`, ...), by their extension. Choose the filter of another processor, or [None](cref:Meziantou.Framework.Compression.SevenZipFilter.None).
 - [Filters](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filters): up to 3 filters, applied in order to all the entries, instead of `Filter`. [SevenZipFilter.Delta](cref:Meziantou.Framework.Compression.SevenZipFilter.Delta) suits tables of numbers, uncompressed images and audio: it stores the difference between each byte and the one [DeltaDistance](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DeltaDistance) bytes before it. For example, set the distance to 4 for 16-bit stereo samples.
 
-The Deflate64 method and the BCJ2 filter are read-only: the library reads the archives that use them, but does not write them.
+The Deflate64 method and the BCJ2, Swap2 and Swap4 filters are read-only: the library reads the archives that use them, but does not write them.
 
 ### Files and failures
 
@@ -208,7 +208,7 @@ The update keeps the encryption of the archive. Open it with its password in [Ar
 | Another password | The encrypted entries are encrypted again with the new password. |
 | `""` | The encryption is removed. |
 
-The encryption changes even when no entry does.
+The encryption changes even when no entry does. When the archive has no content yet, so nothing encrypted, the new entries also use the password it is opened with.
 
 When only the content is encrypted, an archive can be opened without its password. The entries added to it are then encrypted only when `SevenZipCompressionOptions.Password` is set.
 

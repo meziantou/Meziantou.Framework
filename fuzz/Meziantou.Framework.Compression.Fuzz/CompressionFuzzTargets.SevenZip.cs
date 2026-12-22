@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using Meziantou.Framework.Compression;
+using Meziantou.Framework.Compression.Internals.SevenZip;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.CompressionFuzz;
@@ -13,6 +16,9 @@ public static partial class CompressionFuzzTargets
     // The decoders of the read target allocate at most 16 MiB
     private const long SevenZipMaxMemoryUsage = 16 * 1024 * 1024;
 
+    private const int SevenZipMaxFolderSize = 1024 * 1024;
+    private const int SevenZipHeaderMaxLength = 16 * 1024;
+
     // The invalid UTF-8 bytes are written as U+DC00 + byte (FuzzText)
     private static byte[][] SevenZipTokens =>
     FuzzDictionary.Binary([
@@ -20,11 +26,12 @@ public static partial class CompressionFuzzTargets
         "\u000B", "\u000C", "\u000D", "\u000E", "\u000F", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", "\u0018", "\u0019",
         "\u0003\u0001\u0001", "!", "\u0003\u0004\u0001", "\u0004\u0002\u0002", "\u0004\u0001\u0008", "\u0004\u0001\u0009", "\u0003\u0003\u0001\u001B",
         "\u0003\u0003\u0001\u0003", "\u0003\u0003\u0002\u0005", "\u0003\u0003\u0004\u0001", "\u0003\u0003\u0005\u0001", "\u0003\u0003\u0007\u0001",
-        "\u0003\u0003\u0008\u0005", "\u0006\u00F1\u0007\u0001", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
+        "\u0003\u0003\u0008\u0005", "\u0003\u0002\u0003\u0002", "\u0003\u0002\u0003\u0004", "\u000C\u0000\u0000\u00A0", "\u0003\u0000\u0000\u00A0", "\u001D\u0000\u0000\u00A0", "\u0006\u00F1\u0007\u0001", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
     ]);
 
     /// <summary>
-    /// <c>options, data</c>: a 7z archive, read with the password "password" when bit 0 of <c>options</c> is set. The reader
+    /// <c>options, data</c>: a 7z archive, read with the password "password" when bit 0 of <c>options</c> is set, and read
+    /// again after the stub of a self-extracting archive when bit 1 is set. The reader
     /// rejects an invalid archive with an <see cref="InvalidDataException"/>, a wrong password with an
     /// <see cref="ArchivePasswordException"/>, or a method it does not support with a <see cref="NotSupportedException"/>.
     /// Reading an archive twice gives the same entries, the content of each entry has its length and its CRC-32, and the
@@ -53,12 +60,149 @@ public static partial class CompressionFuzzTargets
         }
 
         // The content is the same when the entries are read in reverse order (each folder is decoded again from its start)
-        var second = ReadSevenZip(bytes, readerOptions, reverse: true);
+        AssertSameEntries(first, ReadSevenZip(bytes, readerOptions, reverse: true));
+        if ((options & 2) is not 0)
+        {
+            AssertSameEntries(first, ReadSevenZip([.. "MZ, 7z\u00BC\u00AF'\u001C"u8, .. SevenZipConstants.Signature, .. bytes], readerOptions, reverse: false));
+        }
+    }
+
+    /// <summary>
+    /// <c>options, packed length (UInt16), packed streams, headers</c>: an archive whose signature header has the CRCs of
+    /// these headers, so that the reader parses them. The documented exceptions are the same as for <c>7z-read</c>. Opening
+    /// the archive and an entry stay under <see cref="ArchiveReaderOptions.MaxMemoryUsage"/>, opening the archive is fast, and
+    /// the asynchronous reads give the same result as the synchronous ones without reading the archive synchronously. Bit 0
+    /// of <c>options</c>: read with the password "password".
+    /// </summary>
+    [FuzzTarget("7z-header", MaxLength = SevenZipHeaderMaxLength)]
+    [FuzzSeedSource(nameof(GetSevenZipHeaderSeeds))]
+    [FuzzDictionary(nameof(SevenZipTokens))]
+    internal static void SevenZipHeaderTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+            return;
+
+        var packedLength = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(data), data.Length - 2);
+        var bytes = CreateSevenZipArchive(data.Slice(2, packedLength), data[(2 + packedLength)..]);
+        var readerOptions = new ArchiveReaderOptions
+        {
+            Password = (options & 1) is not 0 ? SevenZipPassword : null,
+            MaxMemoryUsage = SevenZipMaxMemoryUsage,
+            MaxEntryCount = 10_000,
+            MaxKeyDerivationIterations = 1 << 20,
+        };
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        using var archive = TryOpenSevenZip(new MemoryStream(bytes, writable: false), readerOptions);
+
+        // The headers can be encoded several times, and each buffer grows by copying the previous one
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        FuzzAssert.True(allocated <= 8 * SevenZipMaxMemoryUsage, $"Opening the archive allocates {allocated} bytes");
+
+        // Thousands of times the usual duration, so that a slow machine does not fail
+        var elapsed = Stopwatch.GetElapsedTime(start);
+        FuzzAssert.True(elapsed < TimeSpan.FromSeconds(15), $"Opening the archive takes {elapsed}");
+        if (archive is null)
+            return;
+
+        FuzzAssert.True(archive.Entries.Count <= readerOptions.MaxEntryCount, "The archive has more entries than MaxEntryCount");
+        using var asyncStream = new AsyncOnlyFuzzStream(bytes);
+        using var asyncArchive = TryOpenSevenZip(asyncStream, readerOptions);
+        FuzzAssert.True(asyncArchive is not null, "The archive cannot be opened twice");
+        asyncStream.IsAsyncOnly = true;
+        for (var i = 0; i < archive.Entries.Count && i < 20; i++)
+        {
+            var entry = archive.Entries[i];
+
+            // The time to read an entry depends on the size of its folder, which can be much larger than the archive
+            if (entry.IsDirectory || entry.Item.Folder is { UnpackSize: > SevenZipMaxFolderSize })
+                continue;
+
+            before = GC.GetAllocatedBytesForCurrentThread();
+            var expected = ReadContent(() => (entry.LinkTarget, entry.Open()));
+            FuzzAssert.True(GC.GetAllocatedBytesForCurrentThread() - before <= 8 * SevenZipMaxMemoryUsage, "Reading an entry allocates more than the limit");
+
+            // The stream completes each read synchronously
+            var asyncEntry = asyncArchive.Entries[i];
+            var actual = ReadContentAsync(async () => (await asyncEntry.GetLinkTargetAsync(CancellationToken.None).ConfigureAwait(false), await asyncEntry.OpenAsync(CancellationToken.None).ConfigureAwait(false))).GetAwaiter().GetResult();
+            FuzzAssert.Equal(expected.Exception, actual.Exception, "The asynchronous reads do not fail as the synchronous ones");
+            FuzzAssert.Equal(expected.LinkTarget, actual.LinkTarget, "The asynchronous reads do not give the same target");
+            FuzzAssert.True(SameContent(expected.Content, actual.Content), "The asynchronous reads do not give the same content");
+        }
+    }
+
+    /// <summary>Opens an archive, or returns <see langword="null"/> when the reader rejects it with a documented exception.</summary>
+    private static SevenZipArchive? TryOpenSevenZip(MemoryStream stream, ArchiveReaderOptions options)
+    {
+        try
+        {
+            return new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen: true, options, compressionOptions: null);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static (string? LinkTarget, byte[]? Content, Type? Exception) ReadContent(Func<(string? LinkTarget, Stream Stream)> open)
+    {
+        try
+        {
+            var (linkTarget, stream) = open();
+            using (stream)
+            {
+                using var content = new MemoryStream();
+                stream.CopyTo(content);
+                return (linkTarget, content.ToArray(), null);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException or NotSupportedException)
+        {
+            return (null, null, ex.GetType());
+        }
+    }
+
+    private static async Task<(string? LinkTarget, byte[]? Content, Type? Exception)> ReadContentAsync(Func<Task<(string? LinkTarget, Stream Stream)>> open)
+    {
+        try
+        {
+            var (linkTarget, stream) = await open().ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                using var content = new MemoryStream();
+                await stream.CopyToAsync(content).ConfigureAwait(false);
+                return (linkTarget, content.ToArray(), null);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException or NotSupportedException)
+        {
+            return (null, null, ex.GetType());
+        }
+    }
+
+    /// <summary>Creates an archive with valid CRCs in its signature header.</summary>
+    private static byte[] CreateSevenZipArchive(ReadOnlySpan<byte> packedStreams, ReadOnlySpan<byte> headers)
+    {
+        var result = new byte[SevenZipConstants.SignatureHeaderSize + packedStreams.Length + headers.Length];
+        SevenZipConstants.Signature.CopyTo(result);
+        result[7] = 4;
+        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(12), packedStreams.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(20), headers.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(28), System.IO.Hashing.Crc32.HashToUInt32(headers));
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(8), System.IO.Hashing.Crc32.HashToUInt32(result.AsSpan(12, 20)));
+        packedStreams.CopyTo(result.AsSpan(SevenZipConstants.SignatureHeaderSize));
+        headers.CopyTo(result.AsSpan(SevenZipConstants.SignatureHeaderSize + packedStreams.Length));
+        return result;
+    }
+
+    private static void AssertSameEntries(List<(string Name, byte[]? Content)> first, List<(string Name, byte[]? Content)> second)
+    {
         FuzzAssert.Equal(first.Count, second.Count, "The number of entries changes between two reads");
         for (var i = 0; i < first.Count; i++)
         {
             FuzzAssert.Equal(first[i].Name, second[i].Name, "The name of an entry changes between two reads");
-            FuzzAssert.True(SameContent(first[i].Content, second[i].Content), $"The content of the entry '{first[i].Name}' changes when the entries are read in another order");
+            FuzzAssert.True(SameContent(first[i].Content, second[i].Content), $"The content of the entry '{first[i].Name}' changes between two reads");
         }
     }
 
@@ -190,7 +334,7 @@ public static partial class CompressionFuzzTargets
 
     private static string SanitizeName(string name)
     {
-        name = name.Replace('\0', '_').Replace('\\', '/').TrimEnd('/');
+        name = name.Replace('\0', '_').TrimEnd('/');
         return name.Length is 0 ? "file" : name;
     }
 
@@ -216,7 +360,63 @@ public static partial class CompressionFuzzTargets
             var name = resourceName[SevenZipTestDataPrefix.Length..];
             var options = (byte)(name.Contains("encrypted", StringComparison.Ordinal) ? 1 : 0);
             yield return (name, [options, .. buffer.ToArray()]);
+            if (name is "lzma2.7z")
+            {
+                yield return ("self-extracting-" + name, [2, .. buffer.ToArray()]);
+            }
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSevenZipHeaderSeeds()
+    {
+        foreach (var (name, data) in GetSevenZipReadSeeds())
+        {
+            var archive = data.AsSpan(1).ToArray();
+            if (!name.EndsWith(".7z", StringComparison.Ordinal) || name is "truncated.7z")
+                continue;
+
+            var packedLength = BinaryPrimitives.ReadInt64LittleEndian(archive.AsSpan(12));
+            var headers = archive.AsSpan(SevenZipConstants.SignatureHeaderSize + (int)Math.Min(packedLength, archive.Length - SevenZipConstants.SignatureHeaderSize)).ToArray();
+            if (packedLength + headers.Length > SevenZipHeaderMaxLength / 2)
+                continue;
+
+            var packedStreams = archive.AsSpan(SevenZipConstants.SignatureHeaderSize, (int)packedLength).ToArray();
+            yield return (name, CreateHeaderSeed(data[0], packedStreams, headers));
+            if (DecodeSevenZipHeaders(archive, headers) is { } decodedHeaders)
+            {
+                yield return ("decoded-" + name, CreateHeaderSeed(data[0], packedStreams, decodedHeaders));
+            }
+        }
+
+        // The link of Windows "a", to "sub"
+        byte[] link = [0x0C, 0, 0, 0xA0, 24, 0, 0, 0, 0, 0, 6, 0, 6, 0, 6, 0, 1, 0, 0, 0, .. "s\0u\0b\0s\0u\0b\0"u8];
+        var size = (byte)link.Length;
+        yield return ("windows-link", CreateHeaderSeed(0, link,
+        [
+            0x01, 0x04, 0x06, 0x00, 0x01, 0x09, size, 0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, size, 0x00, 0x00,
+            0x05, 0x01, 0x11, 0x05, 0x00, (byte)'a', 0x00, 0x00, 0x00, 0x15, 0x06, 0x01, 0x00, 0x20, 0x04, 0x00, 0x00, 0x00, 0x00,
+        ]));
+    }
+
+    private static byte[] CreateHeaderSeed(byte options, byte[] packedStreams, ReadOnlySpan<byte> headers)
+    {
+        return [options, (byte)packedStreams.Length, (byte)(packedStreams.Length >> 8), .. packedStreams, .. headers];
+    }
+
+    /// <summary>Decodes the headers of an archive that are compressed or encrypted, or returns <see langword="null"/>.</summary>
+    private static byte[]? DecodeSevenZipHeaders(byte[] archive, byte[] headers)
+    {
+        var reader = new SevenZipHeaderReader(headers);
+        if (headers.Length is 0 || reader.ReadHeaderKind() != SevenZipPropertyId.EncodedHeader)
+            return null;
+
+        var streams = reader.ReadEncodedHeader();
+        SevenZipHeaderReader.Locate(streams, SevenZipConstants.SignatureHeaderSize, archive.Length);
+        var context = new SevenZipDecoderContext(new ArchiveReaderOptions { Password = SevenZipPassword });
+        using var stream = SevenZipFolderDecoder.Open(new MemoryStream(archive, writable: false), streams.Folders[0], context);
+        using var result = new MemoryStream();
+        stream.CopyTo(result);
+        return result.ToArray();
     }
 
     private static IEnumerable<string> GetSevenZipResources(Assembly assembly)
@@ -241,5 +441,40 @@ public static partial class CompressionFuzzTargets
         byte[] largeEntry = [0, .. "large.bin"u8, 0, .. new byte[10_000], .. "Hello, 7z!"u8, 0xFF];
         yield return ("parallel-fast", [0, 0x01, 0, 2, .. largeEntry, .. entries]);
         yield return ("parallel-normal", [0, 0x02, 0, 6, .. largeEntry, .. entries]);
+    }
+
+    /// <summary>A stream whose synchronous reads fail, once the archive is open.</summary>
+    private sealed class AsyncOnlyFuzzStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public bool IsAsyncOnly { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            FuzzAssert.False(IsAsyncOnly, "The archive is read synchronously");
+            return base.Read(buffer, offset, count);
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            FuzzAssert.False(IsAsyncOnly, "The archive is read synchronously");
+            return base.Read(buffer);
+        }
+
+        public override int ReadByte()
+        {
+            FuzzAssert.False(IsAsyncOnly, "The archive is read synchronously");
+            return base.ReadByte();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var isAsyncOnly = IsAsyncOnly;
+            IsAsyncOnly = false;
+            var read = await base.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            IsAsyncOnly = isAsyncOnly;
+            return read;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
     }
 }

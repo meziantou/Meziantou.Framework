@@ -34,6 +34,19 @@ internal sealed partial class LanguageParser
     private int _depth;
     private PendingDiagnostic? _failure;
 
+    /// <summary>
+    /// The functions and blocks of the prelude being parsed that were already read as component values, by the index of
+    /// their opening token.
+    /// </summary>
+    /// <remarks>
+    /// A condition or a selector that does not match its grammar is read again as component values, and so is each of the
+    /// ones around it. Without this, every level of <c>((((a) x) x) x)</c> would build the values of all the levels in it.
+    /// </remarks>
+    private Dictionary<int, ParsedValue> _preludeValues = [];
+
+    /// <summary>Whether a prelude is being parsed with its grammar. Nothing else is ever read twice.</summary>
+    private bool _isParsingPrelude;
+
     /// <summary>The state of the top level of the style sheet, which decides where <c>@import</c> and <c>@namespace</c> may go.</summary>
     private TopLevelState _topLevelState;
 
@@ -482,8 +495,14 @@ internal sealed partial class LanguageParser
                     return ParseTooDeepValue();
 
                 var openIndex = _index;
-                var open = EatToken();
                 var close = EndOf(openIndex);
+                if (_isParsingPrelude && _preludeValues.TryGetValue(openIndex, out var parsed) && parsed.Close == close && parsed.Depth == _depth)
+                {
+                    _index = SkipComponentValue(openIndex);
+                    return parsed.Node;
+                }
+
+                var open = EatToken();
                 _depth++;
                 var values = ParseComponentValues(close);
                 _depth--;
@@ -494,7 +513,13 @@ internal sealed partial class LanguageParser
                 GreenNode node = open.RawKind == (int)SyntaxKind.FunctionToken
                     ? new CssFunctionSyntax(open, content, closeToken)
                     : new CssSimpleBlockSyntax(GetSimpleBlockKind((SyntaxKind)open.RawKind), open, content, closeToken);
-                return Finish(node, _starts[openIndex], mark);
+                node = Finish(node, _starts[openIndex], mark);
+                if (_isParsingPrelude)
+                {
+                    _preludeValues[openIndex] = new ParsedValue(node, close, _depth);
+                }
+
+                return node;
 
             default:
                 return new CssTokenValueSyntax(EatToken());
@@ -561,9 +586,11 @@ internal sealed partial class LanguageParser
         _limit = end;
         var point = Mark();
         _failure = null;
+        _isParsingPrelude = true;
         var node = parse();
         if (node is not null && _index == end)
         {
+            EndPrelude();
             _limit = savedLimit;
             _failure = point.Failure;
             return Finish(node, _starts[start], mark);
@@ -578,12 +605,28 @@ internal sealed partial class LanguageParser
         // A browser drops the whole rule: the prelude is kept as plain values, with the reason it does not match.
         MarkSkipped(start);
         var generic = ParseGenericPrelude(end);
+        EndPrelude();
         if (failure.Descriptor != CssDiagnosticDescriptors.NestingTooDeep)
         {
             _pending.Add(failure);
         }
 
         return generic is null ? null : Finish(generic, _starts[start], mark);
+
+        void EndPrelude()
+        {
+            _isParsingPrelude = false;
+
+            // Clearing a dictionary that once grew takes as long as its largest size, however few items it holds
+            if (_preludeValues.Count > 64)
+            {
+                _preludeValues = [];
+            }
+            else
+            {
+                _preludeValues.Clear();
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -668,6 +711,7 @@ internal sealed partial class LanguageParser
         if (index < _limit)
         {
             _tokens[index] = SyntaxFactory.AsSkippedText(_tokens[index]);
+            _preludeValues.Remove(index);
         }
     }
 
@@ -733,6 +777,9 @@ internal sealed partial class LanguageParser
 
         return null;
     }
+
+    /// <summary>A function or a block already read as a component value, with what its content depends on.</summary>
+    private readonly record struct ParsedValue(GreenNode Node, int Close, int Depth);
 
     private readonly record struct ResetPoint(int Index, int Limit, int Depth, int PendingCount, PendingDiagnostic? Failure);
 

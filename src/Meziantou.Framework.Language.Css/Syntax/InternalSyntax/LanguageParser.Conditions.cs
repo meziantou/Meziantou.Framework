@@ -186,9 +186,11 @@ internal sealed partial class LanguageParser
                 // A feature, as in "(min-width: 600px)" or "(display: grid)".
                 var featurePoint = Mark();
                 _failure = null;
+                _depth++;
                 var feature = ParseFeatureInParens(flavor, close);
                 if (feature is not null)
                 {
+                    _depth--;
                     _failure = featurePoint.Failure;
                     return feature;
                 }

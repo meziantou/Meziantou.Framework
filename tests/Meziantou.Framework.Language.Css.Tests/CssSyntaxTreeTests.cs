@@ -893,6 +893,44 @@ public sealed class CssSyntaxTreeTests
         Assert.IsType<CssQualifiedRuleSyntax>(statements[0]);
     }
 
+    [Theory]
+    [InlineData("@media ", "(", "(", " x)", "{}")]
+    [InlineData("@supports ", "(", "(", " x)", "{}")]
+    [InlineData("@container ", "(", "(", " x)", "{}")]
+    [InlineData("@container ", "style(", "(", " x)", "{}")]
+    [InlineData("", ":is(", ":is(", " !)", "{}")]
+    [InlineData("", ":is(", ":not(:is(", " !))", "{}")]
+    [InlineData("@supports selector(", ":is(", ":is(", " !)", "){}")]
+    public void ParseText_NestedFailedConstructs_AreNotBuiltAgainAtEachLevel(string start, string inner, string open, string close, string end)
+    {
+        // Each level fails on its last token, after everything in it was read. Reading it again at each level multiplies the
+        // allocations by the depth.
+        var content = string.Concat(Enumerable.Repeat("a ", 10_000));
+        var shallow = Measure(1);
+        var deep = Measure(50);
+
+        Assert.True(deep < shallow * 4, $"{deep} bytes were allocated for 50 levels, and {shallow} for one.");
+
+        long Measure(int depth)
+        {
+            var text = start + string.Concat(Enumerable.Repeat(open, depth)) + inner + content + ")" + string.Concat(Enumerable.Repeat(close, depth)) + end;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var tree = CssSyntaxTree.ParseText(text);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(text, tree.GetRoot().ToFullString());
+            Assert.NotEmpty(tree.GetDiagnostics());
+            return allocated;
+        }
+    }
+
+    [Theory]
+    [InlineData("@media ((((a) x) x) x) {}", "MediaQueryList[MediaConditionQuery[GeneralEnclosed[ParenthesizedBlock[( ParenthesizedBlock[( ParenthesizedBlock[( ParenthesizedBlock[( TokenValue[a] )] TokenValue[x] )] TokenValue[x] )] TokenValue[x] )]]]]")]
+    [InlineData("@supports (f([a (b] c) x] y) z) {}", "ConditionPrelude[GeneralEnclosed[ParenthesizedBlock[( Function[f( BracketedBlock[[ TokenValue[a] ParenthesizedBlock[( TokenValue[b] TokenValue[]] TokenValue[c] )] TokenValue[x] ]] TokenValue[y] )] TokenValue[z] )]]]")]
+    [InlineData(":is(:is((a !) !) !) {}", "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: is( SelectorList[InvalidSelector[TokenValue[:] Function[is( ParenthesizedBlock[( TokenValue[a] TokenValue[!] )] TokenValue[!] )] TokenValue[!]]] )]]]]]")]
+    public void ParseText_NestedFailedConstructs_KeepTheValues(string text, string expected)
+        => Assert.Equal(expected, DumpPrelude(text));
+
     [Fact]
     public void ParseOptions_Validate()
     {

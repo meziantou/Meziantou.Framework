@@ -25,15 +25,17 @@ internal sealed partial class LanguageParser
         }
 
         var hasBlock = end < _limit && KindAt(end) == SyntaxKind.OpenBraceToken;
-        var prelude = ParseAtRulePrelude(kind, name, end, hasBlock);
+        var prelude = ParseAtRulePrelude(kind, name, end, hasBlock, out var isValid);
+        var isBlockAllowed = RequiresBlock(kind) || kind is SyntaxKind.LayerRule or SyntaxKind.UnknownAtRule;
+        isValid &= hasBlock ? isBlockAllowed : !RequiresBlock(kind);
 
-        CheckPlacement(start, kind, name, context, isTopLevel, hasBlock, prelude);
+        CheckPlacement(start, kind, name, context, isTopLevel, hasBlock, isValid, prelude);
 
         GreenNode? block = null;
         GreenToken? semicolon = null;
         if (hasBlock)
         {
-            if (!RequiresBlock(kind) && kind is not (SyntaxKind.LayerRule or SyntaxKind.UnknownAtRule or SyntaxKind.FunctionRule))
+            if (!isBlockAllowed)
             {
                 AddError(start, CssDiagnosticDescriptors.BlockNotAllowed, name);
             }
@@ -128,8 +130,8 @@ internal sealed partial class LanguageParser
         _ => "here",
     };
 
-    /// <summary>Reports an at-rule that is not where it may be, or that a browser ignores where it is.</summary>
-    private void CheckPlacement(int start, SyntaxKind kind, string name, BlockContext context, bool isTopLevel, bool hasBlock, GreenNode? prelude)
+    /// <summary>Reports an at-rule that is not where it may be, or that a browser ignores where it is, and records what a valid one makes misplaced after it.</summary>
+    private void CheckPlacement(int start, SyntaxKind kind, string name, BlockContext context, bool isTopLevel, bool hasBlock, bool isValid, GreenNode? prelude)
     {
         if (kind == SyntaxKind.UnknownAtRule)
         {
@@ -165,9 +167,13 @@ internal sealed partial class LanguageParser
                 break;
 
             case SyntaxKind.ImportRule:
-                if (_topLevelState != TopLevelState.Imports)
+                if (_topLevelState > TopLevelState.Imports)
                 {
-                    AddError(start, CssDiagnosticDescriptors.MisplacedRule, name, "'@charset' and '@layer' statements");
+                    AddError(start, CssDiagnosticDescriptors.MisplacedRule, name, "'@charset' and the '@layer' statements before the first '@import'");
+                }
+                else if (isValid)
+                {
+                    _topLevelState = TopLevelState.Imports;
                 }
 
                 break;
@@ -175,11 +181,11 @@ internal sealed partial class LanguageParser
             case SyntaxKind.NamespaceRule:
                 if (_topLevelState == TopLevelState.Rules)
                 {
-                    AddError(start, CssDiagnosticDescriptors.MisplacedRule, name, "'@charset', '@import', and '@layer' statements");
+                    AddError(start, CssDiagnosticDescriptors.MisplacedRule, name, "'@charset', '@import', and the '@layer' statements before them");
                 }
-                else
+                else if (isValid)
                 {
-                    // Only a rule a browser keeps declares its prefix: one after other rules is ignored.
+                    // Only a rule a browser keeps declares its prefix: one after other rules, or an invalid one, is ignored.
                     _topLevelState = TopLevelState.Namespaces;
                     if (prelude is CssNamespacePreludeSyntax && prelude.GetSlot(0) is GreenToken prefix)
                     {
@@ -189,62 +195,64 @@ internal sealed partial class LanguageParser
 
                 break;
 
-            case SyntaxKind.LayerRule when !hasBlock:
+            // The statement declares the order of the layers before the imports, but may not be between them.
+            case SyntaxKind.LayerRule when !hasBlock && _topLevelState == TopLevelState.Start:
                 break;
 
             default:
-                _topLevelState = TopLevelState.Rules;
+                if (isValid)
+                {
+                    _topLevelState = TopLevelState.Rules;
+                }
+
                 break;
         }
     }
 
-    private GreenNode? ParseAtRulePrelude(SyntaxKind kind, string name, int end, bool hasBlock)
+    private GreenNode? ParseAtRulePrelude(SyntaxKind kind, string name, int end, bool hasBlock, out bool isValid)
     {
-        switch (kind)
+        if (!HasPreludeGrammar(kind))
         {
-            case SyntaxKind.CharsetRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseNamePrelude(kind, name), required: true, name, "expected a string");
-
-            case SyntaxKind.ImportRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseImportPrelude(name), required: true, name, "expected a URL or a string");
-
-            case SyntaxKind.NamespaceRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseNamespacePrelude(name), required: true, name, "expected a URL or a string");
-
-            case SyntaxKind.MediaRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, ParseMediaQueryList, required: false, name, "");
-
-            case SyntaxKind.CustomMediaRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseCustomMediaPrelude(name), required: true, name, "expected a name starting with '--'");
-
-            case SyntaxKind.SupportsRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, ParseSupportsPrelude, required: true, name, "expected a condition");
-
-            case SyntaxKind.ContainerRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, ParseContainerPrelude, required: true, name, "expected a container name or query");
-
-            case SyntaxKind.LayerRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseLayerPrelude(name, hasBlock), required: !hasBlock, name, "expected a layer name");
-
-            case SyntaxKind.ScopeRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, ParseScopePrelude, required: false, name, "");
-
-            case SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseNamePrelude(kind, name), required: true, name, "expected a name");
-
-            case SyntaxKind.PageRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, ParsePageSelectorList, required: false, name, "");
-
-            case SyntaxKind.FontFeatureValuesRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => ParseFamilyNameList(name), required: true, name, "expected a font family name");
-
-            case SyntaxKind.FontFaceRule or SyntaxKind.StartingStyleRule or SyntaxKind.ViewTransitionRule or SyntaxKind.PageMarginRule or SyntaxKind.FontFeatureValueBlockRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, () => Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidPrelude, name, "it takes no prelude"), required: false, name, "");
-
-            default:
-                return _index == end ? null : ParseGenericPrelude(end);
+            isValid = true;
+            return _index == end ? null : ParseGenericPrelude(end);
         }
+
+        // What an empty prelude lacks, or null when the prelude can be empty.
+        var expected = kind switch
+        {
+            SyntaxKind.CharsetRule => "expected a string",
+            SyntaxKind.ImportRule or SyntaxKind.NamespaceRule => "expected a URL or a string",
+            SyntaxKind.CustomMediaRule => "expected a name starting with '--'",
+            SyntaxKind.SupportsRule => "expected a condition",
+            SyntaxKind.ContainerRule => "expected a container name or query",
+            SyntaxKind.LayerRule when !hasBlock => "expected a layer name",
+            SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule => "expected a name",
+            SyntaxKind.FontFeatureValuesRule => "expected a font family name",
+            _ => null,
+        };
+
+        return ParseTypedPrelude(end, CssDiagnosticDescriptors.InvalidPrelude, required: expected is not null, (Kind: kind, Name: name, HasBlock: hasBlock),
+            static (parser, rule) => parser.ParseAtRulePreludeGrammar(rule.Kind, rule.Name, rule.HasBlock), out isValid, name, expected ?? "");
     }
+
+    /// <summary>Determines whether the prelude of a rule is parsed with a grammar, rather than kept as component values.</summary>
+    private static bool HasPreludeGrammar(SyntaxKind kind) => kind is not (SyntaxKind.UnknownAtRule or SyntaxKind.FunctionRule);
+
+    private GreenNode? ParseAtRulePreludeGrammar(SyntaxKind kind, string name, bool hasBlock) => kind switch
+    {
+        SyntaxKind.ImportRule => ParseImportPrelude(name),
+        SyntaxKind.NamespaceRule => ParseNamespacePrelude(name),
+        SyntaxKind.MediaRule => ParseMediaQueryList(),
+        SyntaxKind.CustomMediaRule => ParseCustomMediaPrelude(name),
+        SyntaxKind.SupportsRule => ParseSupportsPrelude(),
+        SyntaxKind.ContainerRule => ParseContainerPrelude(),
+        SyntaxKind.LayerRule => ParseLayerPrelude(name, hasBlock),
+        SyntaxKind.ScopeRule => ParseScopePrelude(),
+        SyntaxKind.PageRule => ParsePageSelectorList(),
+        SyntaxKind.FontFeatureValuesRule => ParseFamilyNameList(name),
+        SyntaxKind.CharsetRule or SyntaxKind.KeyframesRule or SyntaxKind.PropertyRule or SyntaxKind.CounterStyleRule or SyntaxKind.FontPaletteValuesRule or SyntaxKind.PositionTryRule => ParseNamePrelude(kind, name),
+        _ => Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidPrelude, name, "it takes no prelude"),
+    };
 
     /// <summary>Parses the name of <c>@keyframes</c>, <c>@property</c>, <c>@counter-style</c>, and the like.</summary>
     private CssNamePreludeSyntax? ParseNamePrelude(SyntaxKind kind, string ruleName)

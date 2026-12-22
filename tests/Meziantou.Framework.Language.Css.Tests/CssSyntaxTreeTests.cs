@@ -332,7 +332,8 @@ public sealed class CssSyntaxTreeTests
         "a/**/.b {}",
         "a { width: calc(100% - (2 * var(--gap))) }",
         "@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {}",
-        "@import 'a.css'; @import url(b.css) layer; @layer x; @import \"c.css\";",
+        "@layer x; @import 'a.css'; @import url(b.css) layer; @layer y;",
+        "@layer x; @namespace a 'b'; a|c {}",
         "a { unicode-range: u+0-7F, U+4??, U+1????? ; }",
         "a{b:c}/**/d{e:f}",
         "@supports (--x: { a }) {}",
@@ -432,6 +433,24 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@layer;", "CSS0040@6:0")]
     [InlineData("@import \"a.css\"; @namespace svg url(x); a{} @import \"b.css\";", "CSS0017@44:7")]
     [InlineData("a{} @namespace svg url(x);", "CSS0017@4:10")]
+    [InlineData("a!b{} @import 'x';", "CSS0021@1:1")]
+    [InlineData("a!b{} @namespace ns url(x); ns|a{}", "CSS0021@1:1")]
+    [InlineData("--x:hover{} @import 'x';", "CSS0011@0:9")]
+    [InlineData("@import 'a'; @keyframes none{} @import 'b';", "CSS0050@24:4")]
+    [InlineData("@namespace 12; @import 'b';", "CSS0040@11:2")]
+    [InlineData("@namespace x url(y) {} @import 'b'; x|a {}", "CSS0015@0:10 CSS0052@36:1")]
+    [InlineData("@media print; @import 'b';", "CSS0015@12:0")]
+    [InlineData("@keyframes {} @import 'b';", "CSS0040@10:0")]
+    [InlineData("@layer a b; @import 'b';", "CSS0046@9:1")]
+    [InlineData("@font-face x {} @import 'b';", "CSS0040@11:1")]
+    [InlineData("@foo {} @import 'b';", "CSS0019@0:4")]
+    [InlineData("@media foo bar {} @import 'b';", "CSS0041@7:7 CSS0017@18:7")]
+    [InlineData(":is(!) {} @import 'b';", "CSS0030@4:1 CSS0017@10:7")]
+    [InlineData("@layer {} @import 'b';", "CSS0017@10:7")]
+    [InlineData("@import 'a'; @layer x; @import 'b';", "CSS0017@23:7")]
+    [InlineData("@import 'a'; @layer x; @namespace y 'b'; y|a {}", "CSS0017@23:10 CSS0052@41:1")]
+    [InlineData("@namespace y 'b'; @layer x; @namespace z 'b';", "CSS0017@28:10")]
+    [InlineData("@import 'a' {} @layer x; @import 'b';", "CSS0015@0:7")]
     [InlineData("a { @font-face { } }", "CSS0014@4:10")]
     [InlineData("@font-face { a { } }", "CSS0014@13:1")]
     [InlineData("@media screen { @import 'a'; }", "CSS0014@16:7")]

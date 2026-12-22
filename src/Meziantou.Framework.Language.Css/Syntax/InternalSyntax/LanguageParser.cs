@@ -48,6 +48,7 @@ internal sealed partial class LanguageParser
     private bool _isParsingPrelude;
 
     /// <summary>The state of the top level of the style sheet, which decides where <c>@import</c> and <c>@namespace</c> may go.</summary>
+    /// <remarks>Only a valid rule changes it: a browser drops the others as if they were not there.</remarks>
     private TopLevelState _topLevelState;
 
     /// <summary>The namespace prefixes the <c>@namespace</c> rules of the style sheet declare, which a selector may use. They are case-sensitive.</summary>
@@ -72,7 +73,10 @@ internal sealed partial class LanguageParser
 
     private enum TopLevelState
     {
-        /// <summary>Nothing but <c>@charset</c>, <c>@import</c>, and <c>@layer</c> statements so far.</summary>
+        /// <summary>Nothing but <c>@charset</c> and <c>@layer</c> statements so far.</summary>
+        Start,
+
+        /// <summary>An <c>@import</c> rule has been seen, so a <c>@layer</c> statement is now a rule like any other.</summary>
         Imports,
 
         /// <summary>A <c>@namespace</c> rule has been seen, so <c>@import</c> may no longer come.</summary>
@@ -362,6 +366,7 @@ internal sealed partial class LanguageParser
 
         var kind = GetQualifiedRuleKind(context);
         GreenNode? preludeNode;
+        var isValid = false;
         if (LooksLikeCustomProperty(start, end))
         {
             // "--foo:hover { }" is consistently invalid: it cannot be a declaration here, and must not be a rule.
@@ -372,7 +377,7 @@ internal sealed partial class LanguageParser
         }
         else
         {
-            preludeNode = ParseQualifiedRulePrelude(kind, context, end);
+            preludeNode = ParseQualifiedRulePrelude(kind, context, end, out isValid);
         }
 
         if (!AllowsQualifiedRules(context))
@@ -380,7 +385,7 @@ internal sealed partial class LanguageParser
             AddErrorSpan(start, end, CssDiagnosticDescriptors.RuleNotAllowed, "A rule", DescribeContext(context));
         }
 
-        if (kind == SyntaxKind.StyleRule && context == BlockContext.TopLevel)
+        if (isValid && kind == SyntaxKind.StyleRule && context == BlockContext.TopLevel)
         {
             _topLevelState = TopLevelState.Rules;
         }
@@ -407,18 +412,19 @@ internal sealed partial class LanguageParser
         _ => BlockContext.Unknown,
     };
 
-    private GreenNode? ParseQualifiedRulePrelude(SyntaxKind kind, BlockContext context, int end)
+    private GreenNode? ParseQualifiedRulePrelude(SyntaxKind kind, BlockContext context, int end, out bool isValid)
     {
         switch (kind)
         {
             case SyntaxKind.StyleRule:
                 var relative = context is BlockContext.StyleRule or BlockContext.Scope;
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.ExpectedSelector, () => ParseSelectorList(relative ? SelectorListMode.Relative : SelectorListMode.Complex), required: true);
+                return ParseTypedPrelude(end, CssDiagnosticDescriptors.ExpectedSelector, required: true, relative, static (parser, relative) => parser.ParseSelectorList(relative ? SelectorListMode.Relative : SelectorListMode.Complex), out isValid);
 
             case SyntaxKind.KeyframeRule:
-                return ParseTypedPrelude(end, CssDiagnosticDescriptors.ExpectedKeyframeSelector, ParseKeyframeSelectorList, required: true);
+                return ParseTypedPrelude(end, CssDiagnosticDescriptors.ExpectedKeyframeSelector, required: true, state: false, static (parser, _) => parser.ParseKeyframeSelectorList(), out isValid);
 
             default:
+                isValid = true;
                 return _index == end ? null : ParseGenericPrelude(end);
         }
     }
@@ -565,10 +571,12 @@ internal sealed partial class LanguageParser
     /// <summary>Parses a prelude with its grammar, falling back to component values when the tokens do not match it.</summary>
     /// <param name="end">Where the prelude ends.</param>
     /// <param name="emptyDescriptor">What to report when the prelude is empty and <paramref name="required"/> is set.</param>
-    /// <param name="parse">Parses the prelude, returning <see langword="null"/> after recording a failure when it does not match.</param>
     /// <param name="required">Whether an empty prelude is an error.</param>
+    /// <param name="state">What <paramref name="parse"/> needs to know, so that it captures nothing.</param>
+    /// <param name="parse">Parses the prelude, returning <see langword="null"/> after recording a failure when it does not match.</param>
+    /// <param name="isValid">Whether the prelude matches its grammar. A browser drops the rule when it does not.</param>
     /// <param name="emptyArguments">The arguments of <paramref name="emptyDescriptor"/>.</param>
-    private GreenNode? ParseTypedPrelude(int end, DiagnosticDescriptor emptyDescriptor, Func<GreenNode?> parse, bool required, params object?[] emptyArguments)
+    private GreenNode? ParseTypedPrelude<TState>(int end, DiagnosticDescriptor emptyDescriptor, bool required, TState state, Func<LanguageParser, TState, GreenNode?> parse, out bool isValid, params ReadOnlySpan<string> emptyArguments)
     {
         var start = _index;
         var mark = _pending.Count;
@@ -576,9 +584,10 @@ internal sealed partial class LanguageParser
         {
             if (required)
             {
-                AddMissingToken(emptyDescriptor, emptyArguments);
+                AddMissingToken(emptyDescriptor, emptyArguments.ToArray());
             }
 
+            isValid = !required;
             return null;
         }
 
@@ -587,9 +596,10 @@ internal sealed partial class LanguageParser
         var point = Mark();
         _failure = null;
         _isParsingPrelude = true;
-        var node = parse();
+        var node = parse(this, state);
         if (node is not null && _index == end)
         {
+            isValid = true;
             EndPrelude();
             _limit = savedLimit;
             _failure = point.Failure;
@@ -598,11 +608,12 @@ internal sealed partial class LanguageParser
 
         var failure = _failure ?? (_index < end
             ? new PendingDiagnostic(TextStart(_index), _tokens[_index].Text.Length, CssDiagnosticDescriptors.UnexpectedToken, [_tokens[_index].Text])
-            : new PendingDiagnostic(TextStart(start), 0, emptyDescriptor, emptyArguments));
+            : new PendingDiagnostic(TextStart(start), 0, emptyDescriptor, emptyArguments.ToArray()));
         Reset(point);
         _limit = savedLimit;
 
         // A browser drops the whole rule: the prelude is kept as plain values, with the reason it does not match.
+        isValid = false;
         MarkSkipped(start);
         var generic = ParseGenericPrelude(end);
         EndPrelude();

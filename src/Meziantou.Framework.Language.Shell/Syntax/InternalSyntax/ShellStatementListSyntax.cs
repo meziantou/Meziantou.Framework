@@ -59,7 +59,8 @@ internal sealed partial class ShellStatementListSyntax
     /// <summary>Whether <paramref name="statement"/> may end in text that only the end of the line ends.</summary>
     /// <remarks>
     /// That is a quote left open in <c>cmd</c>, and what follows <c>--%</c> in PowerShell. An escaped quote opens one or not
-    /// depending on what is before it, so a line break is written for it too.
+    /// depending on what is before it, so a line break is written for it too. So is it after a <c>&lt;</c> or a <c>&gt;</c>,
+    /// which <c>&amp;</c> would make another operator.
     /// </remarks>
     private static bool EndsInRawText(GreenNode? statement, bool isCmd)
     {
@@ -67,15 +68,39 @@ internal sealed partial class ShellStatementListSyntax
         var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny(isCmd ? "\n" : "\r\n") + 1)..];
 
         return isCmd
-            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal)
+            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal) || lastLine is [.., '<' or '>']
             : lastLine.Contains("--%", StringComparison.Ordinal);
     }
 
     /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>
     private static bool TakesTheRestOfTheLine(GreenNode? statement, GreenToken? lastToken)
-        => statement is PosixHereDocumentSyntax
-            or CmdLabelStatementSyntax
-            or CmdIfStatementSyntax // cmd reads `if … (a) & b` as two commands that both depend on the condition
-            or CmdForStatementSyntax
-            || GreenNodeList.ToArray(lastToken?.TrailingTrivia) is [.., { RawKind: (int)SyntaxKind.SingleLineCommentTrivia or (int)SyntaxKind.CmdRemCommentTrivia or (int)SyntaxKind.CmdDoubleColonCommentTrivia }];
+    {
+        if (GreenNodeList.ToArray(lastToken?.TrailingTrivia) is [.., { RawKind: (int)SyntaxKind.SingleLineCommentTrivia or (int)SyntaxKind.CmdRemCommentTrivia or (int)SyntaxKind.CmdDoubleColonCommentTrivia }])
+            return true;
+
+        // The statement that takes it can be the last one of a pipeline or of a list
+        for (var node = statement; node is not null and not GreenToken; node = GetLastChild(node))
+        {
+            if (node is PosixHereDocumentSyntax
+                or CmdLabelStatementSyntax
+                or CmdIfStatementSyntax // cmd reads `if … (a) & b` as two commands that both depend on the condition
+                or CmdForStatementSyntax)
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static GreenNode? GetLastChild(GreenNode node)
+        {
+            for (var i = node.SlotCount - 1; i >= 0; i--)
+            {
+                if (node.GetSlot(i) is { FullWidth: > 0 } child)
+                    return child;
+            }
+
+            return null;
+        }
+    }
 }

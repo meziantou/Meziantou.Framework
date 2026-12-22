@@ -14,6 +14,9 @@ internal static class YamlSourceEditor
 {
     private const char ByteOrderMark = '\uFEFF';
 
+    // YAML 1.2.2, 7.4: an implicit key is on one line, and has at most 1,024 characters
+    private const int MaxImplicitKeyLength = 1024;
+
     // The version of all the models: a stream whose text was written at the current version has not changed since. A
     // stream that keeps its text observes the version, which sets its lowest bit. The next change of a node, document or
     // stream of any model increments an observed version, so that it differs from all the versions that streams keep.
@@ -451,19 +454,15 @@ internal static class YamlSourceEditor
             if (SnapshotOf(snapshot.Contents) is not { } previous || document.Contents is null || previous.End.Index <= previous.Start.Index)
                 return false;
 
-            edits.Add(new Edit(previous.Start.Index, previous.End.Index, Emit(document.Contents, ColumnOf(source, previous.Start), inFlow: false), BlockEndOf(document.Contents, source)));
-            return true;
+            return TryReplaceNode(snapshot.Contents!, document.Contents, new Slot(SlotKind.Root), source, edits);
         }
 
-        if (document.Contents is not null)
-        {
-            AddNodeEdits(document.Contents, source, inFlow: false, edits);
-        }
-
-        return true;
+        return document.Contents is null || TryAddNodeEdits(document.Contents, new Slot(SlotKind.Root), source, edits);
     }
 
-    private static void AddNodeEdits(YamlNode node, string source, bool inFlow, List<Edit> edits)
+    // Adds the edits of a node that is where it was in the text. Returns false when the new text of the node does not fit
+    // there: the collection that contains it is written again.
+    private static bool TryAddNodeEdits(YamlNode node, Slot slot, string source, List<Edit> edits)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var snapshot = SnapshotOf(node)!;
@@ -478,82 +477,141 @@ internal static class YamlSourceEditor
             // where the alias was.
             if (IsChanged(node) || node.AliasTarget is not { Anchor: { Length: > 0 } anchor } target || IsChanged(target) || s_anchors?.GetValueOrDefault(anchor) != target)
             {
-                edits.Add(new Edit(aliasStart.Index, node.AliasEnd!.Value.Index, Emit(node, ColumnOf(source, aliasStart), inFlow: true)));
+                var aliasEnd = node.AliasEnd!.Value.Index;
+                if (slot.Kind is SlotKind.Key or SlotKind.FlowKey)
+                    return TryReplaceImplicitKey(node, aliasStart.Index, aliasEnd, slot, inFlow: true, source, edits);
+
+                edits.Add(new Edit(aliasStart.Index, aliasEnd, Emit(node, ColumnOf(source, aliasStart), inFlow: true, out _)));
             }
 
-            return;
+            return true;
         }
 
         SetAnchor(node);
+        var editCount = edits.Count;
         switch (node)
         {
             case YamlValue value:
-                if (!ReferenceEquals(value.Scalar, snapshot.Header))
-                {
-                    edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(value, ColumnOf(source, snapshot.Start), inFlow), inFlow ? BlockEnd.None : BlockEndOf(value, source)));
-                }
-
-                return;
+                return ReferenceEquals(value.Scalar, snapshot.Header) || TryReplaceNode(node, node, slot, source, edits);
 
             case YamlMapping mapping:
-                if (!ReferenceEquals(mapping.MappingStart, snapshot.Header) || HasChangedMissingValue(mapping, source))
+                if (ReferenceEquals(mapping.MappingStart, snapshot.Header) && !HasChangedMissingValue(mapping, source))
                 {
-                    ReplaceNode(node, source, inFlow, edits);
-                    return;
+                    var flow = slot.IsFlow || mapping.Style is YamlStyle.Flow;
+                    if ((SameEntries(mapping, snapshot) ? TryAddEntryEdits(mapping, snapshot, flow, source, edits) : !flow && TryAddMappingEntryEdits(mapping, snapshot, source, edits)) && FitsInKey())
+                        return true;
                 }
 
-                var flow = inFlow || mapping.Style is YamlStyle.Flow;
-                if (SameEntries(mapping, snapshot))
-                {
-                    for (var i = 0; i < mapping.Count; i++)
-                    {
-                        var (key, value) = mapping[i];
-                        AddNodeEdits(key, source, flow, edits);
-                        if (value is not null)
-                        {
-                            AddNodeEdits(value, source, flow, edits);
-                        }
-                    }
-
-                    return;
-                }
-
-                var mappingEditCount = edits.Count;
-                if (flow || !TryAddMappingEntryEdits(mapping, snapshot, source, edits))
-                {
-                    edits.RemoveRange(mappingEditCount, edits.Count - mappingEditCount);
-                    ReplaceNode(node, source, inFlow, edits);
-                }
-
-                return;
+                break;
 
             case YamlSequence sequence:
-                if (!ReferenceEquals(sequence.SequenceStart, snapshot.Header))
+                if (ReferenceEquals(sequence.SequenceStart, snapshot.Header))
                 {
-                    ReplaceNode(node, source, inFlow, edits);
-                    return;
+                    var flow = slot.IsFlow || sequence.Style is YamlStyle.Flow;
+                    if ((SameItems(sequence, snapshot) ? TryAddItemEdits(sequence, flow, source, edits) : !flow && TryAddSequenceItemEdits(sequence, snapshot, source, edits)) && FitsInKey())
+                        return true;
                 }
 
-                var flowSequence = inFlow || sequence.Style is YamlStyle.Flow;
-                if (SameItems(sequence, snapshot))
-                {
-                    for (var i = 0; i < sequence.Count; i++)
-                    {
-                        AddNodeEdits(sequence[i], source, flowSequence, edits);
-                    }
-
-                    return;
-                }
-
-                var sequenceEditCount = edits.Count;
-                if (flowSequence || !TryAddSequenceItemEdits(sequence, snapshot, source, edits))
-                {
-                    edits.RemoveRange(sequenceEditCount, edits.Count - sequenceEditCount);
-                    ReplaceNode(node, source, inFlow, edits);
-                }
-
-                return;
+                break;
         }
+
+        edits.RemoveRange(editCount, edits.Count - editCount);
+        return TryReplaceNode(node, node, slot, source, edits);
+
+        // The changes in a collection that is a key without a '?' must keep the key on one line, and short enough
+        bool FitsInKey()
+        {
+            if (slot.Kind is not (SlotKind.Key or SlotKind.FlowKey) || edits.Count == editCount)
+                return true;
+
+            var length = KeyEnd(node) - StartOf(node).Index;
+            for (var i = editCount; i < edits.Count; i++)
+            {
+                if (edits[i].Text.Contains('\n', StringComparison.Ordinal))
+                    return false;
+
+                length += edits[i].Text.Length - (edits[i].End - edits[i].Start);
+            }
+
+            return length <= MaxImplicitKeyLength;
+        }
+    }
+
+    // The edits of the nodes of a mapping whose entries are the ones of the text
+    private static bool TryAddEntryEdits(YamlMapping mapping, YamlNodeSnapshot snapshot, bool flow, string source, List<Edit> edits)
+    {
+        var column = -1;
+        var previousEnd = snapshot.Start.Index;
+        for (var i = 0; i < mapping.Count; i++)
+        {
+            var (key, value) = mapping[i];
+            Slot keySlot;
+            if (flow)
+            {
+                keySlot = new Slot(SlotKind.FlowKey);
+            }
+            else
+            {
+                var keyStart = (key.AliasStart ?? StartOf(key)).Index;
+                var entryStart = EntryStart(source, previousEnd, keyStart);
+                if (i == 0)
+                {
+                    column = ColumnOf(source, entryStart);
+                }
+
+                keySlot = new Slot(entryStart == keyStart ? SlotKind.Key : SlotKind.ExplicitKey, column);
+                previousEnd = Math.Max(previousEnd, ValueEnd(snapshot.Keys!, snapshot.Values!, i));
+            }
+
+            if (!TryAddNodeEdits(key, keySlot, source, edits))
+                return false;
+
+            if (value is not null && !TryAddNodeEdits(value, flow ? new Slot(SlotKind.Flow) : new Slot(SlotKind.Value, column, KeyEnd(key)), source, edits))
+                return false;
+        }
+
+        return true;
+    }
+
+    // The edits of the items of a sequence whose items are the ones of the text
+    private static bool TryAddItemEdits(YamlSequence sequence, bool flow, string source, List<Edit> edits)
+    {
+        if (sequence.Count == 0)
+            return true;
+
+        var slot = new Slot(SlotKind.Flow);
+        if (!flow)
+        {
+            // The '-' of the items are at the same column: the one of the first item is the first '-' after the properties of
+            // the sequence and the comments
+            slot = new Slot(SlotKind.Item, FirstDashColumn(source, SnapshotOf(sequence)!.Start.Index, (sequence[0].AliasStart ?? StartOf(sequence[0])).Index));
+        }
+
+        for (var i = 0; i < sequence.Count; i++)
+        {
+            if (!TryAddNodeEdits(sequence[i], slot, source, edits))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static int FirstDashColumn(string source, int start, int itemStart)
+    {
+        for (var i = start; i < itemStart; i++)
+        {
+            var isTokenStart = i == start || source[i - 1] is ' ' or '\t' or '\n' or '\r';
+            if (isTokenStart && source[i] == '#')
+            {
+                i = NextLineStart(source, i) - 1;
+            }
+            else if (isTokenStart && source[i] == '-')
+            {
+                return ColumnOf(source, i);
+            }
+        }
+
+        return ColumnOf(source, start);
     }
 
     // Whether the value of an entry without ':' changed, such as an explicit key alone: there is no place in the text for
@@ -565,7 +623,7 @@ internal static class YamlSourceEditor
             if (mapping[i].Value is YamlValue { AliasStart: null } value && SnapshotOf(value) is { } snapshot && !ReferenceEquals(value.Scalar, snapshot.Header))
             {
                 var start = snapshot.Start.Index;
-                if (start == snapshot.End.Index && start > 0 && source[start - 1] is not (':' or ' ' or '\t' or '\n' or '\r'))
+                if (start == snapshot.End.Index && start > 0 && (start <= KeyEnd(mapping[i].Key) || source[start - 1] is not (':' or ' ' or '\t' or '\n' or '\r')))
                     return true;
             }
         }
@@ -608,7 +666,9 @@ internal static class YamlSourceEditor
     {
         var keys = snapshot.Keys!;
         var values = snapshot.Values!;
-        if (keys.Length == 0 || snapshot.End.Index <= snapshot.Start.Index)
+
+        // Without any line, a mapping would be read as a null: it is written as {}
+        if (mapping.Count == 0 || keys.Length == 0 || snapshot.End.Index <= snapshot.Start.Index)
             return false;
 
         // Every original key starts its own line, at the same column. An entry starts at its key, or at the '?' on a line
@@ -662,16 +722,16 @@ internal static class YamlSourceEditor
 
                 // The empty value of an explicit key without a ':' is at the end of the key, which ends the entry
                 var value = mapping[current].Value;
-                var isEmptyValueOfKey = ReferenceEquals(value, values[k]) && value is not null && SnapshotOf(value) is { } valueSnapshot
+                var isOriginalValue = ReferenceEquals(value, values[k]);
+                var isEmptyValueOfKey = isOriginalValue && value is not null && SnapshotOf(value) is { } valueSnapshot
                     && valueSnapshot.Start.Index == valueSnapshot.End.Index && valueSnapshot.End.Index <= EndOf(keys[k]).Index;
-                previousEnd = BlockEndOf(isEmptyValueOfKey ? keys[k] : value ?? keys[k], source, isEmitted: false);
+                previousEnd = BlockEndOf(isEmptyValueOfKey ? keys[k] : value ?? keys[k], source, isOriginal: isOriginalValue || value is null);
             }
             else
             {
-                // The '?' of the first entry of a nested mapping can follow the indicator of its parent, which stays. Without
-                // any line, the mapping would be read as a null.
+                // The '?' of the first entry of a nested mapping can follow the indicator of its parent, which stays
                 var isKeyOnNextLine = entryStarts[k] != StartOf(keys[k]).Index;
-                if (isKeyOnNextLine && (mapping.Count == 0 || !StartsLine(source, entryStarts[k])))
+                if (isKeyOnNextLine && !StartsLine(source, entryStarts[k]))
                     return false;
 
                 var end = LineStartAfter(source, ValueEnd(keys, values, k));
@@ -689,8 +749,7 @@ internal static class YamlSourceEditor
             var k = originalIndexes[i];
             if (k < 0)
             {
-                pending.Append(' ', entryColumn).Append(EmitEntry(key, value, entryColumn)).Append('\n');
-                pendingEnd = BlockEndOf(value ?? key, source);
+                pending.Append(' ', entryColumn).Append(EmitEntry(key, value, entryColumn, out pendingEnd)).Append('\n');
                 previousKept = -1;
                 continue;
             }
@@ -717,24 +776,17 @@ internal static class YamlSourceEditor
 
             previousKept = k;
 
-            AddNodeEdits(key, source, inFlow: false, edits);
-            if (ReferenceEquals(value, values[k]))
-            {
-                if (value is not null)
-                {
-                    AddNodeEdits(value, source, inFlow: false, edits);
-                }
-            }
-            else
-            {
-                if (!TryReplaceValue(values[k], value, column, EndOf(keys[k]).Index, source, edits))
-                    return false;
-            }
+            if (!TryAddNodeEdits(key, new Slot(entryStarts[k] == StartOf(key).Index ? SlotKind.Key : SlotKind.ExplicitKey, entryColumn), source, edits))
+                return false;
+
+            var slot = new Slot(SlotKind.Value, entryColumn, EndOf(keys[k]).Index);
+            if (ReferenceEquals(value, values[k]) ? value is not null && !TryAddNodeEdits(value, slot, source, edits) : !TryReplaceValue(values[k], value, slot, source, edits))
+                return false;
         }
 
         if (pending.Length > 0)
         {
-            var position = LineStartAfter(source, snapshot.End.Index);
+            var position = SkipIndentedComments(source, LineStartAfter(source, snapshot.End.Index), entryColumn);
             edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
@@ -767,7 +819,9 @@ internal static class YamlSourceEditor
     private static bool TryAddSequenceItemEdits(YamlSequence sequence, YamlNodeSnapshot snapshot, string source, List<Edit> edits)
     {
         var items = snapshot.Items!;
-        if (items.Length == 0 || snapshot.End.Index <= snapshot.Start.Index)
+
+        // Without any line, a sequence would be read as a null: it is written as []
+        if (sequence.Count == 0 || items.Length == 0 || snapshot.End.Index <= snapshot.Start.Index)
             return false;
 
         // Every original item is on its own line after a '-' at the indentation of the sequence
@@ -784,18 +838,13 @@ internal static class YamlSourceEditor
             column = dash;
         }
 
+        var slot = new Slot(SlotKind.Item, column);
         if (sequence.Count == items.Length)
         {
             for (var i = 0; i < items.Length; i++)
             {
-                if (ReferenceEquals(sequence[i], items[i]))
-                {
-                    AddNodeEdits(sequence[i], source, inFlow: false, edits);
-                }
-                else if (!TryReplaceValue(items[i], sequence[i], column, keyEnd: -1, source, edits))
-                {
+                if (ReferenceEquals(sequence[i], items[i]) ? !TryAddNodeEdits(sequence[i], slot, source, edits) : !TryReplaceValue(items[i], sequence[i], slot, source, edits))
                     return false;
-                }
             }
 
             return true;
@@ -825,7 +874,7 @@ internal static class YamlSourceEditor
         {
             if (isKept[k])
             {
-                previousEnd = BlockEndOf(items[k], source, isEmitted: false);
+                previousEnd = BlockEndOf(items[k], source, isOriginal: true);
             }
             else
             {
@@ -840,8 +889,7 @@ internal static class YamlSourceEditor
             var k = originalIndexes[i];
             if (k < 0)
             {
-                pending.Append(' ', column).Append("- ").Append(Emit(sequence[i], column + 2, inFlow: false)).Append('\n');
-                pendingEnd = BlockEndOf(sequence[i], source);
+                pending.Append(' ', column).Append("- ").Append(Emit(sequence[i], column + 2, inFlow: false, out pendingEnd)).Append('\n');
                 continue;
             }
 
@@ -852,93 +900,248 @@ internal static class YamlSourceEditor
                 pending.Clear();
             }
 
-            AddNodeEdits(sequence[i], source, inFlow: false, edits);
+            if (!TryAddNodeEdits(sequence[i], slot, source, edits))
+                return false;
         }
 
         if (pending.Length > 0)
         {
-            var position = LineStartAfter(source, snapshot.End.Index);
+            var position = SkipIndentedComments(source, LineStartAfter(source, snapshot.End.Index), column);
             edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
         return true;
     }
 
-    // Replaces the value of a block mapping entry (keyEnd is the end of its key), or of a block sequence item (keyEnd is
-    // -1), at the indentation of the collection
-    private static bool TryReplaceValue(YamlNode? previous, YamlNode? value, int column, int keyEnd, string source, List<Edit> edits)
+    // Replaces the value of a block mapping entry, or an item of a block sequence, by another node
+    private static bool TryReplaceValue(YamlNode? previous, YamlNode? value, Slot slot, string source, List<Edit> edits)
     {
         if (SnapshotOf(previous) is not { } snapshot || previous!.AliasStart is not null)
             return false;
 
-        var isSequenceItem = keyEnd < 0;
-        var start = snapshot.Start.Index;
-        var end = snapshot.End.Index;
-
-        // An empty value has no text: it can be replaced only right after its indicator, the ':' that follows the key or
-        // the '-' of the item. An empty value elsewhere, such as the missing value of an explicit key, is not replaced in place.
-        if (start == end)
-        {
-            var before = isSequenceItem ? source.AsSpan(0, start).TrimEnd(" \t") : source.AsSpan(keyEnd, Math.Max(0, start - keyEnd)).Trim(" \t\r\n");
-            if (isSequenceItem ? before.IsEmpty || before[^1] != '-' : !before.SequenceEqual(":"))
-                return false;
-        }
-
-        var lineStart = LineStart(source, start);
-        var indentation = source.AsSpan(lineStart, start - lineStart);
-        var onNewLine = indentation.IsWhiteSpace();
-
-        // A value on its own line indented with a tab is kept as it is only when unchanged
-        if (onNewLine && indentation.Contains('\t'))
-            return false;
-
         if (value is null)
         {
-            edits.Add(new Edit(start, end, ""));
+            edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, ""));
             return true;
         }
 
-        var isBlockCollection = value is YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } or YamlSequence { Style: not YamlStyle.Flow, Count: > 0 };
+        return TryReplaceNode(previous, value, slot, source, edits);
+    }
 
-        // A block collection cannot follow a '-' separated from it by a tab (the tab would be a part of its indentation): the
-        // separation is replaced by a space
-        if (isBlockCollection && isSequenceItem && !onNewLine && indentation.Contains('\t'))
+    // Writes a node where a node of the text is, which can be the same node before its changes. The text of the node depends
+    // on what contains it: a block collection cannot follow a key on its line, and its lines are more indented than its parent.
+    private static bool TryReplaceNode(YamlNode previous, YamlNode value, Slot slot, string source, List<Edit> edits)
+    {
+        var snapshot = SnapshotOf(previous)!;
+        var start = snapshot.Start.Index;
+        var end = snapshot.End.Index;
+        if (slot.Kind is SlotKind.Key or SlotKind.FlowKey)
+            return TryReplaceImplicitKey(value, start, end, slot, inFlow: slot.IsFlow, source, edits);
+
+        var valueColumn = ColumnOf(source, snapshot.Start);
+
+        // An empty node has no text, and can start right after its indicator
+        var needsSpace = start == end && start > 0 && source[start - 1] is not (' ' or '\t' or '\n' or '\r' or ByteOrderMark);
+        if (slot.IsFlow)
         {
-            var dash = lineStart + indentation.LastIndexOf('-');
-            if (dash < lineStart || !source.AsSpan(dash + 1, start - dash - 1).IsWhiteSpace())
+            var flowText = Emit(value, valueColumn, inFlow: true, out _);
+
+            // After a ':', most of the characters would continue a plain scalar
+            needsSpace = start > 0 && source[start - 1] is ':' or '?';
+            edits.Add(new Edit(start, end, needsSpace ? " " + flowText : flowText));
+            return true;
+        }
+
+        if (start == end)
+        {
+            if (!CanReplaceEmptyNode(source, start, slot))
                 return false;
 
-            edits.Add(new Edit(dash + 1, end, " " + Emit(value, dash - lineStart + 2, inFlow: false), BlockEndOf(value, source)));
-            return true;
-        }
-
-        string text;
-        if (isBlockCollection && !onNewLine && !isSequenceItem)
-        {
-            text = "\n" + new string(' ', column + 2) + Emit(value, column + 2, inFlow: false);
-        }
-        else
-        {
-            // An empty value can start right after its indicator: the space that separates the new value from it moves the
-            // value one column to the right. The lines of a block collection are indented to that column, or they would be
-            // read as the next node of the parent, such as an item of a sequence.
-            var needsSpace = end == start && (start == 0 || source[start - 1] is not (' ' or '\t' or '\n' or '\r'));
-            var valueColumn = ColumnOf(source, snapshot.Start);
-            text = Emit(value, needsSpace && isBlockCollection ? valueColumn + 1 : valueColumn, inFlow: false);
-            if (needsSpace)
+            // The spaces after the indicator would be at the end of the line
+            var rest = source.AsSpan(start);
+            var blankLength = rest.Length - rest.TrimStart(" \t").Length;
+            if (blankLength == rest.Length || rest[blankLength] is '\r' or '\n')
             {
-                text = " " + text;
+                end += blankLength;
             }
         }
 
-        edits.Add(new Edit(start, end, text, BlockEndOf(value, source)));
+        var lineStart = LineStart(source, start);
+        var beforeOnLine = source.AsSpan(lineStart, start - lineStart).TrimStart(ByteOrderMark);
+        var onNewLine = beforeOnLine.IsWhiteSpace();
+        var isBlockCollection = IsBlockCollection(value);
+        BlockEnd blockEnd;
+        string text;
+        if (onNewLine)
+        {
+            // A scalar or a flow collection that replaces a block collection is written after the indicator, when nothing else
+            // is between them
+            if (!isBlockCollection && snapshot.Header is MappingStart { Style: not YamlStyle.Flow } or SequenceStart { Style: not YamlStyle.Flow } && IndicatorBefore(source, start, slot) is >= 0 and var indicator)
+            {
+                edits.Add(new Edit(indicator + 1, end, " " + Emit(value, slot.Column + 2, inFlow: false, out blockEnd), blockEnd));
+                return true;
+            }
+
+            // The items of a block sequence can be at the column of the key, unlike the other nodes and the properties of the sequence
+            var indentation = "";
+            if (valueColumn <= slot.Column)
+            {
+                text = Emit(value, valueColumn, inFlow: false, out blockEnd);
+                if (!isBlockCollection || value is not YamlSequence || StartsWithProperties(text))
+                {
+                    indentation = new string(' ', slot.Column + 2 - valueColumn);
+                    text = Emit(value, slot.Column + 2, inFlow: false, out blockEnd);
+                }
+            }
+            else
+            {
+                text = Emit(value, valueColumn, inFlow: false, out blockEnd);
+            }
+
+            // A tab before the value cannot indent a block collection, or the next lines of the value
+            if (beforeOnLine.Contains('\t') && (isBlockCollection || text.Contains('\n', StringComparison.Ordinal)))
+                return false;
+
+            edits.Add(new Edit(start, end, indentation + text, blockEnd));
+            return true;
+        }
+
+        if (isBlockCollection)
+        {
+            // The properties of a collection can follow the key or the '---', and its entries start on the next line
+            if (slot.Kind is SlotKind.Value or SlotKind.Root)
+            {
+                var column = slot.Kind is SlotKind.Root ? 0 : slot.Column + 2;
+                text = Emit(value, column, inFlow: false, out blockEnd);
+                if (!StartsWithProperties(text))
+                {
+                    text = "\n" + new string(' ', column) + text;
+                }
+                else if (needsSpace)
+                {
+                    text = " " + text;
+                }
+
+                edits.Add(new Edit(start, end, text, blockEnd));
+                return true;
+            }
+
+            // A block collection cannot follow a '-' or a '?' separated from it by a tab (the tab would be a part of its
+            // indentation): the separation is replaced by a space
+            if (beforeOnLine.Contains('\t'))
+            {
+                var indicator = IndicatorBefore(source, start, slot);
+                if (indicator < 0)
+                    return false;
+
+                edits.Add(new Edit(indicator + 1, end, " " + Emit(value, slot.Column + 2, inFlow: false, out blockEnd), blockEnd));
+                return true;
+            }
+
+            // The space that separates a new value from the indicator moves it one column to the right. The lines of a block
+            // collection are indented to that column, or they would be read as the next node of the parent.
+            if (needsSpace)
+            {
+                valueColumn++;
+            }
+        }
+
+        text = Emit(value, valueColumn, inFlow: false, out blockEnd);
+        edits.Add(new Edit(start, end, needsSpace ? " " + text : text, blockEnd));
         return true;
     }
 
-    private static void ReplaceNode(YamlNode node, string source, bool inFlow, List<Edit> edits)
+    // Writes a key without a '?'. It must be on one line, and cannot have more than 1,024 characters.
+    private static bool TryReplaceImplicitKey(YamlNode key, int start, int end, Slot slot, bool inFlow, string source, List<Edit> edits)
     {
-        var snapshot = SnapshotOf(node)!;
-        edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(node, ColumnOf(source, snapshot.Start), inFlow), inFlow ? BlockEnd.None : BlockEndOf(node, source)));
+        var indicator = end;
+        while (indicator < source.Length && source[indicator] is ' ' or '\t')
+        {
+            indicator++;
+        }
+
+        var text = Emit(key, ColumnOf(source, start), inFlow, out _);
+        var needsSpace = start == end && start > 0 && source[start - 1] is '?';
+        var fits = !text.Contains('\n', StringComparison.Ordinal)
+            && text.Length + indicator - end <= MaxImplicitKeyLength
+            && (inFlow || !IsBlockCollection(key));
+        if (slot.IsFlow)
+        {
+            // The ':' after a quoted key can be next to the value, but it would be a part of a plain key
+            if (indicator + 1 < source.Length && source[indicator] == ':' && source[indicator + 1] is not (' ' or '\t' or '\n' or '\r' or ',' or ']' or '}') && text is not [.., '"' or '\'' or ']' or '}'])
+                return false;
+        }
+        else if (!fits)
+        {
+            // The key is written after a '?', and the ':' that follows it starts the next line
+            if (indicator >= source.Length || source[indicator] != ':')
+                return false;
+
+            text = "? " + Emit(key, slot.Column + 2, inFlow, out _) + "\n" + new string(' ', slot.Column);
+            edits.Add(new Edit(start, indicator, text));
+            return true;
+        }
+
+        if (!fits)
+            return false;
+
+        edits.Add(new Edit(start, end, needsSpace ? " " + text : text));
+        return true;
+    }
+
+    // An empty node is replaced only right after its indicator: the ':' that follows the key, the '-' of the item, the '?' of
+    // the key, or the '---' of the document. The missing value of an explicit key is not replaced in place.
+    private static bool CanReplaceEmptyNode(string source, int index, Slot slot)
+    {
+        switch (slot.Kind)
+        {
+            case SlotKind.Value:
+                return index > slot.KeyEnd && (source[index - 1] == ':' || source.AsSpan(slot.KeyEnd, index - slot.KeyEnd).Trim(" \t\r\n").SequenceEqual(":"));
+
+            case SlotKind.Item:
+                return source.AsSpan(0, index).TrimEnd(" \t") is [.., '-'];
+
+            case SlotKind.ExplicitKey:
+                return source.AsSpan(0, index).TrimEnd(" \t") is [.., '?'];
+
+            default:
+                var line = source.AsSpan(LineStart(source, index), index - LineStart(source, index)).TrimEnd(" \t");
+                return line is "---" && source.AsSpan(index, NextLineStart(source, index) - index).IsWhiteSpace();
+        }
+    }
+
+    // The position of the indicator before a node, when only white spaces are between them, or -1
+    private static int IndicatorBefore(string source, int start, Slot slot)
+    {
+        var index = source.AsSpan(0, start).TrimEnd(" \t\r\n").Length - 1;
+        if (index < 0)
+            return -1;
+
+        var lineStart = LineStart(source, index);
+        return slot.Kind switch
+        {
+            SlotKind.Value when index >= slot.KeyEnd && source[index] == ':' && source.AsSpan(slot.KeyEnd, index - slot.KeyEnd).IsWhiteSpace() => index,
+            SlotKind.Item or SlotKind.ExplicitKey when source[index] == (slot.Kind is SlotKind.Item ? '-' : '?') && ColumnOf(source, index) == slot.Column && !source.AsSpan(lineStart, index - lineStart).Contains('#') => index,
+            _ => -1,
+        };
+    }
+
+    private static bool IsBlockCollection(YamlNode node) => node is YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } or YamlSequence { Style: not YamlStyle.Flow, Count: > 0 };
+
+    // Whether the first line of the text of a block collection has only its anchor and its tag
+    private static bool StartsWithProperties(string text)
+    {
+        var lineBreak = text.IndexOf('\n', StringComparison.Ordinal);
+        if (lineBreak < 0)
+            return false;
+
+        foreach (var token in text[..lineBreak].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token[0] is not ('&' or '!'))
+                return false;
+        }
+
+        return true;
     }
 
     // Whether the node or one of its descendants changed since it was loaded
@@ -991,10 +1194,13 @@ internal static class YamlSourceEditor
 
     private static Mark EndOf(YamlNode node) => SnapshotOf(node)!.End;
 
+    // The end of the text of a key, which is an alias for the copy of an anchored node
+    private static int KeyEnd(YamlNode key) => (key.AliasEnd ?? EndOf(key)).Index;
+
     // The end of an entry: the one of its value, or of its key when it has no value
     private static int ValueEnd(YamlNode[] keys, YamlNode?[] values, int index)
     {
-        var keyEnd = EndOf(keys[index]).Index;
+        var keyEnd = KeyEnd(keys[index]);
 
         // The location of the copy of an anchored node is the one of that node: the entry ends with the alias
         if (values[index]?.AliasEnd is { } aliasEnd)
@@ -1018,7 +1224,7 @@ internal static class YamlSourceEditor
             {
                 i = NextLineStart(source, i) - 1;
             }
-            else if (source[i] == '?' && isTokenStart && IsSeparation(source[i + 1]))
+            else if (source[i] == '?' && isTokenStart && (i + 1 == source.Length || IsSeparation(source[i + 1])))
             {
                 result = i;
             }
@@ -1069,6 +1275,34 @@ internal static class YamlSourceEditor
         return source[position] == '\r' && position + 1 < source.Length && source[position + 1] == '\n' ? position + 2 : position + 1;
     }
 
+    // The position after the comments that are more indented than the collection that ends at index: they follow its last
+    // entry, and would be a part of a block scalar added before them
+    private static int SkipIndentedComments(string source, int index, int column)
+    {
+        var result = index;
+        while (index < source.Length)
+        {
+            var next = NextLineStart(source, index);
+            var line = source.AsSpan(index, next - index);
+            var content = line.TrimStart(" \t");
+            if (content is ['#', ..])
+            {
+                if (line.Length - line.TrimStart(' ').Length <= column)
+                    break;
+
+                result = next;
+            }
+            else if (!content.IsWhiteSpace())
+            {
+                break;
+            }
+
+            index = next;
+        }
+
+        return result;
+    }
+
     // At the end of the source, the last line break of a kept block scalar is added when the edit is applied
     private static Edit CreateAdditionAtEnd(string source, int position, string text, BlockEnd blockEnd)
     {
@@ -1103,9 +1337,10 @@ internal static class YamlSourceEditor
         return NextLineStart(source, index);
     }
 
-    // The block scalar that ends the text of a node, when the node is written in the block style. A copy of an anchored node
-    // is an alias in the source, but Emit writes it as any other node.
-    private static BlockEnd BlockEndOf(YamlNode? node, string source, bool isEmitted = true)
+    // The block scalar that ends a node after its edits are applied. isOriginal is whether the node is where it was in the
+    // text, rather than a node added there, which can come from another stream: its location is not in the text. A scalar that
+    // is written again can end as another style than a block scalar: the lines that follow it can be adjusted all the same.
+    private static BlockEnd BlockEndOf(YamlNode? node, string source, bool isOriginal)
     {
         var root = node;
         for (var depth = 0; ; depth++)
@@ -1116,26 +1351,28 @@ internal static class YamlSourceEditor
                 YamlModelText.ThrowIfCyclic(root!);
             }
 
+            var snapshot = isOriginal ? SnapshotOf(node) : null;
             switch (node)
             {
-                case { AliasStart: not null } when !isEmitted:
+                case { AliasStart: not null } when isOriginal:
                     return BlockEnd.None;
 
                 case YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } mapping:
                     var (lastKey, lastValue) = mapping[mapping.Count - 1];
                     node = lastValue ?? lastKey;
+                    isOriginal = snapshot is not null && (ReferenceEquals(snapshot.Values!.LastOrDefault(), node) || ReferenceEquals(snapshot.Keys!.LastOrDefault(), node));
                     break;
 
                 case YamlSequence { Style: not YamlStyle.Flow, Count: > 0 } sequence:
                     node = sequence[sequence.Count - 1];
+                    isOriginal = snapshot is not null && ReferenceEquals(snapshot.Items!.LastOrDefault(), node);
                     break;
 
-                case YamlValue { Scalar: { Style: ScalarStyle.Literal or ScalarStyle.Folded } scalar } value:
-                    // The emitter keeps the last line breaks of a text that ends with an empty line
-                    if (scalar.Value is [.., '\n' or '\r', '\n' or '\r'] or ['\n' or '\r'])
+                case YamlValue { Scalar: var scalar } when scalar.Style is ScalarStyle.Literal or ScalarStyle.Folded || IsMultiLineOfAnyStyle(scalar):
+                    if (EndsWithEmptyLine(scalar.Value))
                         return BlockEnd.Kept;
 
-                    if (SnapshotOf(value) is { } snapshot && ReferenceEquals(snapshot.Header, scalar))
+                    if (snapshot is not null && ReferenceEquals(snapshot.Header, scalar))
                     {
                         var text = source.AsSpan(snapshot.Start.Index, snapshot.End.Index - snapshot.Start.Index);
                         var lineBreak = text.IndexOfAny('\r', '\n');
@@ -1151,10 +1388,16 @@ internal static class YamlSourceEditor
         }
     }
 
-    private static string EmitEntry(YamlNode key, YamlNode? value, int column)
+    // The emitter keeps the last line breaks of a text that ends with an empty line
+    private static bool EndsWithEmptyLine(string value) => value is [.., '\n' or '\r', '\n' or '\r'] or ['\n' or '\r'];
+
+    // The emitter writes a text of several lines as a block scalar when its style is not specified
+    private static bool IsMultiLineOfAnyStyle(Scalar scalar) => scalar.Style is ScalarStyle.Any && scalar.Value.AsSpan().ContainsAny('\r', '\n');
+
+    private static string EmitEntry(YamlNode key, YamlNode? value, int column, out BlockEnd blockEnd)
     {
         var mapping = new YamlMapping { { key.DeepCloneElement(), value?.DeepCloneElement() } };
-        var text = Emit(mapping, column, inFlow: false);
+        var text = Emit(mapping, column, inFlow: false, out blockEnd);
 
         // The aliases refer to the nodes of the model, and not to their copies
         SetAnchors(key);
@@ -1166,9 +1409,12 @@ internal static class YamlSourceEditor
         return text;
     }
 
-    // Writes a node with the emitter, with the lines after the first one indented to the column of the node
-    private static string Emit(YamlNode node, int column, bool inFlow)
+    // Writes a node with the emitter, with the lines after the first one indented to the column of the node. blockEnd is the
+    // block scalar that ends the text: the style that the emitter writes can be another one than the style of the scalar.
+    private static string Emit(YamlNode node, int column, bool inFlow, out BlockEnd blockEnd)
     {
+        blockEnd = BlockEnd.None;
+
         // A tag that needs a new directive makes the stream written again, with the directive: the text of the node, which
         // the emitter cannot write without the directive, is not used
         CheckTags(node);
@@ -1186,15 +1432,29 @@ internal static class YamlSourceEditor
 
         // The emitter writes the indentation of a block scalar that starts with a space or a line break in its header, from
         // the column of its parent, which the column of the scalar is not
-        if (column > 0 && element is YamlValue { Scalar: { Style: ScalarStyle.Literal or ScalarStyle.Folded, Value: [var first, ..] } } && char.IsWhiteSpace(first))
+        if (column > 0 && element is YamlValue { Scalar.Value: [var first, ..] } && char.IsWhiteSpace(first))
         {
             SetFlowStyle(element);
         }
 
         WriteEmptyScalarsAsNull(element);
 
+        // A scalar of a flow collection is written in one: a plain scalar cannot have the same characters as in a block
+        var isFlowScalar = inFlow && element is YamlValue;
+        if (isFlowScalar)
+        {
+            element = new YamlSequence { element };
+            ((YamlSequence)element).Style = YamlStyle.Flow;
+        }
+
         var writer = new StringWriter(CultureInfo.InvariantCulture);
-        YamlModelText.WriteTo(element, new Emitter(writer), suppressDocumentTags: true, s_documentTags ?? []);
+        var emitter = new Emitter(writer);
+        YamlModelText.WriteTo(element, emitter, suppressDocumentTags: true, s_documentTags ?? []);
+        if (!inFlow && LastNode(element) is YamlValue last && emitter.LastScalarStyle is ScalarStyle.Literal or ScalarStyle.Folded)
+        {
+            blockEnd = EndsWithEmptyLine(last.Value) ? BlockEnd.Kept : BlockEnd.Block;
+        }
+
         var text = writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
 
         // Remove the document markers that the emitter writes for a single node
@@ -1218,6 +1478,11 @@ internal static class YamlSourceEditor
             text = text[..^1];
         }
 
+        if (isFlowScalar)
+        {
+            text = text[1..^1];
+        }
+
         if (column > 0 && text.Contains('\n', StringComparison.Ordinal))
         {
             // Indent the lines after the first one, except the empty lines
@@ -1235,6 +1500,26 @@ internal static class YamlSourceEditor
         }
 
         return text;
+
+        static YamlNode LastNode(YamlNode node)
+        {
+            while (true)
+            {
+                switch (node)
+                {
+                    case YamlMapping { Count: > 0 } mapping:
+                        node = mapping.GetValue(mapping.Count - 1) ?? mapping.GetKey(mapping.Count - 1);
+                        break;
+
+                    case YamlSequence { Count: > 0 } sequence:
+                        node = sequence[sequence.Count - 1];
+                        break;
+
+                    default:
+                        return node;
+                }
+            }
+        }
     }
 
     // The emitter writes an empty plain scalar as '' where it cannot leave it empty, which is a string instead of a null
@@ -1294,7 +1579,7 @@ internal static class YamlSourceEditor
 
                 break;
 
-            case YamlValue value when value.Scalar.Style is ScalarStyle.Literal or ScalarStyle.Folded:
+            case YamlValue value when value.Scalar.Style is ScalarStyle.Literal or ScalarStyle.Folded || IsMultiLineOfAnyStyle(value.Scalar):
                 var scalar = value.Scalar;
                 value.Scalar = new Scalar(scalar.Anchor, scalar.Tag, scalar.Value, ScalarStyle.DoubleQuoted, scalar.IsPlainImplicit, scalar.IsQuotedImplicit, scalar.Start, scalar.End) { IsTagResolved = scalar.IsTagResolved };
                 break;
@@ -1312,6 +1597,40 @@ internal static class YamlSourceEditor
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Edit(int Start, int End, string Text, BlockEnd BlockEnd = BlockEnd.None);
+
+    /// <summary>Where a node is in the text.</summary>
+    /// <param name="Kind">What contains the node.</param>
+    /// <param name="Column">The column of the entries of the block collection that contains the node, or -1.</param>
+    /// <param name="KeyEnd">For a value, the end of its key.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Slot(SlotKind Kind, int Column = -1, int KeyEnd = -1)
+    {
+        public bool IsFlow => Kind is SlotKind.Flow or SlotKind.FlowKey;
+    }
+
+    private enum SlotKind
+    {
+        /// <summary>The root node of a document.</summary>
+        Root,
+
+        /// <summary>A key of a block mapping, without a '?'.</summary>
+        Key,
+
+        /// <summary>A key of a block mapping, after a '?'.</summary>
+        ExplicitKey,
+
+        /// <summary>A value of a block mapping.</summary>
+        Value,
+
+        /// <summary>An item of a block sequence.</summary>
+        Item,
+
+        /// <summary>A key of a mapping in a flow collection.</summary>
+        FlowKey,
+
+        /// <summary>A value or an item in a flow collection.</summary>
+        Flow,
+    }
 
     /// <summary>The block scalar that ends a text.</summary>
     private enum BlockEnd

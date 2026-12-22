@@ -1161,6 +1161,157 @@ public static class YamlFuzzTargets
     }
 
     /// <summary>
+    /// One node out of three is changed or replaced where it is: the keys, the values and the items, in the block and the flow
+    /// collections. The text written after the changes loads to the same nodes.
+    /// </summary>
+    [FuzzTarget("yaml-model-preserving-formatting-nodes")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ModelPreservingFormattingNodes(string yaml)
+    {
+        foreach (var change in Enum.GetValues<NodeChange>())
+        {
+            for (var skippedCount = 0; skippedCount <= 2; skippedCount++)
+            {
+                YamlStream stream;
+                try
+                {
+                    stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+                }
+                catch (YamlException)
+                {
+                    return;
+                }
+
+                var index = 2 - skippedCount;
+                foreach (var document in stream)
+                {
+                    if (document.Contents is not null && ChangeNode(document.Contents, change, isKey: false, ref index) is { } replacement)
+                    {
+                        document.Contents = replacement;
+                    }
+                }
+
+                // The changes add nested nodes and expand aliases
+                var options = new YamlSerializerOptions { MaxDepth = 100, MaxAliasExpansionNodeCount = 1_000_000 };
+                var written = stream.ToStringPreservingFormatting();
+                YamlStream reloaded;
+                try
+                {
+                    reloaded = YamlStream.Load(new StringReader(written), options);
+                }
+                catch (YamlException ex)
+                {
+                    throw new FuzzAssertionException($"The text written after the change {change} cannot be loaded: {FuzzAssert.Format(written)}", ex);
+                }
+
+                FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the change {change} loads to different nodes: {FuzzAssert.Format(written)}");
+            }
+        }
+
+        // Changes the node, or returns the node that replaces it
+        static YamlNode? ChangeNode(YamlNode node, NodeChange change, bool isKey, ref int index)
+        {
+            if (++index % 3 == 0)
+            {
+                var name = "new " + index.ToString(CultureInfo.InvariantCulture);
+                switch (change)
+                {
+                    case NodeChange.ReplaceWithText when !isKey:
+                        return new YamlValue(name + "\nlast");
+                    case NodeChange.ReplaceWithIndentedText when !isKey:
+                        return new YamlValue("  " + name + "\nlast\n");
+                    case NodeChange.ReplaceWithFlowCharacters when !isKey:
+                        return new YamlValue(name + ", a]}");
+                    case NodeChange.ReplaceWithSequence when !isKey:
+                        return new YamlSequence { new YamlMapping { { new YamlValue("a"), new YamlValue(name) }, { new YamlValue("b"), new YamlValue("c") } }, new YamlValue("d") };
+                    case NodeChange.ReplaceWithMapping when !isKey:
+                        return new YamlMapping { { new YamlValue("a"), new YamlValue(name) }, { new YamlValue("b"), new YamlValue("c\n") { Style = ScalarStyle.Literal } } };
+                    case NodeChange.Clear when node is YamlMapping mapping:
+                        mapping.Clear();
+                        return null;
+                    case NodeChange.Clear when node is YamlSequence sequence:
+                        sequence.Clear();
+                        return null;
+                    case NodeChange.Anchor:
+                        node.Anchor = node.Anchor is null ? "fuzz" : null;
+                        break;
+                    case NodeChange.Style when node is YamlMapping mapping:
+                        mapping.Style = mapping.Style is YamlStyle.Flow ? YamlStyle.Block : YamlStyle.Flow;
+                        break;
+                    case NodeChange.Style when node is YamlSequence sequence:
+                        sequence.Style = sequence.Style is YamlStyle.Flow ? YamlStyle.Block : YamlStyle.Flow;
+                        break;
+                    case NodeChange.Value when node is YamlValue value:
+                        value.Value = name;
+                        break;
+                    case NodeChange.MultiLineValue when node is YamlValue value:
+                        value.Value = name + "\nlast\n";
+                        break;
+                    case NodeChange.LiteralValue when node is YamlValue value:
+                        value.Value = name + "\n";
+                        value.Style = ScalarStyle.Literal;
+                        break;
+                    case NodeChange.LongValue when node is YamlValue value:
+                        value.Value = name + new string('x', 1024);
+                        break;
+                    case NodeChange.AddLiteral when node is YamlMapping mapping && !mapping.ContainsKey(name):
+                        mapping.Add(new YamlValue(name), new YamlValue("a\n") { Style = ScalarStyle.Literal });
+                        break;
+                    case NodeChange.AddLiteral when node is YamlSequence sequence:
+                        sequence.Add(new YamlValue("a\n") { Style = ScalarStyle.Literal });
+                        break;
+                }
+            }
+
+            switch (node)
+            {
+                case YamlMapping mapping:
+                    foreach (var (key, value) in mapping.ToList())
+                    {
+                        ChangeNode(key, change, isKey: true, ref index);
+                        if (value is not null && ChangeNode(value, change, isKey: false, ref index) is { } replacement)
+                        {
+                            mapping[key] = replacement;
+                        }
+                    }
+
+                    break;
+
+                case YamlSequence sequence:
+                    for (var i = 0; i < sequence.Count; i++)
+                    {
+                        if (ChangeNode(sequence[i], change, isKey: false, ref index) is { } replacement)
+                        {
+                            sequence[i] = replacement;
+                        }
+                    }
+
+                    break;
+            }
+
+            return null;
+        }
+    }
+
+    private enum NodeChange
+    {
+        ReplaceWithText,
+        ReplaceWithIndentedText,
+        ReplaceWithFlowCharacters,
+        ReplaceWithSequence,
+        ReplaceWithMapping,
+        Clear,
+        Anchor,
+        Style,
+        Value,
+        MultiLineValue,
+        LiteralValue,
+        LongValue,
+        AddLiteral,
+    }
+
+    /// <summary>
     /// Entries whose value has the anchor of a node of the text are inserted in the mappings, before, between and after the
     /// entries of the text: an alias of the text must keep the value of the node it was loaded from.
     /// </summary>

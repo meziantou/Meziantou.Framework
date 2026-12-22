@@ -21,6 +21,9 @@ public static void RemovePrivateMetadata(string inputPath, string outputPath)
     image.Metadata.XmpProfile = null;
     image.Metadata.TextEntries.Clear();
 
+    // The unknown chunks of a PNG file hold the private data of applications
+    image.Metadata.PngChunks.Clear();
+
     // The ICC profile is kept: it describes the colors of the pixels, and holds nothing about the photographer
     image.Save(outputPath);
 }

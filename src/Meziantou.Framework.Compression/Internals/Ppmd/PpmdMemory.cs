@@ -21,10 +21,13 @@ internal static class PpmdMemory
     /// <summary>The block size index of each number of units minus one, from 1 to 128 units (Units2Indx).</summary>
     public static readonly byte[] UnitsToIndex = CreateUnitsToIndex();
 
+    /// <summary>Gets the offset of the memory of a model in its array.</summary>
+    public static uint GetAlignOffset(uint size) => 4 - (size & 3);
+
     /// <summary>Allocates the memory of a model: <paramref name="alignOffset"/> + <paramref name="size"/> + one spare unit.</summary>
     public static byte[] Allocate(uint size, out uint alignOffset)
     {
-        alignOffset = 4 - (size & 3);
+        alignOffset = GetAlignOffset(size);
         var length = (ulong)alignOffset + size + UnitSize;
         if (length > (ulong)Array.MaxLength)
             throw new InvalidDataException($"The PPMd memory size ({size} bytes) is not supported.");

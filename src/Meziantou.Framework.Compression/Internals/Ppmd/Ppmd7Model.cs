@@ -29,8 +29,8 @@ internal sealed class Ppmd7Model
     private static readonly byte[] NS2BSIndx = CreateNS2BSIndx();
 
     private readonly byte[] _memory;
-    private readonly uint _size;
-    private readonly uint _alignOffset;
+    private uint _size;
+    private uint _alignOffset;
     private readonly uint[] _freeList = new uint[NumIndexes];
     private readonly PpmdSee[] _see = new PpmdSee[DummySeeIndex + 1];
     private readonly ushort[] _binSumm = new ushort[256 * 64]; // 128 rows are used, the others make every byte index valid
@@ -63,6 +63,22 @@ internal sealed class Ppmd7Model
 
     /// <summary>Gets the number of times the model restarted because its memory was full, since <see cref="Init"/>.</summary>
     public int RestartCount { get; private set; }
+
+    /// <summary>
+    /// Changes the size of the memory the model uses, before <see cref="Init"/>, without allocating it again. Returns
+    /// <see langword="false"/> when the allocated memory is too small. The size changes the behavior of the model: the rest of
+    /// the memory is not used.
+    /// </summary>
+    public bool TrySetMemorySize(uint memorySize)
+    {
+        var alignOffset = PpmdMemory.GetAlignOffset(memorySize);
+        if ((ulong)alignOffset + memorySize + PpmdMemory.UnitSize > (ulong)_memory.Length)
+            return false;
+
+        _alignOffset = alignOffset;
+        _size = memorySize;
+        return true;
+    }
 
     /// <summary>Validates the parameters of a model, as 7-Zip does.</summary>
     public static void ValidateParameters(int order, uint memorySize, long maxMemoryUsage)

@@ -245,7 +245,7 @@ internal static class MorxProcessor
             extension++;
         }
 
-        for (var i = start; i > 0 && (info[i - 1].Cluster == info[i].Cluster || info[i - 1].Cluster == largest); i--)
+        for (var i = start; i > 0 && info[i - 1].Cluster != cluster && (info[i - 1].Cluster == info[i].Cluster || info[i - 1].Cluster == largest); i--)
         {
             extension++;
         }

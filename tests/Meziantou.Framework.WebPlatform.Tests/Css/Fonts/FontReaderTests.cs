@@ -520,6 +520,40 @@ public sealed class FontReaderTests
         }
     }
 
+    [Fact]
+    public void ShapingWithoutLayout_MalformedVariations_UsesTheAdvancesOfTheDefaultInstance()
+    {
+        // The advances of the instance come from the outlines (there is no HVAR table), and the variations of the glyphs are
+        // malformed: the text is still measured
+        var data = LoadFace(Bundled("Arimo-VF.woff2")).Data.ToArray();
+        for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(4)); i++)
+        {
+            var record = data.AsSpan(12 + (i * 16), 16);
+            if (record[..4].SequenceEqual("HVAR"u8))
+            {
+                record[3] = (byte)'X';
+            }
+            else if (record[..4].SequenceEqual("gvar"u8))
+            {
+                var table = data.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]));
+                table[(int)BinaryPrimitives.ReadUInt32BigEndian(table[16..])..].Fill(0xFF);
+            }
+        }
+
+        var face = Meziantou.Framework.Fonts.FontLoader.Load(data, FontFile.Environment)[0];
+        var instance = face.WithCoordinates([700 << 16]);
+        Assert.True(instance.VariesAdvancesWithOutlines);
+        Assert.Throws<Meziantou.Framework.Fonts.InvalidFontException>(() => instance.GetAdvanceWidth(instance.MapCodePoint('A')));
+
+        foreach (var isVertical in new[] { false, true })
+        {
+            var buffer = new Meziantou.Framework.Fonts.GlyphBuffer(Meziantou.Framework.Fonts.FontResourceLimits.Default);
+            buffer.Add('A', 0);
+            ShapingWorkspace.ShapeWithoutLayout(buffer, instance, isVertical);
+            Assert.Equal(isVertical ? -instance.GetAdvanceHeight(buffer.Info[0].Glyph) : face.GetAdvanceWidth(buffer.Info[0].Glyph), isVertical ? buffer.Positions[0].YAdvance : buffer.Positions[0].XAdvance);
+        }
+    }
+
     /// <summary>Reads every kind of data of a face (as the fuzzing target does).</summary>
     private static void Exercise(OpenTypeFont font, bool isCorrupted)
     {

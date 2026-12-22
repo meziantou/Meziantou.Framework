@@ -12,13 +12,20 @@ namespace Meziantou.Framework.Fonts;
 /// then used without them.
 /// </para>
 /// <para>
-/// The subtables are validated when the table is read, so a lookup never fails. A subtable declares its length in 16
-/// bits, which cannot hold more than 10,920 pairs: as other readers do, the number of pairs is trusted over the length
-/// when the table has one subtable.
+/// The subtables are validated when the table is read, so a lookup never fails. A subtable of version 0 declares its
+/// length in 16 bits, which cannot hold more than 10,920 pairs: the number of pairs is trusted over the length when the
+/// length is the one of the pairs modulo 65,536 and, as other readers do, when the table has one subtable.
+/// </para>
+/// <para>
+/// Every subtable is searched for each pair of glyphs of a text: a table with more subtables than
+/// <see cref="MaxSubtables"/> is not used.
 /// </para>
 /// </remarks>
 internal sealed class KernTable
 {
+    /// <summary>The subtables a table can have: far more than any font has.</summary>
+    internal const int MaxSubtables = 4096;
+
     private const int HeaderLength = 4;
     private const int SubtableHeaderLength = 6;
     private const int Format0HeaderLength = 8;
@@ -34,23 +41,31 @@ internal sealed class KernTable
     /// <summary>Gets a value indicating whether the table has no pair that can be applied.</summary>
     public bool IsEmpty => _subtables.Length == 0;
 
+    /// <summary>Gets the number of subtables that are searched for each pair of glyphs.</summary>
+    public int SubtableCount => _subtables.Length;
+
     /// <summary>
-    /// Determines whether a kerning table has a subtable of cross-stream kerning, whatever its format: the fonts made
-    /// for Apple systems place the marks of Arabic with such subtables.
+    /// Gets a value indicating whether the table has a subtable of cross-stream kerning, whatever its format: the fonts
+    /// made for Apple systems place the marks of Arabic with such subtables.
     /// </summary>
-    public static bool HasCrossStreamSubtable(ReadOnlySpan<byte> table)
+    public bool HasCrossStreamKerning { get; private set; }
+
+    private static bool HasCrossStreamSubtable(ReadOnlySpan<byte> table)
     {
         var isApple = table.Length >= 8 && FontBinary.UInt32(table, 0) == 0x00010000;
         if (!isApple && (table.Length < HeaderLength || FontBinary.UInt16(table, 0) != 0))
             return false;
 
         long count = isApple ? FontBinary.UInt32(table, 4) : FontBinary.UInt16(table, 2);
+        if (count > MaxSubtables)
+            return false;
+
         long offset = isApple ? 8 : HeaderLength;
         for (var i = 0L; i < count && offset + 8 <= table.Length; i++)
         {
             // Apple: a 32-bit length, then the coverage (0x4000: cross-stream). OpenType: a version, a 16-bit length,
             // then the coverage (bit 2: cross-stream).
-            long length = isApple ? FontBinary.UInt32(table, (int)offset) : FontBinary.UInt16(table, (int)offset + 2);
+            var length = isApple ? FontBinary.UInt32(table, (int)offset) : GetSubtableLength(table, (int)offset);
             var coverage = FontBinary.UInt16(table, (int)offset + 4);
             if (isApple ? (coverage & 0x4000) != 0 : (coverage & 0x04) != 0)
                 return true;
@@ -66,6 +81,13 @@ internal sealed class KernTable
 
     public static KernTable Read(ReadOnlySpan<byte> table)
     {
+        var result = ReadPairs(table);
+        result.HasCrossStreamKerning = HasCrossStreamSubtable(table);
+        return result;
+    }
+
+    private static KernTable ReadPairs(ReadOnlySpan<byte> table)
+    {
         if (table.Length >= 8 && FontBinary.UInt32(table, 0) == 0x00010000)
             return ReadAppleTable(table);
 
@@ -73,6 +95,9 @@ internal sealed class KernTable
             return new KernTable([]);
 
         var count = FontBinary.UInt16(table, 2);
+        if (count > MaxSubtables)
+            return new KernTable([]);
+
         var subtables = new List<Subtable>();
         long offset = HeaderLength;
         for (var i = 0; i < count; i++)
@@ -81,7 +106,7 @@ internal sealed class KernTable
                 break;
 
             var header = table.Slice((int)offset, SubtableHeaderLength);
-            long length = FontBinary.UInt16(header, 2);
+            var length = GetSubtableLength(table, (int)offset);
             var coverage = FontBinary.UInt16(header, 4);
             var format = coverage >> 8;
 
@@ -113,6 +138,23 @@ internal sealed class KernTable
     }
 
     /// <summary>
+    /// Gets the length of a subtable of version 0: the declared one, or the one of its pairs when they are too many for
+    /// the 16 bits of the declared length, which then has the low bits of it.
+    /// </summary>
+    /// <param name="table">The table, which has the header of the subtable.</param>
+    /// <param name="offset">The offset of the subtable.</param>
+    private static long GetSubtableLength(ReadOnlySpan<byte> table, int offset)
+    {
+        var declared = FontBinary.UInt16(table, offset + 2);
+        var format = FontBinary.UInt16(table, offset + 4) >> 8;
+        if (format != 0 || offset + SubtableHeaderLength + Format0HeaderLength > table.Length)
+            return declared;
+
+        var length = SubtableHeaderLength + Format0HeaderLength + (FontBinary.UInt16(table, offset + SubtableHeaderLength) * PairLength);
+        return length > ushort.MaxValue && (length & ushort.MaxValue) == declared && length <= table.Length - offset ? length : declared;
+    }
+
+    /// <summary>
     /// Reads version 1.0 of the table: a 32-bit version and count, then subtables whose header is a 32-bit length, a
     /// coverage (bit 15: vertical, bit 14: cross-stream, bit 13: variation; the low byte is the format) and a tuple
     /// index. The data of format 0 is the one of version 0.
@@ -122,6 +164,9 @@ internal sealed class KernTable
         const int AppleHeaderLength = 8;
         const int AppleSubtableHeaderLength = 8;
         var count = FontBinary.UInt32(table, 4);
+        if (count > MaxSubtables)
+            return new KernTable([]);
+
         var subtables = new List<Subtable>();
         long offset = AppleHeaderLength;
         for (var i = 0L; i < count; i++)

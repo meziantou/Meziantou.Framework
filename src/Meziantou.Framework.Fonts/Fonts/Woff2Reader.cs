@@ -49,7 +49,7 @@ internal static class Woff2Reader
         var cursor = HeaderLength;
         var tables = ReadTableDirectory(data, ref cursor, tableCount, limits, retainedBlockBytes, out var sourceLength);
         uint collectionVersion = 0;
-        var faces = flavor == FontTags.Collection ? ReadCollectionDirectory(data, ref cursor, tableCount, out collectionVersion) : [new Face(flavor, CreateSequence(tableCount))];
+        var faces = flavor == FontTags.Collection ? ReadCollectionDirectory(data, ref cursor, tableCount, limits, out collectionVersion) : [new Face(flavor, CreateSequence(tableCount))];
         AssignTables(tables, faces, isCollection: flavor == FontTags.Collection);
 
         var compressed = FontBinary.Slice(data, cursor, compressedLength);
@@ -155,7 +155,7 @@ internal static class Woff2Reader
     }
 
     /// <summary>Reads the collection directory: section 4.2.</summary>
-    private static Face[] ReadCollectionDirectory(ReadOnlySpan<byte> data, ref int cursor, int tableCount, out uint version)
+    private static Face[] ReadCollectionDirectory(ReadOnlySpan<byte> data, ref int cursor, int tableCount, FontResourceLimits limits, out uint version)
     {
         version = FontBinary.UInt32(data, cursor);
         cursor += 4;
@@ -165,6 +165,10 @@ internal static class Woff2Reader
         var faceCount = Read255UInt16(data, ref cursor);
         if (faceCount == 0)
             throw FontErrors.Invalid("the font collection has no font.");
+
+        // Before the stream of the tables is expanded.
+        if (faceCount > limits.MaxCollectionFaces)
+            throw new FontResourceLimitException(FontResourceLimitKind.CollectionFaces, limits.MaxCollectionFaces, faceCount);
 
         var faces = new Face[faceCount];
         for (var i = 0; i < faceCount; i++)

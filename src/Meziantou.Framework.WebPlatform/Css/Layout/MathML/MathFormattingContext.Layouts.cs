@@ -231,10 +231,10 @@ internal sealed partial class MathFormattingContext
         // in the browsers (WPT mathml/relations/css-styling/writing-mode/writing-mode-002.html): its glyph is mirrored by the painting
         var rightToLeft = IsRightToLeft(box);
         var isMirrored = false;
-        var hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft, out var radical);
+        var hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, parameters.EmSize, SquareRootCharacter, rightToLeft, out var radical);
         if (!hasGlyph && rightToLeft)
         {
-            hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft: false, out radical);
+            hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, parameters.EmSize, SquareRootCharacter, rightToLeft: false, out radical);
             isMirrored = hasGlyph;
         }
 

@@ -34,7 +34,7 @@ internal static class AatShaping
             if (!feature.IsGlobal || feat is null || !AatFeatures.TryGetMapping(feature.Tag, out var mapping))
                 continue;
 
-            if (!feat.TryGetFeature(mapping.Type, out _) && (mapping.LegacyType == 0 || !feat.TryGetFeature(mapping.LegacyType, out _)))
+            if (!feat.HasFeature(mapping.Type) && (mapping.LegacyType == 0 || !feat.HasFeature(mapping.LegacyType)))
                 continue;
 
             var selector = mapping.SelectorIsValue ? feature.Value : feature.Value != 0 ? mapping.Selector : mapping.OffSelector;

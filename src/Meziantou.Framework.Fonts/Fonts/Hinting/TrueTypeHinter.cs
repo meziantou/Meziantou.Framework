@@ -39,6 +39,9 @@ internal sealed class TrueTypeHinter : IDisposable
     /// <summary>The number of phantom points after the points of a glyph.</summary>
     public const int PhantomPointCount = 4;
 
+    /// <summary>The greatest number of pixels per font unit the instructions are run at. A coordinate of 32,767 units is then less than half the largest 26.6 number.</summary>
+    private const int MaxPixelsPerUnit = 256;
+
     private readonly FontFace _face;
     private readonly FontAllocator _allocator;
     private readonly TrueTypeInterpreter _interpreter;
@@ -89,7 +92,8 @@ internal sealed class TrueTypeHinter : IDisposable
 
     /// <summary>
     /// Creates a hinter for a size, or returns <see langword="null"/> when the font program or the control value
-    /// program breaks a rule of the specification: the font is then drawn without its instructions.
+    /// program breaks a rule of the specification, or when the scale of the size is not a 16.16 fixed-point number: the
+    /// font is then drawn without its instructions.
     /// </summary>
     /// <param name="face">A face for which <see cref="CanHint"/> is <see langword="true"/>.</param>
     /// <param name="size">The size, in pixels per em.</param>
@@ -98,6 +102,11 @@ internal sealed class TrueTypeHinter : IDisposable
     /// <exception cref="FontResourceLimitException">A program exceeds the complexity limit, or the storage exceeds the allocation limit.</exception>
     public static TrueTypeHinter? Create(FontFace face, double size, FontAllocator allocator)
     {
+        // The scale from font units to 26.6 pixels is a 16.16 number, below 32,768: a pixel is far smaller than the
+        // precision of the outline of a font drawn larger.
+        if (size > MaxPixelsPerUnit * face.UnitsPerEm)
+            return null;
+
         var bytes = face.Data.RawBytes;
         face.TryFindTable(FontTags.Maxp, out var maxpOffset, out _);
         var maxp = bytes.AsSpan(maxpOffset, 32);
@@ -400,7 +409,7 @@ internal sealed class TrueTypeHinter : IDisposable
         if (_face.HasVerticalMetrics)
         {
             top = yMax + _face.GetTopSideBearing(glyphId);
-            advanceHeight = _face.GetAdvanceHeight(glyphId);
+            advanceHeight = _face.VariesVerticalMetrics ? _face.GetAdvanceHeight(glyphId) : _face.GetDefaultAdvanceHeight(glyphId);
         }
         else
         {
@@ -711,10 +720,10 @@ internal sealed class TrueTypeHinter : IDisposable
                 offsetY = TrueTypeInterpreter.MultiplyFixed(unscaledY, _scale);
                 // Only the vertical offset is rounded, as by the version 40 interpreter of FreeType: rounding the
                 // horizontal one moves the components of a ligature apart at small sizes. Nothing is rounded when
-                // the control value program turned the instructions off.
+                // the control value program turned the instructions off. Halves are rounded upward.
                 if ((flags & GlyfOutlineReader.RoundXYToGrid) != 0 && RunsGlyphPrograms)
                 {
-                    offsetY = RoundToGrid(offsetY);
+                    offsetY = (offsetY + 32) & -64;
                 }
             }
             else
@@ -735,10 +744,10 @@ internal sealed class TrueTypeHinter : IDisposable
             for (var i = componentStart; i < _pointCount; i++)
             {
                 ref var point = ref points[i];
-                point.X += offsetX;
-                point.Y += offsetY;
-                point.OriginalX += offsetX;
-                point.OriginalY += offsetY;
+                point.X = Add(point.X, offsetX);
+                point.Y = Add(point.Y, offsetY);
+                point.OriginalX = Add(point.OriginalX, offsetX);
+                point.OriginalY = Add(point.OriginalY, offsetY);
                 point.UnscaledX += unscaledX;
                 point.UnscaledY += unscaledY;
             }
@@ -792,6 +801,9 @@ internal sealed class TrueTypeHinter : IDisposable
         zone[..count].CopyTo(source);
         phantoms = PhantomPoints.From(zone[count..]);
     }
+
+    /// <summary>Adds two numbers of pixels: a point of components nested in components stays in the range of the 26.6 numbers.</summary>
+    private static int Add(int a, int b) => (int)Math.Clamp((long)a + b, int.MinValue / 2, int.MaxValue / 2);
 
     private static int Fix14(int value, int factor) => (int)(((long)value * factor + 0x2000) >> 14);
 

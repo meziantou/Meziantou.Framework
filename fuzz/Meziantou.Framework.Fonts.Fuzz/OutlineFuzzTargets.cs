@@ -6,7 +6,8 @@ namespace Meziantou.Framework.Fonts.Fuzz;
 /// A font file must only fail to load with <see cref="FontException"/>, and load without its bitmaps without colors
 /// whenever it loads with them, with the same faces. The character map gives glyphs of the font, the advances of a font
 /// are 16-bit values, and every glyph of a face and of its instances decodes to well-formed contours with coordinates in
-/// range, or fails with <see cref="FontException"/>.
+/// range, or fails with <see cref="FontException"/>. An instance gives the same advances each time they are read, and the
+/// variation data it reads again and again is bounded by the size of the font.
 /// </summary>
 public static class OutlineFuzzTargets
 {
@@ -31,7 +32,7 @@ public static class OutlineFuzzTargets
     private static readonly byte[][] OutlineTokens =
     FuzzDictionary.Binary([
         "\0\x01\0\0", "OTTO", "true", "ttcf", "wOFF", "wOF2", "cmap", "head", "hhea", "hmtx", "maxp", "glyf", "loca", "CFF ", "CFF2",
-        "fvar", "gvar", "avar", "HVAR", "EBLC", "EBDT", "CBLC", "CBDT", "sbix", "\0\0", "\0\x01", "\xFF\xFF", "\x80\0", "\x7F\xFF",
+        "fvar", "gvar", "avar", "HVAR", "VVAR", "MVAR", "GDEF", "vhea", "vmtx", "VORG", "EBLC", "EBDT", "CBLC", "CBDT", "sbix", "\0\0", "\0\x01", "\xFF\xFF", "\x80\0", "\x7F\xFF",
     ]);
 
     /// <summary>
@@ -108,6 +109,7 @@ public static class OutlineFuzzTargets
             var step = Math.Max(1, face.GlyphCount / MaxDecodedGlyphs);
             for (var glyph = 0; glyph < face.GlyphCount; glyph += step)
             {
+                CheckMetrics(face, glyph, scratch);
                 var sink = new CheckingSink();
                 try
                 {
@@ -124,6 +126,58 @@ public static class OutlineFuzzTargets
                 }
 
                 FuzzAssert.True(sink.Defect is null, $"The outline of the glyph {glyph} is malformed: {sink.Defect}");
+            }
+
+            // The deltas of the items of many regions are added up once: a table can be read twice at most
+            if (face.Instance is { } instance)
+            {
+                foreach (var deltas in new[] { instance.AdvanceDeltas, instance.VerticalDeltas, instance.BaselineDeltas, instance.LayoutDeltas })
+                {
+                    FuzzAssert.True(deltas is null || deltas.KeptRegionsRead <= 2L * face.Data.Bytes.Length, $"The instance read {deltas?.KeptRegionsRead} regions of a font of {face.Data.Bytes.Length} bytes");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The advances an instance keeps are those it computes, and the box and the vertical origin of a glyph are read or fail
+    /// with <see cref="FontException"/>.
+    /// </summary>
+    private static void CheckMetrics(FontFace face, int glyph, GlyphScratch scratch)
+    {
+        var width = Read(() => face.GetAdvanceWidth(glyph));
+        FuzzAssert.Equal(width, Read(() => face.GetAdvanceWidth(glyph)), $"The advance width of the glyph {glyph} changes");
+        FuzzAssert.Equal(width, Read(() =>
+        {
+            var budget = new GlyphBudget(face.Data.Limits);
+            return face.GetAdvanceWidth(glyph, ref budget);
+        }), $"The advance width the instance keeps for the glyph {glyph} is not the one of its tables");
+
+        var height = Read(() => face.GetAdvanceHeight(glyph));
+        FuzzAssert.Equal(height, Read(() => face.GetAdvanceHeight(glyph)), $"The advance height of the glyph {glyph} changes");
+        Read(() =>
+        {
+            face.GetVerticalOrigin(glyph, scratch, out _, out var y);
+            return y;
+        });
+
+        Read(() => face.GetLayoutDelta(glyph >> 8, glyph & 0xFF));
+        Read(() =>
+        {
+            var hasBounds = face.TryGetGlyphBounds(glyph, scratch, out var bounds);
+            FuzzAssert.True(!hasBounds || (bounds.XMin <= bounds.XMax && bounds.YMin <= bounds.YMax), $"The glyph {glyph} has the box {bounds}");
+            return hasBounds ? 1 : 0;
+        });
+
+        static string Read(Func<int> read)
+        {
+            try
+            {
+                return read().ToString(CultureInfo.InvariantCulture);
+            }
+            catch (FontException exception)
+            {
+                return exception.GetType().Name;
             }
         }
     }

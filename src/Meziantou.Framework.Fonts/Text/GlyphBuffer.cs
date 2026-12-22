@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -25,8 +28,24 @@ public sealed class GlyphBuffer
 
     private const int MinimumOperations = 16384;
 
+    /// <summary>
+    /// The glyphs passed over by the rules of a lookup that one operation pays for (a power of 2), and those that count as
+    /// the comparison of a glyph with what a rule expects: comparing 64 glyphs, or passing over 512, takes the time of a
+    /// few lookups a rule applies. A font whose lookups ignore most of the glyphs they put in the text passes over a hundred
+    /// thousand glyphs per character.
+    /// </summary>
+    private const int PassedOverGlyphsPerOperationShift = 9;
+
+    private const int PassedOverGlyphsPerComparisonShift = 3;
+
+    /// <summary>
+    /// The glyphs moved that one operation pays for (a power of 2): moving 64 glyphs takes about the time a lookup a rule
+    /// applies takes.
+    /// </summary>
+    private const int MovedGlyphsPerOperationShift = 6;
+
     /// <summary>The subtables the lookups of one run can have, together: far more than any font has.</summary>
-    private const int MaxSubtablesPerRun = 1 << 16;
+    internal const int MaxSubtablesPerRun = 1 << 16;
 
     private readonly long _maxLength;
     private GlyphInfo[] _info = new GlyphInfo[32];
@@ -36,6 +55,7 @@ public sealed class GlyphBuffer
     private GlyphPosition[] _positionStorage = [];
     private int _positionCount;
     private long _operations;
+    private int _passedOverGlyphs;
     private long _subtables;
     private byte _nextLigatureId;
 
@@ -49,6 +69,12 @@ public sealed class GlyphBuffer
     private int _outputLength;
     private int _copied;
 
+    // The gap of a pass that changes the number of glyphs anywhere (BeginGap): the glyphs from _gapStart on are
+    // _gapLength entries further in _info. DisablesOutput keeps the length at 0: the glyphs then move at each change.
+    private bool _hasGap;
+    private int _gapStart;
+    private int _gapLength;
+
     /// <summary>Initializes a new instance of the <see cref="GlyphBuffer"/> class.</summary>
     /// <param name="limits">The limits whose <see cref="FontResourceLimits.MaxTextGlyphs"/> bounds the number of glyphs.</param>
     public GlyphBuffer(FontResourceLimits limits)
@@ -60,7 +86,17 @@ public sealed class GlyphBuffer
     public int Length { get; private set; }
 
     /// <summary>Gets the glyphs.</summary>
-    public Span<GlyphInfo> Info => _info.AsSpan(0, Length);
+    public Span<GlyphInfo> Info
+    {
+        get
+        {
+            Debug.Assert(_gapLength == 0, "The glyphs are not contiguous.");
+            return _info.AsSpan(0, Length);
+        }
+    }
+
+    /// <summary>Gets the glyphs, in a pass that has a gap (<see cref="BeginGap"/>) or not.</summary>
+    internal GlyphSequence Glyphs => new(_info.AsSpan(0, Length + _gapLength), _gapStart, _gapLength);
 
     /// <summary>Gets the positions of the glyphs, once <see cref="CreatePositions"/> was called.</summary>
     public Span<GlyphPosition> Positions => _positionStorage.AsSpan(0, _positionCount)[..Length];
@@ -105,26 +141,34 @@ public sealed class GlyphBuffer
         if (end - start < 2)
             return;
 
-        var cluster = _info[start].Cluster;
+        var glyphs = Glyphs;
+        var cluster = glyphs[start].Cluster;
         for (var i = start + 1; i < end; i++)
         {
-            cluster = Math.Min(cluster, _info[i].Cluster);
+            cluster = Math.Min(cluster, glyphs[i].Cluster);
         }
 
         for (var i = start; i < end; i++)
         {
-            if (_info[i].Cluster != cluster)
+            if (glyphs[i].Cluster != cluster)
             {
-                _info[i].Flags |= GlyphInfo.UnsafeToBreak;
+                glyphs[i].Flags |= GlyphInfo.UnsafeToBreak;
             }
         }
     }
+
+    /// <summary>Gets the memory of the storage, which is kept when the glyphs are removed.</summary>
+    internal long RetainedMemory
+        => (((long)_info.Length + _output.Length) * Unsafe.SizeOf<GlyphInfo>()) + ((long)_positionStorage.Length * Unsafe.SizeOf<GlyphPosition>());
 
     /// <summary>Removes every glyph and the context.</summary>
     public void Clear()
     {
         _isOutputting = false;
         _hasSeparateOutput = false;
+        _hasGap = false;
+        _gapStart = 0;
+        _gapLength = 0;
         _preContextLength = 0;
         _postContextLength = 0;
         Length = 0;
@@ -145,6 +189,7 @@ public sealed class GlyphBuffer
     {
         _operations = Math.Max((long)Length * OperationsPerCharacter, MinimumOperations);
         _subtables = 0;
+        _passedOverGlyphs = 0;
     }
 
     /// <summary>
@@ -168,6 +213,34 @@ public sealed class GlyphBuffer
         if (_operations < 0)
             throw FontErrors.Invalid("its layout tables make shaping a text take an unreasonable amount of work.");
     }
+
+    /// <summary>
+    /// Spends the operations of comparisons of glyphs with what the rules of a lookup expect: a lookup can have thousands of
+    /// rules that fail on their last glyph.
+    /// </summary>
+    /// <param name="count">The number of comparisons.</param>
+    /// <param name="passedOver">The number of glyphs passed over between them.</param>
+    /// <exception cref="InvalidFontException">The font asks for more work than a text can need.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ChargeComparisons(int count, int passedOver = 0)
+    {
+        // Most of the calls, one or two for each rule, are for a few glyphs.
+        var total = _passedOverGlyphs + ((long)count << PassedOverGlyphsPerComparisonShift) + passedOver;
+        if (total >= 1 << PassedOverGlyphsPerOperationShift)
+        {
+            Charge((int)(total >> PassedOverGlyphsPerOperationShift));
+            total &= (1 << PassedOverGlyphsPerOperationShift) - 1;
+        }
+
+        _passedOverGlyphs = (int)total;
+    }
+
+    /// <summary>Makes the buffer spend the budget of another one: that of the run a question is asked for.</summary>
+    /// <remarks>The operations left are given back with <see cref="ReturnBudget"/>.</remarks>
+    internal void BorrowBudget(GlyphBuffer run) => _operations = run._operations;
+
+    /// <summary>Gives the operations left back to the buffer <see cref="BorrowBudget"/> took them from.</summary>
+    internal void ReturnBudget(GlyphBuffer run) => run._operations = _operations;
 
     /// <summary>Allocates the positions, all zero, once the substitutions are done.</summary>
     public void CreatePositions()
@@ -194,6 +267,18 @@ public sealed class GlyphBuffer
         if (oldCount == newCount)
             return;
 
+        if (_hasGap)
+        {
+            MoveGap(index + oldCount);
+            if (!DisablesOutput)
+            {
+                ResizeAtGap(index, oldCount, newCount);
+                return;
+            }
+
+            _gapStart = index + newCount;
+        }
+
         var newLength = (long)Length - oldCount + newCount;
         EnsureCapacity(newLength);
         var template = oldCount > 0 ? _info[index] : index > 0 ? _info[index - 1] : default;
@@ -212,6 +297,18 @@ public sealed class GlyphBuffer
         if (indexes.IsEmpty)
             return;
 
+        if (_hasGap)
+        {
+            MoveGap(indexes[0]);
+            if (!DisablesOutput)
+            {
+                RemoveAtGap(indexes);
+                return;
+            }
+
+            _gapStart = indexes[^1] + 1 - indexes.Length;
+        }
+
         var write = indexes[0];
         for (var i = 0; i < indexes.Length; i++)
         {
@@ -224,18 +321,23 @@ public sealed class GlyphBuffer
         Length = write;
     }
 
-    /// <summary>Gives a range of glyphs one cluster: the smallest of theirs, extended to the glyphs that already share a cluster with an end of the range or the largest cluster of the range.</summary>
+    /// <summary>
+    /// Gives a range of glyphs one cluster: the smallest of theirs, extended to the glyphs that already share a cluster
+    /// with an end of the range or the largest cluster of the range. Before the range, the extension ends at a glyph
+    /// that has the smallest cluster already.
+    /// </summary>
     public void MergeClusters(int start, int end)
     {
         if (end - start < 2)
             return;
 
-        var cluster = _info[start].Cluster;
+        var glyphs = Glyphs;
+        var cluster = glyphs[start].Cluster;
         var largest = cluster;
         for (var i = start + 1; i < end; i++)
         {
-            cluster = Math.Min(cluster, _info[i].Cluster);
-            largest = Math.Max(largest, _info[i].Cluster);
+            cluster = Math.Min(cluster, glyphs[i].Cluster);
+            largest = Math.Max(largest, glyphs[i].Cluster);
         }
 
         // A range of one cluster is one already: the glyphs the range would extend to share its cluster, and would keep
@@ -248,19 +350,21 @@ public sealed class GlyphBuffer
         // do those of the largest cluster of the range. The glyphs of a range are merged once they changed places: the
         // glyph that had the largest cluster may no longer be at the end, and the glyphs after the range would then have
         // a cluster that starts at a character of the merged cluster.
-        while (end < Length && (_info[end - 1].Cluster == _info[end].Cluster || _info[end].Cluster == largest))
+        while (end < Length && (glyphs[end - 1].Cluster == glyphs[end].Cluster || glyphs[end].Cluster == largest))
         {
             end++;
         }
 
-        while (start > 0 && (_info[start - 1].Cluster == _info[start].Cluster || _info[start - 1].Cluster == largest))
+        // The glyphs before the range that have the smallest cluster already keep it: they end the extension, and a cluster
+        // that grows at each merge is not walked over at each of them.
+        while (start > 0 && glyphs[start - 1].Cluster != cluster && (glyphs[start - 1].Cluster == glyphs[start].Cluster || glyphs[start - 1].Cluster == largest))
         {
             start--;
         }
 
         for (var i = start; i < end; i++)
         {
-            _info[i].Cluster = cluster;
+            glyphs[i].Cluster = cluster;
         }
     }
 
@@ -392,26 +496,27 @@ public sealed class GlyphBuffer
     /// <summary>Removes a glyph, and its position when the positions exist; its characters join the cluster of a neighbor, so that no character is lost.</summary>
     public void Delete(int index)
     {
-        if (_positionCount == Length)
+        if (!_hasGap && _positionCount == Length)
         {
             _positionStorage.AsSpan(index + 1, _positionCount - index - 1).CopyTo(_positionStorage.AsSpan(index));
             _positionCount--;
         }
 
-        var cluster = _info[index].Cluster;
-        if (index + 1 < Length && _info[index + 1].Cluster == cluster)
+        var glyphs = Glyphs;
+        var cluster = glyphs[index].Cluster;
+        if (index + 1 < Length && glyphs[index + 1].Cluster == cluster)
         {
             // The cluster continues after the glyph.
         }
         else if (index > 0)
         {
             // The glyph ends its cluster: the cluster before takes its characters when it starts later.
-            if (_info[index - 1].Cluster > cluster)
+            if (glyphs[index - 1].Cluster > cluster)
             {
-                var previous = _info[index - 1].Cluster;
-                for (var i = index - 1; i >= 0 && _info[i].Cluster == previous; i--)
+                var previous = glyphs[index - 1].Cluster;
+                for (var i = index - 1; i >= 0 && glyphs[i].Cluster == previous; i--)
                 {
-                    _info[i].Cluster = cluster;
+                    glyphs[i].Cluster = cluster;
                 }
             }
         }
@@ -483,9 +588,118 @@ public sealed class GlyphBuffer
 
     /// <summary>
     /// Gets or sets a value indicating whether the passes of the substitution lookups change the glyphs in place
-    /// (<see cref="CanOutput"/> is then <see langword="false"/>): the tests compare the two ways.
+    /// (<see cref="CanOutput"/> is then <see langword="false"/>, and <see cref="BeginGap"/> leaves no gap): the tests
+    /// compare the two ways.
     /// </summary>
     internal bool DisablesOutput { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the searches of the lookups read every glyph they pass over, and the rules
+    /// mark every glyph they saw, whatever the ones before them did (<see cref="PassedOverGlyphs"/>): the tests compare the
+    /// two ways, which give the same glyphs, and not the same number of operations.
+    /// </summary>
+    internal bool ReadsEveryGlyph { get; set; }
+
+    /// <summary>Gets the operations left in the budget of the run.</summary>
+    internal long RemainingOperations => _operations;
+
+    /// <summary>
+    /// Starts a pass whose changes of the number of glyphs, anywhere in the glyphs, leave a gap where they are made rather
+    /// than moving every glyph after them: the next change moves the glyphs between the two. A pass whose changes go
+    /// forward costs a copy of the glyphs, whatever their number; the glyphs a change behind the last one moves are charged
+    /// to the budget. Until <see cref="EndGap"/>, the glyphs are read with <see cref="Glyphs"/>, not with
+    /// <see cref="Info"/>, and there are no positions.
+    /// </summary>
+    internal void BeginGap()
+    {
+        _hasGap = true;
+        _gapStart = 0;
+        _gapLength = 0;
+    }
+
+    /// <summary>Ends the pass started by <see cref="BeginGap"/>: the glyphs are contiguous again.</summary>
+    internal void EndGap()
+    {
+        if (_gapLength != 0)
+        {
+            Array.Copy(_info, _gapStart + _gapLength, _info, _gapStart, Length - _gapStart);
+        }
+
+        _hasGap = false;
+        _gapStart = 0;
+        _gapLength = 0;
+    }
+
+    /// <summary>Gets the glyphs from an index up to the gap, or to the end when the gap is before them.</summary>
+    internal Span<GlyphInfo> GetGlyphsFrom(int index)
+        => index < _gapStart ? _info.AsSpan(index, _gapStart - index) : _info.AsSpan(index + _gapLength, Length - index);
+
+    /// <summary>
+    /// Moves the gap to an index. The changes of a pass mostly go forward: moving the gap back is what can make the glyphs
+    /// move again and again.
+    /// </summary>
+    /// <exception cref="InvalidFontException">The font asks for more work than a text can need.</exception>
+    private void MoveGap(int index)
+    {
+        if (index < _gapStart)
+        {
+            Charge((_gapStart - index) >> MovedGlyphsPerOperationShift);
+            if (_gapLength != 0)
+            {
+                Array.Copy(_info, index, _info, index + _gapLength, _gapStart - index);
+            }
+        }
+        else if (_gapLength != 0)
+        {
+            Array.Copy(_info, _gapStart + _gapLength, _info, _gapStart, index - _gapStart);
+        }
+
+        _gapStart = index;
+    }
+
+    /// <summary>Does what <see cref="Resize"/> does to the glyphs before the gap.</summary>
+    private void ResizeAtGap(int index, int oldCount, int newCount)
+    {
+        var added = newCount - oldCount;
+        if (added > _gapLength)
+        {
+            // The glyphs after the gap move to the end of the storage: once they are there, only a storage that is full,
+            // and whose length then doubles, moves them again.
+            var rest = Length - _gapStart;
+            var end = _gapStart + _gapLength + rest;
+            EnsureCapacity((long)Length + added);
+            _gapLength = _info.Length - Length;
+            Array.Copy(_info, end - rest, _info, _info.Length - rest, rest);
+        }
+
+        var template = oldCount > 0 ? _info[index] : index > 0 ? _info[index - 1] : default;
+        for (var i = oldCount > 0 ? 1 : 0; i < newCount; i++)
+        {
+            _info[index + i] = template;
+        }
+
+        _gapStart += added;
+        _gapLength -= added;
+        Length += added;
+    }
+
+    /// <summary>Does what <see cref="Remove"/> does, from the gap, which is at the first glyph to remove.</summary>
+    private void RemoveAtGap(ReadOnlySpan<int> indexes)
+    {
+        var offset = _gapLength;
+        var write = _gapStart;
+        for (var i = 1; i < indexes.Length; i++)
+        {
+            var start = indexes[i - 1] + 1;
+            var count = indexes[i] - start;
+            Array.Copy(_info, start + offset, _info, write, count);
+            write += count;
+        }
+
+        _gapStart = write;
+        _gapLength += indexes.Length;
+        Length -= indexes.Length;
+    }
 
     /// <summary>
     /// Gets a value indicating whether a pass can write its glyphs to an output (<see cref="BeginOutput"/>): the
@@ -627,7 +841,7 @@ public sealed class GlyphBuffer
         var (output, outputLength) = GetOutput(cursor);
         var start = outputLength;
         var next = _info[cursor].Cluster;
-        while (start > 0 && (output[start - 1].Cluster == next || output[start - 1].Cluster == largest))
+        while (start > 0 && output[start - 1].Cluster != cluster && (output[start - 1].Cluster == next || output[start - 1].Cluster == largest))
         {
             start--;
             next = output[start].Cluster;
@@ -690,7 +904,7 @@ public sealed class GlyphBuffer
         }
 
         var start = outputStart;
-        while (start > 0 && (output[start - 1].Cluster == output[start].Cluster || output[start - 1].Cluster == largest))
+        while (start > 0 && output[start - 1].Cluster != cluster && (output[start - 1].Cluster == output[start].Cluster || output[start - 1].Cluster == largest))
         {
             start--;
         }

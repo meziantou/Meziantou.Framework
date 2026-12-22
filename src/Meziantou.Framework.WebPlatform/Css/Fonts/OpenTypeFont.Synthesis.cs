@@ -19,14 +19,14 @@ internal sealed partial class OpenTypeFont
     /// substitute a glyph on its own (as Firefox's check of the subscripts and superscripts). The contexts of the
     /// contextual lookups are not matched. A malformed GSUB table substitutes nothing.
     /// </summary>
-    public bool WouldSubstitute(UnicodeScript script, uint feature, ushort glyph)
+    public bool WouldSubstitute(UnicodeScript script, uint feature, ushort glyph, FontVariationInstance? instance = null)
     {
         if (!HasSubstitutionFeature(script, feature))
             return false;
 
         try
         {
-            return LayoutQueries.WouldSubstitute(Face, ShapingWorkspace.GetScript(script), feature, glyph);
+            return LayoutQueries.WouldSubstitute(instance?.Face ?? Face, ShapingWorkspace.GetScript(script), feature, glyph);
         }
         catch (FontException)
         {

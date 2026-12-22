@@ -74,7 +74,7 @@ Assert.Equal(15.168, width);
 | [TrackKerning](cref:Meziantou.Framework.Fonts.AfmFontMetrics.TrackKerning), [GetTrackKerning](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetTrackKerning) | The kerning that depends on the size |
 | [Composites](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Composites) | The characters made of other characters |
 
-The [Load](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Load) methods take [FontResourceLimits](cref:Meziantou.Framework.Fonts.FontResourceLimits): a file from an untrusted source is bounded like a font. The multiple master (AMFM) and composite (ACFM) metrics files are not supported.
+The [Load](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Load) methods take [FontResourceLimits](cref:Meziantou.Framework.Fonts.FontResourceLimits): a file from an untrusted source is bounded like a font. A file with more than 1,048,576 characters is not valid. The multiple master (AMFM) and composite (ACFM) metrics files are not supported.
 
 ## Get the characters of glyph names
 

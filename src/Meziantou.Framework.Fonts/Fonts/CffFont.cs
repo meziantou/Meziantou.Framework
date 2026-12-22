@@ -23,14 +23,14 @@ public sealed class CffFont
     private const int FontMatrixOperator = CffDictReader.Escape + 7;
     private const int FdArrayOperator = CffDictReader.Escape + 36;
 
-    internal static readonly Lazy<string?[]> StandardEncoding = new(CreateStandardEncoding);
-
     private readonly byte[] _table;
     private readonly CffTable _cff;
     private readonly string?[] _glyphNames;
     private readonly int[] _cids;
     private readonly Dictionary<string, int> _glyphsByName = new(StringComparer.Ordinal);
-    private readonly Dictionary<int, int> _glyphsByCid = [];
+    private readonly Dictionary<int, int> _glyphsByCid = new(RandomizedEqualityComparer<int>.Instance);
+    private readonly double[]? _topMatrix;
+    private readonly CffIndex _fontDicts;
     private readonly int[] _builtinEncoding = new int[256];
 
     private CffFont(byte[] table)
@@ -51,7 +51,6 @@ public sealed class CffFont
         long charsetOffset = 0;
         long encodingOffset = 0;
         long fdArrayOffset = 0;
-        double[]? topMatrix = null;
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
         var reader = new CffDictReader(topDicts.Get(table, 0));
         while (reader.TryRead(operands, out var count, out var @operator))
@@ -68,7 +67,7 @@ public sealed class CffFont
                     IsCidKeyed = true;
                     break;
                 case FontMatrixOperator when count >= 6:
-                    topMatrix = operands[..6].ToArray();
+                    _topMatrix = operands[..6].ToArray();
                     break;
                 case FdArrayOperator when count >= 1:
                     fdArrayOffset = (long)operands[0];
@@ -76,33 +75,27 @@ public sealed class CffFont
             }
         }
 
-        // The matrix of a CID-keyed font is the one of its font dictionary, then the one of the Top DICT (section 9): the
-        // fonts put the scale in one of them
-        var fdMatrix = IsCidKeyed && fdArrayOffset > 0 ? ReadFontDictMatrix(table, fdArrayOffset) : null;
-        FontMatrix = Array.AsReadOnly((fdMatrix, topMatrix) switch
-        {
-            ({ } fd, { } top) => Multiply(fd, top),
-            ({ } fd, null) => fd,
-            (null, { } top) => top,
-            _ => [0.001, 0, 0, 0.001, 0, 0],
-        });
+        _fontDicts = IsCidKeyed && fdArrayOffset > 0 ? CffIndex.Read(table, fdArrayOffset) : default;
+        FontMatrix = Array.AsReadOnly(GetMatrix(_fontDicts.Count > 0 ? _fontDicts.Get(table, 0) : default));
 
         GlyphCount = _cff.GlyphCount;
 
         // The charset: the name (or the CID) of each glyph after .notdef (section 13)
-        _cids = ReadCharset(table, charsetOffset, GlyphCount);
+        _cids = ReadCharset(table, charsetOffset, GlyphCount, IsCidKeyed);
         _glyphNames = new string?[GlyphCount];
 
         // The charset can give the same identifier to many glyphs: each string is decoded once, so that a long string is
-        // not copied for each of its glyphs
-        var decodedStrings = new Dictionary<int, string>();
+        // not copied for each of its glyphs. The strings of a valid INDEX do not overlap: together, they are not longer than
+        // the table.
+        var decodedStrings = new Dictionary<int, string>(RandomizedEqualityComparer<int>.Instance);
+        long stringBudget = table.Length;
         for (var glyph = 0; glyph < _cids.Length; glyph++)
         {
             if (IsCidKeyed)
             {
                 _glyphsByCid.TryAdd(_cids[glyph], glyph);
             }
-            else if (GetString(table, strings, decodedStrings, _cids[glyph]) is { } name)
+            else if (GetString(table, strings, decodedStrings, _cids[glyph], ref stringBudget) is { } name)
             {
                 _glyphNames[glyph] = name;
                 _glyphsByName.TryAdd(name, glyph);
@@ -111,7 +104,7 @@ public sealed class CffFont
 
         if (!IsCidKeyed)
         {
-            ReadEncoding(table, encodingOffset, strings, decodedStrings);
+            ReadEncoding(table, encodingOffset, strings, decodedStrings, ref stringBudget);
         }
     }
 
@@ -123,7 +116,8 @@ public sealed class CffFont
 
     /// <summary>
     /// Gets the matrix from the units of the outlines to text space, as the six values <c>a b c d e f</c>: the one of the
-    /// font dictionary of a CID-keyed font multiplied by the one of the Top DICT, or <c>0.001 0 0 0.001 0 0</c> by default.
+    /// first font dictionary of a CID-keyed font multiplied by the one of the Top DICT, or <c>0.001 0 0 0.001 0 0</c> by
+    /// default. The outlines of the glyphs of a font dictionary that has another matrix are transformed to the same units.
     /// </summary>
     public IReadOnlyList<double> FontMatrix { get; }
 
@@ -168,12 +162,17 @@ public sealed class CffFont
         if ((uint)glyphId >= (uint)GlyphCount)
             return;
 
+        if (GetOutlineTransform(glyphId, ref budget) is { } transform)
+        {
+            sink = new TransformSink(sink, transform);
+        }
+
         if (_cff.DecodeWithAccentedGlyphs(_table, glyphId, sink, ref budget) is not { } accented || IsCidKeyed)
             return;
 
         // A glyph made of a base character and an accent, by their names in the standard encoding; the components cannot
         // be accented glyphs themselves
-        var encoding = StandardEncoding.Value;
+        var encoding = CffPredefinedTables.StandardEncoding.Value;
         if (encoding[accented.BaseCode & 0xFF] is { } baseName && _glyphsByName.TryGetValue(baseName, out var baseGlyph))
         {
             _cff.Decode(_table, baseGlyph, sink, ref budget);
@@ -181,8 +180,7 @@ public sealed class CffFont
 
         if (encoding[accented.AccentCode & 0xFF] is { } accentName && _glyphsByName.TryGetValue(accentName, out var accentGlyph))
         {
-            sink.Close();
-            _cff.Decode(_table, accentGlyph, new OffsetSink(sink, accented.AccentX, accented.AccentY), ref budget);
+            _cff.Decode(_table, accentGlyph, new TransformSink(sink, [1, 0, 0, 1, accented.AccentX, accented.AccentY]), ref budget);
         }
     }
 
@@ -192,21 +190,6 @@ public sealed class CffFont
     /// <returns>The components, or <see langword="null"/> when the glyph is not made of two others.</returns>
     internal CffAccentedGlyph? GetAccentedGlyph(int glyphId, ref GlyphBudget budget)
         => (uint)glyphId < (uint)GlyphCount ? _cff.DecodeWithAccentedGlyphs(_table, glyphId, new GlyphBoundsSink(), ref budget) : null;
-
-    /// <summary>The standard encoding (Adobe Technical Note #5176, appendix B): the codes of the AFM file of Times-Roman.</summary>
-    private static string?[] CreateStandardEncoding()
-    {
-        var names = new string?[256];
-        foreach (var character in AfmFontMetrics.GetStandardFont("Times-Roman")!.CharacterMetrics)
-        {
-            if (character is { Code: >= 0 and < 256, Name: { } name })
-            {
-                names[character.Code] = name;
-            }
-        }
-
-        return names;
-    }
 
     /// <summary>Returns the product of two matrices <c>a b c d e f</c>: the transform of the first one, then the second one.</summary>
     private static double[] Multiply(double[] left, double[] right)
@@ -222,29 +205,81 @@ public sealed class CffFont
         ];
     }
 
-    /// <summary>Reads the font matrix of the first font dictionary of a CID-keyed font; <see langword="null"/> when it has none.</summary>
-    private static double[]? ReadFontDictMatrix(byte[] table, long offset)
+    /// <summary>
+    /// Gets the matrix of the glyphs of a font dictionary: its matrix, then the one of the Top DICT (section 18). The fonts
+    /// put the scale in one of them.
+    /// </summary>
+    private double[] GetMatrix(ReadOnlySpan<byte> fontDict)
     {
-        if (offset >= table.Length)
-            return null;
-
-        var fontDicts = CffIndex.Read(table, (int)offset);
-        if (fontDicts.Count == 0)
-            return null;
-
+        double[]? fontDictMatrix = null;
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader(fontDicts.Get(table, 0));
+        var reader = new CffDictReader(fontDict);
         while (reader.TryRead(operands, out var count, out var @operator))
         {
             if (@operator == FontMatrixOperator && count >= 6)
-                return operands[..6].ToArray();
+            {
+                fontDictMatrix = operands[..6].ToArray();
+            }
         }
 
-        return null;
+        var matrix = (fontDictMatrix, _topMatrix) switch
+        {
+            ({ } fd, { } top) => Multiply(fd, top),
+            ({ } fd, null) => fd,
+            (null, { } top) => top,
+            _ => [0.001, 0, 0, 0.001, 0, 0],
+        };
+        foreach (var value in matrix)
+        {
+            // A matrix gives the size of the em, not much larger than 1. Written so that a value that is not a number
+            // fails the test: the product of two matrices of the font can be one.
+            if (!(Math.Abs(value) <= FontErrors.MaxCoordinate))
+                throw FontErrors.InvalidTable(FontTags.Cff, "has a font matrix with a value that is too large.");
+        }
+
+        return matrix;
     }
 
-    private static string? GetString(byte[] table, CffIndex strings, Dictionary<int, string> decodedStrings, int sid)
+    /// <summary>
+    /// Gets the transform of the outline of a glyph to the units of <see cref="FontMatrix"/>: the matrix of its font
+    /// dictionary, then the inverse of <see cref="FontMatrix"/>. It is <see langword="null"/> when the matrices are the same.
+    /// </summary>
+    private double[]? GetOutlineTransform(int glyphId, ref GlyphBudget budget)
     {
+        if (_fontDicts.Count <= 1)
+            return null;
+
+        var index = _cff.GetFontDictIndex(_table, glyphId);
+        if (index <= 0 || index >= _fontDicts.Count)
+            return null;
+
+        // The font dictionary is read again for each glyph: each of its bytes costs one operation
+        var fontDict = _fontDicts.Get(_table, index);
+        budget.Charge(fontDict.Length);
+        var matrix = GetMatrix(fontDict);
+        var units = FontMatrix;
+        var determinant = (units[0] * units[3]) - (units[1] * units[2]);
+        if (matrix.SequenceEqual(units) || determinant == 0)
+            return null;
+
+        var x = matrix[4] - units[4];
+        var y = matrix[5] - units[5];
+        return
+        [
+            ((matrix[0] * units[3]) - (matrix[1] * units[2])) / determinant,
+            ((matrix[1] * units[0]) - (matrix[0] * units[1])) / determinant,
+            ((matrix[2] * units[3]) - (matrix[3] * units[2])) / determinant,
+            ((matrix[3] * units[0]) - (matrix[2] * units[1])) / determinant,
+            ((x * units[3]) - (y * units[2])) / determinant,
+            ((y * units[0]) - (x * units[1])) / determinant,
+        ];
+    }
+
+    private static string? GetString(byte[] table, CffIndex strings, Dictionary<int, string> decodedStrings, int sid, ref long stringBudget)
+    {
+        if (sid < 0)
+            return null;
+
         if (sid < CffStandardStrings.Names.Length)
             return CffStandardStrings.Names[sid];
 
@@ -255,23 +290,34 @@ public sealed class CffFont
         ref var value = ref CollectionsMarshal.GetValueRefOrAddDefault(decodedStrings, index, out var exists);
         if (!exists)
         {
-            value = System.Text.Encoding.Latin1.GetString(strings.Get(table, index));
+            var text = strings.Get(table, index);
+            stringBudget -= text.Length;
+            if (stringBudget < 0)
+                throw FontErrors.InvalidTable(FontTags.Cff, "has strings that overlap.");
+
+            value = System.Text.Encoding.Latin1.GetString(text);
         }
 
         return value;
     }
 
-    /// <summary>Reads the charset (section 13): the identifier of each glyph, 0 for .notdef.</summary>
-    private static int[] ReadCharset(byte[] table, long offset, int glyphCount)
+    /// <summary>Reads the charset (section 13): the identifier of each glyph, 0 for .notdef, -1 for a glyph without identifier.</summary>
+    private static int[] ReadCharset(byte[] table, long offset, int glyphCount, bool isCidKeyed)
     {
         var result = new int[glyphCount];
         if (offset is 0 or 1 or 2)
         {
-            // The predefined charsets: ISOAdobe has the identifiers of the glyphs in order; the expert charsets are not
-            // used by the fonts of PDF documents
+            // The predefined charsets (Appendix C), for the fonts whose glyphs have names: ISOAdobe has the identifiers of
+            // the glyphs in order. The glyphs after the ones of an expert charset have no name.
+            var charset = (isCidKeyed, offset) switch
+            {
+                (false, 1) => CffPredefinedTables.ExpertCharset.Value,
+                (false, 2) => CffPredefinedTables.ExpertSubsetCharset.Value,
+                _ => null,
+            };
             for (var glyph = 0; glyph < glyphCount; glyph++)
             {
-                result[glyph] = glyph;
+                result[glyph] = charset is null ? glyph : glyph < charset.Length ? charset[glyph] : -1;
             }
 
             return result;
@@ -311,12 +357,12 @@ public sealed class CffFont
     }
 
     /// <summary>Reads the encoding (section 12): the code of each glyph, and the supplements.</summary>
-    private void ReadEncoding(byte[] table, long offset, CffIndex strings, Dictionary<int, string> decodedStrings)
+    private void ReadEncoding(byte[] table, long offset, CffIndex strings, Dictionary<int, string> decodedStrings, ref long stringBudget)
     {
         if (offset is 0 or 1)
         {
-            // The standard encoding: the glyphs of the names of the codes
-            var encoding = StandardEncoding.Value;
+            // The predefined encodings (Appendix B), standard and expert: the glyphs of the names of the codes
+            var encoding = (offset == 0 ? CffPredefinedTables.StandardEncoding : CffPredefinedTables.ExpertEncoding).Value;
             for (var code = 0; code < 256; code++)
             {
                 if (encoding[code] is { } name)
@@ -371,7 +417,7 @@ public sealed class CffFont
                 var code = FontBinary.UInt8(table, position);
                 var sid = FontBinary.UInt16(table, position + 1);
                 position += 3;
-                if (GetString(table, strings, decodedStrings, sid) is { } name)
+                if (GetString(table, strings, decodedStrings, sid, ref stringBudget) is { } name)
                 {
                     _builtinEncoding[code] = _glyphsByName.GetValueOrDefault(name);
                 }
@@ -379,17 +425,45 @@ public sealed class CffFont
         }
     }
 
-    /// <summary>Moves the contours of a glyph by an offset (the accent of a <c>seac</c> glyph).</summary>
-    private sealed class OffsetSink(OutlineSink sink, double offsetX, double offsetY) : OutlineSink
+    /// <summary>
+    /// Transforms the contours of a glyph by a matrix <c>a b c d e f</c> (the accent of a <c>seac</c> glyph, the glyphs of a
+    /// font dictionary with its own matrix). The font gives the matrix: the points are checked again.
+    /// </summary>
+    private sealed class TransformSink(OutlineSink sink, double[] matrix) : OutlineSink
     {
-        public override void MoveTo(double x, double y) => sink.MoveTo(x + offsetX, y + offsetY);
+        public override void MoveTo(double x, double y)
+        {
+            Transform(ref x, ref y);
+            sink.MoveTo(x, y);
+        }
 
-        public override void LineTo(double x, double y) => sink.LineTo(x + offsetX, y + offsetY);
+        public override void LineTo(double x, double y)
+        {
+            Transform(ref x, ref y);
+            sink.LineTo(x, y);
+        }
 
-        public override void QuadraticTo(double controlX, double controlY, double x, double y) => sink.QuadraticTo(controlX + offsetX, controlY + offsetY, x + offsetX, y + offsetY);
+        public override void QuadraticTo(double controlX, double controlY, double x, double y)
+        {
+            Transform(ref controlX, ref controlY);
+            Transform(ref x, ref y);
+            sink.QuadraticTo(controlX, controlY, x, y);
+        }
 
-        public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) => sink.CubicTo(control1X + offsetX, control1Y + offsetY, control2X + offsetX, control2Y + offsetY, x + offsetX, y + offsetY);
+        public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y)
+        {
+            Transform(ref control1X, ref control1Y);
+            Transform(ref control2X, ref control2Y);
+            Transform(ref x, ref y);
+            sink.CubicTo(control1X, control1Y, control2X, control2Y, x, y);
+        }
 
         public override void Close() => sink.Close();
+
+        private void Transform(ref double x, ref double y)
+        {
+            (x, y) = ((matrix[0] * x) + (matrix[2] * y) + matrix[4], (matrix[1] * x) + (matrix[3] * y) + matrix[5]);
+            FontErrors.EnsureCoordinates(x, y);
+        }
     }
 }

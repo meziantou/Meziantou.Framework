@@ -148,6 +148,15 @@ Split the runs further by the characters the font has: give the others to anothe
 
 When a run is a part of a longer text, give the characters around it with [GlyphBuffer.SetContext](cref:Meziantou.Framework.Fonts.GlyphBuffer.SetContext): the letters of a joining script take the forms they have in the whole text.
 
+## Reuse what shaping computes
+
+Give the same [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) to every call to [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape). Without a cache, each call reads the features and the lookups of the font again to know which ones apply to the run, which often takes longer than shaping a word. With one, this is done once for each font and settings.
+
+- Use a cache for one shaping at a time: give each thread its own.
+- Call [Trim](cref:Meziantou.Framework.Fonts.ShapingCache.Trim) at the end of a layout when you keep the cache for the next one.
+- The glyphs and the positions are the same with and without a cache.
+- What a cache keeps is bounded: see [Limits](#limits).
+
 ## Features
 
 The features applied to every horizontal run are the ones the OpenType specification asks for by default: `ccmp`, `locl`, `rlig`, `calt`, `clig`, `liga`, `rclt`, the direction features, the fractions around a fraction slash, and `abvm`, `blwm`, `mark`, `mkmk`, `curs`, `dist` and `kern` for positioning. Complex scripts add the features of their shaping model.
@@ -157,6 +166,10 @@ A [ShapingFeature](cref:Meziantou.Framework.Fonts.ShapingFeature) turns a featur
 - `new ShapingFeature("liga", 0)` turns the ligatures off;
 - `new ShapingFeature("smcp")` turns the small capitals on;
 - `new ShapingFeature(ShapingFeature.ToTag("salt"), 2, start, end)` selects the second stylistic alternate of a range.
+
+Outside of the range, a feature has the value it has when it is not set: the default features and the ones of the shaping model of the script stay on, and the others stay off.
+
+The values are limited to 255: a larger value is 255. When several features of a font share a lookup of alternates, the largest value of these features at a glyph selects the alternate. The glyphs have a limited room for the features that differ along a run or select an alternate: 27 bits, or 20 in the scripts whose letters join or form syllables. A value of 1 takes one bit, and a value of 255 takes eight. A feature that does not fit, in the order they are given, is applied as if it was not set. The features that are on or off for the whole run take no room.
 
 ## Fonts of Apple systems
 
@@ -169,6 +182,6 @@ The fonts made for macOS and iOS often shape text with the tables of Apple Advan
 
 ## Limits
 
-The glyphs of a shaped text are bounded by [FontResourceLimits.MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs), and the work of the lookups of the font is in proportion with the text: a font cannot make shaping run without end. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) throws [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) for a malformed layout table, and [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) when the glyphs exceed the limit.
+The glyphs of a shaped text are bounded by [FontResourceLimits.MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs), and the work of the lookups of the font is in proportion with the text: a font cannot make shaping run without end. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) throws [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) for a malformed layout table, or for one that asks for far more work than a font can need (lookups, conditions, comparisons of glyphs), and [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) when the glyphs exceed the limit.
 
-A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) is bounded too, even when it is never trimmed: what it computes from each layout table of a font takes a work in proportion with the size of the table and at most 8 MiB, and it keeps at most 256 plans of a font (one per settings of its runs). Beyond them, the lookups are tried at more glyphs, with the same results.
+A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) is bounded too, even when it is never trimmed: what it computes from each layout table of a font takes a work in proportion with the size of the table and at most 8 MiB, and it keeps at most 256 plans of a font (one per settings of its runs). Beyond them, the lookups are tried at more glyphs, with the same results. It keeps the 512 faces used last, or fewer of them when they take more than about 64 MiB together: each instance of a variable font is a face. A face that comes back after it was dropped is computed again. A cache keeps the data of the fonts it refers to in memory: drop the cache to release them.

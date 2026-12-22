@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Imaging.Internals;
@@ -438,9 +439,23 @@ public sealed class FontVariationTests
         var heavy = "wght=900";
         var defaultA = "M100,0L100,700L500,700L500,0L100,0Z";
 
-        // A glyph variation table for another number of axes cannot apply: the outlines do not vary, the advances do.
-        var font = Edit("gvar", table => table[5] = 3);
-        Assert.Equal(defaultA, FontTestSupport.GetOutline(FontTestSupport.WithVariations(font, heavy), FontSamples.VariableA));
+        // A glyph variation table that cannot apply, because it is for another number of axes, has another version, or ends
+        // before its shared tuples or its offsets: the outlines cannot vary, and the font has no axis, so that no
+        // instance has the advances of outlines that are not drawn.
+        foreach (var malformed in (byte[][])[Patch("gvar", table => table[5] = 3), Patch("gvar", table => table[1] = 2), Patch("gvar", table => table[8] = 0x7F), Patch("gvar", table => table[16] = 0x7F), [], tables["gvar"][..8], tables["gvar"][..24]])
+        {
+            var fixedFont = Load(tables, "gvar", malformed);
+            Assert.Empty(fixedFont.VariationAxes);
+            Assert.Same(fixedFont, fixedFont.WithVariations(new FontVariationSetting("wght", 900)));
+            Assert.Equal(defaultA, FontTestSupport.GetOutline(fixedFont, FontSamples.VariableA));
+            Assert.Equal(600, fixedFont.Face.GetAdvanceWidth(FontSamples.VariableA));
+        }
+
+        // Without the table, the font is valid: its other tables vary, as those of a font whose color glyphs vary.
+        var withoutOutlines = new SortedDictionary<string, byte[]>(tables, StringComparer.Ordinal);
+        withoutOutlines.Remove("gvar");
+        var font = Font.Load(FontBuilder.WriteSfnt(withoutOutlines));
+        Assert.HasCount(2, font.VariationAxes);
         Assert.Equal(640, FontTestSupport.WithVariations(font, heavy).Face.GetAdvanceWidth(FontSamples.VariableA));
 
         // A tuple variation that refers to a shared tuple the table does not have. The default instance does not read
@@ -474,11 +489,13 @@ public sealed class FontVariationTests
         Assert.Empty(font.VariationAxes);
 
         // Axis records shorter than their fields, instance records shorter than their coordinates, an axis whose tag is
-        // not text, and a table cut inside its instances.
-        Assert.Throws<InvalidImageContentException>(() => Edit("fvar", table => table[11] = 16));
-        Assert.Throws<InvalidImageContentException>(() => Edit("fvar", table => table[15] = 8));
-        Assert.Throws<InvalidImageContentException>(() => Edit("fvar", table => table[16] = 0x07));
-        Assert.Throws<InvalidImageContentException>(() => Load(tables, "fvar", tables["fvar"][..^6]));
+        // not text, and a table cut inside its instances: the font does not vary either.
+        foreach (var malformed in (byte[][])[Patch("fvar", table => table[11] = 16), Patch("fvar", table => table[15] = 8), Patch("fvar", table => table[16] = 0x07), tables["fvar"][..^6], tables["fvar"][..24]])
+        {
+            font = Load(tables, "fvar", malformed);
+            Assert.Empty(font.VariationAxes);
+            Assert.Equal(defaultA, FontTestSupport.GetOutline(font, FontSamples.VariableA));
+        }
 
         // An axis whose default is outside its range: the range is widened to it.
         font = Edit("fvar", table => (table[20], table[21]) = (0x01, 0xF4));
@@ -492,11 +509,13 @@ public sealed class FontVariationTests
         var limit = Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(FontTestSupport.WithVariations(font, heavy), FontSamples.VariableA));
         Assert.Equal(ImageResourceLimitKind.GlyphComplexity, limit.Kind);
 
-        Font Edit(string tag, Action<byte[]> edit)
+        Font Edit(string tag, Action<byte[]> edit) => Load(tables, tag, Patch(tag, edit));
+
+        byte[] Patch(string tag, Action<byte[]> edit)
         {
             var table = (byte[])tables[tag].Clone();
             edit(table);
-            return Load(tables, tag, table);
+            return table;
         }
 
         static Font Load(SortedDictionary<string, byte[]> tables, string tag, byte[] table)
@@ -505,6 +524,332 @@ public sealed class FontVariationTests
             return Font.Load(FontBuilder.WriteSfnt(copy));
         }
     }
+
+    [Fact]
+    public void AnAdvanceVariationTableThatIsTruncatedIsLeftOut()
+    {
+        // The advances of the table are not those of the outlines, to tell which ones an instance has
+        var builder = FontSamples.Variable();
+        builder.AdvanceVariations = CreateStore(regionCount: 1, delta: 1000, itemCount: builder.Glyphs.Count);
+        builder.AdvanceVariationMap = FontVariationWriter.WriteIndexMap([.. Enumerable.Range(0, builder.Glyphs.Count).Select(glyph => (0, glyph))]);
+        var tables = builder.BuildTables();
+        var hvar = tables["HVAR"];
+        for (var length = 0; length <= hvar.Length; length++)
+        {
+            tables["HVAR"] = hvar[..length];
+            var face = Font.Load(FontBuilder.WriteSfnt(tables)).Face.WithCoordinates([900 << 16, 100 << 16]);
+            var isValid = length == hvar.Length;
+            Assert.Equal(!isValid, face.VariesAdvancesWithOutlines);
+            Assert.Equal(isValid ? 1600 : 640, face.GetAdvanceWidth(FontSamples.VariableA));
+        }
+    }
+
+    [Fact]
+    public void AVariationStoreIsValidWhenEveryItemIsInsideTheTable()
+    {
+        // The deltas of the glyphs, in rows of narrow, wide and long numbers
+        foreach (var (delta, isLong) in new[] { (5, false), (500, false), (500, true), (50_000, true) })
+        {
+            var store = FontVariationWriter.WriteStore(CreateStore(regionCount: 3, delta, itemCount: 4, isLong), axisCount: 2);
+            Assert.True(ItemVariationStore.IsValid(store, 0));
+            for (var length = 0; length < store.Length; length++)
+            {
+                Assert.False(ItemVariationStore.IsValid(store.AsSpan(0, length), 0));
+            }
+
+            int[] coordinates = [1 << 14, 0];
+            Assert.Equal(3 * delta, ItemVariationDeltas.Create(store, 0, coordinates).GetDelta(store, 0, 3));
+
+            // An item, a subtable, and a subtable without offset: they have no delta
+            Assert.Equal(0, ItemVariationDeltas.Create(store, 0, coordinates).GetDelta(store, 0, 4));
+            Assert.Equal(0, ItemVariationDeltas.Create(store, 0, coordinates).GetDelta(store, 1, 0));
+            store.AsSpan(8, 4).Clear();
+            Assert.True(ItemVariationStore.IsValid(store, 0));
+            Assert.Equal(0, ItemVariationDeltas.Create(store, 0, coordinates).GetDelta(store, 0, 0));
+        }
+
+        foreach (var format in new[] { 0, 1 })
+        {
+            var map = FontVariationWriter.WriteIndexMap([(0, 0), (1, 5), (0, 300)], format);
+            Assert.True(ItemVariationStore.IsValidIndexMap(map, 0));
+            for (var length = 0; length < map.Length; length++)
+            {
+                Assert.False(ItemVariationStore.IsValidIndexMap(map.AsSpan(0, length), 0));
+            }
+        }
+    }
+
+    [Fact]
+    public void AnItemOfManyRegionsIsReadOnceForAnInstance()
+    {
+        // Every glyph has the same advance delta, and every value of the layout tables can refer to the same item: the
+        // sum over the regions is done once for the instance, whatever the number of values that are read.
+        const int RegionCount = 3000;
+        var builder = FontSamples.Variable();
+        builder.AdvanceVariations = CreateStore(RegionCount, delta: 1, itemCount: 2);
+        builder.AdvanceVariationMap = FontVariationWriter.WriteIndexMap([.. builder.Glyphs.Select((_, glyph) => (0, glyph % 2))]);
+        builder.RawTables["GDEF"] = CreateGdef(FontVariationWriter.WriteStore(CreateStore(RegionCount, delta: 1, itemCount: 2), axisCount: 2));
+        var root = FontTestSupport.Load(builder).Face;
+        var face = root.WithCoordinates([900 << 16, 100 << 16]);
+        for (var i = 0; i < 1000; i++)
+        {
+            var glyph = i % face.GlyphCount;
+            Assert.Equal(root.GetAdvanceWidth(glyph) + RegionCount, face.GetAdvanceWidth(glyph));
+
+            // This one does not use the advances the instance keeps
+            var budget = new GlyphBudget(face.Data.Limits);
+            Assert.Equal(root.GetAdvanceWidth(glyph) + RegionCount, face.GetAdvanceWidth(glyph, ref budget));
+            Assert.Equal(RegionCount, face.GetLayoutDelta(0, i % 2));
+            Assert.Equal(0, face.GetLayoutDelta(0, 2 + i));
+            Assert.Equal(0, face.GetLayoutDelta(1 + i, 0));
+        }
+
+        foreach (var deltas in new[] { face.Instance!.AdvanceDeltas, face.Instance.LayoutDeltas })
+        {
+            Assert.NotNull(deltas);
+            Assert.Equal(2, deltas.KeptCount);
+            Assert.Equal(2 * RegionCount, deltas.KeptRegionsRead);
+        }
+
+        // Another instance has its own deltas: the regions have a scalar of 0.625 in it
+        Assert.Equal(root.GetAdvanceWidth(FontSamples.VariableA) + (RegionCount * 5 / 8), root.WithCoordinates([775 << 16, 100 << 16]).GetAdvanceWidth(FontSamples.VariableA));
+    }
+
+    [Theory]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf")]
+    [InlineData("fonts/noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf")]
+    public void TheDeltasOfAnOrdinaryFontAreNotKept(string path)
+    {
+        var root = Font.Load(FixtureRoot.GetDirectory() / path).Face;
+        var face = root.WithCoordinates([.. root.Axes.ToArray().Select(axis => axis.Maximum)]);
+        for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+        {
+            face.GetAdvanceWidth(glyph);
+            face.GetAdvanceHeight(glyph);
+        }
+
+        foreach (var deltas in new[] { face.Instance!.AdvanceDeltas, face.Instance.VerticalDeltas, face.Instance.BaselineDeltas, face.Instance.LayoutDeltas })
+        {
+            Assert.Equal(0, deltas?.KeptCount ?? 0);
+        }
+    }
+
+    [Fact]
+    public void TheLargeSubtablesOfAVariationStoreCannotOverlap()
+    {
+        // The offsets of the subtables follow each other by two bytes, so that every one of them has as many items as the
+        // table can hold: their deltas, all together, are far larger than the table.
+        const int RegionCount = 100;
+        const int SubtableCount = 200;
+        var store = new byte[8 + (SubtableCount * 4) + 4 + 20_000];
+        store[1] = 1;
+        BinaryPrimitives.WriteUInt32BigEndian(store.AsSpan(2), 8 + (SubtableCount * 4));
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(6), SubtableCount);
+        for (var i = 0; i < SubtableCount; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(store.AsSpan(8 + (i * 4)), (uint)(8 + (SubtableCount * 4) + 4 + (i * 6)));
+            BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(8 + (SubtableCount * 4) + 4 + (i * 6)), 150);
+            BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(8 + (SubtableCount * 4) + 4 + (i * 6) + 4), RegionCount);
+        }
+
+        // The regions: 0 axis, 1 region
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(8 + (SubtableCount * 4) + 2), 1);
+        Assert.True(ItemVariationStore.IsValid(store, 0));
+        Assert.True(ItemVariationDeltas.HasLargeItems(store, 0, out var isOverlapping));
+        Assert.True(isOverlapping);
+        Assert.Throws<InvalidFontException>(() => ItemVariationDeltas.Create(store, 0, [1 << 14]));
+
+        // The advances are then those of the outlines, and the layout tables have no instance
+        var builder = FontSamples.Variable();
+        var tables = builder.BuildTables();
+        tables["HVAR"] = [0, 1, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .. store];
+        Assert.Equal(640, Font.Load(FontBuilder.WriteSfnt(tables)).Face.WithCoordinates([900 << 16, 100 << 16]).GetAdvanceWidth(FontSamples.VariableA));
+        tables["GDEF"] = CreateGdef(store);
+        var root = Font.Load(FontBuilder.WriteSfnt(tables)).Face;
+        Assert.Throws<InvalidFontException>(() => root.WithCoordinates([900 << 16, 100 << 16]));
+
+        // Several offsets can give the same subtable: its items are read once
+        for (var i = 0; i < SubtableCount; i++)
+        {
+            store.AsSpan(8, 4).CopyTo(store.AsSpan(8 + (i * 4)));
+        }
+
+        var deltas = ItemVariationDeltas.Create(store, 0, [1 << 14]);
+        for (var i = 0; i < SubtableCount; i++)
+        {
+            deltas.GetDelta(store, i, 0);
+        }
+
+        Assert.Equal(1, deltas.KeptCount);
+        Assert.Equal(RegionCount, deltas.KeptRegionsRead);
+    }
+
+    [Fact]
+    public void AMetricHasOneRecordInTheMetricsVariationTable()
+    {
+        // A record per metric, sorted by tag: the first one counts, and the tags the table does not define are passed over
+        var records = new List<byte>();
+        foreach (var (tag, item) in ((string, byte)[])[("aaaa", 1), ("hasc", 0), ("hasc", 1), ("hasc", 1), ("hdsc", 1), ("zzzz", 0)])
+        {
+            records.AddRange([.. Encoding.ASCII.GetBytes(tag), 0, 0, 0, item]);
+        }
+
+        var store = CreateStore(regionCount: 1, delta: 0, itemCount: 0);
+        store.Subtables[0].Items.AddRange([[7], [-20]]);
+        var tables = FontSamples.Variable().BuildTables();
+        tables["MVAR"] = [0, 1, 0, 0, 0, 0, 0, 8, 0, 6, 0, 60, .. records, .. FontVariationWriter.WriteStore(store, axisCount: 2)];
+        var face = Font.Load(FontBuilder.WriteSfnt(tables)).Face.WithCoordinates([900 << 16, 100 << 16]);
+        Assert.Equal((807, 807, -220, -220), (face.HorizontalAscender, face.TypoAscender, face.HorizontalDescender, face.TypoDescender));
+        Assert.HasCount(2, face.Instance!.MetricDeltas);
+    }
+
+    [Fact]
+    public void TheSumOfTheDeltasOfAMetricDoesNotOverflow()
+    {
+        // 300 regions of 32-bit deltas: their sum is not a 32-bit number
+        var builder = FontSamples.Variable();
+        builder.AdvanceVariations = CreateStore(regionCount: 300, delta: int.MinValue, itemCount: 1, isLong: true);
+        builder.AdvanceVariationMap = FontVariationWriter.WriteIndexMap([(0, 0)]);
+        builder.MetricVariations = CreateStore(regionCount: 300, delta: int.MinValue, itemCount: 1, isLong: true);
+        builder.MetricVariationItems.Clear();
+        builder.MetricVariationItems["hasc"] = (0, 0);
+        builder.MetricVariationItems["hdsc"] = (0, 0);
+        var face = FontTestSupport.Load(builder).Face.WithCoordinates([900 << 16, 100 << 16]);
+        Assert.Equal(600 - FontErrors.MaxCoordinate, face.GetAdvanceWidth(FontSamples.VariableA));
+        Assert.Equal(800 - FontErrors.MaxCoordinate, face.HorizontalAscender);
+        Assert.Equal((2 * FontErrors.MaxCoordinate) - 600, face.GetAdvanceHeight(FontSamples.VariableA));
+    }
+
+    [Fact]
+    public void AnInstanceKeepsTheAdvancesItComputes()
+    {
+        foreach (var hasTable in new[] { false, true })
+        {
+            var builder = CreateVerticalFont();
+            if (!hasTable)
+            {
+                builder.AdvanceVariations = null;
+            }
+
+            var face = FontTestSupport.Load(builder).Face.WithCoordinates([900 << 16, 100 << 16]);
+            Assert.Equal(!hasTable, face.VariesAdvancesWithOutlines);
+            var widths = new int[face.GlyphCount];
+            var heights = new int[face.GlyphCount];
+            Parallel.For(0, 8 * face.GlyphCount, i =>
+            {
+                var glyph = i % face.GlyphCount;
+                Volatile.Write(ref widths[glyph], face.GetAdvanceWidth(glyph));
+                Volatile.Write(ref heights[glyph], face.GetAdvanceHeight(glyph));
+            });
+
+            for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+            {
+                var budget = new GlyphBudget(face.Data.Limits);
+                Assert.Equal(face.GetAdvanceWidth(glyph, ref budget), widths[glyph]);
+            }
+
+            // The tables are not read again: they can be cleared
+            foreach (var tag in new[] { FontTags.Gvar, FontTags.Hvar, FontTags.Glyf })
+            {
+                if (face.TryFindTable(tag, out var offset, out var length))
+                {
+                    face.Data.RawBytes.AsSpan(offset, length).Clear();
+                }
+            }
+
+            for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+            {
+                Assert.Equal(widths[glyph], face.GetAdvanceWidth(glyph));
+                Assert.Equal(heights[glyph], face.GetAdvanceHeight(glyph));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("wght=400", false, "1001,41 1002,742 1003,543 1004,644 1005,645 1006,746 1007,742 1008,748 1009,749")]
+    [InlineData("wght=900", false, "1071,51 1202,842 1056,576 1004,644 1005,645 1026,753 1202,842 1008,748 1009,749")]
+    [InlineData("wght=775", false, "1045,47 1127,805 1036,564 1004,644 1005,645 1019,750 1127,805 1008,748 1009,749")]
+    [InlineData("wght=900", true, "1012,51 1024,842 1036,576 1048,644 1060,645 1072,753 1084,842 1096,748 1108,749")]
+    [InlineData("wght=775", true, "1008,47 1016,805 1024,564 1032,644 1039,645 1047,750 1055,805 1063,748 1071,749")]
+    public void TheVerticalMetricsOfAnInstanceVaryWithTheOutlines(string variations, bool hasTable, string expected)
+    {
+        // The advances and the vertical origins of the glyphs, from the space to H, as hb-shape --direction=ttb gives them.
+        // The composite glyph F uses the metrics of A.
+        var builder = CreateVerticalFont();
+        if (hasTable)
+        {
+            // VVAR gives the advances, and gvar the origins: the table has no mapping for them
+            var store = CreateStore(regionCount: 1, delta: 0, itemCount: 0);
+            store.Subtables[0].Items.AddRange(builder.Glyphs.Select((_, glyph) => new[] { glyph * 11 }));
+            var hvar = FontVariationWriter.WriteHvar(store, axisCount: 2, advanceMap: null);
+            hvar[7] += 4;
+            builder.RawTables["VVAR"] = [.. hvar[..20], 0, 0, 0, 0, .. hvar[20..]];
+        }
+
+        var face = FontTestSupport.WithVariations(FontTestSupport.Load(builder), variations).Face;
+        var actual = new List<string>();
+        for (var glyph = 1; glyph <= FontSamples.VariableH; glyph++)
+        {
+            face.GetVerticalOrigin(glyph, scratch: null, out var x, out var y);
+            Assert.Equal(face.GetAdvanceWidth(glyph) / 2, x);
+            actual.Add(string.Create(CultureInfo.InvariantCulture, $"{face.GetAdvanceHeight(glyph)},{y}"));
+        }
+
+        Assert.Equal(expected, string.Join(' ', actual));
+    }
+
+    /// <summary>Creates the variable font of the samples with vertical metrics, which vary with the phantom points of its glyphs.</summary>
+    private static FontBuilder CreateVerticalFont()
+    {
+        var builder = FontSamples.Variable();
+        AddVariation(FontSamples.VariableA, pointCount: 4, top: 100, bottom: -100);
+        AddVariation(FontSamples.VariableB, pointCount: 4, top: 33, bottom: -20);
+        AddVariation(1, pointCount: 0, top: 10, bottom: -60);
+        AddVariation(FontSamples.VariableE, pointCount: 2, top: 7, bottom: -13);
+        AddVariation(FontSamples.VariableF, pointCount: 2, top: 500, bottom: -500);
+
+        var vhea = new byte[36];
+        vhea[1] = 1;
+        BinaryPrimitives.WriteInt16BigEndian(vhea.AsSpan(4), 500);
+        BinaryPrimitives.WriteInt16BigEndian(vhea.AsSpan(6), -500);
+        BinaryPrimitives.WriteUInt16BigEndian(vhea.AsSpan(34), (ushort)builder.Glyphs.Count);
+        var vmtx = new byte[builder.Glyphs.Count * 4];
+        for (var i = 0; i < builder.Glyphs.Count; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(vmtx.AsSpan(i * 4), (ushort)(1000 + i));
+            BinaryPrimitives.WriteInt16BigEndian(vmtx.AsSpan((i * 4) + 2), (short)(40 + i));
+        }
+
+        builder.RawTables["vhea"] = vhea;
+        builder.RawTables["vmtx"] = vmtx;
+        return builder;
+
+        void AddVariation(int glyph, int pointCount, int top, int bottom)
+            => builder.Glyphs[glyph].Variations.Add(new FontTupleVariation { Peak = [1, 0], Points = [pointCount + 2, pointCount + 3], Deltas = [(0, top), (0, bottom)] });
+    }
+
+    /// <summary>Creates a variation store for two axes: a subtable whose items have the same delta for every region, each at its peak at the end of the first axis.</summary>
+    private static FontVariationStore CreateStore(int regionCount, int delta, int itemCount, bool isLong = false)
+    {
+        var store = new FontVariationStore();
+        for (var i = 0; i < regionCount; i++)
+        {
+            store.Regions.Add(new FontVariationRegion((0, 1, 1), (0, 0, 0)));
+        }
+
+        var subtable = new FontVariationSubtable { Regions = [.. Enumerable.Range(0, regionCount)], UseLongDeltas = isLong };
+        for (var i = 0; i < itemCount; i++)
+        {
+            subtable.Items.Add([.. Enumerable.Repeat(delta, regionCount)]);
+        }
+
+        store.Subtables.Add(subtable);
+        return store;
+    }
+
+    /// <summary>Creates a glyph definition table of version 1.3 that only has a variation store.</summary>
+    private static byte[] CreateGdef(byte[] store) => [0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, .. store];
 
     [Fact]
     public void MalformedCff2TablesAreRejected()

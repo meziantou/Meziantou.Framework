@@ -25,7 +25,7 @@ public sealed class SystemFontDescriptor
         FilePath = filePath;
         FaceIndex = faceIndex;
         FamilyName = style.FamilyName;
-        FamilyNames = familyNames;
+        FamilyNames = Array.AsReadOnly(familyNames);
         SubfamilyName = style.SubfamilyName;
         FullName = fullName;
         PostScriptName = style.PostScriptName;
@@ -92,7 +92,7 @@ public sealed class SystemFontDescriptor
     /// <summary>Gets the weight class, from 1 to 1000: <c>OS/2.usWeightClass</c> when it is in this range, else 700 or 400 from <c>head.macStyle</c>.</summary>
     public int Weight { get; }
 
-    /// <summary>Gets the width class, <c>OS/2.usWidthClass</c>: from 1 (ultra-condensed) to 9 (ultra-expanded), 5 without an <c>OS/2</c> table.</summary>
+    /// <summary>Gets the width class, <c>OS/2.usWidthClass</c>: from 1 (ultra-condensed) to 9 (ultra-expanded), 5 (normal) without an <c>OS/2</c> table or when the field is not in this range.</summary>
     public int WidthClass { get; }
 
     /// <summary>Gets the <c>OS/2.fsSelection</c> field, 0 without an <c>OS/2</c> table.</summary>
@@ -133,8 +133,8 @@ public sealed class SystemFontDescriptor
     /// <param name="character">The character.</param>
     /// <returns>
     /// <see langword="true"/> when the character map of the face gives the character a glyph other than the missing
-    /// glyph, as a loaded face does; <see langword="false"/> when it does not, or when the file can no longer be read or
-    /// its character map is malformed.
+    /// glyph, as a loaded face does; <see langword="false"/> when it does not, when its character map is malformed, or while
+    /// the file cannot be read: a file that is locked is read again by the next call.
     /// </returns>
     /// <remarks>
     /// The first call reads the character map (the <c>cmap</c> table) of the face from its file, and keeps the
@@ -142,7 +142,21 @@ public sealed class SystemFontDescriptor
     /// kept within a bounded amount of memory: when it is reached, the ones that were read first are dropped, and read
     /// again when they are needed. Scanning the fonts reads no character map.
     /// </remarks>
-    public bool Covers(Rune character) => CoverageCache.Get(this).Contains(character.Value);
+    public bool Covers(Rune character) => TryCovers(character, out var isCovered) && isCovered;
+
+    /// <summary>
+    /// Determines whether the face has a glyph for a character, as <see cref="Covers(Rune)"/> does, and whether the answer
+    /// can be kept: it can change when the file cannot be read now.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="isCovered"><see langword="true"/> when the face has a glyph for the character.</param>
+    /// <returns><see langword="false"/> when the file cannot be read, for example because another process locks it.</returns>
+    public bool TryCovers(Rune character, out bool isCovered)
+    {
+        var coverage = CoverageCache.Get(this);
+        isCovered = coverage?.Contains(character.Value) is true;
+        return coverage is not null;
+    }
 
     /// <summary>Gets the descriptor of another face of the file that has the same tables.</summary>
     internal SystemFontDescriptor WithFaceIndex(int faceIndex) => faceIndex == FaceIndex ? this : new SystemFontDescriptor(this, faceIndex);

@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Fonts;
 /// <para>
 /// A page of a table whose glyphs (format 1) or ranges (format 2) are in increasing order, as the specification requires,
 /// is built in one pass over the entries of the page. The page of another table is built glyph by glyph, by the search
-/// of <see cref="LayoutCommon.GetCoverage"/>, so that it has the indexes that search gives.
+/// of <see cref="LayoutCommon.GetCoverage"/>, so that it has the indexes that search gives. A table that is not complete
+/// has no page: the search fails for the glyphs that read past its end, and gives their index to the others.
 /// </para>
 /// <para>
 /// A font is untrusted input: it can have thousands of coverage tables, each of which covers every glyph. The pages and
@@ -29,10 +30,11 @@ internal sealed class CoverageCache
     private const ushort NotCovered = ushort.MaxValue;
     private const int PageLength = 256;
 
-    // Whether the entries of the table are in order: not checked yet, in order, or not (or the table is malformed).
+    // Whether the entries of the table are in order: not checked yet, in order, or not; or the table is not complete.
     private const byte Unchecked = 0;
     private const byte Ordered = 1;
     private const byte Unordered = 2;
+    private const byte Incomplete = 3;
 
     // The page of the glyphs an ordered table does not cover: the pages of every cache that have none of its entries.
     private static readonly ushort[] EmptyPage = CreateEmptyPage();
@@ -85,9 +87,10 @@ internal sealed class CoverageCache
         if (_order == Unchecked)
         {
             _order = CheckOrder(table);
-            if (_order == Unchecked)
-                return null;
         }
+
+        if (_order is Unchecked or Incomplete)
+            return null;
 
         // The directory grows to the page.
         if (pageIndex >= _pages.Length)
@@ -110,19 +113,10 @@ internal sealed class CoverageCache
             if (page is null)
                 return null;
 
-            try
+            for (var i = 0; i < page.Length; i++)
             {
-                for (var i = 0; i < page.Length; i++)
-                {
-                    var index = LayoutCommon.GetCoverage(table, Offset, first + i);
-                    page[i] = index is >= 0 and < NotCovered ? (ushort)index : NotCovered;
-                }
-            }
-            catch (InvalidFontException)
-            {
-                // A malformed table fails for the glyphs that read past its end, as it does when they are looked up.
-                _owner.Release(PageSize);
-                return null;
+                var index = LayoutCommon.GetCoverage(table, Offset, first + i);
+                page[i] = index is >= 0 and < NotCovered ? (ushort)index : NotCovered;
             }
         }
 
@@ -150,29 +144,31 @@ internal sealed class CoverageCache
     /// are in increasing order without overlap (format 2); a table of another format covers nothing. The entries it reads
     /// are charged to the work of the <see cref="LookupDigests"/>.
     /// </summary>
-    /// <returns><see cref="Ordered"/>, <see cref="Unordered"/>, or <see cref="Unchecked"/> when the work is refused.</returns>
+    /// <returns>
+    /// <see cref="Ordered"/>, <see cref="Unordered"/>, <see cref="Incomplete"/>, or <see cref="Unchecked"/> when the work
+    /// is refused.
+    /// </returns>
     private byte CheckOrder(ReadOnlySpan<byte> table)
     {
-        try
-        {
-            var format = FontBinary.UInt16(table, Offset);
-            if (format is not (1 or 2))
-                return Ordered;
+        // The table is not read past its end, rather than failing: a font can have thousands of incomplete tables.
+        if ((uint)Offset > (uint)table.Length || table.Length - Offset < 4)
+            return Incomplete;
 
-            var count = FontBinary.UInt16(table, Offset + 2);
-            if (!_owner.TryCharge(count))
-                return Unchecked;
+        var format = FontBinary.UInt16(table, Offset);
+        if (format is not (1 or 2))
+            return Ordered;
 
-            return IsOrdered(table, format, count) ? Ordered : Unordered;
-        }
-        catch (InvalidFontException)
-        {
-            return Unordered;
-        }
+        var count = FontBinary.UInt16(table, Offset + 2);
+        if (table.Length - Offset - 4 < count * (format == 1 ? 2 : 6))
+            return Incomplete;
+
+        if (!_owner.TryCharge(count))
+            return Unchecked;
+
+        return IsOrdered(table, format, count) ? Ordered : Unordered;
     }
 
-    /// <summary>Determines whether the entries of a table of format 1 or 2 are in order.</summary>
-    /// <exception cref="InvalidFontException">The table is not complete.</exception>
+    /// <summary>Determines whether the entries of a complete table of format 1 or 2 are in order.</summary>
     private bool IsOrdered(ReadOnlySpan<byte> table, int format, int count)
     {
         if (format == 1)

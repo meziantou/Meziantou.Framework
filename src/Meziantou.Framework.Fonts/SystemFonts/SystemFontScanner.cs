@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Fonts;
 /// <remarks>
 /// <para>
 /// An OpenType file or a collection is not loaded: only its table directories and the small tables that describe a face
-/// (<c>head</c>, <c>OS/2</c>, <c>post</c>, <c>name</c>, <c>fvar</c>) are read, so that scanning the fonts of a machine
+/// (<c>head</c>, <c>OS/2</c>, <c>post</c>, <c>name</c>, <c>fvar</c>, the header of <c>gvar</c>) are read, so that scanning the fonts of a machine
 /// does not read gigabytes. A WOFF or WOFF2 file, whose tables are compressed, is loaded and expanded.
 /// </para>
 /// <para>
@@ -30,8 +30,6 @@ internal static class SystemFontScanner
     // OS/2 is at most 100 bytes in its version 5; the fields that are read are in the first 78 bytes.
     private const int MaxOs2Length = 128;
 
-    private const int MaxRecursionDepth = 16;
-
     // The bytes a scan reads from a file beyond twice its length: the headers of the faces of a collection are read
     // with their directories.
     private const int ReadSlack = 64 * 1024;
@@ -42,16 +40,6 @@ internal static class SystemFontScanner
 
     private static readonly PooledFontEnvironment CompressedFontEnvironment = new(FontResourceLimits.Default, maxLiveAllocationBytes: 256L * 1024 * 1024);
 
-    private static readonly EnumerationOptions EnumerationOptions = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        MaxRecursionDepth = MaxRecursionDepth,
-        MatchType = MatchType.Simple,
-        MatchCasing = MatchCasing.CaseInsensitive,
-        AttributesToSkip = FileAttributes.None,
-    };
-
     /// <summary>Gets the comparer of the paths of the file system of the machine.</summary>
     public static StringComparer PathComparer { get; } = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -59,7 +47,7 @@ internal static class SystemFontScanner
     /// <returns>The faces, in the order of <see cref="Compare"/>.</returns>
     public static SystemFontDescriptor[] Scan(IEnumerable<string> paths)
     {
-        var files = GetFontFiles(paths);
+        var files = FontFileFinder.Find(paths);
         var results = new SystemFontDescriptor[]?[files.Count];
         Parallel.For(0, files.Count, i => results[i] = TryReadFile(files[i]));
 
@@ -98,60 +86,9 @@ internal static class SystemFontScanner
         return result;
     }
 
-    internal static List<string> GetFontFiles(IEnumerable<string> paths)
+    internal static bool IsFontFileName(ReadOnlySpan<char> path)
     {
-        var seen = new HashSet<string>(PathComparer);
-        var files = new List<string>();
-        foreach (var path in paths)
-        {
-            if (string.IsNullOrEmpty(path))
-                continue;
-
-            string fullPath;
-            try
-            {
-                fullPath = Path.GetFullPath(path);
-            }
-            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
-            {
-                continue;
-            }
-
-            if (File.Exists(fullPath))
-            {
-                if (seen.Add(fullPath))
-                {
-                    files.Add(fullPath);
-                }
-
-                continue;
-            }
-
-            if (!Directory.Exists(fullPath))
-                continue;
-
-            try
-            {
-                foreach (var file in Directory.EnumerateFiles(fullPath, "*", EnumerationOptions))
-                {
-                    if (IsFontFileName(file) && seen.Add(file))
-                    {
-                        files.Add(file);
-                    }
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                // A directory that cannot be listed (removed while it is scanned, a network volume that is gone) has no font
-            }
-        }
-
-        return files;
-    }
-
-    internal static bool IsFontFileName(string path)
-    {
-        var extension = Path.GetExtension(path.AsSpan());
+        var extension = Path.GetExtension(path);
         return extension.Equals(".ttf", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".otf", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".ttc", StringComparison.OrdinalIgnoreCase)
@@ -218,7 +155,7 @@ internal static class SystemFontScanner
     {
         var offsets = ReadCollectionOffsets(source, header, out var count);
         var faces = new SystemFontDescriptor[count];
-        var facesByDirectory = new Dictionary<uint, SystemFontDescriptor>();
+        var facesByDirectory = new Dictionary<uint, SystemFontDescriptor>(RandomizedEqualityComparer<uint>.Instance);
         var facesByTables = new Dictionary<FaceTables, SystemFontDescriptor>();
         for (var i = 0; i < count; i++)
         {
@@ -254,11 +191,12 @@ internal static class SystemFontScanner
     }
 
     /// <summary>
-    /// Reads the characters a face of a file has a glyph for, from its character map, or returns
-    /// <see cref="SystemFontCoverage.Empty"/> when the file cannot be read or the character map is malformed.
+    /// Reads the characters a face of a file has a glyph for, from its character map:
+    /// <see cref="SystemFontCoverage.Empty"/> when the file is not a font the font code loads or the character map is
+    /// malformed, or <see langword="null"/> when the file cannot be read (it is locked, or was removed).
     /// </summary>
     /// <remarks>Only the table directory of the face, its <c>maxp</c> table and its <c>cmap</c> table are read; a WOFF or WOFF2 file is expanded.</remarks>
-    internal static SystemFontCoverage ReadCoverage(string path, int faceIndex)
+    internal static SystemFontCoverage? ReadCoverage(string path, int faceIndex)
     {
         try
         {
@@ -296,9 +234,13 @@ internal static class SystemFontScanner
                     return SystemFontCoverage.Empty;
             }
         }
-        catch (Exception exception) when (exception is FontException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (FontException)
         {
             return SystemFontCoverage.Empty;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
         }
     }
 
@@ -352,7 +294,7 @@ internal static class SystemFontScanner
 
         // The descriptor depends only on the tables read below: another face of the file that has the same ones is the
         // same face.
-        var tables = new FaceTables(GetWindow(directory, headTag), GetWindow(directory, FontTags.Os2), GetWindow(directory, FontTags.Post), GetWindow(directory, FontTags.Name), GetWindow(directory, FontTags.Fvar));
+        var tables = new FaceTables(GetWindow(directory, headTag), GetWindow(directory, FontTags.Os2), GetWindow(directory, FontTags.Post), GetWindow(directory, FontTags.Name), GetWindow(directory, FontTags.Fvar), GetGvarWindow(directory));
         if (facesByTables is not null && facesByTables.TryGetValue(tables, out var sameFace))
             return sameFace.WithFaceIndex(faceIndex);
 
@@ -388,13 +330,19 @@ internal static class SystemFontScanner
             NameTable.FindAll(name, NameTable.FamilyName, familyNames);
         }
 
-        var axes = FvarTable.Read(fvar)?.Axes ?? [];
+        // The axes are those of the loaded face: it has none when its outlines cannot vary along them.
+        var gvar = GetGvarWindow(directory);
+        var gvarHeader = fvar.Length != 0 && gvar.Offset >= 0 ? source.Read(gvar.Offset, Math.Min(gvar.Length, GvarTable.HeaderLength)) : [];
+        var axes = FvarTable.ReadOptional(fvar, gvarHeader, gvar.Offset >= 0 ? gvar.Length : null)?.Axes ?? [];
         return new SystemFontDescriptor(path, faceIndex, style, [.. familyNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxFamilyNames)], fullName, macStyle, axes);
     }
 
     private static bool Has(SfntDirectory directory, uint tag) => directory.TryFind(tag, out _, out _);
 
     private static (int Offset, int Length) GetWindow(SfntDirectory directory, uint tag) => directory.TryFind(tag, out var offset, out var length) ? (offset, length) : (-1, 0);
+
+    /// <summary>Gets the place of the table that varies the outlines of a face with TrueType outlines.</summary>
+    private static (int Offset, int Length) GetGvarWindow(SfntDirectory directory) => Has(directory, FontTags.Glyf) ? GetWindow(directory, FontTags.Gvar) : (-1, 0);
 
     /// <summary>
     /// Reads the first <paramref name="maxLength"/> bytes of a table, or returns an empty table when the face does not
@@ -431,7 +379,7 @@ internal static class SystemFontScanner
 
     /// <summary>The tables a descriptor is made from: the place of each one in the file, or -1 when the face does not have it.</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct FaceTables((int Offset, int Length) Head, (int Offset, int Length) Os2, (int Offset, int Length) Post, (int Offset, int Length) Name, (int Offset, int Length) Fvar);
+    private readonly record struct FaceTables((int Offset, int Length) Head, (int Offset, int Length) Os2, (int Offset, int Length) Post, (int Offset, int Length) Name, (int Offset, int Length) Fvar, (int Offset, int Length) Gvar);
 
     /// <summary>The bytes of a font: a file read on demand, or the font a WOFF or WOFF2 file held.</summary>
     /// <remarks>

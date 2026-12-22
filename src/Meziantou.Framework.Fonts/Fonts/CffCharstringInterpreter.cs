@@ -1,7 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -43,6 +39,9 @@ internal ref struct CffCharstringInterpreter
     /// <summary>The size of the transient array of the <c>put</c> and <c>get</c> operators.</summary>
     private const int TransientArraySize = 32;
 
+    /// <summary>The size of the storage of an interpreter: the argument stack, then the transient array.</summary>
+    public const int StorageSize = StackSize + TransientArraySize;
+
     private readonly ReadOnlySpan<byte> _table;
     private readonly CffIndex _globalSubroutines;
     private readonly CffIndex _localSubroutines;
@@ -53,11 +52,15 @@ internal ref struct CffCharstringInterpreter
     private readonly int _variationStore;
     private readonly ReadOnlySpan<double> _scalars;
 
+    // The storage is in the frame of the caller, so that decoding a glyph allocates nothing. The stack is not cleared:
+    // only the arguments below _count, which the charstring pushed, are read.
+    private readonly Span<double> _stack;
+    private readonly Span<double> _transient;
+
     // The scalars of the regions the charstring blends with, in the frame of the caller: CFF2 only.
     private readonly Span<double> _blend;
     private int _variationStoreIndex;
     private int _regionCount;
-    private Buffer _buffer;
     private int _count;
     private int _hintCount;
     private bool _hasWidth;
@@ -68,8 +71,18 @@ internal ref struct CffCharstringInterpreter
     private double _startX;
     private double _startY;
 
-    public CffCharstringInterpreter(ReadOnlySpan<byte> table, CffIndex globalSubroutines, CffIndex localSubroutines, OutlineSink sink, ref GlyphBudget budget)
+    /// <summary>Creates an interpreter of the charstrings of a CFF table.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="globalSubroutines">The global subroutines.</param>
+    /// <param name="localSubroutines">The subroutines of the font DICT of the glyph.</param>
+    /// <param name="sink">The sink.</param>
+    /// <param name="budget">The complexity budget of the glyph.</param>
+    /// <param name="storage">The storage of the arguments: <see cref="StorageSize"/> numbers, whose values do not matter.</param>
+    public CffCharstringInterpreter(ReadOnlySpan<byte> table, CffIndex globalSubroutines, CffIndex localSubroutines, OutlineSink sink, ref GlyphBudget budget, Span<double> storage)
     {
+        _stack = storage[..StackSize];
+        _transient = storage.Slice(StackSize, TransientArraySize);
+        _transient.Clear();
         _table = table;
         _globalSubroutines = globalSubroutines;
         _localSubroutines = localSubroutines;
@@ -84,12 +97,13 @@ internal ref struct CffCharstringInterpreter
     /// <param name="localSubroutines">The subroutines of the font DICT of the glyph.</param>
     /// <param name="sink">The sink.</param>
     /// <param name="budget">The complexity budget of the glyph.</param>
+    /// <param name="storage">The storage of the arguments: <see cref="StorageSize"/> numbers, whose values do not matter.</param>
     /// <param name="variationStore">The position of the item variation store, or 0.</param>
     /// <param name="variationStoreIndex">The subtable of the store the font DICT of the glyph blends with.</param>
     /// <param name="scalars">The scalars of the regions of the store for the instance; empty for the default instance.</param>
-    /// <param name="blend">The storage of the scalars of the regions a charstring blends with: <see cref="StackSize"/> numbers, set to zero.</param>
-    public CffCharstringInterpreter(ReadOnlySpan<byte> table, CffIndex globalSubroutines, CffIndex localSubroutines, OutlineSink sink, ref GlyphBudget budget, int variationStore, int variationStoreIndex, ReadOnlySpan<double> scalars, Span<double> blend)
-        : this(table, globalSubroutines, localSubroutines, sink, ref budget)
+    /// <param name="blend">The storage of the scalars of the regions a charstring blends with: <see cref="StackSize"/> numbers, whose values do not matter.</param>
+    public CffCharstringInterpreter(ReadOnlySpan<byte> table, CffIndex globalSubroutines, CffIndex localSubroutines, OutlineSink sink, ref GlyphBudget budget, Span<double> storage, int variationStore, int variationStoreIndex, ReadOnlySpan<double> scalars, Span<double> blend)
+        : this(table, globalSubroutines, localSubroutines, sink, ref budget, storage)
     {
         _isCff2 = true;
         _blend = blend;
@@ -121,7 +135,7 @@ internal ref struct CffCharstringInterpreter
     /// <returns><see langword="true"/> when the glyph is finished.</returns>
     private bool Execute(ReadOnlySpan<byte> code, int depth)
     {
-        Span<double> stack = _buffer.Stack;
+        var stack = _stack;
         var position = 0;
         while (position < code.Length)
         {
@@ -523,7 +537,7 @@ internal ref struct CffCharstringInterpreter
                     if (!(index >= 0 && index < TransientArraySize) || index != Math.Floor(index))
                         throw Invalid("stores a value outside the transient array");
 
-                    _buffer.Transient[(int)index] = stack[_count - 2];
+                    _transient[(int)index] = stack[_count - 2];
                     _count -= 2;
                     break;
                 }
@@ -535,7 +549,7 @@ internal ref struct CffCharstringInterpreter
                     if (!(index >= 0 && index < TransientArraySize) || index != Math.Floor(index))
                         throw Invalid("reads a value outside the transient array");
 
-                    stack[_count - 1] = _buffer.Transient[(int)index];
+                    stack[_count - 1] = _transient[(int)index];
                     break;
                 }
 
@@ -798,31 +812,4 @@ internal ref struct CffCharstringInterpreter
     }
 
     private static InvalidFontException Invalid(string message) => FontErrors.InvalidTable(FontTags.Cff, $"has a charstring that {message}.");
-
-    /// <summary>The argument stack and the transient array, in the frame of the caller: decoding a glyph allocates nothing.</summary>
-    [StructLayout(LayoutKind.Auto)]
-    private struct Buffer
-    {
-        private StackValues _stack;
-        private TransientValues _transient;
-
-        [UnscopedRef]
-        public Span<double> Stack => _stack;
-
-        [UnscopedRef]
-        public Span<double> Transient => _transient;
-    }
-
-    [InlineArray(StackSize)]
-    private struct StackValues
-    {
-        private double _first;
-    }
-
-    [InlineArray(TransientArraySize)]
-    private struct TransientValues
-    {
-        private double _first;
-    }
-
 }

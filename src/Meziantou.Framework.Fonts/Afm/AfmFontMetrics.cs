@@ -48,15 +48,14 @@ public sealed partial class AfmFontMetrics
     // of the other dictionaries are, so that codes chosen to fall in one bucket cannot make every lookup walk them all.
     private readonly Dictionary<int, AfmCharacterMetrics> _charactersByCode = new(RandomizedEqualityComparer<int>.Instance);
 
-    private readonly Dictionary<(string First, string Second), AfmVector> _kerningByName = [];
-    private readonly Dictionary<(int First, int Second), AfmVector> _kerningByCode = [];
-    private readonly Dictionary<(string First, string Second), AfmVector> _verticalKerningByName = [];
-    private readonly Dictionary<(int First, int Second), AfmVector> _verticalKerningByCode = [];
+    private readonly AfmKerningTable _kerning;
+    private readonly AfmKerningTable _verticalKerning;
 
-    internal AfmFontMetrics(string formatVersion, IReadOnlyList<AfmCharacterMetrics> characterMetrics, IReadOnlyList<AfmKerningPair> kerningPairs, IReadOnlyList<AfmKerningPair> verticalKerningPairs)
+    /// <summary>Initializes the metrics. The arrays are kept, and the pairs are completed in place: the caller does not use them after.</summary>
+    internal AfmFontMetrics(string formatVersion, AfmCharacterMetrics[] characterMetrics, AfmKerningPair[] kerningPairs, AfmKerningPair[] verticalKerningPairs)
     {
         FormatVersion = formatVersion;
-        CharacterMetrics = characterMetrics;
+        CharacterMetrics = Array.AsReadOnly(characterMetrics);
 
         // A name or a code that two characters have is the one of the first character: the later ones stay in
         // CharacterMetrics only.
@@ -69,8 +68,8 @@ public sealed partial class AfmFontMetrics
                 _charactersByCode.TryAdd(character.Code, character);
         }
 
-        KerningPairs = Resolve(kerningPairs, _kerningByName, _kerningByCode);
-        VerticalKerningPairs = Resolve(verticalKerningPairs, _verticalKerningByName, _verticalKerningByCode);
+        _kerning = Resolve(kerningPairs);
+        _verticalKerning = Resolve(verticalKerningPairs);
     }
 
     /// <summary>Gets the version of the AFM specification the file follows (the value of <c>StartFontMetrics</c>, for example "4.1").</summary>
@@ -158,10 +157,10 @@ public sealed partial class AfmFontMetrics
     public IReadOnlyList<AfmCharacterMetrics> CharacterMetrics { get; }
 
     /// <summary>Gets the kerning pairs of writing direction 0 (<c>StartKernPairs</c> or <c>StartKernPairs0</c>), in the order of the file.</summary>
-    public IReadOnlyList<AfmKerningPair> KerningPairs { get; }
+    public IReadOnlyList<AfmKerningPair> KerningPairs => _kerning.Pairs;
 
     /// <summary>Gets the kerning pairs of writing direction 1 (<c>StartKernPairs1</c>), in the order of the file.</summary>
-    public IReadOnlyList<AfmKerningPair> VerticalKerningPairs { get; }
+    public IReadOnlyList<AfmKerningPair> VerticalKerningPairs => _verticalKerning.Pairs;
 
     /// <summary>Gets the tracks of the font (<c>StartTrackKern</c>), in the order of the file.</summary>
     public IReadOnlyList<AfmTrackKerning> TrackKerning { get; internal init; } = [];
@@ -267,14 +266,14 @@ public sealed partial class AfmFontMetrics
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
-        return _kerningByName.GetValueOrDefault((first, second));
+        return _kerning.GetKerning(first, second);
     }
 
     /// <summary>Gets the kerning of a pair of characters in writing direction 0.</summary>
     /// <param name="firstCode">The code of the first character.</param>
     /// <param name="secondCode">The code of the second character.</param>
     /// <returns>The vector by which the second character moves, or zero when the pair has no kerning. When the file has the pair twice, the first one applies.</returns>
-    public AfmVector GetKerning(int firstCode, int secondCode) => _kerningByCode.GetValueOrDefault((firstCode, secondCode));
+    public AfmVector GetKerning(int firstCode, int secondCode) => _kerning.GetKerning(firstCode, secondCode);
 
     /// <summary>Gets the kerning of a pair of characters in writing direction 1.</summary>
     /// <param name="first">The name of the first character.</param>
@@ -284,14 +283,14 @@ public sealed partial class AfmFontMetrics
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
-        return _verticalKerningByName.GetValueOrDefault((first, second));
+        return _verticalKerning.GetKerning(first, second);
     }
 
     /// <summary>Gets the kerning of a pair of characters in writing direction 1.</summary>
     /// <param name="firstCode">The code of the first character.</param>
     /// <param name="secondCode">The code of the second character.</param>
     /// <returns>The vector by which the second character moves, or zero when the pair has no kerning. When the file has the pair twice, the first one applies.</returns>
-    public AfmVector GetVerticalKerning(int firstCode, int secondCode) => _verticalKerningByCode.GetValueOrDefault((firstCode, secondCode));
+    public AfmVector GetVerticalKerning(int firstCode, int secondCode) => _verticalKerning.GetKerning(firstCode, secondCode);
 
     /// <summary>Gets the track kerning of a degree of tightness at a point size.</summary>
     /// <param name="degree">The degree of tightness of the track.</param>
@@ -309,29 +308,20 @@ public sealed partial class AfmFontMetrics
     }
 
     // Completes each pair with the identifier of its characters that the file does not give, and indexes the pairs.
-    private List<AfmKerningPair> Resolve(IReadOnlyList<AfmKerningPair> pairs, Dictionary<(string First, string Second), AfmVector> byName, Dictionary<(int First, int Second), AfmVector> byCode)
+    private AfmKerningTable Resolve(AfmKerningPair[] pairs)
     {
-        var result = new List<AfmKerningPair>(pairs.Count);
-        foreach (var pair in pairs)
+        foreach (ref var pair in pairs.AsSpan())
         {
-            var resolved = pair with
+            pair = pair with
             {
                 First = pair.First ?? GetNameOfCode(pair.FirstCode),
                 Second = pair.Second ?? GetNameOfCode(pair.SecondCode),
                 FirstCode = pair.FirstCode ?? GetCodeOfName(pair.First),
                 SecondCode = pair.SecondCode ?? GetCodeOfName(pair.Second),
             };
-
-            result.Add(resolved);
-            var vector = new AfmVector(resolved.X, resolved.Y);
-            if (resolved is { First: not null, Second: not null })
-                byName.TryAdd((resolved.First, resolved.Second), vector);
-
-            if (resolved is { FirstCode: not null, SecondCode: not null })
-                byCode.TryAdd((resolved.FirstCode.Value, resolved.SecondCode.Value), vector);
         }
 
-        return result;
+        return new AfmKerningTable(pairs);
     }
 
     private string? GetNameOfCode(int? code) => code is { } value ? _charactersByCode.GetValueOrDefault(value)?.Name : null;

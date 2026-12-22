@@ -42,12 +42,15 @@ internal sealed class SbixTable
     /// <param name="glyphId">The glyph.</param>
     /// <param name="size">The size the glyph is drawn at, in pixels per em.</param>
     /// <param name="glyph">The image.</param>
+    /// <param name="budget">The budget of the lookup: each strike costs one operation.</param>
     /// <returns><see langword="false"/> when the strike has no image for the glyph, or an image of a type the specification does not have.</returns>
-    public bool TryGetGlyph(ReadOnlySpan<byte> table, int tableOffset, int glyphId, double size, out BitmapGlyph glyph)
+    public bool TryGetGlyph(ReadOnlySpan<byte> table, int tableOffset, int glyphId, double size, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         glyph = default;
         if ((uint)glyphId >= (uint)_glyphCount)
             return false;
+
+        budget.Charge(_strikeCount);
 
         // The smallest strike that is at least as large as the size: it is scaled down. Else the largest one.
         var strike = 0;

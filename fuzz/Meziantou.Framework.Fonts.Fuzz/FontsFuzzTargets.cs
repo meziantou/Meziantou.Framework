@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
+using Meziantou.Framework.Imaging.Tests;
 
 namespace Meziantou.Framework.Fonts.Fuzz;
 
@@ -11,11 +12,13 @@ namespace Meziantou.Framework.Fonts.Fuzz;
 /// pixels. It must not depend on the glyphs hinted before it nor on the storage the hinter rents. A subset must load,
 /// and keep the advances and the bounds of the glyphs of its closure. Shaping a text must only throw
 /// <see cref="FontException"/>, give glyph identifiers and clusters that are characters of the text in the order of the
-/// run, and give the same glyphs with the plan a <see cref="ShapingCache"/> keeps. A bitmap glyph must be inside the
+/// run, and give the same glyphs with the plan a <see cref="ShapingCache"/> keeps; the lookups of the features are the
+/// ones read one by one, for an instance too. A bitmap glyph must be inside the
 /// font, decode to the pixels of the box it declares, and draw an outline of rectangles of whole pixels. The documents
 /// of an <c>SVG </c> table must be in the table, and a compressed one must expand to what was compressed. The colors of
 /// the palettes must be the color records of the <c>CPAL</c> table, and the values of a name must be distinct and no
-/// longer, together, than the <c>name</c> table.
+/// longer, together, than the <c>name</c> table. The covered ranges of a character map must be the characters it gives a
+/// glyph, and the faces of a collection must be the fonts they are made of.
 /// </summary>
 public static class FontsFuzzTargets
 {
@@ -23,6 +26,10 @@ public static class FontsFuzzTargets
     private const int MaxComparedGlyphs = 512;
     private const int MaxShapedCharacters = 64;
     private const int MaxMappedCharacters = 240;
+
+    // The instance whose axes are all at their maximum (GetInstanceCoordinates), and the lookups read one by one
+    private const int InstanceOfMaximums = 0b10_10_10_10;
+    private const int MaxComparedLookups = 1024;
     private const uint Cvt = ((uint)'c' << 24) | ((uint)'v' << 16) | ((uint)'t' << 8) | ' ';
     private const uint Fpgm = ((uint)'f' << 24) | ((uint)'p' << 16) | ((uint)'g' << 8) | 'm';
     private const uint Prep = ((uint)'p' << 24) | ((uint)'r' << 16) | ((uint)'e' << 8) | 'p';
@@ -52,6 +59,9 @@ public static class FontsFuzzTargets
 
     private static readonly Lazy<List<BaseFont>> BytecodeBases = new(LoadBytecodeBases);
 
+    // The tables of the font the lookups of the input are put in
+    private static readonly Lazy<SortedDictionary<uint, byte[]>> LookupBaseTables = new(() => CopyTables(FontLoader.Load(GetFontSeeds().First(seed => seed.Name == "boxes.ttf").Data, SharedEnvironment)[0]));
+
     // The scripts of the shaping target: the default model, the scripts that have a model of their own, and a script
     // that has none
     private static readonly UnicodeScript[] ShapingScripts =
@@ -69,6 +79,17 @@ public static class FontsFuzzTargets
         new("liga", 0), new("liga"), new("dlig"), new("smcp"), new("c2sc"), new("ss01"), new("ss02"), new("onum"),
         new("frac"), new("swsh"), new("zero"), new("kern", 0), new("salt", 2), new("vert"), new("vrt2"), new("test"),
     ];
+
+    // The features the shaping target sets for a range that has no character
+    private static readonly string[] RangeFeatures =
+    [
+        "liga", "init", "medi", "fina", "kern", "mark", "ccmp", "vert", "rphf", "half", "pres", "blwf", "pref", "rtlm", "numr", "ss03", "ljmo", "stch", "curs",
+    ];
+
+    // The bit of the first feature of the Khmer model in the masks of the glyphs of the reordering target, and the categories
+    // of its glyphs
+    private const int KhmerFirstBit = 5;
+    private static readonly byte[] KhmerReorderingCategories = GetKhmerReorderingCategories();
 
     // The language systems of the shaping target, by order of preference
     private static readonly uint[][] ShapingLanguages =
@@ -135,10 +156,25 @@ public static class FontsFuzzTargets
         "\0\0", "\0\x01", "\0\x04", "\xFF\xFF", "\0\0\0\x0C", "\0\0\0\x10", "\xFF\0\0\xFF", "\0\0\0\x01",
     ]);
 
+    // The header of a COLR table of version 1, paints of each kind, and offsets
+    private static readonly byte[][] ColorGlyphTokens =
+    FuzzDictionary.Binary([
+        "\0\x01\0\0", "\x01\0", "\x02\0\0\x40\0", "\x04\0\0", "\x06\0\0", "\x08\0\0", "\x0A\0\0\x06\0\x03", "\x0B\0\x01", "\x0C\0\0", "\x0E\0\0",
+        "\x10\0\0", "\x18\0\0", "\x1C\0\0", "\x20\0\0", "\0\0\x06", "\0\0\0\x01", "\x40\0", "\x80\0", "\x7F\xFF", "\xFF\xFF",
+    ]);
+
     // The platforms, encodings and languages of the name records, the identifiers of the family names, and a string
     private static readonly byte[][] NameTokens =
     FuzzDictionary.Binary([
         "\0\x03\0\x01\x04\x09\0\x01", "\0\x03\0\x01\x04\x0C\0\x10", "\0\0\0\x03\0\0\0\x01", "\0\x01\0\0\0\0\0\x01", "\0\x01", "\0\x10", "\xFF\xFF", "\0A\0r\0i\0a\0l",
+    ]);
+
+    // The platforms and encodings of the character maps, their formats, and the characters at the ends of the planes
+    private static readonly byte[][] CharacterMapTokens =
+    FuzzDictionary.Binary([
+        "\0\x03\0\x01", "\0\x03\0\x0A", "\0\x03\0\0", "\0\0\0\x03", "\0\0\0\x04", "\0\x01\0\0", "\0\0\0\x05", "\0\x03\0\x02",
+        "\0\x04", "\0\x06", "\0\x0A\0\0", "\0\x0C\0\0", "\0\x0D\0\0", "\0\x0E", "\0\x02", "\0\x08\0\0",
+        "\xF0\x41", "\xFF\xFF", "\0\x01\0\0", "\0\x10\xFF\xFF", "\0\0\xFF\xFF", "\0\x11\0\0",
     ]);
 
     private static readonly Lazy<SortedDictionary<uint, byte[]>> SvgBaseTables = new(() =>
@@ -713,6 +749,84 @@ public static class FontsFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Reads a CFF program on its own, as the ones embedded in PDF documents: the names, the CIDs and the codes give glyphs
+    /// of the font, the names are together no longer than the program, the matrix is finite, and so are the outlines,
+    /// whose contours are each closed once.
+    /// </summary>
+    [FuzzTarget("fonts-cff-program", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetCffProgramSeeds))]
+    internal static void CffProgram(ReadOnlySpan<byte> data)
+    {
+        CffFont font;
+        try
+        {
+            font = CffFont.Load(data);
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        FuzzAssert.Equal(6, font.FontMatrix.Count, "A matrix has six values");
+        FuzzAssert.True(font.FontMatrix.All(double.IsFinite), "A value of the matrix is not finite");
+        for (var code = 0; code < 256; code++)
+        {
+            FuzzAssert.True((uint)font.GetGlyphByCode(code) < (uint)font.GlyphCount, "The encoding gives a glyph that is not in the font");
+        }
+
+        var names = new HashSet<string>(ReferenceEqualityComparer.Instance);
+        var customNamesLength = 0L;
+        for (var glyph = 0; glyph < font.GlyphCount; glyph++)
+        {
+            FuzzAssert.True((uint)font.GetGlyphByCid(glyph) < (uint)Math.Max(font.GlyphCount, glyph + 1), "A CID gives a glyph that is not in the font");
+            if (font.GetGlyphName(glyph) is not { } name)
+                continue;
+
+            FuzzAssert.True(!font.IsCidKeyed, "A glyph of a CID-keyed font has a name");
+            FuzzAssert.Equal(name, font.GetGlyphName(font.GetGlyphByName(name)), "The glyph of a name has another name");
+            if (names.Add(name) && Array.IndexOf(CffStandardStrings.Names, name) < 0)
+            {
+                customNamesLength += name.Length;
+            }
+        }
+
+        FuzzAssert.True(customNamesLength <= data.Length, $"The names of the glyphs have {customNamesLength} characters, more than the program");
+        for (var glyph = 0; glyph < Math.Min(font.GlyphCount, 64); glyph++)
+        {
+            var sink = new ClosedContoursSink();
+            var budget = new GlyphBudget(Limits);
+            try
+            {
+                font.DecodeOutline(glyph, sink, ref budget);
+            }
+            catch (FontException)
+            {
+                continue;
+            }
+
+            FuzzAssert.True(!sink.IsOpen, $"The last contour of the glyph {glyph} is not closed");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCffProgramSeeds()
+    {
+        foreach (var seed in GetFontSeeds())
+        {
+            if (!seed.Name.EndsWith(".otf", StringComparison.Ordinal))
+                continue;
+
+            foreach (var face in FontLoader.Load(seed.Data, SharedEnvironment))
+            {
+                if (face.Outlines is FontOutlineKind.Cff && face.TryGetTable(FontTags.Cff, out var table))
+                {
+                    yield return (seed.Name, table.ToArray());
+                    yield return ("subset-" + seed.Name, FontSubsetter.SubsetCff(face, [1, 2, 3], "ABCDEF+Fuzz"));
+                }
+            }
+        }
+    }
+
     private static int[] GetInstanceCoordinates(FontFace face, int selector)
     {
         var coordinates = new int[face.Axes.Length];
@@ -944,7 +1058,34 @@ public static class FontsFuzzTargets
         {
             CheckLineMetrics(face);
             ShapeFace(face, characters, settings, compareWithCache: (flags & 0x08) != 0);
+            CheckLayoutFeatures(face, script);
+            if ((flags & 0x80) != 0 && face.Axes.Length > 0 && TryGetInstance(face, InstanceOfMaximums) is { } instance)
+            {
+                ShapeFace(instance, characters, settings, compareWithCache: (flags & 0x08) != 0);
+                CheckLayoutFeatures(instance, script);
+            }
         }
+    }
+
+    /// <summary>
+    /// Shapes a text with valid lookups of every type made from the input (<see cref="FontLookupProgram"/>), whose rules
+    /// apply each other: an option byte gives the direction and whether the shaping with a cache is compared, then come the
+    /// length of the text, a byte per run of characters, some of them long, and the lookups.
+    /// </summary>
+    [FuzzTarget("fonts-lookups", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetLookupSeeds))]
+    internal static void Lookups(byte flags, byte lengthByte, ReadOnlySpan<byte> data)
+    {
+        var length = Math.Min(lengthByte % (MaxShapedCharacters + 1), data.Length);
+        var text = FontLookupProgram.WriteText(data[..length], longRun: 48);
+        var tables = new SortedDictionary<uint, byte[]>(LookupBaseTables.Value);
+        foreach (var (tag, table) in FontLookupProgram.Write(data[length..]))
+        {
+            tables[ShapingFeature.ToTag(tag)] = table;
+        }
+
+        var settings = new ShapingSettings(UnicodeScript.Latin, Languages: [], IsRightToLeft: (flags & 0x01) != 0, IsVertical: false, AreCharactersMirrored: false, Features: [], PointSize: 0);
+        ShapeText(FontLoader.Load(FontSubsetter.WriteSfnt(FontTags.TrueType, tables), SharedEnvironment)[0], text, settings, compareWithCache: (flags & 0x02) != 0);
     }
 
     /// <summary>
@@ -1023,9 +1164,9 @@ public static class FontsFuzzTargets
 
     /// <summary>
     /// Reorders the glyphs of a syllable in one pass: an option byte gives the reordering (the glyphs drawn before the
-    /// base of the universal model, the sort of Myanmar, the matras of the Indic model) and whether the clusters do not
-    /// decrease, three bytes give the range, then two bytes per glyph give its class or its place, and its cluster. The
-    /// glyphs and the clusters are those of the moves one at a time.
+    /// base of the universal model, the sort of Myanmar, the matras of the Indic model, the subscript ro and the vowels of
+    /// Khmer) and whether the clusters do not decrease, three bytes give the range, then two bytes per glyph give its class
+    /// or its place, and its cluster. The glyphs and the clusters are those of the moves one at a time.
     /// </summary>
     [FuzzTarget("fonts-syllable-reordering", MaxLength = 1024)]
     [FuzzSeedSource(nameof(GetSyllableReorderingSeeds))]
@@ -1044,6 +1185,23 @@ public static class FontsFuzzTargets
         }
 
         var expected = new GlyphBuffer(Limits);
+        if ((options & 0x40) != 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                buffer.Info[i].SyllableCategory = KhmerReorderingCategories[data[2 * i] % KhmerReorderingCategories.Length];
+            }
+
+            var start = count == 0 ? 0 : startByte % count;
+            var end = start + (endByte % (count - start + 1));
+            var hasCfar = (limitByte & 1) != 0;
+            CopyGlyphs(buffer, expected);
+            MoveToStartOneAtATime(expected, start, end, hasCfar);
+            KhmerShaper.MoveToStart(buffer, start, end, KhmerFirstBit, hasCfar);
+            CheckReorderedGlyphs(expected, buffer);
+            return;
+        }
+
         switch (options % 3)
         {
             case 0:
@@ -1087,8 +1245,14 @@ public static class FontsFuzzTargets
             }
         }
 
-        for (var i = 0; i < count; i++)
+        CheckReorderedGlyphs(expected, buffer);
+    }
+
+    private static void CheckReorderedGlyphs(GlyphBuffer expected, GlyphBuffer buffer)
+    {
+        for (var i = 0; i < expected.Length; i++)
         {
+            FuzzAssert.Equal(expected.Info[i].Mask, buffer.Info[i].Mask, $"The features of the glyph {i} are not those of the moves one at a time");
             FuzzAssert.True(expected.Info[i].CodePoint == buffer.Info[i].CodePoint && expected.Info[i].Cluster == buffer.Info[i].Cluster && expected.Info[i].LigatureComponent == buffer.Info[i].LigatureComponent, $"The glyph {i} is {expected.Info[i].CodePoint:X4}={expected.Info[i].Cluster}, not {buffer.Info[i].CodePoint:X4}={buffer.Info[i].Cluster}");
         }
     }
@@ -1194,6 +1358,55 @@ public static class FontsFuzzTargets
         }
     }
 
+    private static void MoveToStartOneAtATime(GlyphBuffer buffer, int start, int end, bool hasCfar)
+    {
+        var info = buffer.Info;
+        var (coeng, ro, vowel) = (KhmerReorderingCategories[1], KhmerReorderingCategories[2], KhmerReorderingCategories[3]);
+        _ = KhmerShaper.Plan.TryGet(ShapingFeature.ToTag("pref"), out _, out var pref);
+        _ = KhmerShaper.Plan.TryGet(ShapingFeature.ToTag("cfar"), out _, out var cfar);
+        var subscripts = 0;
+        for (var i = start + 1; i < end; i++)
+        {
+            if (info[i].SyllableCategory == coeng && subscripts <= 2 && i + 1 < end)
+            {
+                subscripts++;
+                if (info[i + 1].SyllableCategory != ro)
+                    continue;
+
+                info[i].Mask |= 1u << (KhmerFirstBit + pref);
+                info[i + 1].Mask |= 1u << (KhmerFirstBit + pref);
+                buffer.MergeClusters(start, i + 2);
+                var pair = info[i..(i + 2)].ToArray();
+                info[start..i].CopyTo(info[(start + 2)..]);
+                pair.CopyTo(info[start..]);
+                if (hasCfar)
+                {
+                    foreach (ref var following in info[(i + 2)..end])
+                    {
+                        following.Mask |= 1u << (KhmerFirstBit + cfar);
+                    }
+                }
+
+                subscripts = 2;
+            }
+            else if (info[i].SyllableCategory == vowel)
+            {
+                buffer.MergeClusters(start, i + 1);
+                var moved = info[i];
+                info[start..i].CopyTo(info[(start + 1)..]);
+                info[start] = moved;
+            }
+        }
+    }
+
+    private static byte[] GetKhmerReorderingCategories()
+    {
+        // A consonant, the coeng, the ro and a vowel drawn before the syllable
+        GlyphInfo[] info = [new() { CodePoint = 0x1780 }, new() { CodePoint = 0x17D2 }, new() { CodePoint = 0x179A }, new() { CodePoint = 0x17C1 }];
+        KhmerShaper.FindSyllables(info);
+        return [.. info.Select(glyph => glyph.SyllableCategory)];
+    }
+
     // The seeds of the syllable target: the runs of the unit tests, and every character of each model
     private static IEnumerable<(string Name, byte[] Data)> GetSyllableSeeds()
     {
@@ -1226,10 +1439,10 @@ public static class FontsFuzzTargets
     // The seeds of the reordering target: each reordering, with clusters that do not decrease and with others
     private static IEnumerable<(string Name, byte[] Data)> GetSyllableReorderingSeeds()
     {
-        for (byte options = 0; options < 6; options++)
+        for (byte options = 0; options < 8; options++)
         {
             var glyphs = Enumerable.Range(0, 40).SelectMany(i => new[] { (byte)((i * 7) + (i % 3 == 0 ? 2 : 0)), (byte)(i * 5) }).ToArray();
-            var value = (byte)(options < 3 ? options : 0x80 | (options - 3));
+            var value = options switch { < 3 => options, < 6 => (byte)(0x80 | (options - 3)), 6 => (byte)0x40, _ => (byte)0xC0 };
             yield return ($"reordering-{value:X2}", [value, 3, 30, 40, .. glyphs]);
         }
     }
@@ -1279,7 +1492,12 @@ public static class FontsFuzzTargets
             }
         }
 
-        var shapedText = text.ToString();
+        ShapeText(face, text.ToString(), settings, compareWithCache);
+    }
+
+    // Shapes a text in every way that must give the same glyphs
+    private static void ShapeText(FontFace face, string shapedText, ShapingSettings settings, bool compareWithCache)
+    {
         var allocator = SharedEnvironment.CreateAllocator("fuzz");
         using var scratch = new GlyphScratch(allocator);
         var buffer = new GlyphBuffer(Limits);
@@ -1289,8 +1507,8 @@ public static class FontsFuzzTargets
             CheckShapedGlyphs(face, shapedText, settings, expected);
         }
 
-        // The passes of the substitutions without context write their glyphs to a second array: changing the glyphs in
-        // place gives every field of every glyph, and the same error
+        // The passes of the substitutions without context write their glyphs to a second array, and those of the contextual
+        // lookups leave a gap: changing the glyphs in place gives every field of every glyph, and the same error
         var inPlace = new GlyphBuffer(Limits) { DisablesOutput = true };
         var inPlaceOutcome = Shape(inPlace, face, shapedText, settings, scratch, cache: null);
         FuzzAssert.Equal(expected.Error, inPlaceOutcome.Error, "Shaping in place does not fail as shaping with an output");
@@ -1300,13 +1518,32 @@ public static class FontsFuzzTargets
             FuzzAssert.True(inPlaceOutcome.Positions.AsSpan().SequenceEqual(expected.Positions), "Shaping in place does not give the positions of shaping with an output");
         }
 
+        CheckEmptyRange(face, shapedText, settings, scratch, expected);
+
+        // The searches of a lookup go on where the ones before them stopped: reading every glyph gives the same glyphs, for
+        // more operations
+        var everyGlyph = new GlyphBuffer(Limits) { ReadsEveryGlyph = true };
+        var everyGlyphOutcome = Shape(everyGlyph, face, shapedText, settings, scratch, cache: null);
+        if (expected.Glyphs is not null && everyGlyphOutcome.Glyphs is not null)
+        {
+            FuzzAssert.True(everyGlyph.Info.SequenceEqual(buffer.Info, EqualityComparer<GlyphInfo>.Default), "Reading every glyph a lookup passes over does not give the glyphs of shaping");
+            FuzzAssert.True(everyGlyphOutcome.Positions.AsSpan().SequenceEqual(expected.Positions), "Reading every glyph a lookup passes over does not give the positions of shaping");
+        }
+
         if (!compareWithCache)
             return;
 
-        // The second run uses the plan the first one kept, in a buffer that was cleared
+        // The second run uses the plan the first one kept, in a buffer that was cleared,
+        // and the last run keeps the kerning of two pairs only: the lookups are applied to the others
         var cache = new ShapingCache();
-        for (var run = 0; run < 2; run++)
+        var unsafeToBreak = GetUnsafeToBreak(buffer);
+        for (var run = 0; run < 3; run++)
         {
+            if (run == 2)
+            {
+                cache = new ShapingCache { MaxKerningPairs = 2 };
+            }
+
             buffer.Clear();
             var actual = Shape(buffer, face, shapedText, settings, scratch, cache);
             FuzzAssert.Equal(expected.Error, actual.Error, $"The run {run} with a cache does not fail as the run without one");
@@ -1315,8 +1552,113 @@ public static class FontsFuzzTargets
                 FuzzAssert.Equal(expected.Glyphs.Length, actual.Glyphs.Length, $"The run {run} with a cache does not have the glyphs of the run without one");
                 FuzzAssert.True(expected.Glyphs.AsSpan().SequenceEqual(actual.Glyphs), $"The run {run} with a cache does not have the glyphs of the run without one");
                 FuzzAssert.True(expected.Positions.AsSpan().SequenceEqual(actual.Positions), $"The run {run} with a cache does not have the positions of the run without one");
+                FuzzAssert.True(unsafeToBreak.AsSpan().SequenceEqual(GetUnsafeToBreak(buffer)), $"The run {run} with a cache is not safe to break where the run without one is");
             }
         }
+    }
+
+    private static bool[] GetUnsafeToBreak(GlyphBuffer buffer)
+    {
+        var result = new bool[buffer.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = buffer.Info[i].IsUnsafeToBreak;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Checks the lookups of the features of a script, which the plans and the queries read together, against the ones
+    /// read one by one: the lookups of each feature the language system lists, or of the feature that replaces it in the
+    /// instance.
+    /// </summary>
+    private static void CheckLayoutFeatures(FontFace face, UnicodeScript script)
+    {
+        Span<uint> scripts = stackalloc uint[OpenTypeScript.MaxTagCount];
+        scripts = scripts[..OpenTypeScript.GetTags(script, scripts)];
+        foreach (var isPositioning in new[] { false, true })
+        {
+            var data = isPositioning ? face.GposData.Span : face.GsubData.Span;
+            if ((isPositioning ? face.Gpos : face.Gsub) is not { } table)
+                continue;
+
+            ReadOnlySpan<int> coordinates = face.Instance is { } instance ? instance.Coordinates : default;
+            try
+            {
+                var system = table.FindLanguageSystem(data, scripts, languages: []);
+                if (system == 0)
+                    continue;
+
+                var substitutions = table.FindFeatureSubstitutions(data, coordinates);
+                var remaining = MaxComparedLookups;
+                var tags = new HashSet<uint>();
+                var count = Math.Min(LayoutTable.GetFeatureCount(data, system), MaxComparedLookups);
+                for (var i = 0; i < count; i++)
+                {
+                    var tag = table.GetFeatureTag(data, LayoutTable.GetFeatureIndex(data, system, i));
+                    if (!tags.Add(tag))
+                        continue;
+
+                    var actual = new LayoutFeatures(table, data, coordinates).GetLookups(system, tag);
+                    if (ReadFeatureLookups(table, data, system, tag, substitutions, ref remaining) is not { } expected)
+                        break;
+
+                    FuzzAssert.True(expected.SequenceEqual(actual), "The lookups of a feature are not the ones read one by one");
+                }
+            }
+            catch (FontException)
+            {
+                // A table is read when it is used: a feature can be malformed or name too many lookups
+            }
+        }
+    }
+
+    /// <summary>Reads the lookups of a feature one by one; <see langword="null"/> when they are too many.</summary>
+    private static SortedSet<int>? ReadFeatureLookups(LayoutTable table, ReadOnlySpan<byte> data, int system, uint tag, int substitutions, ref int remaining)
+    {
+        var result = new SortedSet<int>();
+        var lookupCount = table.GetLookupCount(data);
+        for (var i = 0; i < LayoutTable.GetFeatureCount(data, system); i++)
+        {
+            var feature = LayoutTable.GetFeatureIndex(data, system, i);
+            if (table.GetFeatureTag(data, feature) != tag)
+                continue;
+
+            var count = table.GetFeatureLookupCount(data, feature, substitutions);
+            remaining -= count + 1;
+            if (remaining < 0)
+                return null;
+
+            for (var j = 0; j < count; j++)
+            {
+                if (table.GetFeatureLookup(data, feature, j, substitutions) is var lookup && lookup < lookupCount)
+                {
+                    result.Add(lookup);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // A feature the caller sets for none of the characters has the value of a run that does not name it: the features
+    // of every run, those of the shaping models, and one that is off
+    private static void CheckEmptyRange(FontFace face, string text, ShapingSettings settings, GlyphScratch scratch, ShapingOutcome expected)
+    {
+        var tag = ShapingFeature.ToTag(RangeFeatures[(text.Length + settings.Features.Length) % RangeFeatures.Length]);
+        if (expected.Glyphs is null || settings.Features.Any(feature => feature.Tag == tag))
+            return;
+
+        var feature = new ShapingFeature(tag, text.Length % 3, text.Length, text.Length + 1);
+        var actual = Shape(new GlyphBuffer(Limits), face, text, settings with { Features = [.. settings.Features, feature] }, scratch, cache: null);
+
+        // The lookups of a feature that is off are counted as soon as the caller names it
+        if (actual.Glyphs is null)
+            return;
+
+        FuzzAssert.True(expected.Glyphs.AsSpan().SequenceEqual(actual.Glyphs), $"The feature {tag:X8} set for no character changes the glyphs");
+        FuzzAssert.True(expected.Positions.AsSpan().SequenceEqual(actual.Positions), $"The feature {tag:X8} set for no character changes the positions");
     }
 
     private static ShapingOutcome Shape(GlyphBuffer buffer, FontFace face, string text, ShapingSettings settings, GlyphScratch scratch, ShapingCache? cache)
@@ -1686,6 +2028,13 @@ public static class FontsFuzzTargets
                 continue;
             }
 
+            if (isTrueType && subsetBox is { } written)
+            {
+                // The subset declares the box of the points it writes, and the outline and its box are placed by the same bearing
+                FuzzAssert.True(subset.TryGetGlyphBounds(glyph, scratch, out var declared), $"The glyph {glyph} of the subset of the instance has an outline without box");
+                FuzzAssert.True(declared.XMin <= written.XMin && declared.YMin <= written.YMin && declared.XMax >= written.XMax && declared.YMax >= written.YMax, $"The outline of the glyph {glyph} of the subset of the instance is not in its box: {written}, {declared}");
+            }
+
             // The differences between the points of a glyph in this range can always be described
             const int MaxCoordinate = 16000;
             if (subsetBox is not { } actual)
@@ -1780,7 +2129,35 @@ public static class FontsFuzzTargets
         tables[FontTags.Cff] = cff;
         var subset = LoadSingle(FontSubsetter.WriteSfnt(FontTags.OpenTypeCff, tables), "The CFF subset");
         CompareGlyphs(face, subset, closure);
+        CompareFontMatrices(face, cff);
         CompareAccentedGlyphs(face, cff, closure);
+    }
+
+    /// <summary>
+    /// Checks that the outlines of the subset have the size of the ones of the font: the matrix is the one of the font,
+    /// or the one of its units per em when the font has none.
+    /// </summary>
+    private static void CompareFontMatrices(FontFace face, byte[] subset)
+    {
+        if (!face.TryGetTable(FontTags.Cff, out var table))
+            return;
+
+        CffFont original;
+        try
+        {
+            original = CffFont.Load(table.Span);
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        var actual = CffFont.Load(subset).FontMatrix;
+        if (actual.SequenceEqual(original.FontMatrix))
+            return;
+
+        FuzzAssert.True(original.FontMatrix.SequenceEqual([0.001, 0, 0, 0.001, 0, 0]), "The subset changes the matrix of the font");
+        FuzzAssert.True(actual.SequenceEqual([1d / face.UnitsPerEm, 0, 0, 1d / face.UnitsPerEm, 0, 0]), "The matrix of the subset is not the one of the units per em of the font");
     }
 
     /// <summary>
@@ -1875,6 +2252,14 @@ public static class FontsFuzzTargets
 
             if (closure.Contains(glyph))
             {
+                // A glyph whose data is cut has no outline, and the padding the subset adds after it can complete its last
+                // component, whose metrics place the box: the box has the same size
+                if (original != actual && face.Outlines is FontOutlineKind.TrueType && !HasValidOutline(face, glyph, scratch))
+                {
+                    original = GetBoundsSize(face, glyph, scratch);
+                    actual = GetBoundsSize(subset, glyph, scratch);
+                }
+
                 FuzzAssert.Equal(original, actual, $"The subset changes the bounds of the glyph {glyph}");
             }
             else if (actual != "none")
@@ -1885,6 +2270,22 @@ public static class FontsFuzzTargets
             }
         }
     }
+
+    private static bool HasValidOutline(FontFace face, int glyph, GlyphScratch scratch)
+    {
+        try
+        {
+            _ = DecodeBounds(face, glyph, scratch);
+            return true;
+        }
+        catch (FontException)
+        {
+            return false;
+        }
+    }
+
+    private static string GetBoundsSize(FontFace face, int glyph, GlyphScratch scratch)
+        => face.TryGetGlyphBounds(glyph, scratch, out var bounds) ? $"{bounds.XMax - bounds.XMin} from {bounds.YMin} to {bounds.YMax}" : "none";
 
     private static string GetBounds(FontFace face, int glyph, GlyphScratch scratch)
     {
@@ -2150,6 +2551,30 @@ public static class FontsFuzzTargets
         // storage locations 0 and 254 (WS), and rounds the twilight point 199 (SZP0 0, MDAP[r])
         yield return ("boxes-state", [(byte)boxes, 12, 0x01 | 0x04, 0, 200, 255, 0, 0, 16, 0, 3, 0xB0, 0, 0x21, 0xB1, 0, 7, 0x42, 0xB1, 254, 7, 0x42, 0xB0, 0, 0x13, 0xB0, 199, 0x2F]);
 
+        // The rules of the instructions, with the programs of the conformance tests of the hinting: the rounding mode the
+        // control value program leaves (SROUND), IP between a point of the glyph and a twilight point, MIRP, MSIRP and
+        // MIAP of twilight points along a diagonal freedom vector, ISECT, IUP, GETVARIATION and an IDEF of its opcode and
+        // of the next one, and the values that are pushed and moved (NPUSHB, MINDEX)
+        foreach (var (name, prep, fpgm, instructions) in ((string, string, string, string)[])
+        [
+            ("rounding-mode", "B00076", "", "01B50001020304052F2F2F2F2F2F"),
+            ("ip-twilight", "", "", "01B00013B3010100003E3EB00113B00014B40504030201B00517B00011B0011239"),
+            ("mirp", "", "", "01B00010B0001D400A05010401030102010101E4E4E4E4E4"),
+            ("msirp-twilight", "", "", "03B92D412D410BB00016B100003EB00010B101643A01B00015B1020147B0011548"),
+            ("miap-twilight", "", "", "03B92D412D410BB00016B3010100013E3F01B00015B1020046B0011548"),
+            ("isect", "", "", "01B408070603020FB400080702010F"),
+            ("iup", "", "", "01B102032FB1031448B1078248B108C8483100B1075A48B1080A48B9000102BC4830"),
+            ("idef-91", "", "B09189202D", "01B10164916048"),
+            ("idef-92", "", "B09289B10164482D", "0192"),
+            ("getvariation", "", "", "9121"),
+            ("push-mindex", "", "", "400401020304B0042621212121"),
+        ])
+        {
+            var fpgmTable = Convert.FromHexString(fpgm);
+            var prepTable = Convert.FromHexString(prep);
+            yield return ("rule-" + name, [(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 8, 4, 4, 2, 16, .. Section(fpgmTable), .. Section(prepTable), .. Convert.FromHexString(instructions)]);
+        }
+
         static byte[] Section(byte[]? table) => table is null ? [0, 0] : [(byte)(table.Length >> 8), (byte)table.Length, .. table];
     }
 
@@ -2214,8 +2639,8 @@ public static class FontsFuzzTargets
         byte[] marks = [.. Enumerable.Range(0, MaxShapedCharacters / 8).SelectMany(i => new byte[] { (byte)i, 0xF4, 0xF5, 0xF4, 0xF8, 0xFA, 0xF7, 0xF9 })];
         yield return ("marks-boxes.ttf", [0x00, 1, 0x00, 0x00, 0, (byte)marks.Length, .. marks, .. boxes]);
 
-        // A substitution without context makes 64 glyphs of each A, and a contextual lookup doubles each of them in
-        // place: the glyphs it moves are charged to the budget of the run
+        // A substitution without context makes 64 glyphs of each A, and a contextual lookup doubles each of them, leaving a
+        // gap where it does
         var tables = CopyTables(FontLoader.Load(boxes, SharedEnvironment)[0]);
         tables[FontTags.Gsub] = CreateMultiplyingSubstitutions(glyph: 2, copies: 64);
         yield return ("multiplying-boxes.ttf", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, tables)]);
@@ -2229,6 +2654,63 @@ public static class FontsFuzzTargets
         var markTables = new SortedDictionary<uint, byte[]>(layoutTables) { [FontTags.Gpos] = WriteMarkToBase(baseGlyph: 3, markGlyph: 9) };
         markTables.Remove(FontTags.Gsub);
         yield return ("mark-to-base", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, markTables)]);
+
+        // Lookups that kern pairs in two groups, with a cache, and a language system that repeats its features
+        var kerningTables = new SortedDictionary<uint, byte[]>(layoutTables) { [FontTags.Gpos] = WriteKerningGroups(firstGlyph: 2, glyphCount: 4) };
+        kerningTables.Remove(FontTags.Gsub);
+        yield return ("kerning-groups", [0x08, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, kerningTables)]);
+
+        // An instance whose features replace the ones of the table
+        var replaced = GetFontSeeds("Seeds/shaping/").First(seed => seed.Name == "TestRVRN.ttf").Data;
+        yield return ("instance-TestRVRN.ttf", [0x88, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. replaced]);
+    }
+
+    /// <summary>
+    /// Writes a GPOS table whose <c>kern</c> feature, which the language system names twice, has two lookups that adjust
+    /// the first glyph of pairs, and between them a lookup that adjusts single glyphs.
+    /// </summary>
+    private static byte[] WriteKerningGroups(int firstGlyph, int glyphCount)
+    {
+        var last = firstGlyph + glyphCount - 1;
+
+        // The lookup and its subtable: a pair adjustment of format 2, with a class for the glyphs that have the coverage
+        int[] pairs = [2, 0, 1, 8, 2, 20, 4, 0, 30, 40, 1, 2, 0, 0xFFCE, 2, 1, firstGlyph, last, 0, 2, 0, 0, 0, 0, 2, 1, firstGlyph, last, 1];
+        int[] single = [1, 0, 1, 8, 1, 8, 4, 7, 1, 1, firstGlyph];
+
+        // The header, the script list at 10, the feature list at 32, the lookup list at 50
+        int[] words =
+        [
+            1, 0, 10, 32, 50,
+            1, 0x4446, 0x4C54, 8, 4, 0, 0, 0xFFFF, 2, 0, 0,
+            1, 0x6B65, 0x726E, 8, 0, 3, 0, 1, 2,
+            3, 8, 8 + (pairs.Length * 2), 8 + (pairs.Length * 2) + (single.Length * 2),
+            .. pairs, .. single, .. pairs,
+        ];
+        var table = new byte[words.Length * 2];
+        for (var i = 0; i < words.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(i * 2), (ushort)words[i]);
+        }
+
+        return table;
+    }
+
+    // The seeds of the lookup target: random lookups, with a text of every character and with long runs of each of them
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeds.")]
+    private static IEnumerable<(string Name, byte[] Data)> GetLookupSeeds()
+    {
+        var random = new Random(97);
+        for (var i = 0; i < 48; i++)
+        {
+            var program = new byte[400];
+            random.NextBytes(program);
+            var character = (byte)(i % FontLookupProgram.Characters.Length);
+            var other = (byte)(random.Next(FontLookupProgram.Characters.Length));
+            byte[] text = i % 2 == 0
+                ? [.. Enumerable.Range(0, 40).Select(_ => (byte)random.Next(256))]
+                : [0, (byte)(0xF0 | character), other, (byte)(0xF0 | character), 1, (byte)(0xF0 | other), (byte)(0xF0 | character), 2];
+            yield return ($"lookups-{i}", [(byte)(i % 4), (byte)text.Length, .. text, .. program]);
+        }
     }
 
     /// <summary>
@@ -2629,6 +3111,415 @@ public static class FontsFuzzTargets
         FuzzAssert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count(), "A name has a value twice");
     }
 
+    /// <summary>
+    /// Reads a <c>cmap</c> table for a number of glyphs. A character has the same glyph at each call, a glyph of the font, and
+    /// the same one when the table was read for another number of glyphs that has it. The covered ranges are sorted and
+    /// disjoint, and are the characters that have a glyph: they are compared for the Basic Multilingual Plane, and around the
+    /// ends of the ranges and the values of the table for the other planes.
+    /// </summary>
+    [FuzzTarget("fonts-character-map", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetCharacterMapSeeds))]
+    [FuzzDictionary(nameof(CharacterMapTokens))]
+    internal static void ReadCharacterMap(ushort glyphCount, ReadOnlySpan<byte> data)
+    {
+        CmapTable map;
+        try
+        {
+            map = CmapTable.Read(data.ToArray(), glyphCount);
+        }
+        catch (InvalidFontException)
+        {
+            return;
+        }
+
+        var ranges = map.GetCoveredRanges();
+        FuzzAssert.True(ranges.Length % 2 == 0, "A range has no end");
+        var characters = new HashSet<int>(Enumerable.Range(0, 0x10000));
+        for (var i = 0; i < ranges.Length; i++)
+        {
+            FuzzAssert.True(i == 0 || ranges[i] >= ranges[i - 1] + (i % 2 == 0 ? 2 : 0), "The ranges are not sorted, disjoint and merged");
+            if (i < 2048)
+            {
+                characters.UnionWith([ranges[i] - 1, ranges[i], ranges[i] + 1]);
+            }
+        }
+
+        for (var i = 0; i + 4 <= data.Length && i < 8192; i += 2)
+        {
+            var value = BinaryPrimitives.ReadUInt32BigEndian(data[i..]);
+            if (value is >= 0x10000 and <= 0x110000)
+            {
+                characters.UnionWith([(int)value - 1, (int)value, (int)value + 1]);
+            }
+        }
+
+        var other = CmapTable.Read(data.ToArray(), glyphCount: 0x10000).WithGlyphCount(glyphCount);
+        foreach (var character in characters)
+        {
+            var glyph = map.Map(character);
+            if (glyph < 0 || (glyph != 0 && glyph >= glyphCount) || glyph != map.Map(character))
+                FuzzAssert.Fail($"The glyph of U+{character:X4} is not one of the font");
+
+            if (glyph != other.Map(character))
+                FuzzAssert.Fail($"The glyph of U+{character:X4} depends on the number of glyphs the table was read for");
+
+            // The first range that ends at the character or after it
+            var index = Array.BinarySearch(ranges, character);
+            var isCovered = index >= 0 || ~index % 2 == 1;
+            if (isCovered != (glyph != 0))
+                FuzzAssert.Fail($"The covered ranges and the glyph of U+{character:X4} disagree");
+        }
+    }
+
+    /// <summary>
+    /// Loads a font alone, then as the two faces of a collection that have the same tables: both faces have the names, the
+    /// style, the instances, the characters and the advances of the font, and the collection fails to load as the font does.
+    /// </summary>
+    [FuzzTarget("fonts-collection", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetCollectionSeeds))]
+    internal static void ReadCollection(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 12 || BinaryPrimitives.ReadUInt32BigEndian(data) is not (FontTags.TrueType or FontTags.AppleTrueType or FontTags.OpenTypeCff))
+            return;
+
+        // The header of the collection, two copies of the directory, then the font with its own directory
+        var directoryLength = 12 + (BinaryPrimitives.ReadUInt16BigEndian(data[4..]) * 16);
+        if (directoryLength > data.Length)
+            return;
+
+        var start = 20 + (directoryLength * 2);
+        var file = new byte[start + data.Length];
+        "ttcf\0\x01\0\0\0\0\0\x02"u8.CopyTo(file);
+        data.CopyTo(file.AsSpan(start));
+        for (var i = 0; i < 2; i++)
+        {
+            var directory = file.AsSpan(20 + (i * directoryLength), directoryLength);
+            BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12 + (i * 4)), (uint)(20 + (i * directoryLength)));
+            data[..directoryLength].CopyTo(directory);
+            for (var record = 12; record < directoryLength; record += 16)
+            {
+                // A table outside the font stays outside the collection
+                var offset = BinaryPrimitives.ReadUInt32BigEndian(directory[(record + 8)..]);
+                BinaryPrimitives.WriteUInt32BigEndian(directory[(record + 8)..], (uint)Math.Min(uint.MaxValue, (long)offset + start));
+            }
+        }
+
+        var (error, alone) = Load(data);
+        var (collectionError, faces) = Load(file);
+
+        // The tables of the font can overlap: a collection reads less of them
+        if (collectionError is FontResourceLimitException { Kind: FontResourceLimitKind.FontBytes })
+            return;
+
+        FuzzAssert.Equal(error?.Message, collectionError?.Message, "A font loads differently in a collection");
+        if (alone is null || faces is null)
+            return;
+
+        var font = alone[0];
+        FuzzAssert.Equal(2, faces.Length, "The collection does not have two faces");
+        foreach (var face in faces)
+        {
+            FuzzAssert.Equal(Describe(font), Describe(face), "A face of a collection is not the font it is made of");
+            for (var i = 0; i < font.NamedInstances.Length; i++)
+            {
+                FuzzAssert.True(font.NamedInstances[i].Coordinates.SequenceEqual(face.NamedInstances[i].Coordinates), "A named instance of a face of a collection is not the one of the font");
+            }
+
+            for (var character = 0; character < 0x3000; character++)
+            {
+                if (font.MapCodePoint(character) != face.MapCodePoint(character))
+                    FuzzAssert.Fail($"U+{character:X4} has another glyph in a collection");
+            }
+
+            for (var glyph = 0; glyph < Math.Min(font.GlyphCount, MaxComparedGlyphs); glyph++)
+            {
+                if (font.GetAdvanceWidth(glyph) != face.GetAdvanceWidth(glyph))
+                    FuzzAssert.Fail($"The glyph {glyph} has another advance in a collection");
+            }
+        }
+
+        FuzzAssert.True(faces[0].NamedInstances == faces[1].NamedInstances, "The faces of a collection do not share their instances");
+
+        static (string, string, string?, int, int, int, FontOutlineKind, int, int, bool) Describe(FontFace face)
+            => (face.FamilyName, face.SubfamilyName, face.PostScriptName, face.Weight, face.WidthClass, face.GlyphCount, face.Outlines, face.Axes.Length, face.NamedInstances.Length, face.HasLegacyKerning);
+
+        static (FontException? Error, FontFace[]? Faces) Load(ReadOnlySpan<byte> file)
+        {
+            try
+            {
+                return (null, FontLoader.Load(file, SharedEnvironment));
+            }
+            catch (FontException exception)
+            {
+                return (exception, null);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCollectionSeeds()
+        => GetFontSeeds().Where(seed => BinaryPrimitives.ReadUInt32BigEndian(seed.Data) is FontTags.TrueType or FontTags.AppleTrueType or FontTags.OpenTypeCff);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCharacterMapSeeds()
+    {
+        // The tables of the fonts, then the ones of the unit tests: a symbol font with another subtable, groups in order
+        // and out of order, the codes of Macintosh Roman, and an encoding that is not supported.
+        foreach (var seed in GetFontSeeds())
+        {
+            var faces = FontLoader.Load(seed.Data, SharedEnvironment);
+            if (faces[0].TryGetTable(FontTags.Cmap, out var table) && table.Length < 12 * 1024)
+                yield return (seed.Name, WithGlyphCount(faces[0].GlyphCount, table.ToArray()));
+        }
+
+        byte[] symbol = WriteSegments((0xF041, 0xF043, 2));
+        yield return ("symbol", WithGlyphCount(10, WriteCharacterMaps((0, 3, WriteSegments(('B', 'B', 5), (0x3B1, 0x3B1, 6))), (3, 0, symbol))));
+        yield return ("segments-overlap", WithGlyphCount(10, WriteCharacterMaps((3, 1, WriteSegments((0x100, 0x120, 2), ('A', 'Z', 1), (0x110, 0x140, 1))))));
+        yield return ("groups", WithGlyphCount(10, WriteCharacterMaps((3, 10, WriteGroups(12, ('A', 'C', 2), ('D', 'F', 0), (0x1FFFF, 0x20002, 1), (0x10FFFE, 0x110005, 3))))));
+        yield return ("groups-many-to-one", WithGlyphCount(10, WriteCharacterMaps((3, 10, WriteGroups(13, ('A', 0x1FFFF, 1), ('B', 'C', 0), (0x20000, 0x20005, 2))))));
+        yield return ("macintosh", WithGlyphCount(300, WriteCharacterMaps((1, 0, [0, 0, 1, 6, 0, 0, .. Enumerable.Range(0, 256).Select(code => (byte)code)]))));
+        yield return ("unsupported", WithGlyphCount(10, WriteCharacterMaps((3, 2, symbol))));
+
+        static byte[] WithGlyphCount(int glyphCount, byte[] table) => [(byte)glyphCount, (byte)(glyphCount >> 8), .. table];
+    }
+
+    private static byte[] WriteCharacterMaps(params (int Platform, int Encoding, byte[] Subtable)[] subtables)
+    {
+        var header = new byte[4 + (subtables.Length * 8)];
+        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(2), (ushort)subtables.Length);
+        var offset = header.Length;
+        for (var i = 0; i < subtables.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(4 + (i * 8)), (ushort)subtables[i].Platform);
+            BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(6 + (i * 8)), (ushort)subtables[i].Encoding);
+            BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(8 + (i * 8)), (uint)offset);
+            offset += subtables[i].Subtable.Length;
+        }
+
+        return [.. header, .. subtables.SelectMany(subtable => subtable.Subtable)];
+    }
+
+    /// <summary>Writes a format 4 subtable: each segment maps consecutive characters to consecutive glyphs.</summary>
+    private static byte[] WriteSegments(params (int Start, int End, int Glyph)[] segments)
+    {
+        var count = segments.Length;
+        var result = new byte[16 + (count * 8)];
+        BinaryPrimitives.WriteUInt16BigEndian(result, 4);
+        BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(2), (ushort)result.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(6), (ushort)(count * 2));
+        for (var i = 0; i < count; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(14 + (i * 2)), (ushort)segments[i].End);
+            BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(16 + (count * 2) + (i * 2)), (ushort)segments[i].Start);
+            BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(16 + (count * 4) + (i * 2)), (ushort)(segments[i].Glyph - segments[i].Start));
+        }
+
+        return result;
+    }
+
+    private static byte[] WriteGroups(int format, params (uint Start, uint End, int Glyph)[] groups)
+    {
+        var result = new byte[16 + (groups.Length * 12)];
+        BinaryPrimitives.WriteUInt16BigEndian(result, (ushort)format);
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(4), (uint)result.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(12), (uint)groups.Length);
+        for (var i = 0; i < groups.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(16 + (i * 12)), groups[i].Start);
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(20 + (i * 12)), groups[i].End);
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(24 + (i * 12)), (uint)groups[i].Glyph);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Puts the input as the <c>COLR</c> table of a font with three colors: the display list of a glyph must be
+    /// balanced, refer to numbers, paints and stops it has, and be the same the second time; the offsets of the stops of
+    /// a gradient go from 0 to 1 in order; and the box of the glyph contains the clip boxes its fills cover.
+    /// </summary>
+    [FuzzTarget("fonts-color-glyphs", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetColorGlyphSeeds))]
+    [FuzzDictionary(nameof(ColorGlyphTokens))]
+    internal static void ReadColorGlyphs(ReadOnlySpan<byte> data)
+    {
+        var tables = new SortedDictionary<uint, byte[]>(SvgBaseTables.Value)
+        {
+            [FontTags.Colr] = data.ToArray(),
+            [FontTags.Cpal] = FontColorWriter.WriteCpal([[(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 128)]]),
+        };
+        FontFace face;
+        try
+        {
+            face = FontLoader.Load(FontSubsetter.WriteSfnt(FontTags.TrueType, tables), SharedEnvironment)[0];
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        using var scratch = new GlyphScratch(SharedEnvironment.CreateAllocator("fuzz"));
+        for (var glyphId = 0; glyphId < face.GlyphCount; glyphId++)
+        {
+            ColorGlyph? glyph;
+            var budget = new GlyphBudget(Limits);
+            try
+            {
+                glyph = face.BuildColorGlyph(glyphId, palette: 0, scratch, ref budget);
+            }
+            catch (FontException)
+            {
+                continue;
+            }
+
+            if (glyph is null)
+                continue;
+
+            FuzzAssert.True(glyph.Ops.Length <= Limits.MaxGlyphComplexity && glyph.Stops.Length <= Limits.MaxGlyphComplexity, $"The glyph {glyphId} has {glyph.Ops.Length} operations and {glyph.Stops.Length} stops, more than its budget");
+            CheckColorPaints(glyph);
+            CheckColorOperations(glyph);
+
+            budget = new GlyphBudget(Limits);
+            var other = face.BuildColorGlyph(glyphId, palette: 0, scratch, ref budget);
+            FuzzAssert.True(other is not null && glyph.Ops.SequenceEqual(other.Ops) && glyph.Paints.SequenceEqual(other.Paints) && glyph.Stops.SequenceEqual(other.Stops) && glyph.Numbers.SequenceEqual(other.Numbers), $"The glyph {glyphId} has another display list the second time");
+        }
+    }
+
+    private static void CheckColorPaints(ColorGlyph glyph)
+    {
+        foreach (var number in glyph.Numbers)
+        {
+            FuzzAssert.True(double.IsFinite(number), $"The display list has the number {number}");
+        }
+
+        foreach (var paint in glyph.Paints)
+        {
+            FuzzAssert.True(paint.Transform == -1 || (paint.Transform >= 0 && paint.Transform + 6 <= glyph.Numbers.Length), $"The transformation {paint.Transform} of a paint is not in the numbers");
+            FuzzAssert.True(paint.FirstStop >= 0 && paint.StopCount > 0 && paint.FirstStop + paint.StopCount <= glyph.Stops.Length, $"The stops {paint.FirstStop} (+{paint.StopCount}) of a paint are not in the display list");
+            if (paint.Kind == ColorPaintKind.Solid)
+                continue;
+
+            FuzzAssert.True((uint)paint.Geometry < (uint)glyph.Numbers.Length, $"The geometry {paint.Geometry} of a gradient is not in the numbers");
+            var previous = 0d;
+            foreach (var stop in glyph.Stops.Slice(paint.FirstStop, paint.StopCount))
+            {
+                FuzzAssert.True(stop.Offset >= previous && stop.Offset <= 1, $"A stop at {stop.Offset} follows a stop at {previous}");
+                previous = stop.Offset;
+            }
+        }
+    }
+
+    private static void CheckColorOperations(ColorGlyph glyph)
+    {
+        // The box of each open clip, or null for an outline. The first operation can be the clip box of the glyph itself,
+        // which is then the box of the glyph: the other boxes are only drawn within it.
+        var clips = new Stack<(double XMin, double YMin, double XMax, double YMax)?>();
+        var outlines = 0;
+        var layers = 1;
+        var maxClips = 0;
+        var maxLayers = 1;
+        (double XMin, double YMin, double XMax, double YMax)? root = null;
+        for (var i = 0; i < glyph.Ops.Length; i++)
+        {
+            var op = glyph.Ops[i];
+            FuzzAssert.True(op.Transform == -1 || (op.Transform >= 0 && op.Transform + 6 <= glyph.Numbers.Length), $"The transformation {op.Transform} of an operation is not in the numbers");
+            switch (op.Kind)
+            {
+                case ColorOpKind.PushClipBox:
+                    FuzzAssert.True(op.Paint >= 0 && op.Paint + 4 <= glyph.Numbers.Length, $"The clip box {op.Paint} is not in the numbers");
+                    clips.Push(GetTransformedBox(glyph, op));
+                    root ??= i == 0 ? clips.Peek() : null;
+                    break;
+
+                case ColorOpKind.PushClipGlyph:
+                    clips.Push(null);
+                    outlines++;
+                    break;
+
+                case ColorOpKind.PopClip:
+                    FuzzAssert.True(clips.Count > 0, "The display list ends a clip that is not open");
+                    outlines -= clips.Pop() is null ? 1 : 0;
+                    break;
+
+                case ColorOpKind.PushLayer:
+                    layers++;
+                    break;
+
+                case ColorOpKind.PopLayer:
+                    FuzzAssert.True(layers > 1, "The display list ends a layer that is not open");
+                    layers--;
+                    break;
+
+                default:
+                    FuzzAssert.True((uint)op.Paint < (uint)glyph.Paints.Length, $"The paint {op.Paint} is not in the display list");
+                    if (op.Kind == ColorOpKind.FillClip && outlines == 0 && clips.TryPeek(out var clip) && clip is { } box)
+                    {
+                        var limit = root ?? box;
+                        box = (Math.Max(box.XMin, limit.XMin), Math.Max(box.YMin, limit.YMin), Math.Min(box.XMax, limit.XMax), Math.Min(box.YMax, limit.YMax));
+                        FuzzAssert.True(!(box.XMin < box.XMax && box.YMin < box.YMax) || (glyph.XMin <= box.XMin && glyph.YMin <= box.YMin && glyph.XMax >= box.XMax && glyph.YMax >= box.YMax), $"The glyph fills {box}, outside its box ({glyph.XMin}, {glyph.YMin}, {glyph.XMax}, {glyph.YMax})");
+                    }
+
+                    break;
+            }
+
+            maxClips = Math.Max(maxClips, clips.Count);
+            maxLayers = Math.Max(maxLayers, layers);
+        }
+
+        FuzzAssert.Equal((0, 1), (clips.Count, layers), "The display list leaves clips or layers open");
+        FuzzAssert.True(maxClips <= glyph.ClipDepth && maxLayers <= glyph.LayerDepth, $"The display list opens {maxClips} clips and {maxLayers} layers, and declares {glyph.ClipDepth} and {glyph.LayerDepth}");
+    }
+
+    private static (double XMin, double YMin, double XMax, double YMax) GetTransformedBox(ColorGlyph glyph, ColorOp op)
+    {
+        var sides = glyph.Numbers.Slice(op.Paint, 4);
+        if (op.Transform < 0)
+            return (sides[0], sides[1], sides[2], sides[3]);
+
+        var matrix = glyph.Numbers.Slice(op.Transform, 6);
+        var (xMin, yMin, xMax, yMax) = (double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
+        foreach (var (x, y) in ((double, double)[])[(sides[0], sides[1]), (sides[0], sides[3]), (sides[2], sides[1]), (sides[2], sides[3])])
+        {
+            var tx = (matrix[0] * x) + (matrix[2] * y) + matrix[4];
+            var ty = (matrix[1] * x) + (matrix[3] * y) + matrix[5];
+            (xMin, yMin, xMax, yMax) = (Math.Min(xMin, tx), Math.Min(yMin, ty), Math.Max(xMax, tx), Math.Max(yMax, ty));
+        }
+
+        return (xMin, yMin, xMax, yMax);
+    }
+
+    /// <summary>
+    /// Gets the seeds of the color glyphs, those of the unit tests: layers of version 0, each kind of gradient, linear
+    /// gradients that are not drawn, a color line that several paints share, and glyphs painted by others with their clip boxes.
+    /// </summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetColorGlyphSeeds()
+    {
+        yield return ("colr-layers", FontColorWriter.WriteColr(new() { [1] = [(2, 0), (3, 0xFFFF)], [4] = [(5, 2)] }));
+
+        var line = new FontColorLine(1, (0.75, 0, 1), (0.25, 1, 0.5), (0.5, 2, 1));
+        yield return ("colr-gradients", Write(
+            new()
+            {
+                [1] = new FontColorPaint.Glyph(2, new FontColorPaint.Linear(line, 0, 0, 1024, 0, 0, 1024)),
+                [2] = new FontColorPaint.Glyph(3, new FontColorPaint.Linear(line, 0, 0, 1, 2, 49, 98)),
+                [3] = new FontColorPaint.Glyph(3, new FontColorPaint.Linear(line, 0, 0, 1024, 0, 0, 0)),
+                [4] = new FontColorPaint.Layers([.. Enumerable.Repeat(new FontColorPaint.ColrGlyph(1), 8)]),
+            }));
+
+        var filled = new FontColorPaint.ColrGlyph(1);
+        yield return ("colr-clip-boxes", Write(
+            new()
+            {
+                [1] = new FontColorPaint.Solid(0),
+                [2] = filled,
+                [3] = new FontColorPaint.Layers(new FontColorPaint.Glyph(5, new FontColorPaint.Solid(1)), new FontColorPaint.Translate(filled, 64, 128)),
+                [4] = new FontColorPaint.Glyph(5, filled),
+                [5] = new FontColorPaint.Translate(filled, 64, 128),
+            },
+            new() { [1] = (128, 0, 896, 768), [5] = (0, 0, 512, 512) }));
+
+        static byte[] Write(SortedDictionary<int, FontColorPaint> paints, SortedDictionary<int, (int XMin, int YMin, int XMax, int YMax)>? clipBoxes = null)
+            => FontColorWriter.WriteColr([], paints, clipBoxes);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetPaletteSeeds()
     {
         // Version 0: two palettes of two colors. Version 1: the backgrounds of the palettes, and palettes that share
@@ -2783,6 +3674,40 @@ public static class FontsFuzzTargets
         public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) => Outline.CubicTo(control1X, control1Y, control2X, control2Y, x, y);
 
         public override void Close() => Outline.Close();
+    }
+
+    /// <summary>Checks that the coordinates of an outline are finite, and that each contour is closed once.</summary>
+    private sealed class ClosedContoursSink : OutlineSink
+    {
+        public bool IsOpen { get; private set; }
+
+        public override void MoveTo(double x, double y)
+        {
+            FuzzAssert.True(!IsOpen, "A contour starts before the previous one is closed");
+            IsOpen = true;
+            Check(x, y);
+        }
+
+        public override void LineTo(double x, double y) => Check(x, y);
+
+        public override void QuadraticTo(double controlX, double controlY, double x, double y) => Check(controlX, controlY, x, y);
+
+        public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) => Check(control1X, control1Y, control2X, control2Y, x, y);
+
+        public override void Close()
+        {
+            FuzzAssert.True(IsOpen, "A contour is closed twice");
+            IsOpen = false;
+        }
+
+        private void Check(params ReadOnlySpan<double> coordinates)
+        {
+            FuzzAssert.True(IsOpen, "A line or a curve is outside a contour");
+            foreach (var coordinate in coordinates)
+            {
+                FuzzAssert.True(double.IsFinite(coordinate), $"The outline has the coordinate {coordinate}");
+            }
+        }
     }
 
     private sealed class RecordingSink : OutlineSink

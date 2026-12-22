@@ -84,6 +84,14 @@ internal ref struct ClusterMerges
 
         Include(_info[start..scanned], ref smallest, ref largest);
 
+        // A range of one cluster is one already (GlyphBuffer.MergeClusters): it is not extended, as the glyphs around it
+        // that share its cluster would be walked over at each merge. It is a region, which the next merges do not read again.
+        if (smallest == largest)
+        {
+            Add(mergeStart, mergeEnd, smallest);
+            return;
+        }
+
         // The glyphs after the range that share the cluster of the glyph before them, or have the largest one.
         var previous = endCluster;
         while (mergeEnd < _info.Length && (_info[mergeEnd].Cluster == previous || _info[mergeEnd].Cluster == largest))
@@ -93,13 +101,14 @@ internal ref struct ClusterMerges
         }
 
         // The glyphs and the regions before the range that share the cluster of what follows them, or have the largest
-        // one.
+        // one, up to one that has the cluster of the merge already: the glyph before the range does when the range starts
+        // inside a region that has it.
         var next = startCluster;
-        while (mergeStart > 0)
+        while (mergeStart > 0 && (mergeStart == start || next != smallest))
         {
             var isRegion = _count > 0 && _ends[_count - 1] == mergeStart;
             var cluster = isRegion ? _clusters[_count - 1] : _info[mergeStart - 1].Cluster;
-            if (cluster != next && cluster != largest)
+            if (cluster == smallest || (cluster != next && cluster != largest))
                 break;
 
             if (isRegion)
@@ -115,9 +124,14 @@ internal ref struct ClusterMerges
             next = cluster;
         }
 
-        _starts[_count] = mergeStart;
-        _ends[_count] = mergeEnd;
-        _clusters[_count] = smallest;
+        Add(mergeStart, mergeEnd, smallest);
+    }
+
+    private void Add(int start, int end, int cluster)
+    {
+        _starts[_count] = start;
+        _ends[_count] = end;
+        _clusters[_count] = cluster;
         _count++;
     }
 

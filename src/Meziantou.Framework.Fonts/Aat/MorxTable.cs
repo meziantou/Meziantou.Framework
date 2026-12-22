@@ -44,9 +44,10 @@ internal sealed class MorxTable
             var count = FontBinary.Offset32(table, offset + 12);
             FontBinary.EnsureRange(table, offset, length);
             var chain = table.Slice(offset, length);
-            subtableCount += count;
-            if (subtableCount > MaxSubtables || (long)featureCount * 12 > length)
+            if (count > MaxSubtables - subtableCount || (long)featureCount * 12 > length)
                 throw FontErrors.InvalidTable(FontTags.Morx, "a chain has more features or subtables than it can hold.");
+
+            subtableCount += count;
 
             var features = new FeatureEntry[featureCount];
             for (var j = 0; j < featureCount; j++)

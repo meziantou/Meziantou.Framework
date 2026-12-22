@@ -29,14 +29,8 @@ public static class FontLoader
 
         EnsureFontBytes(limits, data.Length);
 
-        // A WOFF2 file is expanded from the span: only the font it holds is kept, not a copy of the file.
-        if (data.Length >= 4 && FontBinary.UInt32(data, 0) == FontTags.Woff2)
-        {
-            var font = Woff2Reader.Decode(data, environment, out var extendedData);
-            return ParseExpanded(font, environment, useEmbeddedBitmaps, extendedData);
-        }
-
-        return Parse(data.ToArray(), environment, useEmbeddedBitmaps);
+        // Only the font that a container holds, or that a Type 1 font is converted to, is kept: the file is not copied.
+        return TryExpand(data, environment, useEmbeddedBitmaps) ?? ParseExpanded(data.ToArray(), environment, useEmbeddedBitmaps);
     }
 
     /// <summary>Reads the faces of a font file from a stream.</summary>
@@ -93,26 +87,34 @@ public static class FontLoader
 
     /// <summary>Creates the faces of a font file. The faces keep the bytes of a font; a compressed container is expanded first.</summary>
     private static FontFace[] Parse(byte[] bytes, FontEnvironment environment, bool useEmbeddedBitmaps)
+        => TryExpand(bytes, environment, useEmbeddedBitmaps) ?? ParseExpanded(bytes, environment, useEmbeddedBitmaps);
+
+    /// <summary>Creates the faces of a compressed container or of a Type 1 font, or returns <see langword="null"/> for another file.</summary>
+    private static FontFace[]? TryExpand(ReadOnlySpan<byte> data, FontEnvironment environment, bool useEmbeddedBitmaps)
     {
-        if (bytes.Length < 4)
+        if (data.Length < 4)
             throw new UnknownFontFormatException("The data is not a font: it is shorter than a font signature.");
 
-        if (Type1Font.HasSignature(bytes))
-            return [new FontFace(new FontData(Type1FontConverter.Convert(bytes, metrics: null, environment), environment, useEmbeddedBitmaps), directoryOffset: 0)];
+        if (Type1Font.HasSignature(data))
+            return [new FontFace(new FontData(Type1FontConverter.Convert(data, metrics: null, environment), environment, useEmbeddedBitmaps), directoryOffset: 0)];
 
-        WoffExtendedData? extendedData = null;
-        switch (FontBinary.UInt32(bytes, 0))
+        byte[] font;
+        WoffExtendedData? extendedData;
+        switch (FontBinary.UInt32(data, 0))
         {
             case FontTags.Woff:
-                bytes = WoffReader.Decode(bytes, environment.Limits, out extendedData);
+                font = WoffReader.Decode(data, environment.Limits, out extendedData);
                 break;
 
             case FontTags.Woff2:
-                bytes = Woff2Reader.Decode(bytes, environment, out extendedData);
+                font = Woff2Reader.Decode(data, environment, out extendedData);
                 break;
+
+            default:
+                return null;
         }
 
-        return ParseExpanded(bytes, environment, useEmbeddedBitmaps, extendedData);
+        return ParseExpanded(font, environment, useEmbeddedBitmaps, extendedData);
     }
 
     /// <summary>Creates the faces of a font file that is not a compressed container, or of the font a container held.</summary>
@@ -141,6 +143,7 @@ public static class FontLoader
     }
 
     /// <summary>Reads the header of a font collection: OpenType specification, "Font Collections".</summary>
+    /// <remarks>The faces that have the same table directory are one face, and the ones that have the same tables share what is read from them.</remarks>
     private static FontFace[] ParseCollection(FontData data)
     {
         var file = data.RawBytes.AsSpan();
@@ -160,13 +163,14 @@ public static class FontLoader
         var faces = new FontFace[count];
 
         // Faces at the same offset are the same font: it is read once.
-        var facesByOffset = new Dictionary<uint, FontFace>(count);
+        var facesByOffset = new Dictionary<uint, FontFace>(count, RandomizedEqualityComparer<uint>.Instance);
+        var tables = new CollectionTables(file.Length);
         for (var i = 0; i < count; i++)
         {
             var offset = FontBinary.UInt32(offsets, i * 4);
             if (!facesByOffset.TryGetValue(offset, out var face))
             {
-                face = new FontFace(data, offset);
+                face = new FontFace(data, offset, tables);
                 facesByOffset.Add(offset, face);
             }
 

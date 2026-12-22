@@ -17,6 +17,10 @@ internal sealed class AfmParser
 {
     private const int MaxTokenInMessage = 32;
 
+    // A font has at most 65,536 glyphs. The shortest lines of the characters (four bytes) take many times their size in
+    // memory: a file with far more characters than a font can have is not one.
+    private const int MaxCharacters = 1024 * 1024;
+
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
 
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
@@ -27,6 +31,10 @@ internal sealed class AfmParser
     private readonly List<AfmKerningPair> _verticalKerningPairs = [];
     private readonly List<AfmTrackKerning> _tracks = [];
     private readonly List<AfmCompositeCharacter> _composites = [];
+
+    // The ligatures and the parts of the line being read: the line keeps an array of exactly the ones it has.
+    private readonly List<AfmLigature> _ligatures = [];
+    private readonly List<AfmCompositePart> _parts = [];
     private readonly DirectionBuilder _horizontal = new();
     private readonly DirectionBuilder _vertical = new();
     private int _line;
@@ -313,7 +321,7 @@ internal sealed class AfmParser
             throw Invalid("EndFontMetrics is missing.");
         }
 
-        return new AfmFontMetrics(formatVersion.ToString(), _characters, _kerningPairs, _verticalKerningPairs)
+        return new AfmFontMetrics(formatVersion.ToString(), [.. _characters], [.. _kerningPairs], [.. _verticalKerningPairs])
         {
             FontName = _fontName,
             FullName = _fullName,
@@ -506,7 +514,7 @@ internal sealed class AfmParser
         double? width1Y = null;
         AfmVector? vVector = null;
         AfmBox? boundingBox = null;
-        List<AfmLigature>? ligatures = null;
+        _ligatures.Clear();
         var hasKnownKey = false;
         foreach (var range in line.Split(';'))
         {
@@ -568,7 +576,7 @@ internal sealed class AfmParser
                     var tokens = new Tokens(values);
                     var successor = ReadName(ref tokens, key);
                     var ligature = ReadName(ref tokens, key);
-                    (ligatures ??= []).Add(new AfmLigature(successor, ligature));
+                    _ligatures.Add(new AfmLigature(successor, ligature));
                     break;
 
                 default:
@@ -588,9 +596,12 @@ internal sealed class AfmParser
             return;
         }
 
+        if (_characters.Count >= MaxCharacters)
+            throw Invalid($"the file has more than {MaxCharacters} characters.");
+
         AfmVector? width = width0X is null && width0Y is null ? null : new AfmVector(width0X ?? 0, width0Y ?? 0);
         AfmVector? verticalWidth = width1X is null && width1Y is null ? null : new AfmVector(width1X ?? 0, width1Y ?? 0);
-        _characters.Add(new AfmCharacterMetrics(code.Value, name, width, verticalWidth, vVector, boundingBox, ligatures is null ? [] : ligatures));
+        _characters.Add(new AfmCharacterMetrics(code.Value, name, width, verticalWidth, vVector, boundingBox, [.. _ligatures]));
     }
 
     // Section 9.2.
@@ -656,7 +667,7 @@ internal sealed class AfmParser
     private void ReadComposite(ReadOnlySpan<char> line)
     {
         string? name = null;
-        List<AfmCompositePart>? parts = null;
+        _parts.Clear();
         foreach (var range in line.Split(';'))
         {
             var part = TrimWhitespace(line[range]);
@@ -672,24 +683,23 @@ internal sealed class AfmParser
 
                     // The number of parts only announces the PCC keys that follow.
                     _ = ReadInteger(ref tokens, key);
-                    parts = [];
                     break;
 
                 case "PCC":
-                    if (parts is null)
+                    if (name is null)
                         throw Invalid("PCC comes before the CC key of its composite character.");
 
                     var partName = ReadName(ref tokens, key);
                     var deltaX = ReadNumber(ref tokens, key);
                     var deltaY = ReadNumber(ref tokens, key);
-                    parts.Add(new AfmCompositePart(partName, deltaX, deltaY));
+                    _parts.Add(new AfmCompositePart(partName, deltaX, deltaY));
                     break;
             }
         }
 
         // A line of keys the reader does not know is ignored.
         if (name is not null)
-            _composites.Add(new AfmCompositeCharacter(name, parts!));
+            _composites.Add(new AfmCompositeCharacter(name, [.. _parts]));
     }
 
     private static bool IsDelimiter(string key) => key is "EndFontMetrics" or "StartDirection" or "EndDirection" or "StartCharMetrics" or "EndCharMetrics"

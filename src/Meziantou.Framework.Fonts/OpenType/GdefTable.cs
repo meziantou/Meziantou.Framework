@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Fonts;
 /// </remarks>
 internal sealed class GdefTable
 {
+    // The page of the glyphs whose classes are read one at a time: some of them cannot be read.
+    private static readonly ushort[] UnreadablePage = [];
+
     private readonly int _glyphClasses;
     private readonly int _markAttachmentClasses;
     private readonly int _markGlyphSets;
@@ -108,14 +111,15 @@ internal sealed class GdefTable
             catch (InvalidFontException)
             {
                 // A malformed class definition fails for the glyphs that read past its end: the other glyphs of the
-                // page still have their classes, read one at a time.
-                return GetGlyphClass(table, glyph) | (GetMarkAttachmentClass(table, glyph) << 8);
+                // page still have their classes, read one at a time. The page is not built again for each of them.
+                page = UnreadablePage;
             }
 
             Volatile.Write(ref pages[glyph >> 8], page);
         }
 
-        return page[glyph & 0xFF];
+        var index = glyph & 0xFF;
+        return (uint)index < (uint)page.Length ? page[index] : GetGlyphClass(table, glyph) | (GetMarkAttachmentClass(table, glyph) << 8);
     }
 
     /// <summary>Gets the attachment class of a mark; 0 when the table has none.</summary>

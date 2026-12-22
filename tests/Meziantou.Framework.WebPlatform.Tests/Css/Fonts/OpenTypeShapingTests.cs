@@ -389,6 +389,27 @@ public sealed class OpenTypeShapingTests : IDisposable
         Assert.False(font.HasSubstitutionFeature(UnicodeScript.Latin, OpenTypeTag.FromString("c2sc")));
     }
 
+    [Fact]
+    public void Substitutions_OfAnInstance()
+    {
+        // The glyphs of the features depend on the weight, and the answers for an instance are not the ones kept for another
+        var font = FontFile.Load(WithFeatureVariations((A, ASmallCap), (B, BSuperscript)))!.Faces[0];
+        var sups = OpenTypeTag.FromString("sups");
+        var regular = font.Variations.CreateInstance([new FontVariationSetting(OpenTypeTag.WeightAxis, 500)]);
+        var bold = font.Variations.CreateInstance([new FontVariationSetting(OpenTypeTag.WeightAxis, 800)]);
+        foreach (var instance in new[] { null, regular, bold, null, bold })
+        {
+            var isBold = ReferenceEquals(instance, bold);
+            Assert.Equal(!isBold, font.WouldSubstitute(UnicodeScript.Latin, sups, A, instance));
+            Assert.Equal(isBold, font.WouldSubstitute(UnicodeScript.Latin, sups, B, instance));
+            Assert.Equal(!isBold, font.HasVerticalAlternate(A, instance));
+            Assert.Equal(isBold, font.HasVerticalAlternate(B, instance));
+            Assert.Equal(isBold ? A : ASmallCap, font.GetMathSubstitution(A, sups, instance: instance));
+            Assert.Equal(isBold ? BSuperscript : B, font.GetMathSubstitution(B, sups, instance: instance));
+            Assert.Equal(isBold ? BSuperscript : B, font.GetSingleSubstitution(B, sups, instance: instance));
+        }
+    }
+
     [Theory]
     [InlineData("hyphens: auto", "selfish")]
     [InlineData("hyphens: manual", "self&shy;ish")]
@@ -473,7 +494,36 @@ public sealed class OpenTypeShapingTests : IDisposable
             table.AddRange(lookup);
         }
 
-        // The tables of the font, with this GSUB table
+        return WithTables(("GSUB", [.. table]));
+    }
+
+    /// <summary>
+    /// The font with a weight axis (100 to 900), whose GSUB table has the features sups and vert of the default script:
+    /// they replace a glyph by another one, and in the instances from the normalized weight 0.5 another glyph.
+    /// </summary>
+    private static byte[] WithFeatureVariations((int From, int To) substitution, (int From, int To) replacement)
+    {
+        // The header, the script list at 14, the feature list at 36 and the lookup list at 56; the feature variations at 106:
+        // one record, its set of conditions at 16 and its substitutions at 30
+        return WithTables(
+            ("GSUB", Words(
+                1, 1, 14, 36, 56, 0, 106,
+                1, 0x4446, 0x4C54, 8, 4, 0, 0, 0xFFFF, 2, 0, 1,
+                2, 0x7375, 0x7073, 14, 0x7665, 0x7274, 14, 0, 1, 0,
+                2, 6, 28,
+                1, 0, 1, 8, 2, 8, 1, substitution.To, 1, 1, substitution.From,
+                1, 0, 1, 8, 2, 8, 1, replacement.To, 1, 1, replacement.From,
+                1, 0, 0, 1, 0, 16, 0, 30,
+                1, 0, 6, 1, 0, 0x2000, 0x4000,
+                1, 0, 2, 0, 0, 18, 1, 0, 18, 0, 1, 1)),
+            ("fvar", Words(1, 0, 16, 2, 1, 20, 0, 8, 0x7767, 0x6874, 100, 0, 400, 0, 900, 0, 0, 256)));
+
+        static byte[] Words(params int[] words) => [.. words.SelectMany(word => new[] { (byte)(word >> 8), (byte)word })];
+    }
+
+    /// <summary>The font with other tables.</summary>
+    private static byte[] WithTables(params (string Tag, byte[] Data)[] replacements)
+    {
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         var tableCount = BinaryPrimitives.ReadUInt16BigEndian(FontData.AsSpan(4));
         for (var i = 0; i < tableCount; i++)
@@ -484,7 +534,11 @@ public sealed class OpenTypeShapingTests : IDisposable
             tables[Encoding.ASCII.GetString(record[..4])] = FontData.AsSpan(tableOffset, tableLength).ToArray();
         }
 
-        tables["GSUB"] = [.. table];
+        foreach (var (tag, data) in replacements)
+        {
+            tables[tag] = data;
+        }
+
         var dataOffset = 12 + (tables.Count * 16);
         var font = new byte[dataOffset + tables.Values.Sum(data => (data.Length + 3) & ~3)];
         FontData.AsSpan(0, 4).CopyTo(font);

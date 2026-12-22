@@ -42,10 +42,30 @@ internal sealed class GvarTable
         _data = data;
     }
 
-    /// <summary>Reads the header of the table, or returns <see langword="null"/> when it cannot apply to the axes of the font.</summary>
+    /// <summary>The length of the header of the table, which <see cref="IsValidHeader"/> reads.</summary>
+    public const int HeaderLength = 20;
+
+    /// <summary>
+    /// Tells whether the header of the table can apply to the axes of the font, with its shared tuples and the offsets of the
+    /// glyphs inside the table.
+    /// </summary>
+    /// <param name="header">The first bytes of the table, at least <see cref="HeaderLength"/> of them when the table has them.</param>
+    /// <param name="length">The length of the table.</param>
+    /// <param name="axisCount">The number of axes of the font.</param>
+    public static bool IsValidHeader(ReadOnlySpan<byte> header, long length, int axisCount)
+    {
+        if (header.Length < HeaderLength || FontBinary.UInt16(header, 0) != 1 || FontBinary.UInt16(header, 4) != axisCount)
+            return false;
+
+        var sharedTuplesLength = (long)FontBinary.UInt16(header, 6) * axisCount * 2;
+        var offsetsLength = ((long)FontBinary.UInt16(header, 12) + 1) * ((FontBinary.UInt16(header, 14) & 1) != 0 ? 4 : 2);
+        return FontBinary.UInt32(header, 8) + sharedTuplesLength <= length && HeaderLength + offsetsLength <= length && FontBinary.UInt32(header, 16) <= length;
+    }
+
+    /// <summary>Reads the header of the table, or returns <see langword="null"/> when it cannot apply to the axes of the font (<see cref="IsValidHeader"/>).</summary>
     public static GvarTable? Read(ReadOnlySpan<byte> table, int axisCount)
     {
-        if (table.Length < 20 || FontBinary.UInt16(table, 0) != 1 || FontBinary.UInt16(table, 4) != axisCount)
+        if (!IsValidHeader(table, table.Length, axisCount))
             return null;
 
         var sharedTupleCount = FontBinary.UInt16(table, 6);
@@ -53,8 +73,6 @@ internal sealed class GvarTable
         var glyphCount = FontBinary.UInt16(table, 12);
         var hasLongOffsets = (FontBinary.UInt16(table, 14) & 1) != 0;
         var data = FontBinary.Offset32(table, 16);
-        FontBinary.EnsureRange(table, sharedTuples, (long)sharedTupleCount * axisCount * 2);
-        FontBinary.EnsureRange(table, 20, ((long)glyphCount + 1) * (hasLongOffsets ? 4 : 2));
         return new GvarTable(axisCount, sharedTupleCount, sharedTuples, glyphCount, hasLongOffsets, data);
     }
 

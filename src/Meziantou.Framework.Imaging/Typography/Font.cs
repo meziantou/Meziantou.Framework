@@ -28,34 +28,21 @@ public sealed class Font
     /// <summary>The most axes <see cref="WithVariations(ReadOnlySpan{FontVariationSetting})"/> searches for each setting; beyond, it indexes them by tag.</summary>
     private const int MaxAxesSearched = 16;
 
-    private readonly FontVariationAxis[] _axes;
-    private readonly FontNamedInstance[] _namedInstances;
+    // The font that was loaded, which its instances share the axes and the named instances of. What describes the
+    // variations is created when it is first read: the faces of a collection can share a large table of variations.
+    private readonly Font _source;
+    private ReadOnlyCollection<FontVariationAxis>? _axes;
+    private ReadOnlyCollection<FontNamedInstance>? _namedInstances;
+    private ReadOnlyCollection<FontVariationSetting>? _variations;
     private ReadOnlyCollection<FontColorPalette>? _palettes;
     private WeakReference<ShapingCache?>? _shapingCache;
 
-    internal Font(FontFace face, object? owner = null)
-        : this(face, CreateAxes(face), namedInstances: null, owner)
-    {
-    }
-
-    private Font(FontFace face, FontVariationAxis[] axes, FontNamedInstance[]? namedInstances, object? owner, Font? source = null)
+    internal Font(FontFace face, object? owner = null, Font? source = null)
     {
         Face = face;
         Owner = owner;
         Metrics = CreateMetrics(face);
-        _axes = axes;
-        _namedInstances = namedInstances ?? CreateNamedInstances(face, axes);
-
-        // The value of each axis: the ones of the instance, or the defaults.
-        var variations = axes.Length == 0 ? [] : new FontVariationSetting[axes.Length];
-        for (var i = 0; i < variations.Length; i++)
-        {
-            variations[i] = new FontVariationSetting(axes[i].Tag, face.Instance is { } instance ? instance.UserCoordinates[i] / 65536.0 : axes[i].Default);
-        }
-
-        VariationAxes = source?.VariationAxes ?? Array.AsReadOnly(_axes);
-        NamedInstances = source?.NamedInstances ?? Array.AsReadOnly(_namedInstances);
-        Variations = Array.AsReadOnly(variations);
+        _source = source ?? this;
     }
 
     internal FontFace Face { get; }
@@ -163,17 +150,17 @@ public sealed class Font
     public IReadOnlyList<FontColorPalette> ColorPalettes => _palettes ??= Array.AsReadOnly(CreatePalettes(Face));
 
     /// <summary>Gets the axes of a variable font: what can vary, and in what range. Empty for a font that does not vary.</summary>
-    public IReadOnlyList<FontVariationAxis> VariationAxes { get; }
+    public IReadOnlyList<FontVariationAxis> VariationAxes => GetOrCreate(ref _source._axes, CreateAxes);
 
     /// <summary>Gets the instances a variable font names, such as "Light" or "Bold Condensed". Empty for a font that names none.</summary>
-    public IReadOnlyList<FontNamedInstance> NamedInstances { get; }
+    public IReadOnlyList<FontNamedInstance> NamedInstances => GetOrCreate(ref _source._namedInstances, CreateNamedInstances);
 
     /// <summary>
     /// Gets the value of each axis of a variable font for this font, in the order of <see cref="VariationAxes"/>: the
     /// defaults for a font as it is loaded, the values of the instance for a font <see cref="WithVariations(ReadOnlySpan{FontVariationSetting})"/>
     /// returned. Empty for a font that does not vary.
     /// </summary>
-    public IReadOnlyList<FontVariationSetting> Variations { get; }
+    public IReadOnlyList<FontVariationSetting> Variations => GetOrCreate(ref _variations, CreateVariations);
 
     /// <summary>Gets an instance of a variable font: the same font with other values of its axes.</summary>
     /// <param name="settings">
@@ -196,11 +183,11 @@ public sealed class Font
     /// </remarks>
     public Font WithVariations(params ReadOnlySpan<FontVariationSetting> settings)
     {
-        if (_axes.Length == 0)
+        var axes = Face.Axes;
+        if (axes.IsEmpty)
             return this;
 
-        Span<int> coordinates = _axes.Length <= 64 ? stackalloc int[_axes.Length] : new int[_axes.Length];
-        var axes = Face.Axes;
+        Span<int> coordinates = axes.Length <= 64 ? stackalloc int[axes.Length] : new int[axes.Length];
         for (var i = 0; i < coordinates.Length; i++)
         {
             coordinates[i] = axes[i].Default;
@@ -256,7 +243,7 @@ public sealed class Font
             throw FontExceptionTranslation.Translate(exception);
         }
 
-        return new Font(instance, _axes, _namedInstances, Owner, this);
+        return new Font(instance, Owner, _source);
     }
 
     /// <summary>Gets a named instance of a variable font.</summary>
@@ -540,6 +527,29 @@ public sealed class Font
         return palettes;
     }
 
+    /// <summary>Gets a list that is created when it is first read; all the readers get the same one.</summary>
+    private ReadOnlyCollection<T> GetOrCreate<T>(ref ReadOnlyCollection<T>? list, Func<FontFace, T[]> create)
+    {
+        if (Volatile.Read(ref list) is { } existing)
+            return existing;
+
+        var created = Array.AsReadOnly(create(Face));
+        return Interlocked.CompareExchange(ref list, created, null) ?? created;
+    }
+
+    /// <summary>Gets the value of each axis: the ones of the instance, or the defaults.</summary>
+    private static FontVariationSetting[] CreateVariations(FontFace face)
+    {
+        var axes = face.Axes;
+        var variations = axes.IsEmpty ? [] : new FontVariationSetting[axes.Length];
+        for (var i = 0; i < variations.Length; i++)
+        {
+            variations[i] = new FontVariationSetting(FontTags.Format(axes[i].Tag), (face.Instance is { } instance ? instance.UserCoordinates[i] : axes[i].Default) / 65536.0);
+        }
+
+        return variations;
+    }
+
     private static FontVariationAxis[] CreateAxes(FontFace face)
     {
         var records = face.Axes;
@@ -556,20 +566,26 @@ public sealed class Font
         return axes;
     }
 
-    private static FontNamedInstance[] CreateNamedInstances(FontFace face, FontVariationAxis[] axes)
+    private static FontNamedInstance[] CreateNamedInstances(FontFace face)
     {
         var records = face.NamedInstances;
         if (records.IsEmpty)
             return [];
 
+        var tags = new string[face.Axes.Length];
+        for (var axis = 0; axis < tags.Length; axis++)
+        {
+            tags[axis] = FontTags.Format(face.Axes[axis].Tag);
+        }
+
         var instances = new FontNamedInstance[records.Length];
         for (var i = 0; i < instances.Length; i++)
         {
             var record = records[i];
-            var settings = new FontVariationSetting[axes.Length];
+            var settings = new FontVariationSetting[tags.Length];
             for (var axis = 0; axis < settings.Length; axis++)
             {
-                settings[axis] = new FontVariationSetting(axes[axis].Tag, record.Coordinates[axis] / 65536.0);
+                settings[axis] = new FontVariationSetting(tags[axis], record.Coordinates[axis] / 65536.0);
             }
 
             // The identifiers 0xFFFF and 0 say that the instance has no PostScript name.

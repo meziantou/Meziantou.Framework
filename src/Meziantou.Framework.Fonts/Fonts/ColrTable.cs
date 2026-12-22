@@ -27,6 +27,15 @@ internal sealed class ColrTable
     /// <summary>The cost of a paint table in the complexity budget of a glyph: an operation of the display list is larger than a point.</summary>
     private const int PaintCost = 16;
 
+    /// <summary>The cost of a color stop: a stop of the display list is larger than a point too, and a color line can have 65,535 of them.</summary>
+    private const int StopCost = 8;
+
+    /// <summary>
+    /// The sine of the angle under which the line from P0 to P2 of a linear gradient is parallel to the line from P0 to P1:
+    /// the rounding of the coordinates of a variable font. Two directions of whole coordinates that differ are far above.
+    /// </summary>
+    private const double ParallelTolerance = 1e-12;
+
     // The surface a glyph paints when it is drawn: the boxes of the outlines it fills, and its whole box for each layer, each
     // clip and each paint that fills a clip, which go over every pixel of the glyph, in squares of an em. The time to draw the
     // glyph is in proportion to it, at every size. The emoji fonts paint up to 16 squares of an em: the first ones
@@ -300,6 +309,13 @@ internal sealed class ColrTable
         public Matrix Around(double centerX, double centerY) => Translate(centerX, centerY).Then(this).Then(Translate(-centerX, -centerY));
     }
 
+    /// <summary>A color line whose stops are in the display list.</summary>
+    /// <param name="FirstStop">The index of its first stop.</param>
+    /// <param name="Start">The offset of its first stop.</param>
+    /// <param name="Length">The distance from its first stop to its last one.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ColorLine(int FirstStop, double Start, double Length);
+
     /// <summary>Walks the graph of paints of a glyph and writes its display list.</summary>
     private ref struct Builder
     {
@@ -319,6 +335,9 @@ internal sealed class ColrTable
         // itself, and is left out.
         private readonly HashSet<int> _activeGlyphs = [];
         private readonly HashSet<long> _activeLayers = [];
+
+        // The color lines that were read: the paints that share a color line share its stops.
+        private Dictionary<(int Line, bool IsVariable), ColorLine>? _colorLines;
         private double _xMin = double.PositiveInfinity;
         private double _yMin = double.PositiveInfinity;
         private double _xMax = double.NegativeInfinity;
@@ -329,6 +348,11 @@ internal sealed class ColrTable
         private int _maxLayerDepth;
         private int _clipDepth;
         private int _maxClipDepth;
+
+        // The outlines that clip, and the innermost clip box: a fill that no outline clips covers the box.
+        private int _outlineClipDepth;
+        private Matrix _clipBoxTransform;
+        private int _clipBoxSides = -1;
 
         // What the operations paint: the boxes of the outlines, in square units, and the times the whole box of the glyph is
         private double _paintedOutlines;
@@ -432,6 +456,7 @@ internal sealed class ColrTable
                             _ops.Add(new ColorOp(ColorOpKind.FillClip, 0, -1, index));
                             _paintedBoxes++;
                             _isUnbounded |= _clipDepth == 0;
+                            IncludeClipBox();
                         }
 
                         break;
@@ -470,7 +495,9 @@ internal sealed class ColrTable
 
                         if (PushClipGlyph(glyph, transform))
                         {
+                            _outlineClipDepth++;
                             Paint(child, transform, depth + 1);
+                            _outlineClipDepth--;
                             PopClip();
                         }
 
@@ -486,8 +513,10 @@ internal sealed class ColrTable
                         if (root == 0 || !_activeGlyphs.Add(glyph))
                             break;
 
+                        var (clipBoxTransform, clipBoxSides) = (_clipBoxTransform, _clipBoxSides);
                         var hasBox = PushClipBox(glyph, transform, isRoot: false);
                         Paint(root, transform, depth + 1);
+                        (_clipBoxTransform, _clipBoxSides) = (clipBoxTransform, clipBoxSides);
                         if (hasBox)
                         {
                             PopClip();
@@ -573,6 +602,7 @@ internal sealed class ColrTable
                 (_xMin, _yMin, _xMax, _yMax) = (xMin, yMin, xMax, yMax);
             }
 
+            (_clipBoxTransform, _clipBoxSides) = (transform, sides);
             _clipDepth++;
             _maxClipDepth = Math.Max(_maxClipDepth, _clipDepth);
             return true;
@@ -628,14 +658,50 @@ internal sealed class ColrTable
             if (_bounds.IsEmpty)
                 return false;
 
+            var (xMin, yMin, xMax, yMax) = GetTransformedBox(transform, _bounds.MinX, _bounds.MinY, _bounds.MaxX, _bounds.MaxY);
+            if (_hasRootBox)
+            {
+                surface = Math.Max(Math.Min(xMax, _xMax) - Math.Max(xMin, _xMin), 0) * Math.Max(Math.Min(yMax, _yMax) - Math.Max(yMin, _yMin), 0);
+                return true;
+            }
+
+            surface = (xMax - xMin) * (yMax - yMin);
+            Include(xMin, yMin, xMax, yMax);
+            return true;
+        }
+
+        /// <summary>
+        /// Adds the clip box that a fill covers to the box of the color glyph, unless the glyph has a clip box of its own or
+        /// an outline clips the fill: the box of the outline is in the box of the glyph already.
+        /// </summary>
+        private void IncludeClipBox()
+        {
+            if (_clipBoxSides < 0 || _outlineClipDepth > 0 || _hasRootBox)
+                return;
+
+            var (xMin, yMin, xMax, yMax) = GetTransformedBox(_clipBoxTransform, _numbers[_clipBoxSides], _numbers[_clipBoxSides + 1], _numbers[_clipBoxSides + 2], _numbers[_clipBoxSides + 3]);
+            Include(xMin, yMin, xMax, yMax);
+        }
+
+        private void Include(double xMin, double yMin, double xMax, double yMax)
+        {
+            _xMin = Math.Min(_xMin, xMin);
+            _yMin = Math.Min(_yMin, yMin);
+            _xMax = Math.Max(_xMax, xMax);
+            _yMax = Math.Max(_yMax, yMax);
+        }
+
+        /// <summary>Gets the box of a box that is transformed.</summary>
+        private static (double XMin, double YMin, double XMax, double YMax) GetTransformedBox(in Matrix transform, double left, double bottom, double right, double top)
+        {
             var xMin = double.PositiveInfinity;
             var yMin = double.PositiveInfinity;
             var xMax = double.NegativeInfinity;
             var yMax = double.NegativeInfinity;
             for (var corner = 0; corner < 4; corner++)
             {
-                var x = (corner & 2) == 0 ? _bounds.MinX : _bounds.MaxX;
-                var y = (corner & 1) == 0 ? _bounds.MinY : _bounds.MaxY;
+                var x = (corner & 2) == 0 ? left : right;
+                var y = (corner & 1) == 0 ? bottom : top;
                 var tx = (transform.XX * x) + (transform.XY * y) + transform.DX;
                 var ty = (transform.YX * x) + (transform.YY * y) + transform.DY;
                 xMin = Math.Min(xMin, tx);
@@ -644,18 +710,7 @@ internal sealed class ColrTable
                 yMax = Math.Max(yMax, ty);
             }
 
-            if (_hasRootBox)
-            {
-                surface = Math.Max(Math.Min(xMax, _xMax) - Math.Max(xMin, _xMin), 0) * Math.Max(Math.Min(yMax, _yMax) - Math.Max(yMin, _yMin), 0);
-                return true;
-            }
-
-            surface = (xMax - xMin) * (yMax - yMin);
-            _xMin = Math.Min(_xMin, xMin);
-            _yMin = Math.Min(_yMin, yMin);
-            _xMax = Math.Max(_xMax, xMax);
-            _yMax = Math.Max(_yMax, yMax);
-            return true;
+            return (xMin, yMin, xMax, yMax);
         }
 
         private int AddMatrix(in Matrix matrix)
@@ -807,15 +862,18 @@ internal sealed class ColrTable
                         var dy = y1 - y0;
                         var rx = x2 - x0;
                         var ry = y2 - y0;
-                        var rotation = (rx * rx) + (ry * ry);
-                        if (rotation > 0)
-                        {
-                            var k = ((rx * dx) + (ry * dy)) / rotation;
-                            dx -= k * rx;
-                            dy -= k * ry;
-                        }
 
-                        // A gradient without length is not drawn.
+                        // "If either point p1 or p2 is the same as point p0, the gradient is ill-formed and must not be
+                        // rendered", and so is one whose two lines are parallel: the projection has no length. The cross
+                        // product of whole coordinates is exact, unlike the projection.
+                        var rotation = (rx * rx) + (ry * ry);
+                        var cross = (dx * ry) - (dy * rx);
+                        if (!(Math.Abs(cross) > ParallelTolerance * Math.Sqrt(((dx * dx) + (dy * dy)) * rotation)))
+                            return -1;
+
+                        var k = ((rx * dx) + (ry * dy)) / rotation;
+                        dx -= k * rx;
+                        dy -= k * ry;
                         var length = (dx * dx) + (dy * dy);
                         if (!(length > 0))
                             return -1;
@@ -876,7 +934,29 @@ internal sealed class ColrTable
             if (count == 0)
                 return -1;
 
-            _budget.Charge(count);
+            _colorLines ??= [];
+            if (!_colorLines.TryGetValue((line, isVariable), out var colorLine))
+            {
+                colorLine = ReadColorLine(line, count, isVariable);
+                _colorLines.Add((line, isVariable), colorLine);
+            }
+
+            // "Color lines": when every stop is at the same offset, or when a sweep starts and ends at the same angle, a
+            // color line that pads has two colors, the first one before that place and the last one from it; one that
+            // repeats or reflects is ill-formed, and nothing is drawn.
+            if ((!(colorLine.Length > 0) || !hasLength) && extend is 1 or 2)
+                return -1;
+
+            _numbers.AddRange([colorLine.Start, colorLine.Length > 0 ? 1 / colorLine.Length : 0]);
+            _paints.Add(new ColorPaint(kind, AddMatrix(transform), geometry, colorLine.FirstStop, count, extend is 1 or 2 ? extend : 0));
+            return _paints.Count - 1;
+        }
+
+        /// <summary>Reads the stops of a color line, sorts them and brings their offsets to the range from 0 to 1.</summary>
+        private ColorLine ReadColorLine(int line, int count, bool isVariable)
+        {
+            _budget.Charge(count * (long)StopCost);
+            var table = _table;
             var stopLength = isVariable ? 10 : 6;
             var first = _stops.Count;
             var isSorted = true;
@@ -890,30 +970,20 @@ internal sealed class ColrTable
             }
 
             // The stops are sorted by offset, those at the same offset in their order. The stops of a font usually are.
+            var stops = CollectionsMarshal.AsSpan(_stops)[first..];
             if (!isSorted)
             {
-                SortStops(CollectionsMarshal.AsSpan(_stops).Slice(first, count));
+                SortStops(stops);
             }
 
-            // "Color lines": when every stop is at the same offset, or when a sweep starts and ends at the same angle, a
-            // color line that pads has two colors, the first one before that place and the last one from it; one that
-            // repeats or reflects is ill-formed, and nothing is drawn.
-            var start = _stops[first].Offset;
-            var length = _stops[^1].Offset - start;
-            if ((!(length > 0) || !hasLength) && extend is 1 or 2)
+            var start = stops[0].Offset;
+            var length = stops[^1].Offset - start;
+            foreach (ref var stop in stops)
             {
-                _stops.RemoveRange(first, _stops.Count - first);
-                return -1;
+                stop = stop with { Offset = length > 0 ? (stop.Offset - start) / length : 0 };
             }
 
-            for (var i = first; i < _stops.Count; i++)
-            {
-                _stops[i] = _stops[i] with { Offset = length > 0 ? (_stops[i].Offset - start) / length : 0 };
-            }
-
-            _numbers.AddRange([start, length > 0 ? 1 / length : 0]);
-            _paints.Add(new ColorPaint(kind, AddMatrix(transform), geometry, first, count, extend is 1 or 2 ? extend : 0));
-            return _paints.Count - 1;
+            return new ColorLine(first, start, length);
         }
 
         /// <summary>

@@ -12,12 +12,19 @@ namespace Meziantou.Framework.Fonts;
 /// fixed-point format of Type 2 charstrings (16.16), relative to the previous point: the points of the outline are
 /// the transformed points rounded to 1/65536 of a unit. Every operator and every number is charged to a
 /// <see cref="GlyphBudget"/>.
+/// <para>
+/// What other readers accept and that has a meaning is accepted: an operator that does not exist clears the stack, a
+/// subroutine that the font declares and does not define does nothing, like the subroutine 3, and the stack holds more
+/// numbers than the format allows. Any other error is an <see cref="InvalidFontException"/>, after which
+/// <see cref="AdvanceWidth"/> is the one of the glyph when its charstring gave it.
+/// </para>
 /// </remarks>
 internal sealed class Type1CharstringConverter
 {
-    // The operand stack of Type 1 BuildChar holds 24 numbers (appendix 1); the stack of the values returned by the
-    // other subroutines holds what they leave; subroutines nest at most 10 deep (callsubr).
-    private const int MaxOperands = 24;
+    // The operand stack of Type 1 BuildChar holds 24 numbers (appendix 1), and other readers accept 48, the limit of the
+    // Type 2 charstrings; the stack of the values returned by the other subroutines holds what they leave; subroutines
+    // nest at most 10 deep (callsubr).
+    private const int MaxOperands = 48;
     private const int MaxCallDepth = 10;
 
     private readonly Type1Font _font;
@@ -155,10 +162,19 @@ internal sealed class Type1CharstringConverter
                     if (depth >= MaxCallDepth)
                         throw FontErrors.InvalidType1("the subroutines of a charstring are nested more than 10 deep.");
 
-                    if (index != Math.Floor(index) || index is < 0 or > int.MaxValue || !_font.TryGetSubroutine((int)index, out var subroutine))
+                    if (index != Math.Floor(index) || index is < 0 or > int.MaxValue)
                         throw FontErrors.InvalidType1($"a charstring calls the subroutine {index}, which the font does not have.");
 
-                    Execute(subroutine, depth + 1, ref budget);
+                    // The subroutine 3 does nothing (8.4), and a font that does not use it may leave it out
+                    if (_font.TryGetSubroutine((int)index, out var subroutine))
+                    {
+                        Execute(subroutine, depth + 1, ref budget);
+                    }
+                    else if (index != 3 && index >= _font.SubroutineCount)
+                    {
+                        throw FontErrors.InvalidType1($"a charstring calls the subroutine {index}, which the font does not have.");
+                    }
+
                     break;
                 }
 
@@ -204,7 +220,9 @@ internal sealed class Type1CharstringConverter
                     break;
 
                 default:
-                    throw FontErrors.InvalidType1($"a charstring has the unknown operator {value}.");
+                    // An operator that does not exist, such as the obsolete operator 15 of old fonts, draws nothing
+                    Clear();
+                    break;
             }
         }
     }
@@ -259,7 +277,9 @@ internal sealed class Type1CharstringConverter
                 break;
 
             default:
-                throw FontErrors.InvalidType1($"a charstring has the unknown operator 12 {command}.");
+                // An operator that does not exist
+                Clear();
+                break;
         }
     }
 
@@ -360,7 +380,7 @@ internal sealed class Type1CharstringConverter
 
     private ReadOnlySpan<byte> GetStandardEncodingCharstring(double code)
     {
-        var standard = CffFont.StandardEncoding.Value;
+        var standard = CffPredefinedTables.StandardEncoding.Value;
         if (code is >= 0 and < 256 && code == Math.Floor(code) && standard[(int)code] is { } name && _glyphsByName.TryGetValue(name, out var glyph))
             return _font.GetCharstring(glyph);
 
@@ -374,10 +394,11 @@ internal sealed class Type1CharstringConverter
         {
             // The advance widths of an OpenType font are whole numbers of units. The width is the first operand of
             // the Type 2 charstring: the outline cannot have started.
-            AdvanceWidth = Math.Round(width * _matrix[0], MidpointRounding.AwayFromZero);
-            if (!(Math.Abs(AdvanceWidth) <= ushort.MaxValue))
+            var advanceWidth = Math.Round(width * _matrix[0], MidpointRounding.AwayFromZero);
+            if (!(Math.Abs(advanceWidth) <= ushort.MaxValue))
                 throw FontErrors.InvalidType1("a glyph has an advance width larger than an OpenType font can have.");
 
+            AdvanceWidth = advanceWidth;
             if (_writer.HasStarted)
                 throw FontErrors.InvalidType1("the side bearing and the width of a glyph (hsbw or sbw) come after its outline starts.");
 
@@ -464,7 +485,7 @@ internal sealed class Type1CharstringConverter
     private void Push(double value)
     {
         if (_count == MaxOperands)
-            throw FontErrors.InvalidType1("a charstring has more than 24 operands on its stack.");
+            throw FontErrors.InvalidType1("a charstring has more than 48 operands on its stack.");
 
         _stack[_count++] = value;
     }

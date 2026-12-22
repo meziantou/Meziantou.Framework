@@ -10,7 +10,9 @@ namespace Meziantou.Framework.Fonts;
 /// </para>
 /// <para>
 /// The scalars only depend on the instance: they are computed once for it (<see cref="ComputeScalars"/>), and reading
-/// a delta is then a sum over the regions of the item.
+/// a delta is then a sum over the regions of the item. An item can have 65,535 regions, and any number of values can refer
+/// to it: what reads the deltas of an instance goes through <see cref="ItemVariationDeltas"/>, or charges the regions
+/// (<see cref="GetRegionCount"/>) to a budget.
 /// </para>
 /// </remarks>
 internal static class ItemVariationStore
@@ -70,11 +72,72 @@ internal static class ItemVariationStore
     /// <summary>Gets the number of regions the items of a subtable of the store have deltas for.</summary>
     public static int GetRegionCount(ReadOnlySpan<byte> table, int store, int outer)
     {
-        if (FontBinary.UInt16(table, store) != 1 || outer >= FontBinary.UInt16(table, store + 6))
+        if (FontBinary.UInt16(table, store) != 1)
             return 0;
 
-        var data = FontBinary.AddOffset(store, FontBinary.Offset32(table, store + 8 + (outer * 4)));
-        return FontBinary.UInt16(table, data + 4);
+        var data = GetSubtable(table, store, outer);
+        return data == 0 ? 0 : FontBinary.UInt16(table, data + 4);
+    }
+
+    /// <summary>Gets the position of a subtable of the store in the table; 0 when the store does not have it.</summary>
+    public static int GetSubtable(ReadOnlySpan<byte> table, int store, int outer)
+    {
+        if (outer >= FontBinary.UInt16(table, store + 6))
+            return 0;
+
+        var offset = FontBinary.Offset32(table, store + 8 + (outer * 4));
+        return offset == 0 ? 0 : FontBinary.AddOffset(store, offset);
+    }
+
+    /// <summary>
+    /// Tells whether a store can be read whole: its regions, its subtables and every row of deltas are inside the table.
+    /// No delta of such a store is an error.
+    /// </summary>
+    /// <remarks>A subtable can name a region the store does not have, which has no delta (<see cref="GetDelta"/>).</remarks>
+    public static bool IsValid(ReadOnlySpan<byte> table, int store)
+    {
+        if (store < 0 || store > table.Length - 8 || FontBinary.UInt16(table, store) != 1)
+            return false;
+
+        var regions = store + (long)FontBinary.UInt32(table, store + 2);
+        if (regions > table.Length - 4
+            || regions + 4 + ((long)FontBinary.UInt16(table, (int)regions) * FontBinary.UInt16(table, (int)regions + 2) * 6) > table.Length)
+        {
+            return false;
+        }
+
+        var subtableCount = FontBinary.UInt16(table, store + 6);
+        if (store + 8 + (subtableCount * 4L) > table.Length)
+            return false;
+
+        for (var i = 0; i < subtableCount; i++)
+        {
+            var offset = FontBinary.UInt32(table, store + 8 + (i * 4));
+            if (offset == 0)
+                continue;
+
+            var data = store + (long)offset;
+            if (data > table.Length - 6)
+                return false;
+
+            var itemCount = FontBinary.UInt16(table, (int)data);
+            var wordCount = FontBinary.UInt16(table, (int)data + 2);
+            var regionCount = FontBinary.UInt16(table, (int)data + 4);
+            if ((wordCount & ~LongWords) > regionCount || data + 6 + (regionCount * 2L) + ((long)itemCount * GetRowLength(wordCount, regionCount)) > table.Length)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the number of bytes of the deltas of an item.</summary>
+    /// <param name="wordCount">The number of wide deltas, with the flag that says that they are 32 bits.</param>
+    /// <param name="regionCount">The number of regions of the item, at least the number of wide deltas.</param>
+    public static int GetRowLength(int wordCount, int regionCount)
+    {
+        // A row: the wide deltas, then the narrow ones. Wide and narrow are 32 and 16 bits, or 16 and 8 bits.
+        var length = (wordCount & ~LongWords) + regionCount;
+        return (wordCount & LongWords) != 0 ? length * 2 : length;
     }
 
     /// <summary>Gets the scalar of the regions of a subtable of the store, in the order of the deltas of its items.</summary>
@@ -88,7 +151,7 @@ internal static class ItemVariationStore
         if (count > destination.Length)
             throw FontErrors.Invalid("a variation store has more regions for an item than the font format allows.");
 
-        var data = FontBinary.AddOffset(store, FontBinary.Offset32(table, store + 8 + (outer * 4)));
+        var data = GetSubtable(table, store, outer);
         for (var i = 0; i < count; i++)
         {
             var region = FontBinary.UInt16(table, data + 6 + (i * 2));
@@ -107,25 +170,30 @@ internal static class ItemVariationStore
     /// <returns>The delta, which is not rounded; 0 for an item the store does not have.</returns>
     public static double GetDelta(ReadOnlySpan<byte> table, int store, int outer, int inner, ReadOnlySpan<double> scalars)
     {
-        if (scalars.IsEmpty || outer >= FontBinary.UInt16(table, store + 6))
+        if (scalars.IsEmpty)
             return 0;
 
-        var data = FontBinary.AddOffset(store, FontBinary.Offset32(table, store + 8 + (outer * 4)));
+        var data = GetSubtable(table, store, outer);
+        return data == 0 ? 0 : GetItemDelta(table, data, inner, scalars);
+    }
+
+    /// <summary>Gets the delta of an item of a subtable of a store (<see cref="GetSubtable"/>) for an instance.</summary>
+    public static double GetItemDelta(ReadOnlySpan<byte> table, int data, int inner, ReadOnlySpan<double> scalars)
+    {
         var itemCount = FontBinary.UInt16(table, data);
         if (inner >= itemCount)
             return 0;
 
         var wordCount = FontBinary.UInt16(table, data + 2);
         var regionCount = FontBinary.UInt16(table, data + 4);
+        var rowLength = GetRowLength(wordCount, regionCount);
         var isLong = (wordCount & LongWords) != 0;
         wordCount &= ~LongWords;
         if (wordCount > regionCount)
             throw FontErrors.Invalid("a variation store has more wide deltas than regions.");
 
-        // A row: the wide deltas, then the narrow ones. Wide and narrow are 32 and 16 bits, or 16 and 8 bits.
         var wide = isLong ? 4 : 2;
         var narrow = isLong ? 2 : 1;
-        var rowLength = (wordCount * wide) + ((regionCount - wordCount) * narrow);
         var regions = FontBinary.Slice(table, data + 6, regionCount * 2);
         var row = FontBinary.Slice(table, (long)data + 6 + (regionCount * 2) + ((long)inner * rowLength), rowLength);
         var delta = 0.0;
@@ -204,6 +272,25 @@ internal static class ItemVariationStore
         inner = (int)(value & ((1u << innerBits) - 1));
     }
 
-    /// <summary>Rounds a delta of a metric to font units: to the nearest, halves upward.</summary>
-    public static int Round(double delta) => (int)Math.Floor(delta + 0.5);
+    /// <summary>Tells whether every entry of a delta set index map is inside the table.</summary>
+    public static bool IsValidIndexMap(ReadOnlySpan<byte> table, int map)
+    {
+        if (map < 0 || map > table.Length - 4)
+            return false;
+
+        var entrySize = ((table[map + 1] & 0x30) >> 4) + 1;
+        return table[map] switch
+        {
+            0 => map + 4 + ((long)FontBinary.UInt16(table, map + 2) * entrySize) <= table.Length,
+            1 => map <= table.Length - 6 && map + 6 + ((long)FontBinary.UInt32(table, map + 2) * entrySize) <= table.Length,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Rounds a delta of a metric to font units: to the nearest, halves upward. The deltas of many regions of 32 bits can add
+    /// up to more than any metric: the result is brought to the coordinates an outline can have, so that sums of metrics do
+    /// not overflow.
+    /// </summary>
+    public static int Round(double delta) => (int)Math.Clamp(Math.Floor(delta + 0.5), -FontErrors.MaxCoordinate, FontErrors.MaxCoordinate);
 }

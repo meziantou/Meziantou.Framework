@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
-  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the palettes, the names, the Type 1 reader, the reader of the compressed resources, the loading of font files and the outlines of their glyphs and instances, and the AFM reader). See fuzz/README.md. -->
+  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, its lookups, the bitmap glyphs, the blocks of WOFF files, the SVG table, the palettes, the names, the character maps, the faces of a collection, the Type 1 reader, the reader of the compressed resources, the loading of font files and the outlines of their glyphs and instances, and the AFM reader). See fuzz/README.md. -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
@@ -37,6 +37,14 @@
 
     <!-- The writer of the bitmap tables of the unit tests, which makes the seeds of the other formats -->
     <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapWriter.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapStrike.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapGlyph.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontWriter.cs" Link="Shared\%(Filename)%(Extension)" />
+
+    <!-- The writer of the color tables of the unit tests, which makes the seeds of the color glyphs -->
+    <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontColorWriter.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontColorPaint.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontColorLine.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The writer of the tests for the lookups made from the input of the lookup target -->
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.Tests\FontLookupProgram.cs" Link="Shared\FontLookupProgram.cs" />
   </ItemGroup>
 
   <ItemGroup>

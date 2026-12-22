@@ -177,7 +177,7 @@ internal static class Cff2InstanceWriter
     /// <remarks>
     /// The charstrings are limited by <see cref="FontResourceLimits.MaxFontBytes"/>, and not by the allocation limit.
     /// </remarks>
-    private sealed class CharStringIndex(int glyphCount) : IDisposable
+    internal sealed class CharStringIndex(int glyphCount) : IDisposable
     {
         private const int HeaderLength = 3;
 
@@ -185,6 +185,9 @@ internal static class Cff2InstanceWriter
         private readonly int[] _offsets = new int[glyphCount + 1];
         private readonly PooledByteBuffer _data = new();
         private int _count;
+
+        /// <summary>Gets the total length of the charstrings.</summary>
+        public int Length => _data.Length;
 
         /// <summary>Gets the length of the INDEX, once the charstrings are complete.</summary>
         public int IndexLength => checked(HeaderLength + ((glyphCount + 1) * OffsetSize) + _data.Length);

@@ -2889,4 +2889,175 @@ public sealed class XmlSyntaxTreeTests
         Assert.True(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
         Assert.False(XmlSyntaxTree.ParseText(left).IsEquivalentTo(null));
     }
+
+    /// <summary>Documents and expressions that must give what System.Xml gives.</summary>
+    public static TheoryData<string, string> XPathExpressions => new()
+    {
+        { "<a xml:lang='en'><b/><c xml:lang='fr'/></a>", "//*[lang('en')]" },
+        { "<a xmlns:p='u' xmlns='v' x='1' p:y='2'/>", "//@*" },
+        { "<a xmlns:p='u' xmlns='v' x='1'/>", "//namespace::*" },
+        { "<a xmlns:p='u' xmlns='v'><b xmlns:p='w'/></a>", "//namespace::*[name()='p']/.." },
+        { "<a xmlns:p='u' xmlns='v'><b xmlns:q='w'/></a>", "//namespace::* | //@* | //*" },
+        { "<a>x<![CDATA[y]]>z</a>", "//a[text()='xyz']" },
+        { "<a>x<![CDATA[y]]>z<!--c-->t</a>", "//text()" },
+        { "<a><![CDATA[]]></a>", "//text()" },
+        { "<?xml version='1.0'?><a/>", "//processing-instruction()" },
+        { "<?xml version='1.0'?><?p d?><a><?q?></a>", "//processing-instruction()" },
+        { "<?xml version='1.0'?>\n<!DOCTYPE a>\n<a>1</a>\n", "string(/)" },
+        { "<?xml version='1.0'?>\n<!DOCTYPE a>\n<a>1</a>\n", "/node()" },
+        { "<a><b/>t<b x='1'/><c/></a>", "//b | //c | //@x | //text()" },
+        { "<a><b/>t<c/><d/></a>", "//d/preceding-sibling::node()" },
+        { "<a><b><c/></b><c/></a>", "//c[last()]/ancestor::*" },
+        { "<a><b><c/></b><d/></a>", "(//b/following::* | //c)[1]" },
+    };
+
+    [Theory]
+    [MemberData(nameof(XPathExpressions))]
+    public void XPathNavigator_FollowsTheXPathDataModel(string text, string xpath)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse });
+        var expected = new XPathDocument(reader, XmlSpace.Preserve).CreateNavigator();
+        var actual = XmlSyntaxTree.ParseText(text).GetRoot().CreateNavigator();
+
+        Assert.Equal(Evaluate(expected, xpath), Evaluate(actual, xpath));
+        Assert.Equal(expected.OuterXml, actual.OuterXml);
+
+        static string Evaluate(XPathNavigator navigator, string xpath)
+        {
+            if (navigator.Evaluate(xpath) is not XPathNodeIterator iterator)
+                return navigator.Evaluate(xpath).ToString()!;
+
+            var result = new StringBuilder();
+            foreach (XPathNavigator node in iterator)
+            {
+                result.AppendLine(CultureInfo.InvariantCulture, $"{node.NodeType} {node.Name} {{{node.NamespaceURI}}} '{node.Value}' {node.XmlLang} {(node.NodeType == XPathNodeType.Element ? node.IsEmptyElement : null)}");
+            }
+
+            return result.ToString();
+        }
+    }
+
+    [Fact]
+    public void XPathNavigator_ExposesTheNamespacesInScope()
+    {
+        var root = XmlSyntaxTree.ParseText("<a xmlns:p='u' xmlns='v'><b xmlns='' xmlns:q='w'/><c/></a>").GetRoot();
+        var navigator = root.DescendantNodes().OfType<XmlEmptyElementSyntax>().First().CreateNavigator();
+
+        Assert.Equal("u", navigator.LookupNamespace("p"));
+        Assert.Equal(["p", "q", "xml"], navigator.GetNamespacesInScope(XmlNamespaceScope.All).Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["p", "q"], navigator.GetNamespacesInScope(XmlNamespaceScope.ExcludeXml).Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["", "q"], navigator.GetNamespacesInScope(XmlNamespaceScope.Local).Keys.Order(StringComparer.Ordinal));
+
+        Assert.True(navigator.MoveToNext());
+        Assert.Equal("c", navigator.Name);
+        Assert.Equal(["", "p"], navigator.GetNamespacesInScope(XmlNamespaceScope.ExcludeXml).Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(navigator.GetNamespacesInScope(XmlNamespaceScope.Local));
+
+        // Each element has a namespace node for the declaration, which is a single syntax node
+        var declaration = Assert.IsType<XmlAttributeSyntax>(Assert.Single(root.SelectSyntaxNodes("//namespace::p")));
+        Assert.Equal("xmlns:p", declaration.Name);
+        Assert.Equal("u", declaration.CreateNavigator().Value);
+        Assert.Equal(XPathNodeType.Namespace, declaration.CreateNavigator().NodeType);
+    }
+
+    [Fact]
+    public void XPathNavigator_CanBeGivenToTheXmlApis()
+    {
+        const string Text = "<?xml version='1.0'?>\n<!DOCTYPE a>\n<a xmlns='v' xmlns:p='u'>x<![CDATA[<]]><p:b p:c='1'></p:b><d xmlns=''/></a>\n";
+        var root = XmlSyntaxTree.ParseText(Text).GetRoot();
+        var expected = XDocument.Parse(Text, LoadOptions.PreserveWhitespace).Root;
+
+        Assert.Equal(expected!.ToString().Replace("<![CDATA[<]]>", "&lt;", StringComparison.Ordinal), XDocument.Load(root.CreateNavigator().ReadSubtree(), LoadOptions.PreserveWhitespace).Root!.ToString());
+
+        var transform = new System.Xml.Xsl.XslCompiledTransform();
+        using (var stylesheet = XmlReader.Create(new StringReader("<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:output omit-xml-declaration='yes'/><xsl:template match='@*|node()'><xsl:copy><xsl:apply-templates select='@*|node()'/></xsl:copy></xsl:template></xsl:stylesheet>")))
+        {
+            transform.Load(stylesheet);
+        }
+
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        transform.Transform(root, arguments: null, writer);
+        Assert.Equal("<a xmlns=\"v\" xmlns:p=\"u\">x&lt;<p:b p:c=\"1\"></p:b><d xmlns=\"\" /></a>", writer.ToString().Replace("<p:b p:c=\"1\" />", "<p:b p:c=\"1\"></p:b>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void XPathNavigator_CanBeUsedFromSeveralThreads()
+    {
+        var root = XmlSyntaxTree.ParseText("<a>" + string.Concat(Enumerable.Range(0, 1000).Select(i => $"<b{i} c='1'/>")) + "</a>").GetRoot();
+
+        Parallel.For(0, 100, i =>
+        {
+            Assert.Equal($"b{i}", ((XmlEmptyElementSyntax)root.SelectSingleSyntaxNode($"/a/b{i}[@c = 1]")!).Name);
+            Assert.HasCount(1001, root.SelectSyntaxNodes("//*"));
+        });
+    }
+
+    [Fact]
+    public void SelectSyntaxNodes_StartsFromTheNode()
+    {
+        var root = XmlSyntaxTree.ParseText("<?xml version='1.0'?><a><b x='1'><c/></b><c/></a>").GetRoot();
+        var element = root.DescendantNodes().OfType<XmlElementSyntax>().Single(node => node.Name == "b");
+        var attribute = element.Attributes[0];
+
+        Assert.Same(element, Assert.Single(element.SelectSyntaxNodes(".")));
+        Assert.Same(element.Content[0], Assert.Single(element.SelectSyntaxNodes("c")));
+        Assert.HasCount(2, element.SelectSyntaxNodes("//c"));
+        Assert.Same(root, element.SelectSingleSyntaxNode("/"));
+        Assert.Same(element, attribute.SelectSingleSyntaxNode(".."));
+        Assert.Same(element, element.StartTag.SelectSingleSyntaxNode("."));
+        Assert.Same(element, element.EndTag!.SelectSingleSyntaxNode("."));
+        Assert.Same(element, element.CreateNavigator().UnderlyingObject);
+        Assert.Same(root, root.Nodes[0].SelectSingleSyntaxNode("."));
+    }
+
+    [Fact]
+    public void SelectSyntaxNodes_OfADetachedNode_ReturnsItsOwnNodes()
+    {
+        var element = SyntaxFactory.XmlElement("a", SyntaxFactory.XmlElement("b", SyntaxFactory.XmlEmptyElement("c")));
+
+        var found = Assert.IsType<XmlEmptyElementSyntax>(element.SelectSingleSyntaxNode("//c"));
+
+        Assert.Equal("<a><b><d /></b></a>", element.ReplaceNode(found, SyntaxFactory.XmlEmptyElement("d")).ToFullString());
+        Assert.Same(element, element.SelectSingleSyntaxNode("."));
+        Assert.Same(element, Assert.Single(element.SelectSyntaxNodes("/*")));
+
+        var attribute = SyntaxFactory.XmlAttribute("x", "1");
+        Assert.Same(attribute, attribute.SelectSingleSyntaxNode("."));
+        Assert.Equal("1", attribute.CreateNavigator().Value);
+        Assert.Null(attribute.SelectSingleSyntaxNode(".."));
+
+        var tag = SyntaxFactory.XmlElementStartTag("t", [attribute]);
+        Assert.Equal("1", tag.SelectSingleNode("@x")!.Value);
+        Assert.Empty(SyntaxFactory.XmlElementEndTag("t").SelectSyntaxNodes("//*"));
+        Assert.Equal("x", SyntaxFactory.XmlText("x").SelectSingleNode(".")!.Value);
+    }
+
+    [Fact]
+    public void XPath_ManySiblingsAndAttributes()
+    {
+        // Looking for the current node among its siblings, or comparing two positions by walking them, takes hours here
+        const int Count = 50_000;
+        var text = "<a" + string.Concat(Enumerable.Range(0, Count).Select(i => $" a{i}=''")) + ">" + string.Concat(Enumerable.Repeat("<b/><c/>", Count)) + "</a>";
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+
+        Assert.HasCount(2 * Count, root.SelectSyntaxNodes("//b | //c"));
+        Assert.HasCount(Count, root.SelectSyntaxNodes("//@*"));
+        Assert.HasCount(Count, root.SelectSyntaxNodes("/a/c[last()]/preceding-sibling::b"));
+    }
+
+    [Fact]
+    public void XPath_TheNodesAreBuiltOnceForEachTree()
+    {
+        // Building them for each query, or copying the namespaces in scope for each element, takes minutes here
+        const int Count = 20_000;
+        var text = "<a" + string.Concat(Enumerable.Range(0, Count).Select(i => $" xmlns:p{i}='{i}'")) + ">" + string.Concat(Enumerable.Repeat("<b><c/></b>", Count)) + "</a>";
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+        var elements = root.SelectSyntaxNodes("/a/b").ToArray();
+
+        Assert.HasCount(Count, elements);
+        foreach (var element in elements)
+        {
+            Assert.NotNull(element.SelectSingleSyntaxNode("c"));
+        }
+    }
 }

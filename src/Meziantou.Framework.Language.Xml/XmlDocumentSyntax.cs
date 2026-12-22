@@ -17,17 +17,6 @@ public sealed class XmlDocumentSyntax : XmlSyntaxNode, IXPathNavigable
     public SyntaxList<XmlNodeSyntax> Nodes => new(GetRed(ref _nodes, 0));
     public SyntaxToken EndOfFileToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
-    /// <summary>Returns an XPath view of this document, backed by its own nodes.</summary>
-    public override XPathNavigator CreateNavigator() => new XmlSyntaxNavigator(this);
-
-    /// <exception cref="ArgumentNullException"><paramref name="xpath"/> is <see langword="null"/>.</exception>
-    public override IEnumerable<XPathNavigator> SelectNodes(string xpath, IXmlNamespaceResolver? namespaceResolver)
-    {
-        ArgumentNullException.ThrowIfNull(xpath);
-
-        return Select(xpath, namespaceResolver);
-    }
-
     /// <summary>Returns this document with the node <paramref name="xpath"/> selects put through <paramref name="updateNode"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="xpath"/> or <paramref name="updateNode"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">Nothing matches <paramref name="xpath"/>.</exception>
@@ -48,23 +37,6 @@ public sealed class XmlDocumentSyntax : XmlSyntaxNode, IXPathNavigable
 
     /// <summary>Returns this document laid out again by <see cref="Formatter"/>.</summary>
     public XmlDocumentSyntax NormalizeWhitespace() => Formatter.Format(this);
-
-    private IEnumerable<XPathNavigator> Select(string xpath, IXmlNamespaceResolver? namespaceResolver)
-    {
-        var navigator = CreateNavigator();
-        var expression = navigator.Compile(xpath);
-        if (namespaceResolver is not null)
-        {
-            expression.SetContext(namespaceResolver);
-        }
-
-        var iterator = navigator.Select(expression);
-        while (iterator.MoveNext())
-        {
-            if (iterator.Current is not null)
-                yield return iterator.Current.Clone();
-        }
-    }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
     public XmlDocumentSyntax Update(SyntaxList<XmlNodeSyntax> nodes, SyntaxToken endOfFileToken)

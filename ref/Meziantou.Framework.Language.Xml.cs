@@ -56,6 +56,7 @@ namespace Meziantou.Framework.Language.Xml
         public static Meziantou.Framework.Language.Xml.XmlSkippedTextSyntax XmlSkippedText(string text) => throw null;
         public static Meziantou.Framework.Language.Xml.XmlTextSyntax XmlText(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
         public static Meziantou.Framework.Language.Xml.XmlTextSyntax XmlText(string text) => throw null;
+        public static Meziantou.Framework.Language.Xml.XmlTextSyntax XmlTextValue(string value) => throw null;
     }
 
     public static class SyntaxFacts
@@ -193,11 +194,9 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Xml.XmlNodeSyntax> Nodes { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
-        public override System.Xml.XPath.XPathNavigator CreateNavigator() => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax NormalizeWhitespace() => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax ReplaceNode(string xpath, System.Func<Meziantou.Framework.Language.Xml.XmlSyntaxNode, Meziantou.Framework.Language.Xml.XmlSyntaxNode> updateNode) => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax ReplaceNode(string xpath, System.Xml.IXmlNamespaceResolver? namespaceResolver, System.Func<Meziantou.Framework.Language.Xml.XmlSyntaxNode, Meziantou.Framework.Language.Xml.XmlSyntaxNode> updateNode) => throw null;
-        public override System.Collections.Generic.IEnumerable<System.Xml.XPath.XPathNavigator> SelectNodes(string xpath, System.Xml.IXmlNamespaceResolver? namespaceResolver) => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Xml.XmlNodeSyntax> nodes, Meziantou.Framework.Language.SyntaxToken endOfFileToken) => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax WithEndOfFileToken(Meziantou.Framework.Language.SyntaxToken endOfFileToken) => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax WithNodes(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Xml.XmlNodeSyntax> nodes) => throw null;
@@ -272,6 +271,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.Xml.XmlElementSyntax WithInnerText(string text) => throw null;
         public Meziantou.Framework.Language.Xml.XmlElementSyntax WithName(string name) => throw null;
         public Meziantou.Framework.Language.Xml.XmlElementSyntax WithStartTag(Meziantou.Framework.Language.Xml.XmlElementStartTagSyntax startTag) => throw null;
+        public Meziantou.Framework.Language.Xml.XmlElementSyntax WithValue(string value) => throw null;
     }
 
     public sealed class XmlEmptyElementSyntax : Meziantou.Framework.Language.Xml.XmlNodeSyntax
@@ -463,5 +463,6 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.Xml.XmlTextSyntax Update(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
         public Meziantou.Framework.Language.Xml.XmlTextSyntax WithText(string text) => throw null;
         public Meziantou.Framework.Language.Xml.XmlTextSyntax WithTextToken(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
+        public Meziantou.Framework.Language.Xml.XmlTextSyntax WithValue(string value) => throw null;
     }
 }

@@ -82,7 +82,10 @@ internal sealed class GeoSystem : CoordinateSystem
     public static void AddSegment(GeoProjection projection, List<GeoPosition> positions, double longitude1, double latitude1, double longitude2, double latitude2)
     {
         var straight = longitude1 == longitude2 ? projection.HasStraightMeridians : latitude1 == latitude2 && projection.HasStraightParallels;
-        var steps = straight ? 1 : Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(longitude2 - longitude1), Math.Abs(latitude2 - latitude1)) / Precision));
+
+        // Valid positions are at most a full turn apart: a segment between positions out of range gets as many points as a full turn
+        var span = Math.Min(Math.Max(Math.Abs(longitude2 - longitude1), Math.Abs(latitude2 - latitude1)), 360);
+        var steps = straight ? 1 : Math.Max(1, (int)Math.Ceiling(span / Precision));
         for (var i = positions.Count > 0 && positions[^1] == new GeoPosition(longitude1, latitude1) ? 1 : 0; i <= steps; i++)
         {
             var t = (double)i / steps;
@@ -96,7 +99,7 @@ internal sealed class GeoSystem : CoordinateSystem
         return (_translateX + (_scale * px), _translateY - (_scale * py));
     }
 
-    public override SceneShape Rectangle(double x1, double x2, double y1, double y2) => new ScenePath(Polyline(SampleBox(Projection, x1, y1, x2, y2), close: true));
+    public override SceneShape Rectangle(double x1, double x2, double y1, double y2) => new ScenePath(Polyline([new(x1, y1), new(x2, y1), new(x2, y2), new(x1, y2), new(x1, y1)], close: true));
 
     /// <summary>The path through projected positions.</summary>
     public PathData Polyline(IReadOnlyList<GeoPosition> positions, bool close)

@@ -5,7 +5,7 @@ description: Sankey diagrams and chord diagrams of the flows between nodes, with
 
 ## Sankey diagram
 
-A [SankeyMark\<T\>](cref:Meziantou.Framework.Charts.SankeyMark{T}) draws a row per link: the nodes are bars in columns, as tall as their values, and the links are bands as wide as their values. [Alignment](cref:Meziantou.Framework.Charts.SankeyMark{T}.Alignment) sets the column of each node. The links must not form a cycle. Missing, infinite and negative values count as zero, and the layout keeps the ratios of huge values whose sum is larger than `double.MaxValue`.
+A [SankeyMark\<T\>](cref:Meziantou.Framework.Charts.SankeyMark{T}) draws a row per link: the nodes are bars in columns, as tall as their values, and the links are bands as wide as their values. [Alignment](cref:Meziantou.Framework.Charts.SankeyMark{T}.Alignment) sets the column of each node. The space between the nodes of a column takes at most half of its height, so the nodes keep their proportions when there are many of them. The links must not form a cycle. Missing, infinite and negative values count as zero, and the layout keeps the ratios of huge values whose sum is larger than `double.MaxValue`.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/Samples/Flow.cs;region=Charts_FlowRecord;format=md-fenced-code-block;dedent=true -->
 ```csharp

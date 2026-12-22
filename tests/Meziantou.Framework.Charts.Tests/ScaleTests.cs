@@ -523,4 +523,44 @@ public sealed class ScaleTests
     }
 
     private static double ToMilliseconds(int year, int month, int day) => TimeFormats.ToMilliseconds(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc));
+
+    [Fact]
+    public void ScaleResolver_OneBoundPastTheData()
+    {
+        static (double Start, double End) Resolve(ContinuousScale scale, params double[] values)
+        {
+            var resolved = Assert.IsType<ResolvedContinuousScale>(ScaleResolver.ResolvePosition(scale, [ChannelValues.FromNumbers(values)], band: false, zero: false, exact: false));
+            return (resolved.DomainStart, resolved.DomainEnd);
+        }
+
+        var (start, end) = Resolve(new LinearScale { Minimum = 100 }, 10, 50);
+        Assert.Equal(100, start);
+        Assert.True(end > start);
+        (start, end) = Resolve(new LinearScale { Minimum = 0 }, -5, -1);
+        Assert.Equal(0, start);
+        Assert.True(end > start);
+        (start, end) = Resolve(new LinearScale { Maximum = 5 }, 10, 50);
+        Assert.Equal(5, end);
+        Assert.True(end > start);
+
+        // The two bounds are kept as they are, and a bound that is not positive has no meaning on a log scale
+        Assert.Equal((5, 1), Resolve(new LinearScale { Minimum = 5, Maximum = 1, Nice = false }, 1, 2));
+        Assert.Equal(Resolve(new LogScale(), 10, 50), Resolve(new LogScale { Minimum = 0 }, 10, 50));
+        Assert.Equal(Resolve(new LogScale(), 10, 50), Resolve(new LogScale { Maximum = -1 }, 10, 50));
+    }
+
+    [Fact]
+    public void DurationTicks_AreRoundDurations()
+    {
+        const double Minute = 60_000;
+        Assert.Equal([0, 15_000, 30_000, 45_000, 60_000], TickGenerator.DurationTicks(0, Minute, 4));
+        Assert.Equal([0, 5 * Minute, 10 * Minute, 15 * Minute, 20 * Minute], TickGenerator.DurationTicks(0, 20 * Minute, 4));
+        Assert.Equal((0.0, 30_000.0), TickGenerator.NiceDuration(1000, 28_000, 5));
+        foreach (var (start, end) in ((double, double)[])[(0, 1e-3), (-5 * Minute, 5 * Minute), (0, 1e9), (0, 1e14), (1e300, 1.1e300), (5, 5)])
+        {
+            var ticks = TickGenerator.DurationTicks(start, end, 8);
+            Assert.InRange(ticks.Length, 0, 40);
+            Assert.All(ticks, tick => Assert.InRange(tick, start, end));
+        }
+    }
 }

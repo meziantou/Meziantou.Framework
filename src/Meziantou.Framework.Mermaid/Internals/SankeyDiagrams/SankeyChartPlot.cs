@@ -95,7 +95,7 @@ internal static class SankeyChartPlot
         {
             // The texts are measured with the family of the theme, as the chart measures them
             var measurer = (plot.TextMeasurer ?? AfmTextMeasurer.Default).WithFontFamily(plot.Theme.FontFamily);
-            top += measurer.Measure(title, new SceneFont(plot.Theme.TitleFontSize, Weight: SceneFont.BoldWeight)).Height + TitleSpacing;
+            top += PlotTitle.GetHeight(measurer, title, plot.Theme, chart.Width, chart.Height + (2 * PlotPadding) + TitleSpacing) + TitleSpacing;
         }
 
         plot.Width = chart.Width + (2 * PlotPadding);

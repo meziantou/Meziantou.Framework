@@ -4,6 +4,7 @@ namespace Meziantou.Framework.Charts;
 internal sealed class PlotRenderer
 {
     private const double Padding = 10;
+    private const int MaxTitleLines = 5;
     private const double TickLabelGap = 3;
     private const double AxisLabelGap = 6;
 
@@ -19,6 +20,9 @@ internal sealed class PlotRenderer
     private readonly ResolvedSizeScale? _size;
     private readonly Coordinates _coordinates;
     private readonly Scene _scene;
+
+    // The largest width of the labels around a polar chart, from the last layout
+    private double _angularLabelWidth = double.PositiveInfinity;
 
     private PlotRenderer(Plot plot, ITextMeasurer measurer)
     {
@@ -107,9 +111,13 @@ internal sealed class PlotRenderer
             {
                 var maxWidth = Math.Max(60, Math.Min(180, width / 4));
                 var legendsWidth = 0.0;
-                foreach (var legend in legends)
+
+                // The legend of the colors, which is the first one, takes the height the others leave
+                var availableHeight = height - Padding - top;
+                foreach (var legend in Enumerable.Reverse(legends))
                 {
-                    legend.Measure(maxWidth, vertical: true);
+                    legend.Measure(maxWidth, _plot.Legend.MaxHeight ?? availableHeight, vertical: true);
+                    availableHeight -= legend.Height + 12;
                     legendsWidth = Math.Max(legendsWidth, legend.Width);
                 }
 
@@ -131,7 +139,7 @@ internal sealed class PlotRenderer
                 var rowHeight = 0.0;
                 foreach (var legend in legends)
                 {
-                    legend.Measure(maxWidth, vertical: false);
+                    legend.Measure(maxWidth, _plot.Legend.MaxHeight ?? (height / 3), vertical: false);
                     if (x > 0 && x + legend.Width > maxWidth)
                     {
                         x = 0;
@@ -253,9 +261,24 @@ internal sealed class PlotRenderer
         if (string.IsNullOrEmpty(text))
             return top;
 
-        var metrics = _measurer.Measure(text, font);
-        titles.Add(new SceneText(Padding, top + metrics.Ascent, text, font, color) { MeasuredWidth = metrics.Width });
-        return top + metrics.Height + 2;
+        // A small chart keeps most of its height for the marks
+        var maxWidth = _plot.Width - (2 * Padding);
+        var lines = TextFitting.Wrap(_measurer, text, font, maxWidth);
+        var maxLines = (int)Math.Clamp(_plot.Height / 3 / _measurer.Measure(text, font).Height, 1, MaxTitleLines);
+        for (var i = 0; i < Math.Min(lines.Count, maxLines); i++)
+        {
+            var line = lines[i];
+            if (i == maxLines - 1 && lines.Count > maxLines)
+            {
+                line = TextFitting.Truncate(_measurer, line + " " + lines[i + 1] + TextFitting.Ellipsis, font, maxWidth) ?? line;
+            }
+
+            var metrics = _measurer.Measure(line, font);
+            titles.Add(new SceneText(Padding, top + metrics.Ascent, line, font, color) { MeasuredWidth = metrics.Width });
+            top += metrics.Height;
+        }
+
+        return top + 2;
     }
 
     private SceneBounds FromMargin(ChartMargin margin) => new(margin.Left, margin.Top, Math.Max(1, _plot.Width - margin.Left - margin.Right), Math.Max(1, _plot.Height - margin.Top - margin.Bottom));
@@ -343,15 +366,15 @@ internal sealed class PlotRenderer
                     // the frame do not change from one iteration to the next.
                     var first = horizontalLayout.Labels.MinBy(label => label.Position);
                     var last = horizontalLayout.Labels.MaxBy(label => label.Position);
-                    var leftExtent = horizontalLayout.Rotation == 0 ? first.Metrics.Width / 2 : first.Metrics.Width * Math.Cos(horizontalLayout.Rotation * Math.PI / 180);
+                    var (leftExtent, _) = horizontalLayout.GetExtents(first);
+                    var (_, rightExtent) = horizontalLayout.GetExtents(last);
                     var requiredLeft = 2 + leftExtent - (first.Position - frame.X);
                     extraLeft = Math.Max(0, requiredLeft - (area.X + verticalWidth));
-                    var rightExtent = 0.0;
-                    if (horizontalLayout.Rotation == 0)
+                    if (rightExtent > 0)
                     {
-                        var requiredRight = _plot.Width - 2 - rowLabelWidth - secondaryWidth - (last.Metrics.Width / 2) - (last.Position - frame.Right);
+                        var requiredRight = _plot.Width - 2 - rowLabelWidth - secondaryWidth - rightExtent - (last.Position - frame.Right);
                         extraRight = Math.Max(0, area.Right - rowLabelWidth - secondaryWidth - requiredRight);
-                        rightExtent = (last.Metrics.Width / 2) - (frame.Right - last.Position);
+                        rightExtent -= frame.Right - last.Position;
                     }
 
                     // The labels at the ends of two charts side by side must not overlap
@@ -365,6 +388,11 @@ internal sealed class PlotRenderer
 
         var cartesian = new CartesianSystem(transposed);
         var single = !facets.IsFaceted;
+
+        // The charts of a row share the labels of their vertical axes, and those of a column the labels of their horizontal axes
+        var verticalLabelsByRow = new Dictionary<int, List<AxisLabel>>();
+        var secondaryLabelsByRow = new Dictionary<int, List<AxisLabel>>();
+        var horizontalLayoutsByColumn = new Dictionary<int, HorizontalAxisLayout>();
         foreach (var cell in facets.Cells)
         {
             var frame = GetCellFrame(gridArea, facets, cell, gapX, gapY, headerHeight);
@@ -373,18 +401,35 @@ internal sealed class PlotRenderer
             ConfigureSecondary(frame, transposed);
             if (verticalVisible)
             {
-                RenderVerticalAxis(vertical!, verticalAxis, MeasureVerticalLabels(vertical!), frame, grid, axes, isYScale: !transposed, drawLabels: cell.IsLeft, titleArea: single ? frame : null);
+                if (!verticalLabelsByRow.TryGetValue(cell.Row, out var labels))
+                {
+                    labels = MeasureVerticalLabels(vertical!);
+                    verticalLabelsByRow.Add(cell.Row, labels);
+                }
+
+                RenderVerticalAxis(vertical!, verticalAxis, labels, frame, grid, axes, isYScale: !transposed, drawLabels: cell.IsLeft, titleArea: single ? frame : null);
             }
 
             if (horizontalVisible)
             {
-                horizontalLayout = CreateHorizontalLayout(horizontal!, horizontalAxis);
+                if (!horizontalLayoutsByColumn.TryGetValue(cell.Column, out horizontalLayout))
+                {
+                    horizontalLayout = CreateHorizontalLayout(horizontal!, horizontalAxis);
+                    horizontalLayoutsByColumn.Add(cell.Column, horizontalLayout);
+                }
+
                 RenderHorizontalAxis(horizontal!, horizontalAxis, horizontalLayout, frame, grid, axes, isYScale: transposed, drawLabels: cell.IsBottom, titleArea: single ? frame : null);
             }
 
             if (secondaryVisible)
             {
-                RenderSecondaryAxis(secondary!, secondaryAxis, frame, grid, axes, drawLabels: cell.IsRight, titleArea: single ? frame : null, secondaryWidth);
+                if (!secondaryLabelsByRow.TryGetValue(cell.Row, out var labels))
+                {
+                    labels = MeasureVerticalLabels(secondary!);
+                    secondaryLabelsByRow.Add(cell.Row, labels);
+                }
+
+                RenderSecondaryAxis(labels, secondaryAxis, frame, grid, axes, drawLabels: cell.IsRight, titleArea: single ? frame : null, secondaryWidth);
             }
 
             RenderFacetLabels(facets, cell, frame, axes, secondaryVisible && cell.IsRight ? secondaryWidth : 0);
@@ -425,11 +470,11 @@ internal sealed class PlotRenderer
         }
     }
 
-    private void RenderSecondaryAxis(ResolvedScale scale, Axis axis, SceneBounds frame, SceneGroup grid, SceneGroup axes, bool drawLabels, SceneBounds? titleArea, double axisWidth)
+    private void RenderSecondaryAxis(List<AxisLabel> labels, Axis axis, SceneBounds frame, SceneGroup grid, SceneGroup axes, bool drawLabels, SceneBounds? titleArea, double axisWidth)
     {
         var showGrid = axis.Grid ?? false;
         var lastLabel = double.NaN;
-        foreach (var label in MeasureVerticalLabels(scale))
+        foreach (var label in labels)
         {
             if (showGrid)
             {
@@ -633,10 +678,12 @@ internal sealed class PlotRenderer
             }
             else
             {
-                // Rotated around its end, which is under the tick
-                axes.Add(new SceneText(label.Position + (label.Metrics.Ascent / 2), baseline + (label.Metrics.Ascent / 2), label.Text, TickFont, _theme.MutedForeground)
+                // Rotated around the end that is under the tick, so the text goes down from it: its end when it is
+                // rotated counterclockwise, else its start
+                var direction = layout.Rotation < 0 ? 1 : -1;
+                axes.Add(new SceneText(label.Position + (direction * label.Metrics.Ascent / 2), baseline + (label.Metrics.Ascent / 2), label.Text, TickFont, _theme.MutedForeground)
                 {
-                    Anchor = SceneTextAnchor.End,
+                    Anchor = layout.Rotation < 0 ? SceneTextAnchor.End : SceneTextAnchor.Start,
                     Rotation = layout.Rotation,
                     MeasuredWidth = label.Metrics.Width,
                 });
@@ -810,7 +857,6 @@ internal sealed class PlotRenderer
 
     private PolarSystem LayoutPolar(PolarCoordinates polar, SceneBounds area)
     {
-
         var transposed = polar.Transposed;
         var angular = transposed ? _y : _x;
         var radial = transposed ? _x : _y;
@@ -826,7 +872,7 @@ internal sealed class PlotRenderer
         var innerFraction = Math.Clamp(polar.InnerRadius, 0, 0.99);
         angular?.Configure(startAngle, endAngle, Math.Max(2, (int)Math.Round((endAngle - startAngle) / (Math.PI / 6), MidpointRounding.AwayFromZero)), periodic);
 
-        // The angular labels are around the circle: keep room for the widest one
+        // The angular labels are around the circle: keep room for the widest one, up to a quarter of the width on each side
         var horizontalSpace = 4.0;
         var verticalSpace = 4.0;
         if (angular is not null && (angularAxis.Visible ?? !HidesAxis(isX: !transposed)))
@@ -834,7 +880,8 @@ internal sealed class PlotRenderer
             var ticks = angular.GetTicks();
             if (ticks.Count > 0)
             {
-                horizontalSpace = ticks.Max(tick => _measurer.Measure(tick.Label, TickFont).Width) + 10;
+                _angularLabelWidth = LabelFitting.GetMaxLabelWidth(area.Width);
+                horizontalSpace = Math.Min(_angularLabelWidth, ticks.Max(tick => _measurer.Measure(tick.Label, TickFont).Width)) + 10;
                 verticalSpace = _measurer.Measure("0", TickFont).Height + 10;
             }
         }
@@ -923,13 +970,13 @@ internal sealed class PlotRenderer
                     grid.Add(new SceneLine(x1, y1, x2, y2) { Stroke = _theme.GridColor });
                 }
 
-                var metrics = _measurer.Measure(tick.Label, font);
+                var (text, metrics) = LabelFitting.Fit(_measurer, tick.Label, font, _angularLabelWidth);
                 var (x, y) = PolarGeometry.Point(system.CenterX, system.CenterY, system.OuterRadius + 6, tick.Position);
                 var sin = Math.Sin(tick.Position);
                 var cos = Math.Cos(tick.Position);
                 var anchor = sin > 0.1 ? SceneTextAnchor.Start : sin < -0.1 ? SceneTextAnchor.End : SceneTextAnchor.Middle;
                 var baseline = y + (((metrics.Ascent * (1 - cos)) - (metrics.Descent * (1 + cos))) / 2);
-                axes.Add(new SceneText(x, baseline, tick.Label, font, _theme.MutedForeground) { Anchor = anchor, MeasuredWidth = metrics.Width });
+                axes.Add(new SceneText(x, baseline, text, font, _theme.MutedForeground) { Anchor = anchor, MeasuredWidth = metrics.Width, Tooltip = text == tick.Label ? null : tick.Label });
             }
         }
 

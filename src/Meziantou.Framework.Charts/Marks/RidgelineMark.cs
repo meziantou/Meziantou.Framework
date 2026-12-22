@@ -112,7 +112,7 @@ public sealed class RidgelineMark<T> : Mark<T>
             curves.Add(curve);
             extents.Add(points[0]);
             extents.Add(points[^1]);
-            titles.Add(data.Y.GetCategory(rows[0]) + ": median " + NumberFormats.Default(BoxStatistics.Quantile(values, 0.5)));
+            titles.Add(data.Y.GetCategory(rows[0]) + ": median " + ValueFormats.Format(BoxStatistics.Quantile(values, 0.5), x.Kind));
         }
 
         var result = data.Select(firstRows);
@@ -128,7 +128,8 @@ public sealed class RidgelineMark<T> : Mark<T>
         if (data.Y is null || data.Sets is null || data.Sets.Length is 0 || context.X is not ResolvedContinuousScale xScale || context.Y is not ResolvedOrdinalScale scale)
             return;
 
-        var maxDensity = KernelDensity.MaxDensity(data.Sets);
+        // The areas of all the facets share the scale of the densities, as they share the axes
+        var maxDensity = data.GetShared("density", static whole => KernelDensity.MaxDensity(whole.Sets ?? []));
         if (!(maxDensity > 0))
             return;
 
@@ -168,10 +169,10 @@ public sealed class RidgelineMark<T> : Mark<T>
             var start = context.Coordinates.Project(first, baseline);
             var end = context.Coordinates.Project(last, baseline);
             var area = new PathBuilder();
-            CurveBuilder.Append(area, top, Curve);
+            CurveBuilder.Append(area, top, Curve, transposed: context.HasVerticalCurves);
             area.LineTo(end.X, end.Y).LineTo(start.X, start.Y).Close();
             var line = new PathBuilder();
-            CurveBuilder.Append(line, top, Curve);
+            CurveBuilder.Append(line, top, Curve, transposed: context.HasVerticalCurves);
 
             // The fill is under the line of the top of the area, which is opaque, in the fill color by default
             var fill = GetFill(context, data, i);

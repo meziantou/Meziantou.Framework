@@ -44,7 +44,7 @@ public sealed class FunnelMark<T> : Mark<T>
             x2[i] = value / 2;
             if (Label is null && !double.IsNaN(value))
             {
-                labels[i] = NumberFormats.Default(value);
+                labels[i] = ValueFormats.Format(value, values.Kind);
             }
         }
 
@@ -80,6 +80,12 @@ public sealed class FunnelMark<T> : Mark<T>
 
             var shape = context.Coordinates.Rectangle(left, right, top, bottom);
             shape.Fill = fill;
+            if (data.Stroke is not null || StrokeColor is not null)
+            {
+                shape.Stroke = GetStroke(context, data, i);
+                shape.StrokeWidth = StrokeWidth ?? 1;
+            }
+
             group.Add(Decorate(shape, data, i));
             if (shape is SceneRectangle rectangle)
             {

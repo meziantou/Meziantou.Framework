@@ -41,8 +41,9 @@ public sealed class WaterfallMark<T> : Mark<T>
         var isTotal = IsTotal is null ? null : rows.Select(IsTotal).ToArray();
         var numbers = values.IsContinuous ? values.Numbers : new double[rows.Count];
         var (y1, y2) = CumulativeTransform.Accumulate(numbers, MarkData.GroupBy(rows.Count, key: null), isTotal);
-        data.Y1 = ChannelValues.FromNumbers(y1);
-        data.Y2 = ChannelValues.FromNumbers(y2);
+        var kind = ValueFormats.GetAmountKind(values.Kind);
+        data.Y1 = ChannelValues.FromNumbers(y1, kind);
+        data.Y2 = ChannelValues.FromNumbers(y2, kind);
 
         // 1 for an increase, -1 for a decrease, 0 for a total
         var kinds = new double[rows.Count];
@@ -52,7 +53,7 @@ public sealed class WaterfallMark<T> : Mark<T>
         }
 
         data.Extra[KindColumn] = ChannelValues.FromNumbers(kinds);
-        data.Titles ??= [.. Enumerable.Range(0, rows.Count).Select(i => data.X?.GetCategory(i) + ": " + NumberFormats.Default(isTotal?[i] is true ? y2[i] : y2[i] - y1[i]))];
+        data.Titles ??= [.. Enumerable.Range(0, rows.Count).Select(i => data.X?.GetCategory(i) + ": " + ValueFormats.Format(isTotal?[i] is true ? y2[i] : y2[i] - y1[i], kind))];
     }
 
     internal override void Render(RenderContext context, MarkData data, SceneGroup group)
@@ -65,9 +66,12 @@ public sealed class WaterfallMark<T> : Mark<T>
         (double End, double Level)? previous = null;
         for (var i = 0; i < data.Count; i++)
         {
-            var start = context.MapX(data.X, i);
+            var start = BarMark<T>.GetBandStart(context.X, context.MapX(data.X, i), bandwidth);
             var y1 = context.MapY(data.Y1, i);
             var y2 = context.MapY(data.Y2, i);
+
+            // On a log scale, a bar that starts or ends at zero does so at the start of the axis
+            (y1, y2) = (double.IsNaN(y1) && !double.IsNaN(y2) ? RenderContext.MapStart(context.Y, data.Y1, i) : y1, double.IsNaN(y2) && !double.IsNaN(y1) ? RenderContext.MapStart(context.Y, data.Y2, i) : y2);
             if (double.IsNaN(start) || double.IsNaN(y1) || double.IsNaN(y2))
                 continue;
 
@@ -88,6 +92,12 @@ public sealed class WaterfallMark<T> : Mark<T>
                     < 0 => context.Theme.NegativeColor,
                     _ => context.Theme.NeutralColor,
                 };
+            if (data.Stroke is not null || StrokeColor is not null)
+            {
+                shape.Stroke = GetStroke(context, data, i);
+                shape.StrokeWidth = StrokeWidth ?? 1;
+            }
+
             group.Add(Decorate(shape, data, i));
             previous = (start + bandwidth, y2);
         }

@@ -5,6 +5,11 @@ namespace Meziantou.Framework.Charts;
 /// close price, in the positive color of the theme when the price rises and in its negative color when it falls.
 /// </summary>
 /// <typeparam name="T">The type of the rows.</typeparam>
+/// <remarks>
+/// The colors only come from the theme (<see cref="ChartTheme.PositiveColor"/>, <see cref="ChartTheme.NegativeColor"/>): the
+/// mark does not use <see cref="Mark{T}.Fill"/>, <see cref="Mark{T}.FillColor"/>, <see cref="Mark{T}.Stroke"/> and
+/// <see cref="Mark{T}.StrokeColor"/>.
+/// </remarks>
 public sealed class CandlestickMark<T> : Mark<T>
 {
     private const string OpenColumn = "open";
@@ -49,6 +54,10 @@ public sealed class CandlestickMark<T> : Mark<T>
 
     /// <summary>Gets or sets the width of a candle, as a fraction of the space between two candles. The default is 0.6.</summary>
     public double CandleWidth { get; set; } = 0.6;
+
+    internal override bool UsesFill => false;
+
+    internal override bool UsesStroke => false;
 
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {

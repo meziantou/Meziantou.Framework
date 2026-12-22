@@ -35,3 +35,5 @@ plot.Add(new NetworkMark<(string From, string To)>(collaborations, source: link 
 <!-- endref -->
 
 ![Fifteen people in three teams, linked to the people they work with](../images/Network.svg)
+
+The repulsion between the nodes is exact up to 256 nodes, and approximated above, so that the networks of a few thousand nodes stay fast to lay out.

@@ -760,7 +760,11 @@ public sealed class LayoutTests
         Assert.Equal("1M", NumberFormats.Si(999_950));
         Assert.Equal("-2M", NumberFormats.Si(-2e6));
         Assert.Equal("12", NumberFormats.Si(12));
-        Assert.Equal("0", NumberFormats.Si(-0.0001));
+        Assert.Equal("-100µ", NumberFormats.Si(-0.0001));
+        Assert.Equal("1.2m", NumberFormats.Si(0.0012));
+        Assert.Equal("1.2µ", NumberFormats.Si(0.0000012));
+        Assert.Equal("0.5", NumberFormats.Si(0.5));
+        Assert.Equal("0", NumberFormats.Si(0));
         Assert.Equal("Infinity", NumberFormats.Si(double.PositiveInfinity));
         Assert.Equal("3.14", NumberFormats.Fixed(2)(3.14159));
         Assert.Equal("1,000", NumberFormats.Fixed(0)(999.5));
@@ -850,5 +854,108 @@ public sealed class LayoutTests
             system.AddPolyline(builder, [new(6, 0), new(longitude, 0), new(0, 0)], close: true);
             Assert.HasCountLessThanOrEqual(300, builder.Build().Commands);
         }
+    }
+
+    [Fact]
+    public void Force_TheQuadtreeApproximatesTheExactForces()
+    {
+        // The same network with the exact sum and with the quadtree, whose error is a few percents
+        const int Count = ForceLayout.MaxExactCount + 200;
+        var layout = new ForceLayout(Count, []);
+        var (x, y) = (layout.X.ToArray(), layout.Y.ToArray());
+        layout.Tick();
+        var alpha = layout.Alpha;
+        var (error, total) = (0.0, 0.0);
+        for (var i = 0; i < Count; i++)
+        {
+            var (forceX, forceY) = (0.0, 0.0);
+            for (var j = 0; j < Count; j++)
+            {
+                if (i == j)
+                    continue;
+
+                var (dx, dy) = (x[j] - x[i], y[j] - y[i]);
+                var factor = -30 * alpha / ((dx * dx) + (dy * dy));
+                forceX += dx * factor;
+                forceY += dy * factor;
+            }
+
+            error += Math.Abs(layout.VX[i] - (0.6 * forceX)) + Math.Abs(layout.VY[i] - (0.6 * forceY));
+            total += Math.Abs(0.6 * forceX) + Math.Abs(0.6 * forceY);
+        }
+
+        Assert.InRange(error / total, 0, 0.05);
+
+        // Coincident nodes, and the same result on every run
+        var first = new ForceLayout(Count, [(0, 1)]);
+        var second = new ForceLayout(Count, [(0, 1)]);
+        foreach (var coincident in (ForceLayout[])[first, second])
+        {
+            coincident.X.AsSpan().Clear();
+            coincident.Y.AsSpan().Clear();
+            coincident.Run(20);
+            Assert.All(coincident.X, value => Assert.True(double.IsFinite(value)));
+        }
+
+        Assert.Equal(first.X, second.X);
+    }
+
+    [Fact]
+    public void ForceQuadtree_KnowsTheNodesOfEachCell()
+    {
+        double[] x = [0, 10, 10, 0, 3, 3];
+        double[] y = [0, 0, 10, 10, 3, 3];
+        var tree = new ForceQuadtree(6);
+        Assert.True(tree.Build(x, y));
+        Assert.Equal((6, x.Average(), y.Average()), (tree.Cells[0].Count, tree.Cells[0].CenterX, tree.Cells[0].CenterY));
+        var leaves = 0;
+        foreach (var cell in tree.Cells)
+        {
+            if (cell.FirstChild is 0)
+            {
+                leaves += cell.Count;
+            }
+        }
+
+        Assert.Equal(6, leaves);
+        x[0] = double.NaN;
+        Assert.False(tree.Build(x, y));
+    }
+
+    [Fact]
+    public void Chord_ManyNodesWithFewLinks()
+    {
+        // A full matrix of 100,000 nodes would need 80 GB
+        const int Count = 50_000;
+        var flows = Enumerable.Range(0, Count).ToDictionary(i => (Source: i, Target: i + Count), i => 1.0);
+        var (groups, chords) = ChordLayout.Compute(2 * Count, flows, padAngle: 0);
+        Assert.HasCount(2 * Count, groups);
+        Assert.HasCount(Count, chords);
+        Assert.Equal(1, groups[0].Value);
+        Assert.Equal(2 * Math.PI, groups[Count - 1].EndAngle, 1e-6);
+    }
+
+    [Fact]
+    public void Sankey_ManyNodesKeepTheirProportions()
+    {
+        var links = Enumerable.Range(1, 38).Select(i => ("s" + i, "T", (double)i)).ToArray();
+        var layout = SankeyLayout.Compute(links, new SceneBounds(0, 0, 600, 360), nodeWidth: 20, nodePadding: 10, iterations: 6, SankeyAlignment.Justify);
+        var heights = layout.Nodes.Where(node => node.Name != "T").ToDictionary(node => node.Name, node => node.Y1 - node.Y0);
+        Assert.Equal(38, heights["s38"] / heights["s1"], 1e-6);
+        Assert.All(layout.Nodes, node => Assert.InRange(node.Y1, 0, 360.001));
+    }
+
+    [Fact]
+    public void Sankey_LongChainsAndManyLinks()
+    {
+        var chain = SankeyLayout.Compute([.. Enumerable.Range(0, 5_000).Select(i => ("n" + i, "n" + (i + 1), 1.0))], new SceneBounds(0, 0, 600, 360), 1, 10, 6, SankeyAlignment.Justify);
+        Assert.HasCount(5_001, chain.Nodes);
+        Assert.True(chain.Nodes[^1].X0 > chain.Nodes[0].X0);
+
+        var star = SankeyLayout.Compute([.. Enumerable.Range(0, 5_000).Select(i => ("s" + i, "T", i + 1.0))], new SceneBounds(0, 0, 600, 360), 20, 10, 6, SankeyAlignment.Justify);
+
+        // The links fill the target, one after the other
+        var target = star.Nodes.Single(node => node.Name == "T");
+        Assert.Equal(target.Y1 - target.Y0, star.Links.Sum(link => link.Width), 1e-6);
     }
 }

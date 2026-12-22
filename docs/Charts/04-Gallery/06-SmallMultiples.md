@@ -24,6 +24,8 @@ plot.YAxis.Label = "Amount";
 
 ![Three bar charts of the sales by region, one per year](../images/Facets.svg)
 
+The facets share the axes, the colors and the sizes, and also the scales a mark computes from its data: the width of the violins, the height of the ridgelines, and the axes of the parallel coordinates. A subgroup of grouped bars has the same place in every facet.
+
 ## Wrapped facets
 
 With [Columns](cref:Meziantou.Framework.Charts.FacetOptions.Columns), the facets of x wrap onto rows, each chart with its header. The axis of x is drawn under the last chart of each column.

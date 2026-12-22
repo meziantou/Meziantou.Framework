@@ -76,6 +76,8 @@ plot.Add(new PackMark<FileEntry?>(root));
 
 ![Circles of files packed in the circles of their folders](../images/PackedCircles.svg)
 
+A path has 1,000 segments at most: [FromPaths](cref:Meziantou.Framework.Charts.Hierarchy.FromPaths) throws an `ArgumentException` for a deeper one.
+
 ## Treemap
 
 A [TreemapMark\<T\>](cref:Meziantou.Framework.Charts.TreemapMark{T}) divides the area into rectangles. [PaddingTop](cref:Meziantou.Framework.Charts.TreemapMark{T}.PaddingTop) leaves room for the names of the groups. The default tiling is squarified; [TreemapTiling](cref:Meziantou.Framework.Charts.TreemapTiling) has the others. The value of a leaf is drawn under its label: [ValueFormat](cref:Meziantou.Framework.Charts.TreemapMark{T}.ValueFormat) formats it, and [ShowValues](cref:Meziantou.Framework.Charts.TreemapMark{T}.ShowValues) hides it.

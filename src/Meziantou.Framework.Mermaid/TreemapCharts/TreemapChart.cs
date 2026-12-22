@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Charts;
+using Meziantou.Framework.Mermaid.Internals.Charts;
 using Meziantou.Framework.Mermaid.Internals.TreemapDiagrams;
 
 namespace Meziantou.Framework.Mermaid;
@@ -165,17 +166,18 @@ public sealed class TreemapChart : MermaidChart
         // Mermaid, which fits the image to what it draws, the empty header and sides of the root are cropped: they are
         // in the margins, which are negative when they are larger than DiagramPadding. DiagramPadding is around the
         // sections, under the title.
+        var contentWidth = Math.Max(0, (NodeWidth * 10) - (2 * SectionPadding));
+        var contentHeight = Math.Max(0, (NodeHeight * 10) - SectionHeaderHeight - SectionPadding);
+        plot.Width = Math.Max(1, contentWidth + (2 * DiagramPadding));
         var top = DiagramPadding;
         if (plot.Title is { } title)
         {
             // The texts are measured with the family of the theme, as the chart measures them
             var measurer = (plot.TextMeasurer ?? AfmTextMeasurer.Default).WithFontFamily(plot.Theme.FontFamily);
-            top = Math.Max(DiagramPadding, ChartsTitleTop) + measurer.Measure(title, new SceneFont(plot.Theme.TitleFontSize, Weight: SceneFont.BoldWeight)).Height + ChartsTitleGap;
+            top = Math.Max(DiagramPadding, ChartsTitleTop) + ChartsTitleGap;
+            top += PlotTitle.GetHeight(measurer, title, plot.Theme, plot.Width - (2 * ChartsTitleTop), top + contentHeight + DiagramPadding);
         }
 
-        var contentWidth = Math.Max(0, (NodeWidth * 10) - (2 * SectionPadding));
-        var contentHeight = Math.Max(0, (NodeHeight * 10) - SectionHeaderHeight - SectionPadding);
-        plot.Width = Math.Max(1, contentWidth + (2 * DiagramPadding));
         plot.Height = Math.Max(1, top + contentHeight + DiagramPadding);
         plot.Margin = new ChartMargin(top - SectionHeaderHeight, DiagramPadding - SectionPadding, DiagramPadding - SectionPadding, DiagramPadding - SectionPadding);
     }

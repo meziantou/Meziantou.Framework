@@ -226,6 +226,9 @@ public sealed class PieChart : MermaidChart
         plot.YAxis.Visible = false;
         plot.ColorScale = new OrdinalColorScale { Domain = legendTexts, Palette = palette };
         plot.Legend.Visible = sections.Count > 0;
+
+        // The height of the chart depends on the legend, which shows every slice
+        plot.Legend.MaxHeight = double.PositiveInfinity;
         plot.Legend.Position = LegendPosition switch
         {
             PieLegendPosition.Top => Charts.LegendPosition.Top,
@@ -295,12 +298,11 @@ public sealed class PieChart : MermaidChart
 
         // The texts are measured with the family of the theme, as the chart measures them
         var measurer = (plot.TextMeasurer ?? AfmTextMeasurer.Default).WithFontFamily(plot.Theme.FontFamily);
-        var titleHeight = string.IsNullOrEmpty(plot.Title) ? 0 : measurer.Measure(plot.Title, new SceneFont(plot.Theme.TitleFontSize, Weight: SceneFont.BoldWeight)).Height + 8;
         var lineHeight = Math.Max(10, measurer.Measure("Xg", legendFont).Height) + 4;
         if (legendTexts.Length is 0)
         {
             plot.Width = PieSize;
-            plot.Height = PieSize + titleHeight;
+            plot.Height = PieSize + GetTitleHeight();
             return;
         }
 
@@ -308,7 +310,7 @@ public sealed class PieChart : MermaidChart
         {
             var legendWidth = legendTexts.Max(text => SwatchWidth + Math.Min(MaxLegendTextWidth, measurer.Measure(text, legendFont).Width));
             plot.Width = PieSize + legendWidth + 12;
-            plot.Height = Math.Max(PieSize, 20 + (legendTexts.Length * lineHeight)) + titleHeight;
+            plot.Height = Math.Max(PieSize, 20 + (legendTexts.Length * lineHeight)) + GetTitleHeight();
             return;
         }
 
@@ -329,7 +331,10 @@ public sealed class PieChart : MermaidChart
         }
 
         plot.Width = PieSize;
-        plot.Height = PieSize + titleHeight + (rows * lineHeight) + 8;
+        plot.Height = PieSize + GetTitleHeight() + (rows * lineHeight) + 8;
+
+        // The title wraps on the width of the plot
+        double GetTitleHeight() => string.IsNullOrEmpty(plot.Title) ? 0 : PlotTitle.GetHeight(measurer, plot.Title, plot.Theme, plot.Width - 20, PieSize) + 8;
     }
 
     private static double? Validate(double? value, double minimum, double maximum, string name)

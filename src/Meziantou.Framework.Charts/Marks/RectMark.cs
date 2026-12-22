@@ -126,7 +126,7 @@ public sealed class RectMark<T> : Mark<T>
             return (position, position + scale.Bandwidth);
         }
 
-        var from = start is null ? scale.Baseline : scale.Map(start, index);
+        var from = start is null ? scale.Baseline : RenderContext.MapStart(scale, start, index);
         var to = end is null ? scale.Baseline : scale.Map(end, index);
         return (from, to);
     }

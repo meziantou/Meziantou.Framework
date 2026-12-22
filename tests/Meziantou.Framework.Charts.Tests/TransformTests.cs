@@ -537,4 +537,262 @@ public sealed class TransformTests
         Assert.Equal([[0, 1, 2]], MarkData.GroupBy(3, key: null));
         Assert.Equal([[0, 1]], MarkData.GroupBy(2, ChannelValues.FromCategories([null, null])));
     }
+
+    [Fact]
+    public void Composite_StacksTheTotals()
+    {
+        #region Charts_CompositeTransform
+        (string Quarter, string Product, int Amount)[] sales =
+        [
+            ("Q1", "Fruits", 10), ("Q1", "Fruits", 20), ("Q1", "Vegetables", 5),
+            ("Q2", "Fruits", 15), ("Q2", "Vegetables", 10), ("Q2", "Vegetables", 10),
+        ];
+        var plot = new Plot { Title = "Sales by quarter" };
+        plot.Add(new BarMark<(string Quarter, string Product, int Amount)>(sales, x: sale => sale.Quarter, y: sale => sale.Amount)
+        {
+            Fill = sale => sale.Product,
+
+            // The total of each product, then the totals on top of each other
+            Transform = new CompositeTransform(new GroupTransform(), new StackTransform()),
+        });
+
+        var svg = plot.ToSvg();
+        #endregion
+
+        Assert.Contains("Vegetables", svg, StringComparison.Ordinal);
+
+        var data = new MarkData(6)
+        {
+            X = ChannelValues.FromCategories([.. sales.Select(sale => sale.Quarter)]),
+            Y = ChannelValues.FromNumbers([.. sales.Select(sale => (double)sale.Amount)]),
+            Fill = ChannelValues.FromCategories([.. sales.Select(sale => sale.Product)]),
+        };
+        var result = new CompositeTransform(new GroupTransform(), new StackTransform()).Apply(data);
+        Assert.Equal([0, 30, 0, 15], result.Y1!.Numbers);
+        Assert.Equal([30, 35, 15, 35], result.Y2!.Numbers);
+
+        Assert.Same(data, new CompositeTransform().Apply(data));
+        Assert.Throws<ArgumentNullException>("transforms", () => new CompositeTransform(null!));
+        Assert.Throws<ArgumentException>("transforms", () => new CompositeTransform(new StackTransform(), null!));
+    }
+
+    [Fact]
+    public void Composite_CumulativeHistogram()
+    {
+        var data = new MarkData(5) { X = ChannelValues.FromNumbers([1, 2, 2, 3, 4]) };
+        var result = new CompositeTransform(new BinTransform { Edges = [0, 2, 3, 5] }, new CumulativeTransform { FromZero = true }).Apply(data);
+        Assert.Equal([0, 0, 0], result.Y1!.Numbers);
+        Assert.Equal([1, 3, 5], result.Y2!.Numbers);
+        Assert.Equal(["[0, 2): 1", "[2, 3): 3", "[3, 5]: 5"], result.Titles);
+
+        var smooth = new CompositeTransform(new BinTransform { Edges = [0, 2, 3, 5] }, new WindowTransform { Size = 3 }).Apply(data);
+        Assert.Equal([1.5, 5 / 3.0, 2], (smooth.Y ?? smooth.Y2)!.Numbers);
+    }
+
+    [Fact]
+    public void Stack_OfEachSubgroup()
+    {
+        var data = CreateStackData();
+        data.X = ChannelValues.FromCategories(["a", "a", "a", "a"]);
+        data.Y = ChannelValues.FromNumbers([1, 2, 3, 4]);
+        data.Group = ChannelValues.FromCategories(["g1", "g1", "g2", "g2"]);
+        var result = new StackTransform().Apply(data);
+        Assert.Equal([0, 1, 0, 3], result.Y1!.Numbers);
+        Assert.Equal([1, 3, 3, 7], result.Y2!.Numbers);
+
+        var totals = new GroupTransform().Apply(data);
+        Assert.Equal(4, totals.Count);
+        Assert.Equal(["g1", "g1", "g2", "g2"], totals.Group!.Categories);
+    }
+
+    [Fact]
+    public void Stack_AddsThePointsAnAreaDoesNotHave()
+    {
+        var data = new MarkData(5)
+        {
+            X = ChannelValues.FromNumbers([0, 1, 4, 0, 4]),
+            Y = ChannelValues.FromNumbers([1, 5, 1, 1, 5]),
+            Fill = ChannelValues.FromCategories(["a", "a", "a", "b", "b"]),
+            IsArea = true,
+        };
+        var result = new StackTransform().Apply(data);
+        Assert.Equal([0, 1, 4, 0, 1, 4], result.X!.Numbers);
+        Assert.Equal([0, 0, 0, 1, 5, 1], result.Y1!.Numbers);
+        Assert.Equal([1, 5, 1, 2, 7, 6], result.Y2!.Numbers);
+
+        // Bars have a shape per row: nothing to add
+        data.IsArea = false;
+        Assert.Equal(5, new StackTransform().Apply(data).Count);
+    }
+
+    [Fact]
+    public void Cumulative_PerColor()
+    {
+        foreach (var stroke in (bool[])[true, false])
+        {
+            var names = ChannelValues.FromCategories(["a", "b", "a", "b"]);
+            var data = new MarkData(4) { Y = ChannelValues.FromNumbers([10, 100, 10, 100]), Stroke = stroke ? names : null, Fill = stroke ? null : names };
+            Assert.Equal([10, 100, 20, 200], new CumulativeTransform().Apply(data).Y2!.Numbers);
+        }
+    }
+
+    [Fact]
+    public void Bin_SeriesOfEveryChannel()
+    {
+        foreach (var channel in (string[])["Fill", "Stroke", "Series"])
+        {
+            var names = ChannelValues.FromCategories(["odd", "even", "odd", "even"]);
+            var data = new MarkData(4)
+            {
+                X = ChannelValues.FromNumbers([1, 2, 3, 4]),
+                Fill = channel is "Fill" ? names : null,
+                Stroke = channel is "Stroke" ? names : null,
+                Series = channel is "Series" ? names : null,
+            };
+            var result = new BinTransform { Edges = [0, 2, 5] }.Apply(data);
+            Assert.Equal([1, 1, 0, 2], result.Y2!.Numbers);
+            Assert.Equal(["odd", "odd", "even", "even"], (result.Fill ?? result.Stroke ?? result.Series)!.Categories);
+        }
+    }
+
+    [Fact]
+    public void Bin_EdgesAreValidated()
+    {
+        Assert.Throws<ArgumentException>("value", () => new BinTransform { Edges = [6, 0, 3] });
+        Assert.Throws<ArgumentException>("value", () => new BinTransform { Edges = [0, 0, 3] });
+        Assert.Throws<ArgumentException>("value", () => new BinTransform { Edges = [0, double.NaN] });
+        Assert.Throws<ArgumentException>("value", () => new BinTransform { Edges = [0, double.PositiveInfinity] });
+        Assert.Null(new BinTransform { Edges = null }.Edges);
+    }
+
+    [Theory]
+    [InlineData(1e5)]
+    [InlineData(1e9)]
+    [InlineData(1e300)]
+    public void Bin_AnOutlierDoesNotMakeMillionsOfBins(double outlier)
+    {
+        double[] values = [.. Enumerable.Range(0, 1000).Select(i => i / 1000.0), outlier];
+        Assert.InRange(new BinTransform { Thresholds = BinThresholds.FreedmanDiaconis }.ComputeEdges(values).Length, 2, 2_001);
+        Assert.InRange(new BinTransform { Thresholds = BinThresholds.Scott }.ComputeEdges(values).Length, 2, 2_001);
+        Assert.InRange(new BinTransform { Count = int.MaxValue }.ComputeEdges(values).Length, 2, 20_001);
+    }
+
+    [Fact]
+    public void Bin_EdgesOfTimesAndDurations()
+    {
+        var start = TimeFormats.ToMilliseconds(new DateTime(2024, 1, 31, 12, 0, 0, DateTimeKind.Utc));
+        const double Day = 86_400_000;
+
+        // Every other day, across the end of a month
+        var days = new BinTransform { Count = 8 }.ComputeEdges([start, start + (14 * Day)], ChannelKind.Time);
+        Assert.All(days, edge => Assert.Equal(0, edge % Day));
+        Assert.Single(days.Skip(1).Zip(days, (next, previous) => next - previous).Distinct());
+        Assert.Equal([start - (Day / 2), start + (Day / 2)], new BinTransform().ComputeEdges([start], ChannelKind.Time));
+
+        var durations = new BinTransform { Count = 4 }.ComputeEdges([10_000, 110_000], ChannelKind.Duration);
+        Assert.Equal([0, 30_000, 60_000, 90_000, 120_000], durations);
+    }
+
+    [Fact]
+    public void Window_LargeWindowsMatchTheDirectComputation()
+    {
+        var values = Enumerable.Range(0, 500).Select(i => i % 11 is 0 ? double.NaN : (i * 37 % 101) - 50.0).ToArray();
+        var data = new MarkData(values.Length) { Y = ChannelValues.FromNumbers(values) };
+        foreach (var size in (int[])[1, 2, 7, 64, 1000])
+        {
+            foreach (var anchor in Enum.GetValues<WindowAnchor>())
+            {
+                foreach (var reducer in Enum.GetValues<GroupReducer>())
+                {
+                    var actual = new WindowTransform { Size = size, Anchor = anchor, Reducer = reducer }.Apply(data).Y!.Numbers;
+                    for (var i = 0; i < values.Length; i++)
+                    {
+                        var first = anchor switch { WindowAnchor.Start => i, WindowAnchor.End => i - size + 1, _ => i - ((size - 1) / 2) };
+                        var window = Enumerable.Range(first, size).Where(index => index >= 0 && index < values.Length).Select(index => values[index]).ToArray();
+                        var expected = GroupTransform.Reduce(reducer, window.Length, [.. window.Where(value => !double.IsNaN(value))]);
+                        Assert.Equal(expected, actual[i], 1e-9);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void KernelDensity_IgnoresOnlyTheNegligiblePoints()
+    {
+        var values = Enumerable.Range(0, 300).Select(i => i * 7919 % 1000 / 10.0).ToArray();
+        Array.Sort(values);
+        foreach (var bandwidth in (double[])[0.1, 2, 50])
+        {
+            foreach (var x in (double[])[-20, 0, 33.3, 100, 140])
+            {
+                var expected = values.Sum(value => Math.Exp(-0.5 * Math.Pow((x - value) / bandwidth, 2))) / (values.Length * bandwidth * Math.Sqrt(2 * Math.PI));
+                Assert.Equal(expected, KernelDensity.Estimate(values, bandwidth, x), 1e-15);
+            }
+        }
+
+        double[] ys = [.. values.Reverse().Select(value => value * 3)];
+        var (grid, x0, stepX, y0, stepY) = KernelDensity.Evaluate2D(values, ys, 3, 5, size: 20);
+        for (var i = 0; i < grid.Length; i++)
+        {
+            var (x, y) = (x0 + (i % 20 * stepX), y0 + (i / 20 * stepY));
+            var expected = values.Zip(ys, (vx, vy) => Math.Exp(-0.5 * (Math.Pow((x - vx) / 3, 2) + Math.Pow((y - vy) / 5, 2)))).Sum() / (values.Length * 2 * Math.PI * 15);
+            Assert.Equal(expected, grid[i], 1e-15);
+        }
+    }
+
+    [Fact]
+    public void ChannelValues_LargeIntegersStayDistinct()
+    {
+        var ids = ChannelValues.FromObjects([1234567890123456788L, 1234567890123456789L, 1UL, 1, 1.0, 12345678901234567890.5m]);
+        Assert.Equal(["1234567890123456788", "1234567890123456789", "1", "1", "1", "12345678901234567890.5"], Enumerable.Range(0, 6).Select(ids.GetCategory).ToArray());
+    }
+
+    [Fact]
+    public void ChannelValues_Durations()
+    {
+        var durations = ChannelValues.FromObjects([TimeSpan.FromSeconds(90), null, TimeSpan.Zero]);
+        Assert.Equal(ChannelKind.Duration, durations.Kind);
+        Assert.Equal([90_000, double.NaN, 0], durations.Numbers);
+        Assert.Equal("00:01:30", durations.GetCategory(0));
+        var times = ChannelValues.FromObjects([new TimeOnly(13, 30)]);
+        Assert.Equal(ChannelKind.TimeOfDay, times.Kind);
+        Assert.Equal("13:30", times.GetCategory(0));
+
+        // Two kinds of values are categories
+        Assert.False(ChannelValues.FromObjects([TimeSpan.Zero, 1]).IsContinuous);
+    }
+
+    [Theory]
+    [InlineData(0, "0")]
+    [InlineData(0.5, "0.5 ms")]
+    [InlineData(250, "250 ms")]
+    [InlineData(1500, "1.5 s")]
+    [InlineData(60_000, "1 min")]
+    [InlineData(90_000, "1:30")]
+    [InlineData(-90_000, "-1:30")]
+    [InlineData(3_600_000, "1 h")]
+    [InlineData(5_400_000, "1:30:00")]
+    [InlineData(172_800_000, "2 d")]
+    [InlineData(176_461_000, "2 d 1:01:01")]
+    public void DurationFormats_UseTheUnitOfTheDuration(double milliseconds, string expected)
+    {
+        Assert.Equal(expected, DurationFormats.Format(milliseconds));
+    }
+
+    [Fact]
+    public void MarkData_FacetsAndNullSeries()
+    {
+        Assert.Equal([[0, 2], [1, 3]], MarkData.GroupBy(4, ChannelValues.FromCategories([null, "", null, ""])));
+
+        var data = new MarkData(4) { X = ChannelValues.FromNumbers([1, 2, 3, 4]), FacetX = ChannelValues.FromCategories(["a", "b", "a", null]), FacetY = ChannelValues.FromCategories(["c", "c", "d", "d"]) };
+        Assert.Equal([1], data.ForFacet("a", "c").X!.Numbers);
+        Assert.Equal([1, 3], data.ForFacet("a", yKey: null).X!.Numbers);
+        Assert.Equal(0, data.ForFacet("b", "d").Count);
+        Assert.Same(data, data.ForFacet("a", "c").Whole);
+        var computed = 0;
+        Assert.Equal(4, data.ForFacet("a", "c").GetShared("count", whole => { computed++; return whole.Count; }));
+        Assert.Equal(4, data.ForFacet("b", "c").GetShared("count", whole => { computed++; return whole.Count; }));
+        Assert.Equal(1, computed);
+    }
 }

@@ -4,7 +4,8 @@ namespace Meziantou.Framework.Charts;
 /// <typeparam name="T">The type of the rows.</typeparam>
 /// <remarks>
 /// A channel is a function of a row. It returns a number (any numeric type), a time (<see cref="DateTime"/>,
-/// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>) or a category (strings and anything else, formatted with the
+/// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>), a duration (<see cref="TimeSpan"/>), a time of a day
+/// (<see cref="TimeOnly"/>) or a category (strings and anything else, formatted with the
 /// invariant culture). <see langword="null"/> and <see cref="double.NaN"/> are missing values: the row is not drawn, and
 /// lines break around it.
 /// </remarks>
@@ -19,13 +20,21 @@ public abstract class Mark<T> : Mark
     /// <summary>Gets the rows of the mark.</summary>
     public IEnumerable<T> Data { get; }
 
-    /// <summary>Gets or sets the channel of the fill color, mapped by the color scale, or <see langword="null"/> to use <see cref="FillColor"/>.</summary>
+    /// <summary>
+    /// Gets or sets the channel of the fill color, mapped by the color scale, or <see langword="null"/> to use
+    /// <see cref="FillColor"/>. The marks that fill nothing (lines, rules, ticks...) do not use it, and the legend does not
+    /// show its colors.
+    /// </summary>
     public Func<T, object?>? Fill { get; set; }
 
     /// <summary>Gets or sets the fill color when <see cref="Fill"/> is not set, or <see langword="null"/> for the first color of the theme.</summary>
     public SceneColor? FillColor { get; set; }
 
-    /// <summary>Gets or sets the channel of the stroke color, mapped by the color scale, or <see langword="null"/> to use <see cref="StrokeColor"/>.</summary>
+    /// <summary>
+    /// Gets or sets the channel of the stroke color, mapped by the color scale, or <see langword="null"/> to use
+    /// <see cref="StrokeColor"/>. The marks without a stroke (texts, Sankey and chord diagrams...) do not use it, and the
+    /// legend does not show its colors.
+    /// </summary>
     public Func<T, object?>? Stroke { get; set; }
 
     /// <summary>Gets or sets the stroke color when <see cref="Stroke"/> is not set, or <see langword="null"/> for the default of the mark.</summary>
@@ -59,6 +68,12 @@ public abstract class Mark<T> : Mark
 
     /// <summary>Gets or sets the channel of the row of the facet grid of each row, or <see langword="null"/>. See <see cref="FacetX"/>.</summary>
     public Func<T, object?>? FacetY { get; set; }
+
+    /// <summary>Gets a value that indicates whether the mark draws the colors of <see cref="Fill"/>.</summary>
+    internal virtual bool UsesFill => true;
+
+    /// <summary>Gets a value that indicates whether the mark draws the colors of <see cref="Stroke"/>.</summary>
+    internal virtual bool UsesStroke => true;
 
     internal sealed override MarkData Prepare()
     {
@@ -110,7 +125,20 @@ public abstract class Mark<T> : Mark
 
         PrepareChannels(rows, data);
         data = Transform is null ? data : Transform.Apply(data);
-        return Summarize(data);
+        data = Summarize(data);
+
+        // The color scale and the legend only have the colors that the mark draws
+        if (!UsesFill)
+        {
+            data.Fill = null;
+        }
+
+        if (!UsesStroke)
+        {
+            data.Stroke = null;
+        }
+
+        return data;
     }
 
     /// <summary>Derives the rows the mark draws from the rows of the data, after the transform (the statistics of box plots...).</summary>

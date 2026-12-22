@@ -6,6 +6,7 @@ namespace Meziantou.Framework.Charts;
 public static class NumberFormats
 {
     private static readonly string[] SiPrefixes = ["", "k", "M", "G", "T", "P", "E"];
+    private static readonly string[] SmallSiPrefixes = ["", "m", "\u00B5", "n", "p"];
 
     /// <summary>Formats a number with at most 6 significant digits and thousands separators, such as <c>1,234.5</c>.</summary>
     /// <param name="value">The number.</param>
@@ -26,7 +27,11 @@ public static class NumberFormats
         return rounded.ToString("#,##0.######", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Formats a number with an SI prefix (<c>k</c>, <c>M</c>, <c>G</c>, <c>T</c>...) for the thousands, such as <c>1.5k</c> or <c>20M</c>.</summary>
+    /// <summary>
+    /// Formats a number with an SI prefix: <c>k</c>, <c>M</c>, <c>G</c>, <c>T</c>, <c>P</c> or <c>E</c> from 1,000, such as
+    /// <c>1.5k</c> or <c>20M</c>, and <c>m</c>, <c>µ</c>, <c>n</c> or <c>p</c> under 0.01, such as <c>1.2m</c>. The numbers
+    /// between them have no prefix, such as <c>0.5</c>.
+    /// </summary>
     /// <param name="value">The number.</param>
     /// <returns>The text.</returns>
     public static string Si(double value)
@@ -35,6 +40,9 @@ public static class NumberFormats
             return value.ToString(CultureInfo.InvariantCulture);
 
         var magnitude = Math.Abs(value);
+        if (magnitude is > 0 and < 0.01)
+            return FormatSmallSi(value);
+
         var group = 0;
         while (magnitude >= 1000 && group < SiPrefixes.Length - 1)
         {
@@ -53,6 +61,78 @@ public static class NumberFormats
         var number = rounded.ToString("0.###", CultureInfo.InvariantCulture);
         var text = number + SiPrefixes[group];
         return value < 0 && number is not "0" ? "-" + text : text;
+    }
+
+    private static string FormatSmallSi(double value)
+    {
+        // Under the smallest prefix, a number is written with an exponent
+        var magnitude = Math.Abs(value);
+        if (magnitude < 1e-12)
+            return Default(value);
+
+        var group = 0;
+        while (magnitude < 1 && group < SmallSiPrefixes.Length - 1)
+        {
+            magnitude *= 1000;
+            group++;
+        }
+
+        // 0.00099999 is 1m, not 1,000µ
+        var rounded = RoundSignificant(magnitude, 4);
+        if (rounded >= 1000)
+        {
+            rounded /= 1000;
+            group--;
+        }
+
+        return (value < 0 ? "-" : string.Empty) + rounded.ToString("0.###", CultureInfo.InvariantCulture) + SmallSiPrefixes[group];
+    }
+
+    /// <summary>
+    /// Formats a value for the labels and the tooltips the marks generate. Nothing tells the reader that such a value is
+    /// rounded, so the digits of its integer part are all exact; the decimals are rounded to 6 significant digits, to remove
+    /// the noise of the computed values.
+    /// </summary>
+    internal static string Label(double value)
+    {
+        var magnitude = Math.Abs(value);
+        if (!(magnitude is >= 1e5 and < 1e15))
+            return Default(value);
+
+        return Math.Round(value, MidpointRounding.AwayFromZero).ToString("#,##0", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Creates the format of the labels of values an application chose: as many decimals as the value that needs the most, so the labels line up.</summary>
+    internal static Func<double, string> ForValues(IReadOnlyList<double> values)
+    {
+        var decimals = 0;
+        foreach (var value in values)
+        {
+            if (!double.IsFinite(value) || value == 0)
+                continue;
+
+            if (Math.Abs(value) is >= 1e15 or < 1e-6)
+                return Default;
+
+            // The noise of a computed value, such as 0.1 + 0.2, needs no decimal
+            var rounded = RoundSignificant(value, 12);
+            var count = CountDecimals(rounded);
+            decimals = Math.Max(decimals, count is > 6 ? Math.Min(count, CountDecimals(RoundSignificant(value, 6))) : count);
+        }
+
+        return Fixed(decimals);
+    }
+
+    private static int CountDecimals(double value)
+    {
+        // The value may have more decimals than its rounding keeps: none of them is needed then
+        for (var decimals = 0; decimals < 15; decimals++)
+        {
+            if (DecimalRounding.Round(value, decimals) == value)
+                return decimals;
+        }
+
+        return 15;
     }
 
     /// <summary>Creates a format with a fixed number of decimals and thousands separators.</summary>

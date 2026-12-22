@@ -24,6 +24,16 @@ internal sealed class HorizontalAxisLayout
     /// <summary>The height the labels take under the ticks.</summary>
     public double LabelBlockHeight { get; }
 
+    /// <summary>The widths a label takes on the left and on the right of its tick. A rotated label goes down from its tick, to the left when it is rotated counterclockwise, else to the right.</summary>
+    public (double Left, double Right) GetExtents(AxisLabel label)
+    {
+        if (Rotation == 0)
+            return (label.Metrics.Width / 2, label.Metrics.Width / 2);
+
+        var width = label.Metrics.Width * Math.Cos(Rotation * Math.PI / 180);
+        return Rotation < 0 ? (width, 0) : (0, width);
+    }
+
     public static HorizontalAxisLayout Create(IReadOnlyList<Tick> ticks, ITextMeasurer measurer, SceneFont font, double? rotation, double maxRotatedWidth)
     {
         var labels = ticks.Select(tick => new AxisLabel(tick.Position, tick.Label, measurer.Measure(tick.Label, font))).ToList();

@@ -1,21 +1,31 @@
 namespace Meziantou.Framework.Charts;
 
 /// <summary>
-/// Replaces the y values with running totals, in the order of the rows, for each series: each row goes from the total
-/// before it (<c>Y1</c>) to the total after it (<c>Y2</c>). It is the transform of waterfall charts.
+/// Replaces the y values with running totals, in the order of the rows, for each series (the <c>Series</c> channel, else
+/// the colors): each row goes from the total before it (<c>Y1</c>) to the total after it (<c>Y2</c>), as in a waterfall
+/// chart, or from zero to the total after it with <see cref="FromZero"/>.
 /// </summary>
 public sealed class CumulativeTransform : Transform
 {
+    /// <summary>Gets or sets a value that indicates whether each row starts at zero instead of the total before it, as the bars of a cumulative histogram do. The default is <see langword="false"/>.</summary>
+    public bool FromZero { get; set; }
+
     internal override MarkData Apply(MarkData data)
     {
-        if (data.Y is not { IsContinuous: true } y)
+        if (data.GetAmounts() is not { } amounts)
             return data;
 
-        var (y1, y2) = Accumulate(y.Numbers, MarkData.GroupBy(data.Count, data.Series), isTotal: null);
+        var (y1, y2) = Accumulate(amounts.Numbers, data.GroupBySeries(), isTotal: null);
+        var kind = ValueFormats.GetAmountKind(amounts.Kind);
         var result = data.Select([.. Enumerable.Range(0, data.Count)]);
         result.Y = null;
-        result.Y1 = ChannelValues.FromNumbers(y1);
-        result.Y2 = ChannelValues.FromNumbers(y2);
+        result.Y1 = ChannelValues.FromNumbers(FromZero ? new double[y1.Length] : y1, kind);
+        result.Y2 = ChannelValues.FromNumbers(y2, kind);
+        if (FromZero)
+        {
+            result.UpdateTitles(result.Y2);
+        }
+
         return result;
     }
 

@@ -232,15 +232,17 @@ public sealed class TreemapLayout
             sums[i + 1] = sums[i] + values[i];
         }
 
-        Partition(0, values.Count, total, box.X0, box.Y0, box.X1, box.Y1);
-        return result;
-
-        void Partition(int i, int j, double value, double x0, double y0, double x1, double y1)
+        // An explicit stack: when almost all the values are zero, a half has a single node, so the halves are nested as
+        // deeply as there are nodes
+        var stack = new Stack<(int Start, int End, double Value, Box Box)>();
+        stack.Push((0, values.Count, total, box));
+        while (stack.TryPop(out var part))
         {
+            var (i, j, value, (x0, y0, x1, y1)) = part;
             if (i >= j - 1)
             {
-                result[i] = new Box(x0, y0, x1, y1);
-                return;
+                result[i] = part.Box;
+                continue;
             }
 
             var valueOffset = sums[i];
@@ -270,16 +272,18 @@ public sealed class TreemapLayout
             if (x1 - x0 > y1 - y0)
             {
                 var xk = value > 0 ? ((x0 * valueRight) + (x1 * valueLeft)) / value : x1;
-                Partition(i, k, valueLeft, x0, y0, xk, y1);
-                Partition(k, j, valueRight, xk, y0, x1, y1);
+                stack.Push((k, j, valueRight, new Box(xk, y0, x1, y1)));
+                stack.Push((i, k, valueLeft, new Box(x0, y0, xk, y1)));
             }
             else
             {
                 var yk = value > 0 ? ((y0 * valueRight) + (y1 * valueLeft)) / value : y1;
-                Partition(i, k, valueLeft, x0, y0, x1, yk);
-                Partition(k, j, valueRight, x0, yk, x1, y1);
+                stack.Push((k, j, valueRight, new Box(x0, yk, x1, y1)));
+                stack.Push((i, k, valueLeft, new Box(x0, y0, x1, yk)));
             }
         }
+
+        return result;
     }
 
     [StructLayout(LayoutKind.Auto)]

@@ -92,11 +92,13 @@ namespace Meziantou.Framework.Imaging
         public bool Success { get => throw null; }
         public double WeightX { get => throw null; }
         public double WeightY { get => throw null; }
+        internal AutoCropAnalysis() { }
     }
 
     public sealed class AutoCropAnalysis<TPixel> : Meziantou.Framework.Imaging.AutoCropAnalysis where TPixel : unmanaged
     {
         public new TPixel BackgroundColor { get => throw null; }
+        internal AutoCropAnalysis() { }
     }
 
     public sealed class AutoCropOptions
@@ -133,6 +135,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.AuxiliaryImageKind Kind { get => throw null; }
         public Meziantou.Framework.Imaging.Point? Level { get => throw null; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
+        internal AuxiliaryImage() { }
         public Meziantou.Framework.Imaging.Image Decode(Meziantou.Framework.Imaging.ImageDecodeOptions? options = null) => throw null;
         public Meziantou.Framework.Imaging.Image<TPixel> Decode<TPixel>(Meziantou.Framework.Imaging.ImageDecodeOptions? options = null) where TPixel : unmanaged => throw null;
         public override string ToString() => throw null;
@@ -145,6 +148,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
         public Meziantou.Framework.Imaging.AuxiliaryImage? GainMapImage { get => throw null; }
         public Meziantou.Framework.Imaging.AuxiliaryImage this[int index] { get => throw null; }
+        internal AuxiliaryImageCollection() { }
         public Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.RgbaFloat> DecodeHdr(double hdrHeadroom, Meziantou.Framework.Imaging.ImageDecodeOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Imaging.AuxiliaryImage> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -668,6 +672,7 @@ namespace Meziantou.Framework.Imaging
         public bool IsThreeDimensional { get => throw null; }
         public int Size { get => throw null; }
         public string? Title { get => throw null; }
+        internal CubeLut() { }
         public static Meziantou.Framework.Imaging.CubeLut Load(System.IO.Stream stream) => throw null;
         public static Meziantou.Framework.Imaging.CubeLut Load(string path) => throw null;
         public static Meziantou.Framework.Imaging.CubeLut Load(System.IO.Stream stream, Meziantou.Framework.Imaging.ImageConfiguration? configuration) => throw null;
@@ -705,6 +710,7 @@ namespace Meziantou.Framework.Imaging
         public int? FrameLimit { get => throw null; }
         public Meziantou.Framework.Imaging.ImageIdentifyMode? IdentifyMode { get => throw null; }
         public Meziantou.Framework.Imaging.PixelFormat? RequestedPixelFormat { get => throw null; }
+        internal CustomImageDecodeContext() { }
         public Meziantou.Framework.Imaging.Image CreateImage(Meziantou.Framework.Imaging.PixelFormat pixelFormat, int width, int height) => throw null;
         public Meziantou.Framework.Imaging.Image<TPixel> CreateImage<TPixel>(int width, int height) where TPixel : unmanaged => throw null;
     }
@@ -768,6 +774,7 @@ namespace Meziantou.Framework.Imaging
         public int SamplesPerPixel { get => throw null; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
         public System.Collections.ObjectModel.ReadOnlyCollection<double> WhiteLevels { get => throw null; }
+        internal DngRawImage() { }
         public void CopyLinearRow(int y, System.Span<float> destination) { }
         public void CopyStoredRow(int y, System.Span<float> destination) { }
         public void Dispose() { }
@@ -830,6 +837,7 @@ namespace Meziantou.Framework.Imaging
         public int CompletedPasses { get => throw null; }
         public int Downsampling { get => throw null; }
         public bool IsFinal { get => throw null; }
+        internal FrameRefinement() { }
     }
 
     public enum GamutMapping
@@ -942,6 +950,7 @@ namespace Meziantou.Framework.Imaging
         public System.Collections.Generic.IReadOnlyList<bool> Inliers { get => throw null; }
         public double RootMeanSquareError { get => throw null; }
         public Meziantou.Framework.Imaging.ProjectiveTransform Transform { get => throw null; }
+        internal HomographyEstimate() { }
     }
 
     public sealed class HomographyRansacOptions
@@ -1049,9 +1058,9 @@ namespace Meziantou.Framework.Imaging
 
     public interface ICustomPixel<TSelf> where TSelf : unmanaged, Meziantou.Framework.Imaging.ICustomPixel<TSelf>
     {
-        static Meziantou.Framework.Imaging.PixelFormat StorageFormat { get; }
-        static void FromStorage(System.ReadOnlySpan<byte> source, System.Span<TSelf> destination);
-        static void ToStorage(System.ReadOnlySpan<TSelf> source, System.Span<byte> destination);
+        static abstract Meziantou.Framework.Imaging.PixelFormat StorageFormat { get; }
+        static abstract void FromStorage(System.ReadOnlySpan<byte> source, System.Span<TSelf> destination);
+        static abstract void ToStorage(System.ReadOnlySpan<TSelf> source, System.Span<byte> destination);
     }
 
     public interface IImageProcessor<TPixel> where TPixel : unmanaged
@@ -1075,6 +1084,7 @@ namespace Meziantou.Framework.Imaging
     {
         public int DestinationChannelCount { get => throw null; }
         public int SourceChannelCount { get => throw null; }
+        internal IccColorTransform() { }
         public void Convert(System.ReadOnlySpan<byte> source, System.Span<byte> destination) { }
         public void Convert(System.ReadOnlySpan<float> source, System.Span<float> destination) { }
         public void Convert(System.ReadOnlySpan<ushort> source, System.Span<ushort> destination) { }
@@ -1098,6 +1108,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.CieLab ConnectionSpaceLab { get => throw null; }
         public System.Collections.ObjectModel.ReadOnlyCollection<double> DeviceValues { get => throw null; }
         public string Name { get => throw null; }
+        internal IccNamedColor() { }
         public override string ToString() => throw null;
     }
 
@@ -1108,6 +1119,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.IccNamedColor this[int index] { get => throw null; }
         public Meziantou.Framework.Imaging.IccNamedColor this[string name] { get => throw null; }
         public Meziantou.Framework.Imaging.Metadata.IccProfile Profile { get => throw null; }
+        internal IccNamedColorCollection() { }
         public static Meziantou.Framework.Imaging.IccNamedColorCollection Create(Meziantou.Framework.Imaging.Metadata.IccProfile profile) => throw null;
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Imaging.IccNamedColor> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -1119,6 +1131,7 @@ namespace Meziantou.Framework.Imaging
     {
         public Meziantou.Framework.Imaging.IccNamedColorCollection Colors { get => throw null; }
         public int DestinationChannelCount { get => throw null; }
+        internal IccNamedColorTransform() { }
         public void Convert(Meziantou.Framework.Imaging.IccNamedColor color, System.Span<byte> destination) { }
         public void Convert(Meziantou.Framework.Imaging.IccNamedColor color, System.Span<float> destination) { }
         public void Convert(Meziantou.Framework.Imaging.IccNamedColor color, System.Span<ushort> destination) { }
@@ -1139,6 +1152,7 @@ namespace Meziantou.Framework.Imaging
         public abstract Meziantou.Framework.Imaging.ImageFrame? PosterFrame { get; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
         public int Width { get => throw null; }
+        internal Image() { }
         public abstract Meziantou.Framework.Imaging.ImageFrame AppendFrame();
         public abstract Meziantou.Framework.Imaging.ImageFrame AppendFrame(Meziantou.Framework.Imaging.ImageFrame source);
         public abstract Meziantou.Framework.Imaging.Image Clone();
@@ -1214,6 +1228,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
         public Meziantou.Framework.Imaging.ImageCollectionEntry this[int index] { get => throw null; }
         public Meziantou.Framework.Imaging.ImageCollectionKind Kind { get => throw null; }
+        internal ImageCollection() { }
         public Meziantou.Framework.Imaging.ImageCollectionEntry Add(Meziantou.Framework.Imaging.Image image, Meziantou.Framework.Imaging.Point? hotspot = null) => throw null;
         public Meziantou.Framework.Imaging.ImageCollectionEntry Add(Meziantou.Framework.Imaging.Image image, Meziantou.Framework.Imaging.TextureSurface surface) => throw null;
         public static Meziantou.Framework.Imaging.ImageCollection Create(Meziantou.Framework.Imaging.ImageCollectionKind kind, Meziantou.Framework.Imaging.ImageConfiguration? configuration = null) => throw null;
@@ -1242,6 +1257,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.PixelFormat PixelFormat { get => throw null; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
         public Meziantou.Framework.Imaging.TextureSurface? TextureSurface { get => throw null; }
+        internal ImageCollectionEntry() { }
         public Meziantou.Framework.Imaging.Image Decode(Meziantou.Framework.Imaging.ImageDecodeOptions? options) => throw null;
         public Meziantou.Framework.Imaging.Image Decode(Meziantou.Framework.Imaging.ImageDecodeOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public Meziantou.Framework.Imaging.Image<TPixel> Decode<TPixel>(Meziantou.Framework.Imaging.ImageDecodeOptions? options) where TPixel : unmanaged => throw null;
@@ -1313,6 +1329,7 @@ namespace Meziantou.Framework.Imaging
 
     public class ImageException : System.Exception
     {
+        public ImageException() { }
         public ImageException(string? message) { }
         public ImageException(string? message, System.Exception? innerException) { }
     }
@@ -1370,6 +1387,7 @@ namespace Meziantou.Framework.Imaging
         public abstract Meziantou.Framework.Imaging.PixelFormat PixelFormat { get; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
         public int Width { get => throw null; }
+        internal ImageFrame() { }
         public void CopyCustomPixelDataTo<TPixel>(System.Span<TPixel> destination, int strideInPixels = 0, Meziantou.Framework.Imaging.PixelConversionOptions? options = null) where TPixel : unmanaged, Meziantou.Framework.Imaging.ICustomPixel<TPixel> { }
         public void CopyPixelBytesTo(System.Span<byte> destination, int strideInBytes = 0) { }
         public void Draw(Meziantou.Framework.Imaging.Drawing.DrawingAction action, System.Threading.CancellationToken cancellationToken = default) { }
@@ -1387,6 +1405,7 @@ namespace Meziantou.Framework.Imaging
     {
         public abstract int Count { get; }
         public abstract Meziantou.Framework.Imaging.ImageFrame this[int index] { get; }
+        internal ImageFrameCollection() { }
         public bool Contains(Meziantou.Framework.Imaging.ImageFrame frame) => throw null;
         public Meziantou.Framework.Imaging.ImageFrameCollection.Enumerator GetEnumerator() => throw null;
         System.Collections.Generic.IEnumerator<Meziantou.Framework.Imaging.ImageFrame> System.Collections.Generic.IEnumerable<Meziantou.Framework.Imaging.ImageFrame>.GetEnumerator() => throw null;
@@ -1406,6 +1425,7 @@ namespace Meziantou.Framework.Imaging
     {
         public override int Count { get => throw null; }
         public override Meziantou.Framework.Imaging.ImageFrame<TPixel> this[int index] { get => throw null; }
+        internal ImageFrameCollection() { }
         public new Meziantou.Framework.Imaging.ImageFrameCollection<TPixel>.Enumerator GetEnumerator() => throw null;
         System.Collections.Generic.IEnumerator<Meziantou.Framework.Imaging.ImageFrame<TPixel>> System.Collections.Generic.IEnumerable<Meziantou.Framework.Imaging.ImageFrame<TPixel>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -1423,6 +1443,7 @@ namespace Meziantou.Framework.Imaging
     {
         public TPixel this[int x, int y] { get => throw null; set { } }
         public override Meziantou.Framework.Imaging.PixelFormat PixelFormat { get => throw null; }
+        internal ImageFrame() { }
         public void CopyPixelDataTo(System.Span<TPixel> destination, int strideInPixels = 0) { }
         public void ProcessPixelRows(Meziantou.Framework.Imaging.PixelRowsAction<TPixel> action) { }
         public void ProcessPixelRows<TState>(TState state, Meziantou.Framework.Imaging.PixelRowsAction<TPixel, TState> action) where TState : allows ref struct { }
@@ -1435,6 +1456,7 @@ namespace Meziantou.Framework.Imaging
         public System.ReadOnlySpan<long> Counts { get => throw null; }
         public long this[int level] { get => throw null; }
         public long TotalCount { get => throw null; }
+        internal ImageHistogram() { }
         public int GetOtsuThreshold() => throw null;
     }
 
@@ -1469,6 +1491,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.PixelFormat PixelFormat { get => throw null; }
         public Meziantou.Framework.Imaging.Size Size { get => throw null; }
         public int Width { get => throw null; }
+        internal ImageInfo() { }
     }
 
     public sealed class ImagePalette : System.Collections.Generic.IEnumerable<Meziantou.Framework.Imaging.Rgba32>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Imaging.Rgba32>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Rgba32>, System.Collections.IEnumerable
@@ -1608,6 +1631,7 @@ namespace Meziantou.Framework.Imaging
     {
         public int FramesRead { get => throw null; }
         public Meziantou.Framework.Imaging.ImageInfo Info { get => throw null; }
+        internal ImageReader() { }
         public void Dispose() { }
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public Meziantou.Framework.Imaging.Image<TPixel>? ReadFrame() => throw null;
@@ -1625,6 +1649,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.ImageResourceLimitKind Kind { get => throw null; }
         public long Limit { get => throw null; }
         public long? Requested { get => throw null; }
+        public ImageResourceLimitException() { }
         public ImageResourceLimitException(string? message) { }
         public ImageResourceLimitException(string? message, System.Exception? innerException) { }
         public ImageResourceLimitException(Meziantou.Framework.Imaging.ImageResourceLimitKind kind, long limit, long? requested) { }
@@ -1737,6 +1762,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.Size CanvasSize { get => throw null; }
         public Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
         public int FramesWritten { get => throw null; }
+        internal ImageWriter() { }
         public void Complete() { }
         public System.Threading.Tasks.ValueTask CompleteAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public void Dispose() { }
@@ -1773,6 +1799,7 @@ namespace Meziantou.Framework.Imaging
     public class InvalidImageContentException : Meziantou.Framework.Imaging.ImageException
     {
         public Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
+        public InvalidImageContentException() { }
         public InvalidImageContentException(string? message) { }
         public InvalidImageContentException(string? message, System.Exception? innerException) { }
         public InvalidImageContentException(string? message, Meziantou.Framework.Imaging.ImageFormat format, System.Exception? innerException = null) { }
@@ -1802,6 +1829,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.Image Image { get => throw null; }
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.Imaging.Point Offset { get => throw null; set { } }
+        internal JpegXlLayer() { }
     }
 
     public sealed class JpegXlLayeredImage : System.IDisposable
@@ -1999,14 +2027,14 @@ namespace Meziantou.Framework.Imaging
         public void Dispose() { }
     }
 
-    public ref struct PixelAccessor<TPixel> where TPixel : unmanaged
+    public readonly ref struct PixelAccessor<TPixel> where TPixel : unmanaged
     {
         public int Height { get => throw null; }
         public int Width { get => throw null; }
         public System.Span<TPixel> GetRowSpan(int y) => throw null;
     }
 
-    public ref struct PixelBytesAccessor
+    public readonly ref struct PixelBytesAccessor
     {
         public int Height { get => throw null; }
         public Meziantou.Framework.Imaging.PixelFormat PixelFormat { get => throw null; }
@@ -2100,7 +2128,7 @@ namespace Meziantou.Framework.Imaging
         public void UnionWith(Meziantou.Framework.Imaging.PixelMask other) { }
     }
 
-    public ref struct PixelRowSource<TPixel> where TPixel : unmanaged
+    public readonly ref struct PixelRowSource<TPixel> where TPixel : unmanaged
     {
         public int Height { get => throw null; }
         public int Width { get => throw null; }
@@ -2385,6 +2413,7 @@ namespace Meziantou.Framework.Imaging
         public bool CanConvertFromXyz { get => throw null; }
         public string Description { get => throw null; }
         public static Meziantou.Framework.Imaging.RgbColorSpace Srgb { get => throw null; }
+        internal RgbColorSpace() { }
         public static Meziantou.Framework.Imaging.RgbColorSpace FromCicp(Meziantou.Framework.Imaging.Metadata.CicpColorDescription description) => throw null;
         public static Meziantou.Framework.Imaging.RgbColorSpace FromIccProfile(Meziantou.Framework.Imaging.Metadata.IccProfile profile) => throw null;
         public override string ToString() => throw null;
@@ -2527,6 +2556,7 @@ namespace Meziantou.Framework.Imaging
         public int RadiusX { get => throw null; }
         public int RadiusY { get => throw null; }
         public int Width { get => throw null; }
+        internal StructuringElement() { }
         public bool Contains(int dx, int dy) => throw null;
         public static Meziantou.Framework.Imaging.StructuringElement CreateEllipse(int radiusX, int radiusY) => throw null;
         public static Meziantou.Framework.Imaging.StructuringElement CreateRectangle(int radiusX, int radiusY) => throw null;
@@ -2571,6 +2601,7 @@ namespace Meziantou.Framework.Imaging
     {
         public static Meziantou.Framework.Imaging.ToneCurve Identity { get => throw null; }
         public bool IsIdentity { get => throw null; }
+        internal ToneCurve() { }
         public static Meziantou.Framework.Imaging.ToneCurve CreateFromPoints(params System.ReadOnlySpan<Meziantou.Framework.Imaging.PointD> points) => throw null;
         public static Meziantou.Framework.Imaging.ToneCurve CreateFromTable(params System.ReadOnlySpan<double> values) => throw null;
         public static Meziantou.Framework.Imaging.ToneCurve CreateGamma(double gamma) => throw null;
@@ -2640,6 +2671,7 @@ namespace Meziantou.Framework.Imaging
 
     public class UnknownImageFormatException : Meziantou.Framework.Imaging.ImageException
     {
+        public UnknownImageFormatException() { }
         public UnknownImageFormatException(string? message) { }
         public UnknownImageFormatException(string? message, System.Exception? innerException) { }
     }
@@ -2648,6 +2680,7 @@ namespace Meziantou.Framework.Imaging
     {
         public string? Feature { get => throw null; }
         public Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
+        public UnsupportedImageFeatureException() { }
         public UnsupportedImageFeatureException(string? message) { }
         public UnsupportedImageFeatureException(string? message, System.Exception? innerException) { }
         public UnsupportedImageFeatureException(string? message, Meziantou.Framework.Imaging.ImageFormat format, string? feature) { }
@@ -2720,6 +2753,7 @@ namespace Meziantou.Framework.Imaging.Drawing
         public Meziantou.Framework.Imaging.Drawing.BlendMode BlendMode { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Drawing.CompositeMode CompositeMode { get => throw null; init { } }
         public double Opacity { get => throw null; init { } }
+        internal Brush() { }
         public static Meziantou.Framework.Imaging.Drawing.Brush FromRgba32(Meziantou.Framework.Imaging.Rgba32 color) => throw null;
         public static Meziantou.Framework.Imaging.Drawing.Brush FromRgba64(Meziantou.Framework.Imaging.Rgba64 color) => throw null;
         public static implicit operator Meziantou.Framework.Imaging.Drawing.Brush(Meziantou.Framework.Imaging.Rgba32 color) => throw null;
@@ -2845,7 +2879,7 @@ namespace Meziantou.Framework.Imaging.Drawing
 
     public delegate void DrawingAction<TState>(Meziantou.Framework.Imaging.Drawing.DrawingCanvas canvas, TState state) where TState : allows ref struct;
 
-    public ref struct DrawingCanvas
+    public readonly ref struct DrawingCanvas
     {
         public int Height { get => throw null; }
         public int Width { get => throw null; }
@@ -2973,6 +3007,7 @@ namespace Meziantou.Framework.Imaging.Drawing
 
     public abstract class Filter
     {
+        internal Filter() { }
         public bool TryGetBounds(Meziantou.Framework.Imaging.RectangleD bounds, out Meziantou.Framework.Imaging.RectangleD result) => throw null;
     }
 
@@ -3047,6 +3082,7 @@ namespace Meziantou.Framework.Imaging.Drawing
 
     public abstract class FilterLightSource
     {
+        internal FilterLightSource() { }
     }
 
     public enum FilterMorphologyOperator
@@ -3059,6 +3095,7 @@ namespace Meziantou.Framework.Imaging.Drawing
     {
         public Meziantou.Framework.Imaging.Drawing.FilterColorSpace ColorSpace { get => throw null; init { } }
         public Meziantou.Framework.Imaging.RectangleD? Subregion { get => throw null; init { } }
+        internal FilterPrimitive() { }
     }
 
     public enum FilterTurbulenceType
@@ -3090,6 +3127,7 @@ namespace Meziantou.Framework.Imaging.Drawing
         public Meziantou.Framework.Imaging.Drawing.GradientSpreadMode SpreadMode { get => throw null; init { } }
         public System.ReadOnlyMemory<Meziantou.Framework.Imaging.Drawing.GradientStop> Stops { get => throw null; }
         public Meziantou.Framework.Imaging.AffineTransform Transform { get => throw null; init { } }
+        internal GradientBrush() { }
     }
 
     public enum GradientColorSpace
@@ -3247,6 +3285,7 @@ namespace Meziantou.Framework.Imaging.Drawing
     {
         public System.ReadOnlyMemory<Meziantou.Framework.Imaging.PointD> ControlPoints { get => throw null; }
         public System.ReadOnlyMemory<Meziantou.Framework.Imaging.Rgba64> CornerColors { get => throw null; }
+        internal MeshGradientPatch() { }
         public static Meziantou.Framework.Imaging.Drawing.MeshGradientPatch CreateCoons(System.ReadOnlySpan<Meziantou.Framework.Imaging.PointD> boundary, System.ReadOnlySpan<Meziantou.Framework.Imaging.Rgba64> cornerColors) => throw null;
         public static Meziantou.Framework.Imaging.Drawing.MeshGradientPatch CreateTensorProduct(System.ReadOnlySpan<Meziantou.Framework.Imaging.PointD> controlPoints, System.ReadOnlySpan<Meziantou.Framework.Imaging.Rgba64> cornerColors) => throw null;
         public Meziantou.Framework.Imaging.PointD GetPoint(double u, double v) => throw null;
@@ -3480,6 +3519,7 @@ namespace Meziantou.Framework.Imaging.Drawing
         public double Offset { get => throw null; }
         public double Slope { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<double> Values { get => throw null; }
+        internal TransferFunction() { }
         public static Meziantou.Framework.Imaging.Drawing.TransferFunction CreateDiscrete(params System.ReadOnlySpan<double> values) => throw null;
         public static Meziantou.Framework.Imaging.Drawing.TransferFunction CreateGamma(double amplitude, double exponent, double offset) => throw null;
         public static Meziantou.Framework.Imaging.Drawing.TransferFunction CreateLinear(double slope, double intercept) => throw null;
@@ -3510,6 +3550,7 @@ namespace Meziantou.Framework.Imaging.Drawing
     {
         public Meziantou.Framework.Imaging.RectangleD Bounds { get => throw null; }
         public bool IsEmpty { get => throw null; }
+        internal VectorPath() { }
         public Meziantou.Framework.Imaging.Drawing.VectorPath Combine(Meziantou.Framework.Imaging.Drawing.VectorPath other, Meziantou.Framework.Imaging.Drawing.PathCombineMode mode, Meziantou.Framework.Imaging.Drawing.FillRule fillRule = Meziantou.Framework.Imaging.Drawing.FillRule.NonZero, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public Meziantou.Framework.Imaging.Drawing.VectorPath Combine(Meziantou.Framework.Imaging.Drawing.VectorPath other, Meziantou.Framework.Imaging.Drawing.PathCombineMode mode, Meziantou.Framework.Imaging.Drawing.FillRule fillRule, Meziantou.Framework.Imaging.Drawing.FillRule otherFillRule, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public bool Contains(Meziantou.Framework.Imaging.PointD point, Meziantou.Framework.Imaging.Drawing.FillRule fillRule = Meziantou.Framework.Imaging.Drawing.FillRule.NonZero) => throw null;
@@ -3856,6 +3897,7 @@ namespace Meziantou.Framework.Imaging.Formats
         public Meziantou.Framework.Imaging.PixelConversionOptions? FloatingPointConversion { get => throw null; init { } }
         public abstract Meziantou.Framework.Imaging.ImageFormat Format { get; }
         public Meziantou.Framework.Imaging.Formats.MetadataHandling MetadataHandling { get => throw null; init { } }
+        internal ImageEncoder() { }
         public static Meziantou.Framework.Imaging.Formats.ImageEncoder Create(Meziantou.Framework.Imaging.ImageFormat format) => throw null;
         public static Meziantou.Framework.Imaging.Formats.ImageEncoder FromFileExtension(string extension) => throw null;
     }
@@ -3911,6 +3953,7 @@ namespace Meziantou.Framework.Imaging.Formats
         public static Meziantou.Framework.Imaging.Formats.Jpeg2000QualityLayer Complete { get => throw null; }
         public bool IsComplete { get => throw null; }
         public long? Size { get => throw null; }
+        internal Jpeg2000QualityLayer() { }
         public static Meziantou.Framework.Imaging.Formats.Jpeg2000QualityLayer FromBitsPerPixel(double bitsPerPixel) => throw null;
         public static Meziantou.Framework.Imaging.Formats.Jpeg2000QualityLayer FromSize(long bytes) => throw null;
         public override string ToString() => throw null;
@@ -4659,6 +4702,7 @@ namespace Meziantou.Framework.Imaging.Metadata
         public int VkFormat { get => throw null; }
         public string? Writer { get => throw null; }
         public string? WriterScParams { get => throw null; }
+        internal Ktx2Header() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Imaging.Metadata.Ktx2Header? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -4779,6 +4823,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public int PixelsPerEmX { get => throw null; }
         public int PixelsPerEmY { get => throw null; }
         public int Top { get => throw null; }
+        internal BitmapGlyphImage() { }
         public void Dispose() { }
     }
 
@@ -4798,6 +4843,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Typography.FontVariationAxis> VariationAxes { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Typography.FontVariationSetting> Variations { get => throw null; }
         public int Weight { get => throw null; }
+        internal Font() { }
         public bool ContainsGlyph(System.Text.Rune codePoint) => throw null;
         public Meziantou.Framework.Imaging.Typography.BitmapGlyphImage? DecodeBitmapGlyph(System.Text.Rune codePoint, double size) => throw null;
         public Meziantou.Framework.Imaging.Typography.BitmapGlyphImage? DecodeBitmapGlyph(int glyph, double size) => throw null;
@@ -4819,6 +4865,7 @@ namespace Meziantou.Framework.Imaging.Typography
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Imaging.Typography.Font this[int index] { get => throw null; }
+        internal FontCollection() { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Imaging.Typography.Font> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public static Meziantou.Framework.Imaging.Typography.FontCollection Load(System.IO.Stream stream, Meziantou.Framework.Imaging.Typography.FontLoadOptions? options = null) => throw null;
@@ -4833,6 +4880,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Rgba32> Colors { get => throw null; }
         public bool IsForDarkBackground { get => throw null; }
         public bool IsForLightBackground { get => throw null; }
+        internal FontColorPalette() { }
     }
 
     public readonly struct FontFeature : System.IEquatable<Meziantou.Framework.Imaging.Typography.FontFeature>
@@ -4879,6 +4927,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public string Name { get => throw null; }
         public string? PostScriptName { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Typography.FontVariationSetting> Settings { get => throw null; }
+        internal FontNamedInstance() { }
         public override string ToString() => throw null;
     }
 
@@ -4910,6 +4959,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public double Minimum { get => throw null; }
         public string Name { get => throw null; }
         public string Tag { get => throw null; }
+        internal FontVariationAxis() { }
         public override string ToString() => throw null;
     }
 
@@ -4969,6 +5019,7 @@ namespace Meziantou.Framework.Imaging.Typography
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.Typography.TextSpan> Spans { get => throw null; }
         public string Text { get => throw null; }
+        internal RichText() { }
     }
 
     public sealed class RichTextBuilder
@@ -5066,6 +5117,7 @@ namespace Meziantou.Framework.Imaging.Typography
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.RectangleD> Placeholders { get => throw null; }
         public double Scale { get => throw null; }
         public double Width { get => throw null; }
+        internal TextLayout() { }
         public static Meziantou.Framework.Imaging.Typography.TextLayout Create(Meziantou.Framework.Imaging.Typography.RichText text, Meziantou.Framework.Imaging.Typography.TextLayoutOptions? options = null) => throw null;
         public static Meziantou.Framework.Imaging.Typography.TextLayout Create(string text, Meziantou.Framework.Imaging.Typography.Font font, double size) => throw null;
         public static Meziantou.Framework.Imaging.Typography.TextLayout Create(string text, Meziantou.Framework.Imaging.Typography.TextStyle style, Meziantou.Framework.Imaging.Typography.TextLayoutOptions? options = null) => throw null;

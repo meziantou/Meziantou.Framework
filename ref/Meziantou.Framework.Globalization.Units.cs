@@ -19,6 +19,7 @@ namespace Meziantou.Framework.Globalization
         public Meziantou.Framework.Globalization.CompactDisplay Display { get => throw null; }
         public string Locale { get => throw null; }
         public string NumberingSystem { get => throw null; }
+        internal CompactNumberFormatter() { }
         public string Format(decimal value) => throw null;
         public string Format(double value) => throw null;
         public string Format(long value) => throw null;
@@ -33,6 +34,7 @@ namespace Meziantou.Framework.Globalization
         public string Locale { get => throw null; }
         public string NumberingSystem { get => throw null; }
         public Meziantou.Framework.Globalization.DurationStyle Style { get => throw null; }
+        internal DurationFormatter() { }
         public string Format(System.TimeSpan value) => throw null;
         public static Meziantou.Framework.Globalization.DurationFormatter Get(System.Globalization.CultureInfo culture, Meziantou.Framework.Globalization.DurationStyle style = Meziantou.Framework.Globalization.DurationStyle.Short, int? fractionalDigits = null) => throw null;
         public static Meziantou.Framework.Globalization.DurationFormatter Get(string locale, Meziantou.Framework.Globalization.DurationStyle style = Meziantou.Framework.Globalization.DurationStyle.Short, int? fractionalDigits = null) => throw null;
@@ -77,6 +79,7 @@ namespace Meziantou.Framework.Globalization
         public string NumberingSystem { get => throw null; }
         public static System.Collections.Generic.IReadOnlyList<string> SupportedUnits { get => throw null; }
         public string Unit { get => throw null; }
+        internal UnitFormatter() { }
         public string Format(decimal value) => throw null;
         public string Format(double value) => throw null;
         public string Format(long value) => throw null;

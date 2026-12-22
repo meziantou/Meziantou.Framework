@@ -38,7 +38,7 @@ internal sealed partial class PublicApiMetadataReader
             var invokeMethodHandle = typeDefinition.GetMethods()
                 .FirstOrDefault(handle => string.Equals(_metadataReader.GetString(_metadataReader.GetMethodDefinition(handle).Name), "Invoke", StringComparison.Ordinal));
             if (invokeMethodHandle.IsNil)
-                throw new InvalidOperationException("Delegate type must have an Invoke method");
+                throw new BadImageFormatException("The metadata contains a delegate type that has no Invoke method.");
 
             delegateInvokeMethod = ReadMethod(typeDefinitionHandle, invokeMethodHandle, PublicApiMethodKind.DelegateInvoke, explicitImplementations: default);
             members = [];
@@ -60,7 +60,7 @@ internal sealed partial class PublicApiMetadataReader
         }
 
         var unionCaseTypes = flags.IsUnion ? ReadUnionCaseTypes(typeDefinitionHandle, typeDefinition) : [];
-        var extensionBlocks = flags.IsStatic ? ReadExtensionBlocks(typeDefinition, members) : [];
+        var extensionBlocks = flags.IsStatic ? ReadExtensionBlocks(typeDefinitionHandle, members) : [];
 
         return new PublicApiType(
             namespaceName,
@@ -79,7 +79,11 @@ internal sealed partial class PublicApiMetadataReader
             delegateInvokeMethod,
             enumUnderlyingType,
             unionCaseTypes,
-            extensionBlocks);
+            extensionBlocks,
+            typeKind == PublicApiTypeKind.Struct ? ReadInlineArrayElementType(typeDefinitionHandle, typeDefinition) : null)
+        {
+            BaseConstructorParameters = typeKind == PublicApiTypeKind.Class && !flags.IsStatic ? ReadBaseConstructorParameters(typeDefinition, genericContext) : null,
+        };
     }
 
     private PublicApiTypeKind GetTypeKind(TypeDefinition typeDefinition)
@@ -154,8 +158,8 @@ internal sealed partial class PublicApiMetadataReader
         return [.. result.OrderBy(static type => DocumentationIdBuilder.GetTypeName(type), StringComparer.Ordinal)];
     }
 
-    // Interfaces defined in the assembly must be visible (see IsVisible).
-    // Interfaces defined in other assemblies cannot be resolved here, so they are kept.
+    // The types of the assembly must be visible (see IsVisible): the interface, and its type arguments.
+    // The visibility of the types of other assemblies is not checked.
     private bool IsInterfaceVisible(EntityHandle handle)
     {
         switch (handle.Kind)
@@ -164,22 +168,31 @@ internal sealed partial class PublicApiMetadataReader
                 return IsVisible(_metadataReader.GetTypeDefinition((TypeDefinitionHandle)handle));
 
             case HandleKind.TypeSpecification:
-                var typeSpecification = _metadataReader.GetTypeSpecification((TypeSpecificationHandle)handle);
-                var blobReader = _metadataReader.GetBlobReader(typeSpecification.Signature);
-                if (blobReader.ReadSignatureTypeCode() is not SignatureTypeCode.GenericTypeInstance)
-                    return true;
-
-                blobReader.ReadCompressedInteger(); // CLASS or VALUETYPE
-                return IsInterfaceVisible(blobReader.ReadTypeHandle());
+                SignatureValidator.ValidateTypeSpecification((TypeSpecificationHandle)handle);
+                var collector = new TypeDefinitionCollector();
+                _metadataReader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(collector, genericContext: null);
+                return collector.TypeDefinitions.TrueForAll(typeDefinitionHandle => IsVisible(_metadataReader.GetTypeDefinition(typeDefinitionHandle)));
 
             default:
                 return true;
         }
     }
 
+    // Returns the TypeDef or the TypeRef of a constructed generic type
+    private EntityHandle GetGenericTypeHandle(TypeSpecificationHandle handle)
+    {
+        var typeSpecification = _metadataReader.GetTypeSpecification(handle);
+        var blobReader = _metadataReader.GetBlobReader(typeSpecification.Signature);
+        if (blobReader.ReadSignatureTypeCode() is not SignatureTypeCode.GenericTypeInstance)
+            return default;
+
+        blobReader.ReadCompressedInteger(); // CLASS or VALUETYPE
+        return blobReader.ReadTypeHandle();
+    }
+
     private IEnumerable<TypeDefinitionHandle> EnumerateNestedTypes(TypeDefinitionHandle parentTypeHandle)
     {
-        foreach (var typeDefinitionHandle in _metadataReader.GetTypeDefinition(parentTypeHandle).GetNestedTypes())
+        foreach (var typeDefinitionHandle in _assemblyResolver.MainModule.GetNestedTypes(parentTypeHandle))
         {
             var typeDefinition = _metadataReader.GetTypeDefinition(typeDefinitionHandle);
             if (!IsVisibleNestedType(typeDefinition))
@@ -193,6 +206,22 @@ internal sealed partial class PublicApiMetadataReader
         }
     }
 
+    // The element type of an inline array is the type of its only field, which is usually private
+    private PublicApiTypeReference? ReadInlineArrayElementType(TypeDefinitionHandle typeDefinitionHandle, TypeDefinition typeDefinition)
+    {
+        if (!HasAttribute(typeDefinition.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute"))
+            return null;
+
+        foreach (var fieldHandle in typeDefinition.GetFields())
+        {
+            var field = _metadataReader.GetFieldDefinition(fieldHandle);
+            if (!field.Attributes.HasFlag(FieldAttributes.Static))
+                return ReadField(typeDefinitionHandle, fieldHandle, field).Type;
+        }
+
+        return null;
+    }
+
     private PublicApiNamedTypeReference? ReadEnumUnderlyingType(TypeDefinition typeDefinition)
     {
         foreach (var fieldHandle in typeDefinition.GetFields())
@@ -201,6 +230,7 @@ internal sealed partial class PublicApiMetadataReader
             if (field.Attributes.HasFlag(FieldAttributes.Static))
                 continue;
 
+            SignatureValidator.ValidateMember(field.Signature);
             if (field.DecodeSignature(_typeProvider, default) is RawType.Named named)
                 return TypeReferenceBuilder.BuildNamed(named);
         }
@@ -233,8 +263,9 @@ internal sealed partial class PublicApiMetadataReader
                 continue;
 
             var signature = DecodeMethodSignature(typeDefinitionHandle, methodHandle, method);
-            var nullableInfo = GetNullableMetadataInfo(typeDefinitionHandle, GetParameterCustomAttributes(method, sequenceNumber: 1), methodHandle);
-            result.Add(TypeReferenceBuilder.Build(signature.Signature.ParameterTypes[0], nullableInfo, GetTupleElementNames(GetParameterCustomAttributes(method, sequenceNumber: 1))));
+            var parameterAttributes = GetParameterCustomAttributes(method, sequenceNumber: 1);
+            var nullableInfo = GetNullableMetadataInfo(typeDefinitionHandle, parameterAttributes, methodHandle);
+            result.Add(TypeReferenceBuilder.Build(signature.Signature.ParameterTypes[0], nullableInfo, GetTupleElementNames(parameterAttributes), GetDynamicFlags(parameterAttributes)));
         }
 
         return result.ToImmutable();
@@ -355,7 +386,8 @@ internal sealed partial class PublicApiMetadataReader
 
                     case SignatureTypeCode.GenericTypeInstance:
                         blobReader.ReadCompressedInteger(); // CLASS or VALUETYPE
-                        return IsInterfaceOrTypeParameter(blobReader.ReadTypeHandle());
+                        var genericTypeHandle = blobReader.ReadTypeHandle();
+                        return genericTypeHandle.Kind is not HandleKind.TypeSpecification && IsInterfaceOrTypeParameter(genericTypeHandle);
 
                     default:
                         return false;
@@ -395,6 +427,11 @@ internal sealed partial class PublicApiMetadataReader
 
     private RawType DecodeTypeFromEntityHandle(EntityHandle handle, RawGenericContext genericContext)
     {
+        if (handle.Kind == HandleKind.TypeSpecification)
+        {
+            SignatureValidator.ValidateTypeSpecification((TypeSpecificationHandle)handle);
+        }
+
         return handle.Kind switch
         {
             HandleKind.TypeReference => _typeProvider.GetTypeFromReference(_metadataReader, (TypeReferenceHandle)handle, rawTypeKind: 0x12),

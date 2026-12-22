@@ -3,7 +3,7 @@ using System.Reflection.Metadata;
 
 namespace Meziantou.Framework.PublicApiGenerator;
 
-internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGenericContext>, ICustomAttributeTypeProvider<RawType>
+internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGenericContext>
 {
     private const byte ElementTypeValueType = 0x11;
     private const byte ElementTypeClass = 0x12;
@@ -11,14 +11,12 @@ internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGener
     private readonly string? _currentAssemblyName;
     private readonly string? _coreLibraryName;
     private readonly Func<TypeDefinitionHandle, bool> _isValueTypeDefinition;
-    private readonly Func<RawType, PrimitiveTypeCode> _getUnderlyingEnumType;
 
-    public RawTypeProvider(string? currentAssemblyName, string? coreLibraryName, Func<TypeDefinitionHandle, bool> isValueTypeDefinition, Func<RawType, PrimitiveTypeCode> getUnderlyingEnumType)
+    public RawTypeProvider(string? currentAssemblyName, string? coreLibraryName, Func<TypeDefinitionHandle, bool> isValueTypeDefinition)
     {
         _currentAssemblyName = currentAssemblyName;
         _coreLibraryName = coreLibraryName;
         _isValueTypeDefinition = isValueTypeDefinition;
-        _getUnderlyingEnumType = getUnderlyingEnumType;
     }
 
     // Set when the IsExternalInit modifier is found while decoding a signature, which identifies init accessors
@@ -63,22 +61,26 @@ internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGener
         return GetTypeFromDefinition(reader, handle, isValueType);
     }
 
-    public RawType.Named GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, bool isValueType)
+    public RawType.Named GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, bool isValueType) => GetTypeFromDefinition(reader, handle, isValueType, depth: 0);
+
+    private RawType.Named GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, bool isValueType, int depth)
     {
+        ThrowIfTooDeep(depth);
         var typeDefinition = reader.GetTypeDefinition(handle);
         var declaringTypeHandle = typeDefinition.GetDeclaringType();
-        var containingType = declaringTypeHandle.IsNil ? null : GetTypeFromDefinition(reader, declaringTypeHandle, _isValueTypeDefinition(declaringTypeHandle));
+        var containingType = declaringTypeHandle.IsNil ? null : GetTypeFromDefinition(reader, declaringTypeHandle, _isValueTypeDefinition(declaringTypeHandle), depth + 1);
         var namespaceName = typeDefinition.Namespace.IsNil || containingType is not null ? string.Empty : reader.GetString(typeDefinition.Namespace);
         return new RawType.Named(namespaceName, reader.GetString(typeDefinition.Name), containingType, _currentAssemblyName, isValueType);
     }
 
     public RawType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
     {
-        return GetTypeFromReference(reader, handle, rawTypeKind == ElementTypeValueType);
+        return GetTypeFromReference(reader, handle, rawTypeKind == ElementTypeValueType, depth: 0);
     }
 
-    private RawType.Named GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, bool isValueType)
+    private RawType.Named GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, bool isValueType, int depth)
     {
+        ThrowIfTooDeep(depth);
         var typeReference = reader.GetTypeReference(handle);
         RawType.Named? containingType = null;
         string? assemblyName;
@@ -86,7 +88,7 @@ internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGener
         switch (scope.Kind)
         {
             case HandleKind.TypeReference:
-                containingType = GetTypeFromReference(reader, (TypeReferenceHandle)scope, isValueType: false);
+                containingType = GetTypeFromReference(reader, (TypeReferenceHandle)scope, isValueType: false, depth + 1);
                 assemblyName = containingType.AssemblyName;
                 break;
 
@@ -103,6 +105,14 @@ internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGener
         return new RawType.Named(namespaceName, reader.GetString(typeReference.Name), containingType, assemblyName, isValueType);
     }
 
+    // Invalid metadata can declare a type that is nested in itself
+    private static void ThrowIfTooDeep(int depth)
+    {
+        if (depth >= MetadataTypeName.MaxNestingDepth)
+            throw new BadImageFormatException("The metadata contains a type that is nested in itself, or in too many types.");
+    }
+
+    // The signature of the type specification must be checked before (see SignatureValidator)
     public RawType GetTypeFromSpecification(MetadataReader reader, RawGenericContext genericContext, TypeSpecificationHandle handle, byte rawTypeKind)
     {
         var decodedType = reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
@@ -163,19 +173,19 @@ internal sealed class RawTypeProvider : ISignatureTypeProvider<RawType, RawGener
             case ("System.Runtime.CompilerServices", "IsVolatile"):
                 return unmodifiedType with { HasIsVolatileModifier = true };
 
+            // The calling conventions of a function pointer are the modifiers of its return type. The first modifier of the signature is the last one to be decoded.
+            case ("System.Runtime.CompilerServices", var name) when name.StartsWith("CallConv", StringComparison.Ordinal) && name.Length > "CallConv".Length:
+                return unmodifiedType with { CallingConventions = [name["CallConv".Length..], .. unmodifiedType.CallingConventions] };
+
             default:
                 return unmodifiedType;
         }
     }
 
-    public RawType GetSystemType() => new RawType.Named("System", "Type", ContainingType: null, _coreLibraryName, IsValueType: false);
+    public RawType.Named GetSystemType() => new RawType.Named("System", "Type", ContainingType: null, _coreLibraryName, IsValueType: false);
 
-    public bool IsSystemType(RawType type) => type is RawType.Named named && named.IsSystemType("Type");
-
-    public RawType GetTypeFromSerializedName(string name)
+    public static RawType GetTypeFromSerializedName(string name)
     {
         return SerializedTypeNameParser.Parse(name) ?? new RawType.Named(string.Empty, name, ContainingType: null, AssemblyName: null, IsValueType: false, IsFromSerializedName: true);
     }
-
-    public PrimitiveTypeCode GetUnderlyingEnumType(RawType type) => _getUnderlyingEnumType(type);
 }

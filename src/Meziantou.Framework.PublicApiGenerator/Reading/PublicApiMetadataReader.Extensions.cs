@@ -23,16 +23,16 @@ internal sealed partial class PublicApiMetadataReader
     // The members of a grouping type are not declared in a class hierarchy: they cannot hide inherited members
     private bool _isReadingExtensionBlock;
 
-    private ImmutableArray<PublicApiExtensionBlock> ReadExtensionBlocks(TypeDefinition typeDefinition, ImmutableArray<PublicApiMember> members)
+    private ImmutableArray<PublicApiExtensionBlock> ReadExtensionBlocks(TypeDefinitionHandle typeDefinitionHandle, ImmutableArray<PublicApiMember> members)
     {
         var result = ImmutableArray.CreateBuilder<PublicApiExtensionBlock>();
-        foreach (var groupingTypeHandle in typeDefinition.GetNestedTypes())
+        foreach (var groupingTypeHandle in _assemblyResolver.MainModule.GetNestedTypes(typeDefinitionHandle))
         {
             var groupingType = _metadataReader.GetTypeDefinition(groupingTypeHandle);
             if (!IsExtensionType(groupingType, "<G>$") || !HasAttribute(groupingType.GetCustomAttributes(), ExtensionAttributeFullName))
                 continue;
 
-            foreach (var markerTypeHandle in groupingType.GetNestedTypes())
+            foreach (var markerTypeHandle in _assemblyResolver.MainModule.GetNestedTypes(groupingTypeHandle))
             {
                 var markerType = _metadataReader.GetTypeDefinition(markerTypeHandle);
                 if (!IsExtensionType(markerType, "<M>$"))
@@ -187,7 +187,7 @@ internal sealed partial class PublicApiMetadataReader
     private static string GetTypeText(PublicApiTypeReference type)
     {
         var writer = new DeclarationWriter("\n", textOnly: true);
-        CSharpCompilableFormatter.WriteTypeReference(writer, type, includeNullableAnnotations: false);
+        CSharpCompilableFormatter.Unscoped.WriteTypeReference(writer, type, includeNullableAnnotations: false);
         return writer.GetText();
     }
 }

@@ -10,6 +10,7 @@ namespace Meziantou.Framework
         public int LeftHyphenMin { get => throw null; }
         public int PatternCount { get => throw null; }
         public int RightHyphenMin { get => throw null; }
+        internal Hyphenator() { }
         public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;
         public static Meziantou.Framework.Hyphenator Load(System.IO.Stream patterns, System.IO.Stream? exceptions = null, Meziantou.Framework.HyphenatorOptions? options = null) => throw null;
         public static Meziantou.Framework.Hyphenator Load(string patternsPath, string? exceptionsPath = null, Meziantou.Framework.HyphenatorOptions? options = null) => throw null;
@@ -33,6 +34,7 @@ namespace Meziantou.Framework
     public sealed class LineBreakDictionary
     {
         public int WordCount { get => throw null; }
+        internal LineBreakDictionary() { }
         public bool Contains(System.ReadOnlySpan<char> word) => throw null;
         public int FindBreaks(System.ReadOnlySpan<char> text, System.Span<int> breakPositions) => throw null;
         public static Meziantou.Framework.LineBreakDictionary Load(System.IO.Stream stream, Meziantou.Framework.LineBreakDictionaryOptions? options = null) => throw null;
@@ -197,6 +199,7 @@ namespace Meziantou.Framework
     {
         public string Name { get => throw null; }
         public Meziantou.Framework.UnicodeRange Range { get => throw null; }
+        internal UnicodeBlock() { }
         public bool Contains(System.Text.Rune rune) => throw null;
         public bool Contains(int codePoint) => throw null;
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.UnicodeBlock? other) => throw null;
@@ -971,12 +974,12 @@ namespace Meziantou.Framework
     {
         public static int MaxCanonicalDecompositionLength { get => throw null; }
         public static int GetCanonicalDecomposition(int codePoint, System.Span<int> destination) => throw null;
-        public static int GetNormalizedLength(System.ReadOnlySpan<char> source, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
-        public static bool IsNormalized(System.ReadOnlySpan<char> value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
-        public static string Normalize(string value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
+        public static int GetNormalizedLength(System.ReadOnlySpan<char> source, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
+        public static bool IsNormalized(System.ReadOnlySpan<char> value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
+        public static string Normalize(string value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
         public static bool TryComposeCanonical(int first, int second, out int composite) => throw null;
         public static bool TryDecomposeCanonical(int codePoint, out int first, out int second) => throw null;
-        public static bool TryNormalize(System.ReadOnlySpan<char> source, System.Span<char> destination, out int charsWritten, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
+        public static bool TryNormalize(System.ReadOnlySpan<char> source, System.Span<char> destination, out int charsWritten, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
     }
 
     public static class UnicodeProperties

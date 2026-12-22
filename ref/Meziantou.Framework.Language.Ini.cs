@@ -19,6 +19,7 @@ namespace Meziantou.Framework.Language.Ini
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Ini.IniPropertySyntax> GlobalProperties { get => throw null; }
         public Meziantou.Framework.Language.Ini.IniParseOptions Options { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Ini.IniSectionSyntax> Sections { get => throw null; }
+        internal IniDocumentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Ini.IniSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Ini.IniSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Ini.IniDocumentSyntax AddEntries(params Meziantou.Framework.Language.Ini.IniEntrySyntax[] items) => throw null;
@@ -36,6 +37,7 @@ namespace Meziantou.Framework.Language.Ini
 
     public abstract class IniEntrySyntax : Meziantou.Framework.Language.Ini.IniSyntaxNode
     {
+        internal IniEntrySyntax() { }
     }
 
     public static class IniExtensions
@@ -87,6 +89,7 @@ namespace Meziantou.Framework.Language.Ini
         public Meziantou.Framework.Language.SyntaxToken SeparatorToken { get => throw null; }
         public string Value { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ValueToken { get => throw null; }
+        internal IniPropertySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Ini.IniSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Ini.IniSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Ini.IniPropertySyntax Update(Meziantou.Framework.Language.SyntaxToken keyToken, Meziantou.Framework.Language.SyntaxToken separatorToken, Meziantou.Framework.Language.SyntaxToken valueToken) => throw null;
@@ -106,6 +109,7 @@ namespace Meziantou.Framework.Language.Ini
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBracketToken { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Ini.IniPropertySyntax> Properties { get => throw null; }
+        internal IniSectionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Ini.IniSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Ini.IniSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Ini.IniSectionSyntax Update(Meziantou.Framework.Language.SyntaxToken openBracketToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeBracketToken) => throw null;
@@ -118,6 +122,7 @@ namespace Meziantou.Framework.Language.Ini
     public sealed class IniSkippedTextSyntax : Meziantou.Framework.Language.Ini.IniEntrySyntax
     {
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal IniSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Ini.IniSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Ini.IniSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Ini.IniSkippedTextSyntax AddTokens(params Meziantou.Framework.Language.SyntaxToken[] items) => throw null;
@@ -128,6 +133,7 @@ namespace Meziantou.Framework.Language.Ini
     public abstract class IniSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Language.Ini.IniSyntaxNode? Parent { get => throw null; }
+        internal IniSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Ini.IniSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Ini.IniSyntaxVisitor<TResult> visitor);
         public Meziantou.Framework.Language.Ini.SyntaxKind Kind() => throw null;
@@ -151,6 +157,7 @@ namespace Meziantou.Framework.Language.Ini
     {
         public override string? FilePath { get => throw null; }
         public Meziantou.Framework.Language.Ini.IniParseOptions Options { get => throw null; }
+        internal IniSyntaxTree() { }
         public static Meziantou.Framework.Language.Ini.IniSyntaxTree Create(Meziantou.Framework.Language.Ini.IniDocumentSyntax root, string? path = null) => throw null;
         public static Meziantou.Framework.Language.Ini.IniSyntaxTree Create(Meziantou.Framework.Language.Ini.IniDocumentSyntax root, Meziantou.Framework.Language.Ini.IniParseOptions? options, string? path = null) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.Ini.IniSyntaxTree oldTree) => throw null;
@@ -198,7 +205,7 @@ namespace Meziantou.Framework.Language.Ini
     public class IniSyntaxWalker : Meziantou.Framework.Language.Ini.IniSyntaxVisitor
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
-        public IniSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public IniSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public override void DefaultVisit(Meziantou.Framework.Language.Ini.IniSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
         public virtual void VisitTrivia(Meziantou.Framework.Language.SyntaxTrivia trivia) { }

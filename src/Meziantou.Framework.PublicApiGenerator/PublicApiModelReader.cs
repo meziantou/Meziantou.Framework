@@ -10,12 +10,25 @@ internal static class PublicApiModelReader
     {
         ArgumentException.ThrowIfNullOrEmpty(assemblyPath);
 
+        return ReadFile(assemblyPath, peReader => PublicApiMetadataReader.Read(peReader, options, Path.GetDirectoryName(Path.GetFullPath(assemblyPath))));
+    }
+
+    /// <summary>Opens an assembly file. The exceptions thrown when it is not a valid assembly have the path of the file in their message.</summary>
+    public static T ReadFile<T>(string assemblyPath, Func<PEReader, T> read)
+    {
         using var stream = File.OpenRead(assemblyPath);
         using var peReader = new PEReader(stream, PEStreamOptions.LeaveOpen);
-        if (!peReader.HasMetadata)
-            throw new InvalidOperationException($"The file '{assemblyPath}' does not contain .NET metadata.");
+        try
+        {
+            if (!peReader.HasMetadata)
+                throw new InvalidOperationException($"The file '{assemblyPath}' does not contain .NET metadata.");
 
-        return PublicApiMetadataReader.Read(peReader, options, Path.GetDirectoryName(Path.GetFullPath(assemblyPath)));
+            return read(peReader);
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new BadImageFormatException($"The file '{assemblyPath}' is not a valid .NET assembly: {ex.Message}", assemblyPath, ex);
+        }
     }
 
     public static PublicApiAssembly ReadAssembly(Stream stream, PublicApiReadOptions? options)
@@ -43,10 +56,10 @@ internal static class PublicApiModelReader
             Style = PublicApiDeclarationStyle.Compilable,
             NewLine = Environment.NewLine,
             AttributeFilter = includeAllAttributes ? CreateAllAttributesFilter(assembly) : null,
-            WriteParameterlessConstructorsWithAttributes = includeAllAttributes,
-        }, textOnly: true);
+        }, assembly, textOnly: true, new CSharpNameTable(assembly));
 
-        var types = assembly.Types.Select(type =>
+        // The types whose name is not valid in C# cannot be written
+        var types = assembly.Types.Where(CSharpCompilableFormatter.HasValidName).Select(type =>
         {
             var writer = new DeclarationWriter(Environment.NewLine, textOnly: true);
             formatter.WriteType(writer, type);
@@ -63,11 +76,11 @@ internal static class PublicApiModelReader
 
     private static Func<PublicApiAttribute, bool> CreateAllAttributesFilter(PublicApiAssembly assembly)
     {
-        // Nested types are included, as the base type of an attribute can be nested
-        var visibleTypes = GetTypesAndNestedTypes(assembly.Types).ToDictionary(static type => type.FullName, StringComparer.Ordinal);
+        // Nested types are included, as the base type of an attribute can be nested. An invalid assembly can declare the same type several times.
+        var visibleTypes = GetTypesAndNestedTypes(assembly.Types).DistinctBy(static type => type.FullName, StringComparer.Ordinal).ToDictionary(static type => type.FullName, StringComparer.Ordinal);
         return attribute =>
         {
-            if (CSharpSyntaxFacts.IsDisplayedAttribute(attribute, PublicApiDeclarationStyle.Compilable))
+            if (CSharpSyntaxFacts.IsDisplayedAttribute(attribute))
                 return true;
 
             var attributeType = attribute.AttributeType;
@@ -145,23 +158,31 @@ internal static class PublicApiModelReader
         }
     }
 
-    public static PublicApiModel ReadFromReflection(Assembly assembly, bool includeAllAttributes)
+    public static PublicApiModel ReadFromLoadedAssembly(Assembly assembly, bool includeAllAttributes)
     {
         ArgumentNullException.ThrowIfNull(assembly);
 
-        var assemblyName = assembly.GetName().Name ?? string.Empty;
-        var types = assembly.GetExportedTypes().Where(type => type.DeclaringType is null);
-        var assemblyReferences = assembly.GetReferencedAssemblies()
-            .Select(reference => reference.Name)
-            .Where(name => !string.IsNullOrEmpty(name))
-            .Select(name => name!)
-            .Distinct(StringComparer.Ordinal)
-            .Order(AssemblyReferenceNameComparer.Instance)
-            .ToImmutableArray();
-        var model = PublicApiModelBuilder.Build(assemblyName, assembly.CustomAttributes, types, assemblyReferences, includeAllAttributes);
-        if (string.IsNullOrEmpty(assembly.Location))
-            return model;
+        // The assembly is read from its metadata in memory, as reflection does not expose all the data (e.g. the nullable annotations of the constraints).
+        // It is also the only way to read an assembly loaded from a byte array.
+        var location = assembly.IsDynamic ? string.Empty : assembly.Location;
+        PublicApiAssembly result;
+        if (!assembly.IsDynamic && ReferencedAssemblyResolver.TryGetMetadataReader(assembly, out var metadataReader))
+        {
+            result = PublicApiMetadataReader.Read(metadataReader, options: null, Path.GetDirectoryName(location) is { Length: > 0 } directory ? directory : null, assembly);
 
-        return model with { ExternalAssemblyNames = DependencyFileReader.ReadExternalAssemblyNames(assembly.Location) };
+            // The metadata is only valid while the assembly is alive
+            GC.KeepAlive(assembly);
+        }
+        else if (location.Length > 0)
+        {
+            result = ReadAssembly(location, options: null);
+        }
+        else
+        {
+            throw new NotSupportedException($"The metadata of the assembly '{assembly.FullName}' cannot be read, as the assembly is not loaded from a file or from a byte array.");
+        }
+
+        var model = CreateModel(result, includeAllAttributes);
+        return location.Length == 0 ? model : model with { ExternalAssemblyNames = DependencyFileReader.ReadExternalAssemblyNames(location) };
     }
 }

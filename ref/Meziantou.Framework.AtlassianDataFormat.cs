@@ -165,6 +165,7 @@ namespace Meziantou.Framework.AtlassianDataFormat
 
     public sealed class AdfException : System.Exception
     {
+        public AdfException() { }
         public AdfException(string message) { }
         public AdfException(string message, System.Exception innerException) { }
     }

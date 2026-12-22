@@ -48,12 +48,14 @@ namespace Meziantou.Framework.Ntp
         public System.TimeSpan MinimumClockOffset { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Ntp.NtpServerMeasurement> RejectedServers { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Ntp.NtpServerMeasurement> SelectedServers { get => throw null; }
+        internal NtpClockMeasurement() { }
     }
 
     public sealed class NtpClockSelectionException : System.Exception
     {
         public System.Collections.Generic.IReadOnlyDictionary<Meziantou.Framework.Ntp.NtpClient, System.Exception> FailedServers { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Ntp.NtpServerMeasurement> Measurements { get => throw null; }
+        public NtpClockSelectionException() { }
         public NtpClockSelectionException(string message) { }
         public NtpClockSelectionException(string message, System.Exception innerException) { }
     }
@@ -62,6 +64,7 @@ namespace Meziantou.Framework.Ntp
     {
         public System.Net.IPEndPoint? EndPoint { get => throw null; }
         public string? KissCode { get => throw null; }
+        public NtpKissOfDeathException() { }
         public NtpKissOfDeathException(string message) { }
         public NtpKissOfDeathException(string message, System.Exception innerException) { }
     }
@@ -100,6 +103,7 @@ namespace Meziantou.Framework.Ntp
         public byte Stratum { get => throw null; }
         public System.DateTimeOffset TransmitTimestamp { get => throw null; }
         public Meziantou.Framework.Ntp.NtpVersion Version { get => throw null; }
+        internal NtpResponse() { }
     }
 
     public sealed class NtpServerMeasurement
@@ -113,6 +117,7 @@ namespace Meziantou.Framework.Ntp
         public System.TimeSpan RoundTripDelay { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Ntp.NtpResponse> Samples { get => throw null; }
         public string Server { get => throw null; }
+        internal NtpServerMeasurement() { }
     }
 
     public enum NtpVersion

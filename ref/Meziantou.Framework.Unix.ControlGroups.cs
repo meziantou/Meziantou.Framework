@@ -10,6 +10,7 @@ namespace Meziantou.Framework.Unix.ControlGroups
         public string Name { get => throw null; }
         public Meziantou.Framework.Unix.ControlGroups.CGroup2? Parent { get => throw null; }
         public static Meziantou.Framework.Unix.ControlGroups.CGroup2 Root { get => throw null; }
+        internal CGroup2() { }
         public void AssociateProcess(System.Diagnostics.Process process) { }
         public void AssociateProcess(int pid) { }
         public void AssociateThread(int tid) { }

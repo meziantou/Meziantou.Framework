@@ -12,6 +12,9 @@ internal abstract record RawType
     public bool HasIsVolatileModifier { get; init; }
     public bool HasOutModifier { get; init; }
 
+    // The names of the CallConv* modifiers, without the prefix, in the order of the signature
+    public ImmutableArray<string> CallingConventions { get; init; } = [];
+
     // Each custom modifier has an entry in the flags of the DynamicAttribute
     public int CustomModifierCount { get; init; }
 

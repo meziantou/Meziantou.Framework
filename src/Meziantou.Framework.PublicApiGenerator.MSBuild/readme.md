@@ -34,4 +34,6 @@ Example for CI:
 dotnet build -p:PublicApiGeneratorVerifyNoChangeOnBuild=true
 ```
 
-For multitargeted projects, generation runs once after all target frameworks are built and merges all output assemblies.
+For multitargeted projects, generation runs once after all target frameworks are built and merges all output assemblies. A build of a single target framework (`dotnet build -f net10.0`) does not check the files, and reports the warning `MFPG0002` when it should.
+
+The package requires `dotnet build`, or MSBuild 18 or later (Visual Studio 2026). Earlier versions of `MSBuild.exe` and Visual Studio report the warning `MFPG0001`, and do not generate nor check the files.

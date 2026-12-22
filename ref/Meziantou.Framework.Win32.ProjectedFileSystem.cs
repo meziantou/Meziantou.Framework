@@ -8,6 +8,7 @@ namespace Meziantou.Framework.Win32.ProjectedFileSystem
     public sealed class FileNameComparer : System.Collections.Generic.IComparer<string?>
     {
         public static System.Collections.Generic.IComparer<string> Instance { get => throw null; }
+        internal FileNameComparer() { }
         public int Compare(string? x, string? y) => throw null;
     }
 
@@ -96,6 +97,7 @@ namespace Meziantou.Framework.Win32.ProjectedFileSystem
         public bool IsDirectory { get => throw null; }
         public int Length { get => throw null; }
         public string Name { get => throw null; }
+        internal ProjectedFileSystemEntry() { }
         public static Meziantou.Framework.Win32.ProjectedFileSystem.ProjectedFileSystemEntry Directory(string name) => throw null;
         public static Meziantou.Framework.Win32.ProjectedFileSystem.ProjectedFileSystemEntry File(string name, int length) => throw null;
     }

@@ -37,8 +37,8 @@ namespace Meziantou.Framework
         {
             public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder) { }
             public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider) { }
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, out bool shouldAppend) { }
-            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider, out bool shouldAppend) { }
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, out bool shouldAppend) => throw null;
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, Meziantou.Framework.ValueStringBuilder valueStringBuilder, System.IFormatProvider? provider, out bool shouldAppend) => throw null;
             public void AppendFormatted(System.ReadOnlySpan<char> value) { }
             public void AppendFormatted(string? value) { }
             public void AppendFormatted(System.ReadOnlySpan<char> value, int alignment = 0, string? format = null) { }

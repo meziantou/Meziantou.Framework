@@ -36,6 +36,7 @@ namespace Meziantou.Framework.MsQuic
         public System.Security.Cryptography.X509Certificates.X509Certificate2? RemoteCertificate { get => throw null; }
         public System.Net.IPEndPoint? RemoteEndPoint { get => throw null; }
         public string TargetHostName { get => throw null; }
+        internal MsQuicConnection() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.MsQuic.MsQuicStream> AcceptInboundStreamAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask CloseAsync(long errorCode, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.ValueTask<Meziantou.Framework.MsQuic.MsQuicConnection> ConnectAsync(Meziantou.Framework.MsQuic.MsQuicClientConnectionOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -60,6 +61,7 @@ namespace Meziantou.Framework.MsQuic
         public int MaxInboundUnidirectionalStreams { get => throw null; set { } }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
         public System.TimeSpan StreamDisposeTimeout { get => throw null; set { } }
+        internal MsQuicConnectionOptions() { }
     }
 
     public readonly struct MsQuicConnectionStatistics : System.IEquatable<Meziantou.Framework.MsQuic.MsQuicConnectionStatistics>
@@ -118,6 +120,7 @@ namespace Meziantou.Framework.MsQuic
         public Meziantou.Framework.MsQuic.MsQuicError Error { get => throw null; }
         public int? NativeErrorCode { get => throw null; init { } }
         public long? TransportErrorCode { get => throw null; }
+        public MsQuicException() { }
         public MsQuicException(string message) { }
         public MsQuicException(string message, System.Exception? innerException) { }
         public MsQuicException(Meziantou.Framework.MsQuic.MsQuicError error, long? applicationErrorCode, long? transportErrorCode, string message) { }
@@ -136,6 +139,7 @@ namespace Meziantou.Framework.MsQuic
     {
         public static bool IsSupported { get => throw null; }
         public System.Net.IPEndPoint LocalEndPoint { get => throw null; }
+        internal MsQuicListener() { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.MsQuic.MsQuicConnection> AcceptConnectionAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         public static System.Threading.Tasks.ValueTask<Meziantou.Framework.MsQuic.MsQuicListener> ListenAsync(Meziantou.Framework.MsQuic.MsQuicListenerOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -170,6 +174,7 @@ namespace Meziantou.Framework.MsQuic
         public System.Threading.Tasks.Task ReadsClosed { get => throw null; }
         public Meziantou.Framework.MsQuic.MsQuicStreamType Type { get => throw null; }
         public System.Threading.Tasks.Task WritesClosed { get => throw null; }
+        internal MsQuicStream() { }
         public void Abort(Meziantou.Framework.MsQuic.MsQuicAbortDirection abortDirection, long errorCode) { }
         public void CompleteWrites() { }
         protected override void Dispose(bool disposing) { }

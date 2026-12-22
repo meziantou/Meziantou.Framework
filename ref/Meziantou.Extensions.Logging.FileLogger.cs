@@ -26,7 +26,7 @@ namespace Meziantou.Extensions.Logging
 
     public static class FileLoggerBuilderExtensions
     {
-        [System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties, typeof(Meziantou.Extensions.Logging.FileLoggerOptions))]
+        [System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties /* 513 */, typeof(Meziantou.Extensions.Logging.FileLoggerOptions))]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling", Justification = "The configuration binder only generates code at runtime to create collections, and FileLoggerOptions has no collection property")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access", Justification = "The members of FileLoggerOptions used by the configuration binder are preserved by the DynamicDependency attribute")]
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddFile(this Microsoft.Extensions.Logging.ILoggingBuilder builder) => throw null;
@@ -100,14 +100,10 @@ namespace Meziantou.Extensions.Logging
 
     public enum LogFileCompression
     {
-        #if NET10_0
         None = 0,
         GZip = 1,
         Brotli = 2,
-        #elif NET11_0
-        None = 0,
-        GZip = 1,
-        Brotli = 2,
+        #if NET11_0
         Zstandard = 3,
         #endif
     }

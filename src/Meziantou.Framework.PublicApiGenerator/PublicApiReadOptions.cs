@@ -5,7 +5,7 @@ public sealed class PublicApiReadOptions
 {
     /// <summary>
     /// Gets or sets the target framework of the assembly (e.g. <c>net8.0</c> or <c>.NETCoreApp,Version=v8.0</c>). The value is kept as provided.
-    /// When it is not set, it is inferred from the <c>TargetFrameworkAttribute</c> of the assembly.
+    /// When it is not set, it is inferred from the <c>TargetFrameworkAttribute</c> and the <c>TargetPlatformAttribute</c> of the assembly (e.g. <c>net8.0-windows</c>).
     /// </summary>
     public string? TargetFramework { get; set; }
 

@@ -10,6 +10,7 @@ namespace Meziantou.Framework.Compression
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Compression.ArchiveEntry> Entries { get => throw null; }
         public abstract Meziantou.Framework.Compression.ArchiveFormat Format { get; }
+        internal Archive() { }
         public void Dispose() { }
         protected virtual void Dispose(bool disposing) { }
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
@@ -37,6 +38,7 @@ namespace Meziantou.Framework.Compression
         public virtual string? LinkTarget { get => throw null; }
         public string Name { get => throw null; }
         public virtual System.IO.UnixFileMode? UnixFileMode { get => throw null; }
+        internal ArchiveEntry() { }
         public void ExtractToFile(string destinationFileName, bool overwrite = false) { }
         public System.Threading.Tasks.Task ExtractToFileAsync(string destinationFileName, bool overwrite = false, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public abstract System.IO.Stream Open();
@@ -98,6 +100,7 @@ namespace Meziantou.Framework.Compression
 
     public sealed class ArchivePasswordException : System.IO.IOException
     {
+        public ArchivePasswordException() { }
         public ArchivePasswordException(string? message) { }
         public ArchivePasswordException(string? message, System.Exception? innerException) { }
     }
@@ -107,6 +110,7 @@ namespace Meziantou.Framework.Compression
         public virtual Meziantou.Framework.Compression.CompressionFormat CompressionFormat { get => throw null; }
         public Meziantou.Framework.Compression.ArchiveEntry? Entry { get => throw null; }
         public abstract Meziantou.Framework.Compression.ArchiveFormat Format { get; }
+        internal ArchiveReader() { }
         public static Meziantou.Framework.Compression.ArchiveReader Create(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null) => throw null;
         public static Meziantou.Framework.Compression.ArchiveReader Create(System.IO.Stream stream, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, bool leaveOpen = false) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Compression.ArchiveReader> CreateAsync(string path, Meziantou.Framework.Compression.ArchiveReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -314,6 +318,7 @@ namespace Meziantou.Framework.Compression
         public override long Length { get => throw null; }
         public override string? LinkTarget { get => throw null; }
         public override System.IO.UnixFileMode? UnixFileMode { get => throw null; }
+        internal RarArchiveEntry() { }
         public override System.IO.Stream Open() => throw null;
         public override System.Threading.Tasks.Task<System.IO.Stream> OpenAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
@@ -376,6 +381,7 @@ namespace Meziantou.Framework.Compression
         public override long Length { get => throw null; }
         public override string? LinkTarget { get => throw null; }
         public override System.IO.UnixFileMode? UnixFileMode { get => throw null; }
+        internal SevenZipArchiveEntry() { }
         public void Delete() { }
         public override System.IO.Stream Open() => throw null;
         public override System.Threading.Tasks.Task<System.IO.Stream> OpenAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -592,6 +598,7 @@ namespace Meziantou.Framework.Compression
         public override string? LinkTarget { get => throw null; }
         public override System.IO.UnixFileMode? UnixFileMode { get => throw null; }
         public ushort VersionMadeBy { get => throw null; }
+        internal ZipArchiveEntry() { }
         public void Delete() { }
         public override System.IO.Stream Open() => throw null;
         public override System.Threading.Tasks.Task<System.IO.Stream> OpenAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;

@@ -10,17 +10,17 @@ namespace Meziantou.Extensions.Logging.Xunit.v3
 {
     public class XUnitLogger : Microsoft.Extensions.Logging.ILogger
     {
-        public XUnitLogger(Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName) { }
-        public XUnitLogger(Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.IExternalScopeProvider scopeProvider, string? categoryName, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
-        public XUnitLogger(Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
-        public XUnitLogger(Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName, bool appendScope) { }
+        public XUnitLogger(global::Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName) { }
+        public XUnitLogger(global::Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.IExternalScopeProvider scopeProvider, string? categoryName, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
+        public XUnitLogger(global::Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
+        public XUnitLogger(global::Xunit.ITestOutputHelper? testOutputHelper, Microsoft.Extensions.Logging.LoggerExternalScopeProvider scopeProvider, string? categoryName, bool appendScope) { }
         public System.IDisposable? BeginScope<TState>(TState state) where TState : notnull => throw null;
         public static Microsoft.Extensions.Logging.ILogger CreateLogger() => throw null;
-        public static Microsoft.Extensions.Logging.ILogger CreateLogger(Xunit.ITestOutputHelper? testOutputHelper) => throw null;
-        public static Microsoft.Extensions.Logging.ILogger CreateLogger(Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
+        public static Microsoft.Extensions.Logging.ILogger CreateLogger(global::Xunit.ITestOutputHelper? testOutputHelper) => throw null;
+        public static Microsoft.Extensions.Logging.ILogger CreateLogger(global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
         public static Microsoft.Extensions.Logging.ILogger<T> CreateLogger<T>() => throw null;
-        public static Microsoft.Extensions.Logging.ILogger<T> CreateLogger<T>(Xunit.ITestOutputHelper? testOutputHelper) => throw null;
-        public static Microsoft.Extensions.Logging.ILogger<T> CreateLogger<T>(Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
+        public static Microsoft.Extensions.Logging.ILogger<T> CreateLogger<T>(global::Xunit.ITestOutputHelper? testOutputHelper) => throw null;
+        public static Microsoft.Extensions.Logging.ILogger<T> CreateLogger<T>(global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
         public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => throw null;
         public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string> formatter) { }
     }
@@ -29,8 +29,8 @@ namespace Meziantou.Extensions.Logging.Xunit.v3
     {
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder) => throw null;
         public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
-        public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, Xunit.ITestOutputHelper? testOutputHelper) => throw null;
-        public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
+        public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, global::Xunit.ITestOutputHelper? testOutputHelper) => throw null;
+        public static Microsoft.Extensions.Logging.ILoggingBuilder AddXunit(this Microsoft.Extensions.Logging.ILoggingBuilder builder, global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) => throw null;
     }
 
     public sealed class XUnitLoggerOptions
@@ -45,10 +45,11 @@ namespace Meziantou.Extensions.Logging.Xunit.v3
 
     public sealed class XUnitLoggerProvider : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ISupportExternalScope, System.IDisposable
     {
+        public XUnitLoggerProvider() { }
         public XUnitLoggerProvider(Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
-        public XUnitLoggerProvider(Xunit.ITestOutputHelper? testOutputHelper) { }
-        public XUnitLoggerProvider(Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
-        public XUnitLoggerProvider(Xunit.ITestOutputHelper? testOutputHelper, bool appendScope) { }
+        public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper) { }
+        public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper, Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions? options) { }
+        public XUnitLoggerProvider(global::Xunit.ITestOutputHelper? testOutputHelper, bool appendScope) { }
         public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => throw null;
         public void Dispose() { }
         public void SetScopeProvider(Microsoft.Extensions.Logging.IExternalScopeProvider scopeProvider) { }

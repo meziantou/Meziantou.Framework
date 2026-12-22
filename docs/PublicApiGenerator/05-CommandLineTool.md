@@ -41,7 +41,7 @@ Repeat `--input` once per target framework. The builds are merged into one set o
 Meziantou.Framework.PublicApiGenerator.Tool --input netstandard2.0=./bin/Release/netstandard2.0/MyLibrary.dll --input net10.0=./bin/Release/net10.0/MyLibrary.dll --output ./public-api
 ```
 
-Each input is either `path` or `tfm=path`. With a plain path, the target framework is read from the `TargetFrameworkAttribute` of the assembly; `tfm=path` sets it explicitly. Two inputs cannot have the same target framework. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
+Each input is either `path` or `tfm=path`. With a plain path, the target framework is read from the `TargetFrameworkAttribute` of the assembly; `tfm=path` sets it explicitly. The platform is part of the target framework, so `net10.0` and `net10.0-windows` are two inputs. Two inputs cannot have the same target framework. A path that contains `=` is supported: the text before `=` is a target framework only when it has no directory separator and the whole value is not an existing file. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
 
 ## Check the API files
 
@@ -72,6 +72,6 @@ The command exits with code `1` and lists the files that are out of date, missin
 | `-?`, `-h`, `--help` | Shows the help. |
 | `--version` | Shows the version of the tool. |
 
-An invalid combination of options, such as both `--output` and `--output-file`, makes the command fail with exit code `1`.
+An invalid combination of options, such as both `--output` and `--output-file`, makes the command fail with exit code `1`. So does an input that cannot be read, such as a missing file or a file that is not a .NET assembly. The error is written to the standard error output.
 
-Like the MSBuild package, the tool does not delete a file by default: with a directory layout, the files of removed types stay in the output directory. Add `--delete-unexpected-files` to delete them. See [Files of removed types](04-MSBuild.md#files-of-removed-types).
+Like the MSBuild package, the tool does not delete a file by default: with a directory layout, the files of removed types stay in the output directory. Add `--delete-unexpected-files` to delete them; links to other directories are not followed. A file whose content does not change is not written. See [Files of removed types](04-MSBuild.md#files-of-removed-types).

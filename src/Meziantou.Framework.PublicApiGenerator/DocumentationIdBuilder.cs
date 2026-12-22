@@ -50,7 +50,8 @@ internal static class DocumentationIdBuilder
                 }
 
                 AppendParameterList(sb, method.Parameters);
-                if (method.MethodKind == PublicApiMethodKind.Conversion)
+                // The compiler does not consider an explicit implementation as a conversion
+                if (method.MethodKind == PublicApiMethodKind.Conversion && !method.IsExplicitInterfaceImplementation)
                 {
                     sb.Append('~');
                     AppendTypeName(sb, method.ReturnType);

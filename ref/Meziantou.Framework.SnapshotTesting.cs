@@ -111,6 +111,7 @@ namespace Meziantou.Framework.SnapshotTesting
 
     public sealed class SnapshotAssertionException : Meziantou.Framework.SnapshotTesting.SnapshotException
     {
+        public SnapshotAssertionException() { }
         public SnapshotAssertionException(string message) { }
         public SnapshotAssertionException(string message, System.Exception innerException) { }
     }
@@ -142,6 +143,7 @@ namespace Meziantou.Framework.SnapshotTesting
 
     public class SnapshotException : System.Exception
     {
+        public SnapshotException() { }
         public SnapshotException(string message) { }
         public SnapshotException(string? message, System.Exception? innerException) { }
     }
@@ -296,6 +298,7 @@ namespace Meziantou.Framework.SnapshotTesting
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Tiff { get => throw null; }
         public string Type { get => throw null; }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Webp { get => throw null; }
+        internal SnapshotType() { }
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Create(string? name) => throw null;
         public static Meziantou.Framework.SnapshotTesting.SnapshotType Create(string type, string? mimeType, string? displayName) => throw null;
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.SnapshotTesting.SnapshotType? other) => throw null;

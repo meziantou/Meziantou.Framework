@@ -74,6 +74,7 @@ namespace Meziantou.AspNetCore.Components
         public System.Type PropertyType { get => throw null; }
         public object? Value { get => throw null; set { } }
         public event System.EventHandler? ValueChanged;
+        internal GenericFormField() { }
     }
 
     public class GenericForm<TModel> : Microsoft.AspNetCore.Components.ComponentBase

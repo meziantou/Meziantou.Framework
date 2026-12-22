@@ -14,6 +14,7 @@ namespace Meziantou.Framework.WebPlatform.JavaScript
         public int Count { get => throw null; }
         public static Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptCache Shared { get => throw null; }
         public long Size { get => throw null; }
+        public JavaScriptScriptCache() { }
         public JavaScriptScriptCache(long capacity) { }
         public void Clear() { }
     }

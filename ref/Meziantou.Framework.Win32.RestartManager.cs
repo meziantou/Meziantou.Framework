@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Win32
     {
         public Meziantou.Framework.Win32.RestartManagerRebootReason RebootReason { get => throw null; }
         public string SessionKey { get => throw null; }
+        internal RestartManager() { }
         public void CancelCurrentTask() { }
         public static Meziantou.Framework.Win32.RestartManager CreateSession() => throw null;
         public void Dispose() { }
@@ -63,6 +64,7 @@ namespace Meziantou.Framework.Win32
         public System.DateTime StartTime { get => throw null; }
         public Meziantou.Framework.Win32.RestartManagerApplicationStatus Status { get => throw null; }
         public int TerminalServicesSessionId { get => throw null; }
+        internal RestartManagerProcessInfo() { }
     }
 
     [System.Flags]

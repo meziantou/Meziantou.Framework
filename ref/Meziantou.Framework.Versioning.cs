@@ -24,10 +24,14 @@ namespace Meziantou.Framework.Versioning
         public override int GetHashCode() => throw null;
         public static Meziantou.Framework.Versioning.SemanticVersion Parse(System.ReadOnlySpan<char> versionString) => throw null;
         public static Meziantou.Framework.Versioning.SemanticVersion Parse(string versionString) => throw null;
+        static Meziantou.Framework.Versioning.SemanticVersion System.IParsable<Meziantou.Framework.Versioning.SemanticVersion>.Parse(string versionsString, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Versioning.SemanticVersion System.ISpanParsable<Meziantou.Framework.Versioning.SemanticVersion>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
         public override string ToString() => throw null;
         public string ToString(string? format, System.IFormatProvider? formatProvider) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> versionString, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Versioning.SemanticVersion? version) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? versionString, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Versioning.SemanticVersion? version) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Versioning.SemanticVersion>.TryParse(string? versionsString, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Versioning.SemanticVersion? result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Versioning.SemanticVersion>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Versioning.SemanticVersion? result) => throw null;
         public static bool operator ==(Meziantou.Framework.Versioning.SemanticVersion? left, Meziantou.Framework.Versioning.SemanticVersion? right) => throw null;
         public static bool operator >(Meziantou.Framework.Versioning.SemanticVersion? left, Meziantou.Framework.Versioning.SemanticVersion? right) => throw null;
         public static bool operator >=(Meziantou.Framework.Versioning.SemanticVersion? left, Meziantou.Framework.Versioning.SemanticVersion? right) => throw null;

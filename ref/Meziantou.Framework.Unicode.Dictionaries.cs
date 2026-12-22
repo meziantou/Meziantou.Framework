@@ -14,6 +14,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.IcuDictionaryBreakEngine Khmer { get => throw null; }
         public static Meziantou.Framework.IcuDictionaryBreakEngine Lao { get => throw null; }
         public static Meziantou.Framework.IcuDictionaryBreakEngine Thai { get => throw null; }
+        internal IcuDictionaryBreakEngine() { }
         public int FindBreaks(System.ReadOnlySpan<char> text, System.Span<int> breakPositions) => throw null;
         public static Meziantou.Framework.IcuDictionaryBreakEngine? GetEngine(int codePoint) => throw null;
         public abstract bool Handles(int codePoint);
@@ -24,6 +25,7 @@ namespace Meziantou.Framework
         public static string IcuVersion { get => throw null; }
         public Meziantou.Framework.IcuWordDictionaryKind Kind { get => throw null; }
         public int WordCount { get => throw null; }
+        internal IcuWordDictionary() { }
         public bool Contains(System.ReadOnlySpan<char> word) => throw null;
         public static Meziantou.Framework.LineBreakDictionary CreateLineBreakDictionary() => throw null;
         public static Meziantou.Framework.IcuWordDictionary Get(Meziantou.Framework.IcuWordDictionaryKind kind) => throw null;

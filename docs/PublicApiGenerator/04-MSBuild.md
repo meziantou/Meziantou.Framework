@@ -27,7 +27,18 @@ Reference the package and set `PublicApiGeneratorOutputPath`, the only required 
 - Exclude the API files from the compilation with `Compile Remove`, or write them outside of the project directory: otherwise the next build compiles the stubs with your code and fails with duplicate declarations.
 - A build that generates or checks the API files fails when `PublicApiGeneratorOutputPath` is not set.
 
-The files are written after the `Build` target, from the assembly the build produced. Design-time builds, such as the ones of your IDE, do not generate them.
+The files are written after the `Build` target, from the assembly the build produced. A file whose content does not change is not written, so the projects that compile it are not rebuilt. Design-time builds, such as the ones of your IDE, do not generate them.
+
+The package is a development dependency, and only applies to the projects that reference it directly: a project that references your library, as a project or as a package, does not generate API files.
+
+## Supported versions of MSBuild
+
+The package requires .NET 10 or later to run. It supports:
+
+- `dotnet build` and `dotnet msbuild`.
+- `MSBuild.exe` and Visual Studio, starting with MSBuild 18 (Visual Studio 2026), which runs the task in a separate .NET process.
+
+With an earlier version of `MSBuild.exe` or Visual Studio, the build succeeds but the API files are neither generated nor checked, and the warning `MFPG0001` says so. Use `dotnet build` instead, or add `MFPG0001` to `NoWarn` if another build checks the files.
 
 ## Options
 
@@ -64,6 +75,8 @@ The task supports the multithreaded mode of MSBuild 18.6 and later (`dotnet buil
 
 For a project that sets `TargetFrameworks`, the files are written once, after all the target frameworks are built: the assemblies of all the target frameworks are merged into one set of files, with `#if` blocks for the declarations that differ. Nothing else to configure. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
 
+When you build a single target framework (`dotnet build -f net10.0`, or `dotnet publish -f net10.0`), the files are neither generated nor checked, as they describe all the target frameworks. If the build should check them ([PublicApiGeneratorVerifyNoChangeOnBuild](#check-the-api-files-in-ci)), it reports the warning `MFPG0002`, so that a CI job does not pass without checking anything (or `MFPG0001` when this [version of MSBuild is not supported](#supported-versions-of-msbuild)). Build the project without `-f` to check the files. The warning is not reported by graph builds (`-graph`), nor for a project that is only built because another project references it.
+
 ## Check the API files in CI
 
 Set `PublicApiGeneratorVerifyNoChangeOnBuild` to `true` to compare the API files with the build output instead of writing them:
@@ -86,7 +99,7 @@ Run the check in the same configuration as the one you generate the files with: 
 
 With the `OneFilePerNamespace` and `OneFilePerType` layouts, the build writes the files of the current API but does not delete a file by default. When you remove or rename a type or a namespace, its old file stays in the directory, and the [check](#check-the-api-files-in-ci) reports it as an unexpected file.
 
-Set `PublicApiGeneratorDeleteUnexpectedFiles` to `true` to delete them: the build then deletes every file of the directory, subdirectories included, that it does not write, and the directories that are empty after that. Only use it when the directory only contains the API files:
+Set `PublicApiGeneratorDeleteUnexpectedFiles` to `true` to delete them: the build then deletes every file of the directory, subdirectories included, that it does not write, and the directories that are empty after that. A symbolic link or a junction to a directory is ignored: the link and the files it leads to are kept, and the check does not report them. Only use the property when the directory only contains the API files:
 
 ```xml
 <PropertyGroup>

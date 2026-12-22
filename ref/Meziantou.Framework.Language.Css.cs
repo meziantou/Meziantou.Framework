@@ -12,6 +12,7 @@ namespace Meziantou.Framework.Language.Css
         public int B { get => throw null; }
         public bool IsValid { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal CssAnPlusBSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssAnPlusBSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -25,6 +26,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.Css.CssPreludeSyntax? Prelude { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SemicolonToken { get => throw null; }
+        internal CssAtRuleSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override Meziantou.Framework.Language.Css.CssBlockSyntax? GetBlock() => throw null;
@@ -61,6 +63,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken OperatorPrefixToken { get => throw null; }
         public string? Value { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ValueToken { get => throw null; }
+        internal CssAttributeSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssAttributeSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken openBracketToken, Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax? namespacePrefix, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken operatorPrefixToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken valueToken, Meziantou.Framework.Language.SyntaxToken modifierToken, Meziantou.Framework.Language.SyntaxToken closeBracketToken) => throw null;
@@ -78,6 +81,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken SemicolonToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssBadDeclarationSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssBadDeclarationSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values, Meziantou.Framework.Language.SyntaxToken semicolonToken) => throw null;
@@ -92,6 +96,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Css.CssRuleSyntax> Rules { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssStatementSyntax> Statements { get => throw null; }
+        internal CssBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssStatementSyntax> statements, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
@@ -106,6 +111,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal CssBooleanFeatureSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssBooleanFeatureSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -119,6 +125,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken DotToken { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        internal CssClassSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssClassSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken dotToken, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
@@ -140,6 +147,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken SecondToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken Token { get => throw null; }
+        internal CssCombinatorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssCombinatorSyntax Update(Meziantou.Framework.Language.SyntaxToken token, Meziantou.Framework.Language.SyntaxToken secondToken) => throw null;
@@ -151,6 +159,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OperatorToken { get => throw null; }
+        internal CssComparisonSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssComparisonSyntax Update(Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken equalsToken) => throw null;
@@ -163,6 +172,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssCombinatorSyntax? Combinator { get => throw null; }
         public Meziantou.Framework.Language.Css.CssCombinatorKind CombinatorKind { get => throw null; }
         public Meziantou.Framework.Language.Css.CssCompoundSelectorSyntax Compound { get => throw null; }
+        internal CssComplexSelectorPartSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax Update(Meziantou.Framework.Language.Css.CssCombinatorSyntax? combinator, Meziantou.Framework.Language.Css.CssCompoundSelectorSyntax compound) => throw null;
@@ -174,6 +184,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public bool IsRelative { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax> Parts { get => throw null; }
+        internal CssComplexSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssComplexSelectorSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax> parts) => throw null;
@@ -182,11 +193,13 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssComponentValueSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssComponentValueSyntax() { }
     }
 
     public sealed class CssCompoundSelectorSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssSimpleSelectorSyntax> Selectors { get => throw null; }
+        internal CssCompoundSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssCompoundSelectorSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssSimpleSelectorSyntax> selectors) => throw null;
@@ -196,6 +209,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssConditionChainSyntax : Meziantou.Framework.Language.Css.CssConditionSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssConditionSyntax> Operands { get => throw null; }
+        internal CssConditionChainSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssConditionChainSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssConditionSyntax> operands) => throw null;
@@ -207,6 +221,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssSyntaxNode? Argument { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken FunctionToken { get => throw null; }
+        internal CssConditionFunctionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssConditionFunctionSyntax Update(Meziantou.Framework.Language.SyntaxToken functionToken, Meziantou.Framework.Language.Css.CssSyntaxNode? argument, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -218,6 +233,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssConditionPreludeSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.Css.CssConditionSyntax Condition { get => throw null; }
+        internal CssConditionPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssConditionPreludeSyntax Update(Meziantou.Framework.Language.Css.CssConditionSyntax condition) => throw null;
@@ -226,12 +242,14 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssConditionSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssConditionSyntax() { }
     }
 
     public sealed class CssContainerConditionSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssConditionSyntax? Query { get => throw null; }
+        internal CssContainerConditionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssContainerConditionSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Css.CssConditionSyntax? query) => throw null;
@@ -242,6 +260,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssContainerPreludeSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssContainerConditionSyntax> Conditions { get => throw null; }
+        internal CssContainerPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssContainerPreludeSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssContainerConditionSyntax> conditions) => throw null;
@@ -252,6 +271,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssMediaQueryListSyntax Queries { get => throw null; }
+        internal CssCustomMediaPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssCustomMediaPreludeSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Css.CssMediaQueryListSyntax queries) => throw null;
@@ -264,6 +284,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssDeclarationSyntax Declaration { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal CssDeclarationConditionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssDeclarationConditionSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Css.CssDeclarationSyntax declaration, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -282,6 +303,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SemicolonToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssDeclarationSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public string GetValueText() => throw null;
@@ -315,6 +337,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssFeatureValueSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssFeatureValueSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssFeatureValueSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values) => throw null;
@@ -327,6 +350,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken FunctionToken { get => throw null; }
         public string Name { get => throw null; }
+        internal CssFunctionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssFunctionSyntax Update(Meziantou.Framework.Language.SyntaxToken functionToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> arguments, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -345,6 +369,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SecondColonToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssSelectorListSyntax? Selectors { get => throw null; }
+        internal CssFunctionalPseudoSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssFunctionalPseudoSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken secondColonToken, Meziantou.Framework.Language.SyntaxToken functionToken, Meziantou.Framework.Language.Css.CssSyntaxNode? argument, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -358,6 +383,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssGeneralEnclosedSyntax : Meziantou.Framework.Language.Css.CssConditionSyntax
     {
         public Meziantou.Framework.Language.Css.CssComponentValueSyntax Value { get => throw null; }
+        internal CssGeneralEnclosedSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssGeneralEnclosedSyntax Update(Meziantou.Framework.Language.Css.CssComponentValueSyntax value) => throw null;
@@ -367,6 +393,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssGenericPreludeSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssGenericPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssGenericPreludeSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values) => throw null;
@@ -377,6 +404,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken HashToken { get => throw null; }
         public string Name { get => throw null; }
+        internal CssIdSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssIdSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken hashToken) => throw null;
@@ -386,6 +414,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssIgnoredTokenSyntax : Meziantou.Framework.Language.Css.CssStatementSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken Token { get => throw null; }
+        internal CssIgnoredTokenSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssIgnoredTokenSyntax Update(Meziantou.Framework.Language.SyntaxToken token) => throw null;
@@ -397,6 +426,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken LayerToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssLayerNameSyntax? Name { get => throw null; }
+        internal CssImportLayerSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssImportLayerSyntax Update(Meziantou.Framework.Language.SyntaxToken layerToken, Meziantou.Framework.Language.Css.CssLayerNameSyntax? name, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -411,6 +441,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssMediaQueryListSyntax? Media { get => throw null; }
         public Meziantou.Framework.Language.Css.CssImportSupportsSyntax? Supports { get => throw null; }
         public Meziantou.Framework.Language.Css.CssComponentValueSyntax Url { get => throw null; }
+        internal CssImportPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssImportPreludeSyntax Update(Meziantou.Framework.Language.Css.CssComponentValueSyntax url, Meziantou.Framework.Language.Css.CssImportLayerSyntax? layer, Meziantou.Framework.Language.Css.CssImportSupportsSyntax? supports, Meziantou.Framework.Language.Css.CssMediaQueryListSyntax? media) => throw null;
@@ -425,6 +456,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssConditionSyntax Condition { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken FunctionToken { get => throw null; }
+        internal CssImportSupportsSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssImportSupportsSyntax Update(Meziantou.Framework.Language.SyntaxToken functionToken, Meziantou.Framework.Language.Css.CssConditionSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -437,6 +469,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken ExclamationToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ImportantKeyword { get => throw null; }
+        internal CssImportantSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssImportantSyntax Update(Meziantou.Framework.Language.SyntaxToken exclamationToken, Meziantou.Framework.Language.SyntaxToken importantKeyword) => throw null;
@@ -447,6 +480,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssInvalidMediaQuerySyntax : Meziantou.Framework.Language.Css.CssMediaQuerySyntax
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssInvalidMediaQuerySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssInvalidMediaQuerySyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values) => throw null;
@@ -456,6 +490,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssInvalidSelectorSyntax : Meziantou.Framework.Language.Css.CssSelectorSyntax
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssInvalidSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssInvalidSelectorSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values) => throw null;
@@ -465,6 +500,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssKeyframeSelectorListSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssKeyframeSelectorSyntax> Selectors { get => throw null; }
+        internal CssKeyframeSelectorListSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssKeyframeSelectorListSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssKeyframeSelectorSyntax> selectors) => throw null;
@@ -476,6 +512,7 @@ namespace Meziantou.Framework.Language.Css
         public double Offset { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OffsetToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken RangeNameToken { get => throw null; }
+        internal CssKeyframeSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssKeyframeSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken rangeNameToken, Meziantou.Framework.Language.SyntaxToken offsetToken) => throw null;
@@ -488,6 +525,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<string> Parts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal CssLayerNameSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssLayerNameSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -497,6 +535,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssLayerPreludeSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssLayerNameSyntax> Names { get => throw null; }
+        internal CssLayerPreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssLayerPreludeSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssLayerNameSyntax> names) => throw null;
@@ -506,6 +545,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssMediaConditionQuerySyntax : Meziantou.Framework.Language.Css.CssMediaQuerySyntax
     {
         public Meziantou.Framework.Language.Css.CssConditionSyntax Condition { get => throw null; }
+        internal CssMediaConditionQuerySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssMediaConditionQuerySyntax Update(Meziantou.Framework.Language.Css.CssConditionSyntax condition) => throw null;
@@ -515,6 +555,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssMediaQueryListSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssMediaQuerySyntax> Queries { get => throw null; }
+        internal CssMediaQueryListSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssMediaQueryListSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssMediaQuerySyntax> queries) => throw null;
@@ -523,6 +564,7 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssMediaQuerySyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssMediaQuerySyntax() { }
     }
 
     public sealed class CssMediaTypeQuerySyntax : Meziantou.Framework.Language.Css.CssMediaQuerySyntax
@@ -531,6 +573,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssConditionSyntax? Condition { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MediaTypeToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ModifierKeyword { get => throw null; }
+        internal CssMediaTypeQuerySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssMediaTypeQuerySyntax Update(Meziantou.Framework.Language.SyntaxToken modifierKeyword, Meziantou.Framework.Language.SyntaxToken mediaTypeToken, Meziantou.Framework.Language.SyntaxToken andKeyword, Meziantou.Framework.Language.Css.CssConditionSyntax? condition) => throw null;
@@ -543,6 +586,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssNameListSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal CssNameListSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNameListSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -553,6 +597,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        internal CssNamePreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNamePreludeSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
@@ -563,6 +608,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken BarToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken PrefixToken { get => throw null; }
+        internal CssNamespacePrefixSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax Update(Meziantou.Framework.Language.SyntaxToken prefixToken, Meziantou.Framework.Language.SyntaxToken barToken) => throw null;
@@ -574,6 +620,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken PrefixToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssComponentValueSyntax Url { get => throw null; }
+        internal CssNamespacePreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNamespacePreludeSyntax Update(Meziantou.Framework.Language.SyntaxToken prefixToken, Meziantou.Framework.Language.Css.CssComponentValueSyntax url) => throw null;
@@ -584,6 +631,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssNestingSelectorSyntax : Meziantou.Framework.Language.Css.CssSimpleSelectorSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken AmpersandToken { get => throw null; }
+        internal CssNestingSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNestingSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken ampersandToken) => throw null;
@@ -594,6 +642,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken NotKeyword { get => throw null; }
         public Meziantou.Framework.Language.Css.CssConditionSyntax Operand { get => throw null; }
+        internal CssNotConditionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNotConditionSyntax Update(Meziantou.Framework.Language.SyntaxToken notKeyword, Meziantou.Framework.Language.Css.CssConditionSyntax operand) => throw null;
@@ -606,6 +655,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssAnPlusBSyntax Nth { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OfKeyword { get => throw null; }
         public Meziantou.Framework.Language.Css.CssSelectorListSyntax? Selectors { get => throw null; }
+        internal CssNthArgumentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssNthArgumentSyntax Update(Meziantou.Framework.Language.Css.CssAnPlusBSyntax nth, Meziantou.Framework.Language.SyntaxToken ofKeyword, Meziantou.Framework.Language.Css.CssSelectorListSyntax? selectors) => throw null;
@@ -617,6 +667,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssPageSelectorListSyntax : Meziantou.Framework.Language.Css.CssPreludeSyntax
     {
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssPageSelectorSyntax> Selectors { get => throw null; }
+        internal CssPageSelectorListSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssPageSelectorListSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssPageSelectorSyntax> selectors) => throw null;
@@ -627,6 +678,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssPseudoPageSyntax> PseudoPages { get => throw null; }
+        internal CssPageSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssPageSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssPseudoPageSyntax> pseudoPages) => throw null;
@@ -639,6 +691,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssConditionSyntax Condition { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        internal CssParenthesizedConditionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssParenthesizedConditionSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Css.CssConditionSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -669,6 +722,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssFeatureValueSyntax Value { get => throw null; }
+        internal CssPlainFeatureSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssPlainFeatureSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.Css.CssFeatureValueSyntax value, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -681,12 +735,14 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssPreludeSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssPreludeSyntax() { }
     }
 
     public sealed class CssPseudoPageSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
         public Meziantou.Framework.Language.SyntaxToken ColonToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        internal CssPseudoPageSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssPseudoPageSyntax Update(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
@@ -701,6 +757,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SecondColonToken { get => throw null; }
+        internal CssPseudoSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssPseudoSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken secondColonToken, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
@@ -714,6 +771,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssBlockSyntax Block { get => throw null; }
         public Meziantou.Framework.Language.Css.CssPreludeSyntax? Prelude { get => throw null; }
         public Meziantou.Framework.Language.Css.CssSelectorListSyntax? Selectors { get => throw null; }
+        internal CssQualifiedRuleSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override Meziantou.Framework.Language.Css.CssBlockSyntax GetBlock() => throw null;
@@ -733,6 +791,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssFeatureValueSyntax? Right { get => throw null; }
         public Meziantou.Framework.Language.Css.CssComparisonSyntax? RightComparison { get => throw null; }
+        internal CssRangeFeatureSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssRangeFeatureSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Css.CssFeatureValueSyntax left, Meziantou.Framework.Language.Css.CssComparisonSyntax leftComparison, Meziantou.Framework.Language.Css.CssFeatureValueSyntax middle, Meziantou.Framework.Language.Css.CssComparisonSyntax? rightComparison, Meziantou.Framework.Language.Css.CssFeatureValueSyntax? right, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -747,6 +806,7 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssRuleSyntax : Meziantou.Framework.Language.Css.CssStatementSyntax
     {
+        internal CssRuleSyntax() { }
         public abstract Meziantou.Framework.Language.Css.CssBlockSyntax? GetBlock();
         public abstract Meziantou.Framework.Language.Css.CssPreludeSyntax? GetPrelude();
     }
@@ -756,6 +816,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssSelectorListSyntax? Selectors { get => throw null; }
+        internal CssScopeBoundarySyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssScopeBoundarySyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Css.CssSelectorListSyntax? selectors, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -769,6 +830,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.Css.CssScopeBoundarySyntax? End { get => throw null; }
         public Meziantou.Framework.Language.Css.CssScopeBoundarySyntax? Start { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ToKeyword { get => throw null; }
+        internal CssScopePreludeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssScopePreludeSyntax Update(Meziantou.Framework.Language.Css.CssScopeBoundarySyntax? start, Meziantou.Framework.Language.SyntaxToken toKeyword, Meziantou.Framework.Language.Css.CssScopeBoundarySyntax? end) => throw null;
@@ -781,6 +843,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public bool IsRelative { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssSelectorSyntax> Selectors { get => throw null; }
+        internal CssSelectorListSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssSelectorListSyntax Update(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Css.CssSelectorSyntax> selectors) => throw null;
@@ -789,6 +852,7 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssSelectorSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssSelectorSyntax() { }
     }
 
     public sealed class CssSimpleBlockSyntax : Meziantou.Framework.Language.Css.CssComponentValueSyntax
@@ -796,6 +860,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken CloseToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> Values { get => throw null; }
+        internal CssSimpleBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssSimpleBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssComponentValueSyntax> values, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
@@ -806,12 +871,14 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssSimpleSelectorSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssSimpleSelectorSyntax() { }
     }
 
     public sealed class CssSkippedTextSyntax : Meziantou.Framework.Language.Css.CssStatementSyntax
     {
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal CssSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssSkippedTextSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -822,6 +889,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal CssSkippedValueSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssSkippedValueSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -836,6 +904,7 @@ namespace Meziantou.Framework.Language.Css
 
     public abstract class CssStatementSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
     {
+        internal CssStatementSyntax() { }
     }
 
     public sealed class CssStyleSheetSyntax : Meziantou.Framework.Language.Css.CssSyntaxNode
@@ -844,6 +913,7 @@ namespace Meziantou.Framework.Language.Css
         public Meziantou.Framework.Language.SyntaxToken EndOfFileToken { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Css.CssRuleSyntax> Rules { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssStatementSyntax> Statements { get => throw null; }
+        internal CssStyleSheetSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssStyleSheetSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssStatementSyntax> statements, Meziantou.Framework.Language.SyntaxToken endOfFileToken) => throw null;
@@ -854,6 +924,7 @@ namespace Meziantou.Framework.Language.Css
     public abstract class CssSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Language.Css.CssSyntaxNode? Parent { get => throw null; }
+        internal CssSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor);
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxTrivia> DescendantComments() => throw null;
@@ -941,6 +1012,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public override string? FilePath { get => throw null; }
         public Meziantou.Framework.Language.Css.CssParseOptions Options { get => throw null; }
+        internal CssSyntaxTree() { }
         public static Meziantou.Framework.Language.Css.CssSyntaxTree Create(Meziantou.Framework.Language.Css.CssStyleSheetSyntax root, string? path = null) => throw null;
         public static Meziantou.Framework.Language.Css.CssSyntaxTree Create(Meziantou.Framework.Language.Css.CssStyleSheetSyntax root, Meziantou.Framework.Language.Css.CssParseOptions? options, string? path = null) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.Css.CssSyntaxTree oldTree) => throw null;
@@ -1111,7 +1183,7 @@ namespace Meziantou.Framework.Language.Css
     public class CssSyntaxWalker : Meziantou.Framework.Language.Css.CssSyntaxVisitor
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
-        public CssSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public CssSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public override void DefaultVisit(Meziantou.Framework.Language.Css.CssSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
         public virtual void VisitTrivia(Meziantou.Framework.Language.SyntaxTrivia trivia) { }
@@ -1120,6 +1192,7 @@ namespace Meziantou.Framework.Language.Css
     public sealed class CssTokenValueSyntax : Meziantou.Framework.Language.Css.CssComponentValueSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken Token { get => throw null; }
+        internal CssTokenValueSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssTokenValueSyntax Update(Meziantou.Framework.Language.SyntaxToken token) => throw null;
@@ -1131,6 +1204,7 @@ namespace Meziantou.Framework.Language.Css
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax? NamespacePrefix { get => throw null; }
+        internal CssTypeSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssTypeSelectorSyntax Update(Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax? namespacePrefix, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
@@ -1142,6 +1216,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxToken AsteriskToken { get => throw null; }
         public Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax? NamespacePrefix { get => throw null; }
+        internal CssUniversalSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssUniversalSelectorSyntax Update(Meziantou.Framework.Language.Css.CssNamespacePrefixSyntax? namespacePrefix, Meziantou.Framework.Language.SyntaxToken asteriskToken) => throw null;
@@ -1153,6 +1228,7 @@ namespace Meziantou.Framework.Language.Css
     {
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssClassSelectorSyntax> Classes { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        internal CssViewTransitionPartSelectorSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Css.CssSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Css.CssSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Css.CssViewTransitionPartSelectorSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Css.CssClassSelectorSyntax> classes) => throw null;

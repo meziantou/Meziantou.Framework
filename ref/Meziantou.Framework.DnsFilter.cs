@@ -48,6 +48,7 @@ namespace Meziantou.Framework.DnsFilter
         public Meziantou.Framework.DnsFilter.DnsFilterParseError Error { get => throw null; }
         public string Line { get => throw null; }
         public int LineNumber { get => throw null; }
+        internal DnsFilterParseDiagnostic() { }
         public override string ToString() => throw null;
     }
 
@@ -64,6 +65,7 @@ namespace Meziantou.Framework.DnsFilter
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic> Diagnostics { get => throw null; }
         public Meziantou.Framework.DnsFilter.DnsFilterListFormat Format { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsFilter.DnsFilterRule> Rules { get => throw null; }
+        internal DnsFilterParseResult() { }
     }
 
     public enum DnsFilterQueryType : ushort
@@ -104,6 +106,7 @@ namespace Meziantou.Framework.DnsFilter
         public Meziantou.Framework.DnsFilter.DnsFilterRule? MatchingRule { get => throw null; }
         public static Meziantou.Framework.DnsFilter.DnsFilterResult NotMatched { get => throw null; }
         public Meziantou.Framework.DnsFilter.DnsFilterRewriteRule? Rewrite { get => throw null; }
+        internal DnsFilterResult() { }
     }
 
     public enum DnsFilterRewriteResponseCode
@@ -134,6 +137,7 @@ namespace Meziantou.Framework.DnsFilter
         public required string OriginalText { get => throw null; init { } }
         public string? PatternText { get => throw null; }
         public Meziantou.Framework.DnsFilter.DnsFilterRewriteRule? Rewrite { get => throw null; init { } }
+        internal DnsFilterRule() { }
         public static Meziantou.Framework.DnsFilter.DnsFilterRule CreateAllow(string domain, bool includeSubdomains = false) => throw null;
         public static Meziantou.Framework.DnsFilter.DnsFilterRule CreateBlock(string domain, bool includeSubdomains = false) => throw null;
     }

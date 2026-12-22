@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Win32
     {
         public Meziantou.Framework.Win32.JournalData Data { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Win32.ChangeJournalEntry> Entries { get => throw null; }
+        internal ChangeJournal() { }
         public void Create(long maximumSize, long allocationDelta) { }
         public void Create(ulong maximumSize, ulong allocationDelta) { }
         public void Delete() { }
@@ -48,6 +49,7 @@ namespace Meziantou.Framework.Win32
         public Meziantou.Framework.Win32.SourceInformation Source { get => throw null; }
         public System.DateTime TimeStamp { get => throw null; }
         public Meziantou.Framework.Win32.Usn UniqueSequenceNumber { get => throw null; }
+        internal ChangeJournalEntryVersion2or3() : base(default(ushort), default(ushort)) { }
         public override string ToString() => throw null;
     }
 
@@ -60,6 +62,7 @@ namespace Meziantou.Framework.Win32
         public uint RemainingExtents { get => throw null; }
         public Meziantou.Framework.Win32.SourceInformation Source { get => throw null; }
         public Meziantou.Framework.Win32.Usn UniqueSequenceNumber { get => throw null; }
+        internal ChangeJournalEntryVersion4() : base(default(ushort), default(ushort)) { }
     }
 
     [System.Flags]
@@ -129,6 +132,7 @@ namespace Meziantou.Framework.Win32
         public Meziantou.Framework.Win32.Usn NextUSN { get => throw null; }
         public ulong RangeTrackChunkSize { get => throw null; }
         public long RangeTrackFileSizeThreshold { get => throw null; }
+        internal JournalData() { }
     }
 
     [System.Flags]

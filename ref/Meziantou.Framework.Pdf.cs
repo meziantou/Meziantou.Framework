@@ -20,6 +20,7 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class InvalidPdfContentException : Meziantou.Framework.Pdf.PdfException
     {
+        public InvalidPdfContentException() { }
         public InvalidPdfContentException(string? message) { }
         public InvalidPdfContentException(string? message, System.Exception? innerException) { }
     }
@@ -52,6 +53,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<string> Changes { get => throw null; }
         public bool Succeeded { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Violations { get => throw null; }
+        internal PdfAConversionResult() { }
     }
 
     public static class PdfAccessibilityInspector
@@ -65,6 +67,7 @@ namespace Meziantou.Framework.Pdf
         public string Message { get => throw null; }
         public int? PageIndex { get => throw null; }
         public string? StructureType { get => throw null; }
+        internal PdfAccessibilityIssue() { }
         public override string ToString() => throw null;
     }
 
@@ -89,6 +92,7 @@ namespace Meziantou.Framework.Pdf
         public bool HasNoIssues { get => throw null; }
         public bool IsTagged { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfAccessibilityIssue> Issues { get => throw null; }
+        internal PdfAccessibilityReport() { }
     }
 
     public abstract class PdfAction
@@ -96,6 +100,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Dictionary { get => throw null; }
         public string Kind { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfAction> Next { get => throw null; }
+        internal PdfAction() { }
         public static Meziantou.Framework.Pdf.PdfGoToAction GoTo(Meziantou.Framework.Pdf.PdfDestination destination) => throw null;
         public static Meziantou.Framework.Pdf.PdfGoToRemoteAction GoToRemote(string fileName, int pageIndex = 0, bool? newWindow = null) => throw null;
         public static Meziantou.Framework.Pdf.PdfHideAction Hide(System.Collections.Generic.IEnumerable<string> fieldNames, bool hide = true) => throw null;
@@ -140,6 +145,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfAction? this[Meziantou.Framework.Pdf.PdfActionTrigger trigger] { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfActionTrigger> SupportedTriggers { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfActionTrigger> Triggers { get => throw null; }
+        internal PdfAdditionalActions() { }
     }
 
     public class PdfAnnotation
@@ -158,6 +164,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfReference? Reference { get => throw null; }
         public string Subtype { get => throw null; }
         public string? UniqueName { get => throw null; set { } }
+        internal PdfAnnotation() { }
         public bool UpdateAppearance() => throw null;
     }
 
@@ -167,6 +174,7 @@ namespace Meziantou.Framework.Pdf
         public double CloudyIntensity { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<double> DashPattern { get => throw null; set { } }
         public double Width { get => throw null; set { } }
+        internal PdfAnnotationBorder() { }
     }
 
     public enum PdfAnnotationBorderStyle
@@ -182,6 +190,7 @@ namespace Meziantou.Framework.Pdf
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Pdf.PdfAnnotation this[int index] { get => throw null; }
+        internal PdfAnnotationCollection() { }
         public Meziantou.Framework.Pdf.PdfCaretAnnotation AddCaret(Meziantou.Framework.Pdf.PdfRectangle rectangle, string? text = null, Meziantou.Framework.Pdf.PdfColor? color = null) => throw null;
         public Meziantou.Framework.Pdf.PdfCircleAnnotation AddCircle(Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfColor? color = null, Meziantou.Framework.Pdf.PdfColor? interiorColor = null, double width = 1d) => throw null;
         public Meziantou.Framework.Pdf.PdfFileAttachmentAnnotation AddFileAttachment(Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfEmbeddedFile file, Meziantou.Framework.Pdf.PdfFileAttachmentIcon icon = Meziantou.Framework.Pdf.PdfFileAttachmentIcon.PushPin) => throw null;
@@ -242,6 +251,7 @@ namespace Meziantou.Framework.Pdf
         public string? NormalCaption { get => throw null; set { } }
         public string? RolloverCaption { get => throw null; set { } }
         public int Rotation { get => throw null; set { } }
+        internal PdfAppearanceCharacteristics() { }
     }
 
     public enum PdfArtifactType
@@ -283,6 +293,7 @@ namespace Meziantou.Framework.Pdf
         public int Lists { get => throw null; }
         public int Paragraphs { get => throw null; }
         public int Tables { get => throw null; }
+        internal PdfAutoTagResult() { }
     }
 
     public static class PdfBates
@@ -306,6 +317,7 @@ namespace Meziantou.Framework.Pdf
         public long FirstNumber { get => throw null; }
         public string Last { get => throw null; }
         public long LastNumber { get => throw null; }
+        internal PdfBatesRange() { }
         public override string ToString() => throw null;
     }
 
@@ -339,6 +351,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfCaretAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public bool ShowsParagraphSymbol { get => throw null; set { } }
+        internal PdfCaretAnnotation() { }
     }
 
     public sealed class PdfCheckBoxField : Meziantou.Framework.Pdf.PdfFormField
@@ -346,6 +359,7 @@ namespace Meziantou.Framework.Pdf
         public bool IsChecked { get => throw null; set { } }
         public string OnValue { get => throw null; }
         public override string? Value { get => throw null; set { } }
+        internal PdfCheckBoxField() { }
     }
 
     public sealed class PdfCheckBoxOptions : Meziantou.Framework.Pdf.PdfFormFieldOptions
@@ -373,6 +387,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfChoiceOption> Options { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> SelectedValues { get => throw null; }
         public override string? Value { get => throw null; set { } }
+        internal PdfChoiceField() { }
         public void SetSelectedValues(System.Collections.Generic.IEnumerable<string> values) { }
     }
 
@@ -401,6 +416,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfCircleAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public Meziantou.Framework.Pdf.PdfColor? InteriorColor { get => throw null; set { } }
+        internal PdfCircleAnnotation() { }
     }
 
     public readonly struct PdfColor : System.IEquatable<Meziantou.Framework.Pdf.PdfColor>
@@ -438,6 +454,7 @@ namespace Meziantou.Framework.Pdf
         public int ImageCount { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> KeptColors { get => throw null; }
         public int ShadingCount { get => throw null; }
+        internal PdfColorConversionResult() { }
     }
 
     public enum PdfColorGlyphs
@@ -454,6 +471,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<string> ProcessColorants { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> SpotColorants { get => throw null; }
         public bool UsesOverprint { get => throw null; }
+        internal PdfColorantUsage() { }
     }
 
     public sealed class PdfComparisonOptions
@@ -467,6 +485,7 @@ namespace Meziantou.Framework.Pdf
     {
         public bool AreEquivalent { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPageComparison> Pages { get => throw null; }
+        internal PdfComparisonResult() { }
         public override string ToString() => throw null;
     }
 
@@ -475,6 +494,7 @@ namespace Meziantou.Framework.Pdf
         public int GraphicsStateDepth { get => throw null; }
         public bool IsInTextObject { get => throw null; }
         public int MarkedContentDepth { get => throw null; }
+        internal PdfContentBuilder() { }
         public Meziantou.Framework.Pdf.PdfContentBuilder AppendRawContent(System.ReadOnlySpan<byte> content) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder BeginArtifact(Meziantou.Framework.Pdf.PdfArtifactType type = Meziantou.Framework.Pdf.PdfArtifactType.Unspecified) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder BeginMarkedContent(string tag) => throw null;
@@ -577,6 +597,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfStructureElement? StructureElement { get => throw null; }
         public double? Top { get => throw null; }
         public double? Zoom { get => throw null; }
+        internal PdfDestination() { }
         public static Meziantou.Framework.Pdf.PdfDestination Fit(Meziantou.Framework.Pdf.PdfPage page) => throw null;
         public static Meziantou.Framework.Pdf.PdfDestination FitBoundingBox(Meziantou.Framework.Pdf.PdfPage page, Meziantou.Framework.Pdf.PdfDestinationKind kind = Meziantou.Framework.Pdf.PdfDestinationKind.FitBoundingBox, double? coordinate = null) => throw null;
         public static Meziantou.Framework.Pdf.PdfDestination FitHorizontally(Meziantou.Framework.Pdf.PdfPage page, double? top) => throw null;
@@ -612,6 +633,7 @@ namespace Meziantou.Framework.Pdf
         public int? ObjectNumber { get => throw null; }
         public long? Offset { get => throw null; }
         public Meziantou.Framework.Pdf.PdfDiagnosticSeverity Severity { get => throw null; }
+        internal PdfDiagnostic() { }
         public override string ToString() => throw null;
     }
 
@@ -758,6 +780,7 @@ namespace Meziantou.Framework.Pdf
         public string? Subject { get => throw null; set { } }
         public string? Title { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfTrapped? Trapped { get => throw null; set { } }
+        internal PdfDocumentInformation() { }
         public string? GetText(string key) => throw null;
         public void SetText(string key, string? value) { }
     }
@@ -769,6 +792,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyDictionary<Meziantou.Framework.Pdf.Objects.PdfObjectKind, int> ObjectKinds { get => throw null; }
         public System.Collections.Generic.IReadOnlyDictionary<string, int> ObjectTypes { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPageSummary> Pages { get => throw null; }
+        internal PdfDocumentSummary() { }
         public static Meziantou.Framework.Pdf.PdfDocumentSummary Create(Meziantou.Framework.Pdf.PdfDocument document) => throw null;
     }
 
@@ -791,6 +815,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfAssociatedFileRelationship Relationship { get => throw null; }
         public Meziantou.Framework.Pdf.PdfElectronicInvoiceStandard Standard { get => throw null; }
         public string? Version { get => throw null; }
+        internal PdfElectronicInvoice() { }
         public byte[] GetData() => throw null;
     }
 
@@ -830,6 +855,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfReference? Reference { get => throw null; }
         public Meziantou.Framework.Pdf.PdfAssociatedFileRelationship Relationship { get => throw null; }
         public long? Size { get => throw null; }
+        internal PdfEmbeddedFile() { }
         public byte[] GetData() => throw null;
         public object? GetPortfolioValue(string key) => throw null;
         public void SetPortfolioValue(string key, System.DateTimeOffset value) { }
@@ -841,6 +867,7 @@ namespace Meziantou.Framework.Pdf
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Pdf.PdfEmbeddedFile this[int index] { get => throw null; }
+        internal PdfEmbeddedFileCollection() { }
         public Meziantou.Framework.Pdf.PdfEmbeddedFile Add(string fileName, System.ReadOnlySpan<byte> data, Meziantou.Framework.Pdf.PdfEmbeddedFileOptions? options = null) => throw null;
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Pdf.PdfEmbeddedFile> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -862,6 +889,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Dictionary { get => throw null; }
         public Meziantou.Framework.Pdf.PdfEmbeddedFile File { get => throw null; }
         public string? Version { get => throw null; }
+        internal PdfEncryptedPayload() { }
         public byte[] GetData() => throw null;
         public Meziantou.Framework.Pdf.PdfDocument OpenDocument(Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
     }
@@ -896,6 +924,7 @@ namespace Meziantou.Framework.Pdf
 
     public class PdfException : System.Exception
     {
+        public PdfException() { }
         public PdfException(string? message) { }
         public PdfException(string? message, System.Exception? innerException) { }
     }
@@ -928,6 +957,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<double> RowBoundaries { get => throw null; }
         public int RowCount { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string>> Rows { get => throw null; }
+        internal PdfExtractedTable() { }
     }
 
     public sealed class PdfFieldActions
@@ -936,12 +966,14 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfJavaScriptAction? Format { get => throw null; }
         public Meziantou.Framework.Pdf.PdfJavaScriptAction? Keystroke { get => throw null; }
         public Meziantou.Framework.Pdf.PdfJavaScriptAction? Validate { get => throw null; }
+        internal PdfFieldActions() { }
     }
 
     public sealed class PdfFileAttachmentAnnotation : Meziantou.Framework.Pdf.PdfAnnotation
     {
         public Meziantou.Framework.Pdf.PdfEmbeddedFile? File { get => throw null; }
         public Meziantou.Framework.Pdf.PdfFileAttachmentIcon Icon { get => throw null; }
+        internal PdfFileAttachmentAnnotation() { }
     }
 
     public enum PdfFileAttachmentIcon
@@ -960,6 +992,7 @@ namespace Meziantou.Framework.Pdf
 
     public class PdfFlowContainer
     {
+        internal PdfFlowContainer() { }
         public Meziantou.Framework.Pdf.PdfFlowContainer Drawing(double width, double height, System.Action<Meziantou.Framework.Pdf.PdfFlowDrawingContext> draw, string? alternateDescription = null) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowContainer Heading(int level, string text) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowContainer Image(Meziantou.Framework.Pdf.PdfImage image, string alternateDescription, double? width = null) => throw null;
@@ -998,6 +1031,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfPage Page { get => throw null; }
         public double Scale { get => throw null; }
         public Meziantou.Framework.Pdf.PdfStructureElement? StructureElement { get => throw null; }
+        internal PdfFlowDrawingContext() { }
     }
 
     public sealed class PdfFlowOptions
@@ -1026,6 +1060,7 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class PdfFlowRowBuilder
     {
+        internal PdfFlowRowBuilder() { }
         public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(System.Action<Meziantou.Framework.Pdf.PdfFlowContainer> content, int columnSpan = 1, int rowSpan = 1) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowRowBuilder Cell(string text, int columnSpan = 1, int rowSpan = 1) => throw null;
     }
@@ -1036,6 +1071,7 @@ namespace Meziantou.Framework.Pdf
         public double BorderWidth { get => throw null; set { } }
         public double CellPadding { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfColor? HeaderBackground { get => throw null; set { } }
+        internal PdfFlowTableBuilder() { }
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder Columns(params System.ReadOnlySpan<double> weights) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder HeaderRow(System.Action<Meziantou.Framework.Pdf.PdfFlowRowBuilder> build) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowTableBuilder HeaderRow(params System.Collections.Generic.IEnumerable<string> cells) => throw null;
@@ -1050,6 +1086,7 @@ namespace Meziantou.Framework.Pdf
         public abstract double Descent { get; }
         public virtual bool HasColorGlyphs { get => throw null; }
         public abstract string PostScriptName { get; }
+        internal PdfFont() { }
         public abstract bool CanEncode(string text);
         public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
@@ -1082,6 +1119,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfTransparencyGroup? Group { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfReference Reference { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Resources { get => throw null; }
+        internal PdfForm() { }
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder() => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder(Meziantou.Framework.Pdf.PdfPage page) => throw null;
     }
@@ -1126,6 +1164,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfReference? Reference { get => throw null; }
         public virtual string? Value { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfAnnotation> Widgets { get => throw null; }
+        internal PdfFormField() { }
     }
 
     public class PdfFormFieldOptions
@@ -1147,6 +1186,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyDictionary<string, string> RejectedFields { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> UnknownFields { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> UpdatedFields { get => throw null; }
+        internal PdfFormImportResult() { }
     }
 
     public sealed class PdfFreeTextAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
@@ -1156,12 +1196,14 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfLineEnding CalloutLineEnding { get => throw null; set { } }
         public string? DefaultAppearance { get => throw null; set { } }
         public string? Intent { get => throw null; set { } }
+        internal PdfFreeTextAnnotation() { }
     }
 
     public abstract class PdfFunction
     {
         public int InputCount { get => throw null; }
         public abstract int OutputCount { get; }
+        internal PdfFunction() { }
         public static Meziantou.Framework.Pdf.PdfFunction Exponential(Meziantou.Framework.Pdf.PdfColor start, Meziantou.Framework.Pdf.PdfColor end) => throw null;
         public static Meziantou.Framework.Pdf.PdfFunction Exponential(System.ReadOnlySpan<double> c0, System.ReadOnlySpan<double> c1, double exponent = 1d) => throw null;
         public static Meziantou.Framework.Pdf.PdfFunction Gradient(params System.ReadOnlySpan<(double Position, Meziantou.Framework.Pdf.PdfColor Color)> stops) => throw null;
@@ -1192,6 +1234,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfGoToAction : Meziantou.Framework.Pdf.PdfAction
     {
         public Meziantou.Framework.Pdf.PdfDestination? Destination { get => throw null; }
+        internal PdfGoToAction() { }
     }
 
     public sealed class PdfGoToEmbeddedAction : Meziantou.Framework.Pdf.PdfAction
@@ -1199,6 +1242,7 @@ namespace Meziantou.Framework.Pdf
         public string? FileName { get => throw null; }
         public bool? NewWindow { get => throw null; }
         public string? TargetFileName { get => throw null; }
+        internal PdfGoToEmbeddedAction() { }
     }
 
     public sealed class PdfGoToRemoteAction : Meziantou.Framework.Pdf.PdfAction
@@ -1207,6 +1251,7 @@ namespace Meziantou.Framework.Pdf
         public string? FileName { get => throw null; }
         public bool? NewWindow { get => throw null; }
         public int? PageIndex { get => throw null; }
+        internal PdfGoToRemoteAction() { }
     }
 
     public sealed class PdfHeaderFooterOptions
@@ -1235,6 +1280,7 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyList<string> FieldNames { get => throw null; }
         public bool Hides { get => throw null; }
+        internal PdfHideAction() { }
     }
 
     public sealed class PdfImage
@@ -1242,6 +1288,7 @@ namespace Meziantou.Framework.Pdf
         public bool HasSoftMask { get => throw null; }
         public int Height { get => throw null; }
         public int Width { get => throw null; }
+        internal PdfImage() { }
         public static Meziantou.Framework.Pdf.PdfImage FromBilevel(System.ReadOnlySpan<byte> pixels, int width, int height, Meziantou.Framework.Pdf.PdfBilevelCompression compression = Meziantou.Framework.Pdf.PdfBilevelCompression.CcittGroup4) => throw null;
         public static Meziantou.Framework.Pdf.PdfImage FromImage(Meziantou.Framework.Imaging.Image image) => throw null;
         public static Meziantou.Framework.Pdf.PdfImage FromImageAsJpeg(Meziantou.Framework.Imaging.Image image, Meziantou.Framework.Imaging.Formats.JpegEncoder? encoder = null) => throw null;
@@ -1291,12 +1338,14 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfReference? Reference { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfStream? SoftMask { get => throw null; }
         public int Width { get => throw null; }
+        internal PdfImageOccurrence() { }
         public Meziantou.Framework.Imaging.Image<Meziantou.Framework.Imaging.Rgba32>? Decode() => throw null;
     }
 
     public sealed class PdfImportDataAction : Meziantou.Framework.Pdf.PdfAction
     {
         public string? FileName { get => throw null; }
+        internal PdfImportDataAction() { }
     }
 
     public static class PdfImposition
@@ -1308,10 +1357,12 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfInkAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPoint>> Strokes { get => throw null; set { } }
+        internal PdfInkAnnotation() { }
     }
 
     public sealed class PdfInlineBuilder
     {
+        internal PdfInlineBuilder() { }
         public Meziantou.Framework.Pdf.PdfInlineBuilder LineBreak() => throw null;
         public Meziantou.Framework.Pdf.PdfInlineBuilder Link(string text, System.Uri uri, Meziantou.Framework.Pdf.PdfTextStyle? style = null) => throw null;
         public Meziantou.Framework.Pdf.PdfInlineBuilder Text(string text, Meziantou.Framework.Pdf.PdfTextStyle? style = null) => throw null;
@@ -1326,6 +1377,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFormField> Fields { get => throw null; }
         public bool NeedAppearances { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfXfaForm? Xfa { get => throw null; }
+        internal PdfInteractiveForm() { }
         public Meziantou.Framework.Pdf.PdfCheckBoxField AddCheckBox(Meziantou.Framework.Pdf.PdfPage page, string name, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfCheckBoxOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfChoiceField AddComboBox(Meziantou.Framework.Pdf.PdfPage page, string name, Meziantou.Framework.Pdf.PdfRectangle rectangle, System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfChoiceOption> choices, Meziantou.Framework.Pdf.PdfChoiceFieldOptions? options = null) => throw null;
         public string AddFont(Meziantou.Framework.Pdf.PdfFont font) => throw null;
@@ -1345,12 +1397,14 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfJavaScriptAction : Meziantou.Framework.Pdf.PdfAction
     {
         public string Script { get => throw null; }
+        internal PdfJavaScriptAction() { }
     }
 
     public sealed class PdfLaunchAction : Meziantou.Framework.Pdf.PdfAction
     {
         public string? FileName { get => throw null; }
         public bool? NewWindow { get => throw null; }
+        internal PdfLaunchAction() { }
     }
 
     public sealed class PdfLayoutNode
@@ -1363,6 +1417,7 @@ namespace Meziantou.Framework.Pdf
         public int Level { get => throw null; init { } }
         public int Row { get => throw null; init { } }
         public string Text { get => throw null; }
+        internal PdfLayoutNode() { }
         public override string ToString() => throw null;
     }
 
@@ -1391,6 +1446,7 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfLayoutNode> Nodes { get => throw null; }
         public Meziantou.Framework.Pdf.PdfPage Page { get => throw null; }
+        internal PdfLayoutPage() { }
     }
 
     public sealed class PdfLineAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
@@ -1403,6 +1459,7 @@ namespace Meziantou.Framework.Pdf
         public bool ShowCaption { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfPoint Start { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfLineEnding StartEnding { get => throw null; set { } }
+        internal PdfLineAnnotation() { }
     }
 
     public enum PdfLineCap
@@ -1438,6 +1495,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfAction? Action { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfDestination? Destination { get => throw null; }
         public System.Uri? Uri { get => throw null; }
+        internal PdfLinkAnnotation() { }
     }
 
     public class PdfMarkupAnnotation : Meziantou.Framework.Pdf.PdfAnnotation
@@ -1450,6 +1508,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfAnnotationReplyType ReplyType { get => throw null; set { } }
         public string? RichContents { get => throw null; set { } }
         public string? Subject { get => throw null; set { } }
+        internal PdfMarkupAnnotation() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfMarkupAnnotation> GetReplies() => throw null;
     }
 
@@ -1519,6 +1578,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfNamedAction : Meziantou.Framework.Pdf.PdfAction
     {
         public string Name { get => throw null; }
+        internal PdfNamedAction() { }
     }
 
     public sealed class PdfOptimizationAction
@@ -1529,6 +1589,7 @@ namespace Meziantou.Framework.Pdf
         public int? ObjectNumber { get => throw null; }
         public int? PageIndex { get => throw null; }
         public string? ResourceName { get => throw null; }
+        internal PdfOptimizationAction() { }
         public override string ToString() => throw null;
     }
 
@@ -1579,6 +1640,7 @@ namespace Meziantou.Framework.Pdf
         public bool HasSignatures { get => throw null; }
         public bool InvalidatesSignatures { get => throw null; }
         public Meziantou.Framework.Pdf.PdfOptimizationOptions Options { get => throw null; }
+        internal PdfOptimizationPlan() { }
         public string ToJson(bool indented = false) => throw null;
     }
 
@@ -1603,6 +1665,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfOptionalContentGroup> LockedGroups { get => throw null; }
         public string? Name { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfOptionalContentGroup>> RadioButtonGroups { get => throw null; }
+        internal PdfOptionalContentConfiguration() { }
         public void AddRadioButtonGroup(params System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfOptionalContentGroup> groups) { }
         public bool IsVisible(Meziantou.Framework.Pdf.PdfOptionalContentGroup group) => throw null;
         public void SetLocked(Meziantou.Framework.Pdf.PdfOptionalContentGroup group, bool locked) { }
@@ -1616,6 +1679,7 @@ namespace Meziantou.Framework.Pdf
         public bool IsVisible { get => throw null; set { } }
         public string Name { get => throw null; set { } }
         public Meziantou.Framework.Pdf.Objects.PdfReference Reference { get => throw null; }
+        internal PdfOptionalContentGroup() { }
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
     }
@@ -1626,6 +1690,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfOptionalContentConfiguration? DefaultConfiguration { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfDictionary? Dictionary { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfOptionalContentGroup> Groups { get => throw null; }
+        internal PdfOptionalContentProperties() { }
         public Meziantou.Framework.Pdf.PdfOptionalContentGroup AddGroup(string name, bool visible = true) => throw null;
     }
 
@@ -1641,6 +1706,7 @@ namespace Meziantou.Framework.Pdf
         public int Count { get => throw null; }
         bool System.Collections.Generic.ICollection<Meziantou.Framework.Pdf.PdfOutlineItem>.IsReadOnly { get => throw null; }
         public Meziantou.Framework.Pdf.PdfOutlineItem this[int index] { get => throw null; set { } }
+        internal PdfOutlineCollection() { }
         public void Add(Meziantou.Framework.Pdf.PdfOutlineItem item) { }
         public Meziantou.Framework.Pdf.PdfOutlineItem Add(string title, Meziantou.Framework.Pdf.PdfDestination? destination = null) => throw null;
         public void Clear() { }
@@ -1675,6 +1741,7 @@ namespace Meziantou.Framework.Pdf
         public int? ProfileComponentCount { get => throw null; }
         public string? RegistryName { get => throw null; }
         public string? Subtype { get => throw null; }
+        internal PdfOutputIntent() { }
     }
 
     public sealed class PdfPage
@@ -1696,6 +1763,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle TrimBox { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfMatrix UserSpaceToDisplay { get => throw null; }
         public double UserUnit { get => throw null; }
+        internal PdfPage() { }
         public void AddWatermark(string text, Meziantou.Framework.Pdf.PdfWatermarkOptions? options = null) { }
         public int CompressScannedImages(Meziantou.Framework.Pdf.PdfScanCompressionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder() => throw null;
@@ -1744,6 +1812,7 @@ namespace Meziantou.Framework.Pdf
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.Pdf.PdfPage this[int index] { get => throw null; }
+        internal PdfPageCollection() { }
         public Meziantou.Framework.Pdf.PdfPage Add(Meziantou.Framework.Pdf.PdfPage page) => throw null;
         public Meziantou.Framework.Pdf.PdfPage Add(Meziantou.Framework.Pdf.PdfSize size) => throw null;
         public Meziantou.Framework.Pdf.PdfPage Duplicate(int index) => throw null;
@@ -1763,6 +1832,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<string> Details { get => throw null; }
         public int? ExpectedPageIndex { get => throw null; }
         public bool HasChanges { get => throw null; }
+        internal PdfPageComparison() { }
     }
 
     public sealed class PdfPageElements
@@ -1775,6 +1845,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextElement> Text { get => throw null; }
         public Meziantou.Framework.Pdf.PdfRectangle VisibleBox { get => throw null; }
         public double Width { get => throw null; }
+        internal PdfPageElements() { }
         public static Meziantou.Framework.Pdf.PdfPageElements Create(Meziantou.Framework.Pdf.PdfPage page) => throw null;
     }
 
@@ -1796,6 +1867,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfPageLabelCollection : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<int, Meziantou.Framework.Pdf.PdfPageLabel>>, System.Collections.Generic.IReadOnlyCollection<System.Collections.Generic.KeyValuePair<int, Meziantou.Framework.Pdf.PdfPageLabel>>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal PdfPageLabelCollection() { }
         public void Clear() { }
         public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<int, Meziantou.Framework.Pdf.PdfPageLabel>> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -1844,6 +1916,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle MediaBox { get => throw null; }
         public int PageIndex { get => throw null; }
         public Meziantou.Framework.Pdf.PdfRectangle? TrimBox { get => throw null; }
+        internal PdfPageProductionInfo() { }
     }
 
     public sealed class PdfPageSummary : System.IEquatable<Meziantou.Framework.Pdf.PdfPageSummary>
@@ -1853,6 +1926,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle CropBox { get => throw null; }
         public Meziantou.Framework.Pdf.PdfRectangle MediaBox { get => throw null; }
         public int Rotation { get => throw null; }
+        internal PdfPageSummary() { }
         public bool Equals(Meziantou.Framework.Pdf.PdfPageSummary? other) => throw null;
         public override bool Equals(object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -1880,6 +1954,7 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class PdfPasswordException : Meziantou.Framework.Pdf.PdfException
     {
+        public PdfPasswordException() { }
         public PdfPasswordException(string? message) { }
         public PdfPasswordException(string? message, System.Exception? innerException) { }
     }
@@ -1917,6 +1992,7 @@ namespace Meziantou.Framework.Pdf
 
     public abstract class PdfPattern
     {
+        internal PdfPattern() { }
     }
 
     public sealed class PdfPatternHyphenator : Meziantou.Framework.Pdf.IPdfHyphenator
@@ -1965,18 +2041,21 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfColor? InteriorColor { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfLineEnding StartEnding { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPoint> Vertices { get => throw null; set { } }
+        internal PdfPolyLineAnnotation() { }
     }
 
     public sealed class PdfPolygonAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public Meziantou.Framework.Pdf.PdfColor? InteriorColor { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPoint> Vertices { get => throw null; set { } }
+        internal PdfPolygonAnnotation() { }
     }
 
     public sealed class PdfPopupAnnotation : Meziantou.Framework.Pdf.PdfAnnotation
     {
         public bool IsOpen { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfAnnotation? Parent { get => throw null; }
+        internal PdfPopupAnnotation() { }
     }
 
     public sealed class PdfPortfolio
@@ -1988,6 +2067,7 @@ namespace Meziantou.Framework.Pdf
         public bool SortAscending { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> SortFields { get => throw null; }
         public Meziantou.Framework.Pdf.PdfPortfolioView View { get => throw null; set { } }
+        internal PdfPortfolio() { }
         public Meziantou.Framework.Pdf.PdfPortfolioField AddField(string key, string name, Meziantou.Framework.Pdf.PdfPortfolioFieldType type = Meziantou.Framework.Pdf.PdfPortfolioFieldType.Text) => throw null;
         public void SetSort(bool ascending, params System.Collections.Generic.IEnumerable<string> keys) { }
     }
@@ -2001,6 +2081,7 @@ namespace Meziantou.Framework.Pdf
         public string Name { get => throw null; set { } }
         public int? Order { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfPortfolioFieldType Type { get => throw null; }
+        internal PdfPortfolioField() { }
     }
 
     public enum PdfPortfolioFieldType
@@ -2022,6 +2103,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Dictionary { get => throw null; }
         public int Id { get => throw null; }
         public string Name { get => throw null; }
+        internal PdfPortfolioFolder() { }
     }
 
     public enum PdfPortfolioView
@@ -2038,11 +2120,13 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPageProductionInfo> Pages { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> SpotColorants { get => throw null; }
         public Meziantou.Framework.Pdf.PdfTrapped? Trapped { get => throw null; }
+        internal PdfPrintProductionReport() { }
         public static Meziantou.Framework.Pdf.PdfPrintProductionReport Create(Meziantou.Framework.Pdf.PdfDocument document) => throw null;
     }
 
     public sealed class PdfPushButtonField : Meziantou.Framework.Pdf.PdfFormField
     {
+        internal PdfPushButtonField() { }
     }
 
     public readonly struct PdfQuadrilateral : System.IEquatable<Meziantou.Framework.Pdf.PdfQuadrilateral>
@@ -2085,6 +2169,7 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyList<string> Options { get => throw null; }
         public override string? Value { get => throw null; set { } }
+        internal PdfRadioButtonField() { }
     }
 
     public sealed class PdfRadioButtonOptions : Meziantou.Framework.Pdf.PdfFormFieldOptions
@@ -2137,6 +2222,7 @@ namespace Meziantou.Framework.Pdf
         public string? OverlayText { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfRectangle> Regions { get => throw null; set { } }
         public bool RepeatOverlayText { get => throw null; set { } }
+        internal PdfRedactAnnotation() { }
     }
 
     public sealed class PdfRedactionOptions
@@ -2155,6 +2241,7 @@ namespace Meziantou.Framework.Pdf
         public int RemovedAnnotationCount { get => throw null; }
         public int RemovedGlyphCount { get => throw null; }
         public int RemovedPathCount { get => throw null; }
+        internal PdfRedactionResult() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Objects.PdfReference> FindRetainedResources() => throw null;
     }
 
@@ -2162,10 +2249,12 @@ namespace Meziantou.Framework.Pdf
     {
         public bool Exclude { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> FieldNames { get => throw null; }
+        internal PdfResetFormAction() { }
     }
 
     public sealed class PdfResourceLimitException : Meziantou.Framework.Pdf.PdfException
     {
+        public PdfResourceLimitException() { }
         public PdfResourceLimitException(string? message) { }
         public PdfResourceLimitException(string? message, System.Exception? innerException) { }
     }
@@ -2175,6 +2264,7 @@ namespace Meziantou.Framework.Pdf
         public int Index { get => throw null; }
         public bool IsLatest { get => throw null; }
         public long Length { get => throw null; }
+        internal PdfRevision() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfModification> GetModifications() => throw null;
         public Meziantou.Framework.Pdf.PdfDocument Open(Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
     }
@@ -2184,6 +2274,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRoundTripFailureKind Kind { get => throw null; }
         public string Message { get => throw null; }
         public int? PageIndex { get => throw null; }
+        internal PdfRoundTripFailure() { }
         public override string ToString() => throw null;
     }
 
@@ -2209,6 +2300,7 @@ namespace Meziantou.Framework.Pdf
         public System.ReadOnlyMemory<byte>? SecondOutput { get => throw null; }
         public Meziantou.Framework.Pdf.PdfDocumentSummary? SecondSummary { get => throw null; }
         public bool Succeeded { get => throw null; }
+        internal PdfRoundTripResult() { }
     }
 
     public static class PdfRoundTripValidator
@@ -2222,6 +2314,7 @@ namespace Meziantou.Framework.Pdf
         public bool HasChanges { get => throw null; }
         public System.ReadOnlyMemory<byte> Output { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfSanitizerRepair> Repairs { get => throw null; }
+        internal PdfSanitizationResult() { }
     }
 
     public sealed class PdfSanitizerRepair
@@ -2229,6 +2322,7 @@ namespace Meziantou.Framework.Pdf
         public string Description { get => throw null; }
         public Meziantou.Framework.Pdf.PdfSanitizerRepairKind Kind { get => throw null; }
         public int? PageIndex { get => throw null; }
+        internal PdfSanitizerRepair() { }
         public override string ToString() => throw null;
     }
 
@@ -2273,6 +2367,7 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyList<(Meziantou.Framework.Pdf.PdfOptionalContentStateChange State, Meziantou.Framework.Pdf.PdfOptionalContentGroup Group)> Changes { get => throw null; }
         public bool PreserveRadioButtons { get => throw null; }
+        internal PdfSetOptionalContentStateAction() { }
     }
 
     public abstract class PdfShading
@@ -2280,6 +2375,7 @@ namespace Meziantou.Framework.Pdf
         public bool AntiAlias { get => throw null; init { } }
         public Meziantou.Framework.Pdf.PdfColor? Background { get => throw null; init { } }
         public Meziantou.Framework.Pdf.PdfDeviceColorSpace ColorSpace { get => throw null; }
+        internal PdfShading() { }
         public static Meziantou.Framework.Pdf.PdfShading Axial(Meziantou.Framework.Pdf.PdfDeviceColorSpace colorSpace, double x0, double y0, double x1, double y1, Meziantou.Framework.Pdf.PdfFunction function, bool extendStart = false, bool extendEnd = false) => throw null;
         public static Meziantou.Framework.Pdf.PdfShading CoonsPatchMesh(Meziantou.Framework.Pdf.PdfDeviceColorSpace colorSpace, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPatch> patches) => throw null;
         public static Meziantou.Framework.Pdf.PdfShading FunctionBased(Meziantou.Framework.Pdf.PdfDeviceColorSpace colorSpace, Meziantou.Framework.Pdf.PdfFunction function, double[]? domain = null, Meziantou.Framework.Pdf.PdfMatrix? matrix = null) => throw null;
@@ -2316,6 +2412,7 @@ namespace Meziantou.Framework.Pdf
     {
         public bool IsSigned { get => throw null; }
         public override string? Value { get => throw null; set { } }
+        internal PdfSignatureField() { }
         public void ClearSignature() { }
     }
 
@@ -2343,12 +2440,14 @@ namespace Meziantou.Framework.Pdf
     {
         public Meziantou.Framework.Pdf.PdfTextMatch Match { get => throw null; }
         public Meziantou.Framework.Pdf.PdfTextReplaceFailureKind Reason { get => throw null; }
+        internal PdfSkippedTextMatch() { }
         public override string ToString() => throw null;
     }
 
     public sealed class PdfSoftMask
     {
         public static Meziantou.Framework.Pdf.PdfSoftMask None { get => throw null; }
+        internal PdfSoftMask() { }
         public static Meziantou.Framework.Pdf.PdfSoftMask FromAlpha(Meziantou.Framework.Pdf.PdfForm group, Meziantou.Framework.Pdf.PdfFunction? transfer = null) => throw null;
         public static Meziantou.Framework.Pdf.PdfSoftMask FromLuminosity(Meziantou.Framework.Pdf.PdfForm group, Meziantou.Framework.Pdf.PdfColor? backdrop = null, Meziantou.Framework.Pdf.PdfFunction? transfer = null) => throw null;
     }
@@ -2364,11 +2463,13 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfSquareAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public Meziantou.Framework.Pdf.PdfColor? InteriorColor { get => throw null; set { } }
+        internal PdfSquareAnnotation() { }
     }
 
     public sealed class PdfStampAnnotation : Meziantou.Framework.Pdf.PdfMarkupAnnotation
     {
         public string Icon { get => throw null; set { } }
+        internal PdfStampAnnotation() { }
     }
 
     public enum PdfStandardFont
@@ -2399,6 +2500,7 @@ namespace Meziantou.Framework.Pdf
         public string? Language { get => throw null; set { } }
         public string? Title { get => throw null; set { } }
         public string Type { get => throw null; }
+        internal PdfStructureElement() { }
         public void AddAnnotation(Meziantou.Framework.Pdf.PdfAnnotation annotation) { }
         public Meziantou.Framework.Pdf.PdfStructureElement AddElement(string type) => throw null;
         public Meziantou.Framework.Pdf.Objects.PdfObject? GetAttribute(string owner, string name) => throw null;
@@ -2410,6 +2512,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfStructureElement> Elements { get => throw null; }
         public bool Exists { get => throw null; }
         public System.Collections.Generic.IReadOnlyDictionary<string, string> RoleMap { get => throw null; }
+        internal PdfStructureTree() { }
         public Meziantou.Framework.Pdf.PdfStructureElement AddElement(string type) => throw null;
         public void MapRole(string type, string mappedType) { }
     }
@@ -2419,6 +2522,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<string> FieldNames { get => throw null; }
         public Meziantou.Framework.Pdf.PdfSubmitFormFlags Flags { get => throw null; }
         public System.Uri? Url { get => throw null; }
+        internal PdfSubmitFormAction() { }
     }
 
     [System.Flags]
@@ -2453,6 +2557,7 @@ namespace Meziantou.Framework.Pdf
         public double LineHeight { get => throw null; set { } }
         public System.Collections.Generic.IList<Meziantou.Framework.Pdf.PdfTableRow> Rows { get => throw null; }
         public Meziantou.Framework.Pdf.PdfColor? TextColor { get => throw null; set { } }
+        public PdfTable() { }
         public PdfTable(params System.ReadOnlySpan<Meziantou.Framework.Pdf.PdfTableColumn> columns) { }
         public Meziantou.Framework.Pdf.PdfTableRow AddHeaderRow(params System.ReadOnlySpan<string> cells) => throw null;
         public Meziantou.Framework.Pdf.PdfTableRow AddRow(params System.ReadOnlySpan<string> cells) => throw null;
@@ -2475,6 +2580,7 @@ namespace Meziantou.Framework.Pdf
     {
         public Meziantou.Framework.Pdf.PdfTextAlignment Alignment { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfTableColumnWidth Width { get => throw null; set { } }
+        public PdfTableColumn() { }
         public PdfTableColumn(Meziantou.Framework.Pdf.PdfTableColumnWidth width, Meziantou.Framework.Pdf.PdfTextAlignment alignment = Meziantou.Framework.Pdf.PdfTextAlignment.Left) { }
     }
 
@@ -2505,6 +2611,7 @@ namespace Meziantou.Framework.Pdf
         public double Bottom { get => throw null; }
         public bool IsComplete { get => throw null; }
         public int RowCount { get => throw null; }
+        internal PdfTableDrawResult() { }
     }
 
     public enum PdfTableExtractionFailureKind
@@ -2529,6 +2636,7 @@ namespace Meziantou.Framework.Pdf
         [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, "Table")]
         public bool Succeeded { get => throw null; }
         public Meziantou.Framework.Pdf.PdfExtractedTable? Table { get => throw null; }
+        internal PdfTableExtractionResult() { }
     }
 
     public static class PdfTableExtractor
@@ -2543,6 +2651,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfFont? Font { get => throw null; set { } }
         public double? FontSize { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfColor? TextColor { get => throw null; set { } }
+        public PdfTableRow() { }
         public PdfTableRow(params System.ReadOnlySpan<string> cells) { }
         public Meziantou.Framework.Pdf.PdfTableCell AddCell(string text) => throw null;
     }
@@ -2561,6 +2670,7 @@ namespace Meziantou.Framework.Pdf
         public bool IsOpen { get => throw null; set { } }
         public string? State { get => throw null; set { } }
         public string? StateModel { get => throw null; set { } }
+        internal PdfTextAnnotation() { }
     }
 
     public sealed class PdfTextBlock
@@ -2568,6 +2678,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextLine> Lines { get => throw null; }
         public string Text { get => throw null; }
+        internal PdfTextBlock() { }
         public override string ToString() => throw null;
     }
 
@@ -2626,6 +2737,7 @@ namespace Meziantou.Framework.Pdf
         public bool IsPassword { get => throw null; }
         public int? MaxLength { get => throw null; }
         public override string? Value { get => throw null; set { } }
+        internal PdfTextField() { }
         public void SetValue(string? value, string? displayText) { }
     }
 
@@ -2651,6 +2763,7 @@ namespace Meziantou.Framework.Pdf
         public bool IsVertical { get => throw null; }
         public Meziantou.Framework.Pdf.PdfPoint Origin { get => throw null; }
         public string Text { get => throw null; }
+        internal PdfTextGlyph() { }
         public override string ToString() => throw null;
     }
 
@@ -2659,6 +2772,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextBlock> Blocks { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextLine> Lines { get => throw null; }
         public string Text { get => throw null; }
+        internal PdfTextLayout() { }
         public override string ToString() => throw null;
     }
 
@@ -2668,6 +2782,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextGlyph> Glyphs { get => throw null; }
         public string Text { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextWord> Words { get => throw null; }
+        internal PdfTextLine() { }
         public override string ToString() => throw null;
     }
 
@@ -2675,6 +2790,7 @@ namespace Meziantou.Framework.Pdf
     {
         public Meziantou.Framework.Pdf.PdfTextMarkupKind Kind { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfRectangle> Regions { get => throw null; set { } }
+        internal PdfTextMarkupAnnotation() { }
     }
 
     public enum PdfTextMarkupKind
@@ -2694,6 +2810,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfQuadrilateral> Quadrilaterals { get => throw null; }
         public System.Text.RegularExpressions.Match? RegexMatch { get => throw null; }
         public string Text { get => throw null; }
+        internal PdfTextMatch() { }
         public Meziantou.Framework.Pdf.PdfTextMatch? GetGroup(int groupNumber) => throw null;
         public Meziantou.Framework.Pdf.PdfTextMatch? GetGroup(string groupName) => throw null;
         public override string ToString() => throw null;
@@ -2712,6 +2829,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextMatch> Matches { get => throw null; }
         public System.Collections.Generic.IReadOnlyDictionary<int, Meziantou.Framework.Pdf.PdfRedactionResult> PageResults { get => throw null; }
         public int RemovedGlyphCount { get => throw null; }
+        internal PdfTextRedactionResult() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Objects.PdfReference> FindRetainedResources() => throw null;
     }
 
@@ -2747,6 +2865,7 @@ namespace Meziantou.Framework.Pdf
         public int ReplacedCount { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextMatch> ReplacedMatches { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfSkippedTextMatch> SkippedMatches { get => throw null; }
+        internal PdfTextReplaceResult() { }
     }
 
     public enum PdfTextReplacementFit
@@ -2801,6 +2920,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextGlyph> Glyphs { get => throw null; }
         public string Text { get => throw null; }
+        internal PdfTextWord() { }
         public override string ToString() => throw null;
     }
 
@@ -2809,6 +2929,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfDocument Document { get => throw null; }
         public bool IsColored { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Resources { get => throw null; }
+        internal PdfTilingPattern() { }
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder() => throw null;
     }
 
@@ -2835,12 +2956,14 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class PdfUnknownAction : Meziantou.Framework.Pdf.PdfAction
     {
+        internal PdfUnknownAction() { }
     }
 
     public sealed class PdfUriAction : Meziantou.Framework.Pdf.PdfAction
     {
         public bool IsMap { get => throw null; }
         public System.Uri? Uri { get => throw null; }
+        internal PdfUriAction() { }
     }
 
     public readonly struct PdfVersion : System.IComparable<Meziantou.Framework.Pdf.PdfVersion>, System.IEquatable<Meziantou.Framework.Pdf.PdfVersion>
@@ -2885,6 +3008,7 @@ namespace Meziantou.Framework.Pdf
         public int? NumberOfCopies { get => throw null; set { } }
         public bool? PickTrayByPdfSize { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<(int First, int Last)> PrintPageRanges { get => throw null; set { } }
+        internal PdfViewerPreferences() { }
     }
 
     public sealed class PdfWatermarkOptions
@@ -2923,6 +3047,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfAppearanceCharacteristics AppearanceCharacteristics { get => throw null; }
         public string? AppearanceState { get => throw null; set { } }
         public Meziantou.Framework.Pdf.PdfWidgetHighlightMode HighlightMode { get => throw null; set { } }
+        internal PdfWidgetAnnotation() { }
     }
 
     public enum PdfWidgetHighlightMode
@@ -2939,6 +3064,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfInteractiveForm Form { get => throw null; }
         public bool IsSingleStream { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfXfaPacket> Packets { get => throw null; }
+        internal PdfXfaForm() { }
         public Meziantou.Framework.Pdf.PdfXfaPacket? FindPacket(string name) => throw null;
         public string? GetValue(string path) => throw null;
         public System.Xml.Linq.XElement LoadData() => throw null;
@@ -2950,6 +3076,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfXfaPacket
     {
         public string Name { get => throw null; }
+        internal PdfXfaPacket() { }
         public System.Xml.Linq.XDocument Load() => throw null;
         public void Save(System.Xml.Linq.XDocument document) { }
         public override string ToString() => throw null;
@@ -2959,10 +3086,12 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyDictionary<string, string> SkippedFields { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> UpdatedFields { get => throw null; }
+        internal PdfXfaSynchronizationResult() { }
     }
 
     public sealed class UnsupportedPdfFeatureException : Meziantou.Framework.Pdf.PdfException
     {
+        public UnsupportedPdfFeatureException() { }
         public UnsupportedPdfFeatureException(string? message) { }
         public UnsupportedPdfFeatureException(string? message, System.Exception? innerException) { }
     }
@@ -2975,6 +3104,7 @@ namespace Meziantou.Framework.Pdf.Objects
         bool System.Collections.Generic.ICollection<Meziantou.Framework.Pdf.Objects.PdfObject>.IsReadOnly { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfObject this[int index] { get => throw null; set { } }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
+        public PdfArray() { }
         public PdfArray(params System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.Objects.PdfObject> items) { }
         public void Add(Meziantou.Framework.Pdf.Objects.PdfObject item) { }
         public void Clear() { }
@@ -2999,6 +3129,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
         public static Meziantou.Framework.Pdf.Objects.PdfBoolean True { get => throw null; }
         public bool Value { get => throw null; }
+        internal PdfBoolean() { }
         public static Meziantou.Framework.Pdf.Objects.PdfBoolean Get(bool value) => throw null;
     }
 
@@ -3008,6 +3139,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public Meziantou.Framework.Pdf.Objects.PdfObject? this[Meziantou.Framework.Pdf.Objects.PdfName key] { get => throw null; set { } }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.Objects.PdfName> Keys { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
+        public PdfDictionary() { }
         public PdfDictionary(int capacity) { }
         public void Clear() { }
         public Meziantou.Framework.Pdf.Objects.PdfDictionary CloneShallow() => throw null;
@@ -3015,7 +3147,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public T? Get<T>(Meziantou.Framework.Pdf.Objects.PdfName key) where T : Meziantou.Framework.Pdf.Objects.PdfObject => throw null;
         public bool GetBoolean(Meziantou.Framework.Pdf.Objects.PdfName key, bool defaultValue = false) => throw null;
         public System.Collections.Generic.OrderedDictionary<Meziantou.Framework.Pdf.Objects.PdfName, Meziantou.Framework.Pdf.Objects.PdfObject>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Pdf.Objects.PdfName, Meziantou.Framework.Pdf.Objects.PdfObject>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Pdf.Objects.PdfName,Meziantou.Framework.Pdf.Objects.PdfObject>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Pdf.Objects.PdfName, Meziantou.Framework.Pdf.Objects.PdfObject>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Pdf.Objects.PdfName, Meziantou.Framework.Pdf.Objects.PdfObject>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public long GetInteger(Meziantou.Framework.Pdf.Objects.PdfName key, long defaultValue = 0L) => throw null;
         public Meziantou.Framework.Pdf.Objects.PdfName? GetName(Meziantou.Framework.Pdf.Objects.PdfName key) => throw null;
@@ -3038,12 +3170,14 @@ namespace Meziantou.Framework.Pdf.Objects
         public int Height { get => throw null; }
         public int SourceBitsPerComponent { get => throw null; }
         public int Width { get => throw null; }
+        internal PdfImageSamples() { }
     }
 
     public sealed class PdfIndirectObjectCollection
     {
         public int Count { get => throw null; }
         public int MaxObjectNumber { get => throw null; }
+        internal PdfIndirectObjectCollection() { }
         public Meziantou.Framework.Pdf.Objects.PdfReference Add(Meziantou.Framework.Pdf.Objects.PdfObject value) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.Objects.PdfReference> GetReferences() => throw null;
         public bool Remove(Meziantou.Framework.Pdf.Objects.PdfReference reference) => throw null;
@@ -3057,6 +3191,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public override double DoubleValue { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
         public long Value { get => throw null; }
+        internal PdfInteger() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Pdf.Objects.PdfInteger? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Pdf.Objects.PdfInteger Get(long value) => throw null;
@@ -3081,16 +3216,19 @@ namespace Meziantou.Framework.Pdf.Objects
     {
         public static Meziantou.Framework.Pdf.Objects.PdfNull Instance { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
+        internal PdfNull() { }
     }
 
     public abstract class PdfNumber : Meziantou.Framework.Pdf.Objects.PdfObject
     {
         public abstract double DoubleValue { get; }
+        internal PdfNumber() { }
     }
 
     public abstract class PdfObject
     {
         public abstract Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get; }
+        internal PdfObject() { }
         public override string ToString() => throw null;
     }
 
@@ -3113,6 +3251,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public override double DoubleValue { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
         public double Value { get => throw null; }
+        internal PdfReal() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Pdf.Objects.PdfReal? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Pdf.Objects.PdfReal Get(double value) => throw null;
@@ -3124,6 +3263,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public int Generation { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
         public int ObjectNumber { get => throw null; }
+        internal PdfReference() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Pdf.Objects.PdfReference? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -3136,6 +3276,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public System.ReadOnlyMemory<byte> EncodedData { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Objects.PdfName> Filters { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
+        public PdfStream() { }
         public PdfStream(Meziantou.Framework.Pdf.Objects.PdfDictionary dictionary) { }
         public PdfStream(Meziantou.Framework.Pdf.Objects.PdfDictionary dictionary, System.ReadOnlySpan<byte> data) { }
         public Meziantou.Framework.Pdf.Objects.PdfImageSamples DecodeImageSamples() => throw null;
@@ -3150,6 +3291,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public System.ReadOnlyMemory<byte> Bytes { get => throw null; }
         public bool IsHexadecimal { get => throw null; }
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
+        internal PdfString() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Pdf.Objects.PdfString? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Pdf.Objects.PdfString FromBytes(System.ReadOnlySpan<byte> bytes, bool hexadecimal = false) => throw null;
@@ -3169,6 +3311,7 @@ namespace Meziantou.Framework.Pdf.Rendering
         public bool IsSymbolic { get => throw null; }
         public string Name { get => throw null; }
         public string? StandardName { get => throw null; }
+        internal PdfFontRequest() { }
     }
 
     public enum PdfGlyphRendering
@@ -3275,6 +3418,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Security.Cryptography.HashAlgorithmName HashAlgorithm { get => throw null; }
         public string? Mode { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfCscAuthorizationObject> Objects { get => throw null; }
+        internal PdfCscAuthorizationRequest() { }
     }
 
     public sealed class PdfCscSigner : Meziantou.Framework.Pdf.Signing.PdfExternalSigner
@@ -3285,6 +3429,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate { get => throw null; }
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection Chain { get => throw null; }
         public string CredentialId { get => throw null; }
+        internal PdfCscSigner() { }
         public static System.Threading.Tasks.Task<Meziantou.Framework.Pdf.Signing.PdfCscSigner> CreateAsync(System.Net.Http.HttpClient httpClient, System.Uri serviceUri, string credentialId, Meziantou.Framework.Pdf.Signing.PdfCscAuthorization authorization, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public override System.Threading.Tasks.ValueTask<byte[]> SignAsync(Meziantou.Framework.Pdf.Signing.PdfSignatureRequest request, System.Threading.CancellationToken cancellationToken) => throw null;
     }
@@ -3315,6 +3460,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public bool IsNewObject { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfModificationKind Kind { get => throw null; }
         public int ObjectNumber { get => throw null; }
+        internal PdfModification() { }
         public override string ToString() => throw null;
     }
 
@@ -3333,6 +3479,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public bool ContinueWithoutTimestamp { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfSignatureRequest Request { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<System.Uri> TimestampAuthorities { get => throw null; }
+        internal PdfPreparedSignature() { }
         public byte[] Export() => throw null;
         public static Meziantou.Framework.Pdf.Signing.PdfPreparedSignature Import(System.ReadOnlySpan<byte> state) => throw null;
     }
@@ -3397,6 +3544,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus? TrustService { get => throw null; }
         public System.DateTimeOffset? ValidationTime { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> WeakAlgorithms { get => throw null; }
+        internal PdfSignatureInfo() { }
     }
 
     public enum PdfSignatureLevel
@@ -3447,6 +3595,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Collections.Generic.IReadOnlyList<string> RemovedFields { get => throw null; }
         public bool RemovedValidationData { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Warnings { get => throw null; }
+        internal PdfSignatureRemovalResult() { }
     }
 
     public sealed class PdfSignatureRequest
@@ -3457,6 +3606,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public System.Security.Cryptography.HashAlgorithmName HashAlgorithm { get => throw null; }
         public System.Security.Cryptography.RSASignaturePadding? RsaSignaturePadding { get => throw null; }
         public Meziantou.Framework.Pdf.Signing.PdfSignatureAlgorithm SignatureAlgorithm { get => throw null; }
+        internal PdfSignatureRequest() { }
     }
 
     public sealed class PdfSignatureResult
@@ -3465,6 +3615,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public bool IsTimestamped { get => throw null; }
         public System.Uri? TimestampAuthority { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Signing.PdfTimestampFailure> TimestampFailures { get => throw null; }
+        internal PdfSignatureResult() { }
     }
 
     public sealed class PdfSignatureVerificationOptions
@@ -3503,6 +3654,7 @@ namespace Meziantou.Framework.Pdf.Signing
     {
         public System.Uri Authority { get => throw null; }
         public System.Exception Exception { get => throw null; }
+        internal PdfTimestampFailure() { }
     }
 
     public sealed class PdfTimestampOptions

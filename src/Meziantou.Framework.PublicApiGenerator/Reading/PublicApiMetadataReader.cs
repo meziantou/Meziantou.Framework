@@ -7,7 +7,7 @@ using System.Reflection.PortableExecutable;
 namespace Meziantou.Framework.PublicApiGenerator;
 
 /// <summary>Reads the public API of an assembly from its metadata, without loading it.</summary>
-internal sealed partial class PublicApiMetadataReader : IDisposable
+internal sealed partial class PublicApiMetadataReader
 {
     internal const string MemorySafetyRulesAttributeFullName = "System.Runtime.CompilerServices.MemorySafetyRulesAttribute";
     internal const string RequiresUnsafeAttributeFullName = "System.Diagnostics.CodeAnalysis.RequiresUnsafeAttribute";
@@ -17,20 +17,22 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
     internal const string IUnionInterfaceFullName = "System.Runtime.CompilerServices.IUnion";
     private const GenericParameterAttributes AllowByRefLikeGenericParameterConstraint = (GenericParameterAttributes)0x20;
 
-    private readonly PEReader _peReader;
+    private readonly PEReader? _peReader;
     private readonly MetadataReader _metadataReader;
     private readonly PublicApiReadOptions _options;
     private readonly bool _includeInternalSymbols;
-    private readonly string? _assemblyDirectory;
     private readonly RawTypeProvider _typeProvider;
+    private readonly ReferencedAssemblyResolver _assemblyResolver;
     private readonly InheritedMemberResolver _inheritedMemberResolver;
+    private readonly CustomAttributeDecoder _customAttributeDecoder;
     private readonly Guid _moduleVersionId;
     private readonly string _moduleName;
     private readonly string? _assemblyName;
+    private readonly string? _coreLibraryName;
     private readonly bool _usesUpdatedMemorySafetyRules;
     private readonly Dictionary<TypeDefinitionHandle, bool> _isValueTypeDefinitionCache = [];
     private readonly Dictionary<string, TypeDefinitionHandle> _typeDefinitionsByFullName = new(StringComparer.Ordinal);
-    private Dictionary<string, PrimitiveTypeCode>? _enumUnderlyingTypes;
+    private readonly Dictionary<(string? AssemblyName, string FullName), EnumMetadata?> _enums = [];
 
     // The full names of the TypeDef and TypeRef rows, indexed by row number. Attributes are matched by the full name of their type,
     // so the same names are requested for every symbol.
@@ -40,17 +42,17 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
     // The NullableContextAttribute value that applies to the members of each TypeDef row, or -1 when it is not computed yet
     private readonly short[] _typeNullableContextFlags;
 
-    private PublicApiMetadataReader(PEReader peReader, PublicApiReadOptions options, string? assemblyDirectory)
+    private PublicApiMetadataReader(ReferencedAssemblyResolver assemblyResolver, PEReader? peReader, PublicApiReadOptions options)
     {
         _peReader = peReader;
-        _metadataReader = peReader.GetMetadataReader();
+        _assemblyResolver = assemblyResolver;
+        _metadataReader = assemblyResolver.MainModule.Reader;
         _typeDefinitionFullNames = new string?[_metadataReader.TypeDefinitions.Count + 1];
         _typeReferenceFullNames = new string?[_metadataReader.TypeReferences.Count + 1];
         _typeNullableContextFlags = new short[_metadataReader.TypeDefinitions.Count + 1];
         _typeNullableContextFlags.AsSpan().Fill(-1);
         _options = options;
         _includeInternalSymbols = options.IncludeInternalSymbols;
-        _assemblyDirectory = assemblyDirectory;
 
         var moduleDefinition = _metadataReader.GetModuleDefinition();
         _moduleVersionId = _metadataReader.GetGuid(moduleDefinition.Mvid);
@@ -64,21 +66,40 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
             _typeDefinitionsByFullName.TryAdd(GetTypeDefinitionFullName(typeDefinitionHandle), typeDefinitionHandle);
         }
 
-        _typeProvider = new RawTypeProvider(_assemblyName ?? _moduleName, GetCoreLibraryName(), IsValueTypeDefinition, GetUnderlyingEnumType);
-        _inheritedMemberResolver = new InheritedMemberResolver(_metadataReader, assemblyDirectory, _includeInternalSymbols);
+        _coreLibraryName = GetCoreLibraryName();
+        _typeProvider = new RawTypeProvider(_assemblyName ?? _moduleName, _coreLibraryName, IsValueTypeDefinition);
+        _customAttributeDecoder = new CustomAttributeDecoder(_metadataReader, _typeProvider, SignatureValidator, GetUnderlyingEnumType);
+        _inheritedMemberResolver = new InheritedMemberResolver(assemblyResolver, _includeInternalSymbols);
     }
 
-    // The directory of the assembly is used to read the enums and the base types declared in the referenced assemblies that are next to it
+    private SignatureValidator SignatureValidator => _assemblyResolver.MainModule.SignatureValidator;
+
+    /// <summary>Reads an assembly from its image.</summary>
+    /// <param name="peReader">The image of the assembly.</param>
+    /// <param name="options">The options of the reader.</param>
+    /// <param name="assemblyDirectory">The directory of the assembly, used to find the assemblies it references.</param>
+    /// <exception cref="BadImageFormatException">The metadata of the assembly is not valid.</exception>
     public static PublicApiAssembly Read(PEReader peReader, PublicApiReadOptions? options, string? assemblyDirectory = null)
     {
-        if (!peReader.HasMetadata)
-            throw new InvalidOperationException("The file does not contain .NET metadata.");
-
-        using var reader = new PublicApiMetadataReader(peReader, options ?? new PublicApiReadOptions(), assemblyDirectory);
-        return reader.ReadAssembly();
+        return Read(MetadataModule.GetMetadataReader(peReader), peReader, options, assemblyDirectory, loadedAssembly: null);
     }
 
-    public void Dispose() => _inheritedMemberResolver.Dispose();
+    /// <summary>Reads a loaded assembly from its metadata in memory.</summary>
+    /// <param name="metadataReader">The metadata of the assembly.</param>
+    /// <param name="options">The options of the reader.</param>
+    /// <param name="assemblyDirectory">The directory of the assembly, used to find the assemblies it references.</param>
+    /// <param name="loadedAssembly">The loaded assembly. The assemblies it references are also searched in its load context.</param>
+    /// <exception cref="BadImageFormatException">The metadata of the assembly is not valid.</exception>
+    public static PublicApiAssembly Read(MetadataReader metadataReader, PublicApiReadOptions? options, string? assemblyDirectory, Assembly loadedAssembly)
+    {
+        return Read(metadataReader, peReader: null, options, assemblyDirectory, loadedAssembly);
+    }
+
+    private static PublicApiAssembly Read(MetadataReader metadataReader, PEReader? peReader, PublicApiReadOptions? options, string? assemblyDirectory, Assembly? loadedAssembly)
+    {
+        using var assemblyResolver = new ReferencedAssemblyResolver(metadataReader, assemblyDirectory, loadedAssembly);
+        return new PublicApiMetadataReader(assemblyResolver, peReader, options ?? new PublicApiReadOptions()).ReadAssembly();
+    }
 
     private PublicApiAssembly ReadAssembly()
     {
@@ -124,8 +145,7 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
                 cultureName = null;
             }
 
-            var token = assemblyDefinition.GetAssemblyName().GetPublicKeyToken();
-            publicKeyToken = token is { Length: > 0 } ? Convert.ToHexStringLower(token) : null;
+            publicKeyToken = GetPublicKeyToken(assemblyDefinition);
             attributes = ReadAttributes(assemblyDefinition.GetCustomAttributes());
         }
         else
@@ -139,7 +159,7 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
         var targetFramework = _options.TargetFramework;
         if (string.IsNullOrWhiteSpace(targetFramework))
         {
-            targetFramework = targetFrameworkMoniker is null ? null : PublicApiTargetFramework.TryConvertFrameworkMonikerToTargetFramework(targetFrameworkMoniker) ?? targetFrameworkMoniker;
+            targetFramework = targetFrameworkMoniker is null ? null : PublicApiTargetFramework.TryConvertFrameworkMonikerToTargetFramework(targetFrameworkMoniker, PublicApiTargetFramework.GetTargetPlatformFromMetadata(_metadataReader)) ?? targetFrameworkMoniker;
         }
 
         return new PublicApiAssembly(
@@ -160,6 +180,23 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
         };
     }
 
+    private string? GetPublicKeyToken(AssemblyDefinition assemblyDefinition)
+    {
+        if (assemblyDefinition.PublicKey.IsNil)
+            return null;
+
+        try
+        {
+            var assemblyName = new AssemblyName();
+            assemblyName.SetPublicKey(_metadataReader.GetBlobBytes(assemblyDefinition.PublicKey));
+            return assemblyName.GetPublicKeyToken() is { Length: > 0 } token ? Convert.ToHexStringLower(token) : null;
+        }
+        catch (System.Security.SecurityException ex)
+        {
+            throw new BadImageFormatException("The public key of the assembly is not valid.", ex);
+        }
+    }
+
     private ImmutableArray<string> ReadAssemblyReferences()
     {
         var names = new SortedSet<string>(AssemblyReferenceNameComparer.Instance);
@@ -177,6 +214,9 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
 
     private (ImmutableArray<PublicApiPdbReference> PdbReferences, bool HasEmbeddedPdb) ReadDebugDirectory()
     {
+        if (_peReader is null)
+            return ([], false);
+
         try
         {
             var pdbReferences = ImmutableArray.CreateBuilder<PublicApiPdbReference>();
@@ -240,21 +280,9 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
     {
         var rowNumber = MetadataTokens.GetRowNumber(handle);
         if ((uint)rowNumber < (uint)_typeDefinitionFullNames.Length)
-            return _typeDefinitionFullNames[rowNumber] ??= ComputeTypeDefinitionFullName(handle);
+            return _typeDefinitionFullNames[rowNumber] ??= MetadataTypeName.GetFullName(_metadataReader, handle);
 
-        return ComputeTypeDefinitionFullName(handle);
-    }
-
-    private string ComputeTypeDefinitionFullName(TypeDefinitionHandle handle)
-    {
-        var typeDefinition = _metadataReader.GetTypeDefinition(handle);
-        var name = _metadataReader.GetString(typeDefinition.Name);
-        var declaringTypeHandle = typeDefinition.GetDeclaringType();
-        if (!declaringTypeHandle.IsNil)
-            return GetTypeDefinitionFullName(declaringTypeHandle) + "+" + name;
-
-        var namespaceName = typeDefinition.Namespace.IsNil ? string.Empty : _metadataReader.GetString(typeDefinition.Namespace);
-        return namespaceName.Length == 0 ? name : namespaceName + "." + name;
+        return MetadataTypeName.GetFullName(_metadataReader, handle);
     }
 
     private bool IsValueTypeDefinition(TypeDefinitionHandle handle)
@@ -306,20 +334,9 @@ internal sealed partial class PublicApiMetadataReader : IDisposable
     {
         var rowNumber = MetadataTokens.GetRowNumber(handle);
         if ((uint)rowNumber < (uint)_typeReferenceFullNames.Length)
-            return _typeReferenceFullNames[rowNumber] ??= ComputeTypeReferenceFullName(handle);
+            return _typeReferenceFullNames[rowNumber] ??= MetadataTypeName.GetFullName(_metadataReader, handle);
 
-        return ComputeTypeReferenceFullName(handle);
-    }
-
-    private string ComputeTypeReferenceFullName(TypeReferenceHandle handle)
-    {
-        var typeReference = _metadataReader.GetTypeReference(handle);
-        var name = _metadataReader.GetString(typeReference.Name);
-        if (typeReference.ResolutionScope.Kind == HandleKind.TypeReference)
-            return GetTypeFullName(typeReference.ResolutionScope) + "+" + name;
-
-        var namespaceName = typeReference.Namespace.IsNil ? string.Empty : _metadataReader.GetString(typeReference.Namespace);
-        return namespaceName.Length == 0 ? name : namespaceName + "." + name;
+        return MetadataTypeName.GetFullName(_metadataReader, handle);
     }
 
     private string GetAttributeTypeFullName(CustomAttribute attribute)

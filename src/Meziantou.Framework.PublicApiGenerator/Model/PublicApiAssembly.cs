@@ -67,7 +67,7 @@ public sealed class PublicApiAssembly
 
     /// <summary>
     /// Gets the target framework of the assembly. It is the value provided by <see cref="PublicApiReadOptions.TargetFramework"/>, unchanged,
-    /// or the short name inferred from the <c>TargetFrameworkAttribute</c> of the assembly (e.g. <c>net8.0</c>). It is <see langword="null"/> when it is unknown.
+    /// or the short name inferred from the <c>TargetFrameworkAttribute</c> and the <c>TargetPlatformAttribute</c> of the assembly (e.g. <c>net8.0</c> or <c>net8.0-windows</c>). It is <see langword="null"/> when it is unknown.
     /// </summary>
     public string? TargetFramework { get; }
 

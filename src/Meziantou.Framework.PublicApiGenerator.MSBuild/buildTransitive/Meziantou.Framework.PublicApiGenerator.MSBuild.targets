@@ -1,3 +1,0 @@
-<Project>
-  <Import Project="../build/Meziantou.Framework.PublicApiGenerator.MSBuild.targets" />
-</Project>

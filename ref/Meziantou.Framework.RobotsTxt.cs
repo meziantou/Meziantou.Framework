@@ -10,6 +10,7 @@ namespace Meziantou.Framework.RobotsTxt
         public bool IsTruncated { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.RobotsTxt.RobotsParseError> ParseErrors { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Sitemaps { get => throw null; }
+        internal RobotsFile() { }
         public System.TimeSpan? GetCrawlDelay(string userAgent) => throw null;
         public Meziantou.Framework.RobotsTxt.RobotsGroup? GetGroup(string userAgent) => throw null;
         public bool IsAllowed(string userAgent, System.Uri uri) => throw null;
@@ -29,6 +30,7 @@ namespace Meziantou.Framework.RobotsTxt
         public System.TimeSpan? CrawlDelay { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.RobotsTxt.RobotsRule> Rules { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> UserAgents { get => throw null; }
+        internal RobotsGroup() { }
         public bool IsAllowed(System.ReadOnlySpan<char> path) => throw null;
         public bool IsAllowed(string path) => throw null;
         public bool Matches(string userAgent) => throw null;

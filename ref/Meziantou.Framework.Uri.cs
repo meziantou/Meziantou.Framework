@@ -95,6 +95,7 @@ namespace Meziantou.Framework
         public string Protocol { get => throw null; }
         public string Search { get => throw null; }
         public string Username { get => throw null; }
+        internal UrlPattern() { }
         public static Meziantou.Framework.UrlPattern Create(Meziantou.Framework.UrlPatternInit init) => throw null;
         public static Meziantou.Framework.UrlPattern Create(string pattern) => throw null;
         public static Meziantou.Framework.UrlPattern Create(Meziantou.Framework.UrlPatternInit init, Meziantou.Framework.UrlPatternOptions? options) => throw null;
@@ -115,6 +116,7 @@ namespace Meziantou.Framework
     {
         public int Count { get => throw null; }
         public Meziantou.Framework.UrlPattern this[int index] { get => throw null; }
+        public UrlPatternCollection() { }
         public UrlPatternCollection(System.Collections.Generic.IEnumerable<Meziantou.Framework.UrlPattern> patterns) { }
         public void Add(Meziantou.Framework.UrlPattern pattern) { }
         public Meziantou.Framework.UrlPattern Add(Meziantou.Framework.UrlPatternInit init) => throw null;
@@ -142,10 +144,12 @@ namespace Meziantou.Framework
     {
         public System.Collections.Generic.IReadOnlyDictionary<string, string?> Groups { get => throw null; }
         public string Input { get => throw null; }
+        internal UrlPatternComponentResult() { }
     }
 
     public sealed class UrlPatternException : System.Exception
     {
+        public UrlPatternException() { }
         public UrlPatternException(string? message) { }
         public UrlPatternException(string? message, System.Exception? innerException) { }
     }
@@ -167,6 +171,7 @@ namespace Meziantou.Framework
     {
         public Meziantou.Framework.UrlPatternInit? Init { get => throw null; }
         public string? Url { get => throw null; }
+        internal UrlPatternInput() { }
     }
 
     public sealed class UrlPatternOptions
@@ -185,5 +190,6 @@ namespace Meziantou.Framework
         public Meziantou.Framework.UrlPatternComponentResult Protocol { get => throw null; }
         public Meziantou.Framework.UrlPatternComponentResult Search { get => throw null; }
         public Meziantou.Framework.UrlPatternComponentResult Username { get => throw null; }
+        internal UrlPatternResult() { }
     }
 }

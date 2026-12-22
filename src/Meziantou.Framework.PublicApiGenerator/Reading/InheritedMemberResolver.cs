@@ -1,60 +1,51 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 
 namespace Meziantou.Framework.PublicApiGenerator;
 
 /// <summary>
 /// Finds the members a type inherits from its base types. The base types that are declared in another assembly are read from the
-/// metadata of that assembly, which is looked up next to the assembly being read, then in the assemblies of the current runtime.
-/// The base types that cannot be found are ignored.
+/// metadata of that assembly (see <see cref="ReferencedAssemblyResolver"/>). The base types that cannot be found are ignored.
 /// </summary>
-internal sealed class InheritedMemberResolver : IDisposable
+internal sealed class InheritedMemberResolver
 {
     private const int MaxDepth = 256;
-    private const int MaxForwarderDepth = 8;
 
-    private static readonly Lazy<Dictionary<string, string>> PlatformAssemblies = new(GetPlatformAssemblies);
+    // An invalid generic type can inherit from a type constructed with itself, whose name grows at each level
+    private const int MaxTypeNameLength = 64 * 1024;
 
-    private readonly Module _mainModule;
-    private readonly string? _assemblyDirectory;
+    private readonly ReferencedAssemblyResolver _assemblyResolver;
     private readonly bool _includeInternalSymbols;
-    private readonly Dictionary<string, Module?> _modules = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<TypeDefinitionHandle, InheritedMemberSet> _inheritedMembers = [];
-    private readonly List<PEReader> _peReaders = [];
 
+    // The members of the non-generic types, as collected by CollectMembers
+    private readonly Dictionary<(MetadataModule Module, TypeDefinitionHandle Handle), InheritedMember[]> _membersByType = [];
+
+    /// <param name="assemblyResolver">The assembly being read, and the assemblies it references.</param>
     /// <param name="includeInternalSymbols">Whether the internal members of the types declared in the assembly being read are considered, as they are part of its API.</param>
-    public InheritedMemberResolver(MetadataReader metadataReader, string? assemblyDirectory, bool includeInternalSymbols = false)
+    public InheritedMemberResolver(ReferencedAssemblyResolver assemblyResolver, bool includeInternalSymbols)
     {
-        _mainModule = new Module(metadataReader);
-        _assemblyDirectory = assemblyDirectory;
+        _assemblyResolver = assemblyResolver;
         _includeInternalSymbols = includeInternalSymbols;
     }
 
-    public void Dispose()
-    {
-        foreach (var peReader in _peReaders)
-        {
-            peReader.Dispose();
-        }
-
-        _peReaders.Clear();
-        _modules.Clear();
-    }
+    private MetadataModule MainModule => _assemblyResolver.MainModule;
 
     /// <summary>Gets the parameters of a method, as compared by <see cref="InheritedMemberSet"/>.</summary>
     /// <param name="typeArguments">The type arguments of the declaring type. When it is not set, its generic parameters are left as is.</param>
-    public static string GetParameterList(MetadataReader reader, MethodDefinition method, ImmutableArray<string> typeArguments = default)
+    public static string GetParameterList(MetadataModule module, MethodDefinition method, ImmutableArray<string> typeArguments = default)
     {
+        module.SignatureValidator.ValidateMember(method.Signature);
         var signature = method.DecodeSignature(SignatureTypeProvider.Instance, typeArguments);
-        return GetParameterList(reader, method, signature.ParameterTypes);
+        return GetParameterList(module.Reader, method, signature.ParameterTypes);
     }
 
     /// <summary>Gets the parameters of an indexer, as compared by <see cref="InheritedMemberSet"/>.</summary>
     /// <param name="typeArguments">The type arguments of the declaring type. When it is not set, its generic parameters are left as is.</param>
-    public static string GetParameterList(MetadataReader reader, PropertyDefinition property, ImmutableArray<string> typeArguments = default)
+    public static string GetParameterList(MetadataModule module, PropertyDefinition property, ImmutableArray<string> typeArguments = default)
     {
+        module.SignatureValidator.ValidateMember(property.Signature);
         var parameterTypes = property.DecodeSignature(SignatureTypeProvider.Instance, typeArguments).ParameterTypes;
         if (parameterTypes.IsEmpty)
             return string.Empty;
@@ -65,7 +56,7 @@ internal sealed class InheritedMemberResolver : IDisposable
         if (accessorHandle.IsNil)
             return InheritedMemberSet.GetParameterList(parameterTypes.Select(type => type.Name));
 
-        return GetParameterList(reader, reader.GetMethodDefinition(accessorHandle), parameterTypes);
+        return GetParameterList(module.Reader, module.Reader.GetMethodDefinition(accessorHandle), parameterTypes);
     }
 
     // parameterTypes can be shorter than the parameters of the method, as the value of a set accessor is not a parameter of the indexer
@@ -106,7 +97,7 @@ internal sealed class InheritedMemberResolver : IDisposable
         return InheritedMemberSet.GetParameterList(names);
     }
 
-    private static bool HasReadOnlyReferenceAttribute(MetadataReader reader, Parameter parameter)
+    internal static bool HasReadOnlyReferenceAttribute(MetadataReader reader, Parameter parameter)
     {
         foreach (var attributeHandle in parameter.GetCustomAttributes())
         {
@@ -118,7 +109,7 @@ internal sealed class InheritedMemberResolver : IDisposable
                 _ => default(EntityHandle),
             };
 
-            if (InheritedMemberSet.IsReadOnlyReferenceAttribute(GetTypeFullName(reader, attributeType)))
+            if (InheritedMemberSet.IsReadOnlyReferenceAttribute(MetadataTypeName.GetFullName(reader, attributeType)))
                 return true;
         }
 
@@ -128,7 +119,7 @@ internal sealed class InheritedMemberResolver : IDisposable
     /// <summary>Gets a value indicating whether a type used by the assembly being read is an interface. It is <see langword="null"/> when the type cannot be found.</summary>
     public bool? IsInterface(EntityHandle handle)
     {
-        if (ResolveTypeDefinition(_mainModule, handle) is not { } definition)
+        if (_assemblyResolver.ResolveTypeDefinition(MainModule, handle) is not { } definition)
             return null;
 
         return (definition.Module.Reader.GetTypeDefinition(definition.Handle).Attributes & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Interface;
@@ -141,18 +132,18 @@ internal sealed class InheritedMemberResolver : IDisposable
             return result;
 
         result = new InheritedMemberSet();
-        var typeDefinition = _mainModule.Reader.GetTypeDefinition(typeDefinitionHandle);
+        var typeDefinition = MainModule.Reader.GetTypeDefinition(typeDefinitionHandle);
         if ((typeDefinition.Attributes & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Interface)
         {
-            AddBaseInterfaceMembers(result, new ResolvedType(_mainModule, typeDefinitionHandle, TypeArguments: default), new HashSet<string>(StringComparer.Ordinal), depth: 0);
+            AddBaseInterfaceMembers(result, new ResolvedType(MainModule, typeDefinitionHandle, TypeArguments: default), new HashSet<string>(StringComparer.Ordinal), depth: 0);
         }
         else
         {
-            var current = new ResolvedType(_mainModule, typeDefinitionHandle, TypeArguments: default);
+            var current = new ResolvedType(MainModule, typeDefinitionHandle, TypeArguments: default);
             for (var depth = 0; depth < MaxDepth; depth++)
             {
                 var baseTypeHandle = current.Module.Reader.GetTypeDefinition(current.Handle).BaseType;
-                if (baseTypeHandle.IsNil || ResolveType(current.Module, baseTypeHandle, current.TypeArguments) is not { } baseType)
+                if (baseTypeHandle.IsNil || ResolveType(current.Module, baseTypeHandle, current.TypeArguments) is not { } baseType || baseType.Name.Length > MaxTypeNameLength)
                     break;
 
                 AddMembers(result, baseType.Type);
@@ -161,6 +152,62 @@ internal sealed class InheritedMemberResolver : IDisposable
         }
 
         _inheritedMembers.Add(typeDefinitionHandle, result);
+        return result;
+    }
+
+    /// <summary>
+    /// Gets the accessibility of the property overridden by a property of the assembly being read: the one of its most accessible accessor.
+    /// It is <see cref="MethodAttributes.PrivateScope"/> when the overridden property cannot be found.
+    /// </summary>
+    public MethodAttributes GetOverriddenPropertyAccessibility(TypeDefinitionHandle typeDefinitionHandle, string name, string parameterList)
+    {
+        var result = MethodAttributes.PrivateScope;
+        var current = new ResolvedType(MainModule, typeDefinitionHandle, TypeArguments: default);
+        for (var depth = 0; depth < MaxDepth; depth++)
+        {
+            var baseTypeHandle = current.Module.Reader.GetTypeDefinition(current.Handle).BaseType;
+            if (baseTypeHandle.IsNil || ResolveType(current.Module, baseTypeHandle, current.TypeArguments) is not { } baseType || baseType.Name.Length > MaxTypeNameLength)
+                break;
+
+            current = baseType.Type;
+            var reader = current.Module.Reader;
+            foreach (var propertyHandle in reader.GetTypeDefinition(current.Handle).GetProperties())
+            {
+                var property = reader.GetPropertyDefinition(propertyHandle);
+                if (!reader.StringComparer.Equals(property.Name, name) || !string.Equals(GetParameterList(current.Module, property, current.TypeArguments), parameterList, StringComparison.Ordinal))
+                    continue;
+
+                var accessors = property.GetAccessors();
+                AddAccessor(accessors.Getter);
+                AddAccessor(accessors.Setter);
+
+                // The property that is overridden can itself override only one of the accessors
+                if (!accessors.Getter.IsNil && !accessors.Setter.IsNil)
+                    return result;
+
+                break;
+
+                void AddAccessor(MethodDefinitionHandle accessorHandle)
+                {
+                    if (accessorHandle.IsNil)
+                        return;
+
+                    var accessibility = reader.GetMethodDefinition(accessorHandle).Attributes & MethodAttributes.MemberAccessMask;
+
+                    // A protected internal member of another assembly is overridden by a protected member
+                    if (accessibility == MethodAttributes.FamORAssem && !ReferenceEquals(current.Module, MainModule))
+                    {
+                        accessibility = MethodAttributes.Family;
+                    }
+
+                    if (PublicApiMetadataReader.GetAccessibilityRank(accessibility) > PublicApiMetadataReader.GetAccessibilityRank(result))
+                    {
+                        result = accessibility;
+                    }
+                }
+            }
+        }
+
         return result;
     }
 
@@ -173,7 +220,7 @@ internal sealed class InheritedMemberResolver : IDisposable
         foreach (var interfaceImplementationHandle in reader.GetTypeDefinition(type.Handle).GetInterfaceImplementations())
         {
             var interfaceHandle = reader.GetInterfaceImplementation(interfaceImplementationHandle).Interface;
-            if (ResolveType(type.Module, interfaceHandle, type.TypeArguments) is not { } baseInterface)
+            if (ResolveType(type.Module, interfaceHandle, type.TypeArguments) is not { } baseInterface || baseInterface.Name.Length > MaxTypeNameLength)
                 continue;
 
             if (!visitedInterfaces.Add(baseInterface.Name))
@@ -191,12 +238,12 @@ internal sealed class InheritedMemberResolver : IDisposable
         InheritedMember[] members;
         if (type.TypeArguments.IsDefault)
         {
-            if (!type.Module.InheritedMembers.TryGetValue(type.Handle, out members!))
+            if (!_membersByType.TryGetValue((type.Module, type.Handle), out members!))
             {
                 var list = new List<InheritedMember>();
                 CollectMembers(list, type);
                 members = [.. list];
-                type.Module.InheritedMembers.Add(type.Handle, members);
+                _membersByType.Add((type.Module, type.Handle), members);
             }
         }
         else
@@ -215,7 +262,7 @@ internal sealed class InheritedMemberResolver : IDisposable
     private void CollectMembers(List<InheritedMember> result, ResolvedType type)
     {
         var reader = type.Module.Reader;
-        var includeInternals = _includeInternalSymbols && ReferenceEquals(type.Module, _mainModule);
+        var includeInternals = _includeInternalSymbols && ReferenceEquals(type.Module, MainModule);
         var typeDefinition = reader.GetTypeDefinition(type.Handle);
         foreach (var fieldHandle in typeDefinition.GetFields())
         {
@@ -232,7 +279,7 @@ internal sealed class InheritedMemberResolver : IDisposable
             var accessors = property.GetAccessors();
             if (IsVisible(reader, accessors.Getter, includeInternals) || IsVisible(reader, accessors.Setter, includeInternals))
             {
-                result.Add(new(InheritedMemberKind.Property, reader.GetString(property.Name), Arity: 0, GetParameterList(reader, property, type.TypeArguments)));
+                result.Add(new(InheritedMemberKind.Property, reader.GetString(property.Name), Arity: 0, GetParameterList(type.Module, property, type.TypeArguments)));
             }
         }
 
@@ -254,6 +301,7 @@ internal sealed class InheritedMemberResolver : IDisposable
                 continue;
 
             var name = reader.GetString(method.Name);
+            type.Module.SignatureValidator.ValidateMember(method.Signature);
             var signature = method.DecodeSignature(SignatureTypeProvider.Instance, type.TypeArguments);
             if (InheritedMemberSet.IsDestructor(name, method.Attributes.HasFlag(MethodAttributes.Static), signature.ParameterTypes.Length))
                 continue;
@@ -262,7 +310,7 @@ internal sealed class InheritedMemberResolver : IDisposable
         }
 
         var genericParameterCount = typeDefinition.GetGenericParameters().Count;
-        foreach (var nestedTypeHandle in typeDefinition.GetNestedTypes())
+        foreach (var nestedTypeHandle in type.Module.GetNestedTypes(type.Handle))
         {
             var nestedType = reader.GetTypeDefinition(nestedTypeHandle);
             var nestedTypeVisibility = nestedType.Attributes & TypeAttributes.VisibilityMask;
@@ -301,7 +349,7 @@ internal sealed class InheritedMemberResolver : IDisposable
     }
 
     // typeArguments are the type arguments of the type that refers to the handle, expressed with the generic parameters of the type being read
-    private (ResolvedType Type, string Name)? ResolveType(Module module, EntityHandle handle, ImmutableArray<string> typeArguments)
+    private (ResolvedType Type, string Name)? ResolveType(MetadataModule module, EntityHandle handle, ImmutableArray<string> typeArguments)
     {
         SignatureType type;
         switch (handle.Kind)
@@ -315,6 +363,7 @@ internal sealed class InheritedMemberResolver : IDisposable
                 break;
 
             case HandleKind.TypeSpecification:
+                module.SignatureValidator.ValidateTypeSpecification((TypeSpecificationHandle)handle);
                 type = module.Reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(SignatureTypeProvider.Instance, typeArguments);
                 break;
 
@@ -322,233 +371,19 @@ internal sealed class InheritedMemberResolver : IDisposable
                 return null;
         }
 
-        if (ResolveTypeDefinition(module, type.Handle) is not { } definition)
+        if (_assemblyResolver.ResolveTypeDefinition(module, type.Handle) is not { } definition)
             return null;
 
         return (new ResolvedType(definition.Module, definition.Handle, type.TypeArguments), type.Name);
     }
 
-    private (Module Module, TypeDefinitionHandle Handle)? ResolveTypeDefinition(Module module, EntityHandle handle)
-    {
-        switch (handle.Kind)
-        {
-            case HandleKind.TypeDefinition:
-                return (module, (TypeDefinitionHandle)handle);
-
-            case HandleKind.TypeReference:
-                {
-                    var reader = module.Reader;
-                    var fullName = GetTypeFullName(reader, handle);
-
-                    // A nested type is declared in the same module as its containing type
-                    var typeReference = reader.GetTypeReference((TypeReferenceHandle)handle);
-                    while (typeReference.ResolutionScope.Kind == HandleKind.TypeReference)
-                    {
-                        typeReference = reader.GetTypeReference((TypeReferenceHandle)typeReference.ResolutionScope);
-                    }
-
-                    var declaringModule = typeReference.ResolutionScope.Kind switch
-                    {
-                        HandleKind.AssemblyReference => GetModule(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)typeReference.ResolutionScope).Name)),
-                        HandleKind.ModuleDefinition => module,
-                        _ => null,
-                    };
-
-                    if (FindType(declaringModule, fullName, depth: 0) is not { } result)
-                        return null;
-
-                    return (result.Module, result.Handle);
-                }
-
-            default:
-                return null;
-        }
-    }
-
-    private ResolvedType? FindType(Module? module, string fullName, int depth)
-    {
-        if (module is null || depth > MaxForwarderDepth)
-            return null;
-
-        if (module.Types.TryGetValue(fullName, out var handle))
-            return new ResolvedType(module, handle, TypeArguments: default);
-
-        // The type forwarders of a nested type refer to the type forwarder of its containing type
-        var separatorIndex = fullName.IndexOf('+', StringComparison.Ordinal);
-        var topLevelTypeName = separatorIndex < 0 ? fullName : fullName[..separatorIndex];
-        if (module.TypeForwarders.TryGetValue(topLevelTypeName, out var assemblyName))
-            return FindType(GetModule(assemblyName), fullName, depth + 1);
-
-        return null;
-    }
-
-    private Module? GetModule(string assemblyName)
-    {
-        if (_modules.TryGetValue(assemblyName, out var module))
-            return module;
-
-        if (_assemblyDirectory is not null)
-        {
-            module = OpenModule(Path.Combine(_assemblyDirectory, assemblyName + ".dll")) ?? OpenModule(Path.Combine(_assemblyDirectory, assemblyName + ".exe"));
-        }
-
-        if (module is null && PlatformAssemblies.Value.TryGetValue(assemblyName, out var path))
-        {
-            module = OpenModule(path);
-        }
-
-        _modules.Add(assemblyName, module);
-        return module;
-    }
-
-    private Module? OpenModule(string path)
-    {
-        if (!File.Exists(path))
-            return null;
-
-        PEReader? peReader = null;
-        try
-        {
-            var stream = File.OpenRead(path);
-            try
-            {
-                peReader = new PEReader(stream);
-            }
-            catch
-            {
-                stream.Dispose();
-                throw;
-            }
-
-            if (peReader.HasMetadata)
-            {
-                var module = new Module(peReader.GetMetadataReader());
-                _peReaders.Add(peReader);
-                peReader = null;
-                return module;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
-        {
-        }
-        finally
-        {
-            peReader?.Dispose();
-        }
-
-        return null;
-    }
-
-    // The assemblies of the runtime that runs the generator, which is how reflection resolves the base types
-    private static Dictionary<string, string> GetPlatformAssemblies()
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string platformAssemblies)
-        {
-            foreach (var path in platformAssemblies.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                result.TryAdd(Path.GetFileNameWithoutExtension(path), path);
-            }
-        }
-
-        return result;
-    }
-
-    // Returns the full name of a TypeDef or a TypeRef, using '+' for nested types
-    private static string GetTypeFullName(MetadataReader reader, EntityHandle handle)
-    {
-        StringHandle nameHandle;
-        StringHandle namespaceHandle;
-        EntityHandle declaringType;
-        switch (handle.Kind)
-        {
-            case HandleKind.TypeDefinition:
-                {
-                    var typeDefinition = reader.GetTypeDefinition((TypeDefinitionHandle)handle);
-                    nameHandle = typeDefinition.Name;
-                    namespaceHandle = typeDefinition.Namespace;
-                    declaringType = typeDefinition.GetDeclaringType();
-                    break;
-                }
-
-            case HandleKind.TypeReference:
-                {
-                    var typeReference = reader.GetTypeReference((TypeReferenceHandle)handle);
-                    nameHandle = typeReference.Name;
-                    namespaceHandle = typeReference.Namespace;
-                    declaringType = typeReference.ResolutionScope.Kind == HandleKind.TypeReference ? typeReference.ResolutionScope : default;
-                    break;
-                }
-
-            default:
-                return string.Empty;
-        }
-
-        var name = reader.GetString(nameHandle);
-        if (!declaringType.IsNil)
-            return GetTypeFullName(reader, declaringType) + "+" + name;
-
-        var namespaceName = namespaceHandle.IsNil ? string.Empty : reader.GetString(namespaceHandle);
-        return namespaceName.Length == 0 ? name : namespaceName + "." + name;
-    }
-
-    private readonly record struct ResolvedType(Module Module, TypeDefinitionHandle Handle, ImmutableArray<string> TypeArguments);
+    private readonly record struct ResolvedType(MetadataModule Module, TypeDefinitionHandle Handle, ImmutableArray<string> TypeArguments);
 
     // The arguments of InheritedMemberSet.Add for a member of a base type
     private readonly record struct InheritedMember(InheritedMemberKind Kind, string Name, int Arity = 0, string Parameters = "");
 
     // A type of a signature: its canonical name, and the handle and the type arguments of a named type
     private readonly record struct SignatureType(string Name, EntityHandle Handle = default, ImmutableArray<string> TypeArguments = default, bool IsByReference = false);
-
-    private sealed class Module(MetadataReader reader)
-    {
-        public MetadataReader Reader { get; } = reader;
-
-        // The members of the non-generic types of the module, as collected by CollectMembers
-        public Dictionary<TypeDefinitionHandle, InheritedMember[]> InheritedMembers { get; } = [];
-
-        public Dictionary<string, TypeDefinitionHandle> Types
-        {
-            get
-            {
-                if (field is null)
-                {
-                    field = new Dictionary<string, TypeDefinitionHandle>(StringComparer.Ordinal);
-                    foreach (var typeDefinitionHandle in Reader.TypeDefinitions)
-                    {
-                        field.TryAdd(GetTypeFullName(Reader, typeDefinitionHandle), typeDefinitionHandle);
-                    }
-                }
-
-                return field;
-            }
-        }
-
-        // Full name of the top-level types that are forwarded to another assembly
-        public Dictionary<string, string> TypeForwarders
-        {
-            get
-            {
-                if (field is null)
-                {
-                    field = new Dictionary<string, string>(StringComparer.Ordinal);
-                    foreach (var exportedTypeHandle in Reader.ExportedTypes)
-                    {
-                        var exportedType = Reader.GetExportedType(exportedTypeHandle);
-                        if (!exportedType.IsForwarder || exportedType.Implementation.Kind != HandleKind.AssemblyReference)
-                            continue;
-
-                        var name = Reader.GetString(exportedType.Name);
-                        var namespaceName = exportedType.Namespace.IsNil ? string.Empty : Reader.GetString(exportedType.Namespace);
-                        var assemblyName = Reader.GetString(Reader.GetAssemblyReference((AssemblyReferenceHandle)exportedType.Implementation).Name);
-                        field.TryAdd(namespaceName.Length == 0 ? name : namespaceName + "." + name, assemblyName);
-                    }
-                }
-
-                return field;
-            }
-        }
-    }
 
     // The generic context contains the type arguments of the declaring type. When it is not set, the generic parameters are left as is.
     private sealed class SignatureTypeProvider : ISignatureTypeProvider<SignatureType, ImmutableArray<string>>
@@ -557,9 +392,9 @@ internal sealed class InheritedMemberResolver : IDisposable
 
         public SignatureType GetPrimitiveType(PrimitiveTypeCode typeCode) => new(InheritedMemberSet.GetPrimitiveTypeName(typeCode));
 
-        public SignatureType GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => new(GetTypeFullName(reader, handle), handle);
+        public SignatureType GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => new(MetadataTypeName.GetFullName(reader, handle), handle);
 
-        public SignatureType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => new(GetTypeFullName(reader, handle), handle);
+        public SignatureType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => new(MetadataTypeName.GetFullName(reader, handle), handle);
 
         public SignatureType GetTypeFromSpecification(MetadataReader reader, ImmutableArray<string> genericContext, TypeSpecificationHandle handle, byte rawTypeKind)
         {

@@ -24,6 +24,7 @@ public sealed class PublicApiOptions
     /// <summary>
     /// Gets or sets a value indicating whether <c>GenerateToDirectory</c> deletes the files of the output directory that it does not write, such as the files of removed types,
     /// and the directories that are empty after that. Only set it when the directory only contains the generated files.
+    /// Links to other directories are kept, and are not followed.
     /// The default value is <see langword="false"/>.
     /// </summary>
     public bool DeleteUnexpectedFiles { get; set; }

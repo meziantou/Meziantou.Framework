@@ -38,8 +38,8 @@ public static class PublicApi
             return Generate(model, options, singleTargetFrameworks);
         }
 
-        var modelsBySymbol = BuildModelsBySymbol(assemblySources, options, out var firstAssemblyName, out var targetFrameworks, out var assemblyReferencesByTargetFramework);
-        var mergedModel = PublicApiMultiTargetModelMerger.Merge(modelsBySymbol, firstAssemblyName);
+        var modelsByCondition = BuildModelsByCondition(assemblySources, options, out var firstAssemblyName, out var targetFrameworks, out var assemblyReferencesByTargetFramework);
+        var mergedModel = PublicApiMultiTargetModelMerger.Merge(modelsByCondition, firstAssemblyName);
         return PublicApiEmitter.Generate(mergedModel, options, targetFrameworks, MergeAssemblyReferences(assemblyReferencesByTargetFramework, targetFrameworks));
     }
 
@@ -67,19 +67,19 @@ public static class PublicApi
     public static void GenerateToDirectory(string assemblyPath, string outputDirectory, PublicApiOptions? options = null)
     {
         var files = Generate(assemblyPath, options);
-        WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
+        PublicApiFileSystem.WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
     }
 
     public static void GenerateToDirectory(Assembly assembly, string outputDirectory, PublicApiOptions? options = null)
     {
         var files = Generate(assembly, options);
-        WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
+        PublicApiFileSystem.WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
     }
 
     public static void GenerateToDirectory(IReadOnlyList<AssemblySource> assemblySources, string outputDirectory, PublicApiOptions? options = null)
     {
         var files = Generate(assemblySources, options);
-        WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
+        PublicApiFileSystem.WriteToDirectory(files, outputDirectory, options?.DeleteUnexpectedFiles ?? false);
     }
 
     private static PublicApiModel ReadModel(string assemblyPath, PublicApiOptions options)
@@ -91,7 +91,7 @@ public static class PublicApi
     private static PublicApiModel ReadModel(Assembly assembly, PublicApiOptions options)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        return PublicApiModelReader.ReadFromReflection(assembly, options.IncludeAllAttributes);
+        return PublicApiModelReader.ReadFromLoadedAssembly(assembly, options.IncludeAllAttributes);
     }
 
     private static PublicApiModel ReadModel(AssemblySource assemblySource, PublicApiOptions options)
@@ -168,39 +168,31 @@ public static class PublicApi
         return result;
     }
 
-    private static Dictionary<string, PublicApiModel> BuildModelsBySymbol(IReadOnlyList<AssemblySource> assemblySources, PublicApiOptions options, out string firstAssemblyName, out IReadOnlyList<string> targetFrameworks, out Dictionary<string, ImmutableArray<string>> assemblyReferencesByTargetFramework)
+    private static Dictionary<string, PublicApiModel> BuildModelsByCondition(IReadOnlyList<AssemblySource> assemblySources, PublicApiOptions options, out string firstAssemblyName, out IReadOnlyList<string> targetFrameworks, out Dictionary<string, ImmutableArray<string>> assemblyReferencesByTargetFramework)
     {
-        firstAssemblyName = string.Empty;
-        targetFrameworks = [];
-        assemblyReferencesByTargetFramework = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
-        var modelsBySymbol = new Dictionary<string, PublicApiModel>(StringComparer.Ordinal);
-        var resolvedTargetFrameworks = new List<string>(assemblySources.Count);
-        var isFirstAssemblySource = true;
-        foreach (var assemblySource in assemblySources)
-        {
-            if (assemblySource is null)
-                throw new ArgumentException("Assembly sources cannot contain null values.", nameof(assemblySources));
+        if (assemblySources.Any(static assemblySource => assemblySource is null))
+            throw new ArgumentException("Assembly sources cannot contain null values.", nameof(assemblySources));
 
-            var targetFramework = ResolveTargetFramework(assemblySource);
-            resolvedTargetFrameworks.Add(targetFramework);
-            var symbol = PublicApiTargetFramework.ToPreprocessorSymbol(targetFramework);
-            var model = ReadModel(assemblySource, options);
-            if (isFirstAssemblySource)
+        var resolvedTargetFrameworks = assemblySources.Select(static assemblySource => PublicApiTargetFramework.ToTargetFramework(ResolveTargetFramework(assemblySource))).ToArray();
+        var conditions = PublicApiTargetFramework.GetPreprocessorConditions(resolvedTargetFrameworks, nameof(assemblySources));
+
+        firstAssemblyName = string.Empty;
+        assemblyReferencesByTargetFramework = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
+        var modelsByCondition = new Dictionary<string, PublicApiModel>(StringComparer.Ordinal);
+        for (var i = 0; i < assemblySources.Count; i++)
+        {
+            var model = ReadModel(assemblySources[i], options);
+            if (i == 0)
             {
                 firstAssemblyName = model.AssemblyName;
-                isFirstAssemblySource = false;
             }
 
-            if (!modelsBySymbol.TryAdd(symbol, model))
-            {
-                throw new ArgumentException($"Multiple assembly sources resolve to the same preprocessor symbol '{symbol}'.", nameof(assemblySources));
-            }
-
-            assemblyReferencesByTargetFramework[PublicApiTargetFramework.ToTargetFramework(targetFramework)] = SelectAssemblyReferences(model, options);
+            modelsByCondition.Add(conditions[i], model);
+            assemblyReferencesByTargetFramework.Add(resolvedTargetFrameworks[i], SelectAssemblyReferences(model, options));
         }
 
         targetFrameworks = NormalizeAndSortTargetFrameworks(resolvedTargetFrameworks);
-        return modelsBySymbol;
+        return modelsByCondition;
     }
 
     private static IReadOnlyList<string> NormalizeAndSortTargetFrameworks(IEnumerable<string> targetFrameworks)
@@ -230,52 +222,5 @@ public static class PublicApi
         }
 
         throw new InvalidOperationException("AssemblySource must provide either an Assembly instance or an assembly path.");
-    }
-
-    private static void WriteToDirectory(IReadOnlyList<PublicApiFile> files, string outputDirectory, bool deleteUnexpectedFiles)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(outputDirectory);
-
-        Directory.CreateDirectory(outputDirectory);
-
-        // Delete before writing: on a case-insensitive file system, a file whose name only changes by case is then written with its new name
-        if (deleteUnexpectedFiles)
-        {
-            DeleteUnexpectedFiles(files, outputDirectory);
-        }
-
-        foreach (var file in files)
-        {
-            var path = Path.Combine(outputDirectory, file.RelativePath);
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            File.WriteAllText(path, file.Content);
-        }
-    }
-
-    private static void DeleteUnexpectedFiles(IReadOnlyList<PublicApiFile> files, string outputDirectory)
-    {
-        var fullOutputDirectory = Path.GetFullPath(outputDirectory);
-        var expectedPaths = new HashSet<string>(files.Select(file => Path.GetFullPath(Path.Combine(fullOutputDirectory, file.RelativePath))), StringComparer.Ordinal);
-        foreach (var path in Directory.EnumerateFiles(fullOutputDirectory, "*", SearchOption.AllDirectories))
-        {
-            if (!expectedPaths.Contains(path))
-            {
-                File.Delete(path);
-            }
-        }
-
-        // Deepest directories first, so that a directory that only contains empty directories is deleted too
-        foreach (var directory in Directory.EnumerateDirectories(fullOutputDirectory, "*", SearchOption.AllDirectories).OrderByDescending(path => path.Length))
-        {
-            if (!Directory.EnumerateFileSystemEntries(directory).Any())
-            {
-                Directory.Delete(directory);
-            }
-        }
     }
 }

@@ -12,6 +12,10 @@ internal sealed class DefaultNullableCsvConverter<T>(CsvConverter<T>? defaultCon
 
     public override T? Read(ReadOnlySpan<byte> utf8Value, CsvConverterContext context) => Resolve(context.Options, context.MemberName).Read(utf8Value, context);
 
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out T? result) => Resolve(context.Options, context.MemberName).TryRead(value, context, out result);
+
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, out T? result) => Resolve(context.Options, context.MemberName).TryRead(utf8Value, context, out result);
+
     public override bool TryFormat(T? value, Span<char> destination, out int charsWritten, CsvConverterContext context)
         => Resolve(context.Options, context.MemberName).TryFormat(value, destination, out charsWritten, context);
 

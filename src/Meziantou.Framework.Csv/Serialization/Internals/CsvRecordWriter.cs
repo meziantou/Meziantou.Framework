@@ -17,7 +17,7 @@ internal static class CsvRecordWriter
             writer.WriteUtf16Field(property is null ? "" : property.Name);
         }
 
-        writer.EndRow();
+        EndRow<T, TChar>(writer);
     }
 
     public static void WriteRecord<T, TChar>(CsvWriterCore<TChar> writer, CsvTypeInfo<T> typeInfo, T value)
@@ -50,11 +50,25 @@ internal static class CsvRecordWriter
             }
         }
 
-        writer.EndRow();
+        EndRow<T, TChar>(writer);
 
         if (typeInfo.HasOnSerialized)
         {
             ((ICsvOnSerialized)value).OnSerialized();
         }
+    }
+
+    private static void EndRow<T, TChar>(CsvWriterCore<TChar> writer)
+        where TChar : unmanaged, IBinaryInteger<TChar>
+    {
+        // The deserializer skips the empty lines
+        if (writer.IsEmptyLine)
+        {
+            throw new CsvException(writer.FieldCount is 0
+                ? $"The type '{typeof(T)}' has no member to write: the row would be read as an empty line, which is skipped."
+                : "The row only has an empty value, and the values cannot be quoted: the row would be read as an empty line, which is skipped.");
+        }
+
+        writer.EndRow();
     }
 }

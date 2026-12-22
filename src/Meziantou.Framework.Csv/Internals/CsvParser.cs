@@ -51,6 +51,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private readonly CsvBadDataHandler? _badDataHandler;
     private readonly bool _hasHeaderRow;
     private readonly int _maxRowLength;
+    private readonly int _maxColumnCount;
     private readonly IEqualityComparer<string> _columnNameComparer;
     private readonly CsvStringPool? _stringPool;
     private int _vectorSize;
@@ -112,7 +113,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private bool _scanBlockIsAscii; // The block of ScanRecords is UTF-8 data whose bytes are all ASCII
     private bool _scanRowIsAscii; // The blocks of the record that ScanRecords reads are UTF-8 data whose bytes are all ASCII
     private int _scanColumnStart;
-    private bool _scanSkipRow; // The bad data handler asked to skip the record being scanned
+    private CsvException? _limitException; // The exception of a record over a limit: see CreateLimitException
+    private bool _scanSkipRow; // The bad data handler asked to skip the record being scanned, or an error of this record was thrown
     private long _nextLineNumber = 1;
 
     // Unescaped values of the current record
@@ -169,6 +171,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _strict = options.Strict || _badDataHandler is not null;
         _hasHeaderRow = options.HasHeaderRow;
         _maxRowLength = options.MaxRowLength;
+        _maxColumnCount = options.MaxColumnCount;
         _vectorSize = CsvSimd.Resolve(options.VectorSize);
         _columnNameComparer = options.ColumnNameComparer;
         _stringPool = options.PoolStrings ? new CsvStringPool(options.MaxPooledStringLength) : null;
@@ -242,6 +245,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         _badDataHandler = owner._badDataHandler;
         _hasHeaderRow = owner._hasHeaderRow;
         _maxRowLength = owner._maxRowLength;
+        _maxColumnCount = owner._maxColumnCount;
         _vectorSize = owner._vectorSize;
         _columnNameComparer = owner._columnNameComparer;
         _stringPool = owner._stringPool?.CreateShared(); // Each batch is read by one thread at a time: the batches share the strings of the parser
@@ -300,8 +304,21 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
     private static ReadOnlySpan<char> SeparatorCandidates => [',', ';', '\t', '|'];
 
-    // The separator when none is detected: a separator is never the quote character
-    private char FallbackSeparator => _hasQuote && ToChar(_quote) is CsvReaderOptions.DefaultSeparator ? ';' : CsvReaderOptions.DefaultSeparator;
+    // The separator when none is detected: the first candidate that is neither the quote character nor the comment character
+    private char FallbackSeparator
+    {
+        get
+        {
+            foreach (var candidate in SeparatorCandidates)
+            {
+                var value = T.CreateTruncating(candidate);
+                if (!(_hasQuote && value == _quote) && !(_hasComment && value == _comment))
+                    return candidate;
+            }
+
+            throw new UnreachableException();
+        }
+    }
 
     public IFormatProvider FormatProvider { get; }
 
@@ -494,6 +511,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             PopRow();
             return ParseStatus.Record;
         }
+
+        // The record can be over several limits: the next reads throw the first exception, whatever the data that is in the buffer
+        if (_limitException is not null)
+            throw _limitException;
 
         // Every record of the batch is read: the columns of the record being scanned move to the start of the array
         _batchIndex = 0;
@@ -908,7 +929,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             }
 
             var candidate = SeparatorCandidates.IndexOf(ToChar(value));
-            if (candidate >= 0)
+            if (candidate >= 0 && !(_hasComment && value == _comment))
             {
                 _detectCounts[candidate]++;
                 _detectState = DetectState.ValueStart;
@@ -922,7 +943,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         if (!ended && !_endOfData && record.Length < MaxDetectionLength)
             return false;
 
-        // The quote character is never counted, so it is never selected
+        // The quote and the comment characters are never counted, so they are never selected
         var separator = FallbackSeparator;
         var best = 0;
         for (var i = 0; i < SeparatorCandidates.Length; i++)
@@ -960,38 +981,34 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 }
             }
 
-            var lineEnd = line[_detectPosition..].IndexOfAny(Cr, Lf);
+            var lineEnd = line.IndexOfAny(Cr, Lf);
             if (lineEnd < 0)
             {
-                _detectPosition = line.Length;
-                if (!_endOfData)
-                    return false;
-
-                // A comment at the end of the data, without line terminator
+                // The text of a comment is not kept: its length does not matter, whatever the size of the buffer. The state remains Comment until
+                // its line terminator, or until the end of the data.
                 _scanRowStart = data.Length;
+                _scanPosition = _scanRowStart;
+                return false;
             }
-            else
+
+            var next = lineEnd + 1;
+            if (line[lineEnd] == Cr)
             {
-                _detectPosition += lineEnd;
-                var next = _detectPosition + 1;
-                if (line[_detectPosition] == Cr)
+                if (next < line.Length)
                 {
-                    if (next < line.Length)
-                    {
-                        next += line[next] == Lf ? 1 : 0;
-                    }
-                    else if (!_endOfData)
-                    {
-                        return false;
-                    }
+                    next += line[next] == Lf ? 1 : 0;
                 }
-
-                _scanRowStart += next;
-                _nextLineNumber++;
+                else if (!_endOfData)
+                {
+                    _scanRowStart += lineEnd;
+                    _scanPosition = _scanRowStart;
+                    return false;
+                }
             }
 
+            _scanRowStart += next;
             _scanPosition = _scanRowStart;
-            _detectPosition = 0;
+            _nextLineNumber++;
             _detectState = DetectState.RecordStart;
         }
 
@@ -1013,7 +1030,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
         while (true)
         {
-            if (_scanState is ScanState.Start)
+            // Only ScanAny skips the record whose error was thrown
+            if (_scanState is ScanState.Start && !_scanSkipRow)
             {
                 if (CsvSimd.IsStorePositionsSupported && _vectorSize == 64 && !_trimOuter)
                 {
@@ -1046,7 +1064,8 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     /// the few locals of the loop stay in registers, unlike the ones of <see cref="ScanRecords{TMode}"/>, which resolves the quotes of the blocks.
     /// </para>
     /// <para>
-    /// It stops at the start of a record: when the batch is full, at a comment, at a quote, near the end of the data, or when the record is too long.
+    /// It stops at the start of a record: when the batch is full, at a comment, at a quote, near the end of the data, or when the record is too long or
+    /// has too many columns.
     /// <see cref="ScanRecords{TMode}"/> then continues from there.
     /// </para>
     /// </remarks>
@@ -1062,6 +1081,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         var separator = Vector512.Create(_separatorByte);
         var quote = Vector512.Create(_quoteByte);
         var quoteFilter = _quoteFilter;
+        var maxColumnCount = _maxColumnCount;
         int columnStart;
         while (_batchCount != MaxBatchRows && rowStart < end && !(_hasComment && unsafe(Unsafe.Add(ref dataRef, rowStart)) == _comment))
         {
@@ -1105,6 +1125,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                     Debug.Assert(columnEnds.Length - columnTotal >= BlockSize);
                     CsvSimd.StorePositions(ref unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(columnEnds), columnTotal)), separators, count, offset);
                     columnTotal += count;
+                    if (columnTotal - columnStart > maxColumnCount)
+                        goto Restart;
+
                     blockStart += BlockSize;
                     continue;
                 }
@@ -1150,9 +1173,16 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             }
 
             var columnCount = columnTotal - columnStart - 1;
+            if (columnCount > maxColumnCount)
+                goto Restart;
+
             if (!_skipEmptyLines || columnCount > 0)
             {
                 _rows[_batchCount++] = new RowEntry(rowStart, length, columnStart, columnCount, _nextLineNumber, hasQuote: false, isAscii, firstComplexQuoteColumn: int.MaxValue);
+            }
+            else
+            {
+                columnTotal = columnStart;
             }
 
             _nextLineNumber++;
@@ -1183,9 +1213,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     /// </para>
     /// <para>
     /// It stops at the start of a record: when the batch is full, at a comment, or when a block of the record is not regular, does not fit in the
-    /// data, or makes the record too long. Then, <see cref="ScanAny"/> scans the record from its start, and reports its errors. When the values are
-    /// trimmed (<see cref="CsvTrimOptions.Outer"/>), spaces can also be before an opening quote, and between a closing quote and the next separator or
-    /// line terminator.
+    /// data, or makes the record too long or with too many columns. Then, <see cref="ScanAny"/> scans the record from its start, and reports its errors.
+    /// When the values are trimmed (<see cref="CsvTrimOptions.Outer"/>), spaces can also be before an opening quote, and between a closing quote and the
+    /// next separator or line terminator.
     /// </para>
     /// </remarks>
     private void ScanRecords<TMode>(ReadOnlySpan<T> data)
@@ -1233,7 +1263,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
                 var blockStart = nextBlock;
                 var vectorSize = _vectorSize;
-                if (end - blockStart < vectorSize)
+                if (end - blockStart < vectorSize || columnTotal - columnStart > _maxColumnCount)
                     goto Restart;
 
                 // Each element of the block adds at most two column ends: a separator adds one, a line terminator ends a record and starts the next one.
@@ -1423,9 +1453,16 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             }
 
             var columnCount = columnTotal - columnStart - 1;
+            if (columnCount > _maxColumnCount)
+                goto Restart;
+
             if (!_skipEmptyLines || columnCount > 0)
             {
                 _rows[_batchCount++] = new RowEntry(rowStart, length, columnStart, columnCount, _nextLineNumber, hasQuote, _scanRowIsAscii, _scanFirstComplexQuoteColumn);
+            }
+            else
+            {
+                columnTotal = columnStart;
             }
 
             _nextLineNumber++;
@@ -1533,11 +1570,13 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
 
                 if (state is ScanState.Comment)
                 {
+                    // When more data is needed, the text of the comment is not kept: its length does not matter, whatever the size of the buffer
                     var lineEnd = data[position..].IndexOfAny(Cr, Lf);
                     if (lineEnd < 0)
                     {
                         if (!_endOfData)
                         {
+                            rowStart = end;
                             position = end;
                             goto Save;
                         }
@@ -1561,6 +1600,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                         }
                         else
                         {
+                            rowStart = lineEnd;
                             position = lineEnd;
                             goto Save;
                         }
@@ -1601,6 +1641,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 }
                 else
                 {
+                    // Checked before each block, which bounds the columns stored, and before each error is reported
+                    if (columnTotal - columnStart > _maxColumnCount)
+                        goto TooManyColumns;
+
                     var blockStart = Math.Max(position, nextBlock);
                     var vectorSize = _vectorSize;
                     if (vectorSize != 0 && end - blockStart >= vectorSize)
@@ -1702,6 +1746,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                                 {
                                     if (_batchCount > 0)
                                         goto RestartRow;
+
+                                    if (columnTotal - columnStart > _maxColumnCount)
+                                        goto TooManyColumns;
 
                                     ReportScanError(CsvBadDataKind.CharactersAfterClosingQuote, "A quoted value is followed by characters that are not a separator.", rowStart, columnTotal - columnStart - 1);
                                 }
@@ -1824,6 +1871,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                             if (_batchCount > 0)
                                 goto RestartRow;
 
+                            if (columnTotal - columnStart > _maxColumnCount)
+                                goto TooManyColumns;
+
                             ReportScanError(CsvBadDataKind.QuoteInUnquotedValue, "A value that is not quoted contains a quote character.", rowStart, columnTotal - columnStart - 1);
                         }
                     }
@@ -1839,7 +1889,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                 if (_batchCount > 0)
                     goto RestartRow;
 
-                throw CreateScanException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", rowStart, _nextLineNumber, columnIndex: null);
+                throw CreateLimitException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", rowStart);
             }
 
             if (length > 0 || columnTotal > columnStart + 1)
@@ -1853,6 +1903,9 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             }
 
             var columnCount = columnTotal - columnStart - 1;
+            if (columnCount > _maxColumnCount)
+                goto TooManyColumns;
+
             if (_scanSkipRow)
             {
                 SkipScannedRow();
@@ -1862,11 +1915,21 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
             {
                 _rows[_batchCount++] = new RowEntry(rowStart, length, columnStart, columnCount, _nextLineNumber, _scanRowHasQuote, isAscii: false, _scanFirstComplexQuoteColumn);
             }
+            else
+            {
+                columnTotal = columnStart;
+            }
 
             _nextLineNumber += _scanLineTerminators + (rowEnd > contentEnd ? 1 : 0);
             rowStart = rowEnd;
             position = rowEnd;
             state = ScanState.Start;
+        }
+
+    TooManyColumns:
+        if (_batchCount == 0)
+        {
+            throw CreateLimitException($"The record has more columns than the maximum column count ({_maxColumnCount.ToString(CultureInfo.InvariantCulture)}).", rowStart);
         }
 
     // An error in a record that follows records of the batch is reported when the record is read: the scan stops before it, and restarts from it
@@ -1962,7 +2025,7 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         var shift = _scanRowStart;
         var pending = _dataEnd - shift;
         if (IsPendingRecordTooLong(pending))
-            throw CreateScanException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", shift, _nextLineNumber, columnIndex: null);
+            throw CreateLimitException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", shift);
 
         if (_bufferLease is { } lease)
         {
@@ -2282,6 +2345,13 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Creates an exception about the record being scanned, which follows the last record read.</summary>
+    // A record over a limit ends the reading
+    private CsvException CreateLimitException(string message, int rowStart)
+    {
+        _limitException = CreateScanException(message, rowStart, _nextLineNumber, columnIndex: null);
+        return _limitException;
+    }
+
     private CsvException CreateScanException(string message, int rowStart, long lineNumber, int? columnIndex)
     {
         return new CsvException(message, ScannedRecordIndex, lineNumber, _bufferOffset + rowStart, columnIndex, GetColumnName(columnIndex));
@@ -2291,7 +2361,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     private long? ScannedRecordIndex => _hasHeaderRow && _header is null ? null : _recordIndex + 1;
 
     /// <summary>Reports malformed data in the record being scanned, which is the first record of the batch. The scan then continues as in non-strict mode.</summary>
-    /// <remarks>Throws when the data must not be read; sets <see cref="_scanSkipRow"/> when the record must be skipped once scanned.</remarks>
+    /// <remarks>
+    /// Throws when the data must not be read; sets <see cref="_scanSkipRow"/> when the record must be skipped once scanned. After an exception, the next
+    /// read scans the record again to skip it, then continues with the next record.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReportScanError(CsvBadDataKind kind, string message, int rowStart, int columnIndex)
     {
@@ -2299,10 +2372,19 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
         if (_scanSkipRow)
             return;
 
-        if (!ReportBadData(kind, message, ScannedRecordIndex, _nextLineNumber, _bufferOffset + rowStart, columnIndex))
-        {
-            _scanSkipRow = true;
-        }
+        // The state after an exception. Otherwise, the scan overwrites it when it stops.
+        RestartScan(rowStart);
+        _scanSkipRow = true;
+        _scanSkipRow = !ReportBadData(kind, message, ScannedRecordIndex, _nextLineNumber, _bufferOffset + rowStart, columnIndex);
+    }
+
+    // Before an exception, which does not save the locals of the scan: the next read starts from the record that has the error, without reading again the
+    // comments and the empty lines before it
+    private void RestartScan(int rowStart)
+    {
+        _scanState = ScanState.Start;
+        _scanRowStart = rowStart;
+        _scanPosition = rowStart;
     }
 
     // The record is complete and skipped: it is not added to the batch, but it counts in the record indexes, as the indexes reported for the next errors

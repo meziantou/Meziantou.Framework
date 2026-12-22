@@ -433,6 +433,200 @@ public class CsvSerializerSourceGenerationTests
         Assert.Contains(result.GeneratorDiagnostics, d => d.Id == "MFCSV005");
     }
 
+    [Theory]
+    [InlineData("typeof(string)")]
+    [InlineData("typeof(CsvConverter<int>)")]
+    [InlineData("null")]
+    public void Generator_InvalidOptionsConverter(string converter)
+    {
+        var result = RunGenerator($$"""
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item { public int Id { get; set; } }
+            [CsvSerializable(typeof(Item))]
+            [CsvSourceGenerationOptions(Converters = new System.Type[] { {{converter}} })]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.Equal("MFCSV005", Assert.Single(result.GeneratorDiagnostics).Id);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Id != "MFCSV005");
+    }
+
+    private const string OpaqueConverters = """
+        public struct Opaque;
+        public sealed class OpaqueConverter : CsvConverter<Opaque>
+        {
+            public override Opaque Read(System.ReadOnlySpan<char> value, CsvConverterContext context) => default;
+            public override bool TryFormat(Opaque value, System.Span<char> destination, out int charsWritten, CsvConverterContext context) { charsWritten = 0; return true; }
+        }
+        public sealed class Factory : CsvConverterFactory
+        {
+            public override bool CanConvert(System.Type typeToConvert) => false;
+            public override CsvConverter? CreateConverter(System.Type typeToConvert, CsvSerializerOptions options) => null;
+        }
+        """;
+
+    [Theory]
+    [InlineData("public System.Collections.Generic.List<string>? Tags { get; set; }", "", "System.Collections.Generic.List<string>?")]
+    [InlineData("public Opaque Tags { get; set; }", "", "Opaque")]
+    [InlineData("public Opaque? Tags { get; set; }", "", "Opaque?")]
+    [InlineData("public int[] Tags => [];", "", "int[]")]
+    [InlineData("public object? Tags { get; set; }", "[CsvSourceGenerationOptions(Converters = new[] { typeof(OpaqueConverter) })]", "object?")]
+    [InlineData("[CsvInclude] internal object? Tags { get; set; }", "", "object?")]
+    [InlineData("[CsvIgnore] public object? Tags { get; set; }", "", null)]
+    [InlineData("[CsvConverter(typeof(OpaqueConverter))] public Opaque Tags { get; set; }", "", null)]
+    [InlineData("public Opaque Tags { get; set; }", "[CsvSourceGenerationOptions(Converters = new[] { typeof(OpaqueConverter) })]", null)]
+    [InlineData("public Opaque? Tags { get; set; }", "[CsvSourceGenerationOptions(Converters = new[] { typeof(OpaqueConverter) })]", null)]
+    [InlineData("public object? Tags { get; set; }", "[CsvSourceGenerationOptions(Converters = new[] { typeof(Factory) })]", null)]
+    [InlineData("public object? Tags;", "", null)]
+    [InlineData("public object? Tags;", "[CsvSourceGenerationOptions(IncludeFields = true)]", "object?")]
+    public void Generator_NoConverter(string member, string options, string? type)
+    {
+        var result = RunGenerator($$"""
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item
+            {
+                public int Id { get; set; }
+                {{member}}
+            }
+            [CsvSerializable(typeof(Item))]
+            {{options}}
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            {{OpaqueConverters}}
+            """);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        if (type is null)
+        {
+            Assert.Empty(result.GeneratorDiagnostics);
+            return;
+        }
+
+        // The warning is on the member
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("MFCSV010", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(4, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
+        Assert.Contains($"'{type}', the type of 'Item.Tags'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_NoConverter_AgreesWithDefaultConverters()
+    {
+        // The types whose default converter comes from the library, not from the generated code
+        var library = typeof(CsvSerializer).Assembly;
+        Type[] types =
+        [
+            typeof(string), typeof(bool), typeof(char), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+            typeof(Int128), typeof(UInt128), typeof(nint), typeof(nuint), typeof(Half), typeof(float), typeof(double), typeof(decimal), typeof(System.Numerics.BigInteger),
+            typeof(Guid), typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan), typeof(Uri), typeof(Version), typeof(byte[]),
+            typeof(object), typeof(int[]), typeof(char[]), typeof(string[]), typeof(List<string>), typeof(System.Text.StringBuilder), typeof(CultureInfo), typeof(ReadOnlyMemory<char>),
+        ];
+        types = [.. types, .. types.Where(type => type.IsValueType && type != typeof(ReadOnlyMemory<char>)).Select(type => typeof(Nullable<>).MakeGenericType(type))];
+
+        // The list has every converter of the library
+        var getDefaultConverter = library.GetType("Meziantou.Framework.Csv.Serialization.Converters.CsvDefaultConverters", throwOnError: true)!;
+        var fieldCount = getDefaultConverter.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Length;
+        var supported = types.Where(type => getDefaultConverter.GetMethod("Get")!.MakeGenericMethod(type).Invoke(null, null) is not null).ToArray();
+        Assert.Equal(fieldCount, supported.Count(type => Nullable.GetUnderlyingType(type) is null));
+
+        var members = string.Join("\n", types.Select((type, index) => string.Create(CultureInfo.InvariantCulture, $"    public {GetName(type)} M{index} {{ get; set; }}")));
+        var result = RunGenerator($$"""
+            #nullable disable
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item
+            {
+            {{members}}
+            }
+            [CsvSerializable(typeof(Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var reported = result.GeneratorDiagnostics.Select(d => types[d.Location.GetLineSpan().StartLinePosition.Line - 4]).ToHashSet();
+        Assert.Equal(types.Except(supported).ToHashSet(), reported);
+
+        static string GetName(Type type)
+        {
+            if (Nullable.GetUnderlyingType(type) is { } underlyingType)
+                return GetName(underlyingType) + "?";
+
+            return type.IsGenericType ? $"global::{type.Namespace}.{type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]}<{string.Join(", ", type.GetGenericArguments().Select(GetName))}>" : "global::" + type.FullName;
+        }
+    }
+
+    [Fact]
+    public void Generator_DocumentationOfGenericTypes()
+    {
+        var result = RunGenerator("""
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item<T> { public int Id { get; set; } }
+            public sealed class Item { public int Id { get; set; } }
+            [CsvSerializable(typeof(Item<int>), TypeInfoPropertyName = "Int32Item")]
+            [CsvSerializable(typeof(Item<Item<string>>), TypeInfoPropertyName = "NestedItem")]
+            [CsvSerializable(typeof(Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Contains("<c>Item&lt;Item&lt;string&gt;&gt;</c>", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.Contains("<see cref=\"global::Item\"/>", result.GeneratedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_AllOptions()
+    {
+        // Every option that can be an argument of an attribute is a property of the attribute
+        var attributeProperties = typeof(CsvSourceGenerationOptionsAttribute).GetProperties().Where(property => property.DeclaringType == typeof(CsvSourceGenerationOptionsAttribute)).ToDictionary(property => property.Name);
+        var optionProperties = typeof(CsvSerializerOptions).GetProperties().Where(property => !property.GetMethod!.IsStatic).ToArray();
+        string[] notConstant = [nameof(CsvSerializerOptions.BadDataHandler), nameof(CsvSerializerOptions.DeserializationErrorHandler), nameof(CsvSerializerOptions.FormatProvider), nameof(CsvSerializerOptions.TypeInfoResolver)];
+        Assert.Equal(optionProperties.Select(property => property.Name).Except(notConstant).Order(StringComparer.Ordinal), attributeProperties.Keys.Order(StringComparer.Ordinal));
+
+        // The default values are the same
+        var defaultAttribute = new CsvSourceGenerationOptionsAttribute();
+        foreach (var property in optionProperties.Where(property => property.Name is not ("CommentCharacter" or "PropertyNamingPolicy" or "Converters") && !notConstant.Contains(property.Name)))
+        {
+            Assert.Equal(property.GetValue(CsvSerializerOptions.Default), attributeProperties[property.Name].GetValue(defaultAttribute), property.Name);
+        }
+
+        Assert.Equal('\0', defaultAttribute.CommentCharacter);
+
+        // The attribute of the context sets each property to another value than the default one, and the generated code uses them
+        var attribute = typeof(AllOptionsContext).GetCustomAttributes(typeof(CsvSourceGenerationOptionsAttribute), inherit: false).Cast<CsvSourceGenerationOptionsAttribute>().Single();
+        var options = AllOptionsContext.Default.Options;
+        foreach (var (name, attributeProperty) in attributeProperties)
+        {
+            var attributeValue = attributeProperty.GetValue(attribute);
+            Assert.NotEqual(attributeProperty.GetValue(defaultAttribute), attributeValue, name);
+            var value = typeof(CsvSerializerOptions).GetProperty(name)!.GetValue(options);
+            switch (name)
+            {
+                case "PropertyNamingPolicy":
+                    Assert.Same(CsvNamingPolicy.SnakeCaseLower, value);
+                    break;
+                case "Converters":
+                    Assert.Equal((Type[])attributeValue!, options.Converters.Select(converter => converter.GetType()));
+                    break;
+                default:
+                    Assert.Equal(attributeValue, value, name);
+                    break;
+            }
+        }
+
+        // U+0000 is no character
+        Assert.Null(NoQuoteContext.Default.Options.Quote);
+        Assert.Null(NoQuoteContext.Default.Options.CommentCharacter);
+        Assert.Equal("a\"b\r\n", CsvSerializer.Serialize([new SpacedNameModel { Name = "a\"b" }], NoQuoteContext.Default.SpacedNameModel));
+    }
+
     [Fact]
     public void Generator_InaccessibleMemberOfGenericType()
     {
@@ -1033,18 +1227,53 @@ public class CsvSerializerSourceGenerationTests
 
     private static (Diagnostic[] GeneratorDiagnostics, Diagnostic[] Diagnostics, string GeneratedSource) RunGenerator([StringSyntax("c#-test")] string source, params MetadataReference[] additionalReferences)
     {
-        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+        // The references of the documentation comments of the generated code are checked
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview).WithDocumentationMode(DocumentationMode.Diagnose);
         var compilation = CSharpCompilation.Create(
             "GeneratorTests",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],
             [.. GeneratorReferences.Value, .. additionalReferences],
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, specificDiagnosticOptions: [new("CS1591", ReportDiagnostic.Suppress)]));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new CsvSerializerContextGenerator().AsSourceGenerator()], parseOptions: parseOptions);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var generatorDiagnostics);
         var generatedSource = string.Join(Environment.NewLine, driver.GetRunResult().Results.SelectMany(result => result.GeneratedSources).Select(generated => generated.SourceText.ToString()));
         return ([.. generatorDiagnostics], [.. outputCompilation.GetDiagnostics()], generatedSource);
     }
+}
+
+[CsvSerializable(typeof(Product))]
+[CsvSourceGenerationOptions(
+    Separator = ';',
+    Quote = '\'',
+    HasHeaderRow = false,
+    NewLine = "\n",
+    Trim = CsvTrimOptions.Outer,
+    CommentCharacter = '#',
+    ValidateColumnCount = true,
+    QuoteMode = CsvQuoteMode.Always,
+    EscapeFormulas = true,
+    Strict = true,
+    PropertyNamingPolicy = CsvKnownNamingPolicy.SnakeCaseLower,
+    PropertyNameCaseInsensitive = true,
+    IncludeFields = true,
+    Converters = [typeof(PointConverter), typeof(UpperCaseConverter)],
+    MissingColumnHandling = CsvMissingColumnHandling.Throw,
+    UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw,
+    BufferSize = 100,
+    MaxRowLength = 200,
+    MaxColumnCount = 300,
+    PoolStrings = true,
+    MaxPooledStringLength = 40,
+    MaxDegreeOfParallelism = -1)]
+internal sealed partial class AllOptionsContext : CsvSerializerContext
+{
+}
+
+[CsvSerializable(typeof(SpacedNameModel))]
+[CsvSourceGenerationOptions(Quote = '\0', CommentCharacter = '\0', HasHeaderRow = false)]
+internal sealed partial class NoQuoteContext : CsvSerializerContext
+{
 }
 
 #region CsvSerializerContext_Declare
@@ -1291,7 +1520,9 @@ internal readonly record struct OpaqueValue(int Value);
 
 internal sealed class NullableValueModel
 {
+#pragma warning disable MFCSV010 // The tests add the converter to the options
     public OpaqueValue? Value { get; set; }
+#pragma warning restore MFCSV010
 
     public Color? Color { get; set; }
 

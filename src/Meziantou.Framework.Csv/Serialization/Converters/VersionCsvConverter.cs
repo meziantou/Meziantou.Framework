@@ -1,8 +1,10 @@
 namespace Meziantou.Framework.Csv.Serialization.Converters;
 
-internal sealed class VersionCsvConverter : CsvConverter<Version?>
+internal sealed class VersionCsvConverter : BuiltInCsvConverter<Version?>
 {
     public override Version Read(ReadOnlySpan<char> value, CsvConverterContext context) => Version.Parse(value);
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out Version? result) => Version.TryParse(value, out result);
 
     public override bool TryFormat(Version? value, Span<char> destination, out int charsWritten, CsvConverterContext context)
     {

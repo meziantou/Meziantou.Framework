@@ -74,7 +74,7 @@ public sealed class Utf8CsvWriter : IDisposable, IAsyncDisposable
         var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
         try
         {
-            return Create(stream, options, leaveOpen: false);
+            return Create(stream, (options ?? CsvWriterOptions.Default).ForFile(), leaveOpen: false);
         }
         catch
         {
@@ -100,7 +100,7 @@ public sealed class Utf8CsvWriter : IDisposable, IAsyncDisposable
     /// <param name="value">The value.</param>
     /// <param name="format">The format string, or an empty span for the default format.</param>
     /// <param name="formatProvider">The format provider, or <see langword="null"/> to use <see cref="CsvWriterOptions.FormatProvider"/>.</param>
-    /// <remarks>The value is formatted directly in the buffer of the writer, without allocating a string. <see cref="CsvWriterOptions.EscapeFormulas"/> does not apply.</remarks>
+    /// <remarks>The value is formatted directly in the buffer of the writer, without allocating a string. <see cref="CsvWriterOptions.EscapeFormulas"/> does not apply to numbers, dates and times, Boolean values, <see cref="Guid"/> and enumerations. When formatting the value throws, the row is as it was before the call.</remarks>
     public void WriteField<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? formatProvider = null)
         where T : IUtf8SpanFormattable
     {

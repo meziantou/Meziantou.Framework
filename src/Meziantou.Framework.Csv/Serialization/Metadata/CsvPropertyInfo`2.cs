@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Csv.Internals;
 using Meziantou.Framework.Csv.Serialization.Converters;
+using Meziantou.Framework.Csv.Serialization.Internals;
 
 namespace Meziantou.Framework.Csv.Serialization.Metadata;
 
@@ -26,7 +27,7 @@ internal sealed class CsvPropertyInfo<TDeclaring, TValue> : CsvPropertyInfo<TDec
         _setter = values.Setter;
         _converter = converter;
         _context = context;
-        _isText = typeof(TValue) == typeof(string);
+        _isText = CsvValueType<TValue>.IsText;
         _isInvariantNumber = converter.IsInvariantNumber(context);
         _isDefaultString = converter is StringCsvConverter;
     }
@@ -73,6 +74,93 @@ internal sealed class CsvPropertyInfo<TDeclaring, TValue> : CsvPropertyInfo<TDec
     public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value, CsvParser<char> parser, int column) => ((CsvArgumentSlot<TValue>)slot).Value = Read(value, parser, column);
 
     public override void ReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column) => ((CsvArgumentSlot<TValue>)slot).Value = Read(utf8Value, parser, column);
+
+    public override bool TryReadAndSet(ref TDeclaring obj, ReadOnlySpan<char> value, CsvParser<char> parser, int column, ref bool converted)
+    {
+        if (!TryRead(value, parser, column, out var result))
+            return false;
+
+        converted = true;
+        _setter!(ref obj, result);
+        return true;
+    }
+
+    public override bool TryReadAndSet(ref TDeclaring obj, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column, ref bool converted)
+    {
+        if (!TryRead(utf8Value, parser, column, out var result))
+            return false;
+
+        converted = true;
+        _setter!(ref obj, result);
+        return true;
+    }
+
+    public override bool TryReadInto(CsvArgumentSlot slot, ReadOnlySpan<char> value, CsvParser<char> parser, int column)
+    {
+        if (!TryRead(value, parser, column, out var result))
+            return false;
+
+        ((CsvArgumentSlot<TValue>)slot).Value = result;
+        return true;
+    }
+
+    public override bool TryReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column)
+    {
+        if (!TryRead(utf8Value, parser, column, out var result))
+            return false;
+
+        ((CsvArgumentSlot<TValue>)slot).Value = result;
+        return true;
+    }
+
+    public override Exception? GetReadException(ReadOnlySpan<char> value)
+    {
+        try
+        {
+            _ = _converter.Read(value, _context);
+            return null;
+        }
+        catch (Exception ex) when (CsvRecordBinder<TDeclaring>.IsConversionException(ex))
+        {
+            return ex;
+        }
+    }
+
+    public override Exception? GetReadException(ReadOnlySpan<byte> utf8Value)
+    {
+        try
+        {
+            _ = _converter.Read(utf8Value, _context);
+            return null;
+        }
+        catch (Exception ex) when (CsvRecordBinder<TDeclaring>.IsConversionException(ex))
+        {
+            return ex;
+        }
+    }
+
+    // The empty values and the strings do not need the converter
+    private bool TryRead(ReadOnlySpan<char> value, CsvParser<char> parser, int column, [MaybeNullWhen(false)] out TValue result)
+    {
+        if (_isDefaultString || (value.IsEmpty && default(TValue) is null && !_converter.HandleNull))
+        {
+            result = Read(value, parser, column);
+            return true;
+        }
+
+        return _converter.TryRead(value, _context, out result);
+    }
+
+    private bool TryRead(ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column, [MaybeNullWhen(false)] out TValue result)
+    {
+        if (_isDefaultString || (utf8Value.IsEmpty && default(TValue) is null && !_converter.HandleNull))
+        {
+            result = Read(utf8Value, parser, column);
+            return true;
+        }
+
+        return _converter.TryRead(utf8Value, _context, out result);
+    }
 
     internal TValue Read(ReadOnlySpan<char> value, CsvParser<char> parser, int column)
     {

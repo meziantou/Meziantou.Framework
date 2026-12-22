@@ -135,10 +135,10 @@ public class CsvWriterTests
     public void EscapeFormulas_SameAsReference()
     {
         // Only the first character makes a value a formula: the other values take the paths of the plain text
-        string[] values = ["", .. new[] { "=", "+", "-", "@", "\t", "\r", "\n", "'", "a", "é", "Ľ", "\u013D", "\u2212", "😀" }.SelectMany(prefix => new[] { "", "b", "=b", "b,c", "b\"c", "b'c", "é", new string('b', 40) }.Select(suffix => prefix + suffix))];
-        foreach (var quoteMode in Enum.GetValues<CsvQuoteMode>())
+        string[] values = ["", .. new[] { "=", "+", "-", "@", "\t", "\r", "\n", "'", "a", "é", "Ľ", "\u013D", "\u2212", "😀", "\uFF1D", "\uFF0B", "\uFF0D", "\uFF20", "\uFF1E", "\uFF21" }.SelectMany(prefix => new[] { "", "b", "=b", "b,c", "b;c", "b\tc", "b\"c", "b'c", "é", new string('b', 40) }.Select(suffix => prefix + suffix))];
+        foreach (var quoteMode in (CsvQuoteMode[])[CsvQuoteMode.AsNeeded, CsvQuoteMode.Always])
         {
-            foreach (var quote in (char?[])['"', '\'', '=', null])
+            foreach (var quote in (char?[])['"', '\'', '='])
             {
                 foreach (var newLine in (string[])["\n", "\r\n", "|\n"])
                 {
@@ -496,9 +496,9 @@ public class CsvWriterTests
                 result.Append(options.Separator);
             }
 
-            var formula = options.EscapeFormulas && value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r';
+            var formula = options.EscapeFormulas && value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n' or '\uFF1D' or '\uFF0B' or '\uFF0D' or '\uFF20';
             var content = (formula ? "'" : "") + value;
-            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || (i == 0 && content.Length > 0 && content[0] == options.CommentCharacter) || (formula && (quote is '\'' || options.Separator is '\'' || options.NewLine.Contains('\'', StringComparison.Ordinal))) || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.AsSpan().ContainsAny(options.NewLine));
+            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || (i == 0 && content.Length > 0 && content[0] == options.CommentCharacter) || (formula && (quote is '\'' || options.Separator is '\'' || options.NewLine.Contains('\'', StringComparison.Ordinal))) || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.AsSpan().ContainsAny(options.NewLine) || (options.EscapeFormulas && value.AsSpan().ContainsAny(",;\t")) || (options.QuoteOuterSpaces && (value is [' ', ..] or [.., ' '])));
             result.Append(needsQuotes ? quote + content.Replace(quote.ToString(), new string(quote, 2), StringComparison.Ordinal) + quote : content);
         }
 
@@ -868,7 +868,7 @@ public class CsvWriterTests
 
         Assert.Equal("a,#\nb\n", Encoding.UTF8.GetString(buffer.WrittenSpan));
 
-        // A number, and the prefix of an escaped formula
+        // A number
         var builder = new StringBuilder();
         using (var writer = CsvWriter.Create(builder, options with { CommentCharacter = '-' }))
         {
@@ -878,13 +878,7 @@ public class CsvWriterTests
             writer.EndRow();
         }
 
-        using (var writer = CsvWriter.Create(builder, options with { CommentCharacter = '\'', EscapeFormulas = true }))
-        {
-            Assert.Throws<CsvException>(() => writer.WriteField("=1"));
-            writer.WriteRow("1", "=1");
-        }
-
-        Assert.Equal("1,-1\n1,'=1\n", builder.ToString());
+        Assert.Equal("1,-1\n", builder.ToString());
     }
 
     [Theory]
@@ -926,12 +920,333 @@ public class CsvWriterTests
     [InlineData('\'', '"', CsvQuoteMode.Never, "\n")]
     [InlineData(',', null, CsvQuoteMode.AsNeeded, "'\n")]
     [InlineData(',', '"', CsvQuoteMode.Never, "'\n")]
-    public void EscapeFormulas_PrefixCannotBeQuoted(char separator, char? quote, CsvQuoteMode quoteMode, string newLine)
+    [InlineData(',', null, CsvQuoteMode.AsNeeded, "\n")]
+    [InlineData(',', '"', CsvQuoteMode.Never, "\n")]
+    public void EscapeFormulas_ValuesCannotBeQuoted(char separator, char? quote, CsvQuoteMode quoteMode, string newLine)
     {
         var options = new CsvWriterOptions { Separator = separator, Quote = quote, QuoteMode = quoteMode, NewLine = newLine, EscapeFormulas = true };
         Assert.Throws<ArgumentException>(() => CsvWriter.Create(new StringBuilder(), options));
         Assert.Throws<ArgumentException>(() => Utf8CsvWriter.Create(new MemoryStream(), options));
         Assert.StartsWith("=1", WriteRows([["=1"]], options with { EscapeFormulas = false }));
+    }
+
+    [Fact]
+    public void EscapeFormulas_FormattedValues()
+    {
+        // The numbers, the dates, the Boolean values and the enumerations are written as they are. The other types can write any text.
+        var options = new CsvWriterOptions { EscapeFormulas = true, NewLine = "\n" };
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, options))
+        {
+            Write(writer.WriteField, writer.WriteField, writer.WriteField, writer.WriteField, writer.WriteField, writer.EndRow);
+        }
+
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = Utf8CsvWriter.Create(buffer, options))
+        {
+            Write(writer.WriteField, writer.WriteField, writer.WriteField, writer.WriteField, writer.WriteField, writer.EndRow);
+        }
+
+        const string Expected = "-1,-1.5,-01:00:00,'=1+1,'+\n";
+        Assert.Equal(Expected, output.ToString());
+        Assert.Equal(Expected, Encoding.UTF8.GetString(buffer.WrittenSpan));
+
+        static void Write(WriteFormatted<int> writeInt32, WriteFormatted<double> writeDouble, WriteFormatted<TimeSpan> writeTimeSpan, WriteFormatted<FormattableText> writeText, WriteFormatted<char> writeChar, Action endRow)
+        {
+            writeInt32(-1);
+            writeDouble(-1.5);
+            writeTimeSpan(TimeSpan.FromHours(-1));
+            writeText(new FormattableText("=1+1"));
+            writeChar('+');
+            endRow();
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1024)]
+    public void WriteField_FormatThrows(int bufferSize)
+    {
+        // The row is as it was before the value: the value is not written, nor its separator
+        var options = new CsvWriterOptions { NewLine = "\n", BufferSize = bufferSize };
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, options))
+        {
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteField("a");
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            Assert.Throws<InvalidOperationException>(() => writer.WriteField(new FormattableText(null)));
+            writer.WriteField("");
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteField("b");
+            writer.EndRow();
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteRow("");
+        }
+
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = Utf8CsvWriter.Create(buffer, options))
+        {
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteField("a");
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            Assert.Throws<InvalidOperationException>(() => writer.WriteField(new FormattableText(null)));
+            writer.WriteField("");
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteField("b");
+            writer.EndRow();
+            Assert.Throws<FormatException>(() => writer.WriteField(1, "Q"));
+            writer.WriteRow("");
+        }
+
+        Assert.Equal("a,,b\n\"\"\n", output.ToString());
+        Assert.Equal("a,,b\n\"\"\n", Encoding.UTF8.GetString(buffer.WrittenSpan));
+    }
+
+    [Fact]
+    public void QuoteOuterSpaces()
+    {
+        #region CsvWriter_QuoteOuterSpaces
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, new CsvWriterOptions { QuoteOuterSpaces = true, NewLine = "\n" }))
+        {
+            writer.WriteRow(" a", "b ", "c d");
+        }
+
+        Assert.Equal("\" a\",\"b \",c d\n", output.ToString());
+
+        // The reader removes the spaces around the values, and keeps the quoted ones
+        using var reader = CsvReader.CreateFromString(output.ToString(), new CsvReaderOptions { HasHeaderRow = false, Trim = CsvTrimOptions.Outer });
+        Assert.True(reader.Read());
+        Assert.Equal([" a", "b ", "c d"], reader.Current.ToStringArray());
+        #endregion
+    }
+
+    [Fact]
+    public void QuoteOuterSpaces_SameAsReference()
+    {
+        string[] values = ["", " ", "  ", " a", "a ", " a ", "a b", "é ", " é", "\ta", "\u00A0a", " =1", "= ", " \"", new string('a', 40) + " "];
+        foreach (var escapeFormulas in (bool[])[false, true])
+        {
+            foreach (var separator in (char[])[',', ' '])
+            {
+                foreach (var quoteMode in Enum.GetValues<CsvQuoteMode>())
+                {
+                    if (escapeFormulas && quoteMode is CsvQuoteMode.Never)
+                        continue;
+
+                    var options = new CsvWriterOptions { QuoteOuterSpaces = true, EscapeFormulas = escapeFormulas, Separator = separator, QuoteMode = quoteMode };
+                    foreach (var value in values)
+                    {
+                        string[] row = [value, value];
+                        var expected = Reference(row, options);
+                        Assert.Equal(expected, WriteRows([row], options));
+                        Assert.Equal(expected, WriteUtf8Rows([row], options, utf8Values: false));
+                        Assert.Equal(expected, WriteUtf8Rows([row], options, utf8Values: true));
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1024)]
+    public void ByteOrderMarkCharacter(int bufferSize)
+    {
+        // Only the first value of the data is quoted: a reader skips a byte order mark at the start of the data
+        var options = new CsvWriterOptions { NewLine = "\n", BufferSize = bufferSize };
+        string[][] rows = [["\uFEFFa", "\uFEFFb"], ["\uFEFFc", "d"]];
+        const string Expected = "\"\uFEFFa\",\uFEFFb\n\uFEFFc,d\n";
+        Assert.Equal(Expected, WriteRows(rows, options));
+        Assert.Equal(Expected, WriteUtf8Rows(rows, options, utf8Values: false));
+        Assert.Equal(Expected, WriteUtf8Rows(rows, options, utf8Values: true));
+        foreach (var kind in (bool[])[false, true])
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Expected));
+            using var reader = kind ? CsvReader.Create(stream, options: new CsvReaderOptions { HasHeaderRow = false }) : CsvReader.CreateFromString(Expected, new CsvReaderOptions { HasHeaderRow = false });
+            foreach (var row in rows)
+            {
+                Assert.True(reader.Read());
+                Assert.Equal(row, reader.Current.ToStringArray());
+            }
+        }
+
+        // An empty first value, and a formatted value
+        Assert.Equal(",\uFEFFa\n", WriteRows([["", "\uFEFFa"]], options));
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, options))
+        {
+            writer.WriteField(new FormattableText("\uFEFF"));
+            writer.EndRow();
+        }
+
+        Assert.Equal("\"\uFEFF\"\n", output.ToString());
+
+        // The value cannot be quoted
+        Assert.Equal("\uFEFFa,\uFEFFb\n\uFEFFc,d\n", WriteRows(rows, options with { Quote = null }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the writer")]
+    public async Task Dispose_AfterFailedWrite(bool utf8)
+    {
+        // The stream has received a part of the buffer: the buffer is not written again
+        foreach (var async in (bool[])[false, true])
+        {
+            using var stream = new FailingStream();
+            var options = new CsvWriterOptions { NewLine = "\n", BufferSize = 4 };
+            var utf16Writer = utf8 ? null : CsvWriter.Create(new StreamWriter(stream, bufferSize: 1) { AutoFlush = true }, options, leaveOpen: true);
+            var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, options, leaveOpen: true) : null;
+            if (async)
+            {
+                await Assert.ThrowsAsync<IOException>(async () => await (utf8Writer?.WriteRowAsync(["abcdef"]) ?? utf16Writer!.WriteRowAsync(["abcdef"])));
+                await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+            }
+            else
+            {
+                Assert.Throws<IOException>(() =>
+                {
+                    utf8Writer?.WriteRow("abcdef");
+                    utf16Writer?.WriteRow("abcdef");
+                });
+                utf8Writer?.Dispose();
+                utf16Writer?.Dispose();
+            }
+
+            Assert.Equal(1, stream.WriteCount);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the writer")]
+    public async Task Dispose_AfterFailedFlush(bool utf8)
+    {
+        // The stream accepts the data, and fails when it sends it: it is not flushed again
+        foreach (var async in (bool[])[false, true])
+        {
+            using var stream = new FailingFlushStream();
+            var utf16Writer = utf8 ? null : CsvWriter.Create(new StreamWriter(stream), leaveOpen: true);
+            var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, leaveOpen: true) : null;
+            utf8Writer?.WriteRow("abcdef");
+            utf16Writer?.WriteRow("abcdef");
+            if (async)
+            {
+                await Assert.ThrowsAsync<IOException>(() => utf8Writer?.FlushAsync() ?? utf16Writer!.FlushAsync());
+                await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+            }
+            else
+            {
+                Assert.Throws<IOException>(() =>
+                {
+                    utf8Writer?.Flush();
+                    utf16Writer?.Flush();
+                });
+                utf8Writer?.Dispose();
+                utf16Writer?.Dispose();
+            }
+
+            Assert.Equal(1, stream.FlushCount);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the writer")]
+    public async Task Dispose_AfterFlushAsyncWithCanceledToken(bool utf8)
+    {
+        // The flush has not started: the data is sent when the writer is disposed, whether it is in the buffer or already in the stream
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        foreach (var bufferSize in (int[])[1, 4096])
+        {
+            using var stream = new MemoryStream();
+            var options = new CsvWriterOptions { NewLine = "\n", BufferSize = bufferSize };
+            var utf16Writer = utf8 ? null : CsvWriter.Create(new StreamWriter(stream), options, leaveOpen: true);
+            var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, options, leaveOpen: true) : null;
+            utf8Writer?.WriteRow("abcdef");
+            utf16Writer?.WriteRow("abcdef");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => utf8Writer?.FlushAsync(cts.Token) ?? utf16Writer!.FlushAsync(cts.Token));
+            await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+            Assert.Equal("abcdef\n", Encoding.UTF8.GetString(stream.ToArray()));
+        }
+    }
+
+    [Fact]
+    public void FileBufferSize()
+    {
+        // A larger buffer is used for the files, unless the caller sets the size
+        Assert.Equal(CsvReaderOptions.FileBufferSize, CsvWriterOptions.Default.ForFile().BufferSize);
+        Assert.Equal(CsvReaderOptions.FileBufferSize, CsvReaderOptions.Default.ForFile().BufferSize);
+        Assert.Equal(16 * 1024, CsvWriterOptions.Default.BufferSize);
+        Assert.Equal(16 * 1024, CsvReaderOptions.Default.BufferSize);
+        foreach (var size in (int[])[1, 16 * 1024, 1024 * 1024])
+        {
+            Assert.Equal(size, new CsvWriterOptions { BufferSize = size }.ForFile().BufferSize);
+            Assert.Equal(size, new CsvReaderOptions { BufferSize = size }.ForFile().BufferSize);
+        }
+    }
+
+    private delegate void WriteFormatted<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? formatProvider = null);
+
+    // Writes its text, or throws without text
+    private readonly struct FormattableText(string? text) : ISpanFormattable, IUtf8SpanFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => text ?? throw new InvalidOperationException();
+
+        public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        {
+            charsWritten = 0;
+            if (!ToString(null, provider).TryCopyTo(destination))
+                return false;
+
+            charsWritten = text!.Length;
+            return true;
+        }
+
+        public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+            => Encoding.UTF8.TryGetBytes(ToString(null, provider), utf8Destination, out bytesWritten);
+    }
+
+    private sealed class FailingFlushStream : MemoryStream
+    {
+        public int FlushCount { get; private set; }
+
+        public override void Flush()
+        {
+            FlushCount++;
+            throw new IOException("Flush");
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            FlushCount++;
+            return Task.FromException(new IOException("Flush"));
+        }
+    }
+
+    private sealed class FailingStream : MemoryStream
+    {
+        public int WriteCount { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            WriteCount++;
+            throw new IOException("Write");
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            WriteCount++;
+            return ValueTask.FromException(new IOException("Write"));
+        }
     }
 
     [Theory]

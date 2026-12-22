@@ -185,7 +185,7 @@ When several members have the same column name, because of the naming policy or 
 
 ## Separators, cultures and other dialects
 
-[CsvSerializerOptions](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions) has the options of the readers and the writers: [Separator](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Separator), [Quote](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Quote), [NewLine](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.NewLine), [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim), [CommentCharacter](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.CommentCharacter) (see [Comments](04-WritingCsv.md#comments)), [QuoteMode](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.QuoteMode), [EscapeFormulas](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.EscapeFormulas) and [Strict](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Strict). [FormatProvider](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.FormatProvider) parses and formats the values, the invariant culture by default:
+[CsvSerializerOptions](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions) has the options of the readers and the writers: [Separator](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Separator), [Quote](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Quote), [NewLine](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.NewLine), [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim), [CommentCharacter](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.CommentCharacter) (see [Comments](04-WritingCsv.md#comments)), [QuoteMode](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.QuoteMode), [EscapeFormulas](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.EscapeFormulas), [MaxColumnCount](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MaxColumnCount) and [Strict](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Strict). [FormatProvider](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.FormatProvider) parses and formats the values, the invariant culture by default:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvSerializerTests.cs;region=CsvSerializer_Dialect;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -201,6 +201,10 @@ Assert.Equal("Id;Name;Price\n1;Keyboard;49,90\n", csv);
 Assert.Equal(49.90m, CsvSerializer.Deserialize<Product>(csv, options)[0].Price);
 ```
 <!-- endref -->
+
+When [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim) removes the spaces around the values, the serializer quotes the values that start or end with a space, so that the same options read them back. With [CsvTrimOptions.InsideQuotes](cref:Meziantou.Framework.Csv.CsvTrimOptions.InsideQuotes), the spaces are lost.
+
+The serializer skips the empty lines when it reads. Writing a record that would be an empty line throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException), because it would not read back: a record of a type without members to write, or a record whose only column is empty when the values cannot be quoted.
 
 The options are immutable and cache the metadata of the types: create them once and reuse them. The list of [Converters](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Converters) is copied when it is set, so changing the original list has no effect. Copy the options with `new CsvSerializerOptions(options) { ... }` to change a value.
 
@@ -257,6 +261,21 @@ Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Person>("Name,Countr
 
 A required member, declared with the `required` keyword or [CsvRequiredAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvRequiredAttribute), throws when its column is missing from the header row, and when a record is too short to have a value for it. A [deserialization error handler](#skip-or-ignore-errors) can ignore these errors instead.
 
+The header row is checked even when the data has no record after it. Data without any row has no header row to check, and gives no record.
+
+A record can be shorter or longer than the header row: the members without a value keep their default value, and the extra values are ignored. Set [ValidateColumnCount](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.ValidateColumnCount) to throw instead, for instance to detect a truncated file or a separator that is not quoted:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvSerializerTests.cs;region=CsvSerializer_ValidateColumnCount;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new CsvSerializerOptions { ValidateColumnCount = true };
+var exception = Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Product>("Id,Name,Price\n1,Keyboard", options));
+
+Assert.Equal(2, exception.LineNumber);
+```
+<!-- endref -->
+
+These errors are malformed data: [BadDataHandler](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.BadDataHandler) can accept or skip the records.
+
 ## Errors
 
 A value that cannot be converted throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException) with the position of the value, so that the error can be reported to whoever produced the file:
@@ -305,11 +324,13 @@ Assert.Equal(["line 3: 'x' is not a valid Id"], errors);
 
 - [ConversionFailed](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.ConversionFailed): a value cannot be converted. [RawValue](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorContext.RawValue) is the value, and the error of the converter is the inner exception of [Exception](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorContext.Exception).
 - [MissingRequiredValue](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.MissingRequiredValue): a record is too short to have a value for a required member.
-- [MissingColumn](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.MissingColumn) and [UnmappedColumn](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.UnmappedColumn): the header row has no column for a required member, or the columns do not match the members when [MissingColumnHandling](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MissingColumnHandling) or [UnmappedColumnHandling](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.UnmappedColumnHandling) is `Throw`. These errors of the header row are reported when the first record is read, and apply to every record: skipping is the same as ignoring them.
+- [MissingColumn](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.MissingColumn) and [UnmappedColumn](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorKind.UnmappedColumn): the header row has no column for a required member, or the columns do not match the members when [MissingColumnHandling](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.MissingColumnHandling) or [UnmappedColumnHandling](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.UnmappedColumnHandling) is `Throw`. These errors of the header row are reported when the first record is read, or at the end of the data when it has no record, and apply to every record: skipping is the same as ignoring them.
 
-A record can have several errors, reported one by one until the handler skips it. The handler works with the reflection-based metadata and with a [generated context](07-SourceGeneration.md) alike. The exceptions of the members, the constructors and the callbacks of the type are not reported, and the handler does not change how they are thrown. For instance, when a setter throws an `ArgumentException`, a `FormatException`, an `OverflowException`, an `InvalidCastException` or a [CsvException](cref:Meziantou.Framework.Csv.CsvException), the serializer throws a new [CsvException](cref:Meziantou.Framework.Csv.CsvException) with that exception as the inner exception. The other exceptions, such as an `InvalidOperationException`, are not wrapped.
+A record can have several errors, reported one by one until the handler skips it. The built-in converters report an invalid value without throwing an exception, so data with many errors is still read quickly as long as the handler does not use [Exception](cref:Meziantou.Framework.Csv.Serialization.CsvDeserializationErrorContext.Exception), which is created when it is read. To do the same in your converters, see [Report invalid values without exceptions](06-Converters.md#report-invalid-values-without-exceptions). The handler works with the reflection-based metadata and with a [generated context](07-SourceGeneration.md) alike. The exceptions of the members, the constructors and the callbacks of the type are not reported, and the handler does not change how they are thrown. For instance, when a setter throws an `ArgumentException`, a `FormatException`, an `OverflowException`, an `InvalidCastException` or a [CsvException](cref:Meziantou.Framework.Csv.CsvException), the serializer throws a new [CsvException](cref:Meziantou.Framework.Csv.CsvException) with that exception as the inner exception. The other exceptions, such as an `InvalidOperationException`, are not wrapped.
 
 [BadDataHandler](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.BadDataHandler) handles the malformed data of the file, such as a quote in a value that is not quoted, as the [readers do](03-ReadingCsv.md#report-and-skip-bad-data). The serializer has no filter that skips records before they are converted: to skip records by their values, such as a total line at the end of a report, read them with [CsvReader](cref:Meziantou.Framework.Csv.CsvReader).
+
+When an exception or a cancellation stops [Serialize](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.Serialize) or [SerializeAsync](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.SerializeAsync), the output can have some of the records: the data that is still in the buffer is not written. The output ends after a complete record when the error comes from the records, such as an exception of a getter or of a converter, or when the operation is canceled between two writes. When a write to the output fails or is canceled, the output can end with a part of a record.
 
 ## Callbacks
 

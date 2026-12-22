@@ -360,7 +360,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(utf8Stream);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        using var writer = new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true));
+        using var writer = new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true), flushOnDispose: false);
         WriteAll(writer, values, typeInfo);
     }
 
@@ -383,7 +383,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        using var csvWriter = new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true));
+        using var csvWriter = new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true), flushOnDispose: false);
         WriteAll(csvWriter, values, typeInfo);
     }
 
@@ -406,7 +406,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(utf8BufferWriter);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        using var writer = new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new BufferWriterCsvTarget<byte>(utf8BufferWriter));
+        using var writer = new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new BufferWriterCsvTarget<byte>(utf8BufferWriter), flushOnDispose: false);
         WriteAll(writer, values, typeInfo);
     }
 
@@ -433,7 +433,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(utf8Stream);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return WriteAllAsync(new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true)), values, typeInfo, cancellationToken);
+        return WriteAllAsync(new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true), flushOnDispose: false), values, typeInfo, cancellationToken);
     }
 
     /// <summary>Writes records as UTF-8 CSV data to a <see cref="Stream"/> asynchronously, as they are produced.</summary>
@@ -459,7 +459,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(utf8Stream);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return WriteAllAsync(new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true)), values, typeInfo, cancellationToken);
+        return WriteAllAsync(new CsvWriterCore<byte>(typeInfo.Options.WriterOptions, new StreamCsvTarget(utf8Stream, leaveOpen: true), flushOnDispose: false), values, typeInfo, cancellationToken);
     }
 
     /// <summary>Writes records as CSV text to a <see cref="TextWriter"/> asynchronously.</summary>
@@ -485,7 +485,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return WriteAllAsync(new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true)), values, typeInfo, cancellationToken);
+        return WriteAllAsync(new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true), flushOnDispose: false), values, typeInfo, cancellationToken);
     }
 
     /// <summary>Writes records as CSV text to a <see cref="TextWriter"/> asynchronously, as they are produced.</summary>
@@ -511,7 +511,7 @@ public static class CsvSerializer
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return WriteAllAsync(new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true)), values, typeInfo, cancellationToken);
+        return WriteAllAsync(new CsvWriterCore<char>(typeInfo.Options.WriterOptions, new TextWriterCsvTarget(writer, leaveOpen: true), flushOnDispose: false), values, typeInfo, cancellationToken);
     }
 
     [RequiresUnreferencedCode(ReflectionMessage)]
@@ -568,6 +568,11 @@ public static class CsvSerializer
             }
         }
 
+        if (binder is null)
+        {
+            CsvRecordBinder<T>.ValidateHeader(typeInfo, parser);
+        }
+
         return result.ToList();
     }
 
@@ -602,6 +607,11 @@ public static class CsvSerializer
                 }
             }
 
+            if (binder is null)
+            {
+                CsvRecordBinder<T>.ValidateHeader(typeInfo, parser);
+            }
+
             return result.ToList();
         }
     }
@@ -633,6 +643,11 @@ public static class CsvSerializer
             {
                 yield return item;
             }
+        }
+
+        if (binder is null)
+        {
+            CsvRecordBinder<T>.ValidateHeader(typeInfo, parser);
         }
     }
 
@@ -674,6 +689,11 @@ public static class CsvSerializer
             {
                 yield return item;
             }
+        }
+
+        if (binder is null)
+        {
+            CsvRecordBinder<T>.ValidateHeader(typeInfo, parser);
         }
     }
 

@@ -11,6 +11,9 @@ internal sealed class Utf8SpanParsableCsvConverter<T> : SpanParsableCsvConverter
         return T.Parse(utf8Value, context.FormatProvider);
     }
 
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, [MaybeNullWhen(false)] out T result)
+        => PlainNumberParser.TryParse(utf8Value, context.FormatProvider, out result) || T.TryParse(utf8Value, context.FormatProvider, out result);
+
     public override bool TryFormat(T value, Span<byte> utf8Destination, out int bytesWritten, CsvConverterContext context)
         => value.TryFormat(utf8Destination, out bytesWritten, context.Format, context.FormatProvider);
 }

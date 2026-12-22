@@ -33,7 +33,7 @@ To write UTF-8 data to a file, a `Stream` or an `IBufferWriter<byte>`, prefer [U
 
 ## Quoting
 
-A value is quoted when it contains the separator, the quote character, a line terminator or a character of [NewLine](cref:Meziantou.Framework.Csv.CsvWriterOptions.NewLine). Quotes inside a quoted value are doubled:
+A value is quoted when it contains the separator, the quote character, a line terminator or a character of [NewLine](cref:Meziantou.Framework.Csv.CsvWriterOptions.NewLine). The first value of the data is also quoted when it starts with U+FEFF, which a reader would skip as a byte order mark. Quotes inside a quoted value are doubled:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvWriterTests.cs;region=CsvWriter_Quoting;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -68,7 +68,28 @@ Assert.Equal("a,b,c\n", never.ToString()); // Never: the value is written as it 
 ```
 <!-- endref -->
 
-With [CsvQuoteMode.Never](cref:Meziantou.Framework.Csv.CsvQuoteMode.Never), or when [Quote](cref:Meziantou.Framework.Csv.CsvWriterOptions.Quote) is `null`, a value that contains the separator or a line terminator does not read back as it was written. A row with a single empty value is written as `""` so that it does not read back as an empty line.
+With [CsvQuoteMode.Never](cref:Meziantou.Framework.Csv.CsvQuoteMode.Never), or when [Quote](cref:Meziantou.Framework.Csv.CsvWriterOptions.Quote) is `null`, a value that contains the separator or a line terminator does not read back as it was written. A row with a single empty value is written as `""` so that it does not read back as an empty line. Without quotes, it is an empty line.
+
+## Spaces around values
+
+The spaces around a value are part of it, and are written as they are. A reader that [removes them](03-ReadingCsv.md#spaces-around-values) keeps the spaces of the quoted values: set [QuoteOuterSpaces](cref:Meziantou.Framework.Csv.CsvWriterOptions.QuoteOuterSpaces) to quote the values that start or end with a space:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvWriterTests.cs;region=CsvWriter_QuoteOuterSpaces;format=md-fenced-code-block;dedent=true -->
+```csharp
+var output = new StringBuilder();
+using (var writer = CsvWriter.Create(output, new CsvWriterOptions { QuoteOuterSpaces = true, NewLine = "\n" }))
+{
+    writer.WriteRow(" a", "b ", "c d");
+}
+
+Assert.Equal("\" a\",\"b \",c d\n", output.ToString());
+
+// The reader removes the spaces around the values, and keeps the quoted ones
+using var reader = CsvReader.CreateFromString(output.ToString(), new CsvReaderOptions { HasHeaderRow = false, Trim = CsvTrimOptions.Outer });
+Assert.True(reader.Read());
+Assert.Equal([" a", "b ", "c d"], reader.Current.ToStringArray());
+```
+<!-- endref -->
 
 ## Comments
 
@@ -126,7 +147,11 @@ Assert.Equal("\"'=HYPERLINK(\"\"http://example.com\"\")\",-5\n", output.ToString
 ```
 <!-- endref -->
 
-The values written from numbers and other formattable values are not escaped, so negative numbers stay numbers.
+- The values that start with a tab, a carriage return, a line feed, or the full-width form of `=`, `+`, `-` or `@` are escaped too.
+- The text values that contain `,`, `;` or a tab are quoted, whatever the separator: a spreadsheet may split the values at another separator than the one of the file, and a part of a value could start a formula.
+- The values written from numbers, dates and times, Boolean values, `Guid` and enumerations are not escaped, so negative numbers stay numbers. The other formattable values, such as a `Uri`, are escaped as text.
+- The values must be quoted when needed: the writer rejects the options with an `ArgumentException` when [Quote](cref:Meziantou.Framework.Csv.CsvWriterOptions.Quote) is `null` or [QuoteMode](cref:Meziantou.Framework.Csv.CsvWriterOptions.QuoteMode) is [CsvQuoteMode.Never](cref:Meziantou.Framework.Csv.CsvQuoteMode.Never).
+- An escaped value reads back with its prefix: do not set this option for data that another program reads.
 
 When the quote character is the single quote, the prefix would start a quoted value. An escaped value is then always quoted and its prefix is doubled, like any quote in a quoted value, so a reader gets the value back with its prefix:
 
@@ -143,7 +168,7 @@ Assert.Equal("'''=1','''+a''b',plain\n", output.ToString());
 ```
 <!-- endref -->
 
-When the separator is the single quote, or when [NewLine](cref:Meziantou.Framework.Csv.CsvWriterOptions.NewLine) contains one, the prefix would end the value. An escaped value is then always quoted, and the writer rejects the options when the values cannot be quoted.
+When the separator is the single quote, or when [NewLine](cref:Meziantou.Framework.Csv.CsvWriterOptions.NewLine) contains one, the prefix would end the value. An escaped value is then always quoted.
 
 ## Buffering and asynchronous writing
 
@@ -169,6 +194,11 @@ Assert.HasCount(1000, Encoding.UTF8.GetString(stream.ToArray()).Split("\r\n", St
 The asynchronous methods observe the cancellation even when the row fits in the buffer. When the token is canceled, [EndRowAsync](cref:Meziantou.Framework.Csv.CsvWriter.EndRowAsync) does not end the row, and [WriteRowAsync](cref:Meziantou.Framework.Csv.CsvWriter.WriteRowAsync) writes none of its values.
 
 Call [Flush](cref:Meziantou.Framework.Csv.CsvWriter.Flush) or [FlushAsync](cref:Meziantou.Framework.Csv.CsvWriter.FlushAsync), or dispose the writer, to send the rest of the data.
+
+## Errors while writing
+
+- When formatting a value throws, the row is as it was before the value: write another value, or end the row.
+- When sending the data to the output fails, a part of it may already be written. Disposing the writer then does not send it again, so the output has no duplicate data.
 
 ## UTF-8 data
 

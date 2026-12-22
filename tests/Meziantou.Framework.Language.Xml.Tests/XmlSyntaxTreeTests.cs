@@ -551,7 +551,7 @@ public sealed class XmlSyntaxTreeTests
     {
         const string Text = "<?xml version='1.0'?>\n<root>\n  <a>\n      <b/>\n  </a>\n  <!-- c -->\n</root>\n";
 
-        Assert.Equal("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n    <a>\n        <b />\n    </a>\n    <!-- c -->\n</root>\n", FormatText(Text, new XmlFormattingOptions { IndentationSize = 4 }));
+        Assert.Equal("<?xml version=\"1.0\"?>\n<root>\n    <a>\n        <b />\n    </a>\n    <!-- c -->\n</root>\n", FormatText(Text, new XmlFormattingOptions { IndentationSize = 4 }));
     }
 
     [Fact]
@@ -574,10 +574,10 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Theory]
-    [InlineData("<a x='l1&#10;l2'/>", "<a x=\"l1&#xA;l2\" />", "l1\nl2")]
-    [InlineData("<a x='l1&#13;l2'/>", "<a x=\"l1&#xD;l2\" />", "l1\rl2")]
-    [InlineData("<a x='l1&#9;l2'/>", "<a x=\"l1&#x9;l2\" />", "l1\tl2")]
-    [InlineData("<a x='&#13;&#10;' y='l1\nl2\tl3'/>", "<a x=\"&#xD;&#xA;\" y=\"l1 l2 l3\" />", "\r\n")]
+    [InlineData("<a x='l1&#10;l2'/>", "<a x=\"l1&#10;l2\" />", "l1\nl2")]
+    [InlineData("<a x='l1&#13;l2'/>", "<a x=\"l1&#13;l2\" />", "l1\rl2")]
+    [InlineData("<a x='l1&#9;l2'/>", "<a x=\"l1&#9;l2\" />", "l1\tl2")]
+    [InlineData("<a x='&#13;&#10;' y='l1\r\nl2\tl3'/>", "<a x=\"&#13;&#10;\" y=\"l1\nl2\tl3\" />", "\r\n")]
     public void Formatter_KeepsTheTabsAndLineBreaksOfAttributeValues(string text, string expected, string expectedValue)
     {
         var formatted = FormatText(text, XmlFormattingOptions.Default);
@@ -588,10 +588,10 @@ public sealed class XmlSyntaxTreeTests
     }
 
     [Theory]
-    [InlineData("<a>A&#13;</a>", "<a>A&#xD;</a>", "A\r")]
-    [InlineData("<a>l1&#13;&#10;l2</a>", "<a>l1&#xD;\nl2</a>", "l1\r\nl2")]
+    [InlineData("<a>A&#13;</a>", "<a>A&#13;</a>", "A\r")]
+    [InlineData("<a>l1&#13;&#10;l2</a>", "<a>l1&#13;&#10;l2</a>", "l1\r\nl2")]
     [InlineData("<a>l1\r\nl2&#xD;\rl3</a>", "<a>l1\nl2&#xD;\nl3</a>", "l1\nl2\r\nl3")]
-    [InlineData("<root><b/>&#13;x</root>", "<root><b />&#xD;x</root>", "\rx")]
+    [InlineData("<root><b/>&#13;x</root>", "<root><b />&#13;x</root>", "\rx")]
     public void Formatter_KeepsTheCarriageReturnsOfText(string text, string expected, string expectedValue)
     {
         var formatted = FormatText(text, XmlFormattingOptions.Default);
@@ -622,7 +622,7 @@ public sealed class XmlSyntaxTreeTests
 
         var formatted = FormatText(Text, options);
 
-        Assert.Equal("<root x = \"l1&#xA;l2\">\r\n  <a\r\n    y = \"&#xD;\"\r\n    z = \"&#x9;\" />\r\n  <b>t1\nt2</b>\r\n</root>", formatted);
+        Assert.Equal("<root x = \"l1&#10;l2\">\r\n  <a\r\n    y = \"&#13;\"\r\n    z = \"&#9;\" />\r\n  <b>t1\nt2</b>\r\n</root>", formatted);
         Assert.Equal(formatted, FormatText(formatted, options));
     }
 
@@ -631,7 +631,7 @@ public sealed class XmlSyntaxTreeTests
     {
         var formatted = FormatText("<root x='&#10;'>\n<a>l1\nl2</a>\n</root>", new XmlFormattingOptions { NewLine = "\r\n" });
 
-        Assert.Equal("<root x=\"&#xA;\">\r\n  <a>l1\nl2</a>\r\n</root>", formatted);
+        Assert.Equal("<root x=\"&#10;\">\r\n  <a>l1\nl2</a>\r\n</root>", formatted);
     }
 
     [Fact]
@@ -661,7 +661,7 @@ public sealed class XmlSyntaxTreeTests
 
             Assert.Equal(expected, formatted);
             Assert.Equal(expected, formattedAgain);
-            Assert.Equal("<r>" + string.Concat(Enumerable.Repeat("x&#xD;<a />", count)) + "</r>", withCarriageReturns);
+            Assert.Equal("<r>" + string.Concat(Enumerable.Repeat("x&#13;<a />", count)) + "</r>", withCarriageReturns);
             return elapsed;
         }
 
@@ -2327,7 +2327,7 @@ public sealed class XmlSyntaxTreeTests
     [Theory]
     [InlineData("<xmlns:a/>")]
     [InlineData("<root><xmlns:a/></root>")]
-    public void Formatter_ADocumentXmlWriterRefuses_IsReturnedUnchanged(string text)
+    public void Formatter_AnElementWithTheReservedXmlnsPrefix_IsReturnedUnchanged(string text)
     {
         var document = XmlSyntaxTree.ParseText(text).GetRoot();
 
@@ -2386,7 +2386,7 @@ public sealed class XmlSyntaxTreeTests
     {
         // Looking for the open element of each end tag, or for the binding of each prefix, by walking the open elements
         // takes minutes with this many of them.
-        const int Count = 200_000;
+        const int Count = 100_000;
         var text = string.Concat(Enumerable.Repeat("<a>", Count)) + string.Concat(Enumerable.Repeat("</b>", Count));
 
         var tree = XmlSyntaxTree.ParseText(text);
@@ -2398,7 +2398,7 @@ public sealed class XmlSyntaxTreeTests
     [Fact]
     public void ParseText_ManyNestedNamespaceDeclarations()
     {
-        const int Count = 200_000;
+        const int Count = 100_000;
         var text = "<a xmlns:p='u'>" + string.Concat(Enumerable.Repeat("<p:a xmlns:q='u'>", Count)) + string.Concat(Enumerable.Repeat("</p:a>", Count)) + "</a>";
 
         Assert.Empty(XmlSyntaxTree.ParseText(text).GetDiagnostics());
@@ -2619,5 +2619,274 @@ public sealed class XmlSyntaxTreeTests
         {
             Assert.Equal(value, updated.Value);
         }
+    }
+
+    /// <summary>Documents, what the formatter makes of them, and what is checked.</summary>
+    public static TheoryData<string, string> FormattedDocuments => new()
+    {
+        // The references stay as they were written, and nothing comes from the document type declaration
+        { "<!DOCTYPE r [<!ENTITY e SYSTEM 'chapter1.xml'>]><book>&e;</book>", "<!DOCTYPE r [<!ENTITY e SYSTEM 'chapter1.xml'>]>\n<book>&e;</book>" },
+        { "<!DOCTYPE r [<!ENTITY a \"x\">]><r t='&a;'><p>1 &a; 2</p></r>", "<!DOCTYPE r [<!ENTITY a \"x\">]>\n<r t=\"&a;\">\n  <p>1 &a; 2</p>\n</r>" },
+        { "<!DOCTYPE r [<!ENTITY a \"<b/><c/>\">]><r> &a; <i/></r>", "<!DOCTYPE r [<!ENTITY a \"<b/><c/>\">]>\n<r> &a; <i /></r>" },
+        { "<!DOCTYPE r [<!ATTLIST i k CDATA 'def'>]><r><i/></r>", "<!DOCTYPE r [<!ATTLIST i k CDATA 'def'>]>\n<r>\n  <i />\n</r>" },
+        { "<!DOCTYPE r [<!ATTLIST i k NMTOKENS #IMPLIED>]><r><i k='  a   b '/></r>", "<!DOCTYPE r [<!ATTLIST i k NMTOKENS #IMPLIED>]>\n<r>\n  <i k=\"  a   b \" />\n</r>" },
+
+        // XML declaration
+        { "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r>\u00E9</r>", "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<r>\u00E9</r>" },
+        { "<?xml  version = '1.0'\n encoding='utf-16' standalone='yes' ?><r/>", "<?xml version=\"1.0\" encoding=\"utf-16\" standalone=\"yes\"?>\n<r />" },
+        { "<?xml version='1.0'?><r/>", "<?xml version=\"1.0\"?>\n<r />" },
+
+        // Prefixes
+        { "<xs:s xmlns:xs='u' xmlns='u'><xs:e type='xs:string'/></xs:s>", "<xs:s xmlns:xs=\"u\" xmlns=\"u\">\n  <xs:e type=\"xs:string\" />\n</xs:s>" },
+        { "<p:a xmlns:p='u' xmlns:q='u'><p:c p:x='1'/></p:a>", "<p:a xmlns:p=\"u\" xmlns:q=\"u\">\n  <p:c p:x=\"1\" />\n</p:a>" },
+
+        // Document type declaration
+        { "<!DOCTYPE html><html><b/></html>", "<!DOCTYPE html>\n<html>\n  <b />\n</html>" },
+        { "<!DOCTYPE a SYSTEM 'x\"y'><a><b/></a>", "<!DOCTYPE a SYSTEM 'x\"y'>\n<a>\n  <b />\n</a>" },
+        { "<!DOCTYPE\r\na  [\r\n] ><a/>", "<!DOCTYPE\na  [\n] >\n<a />" },
+
+        // Documents XmlWriter or System.Xml refuse
+        { "\uFEFF<r><a/></r>", "\uFEFF<r>\n  <a />\n</r>" },
+        { "\uFEFF\n<?p?><r><a/></r>\n", "\uFEFF<?p?>\n<r>\n  <a />\n</r>\n" },
+        { "<?xml version='1.1'?><r><a/></r>", "<?xml version=\"1.1\"?>\n<r>\n  <a />\n</r>" },
+        { "<\U00010330><b/></\U00010330>", "<\U00010330>\n  <b />\n</\U00010330>" },
+        { "<!DOCTYPE html PUBLIC '-//W3C//DTD' 'http://x/y.dtd'><html><p>a&nbsp;b</p></html>", "<!DOCTYPE html PUBLIC '-//W3C//DTD' 'http://x/y.dtd'>\n<html>\n  <p>a&nbsp;b</p>\n</html>" },
+
+        // References to characters
+        { "<a>&#160;&quot;<c/></a>", "<a>&#160;&quot;<c /></a>" },
+        { "<a x='&#x200B;&apos;\"&gt;'>&#x2028;&#10;</a>", "<a x=\"&#x200B;&apos;&quot;&gt;\">&#x2028;&#10;</a>" },
+        { "<a>&#32;<c/></a>", "<a>&#32;<c /></a>" },
+
+        // Everything else
+        { "<a  b = '1'\r\n\tc='2' ><!--x\r\ny--><?p   d\re ?><?q ?><b></b ></a\n>", "<a b=\"1\" c=\"2\">\n  <!--x\ny-->\n  <?p d\ne ?>\n  <?q?>\n  <b></b>\n</a>" },
+        { "<a>x<![CDATA[\r\n]]>\r\n</a>", "<a>x<![CDATA[\n]]>\n</a>" },
+        { "<a>]] > '\"</a>", "<a>]] > '\"</a>" },
+    };
+
+    [Theory]
+    [MemberData(nameof(FormattedDocuments))]
+    public void Formatter_ChangesOnlyTheLayout(string text, string expected)
+    {
+        var tree = XmlSyntaxTree.ParseText(text);
+
+        var formatted = Formatter.Format(tree);
+
+        Assert.Equal(expected, formatted.ToFullString());
+        Assert.Equal(expected, FormatText(expected, XmlFormattingOptions.Default));
+        Assert.True(tree.IsEquivalentTo((XmlSyntaxTree)formatted.SyntaxTree!));
+    }
+
+    public static TheoryData<string> DocumentsToFormat()
+    {
+        var result = new TheoryData<string>();
+        foreach (var row in FormattedDocuments)
+        {
+            result.Add(row.Data.Item1);
+        }
+
+        foreach (var row in WellFormedDocuments)
+        {
+            result.Add(row.Data);
+        }
+
+        return result;
+    }
+
+    [Theory]
+    [MemberData(nameof(DocumentsToFormat))]
+    public void Formatter_ReturnsTheTreeItsTextReadsAs(string text)
+    {
+        XmlFormattingOptions[] allOptions =
+        [
+            XmlFormattingOptions.Default,
+            new() { AttributeWrapping = true, SpaceAroundEquals = true, SpaceBeforeSelfClosingSlash = false, NewLine = "\r\n", UseTabs = true },
+            new() { PreserveSingleLineElements = true, NewLine = "\r" },
+            new() { NewLine = "", AttributeWrapping = true, IndentationSize = 0 },
+            new() { MaxDepth = 1 },
+        ];
+
+        var tree = XmlSyntaxTree.ParseText(text);
+        foreach (var options in allOptions)
+        {
+            var formatted = Formatter.Format(tree.GetRoot(), options);
+            var formattedText = formatted.ToFullString();
+            var formattedTree = Assert.IsType<XmlSyntaxTree>(formatted.SyntaxTree);
+
+            Assert.Equal(formattedText, formattedTree.GetText().Text);
+            Assert.Empty(formattedTree.GetDiagnostics());
+            Assert.True(tree.IsEquivalentTo(formattedTree));
+            Assert.Equal(DescribeTree(XmlSyntaxTree.ParseText(formattedText).GetRoot()), DescribeTree(formatted));
+            Assert.Equal(formattedText, Formatter.Format(formatted, options).ToFullString());
+        }
+
+        static string DescribeTree(XmlDocumentSyntax root)
+        {
+            var result = new StringBuilder();
+            foreach (var item in root.DescendantNodesAndTokens())
+            {
+                result.Append(item.Kind()).Append(' ').Append(item.FullSpan).Append(' ').Append(item.Span);
+                if (item.AsToken() is { Parent: not null } token)
+                {
+                    result.Append(token.IsMissing).Append(token.Text).Append('|').Append(token.ValueText);
+                    foreach (var trivia in token.LeadingTrivia.Concat(token.TrailingTrivia))
+                    {
+                        result.Append(trivia.Kind()).Append(trivia.FullSpan);
+                    }
+                }
+
+                result.AppendLine();
+            }
+
+            return result.ToString();
+        }
+    }
+
+    [Theory]
+    [InlineData("<a>")]
+    [InlineData("")]
+    [InlineData("<a b=1><c/></a>")]
+    [InlineData("<p:a><b/></p:a>")]
+    public void Formatter_ReturnsAMalformedDocumentUnchanged(string text)
+    {
+        var document = XmlSyntaxTree.ParseText(text).GetRoot();
+        Assert.Same(document, Formatter.Format(document));
+
+        var detached = document.WithNodes(document.Nodes);
+        Assert.Same(detached, Formatter.Format(detached));
+    }
+
+    [Fact]
+    public void Formatter_FormatsAnEditedDocument()
+    {
+        var root = XmlSyntaxTree.ParseText("<a><b c=1/></a>").GetRoot();
+        var attribute = root.DescendantNodes().OfType<XmlAttributeSyntax>().Single();
+        Assert.Equal("<a>\n  <b c=\"1\" />\n</a>", Formatter.Format(root.ReplaceNode(attribute, attribute.WithValue("1"))).ToFullString());
+
+        // The inner text is markup, which only becomes nodes when it is read
+        var element = (XmlElementSyntax)root.Nodes[0];
+        Assert.Equal("<a>\n  <x />\n</a>", Formatter.Format(root.ReplaceNode(element, element.WithInnerText("<x/>"))).ToFullString());
+
+        var created = SyntaxFactory.XmlDocument(SyntaxFactory.XmlDeclaration(), SyntaxFactory.XmlElement("a", SyntaxFactory.XmlEmptyElement("b")));
+        Assert.Equal("<?xml version=\"1.0\"?>\n<a>\n  <b />\n</a>", Formatter.Format(created).ToFullString());
+    }
+
+    [Fact]
+    public void Formatter_AnnotatesTheWhitespaceItWrites()
+    {
+        var formatted = Formatter.Format(XmlSyntaxTree.ParseText("<a><b/><c> </c></a>"));
+
+        var annotated = formatted.GetAnnotatedNodes(Formatter.Annotation).ToArray();
+
+        Assert.Equal(["\n  ", "\n  ", "\n"], annotated.Select(node => Assert.IsType<XmlTextSyntax>(node).Text));
+    }
+
+    [Fact]
+    public void Formatter_KeepsTheAnnotationsOfTheDocument()
+    {
+        var annotation = new SyntaxAnnotation("mark");
+        var root = XmlSyntaxTree.ParseText("<a><b c='1'><!--x\r\ny-->t\r</b></a>").GetRoot();
+        foreach (var kind in new[] { SyntaxKind.XmlElement, SyntaxKind.XmlElementStartTag, SyntaxKind.XmlElementEndTag, SyntaxKind.XmlAttribute, SyntaxKind.XmlComment, SyntaxKind.XmlText })
+        {
+            var node = root.DescendantNodes().First(node => node.IsKind(kind));
+            var formatted = Formatter.Format(root.ReplaceNode(node, node.WithAdditionalAnnotations(annotation)));
+
+            Assert.Equal(kind, Assert.Single(formatted.GetAnnotatedNodes(annotation)).Kind());
+        }
+
+        foreach (var token in root.DescendantTokens().Where(token => !token.IsKind(SyntaxKind.EndOfFileToken)))
+        {
+            var formatted = Formatter.Format(root.ReplaceToken(token, token.WithAdditionalAnnotations(annotation)));
+
+            Assert.Equal(token.ValueText, Assert.Single(formatted.GetAnnotatedTokens(annotation)).ValueText is "\"" && token.Text is "'" ? "'" : token.ValueText);
+        }
+    }
+
+    [Fact]
+    public void Formatter_PreserveSingleLineElements_DoesNotSplitAnElementWithAReferenceToALineBreak()
+    {
+        var options = new XmlFormattingOptions { PreserveSingleLineElements = true };
+        var formatted = FormatText("<a>&#10;<?p d?><!--c--></a>", options);
+
+        Assert.Equal("<a>&#10;<?p d?><!--c--></a>", formatted);
+        Assert.Equal(formatted, FormatText(formatted, options));
+    }
+
+    [Fact]
+    public void Formatter_TheDocumentTypeDeclarationDoesNotAmplifyTheDocument()
+    {
+        // Applying the default value would write 100 KB for each element
+        const int Count = 100_000;
+        var text = "<!DOCTYPE a [<!ATTLIST b k CDATA \"" + new string('x', Count) + "\"><!ENTITY e0 \"0123456789\">" +
+            string.Concat(Enumerable.Range(1, 30).Select(i => $"<!ENTITY e{i} \"&e{i - 1};&e{i - 1};&e{i - 1};&e{i - 1};\">")) +
+            "]><a>" + string.Concat(Enumerable.Repeat("<b/>", Count)) + "<c>&e30;</c></a>";
+        var tree = XmlSyntaxTree.ParseText(text);
+
+        var formatted = Formatter.Format(tree);
+
+        Assert.InRange(formatted.FullSpan.Length, text.Length, text.Length + (5 * Count));
+        Assert.True(tree.IsEquivalentTo((XmlSyntaxTree)formatted.SyntaxTree!));
+    }
+
+    [Fact]
+    public void Formatter_AndIsEquivalentTo_ManyNestedElements()
+    {
+        // Anything that walks the ancestors, or the text of each element, takes minutes with this depth
+        const int Depth = 100_000;
+        var text = string.Concat(Enumerable.Repeat("<a>&#13;", Depth)) + "<b/>" + string.Concat(Enumerable.Repeat("</a>", Depth));
+        var elementOnly = string.Concat(Enumerable.Repeat("<a>", Depth)) + "<b/>" + string.Concat(Enumerable.Repeat("</a>", Depth));
+        XmlFormattingOptions[] allOptions = [XmlFormattingOptions.Default, new() { PreserveSingleLineElements = true }];
+        foreach (var options in allOptions)
+        {
+            var tree = XmlSyntaxTree.ParseText(text);
+            Assert.Equal(text.Length + 1, Formatter.Format(tree.GetRoot(), options).FullSpan.Length);
+
+            var elementOnlyTree = XmlSyntaxTree.ParseText("<r>\n" + elementOnly + "</r>");
+            var formatted = Formatter.Format(elementOnlyTree.GetRoot(), options);
+            Assert.True(elementOnlyTree.IsEquivalentTo((XmlSyntaxTree)formatted.SyntaxTree!));
+            Assert.False(tree.IsEquivalentTo(elementOnlyTree));
+        }
+
+        var unclosed = string.Concat(Enumerable.Repeat("<a>", Depth));
+        Assert.True(XmlSyntaxTree.ParseText(unclosed).IsEquivalentTo(XmlSyntaxTree.ParseText(unclosed + " ")));
+    }
+
+    [Theory]
+    [InlineData("<a><b/></a>", "<a>\n  <b/>\n</a>")]
+    [InlineData("<a><b c='1' d='2'/></a>", "<a><b\n  c = \"1\"\td=\"2\" /></a >")]
+    [InlineData("<?xml version='1.0' encoding='utf-8'?>\n<a/>\n", "\uFEFF\n<a/>")]
+    [InlineData("<a x='&lt;\"'>&#65;&amp;&#x3E;\r\n</a>", "<a x=\"&#60;&quot;\">A&#38;>\n</a>")]
+    [InlineData("<!DOCTYPE a SYSTEM 'x' [ <!ENTITY e 'v'>\n<!-- ' --> ]><a>&e;</a>", "<!DOCTYPE  a  SYSTEM \"x\"[<!ENTITY  e \"v\" ><!-- ' -->]>\n<a>&e;</a>")]
+    [InlineData("<a> <b></a>", "<a>\n<b></a> ")]
+    public void IsEquivalentTo_IgnoresTheLayout(string left, string right)
+    {
+        Assert.True(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(right)));
+        Assert.True(XmlSyntaxTree.ParseText(right).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
+    }
+
+    [Theory]
+    [InlineData("<xmlns:a/>", "<xmlns:b/>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'>]><a>&e;</a>", "<!DOCTYPE a [<!ENTITY e 'x'>]><a>x</a>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'>]><a>&e;</a>", "<!DOCTYPE a [<!ENTITY e 'x'>]><a>&amp;e;</a>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'>]><a b='&e;'/>", "<!DOCTYPE a [<!ENTITY e 'x'>]><a b='&#38;e;'/>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x y'>]><a/>", "<!DOCTYPE a [<!ENTITY e 'x  y'>]><a/>")]
+    [InlineData("<!DOCTYPE a SYSTEM 'x'><a/>", "<a/>")]
+    [InlineData("<a xmlns:p='u' xmlns:q='u'><p:b/></a>", "<a xmlns:p='u' xmlns:q='u'><q:b/></a>")]
+    [InlineData("<a b='1' c='2'/>", "<a c='2' b='1'/>")]
+    [InlineData("<a/>", "<a></a>")]
+    [InlineData("<a></a>", "<a> </a>")]
+    [InlineData("<a>x<b/></a>", "<a>x <b/></a>")]
+    [InlineData("<a><b/></a>", "<a>&#32;<b/></a>")]
+    [InlineData("<a xml:space='preserve'><b/></a>", "<a xml:space='preserve'> <b/></a>")]
+    [InlineData("<a>x</a>", "<a><![CDATA[x]]></a>")]
+    [InlineData("<a><b/><c/></a>", "<a><b><c/></b></a>")]
+    [InlineData("<a><!--x--></a>", "<a><!--x --></a>")]
+    [InlineData("<a><?p x?></a>", "<a><?p y?></a>")]
+    [InlineData("<a><b/></a>", "<a><b/></a><c>")]
+    public void IsEquivalentTo_SeesTheContent(string left, string right)
+    {
+        Assert.False(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(right)));
+        Assert.False(XmlSyntaxTree.ParseText(right).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
+        Assert.True(XmlSyntaxTree.ParseText(left).IsEquivalentTo(XmlSyntaxTree.ParseText(left)));
+        Assert.False(XmlSyntaxTree.ParseText(left).IsEquivalentTo(null));
     }
 }

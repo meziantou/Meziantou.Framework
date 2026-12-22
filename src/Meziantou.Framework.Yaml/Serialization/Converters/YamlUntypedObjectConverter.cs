@@ -270,13 +270,23 @@ internal sealed class YamlUntypedObjectConverter : YamlConverter
                 return _stringComparer.GetHashCode(s);
             }
 
+            // The hash code of the numbers of .NET combines the two halves of their bits with a xor, so it is easy to write a
+            // document whose keys all collide. The halves are combined with a seed that is random for each process instead.
             if (TryGetInteger(obj, out var integer))
             {
-                return integer.GetHashCode();
+                return HashCode.Combine(GetHashCode(unchecked((ulong)integer)), GetHashCode(unchecked((ulong)(integer >> 64))));
             }
 
-            return obj.GetHashCode();
+            return obj switch
+            {
+                // Two keys that are equal have the same hash code: 0.0 is equal to -0.0, and every NaN is equal to the others
+                double number => GetHashCode(BitConverter.DoubleToUInt64Bits(number == 0 ? 0d : double.IsNaN(number) ? double.NaN : number)),
+                DateTime dateTime => GetHashCode((ulong)dateTime.Ticks),
+                _ => obj.GetHashCode(),
+            };
         }
+
+        private static int GetHashCode(ulong bits) => HashCode.Combine((uint)bits, (uint)(bits >> 32));
 
         private static bool TryGetInteger(object? value, out Int128 result)
         {

@@ -217,6 +217,227 @@ public sealed class Utf8YamlReaderTests
         Assert.Equal(1024, ReadEvents(Encoding.UTF8.GetBytes(new string('k', 1024) + ": v\n")).Split('\n').Single(line => line.StartsWith("=VAL :k", StringComparison.Ordinal)).Length - "=VAL :".Length);
     }
 
+    // The limit applies to the implicit keys that are flow collections too (YAML 1.2.2 §7.4), without their properties
+    [Theory]
+    [InlineData("", "\n")]
+    [InlineData("- ", "\n")]
+    [InlineData("&a !!seq ", "\n")]
+    [InlineData("[", "]\n")]
+    [InlineData("[&a ", "]\n")]
+    public void Read_LongFlowCollectionImplicitKey_IsRejected(string prefix, string suffix)
+    {
+        var accepted = Encoding.UTF8.GetBytes(prefix + "[" + new string('é', 1022) + "]: v" + suffix);
+        var rejected = Encoding.UTF8.GetBytes(prefix + "[" + new string('é', 1023) + "]: v" + suffix);
+        Assert.Contains("=VAL :v", ReadEvents(accepted), StringComparison.Ordinal);
+        var exception = Assert.ThrowsAny<YamlException>(() => ReadEvents(rejected));
+        Assert.Contains("1024", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("? [", "]\n: v\n")]
+    [InlineData("{[", "]: v}\n")]
+    [InlineData("[? [", "] : v]\n")]
+    [InlineData("[[", "], v]\n")]
+    public void Read_LongFlowCollectionThatIsNotAnImplicitKey_IsAccepted(string prefix, string suffix)
+    {
+        Assert.Contains("=VAL :v", ReadEvents(Encoding.UTF8.GetBytes(prefix + new string('k', 2000) + suffix)), StringComparison.Ordinal);
+    }
+
+    // The start of the line was searched again for each pair, which made a long line quadratic
+    [Fact]
+    public void Read_ManyFlowCollectionKeysOnOneLine_KeepsThePositions()
+    {
+        const int Count = 200_000;
+        var yaml = "[" + string.Concat(Enumerable.Repeat("[a]: b, ", Count)) + "]";
+        var reader = new Utf8YamlReader(Encoding.UTF8.GetBytes(yaml));
+        var pairs = 0;
+        while (reader.Read())
+        {
+            if (reader.TokenKind is Utf8YamlTokenKind.MappingStart)
+            {
+                Assert.Equal(1 + (pairs * 8), reader.TokenStart);
+                pairs++;
+            }
+        }
+
+        Assert.Equal(Count, pairs);
+    }
+
+    // Each directive copied the previous ones
+    [Fact]
+    public void Read_ManyTagDirectives_AllocatesInProportionToTheirNumber()
+    {
+        const int Count = 20_000;
+        var yaml = new StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            yaml.Append(CultureInfo.InvariantCulture, $"%TAG !h{i}! tag:example.com,{i}:\n");
+        }
+
+        yaml.Append(CultureInfo.InvariantCulture, $"---\n- !h0!a x\n- !h{Count - 1}!b y\n");
+        var utf8 = Encoding.UTF8.GetBytes(yaml.ToString());
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var reader = new Utf8YamlReader(utf8);
+        var tags = new List<string>();
+        while (reader.Read())
+        {
+            if (reader.GetTag() is { } tag)
+            {
+                tags.Add(tag);
+            }
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(["tag:example.com,0:a", "tag:example.com,19999:b"], tags);
+        Assert.True(allocated < 200_000_000, $"Allocated {allocated} bytes");
+    }
+
+    [Theory]
+    [InlineData("%TAG !a! tag:a\n%TAG !b! tag:b\n%TAG !a! tag:c\n--- x\n")]
+    [InlineData("%TAG ! tag:a\n%TAG ! tag:b\n--- x\n")]
+    public void Read_DuplicateTagDirective_IsRejected(string yaml)
+    {
+        Assert.Contains("declared twice", Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("!<tag:aaaaa> x", 9)]
+    [InlineData("!aaaaa x", 6)]
+    [InlineData("!!aa x", 20)]
+    [InlineData("%TAG !e! tag:example,2000:\n--- !e!abc x", 20)]
+    [InlineData("%TAG ! tag:example,2000:\n--- !abc x", 20)]
+    public void Read_MaxTagLength(string yaml, int length)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        Read(utf8, length);
+        var exception = Assert.Throws<YamlException>(() => Read(utf8, length - 1));
+        Assert.Contains("tag is longer", exception.Message, StringComparison.Ordinal);
+
+        static void Read(byte[] utf8, int maxTagLength)
+        {
+            var reader = new Utf8YamlReader(utf8, new Utf8YamlReaderOptions { MaxTagLength = maxTagLength });
+            while (reader.Read())
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void Read_TagPrefixLongerThanTheDefaultLimit_IsRejected()
+    {
+        Assert.Throws<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes("%TAG !e! tag:" + new string('a', 1021) + "\n--- x\n")));
+        Assert.Contains("=VAL :x", ReadEvents(Encoding.UTF8.GetBytes("%TAG !e! tag:" + new string('a', 1020) + "\n--- x\n")), StringComparison.Ordinal);
+    }
+
+    // The limits are absolute: they do not depend on how the input is cut in buffers
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(1000)]
+    public void Read_MaxNodeCount_CountsTheNodesOfTheWholeInput(int chunkSize)
+    {
+        // The sequence, two scalars, the alias, the mapping, its key and its value, then the scalar of the second document
+        var utf8 = "- &a x\n- y\n- *a\n- k: v\n--- z\n"u8.ToArray();
+        Assert.Equal(8, CountNodes(utf8, chunkSize, maxNodeCount: 8));
+        var exception = Assert.Throws<YamlException>(() => CountNodes(utf8, chunkSize, maxNodeCount: 7));
+        Assert.Equal((4, 4), (exception.Start.Line, exception.Start.Column));
+
+        static int CountNodes(byte[] utf8, int chunkSize, int maxNodeCount)
+        {
+            var state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxNodeCount = maxNodeCount });
+            var start = 0;
+            var end = 0;
+            var count = 0;
+            while (true)
+            {
+                var reader = new Utf8YamlReader(utf8.AsSpan(start, end - start), isFinalBlock: end == utf8.Length, state);
+                while (reader.Read())
+                {
+                    if (reader.TokenKind is Utf8YamlTokenKind.Scalar or Utf8YamlTokenKind.Alias or Utf8YamlTokenKind.MappingStart or Utf8YamlTokenKind.SequenceStart)
+                    {
+                        count++;
+                    }
+                }
+
+                if (end == utf8.Length)
+                    return count;
+
+                start += (int)reader.BytesConsumed;
+                state = reader.CurrentState;
+                end = Math.Min(utf8.Length, end + chunkSize);
+            }
+        }
+    }
+
+    // The empty value is just after the key, which was read from a previous block
+    [Theory]
+    [InlineData("? explicit key\r# comment\r\n")]
+    [InlineData("---\n?\n- a\n- b\n# comment\n")]
+    [InlineData("{\n ? foo\n  : bar,23\n# comment\n}")]
+    public void Read_LimitExceededByAnyNodeOfAStream_ThrowsAYamlException(string yaml)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var nodeCount = 0;
+        while (nodeCount < 10 && !IsAccepted(nodeCount + 1))
+        {
+            nodeCount++;
+        }
+
+        Assert.InRange(nodeCount, 2, 9);
+
+        bool IsAccepted(int maxNodeCount)
+        {
+            try
+            {
+                using var stream = new ParserTests.TrickleStream(utf8);
+                return YamlSerializer.Deserialize<Yaml.Nodes.YamlNode>(stream, new YamlSerializerOptions { MaxNodeCount = maxNodeCount }) is not null;
+            }
+            catch (YamlException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [Fact]
+    public void Read_LimitExceededInABlockThatIsNotFinal_ThrowsAtOnce()
+    {
+        var state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxNodeCount = 2 });
+        Assert.Throws<YamlException>(() =>
+        {
+            var reader = new Utf8YamlReader("- a\n- b\n- c\n"u8, isFinalBlock: false, state);
+            while (reader.Read())
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public void MaxInputLength_AppliesToTheTotalLengthOfTheBuffers()
+    {
+        var options = new Utf8YamlReaderOptions { MaxInputLength = 6 };
+        _ = new Utf8YamlReader("a: bcd"u8, options);
+        Assert.Throws<YamlException>(() => { _ = new Utf8YamlReader("a: bcde"u8, options); });
+
+        var reader = new Utf8YamlReader("- a\n"u8, isFinalBlock: false, new Utf8YamlReaderState(options));
+        while (reader.Read())
+        {
+        }
+
+        var consumed = (int)reader.BytesConsumed;
+        var state = reader.CurrentState;
+        _ = new Utf8YamlReader("- a\n- "u8[consumed..], isFinalBlock: false, state);
+        Assert.Throws<YamlException>(() => { _ = new Utf8YamlReader("- a\n- b"u8[consumed..], isFinalBlock: false, state); });
+    }
+
+    [Fact]
+    public void Options_NegativeLimits_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Utf8YamlReaderOptions { MaxInputLength = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Utf8YamlReaderOptions { MaxNodeCount = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Utf8YamlReaderOptions { MaxTagLength = -1 });
+    }
+
     public static TheoryData<string> AllYamlTestSuiteCases() => YamlTestSuite.Ids(_ => true);
 
     // The fast paths of the common nodes read the same tokens as the general path, and report the same errors, also with

@@ -28,7 +28,7 @@ Keys are matched with the names of the members exactly. Set [PropertyNameCaseIns
 A missing key leaves the member with the value set by the constructor, except for:
 
 - the parameters without a default value of the constructor used to create the object;
-- the properties declared with the `required` keyword;
+- the properties declared with the `required` keyword, unless the constructor has the `[SetsRequiredMembers]` attribute;
 - the members marked with [\[YamlRequired\]](cref:Meziantou.Framework.Yaml.Serialization.YamlRequiredAttribute).
 
 These throw a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when their key is missing. See [Objects](03-SupportedTypes.md#objects) for the constructors and for how `null` values are handled.
@@ -68,6 +68,19 @@ Assert.Equal(["default", "extra"], settings!.Tags);
 
 [\[YamlObjectCreationHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlObjectCreationHandlingAttribute) applies to a member or a type; [PreferredObjectCreationHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PreferredObjectCreationHandling) applies to every member.
 
+A replaced value adds nothing. When a key replaces the value of a [merge key](10-AnchorsAliasesAndMergeKeys.md#merge-keys), or the value of a duplicate key with [LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins), the items of the replaced value are not added:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlObjectCreationHandlingTests.cs;region=YamlObjectCreationHandling_MergeKey;format=md-fenced-code-block;dedent=true -->
+```csharp
+var settings = YamlSerializer.Deserialize<Settings>("""
+    <<: { Tags: [merged] }
+    Tags: [extra]
+    """);
+
+Assert.Equal(["default", "extra"], settings!.Tags);
+```
+<!-- endref -->
+
 ## Extra keys
 
 [\[YamlExtensionData\]](cref:Meziantou.Framework.Yaml.Serialization.YamlExtensionDataAttribute) collects the keys that match no member, and writes them back when serializing:
@@ -95,6 +108,8 @@ Assert.Equal("Id: 1\nColor: red\n", YamlSerializer.Serialize(product)); // writt
 <!-- endref -->
 
 The member must be a [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), or a `Dictionary<string, TValue>`, `IDictionary<string, TValue>` or `IReadOnlyDictionary<string, TValue>` whose values are `object` or [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode). With [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) values, or a [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), the extra content keeps its original form instead of being converted to .NET values. A type can have one extension data member only.
+
+The key of a property without a setter matches a member: its value is ignored, and is not extension data.
 
 For a read-only dictionary, the serializer creates a `Dictionary<string, TValue>` with the current entries and the new ones, and assigns it, so the member must have a setter.
 

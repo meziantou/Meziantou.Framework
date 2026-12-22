@@ -98,7 +98,7 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
 
             if ((_handling & YamlNumberHandling.WriteAsString) != YamlNumberHandling.None)
             {
-                writer.WriteString(FormatInvariant(value));
+                writer.WriteString(FormatNumber(value));
                 return;
             }
         }
@@ -264,10 +264,24 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
         return false;
     }
 
-    private static string FormatInvariant(object value)
-        => value is IFormattable formattable
+    // The special values are written with their YAML form, which is the one that is read back without
+    // AllowNamedFloatingPointLiterals: the text that .NET gives them, such as "NaN", is not a number in YAML
+    private static string FormatNumber(object value)
+    {
+        if (TryGetNamedFloatLiteral(value, out var literal))
+        {
+            return GetNamedFloatLiteral(literal) switch
+            {
+                NamedFloatLiteral.NaN => ".nan",
+                NamedFloatLiteral.PositiveInfinity => ".inf",
+                _ => "-.inf",
+            };
+        }
+
+        return value is IFormattable formattable
             ? formattable.ToString(format: null, CultureInfo.InvariantCulture)
             : value.ToString() ?? string.Empty;
+    }
 
     private enum NamedFloatLiteral
     {

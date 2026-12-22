@@ -7,11 +7,19 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
     private readonly Dictionary<TEnum, string>? _valueToName;
     private readonly Dictionary<string, TEnum>? _nameToValue;
 
+    // The custom names of an enum whose values can be combined
+    private readonly KeyValuePair<TEnum, string>[]? _customFlagNames;
+
     private readonly string? _invalidNamesError;
 
     public YamlEnumConverter()
     {
         BuildCustomNameMaps(out _valueToName, out _nameToValue, out _invalidNamesError);
+        if (_nameToValue is not null && typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false))
+        {
+            // The name that a value is written with comes last, as in the declaration order of the members
+            _customFlagNames = [.. _nameToValue.Select(static pair => new KeyValuePair<TEnum, string>(pair.Value, pair.Key)), .. _valueToName!];
+        }
     }
 
     private void ThrowIfInvalidNames()
@@ -38,7 +46,7 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
             return mapped;
         }
 
-        if (YamlScalar.TryParseEnum<TEnum>(reader, out var parsed))
+        if (_customFlagNames is null ? YamlScalar.TryParseEnum<TEnum>(reader, out var parsed) : YamlScalar.TryParseEnumFlags(reader, _customFlagNames, out parsed))
         {
             reader.Read();
             return parsed;
@@ -71,20 +79,8 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
         writer.WriteScalar(FormatDefaultName(value));
     }
 
-    private static string FormatDefaultName(TEnum value)
-    {
-        var name = value.ToString();
-        if (name.Length == 0 || char.IsAsciiDigit(name[0]) || char.IsLetter(name[0]) || name[0] == '_' || char.GetUnicodeCategory(name[0]) == UnicodeCategory.LetterNumber)
-        {
-            return name;
-        }
-
-        // A value without a name is formatted as a number, and the negative sign of the current culture is not
-        // always '-' (ar-SA prefixes it with a directional mark), so the number is formatted with the invariant culture.
-        return Type.GetTypeCode(typeof(TEnum)) is TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64
-            ? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
-            : Convert.ToUInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
-    }
+    // The members of a combination of flags are written with their custom names
+    private string FormatDefaultName(TEnum value) => _customFlagNames is null ? YamlScalar.FormatEnumName(value) : YamlScalar.FormatEnumFlags(value, _customFlagNames);
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
         "Trimming",

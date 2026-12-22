@@ -25,6 +25,11 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     private ReadOnlyCollection<YamlNode>? _keysView;
     private ReadOnlyCollection<YamlNode?>? _valuesView;
 
+    // The number of keys that the searches can still compare before the positions are built. Building them for the lookup
+    // that follows each change would allocate a dictionary of all the keys for each change: once dropped, they are
+    // built again when the searches have compared the keys a few times, which pays for them.
+    private int _remainingSearchedKeyCount;
+
     /// <summary>Initializes a new instance of this type.</summary>
     public YamlMapping()
     {
@@ -290,15 +295,19 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         ArgumentNullException.ThrowIfNull(key);
         if (_positions is null)
         {
-            if (_keys.Count <= SearchedKeyCount)
+            if (_keys.Count <= SearchedKeyCount || _remainingSearchedKeyCount > 0)
             {
                 var comparer = EqualityComparer<YamlNode>.Default;
                 for (var i = 0; i < _keys.Count; i++)
                 {
                     if (comparer.Equals(_keys[i], key))
+                    {
+                        OnSearched(i + 1);
                         return i;
+                    }
                 }
 
+                OnSearched(_keys.Count);
                 return -1;
             }
 
@@ -320,8 +329,12 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         ArgumentNullException.ThrowIfNull(key);
         if (_stringPositions is null)
         {
-            if (_keys.Count <= SearchedKeyCount)
-                return SearchStringKey(key);
+            if (_keys.Count <= SearchedKeyCount || _remainingSearchedKeyCount > 0)
+            {
+                var position = SearchStringKey(key);
+                OnSearched(position < 0 ? _keys.Count : position + 1);
+                return position;
+            }
 
             _stringPositions = CreateStringPositions();
             if (_stringPositions is null)
@@ -344,8 +357,26 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     internal bool HasStringIndex => Volatile.Read(ref _stringPositions) is not null;
 
-    // The positions of the texts of the keys are built again when a key is looked up
-    internal void OnKeyTextChanged() => _stringPositions = null;
+    // The positions of the texts of the keys are built again after a few lookups
+    internal void OnKeyTextChanged()
+    {
+        if (_stringPositions is not null)
+        {
+            _stringPositions = null;
+            AllowSearches();
+        }
+    }
+
+    // Building the positions costs as much as a few dozen searches
+    private void AllowSearches() => _remainingSearchedKeyCount = (int)Math.Min(32L * _keys.Count, int.MaxValue);
+
+    private void OnSearched(int keyCount)
+    {
+        if (_remainingSearchedKeyCount > 0)
+        {
+            _remainingSearchedKeyCount -= keyCount;
+        }
+    }
 
     // The keys notify the mapping when their text changes. A key that another mapping already indexes cannot, which only
     // happens when the same instance is a key of two mappings: the keys are then searched, without positions.
@@ -366,11 +397,15 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         return positions;
     }
 
-    // The positions are built again when a key is looked up
+    // The positions are built again after a few lookups
     private void ClearPositions()
     {
-        _positions = null;
-        _stringPositions = null;
+        if (_positions is not null || _stringPositions is not null)
+        {
+            _positions = null;
+            _stringPositions = null;
+            AllowSearches();
+        }
     }
 
     // Appends an entry whose key is not in the mapping
@@ -541,15 +576,20 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             if (_keys[index] != value.Key && IndexOfKey(value.Key) >= 0)
                 throw new ArgumentException("Key already present at a different index.", nameof(value));
 
+            var isSameKey = ReferenceEquals(_keys[index], value.Key);
             _keys[index] = value.Key;
             _values[index] = value.Value;
-            ClearPositions();
+            if (!isSameKey)
+            {
+                ClearPositions();
+            }
         }
     }
 
     /// <summary>Creates a deep clone of the current value.</summary>
     public override YamlNode DeepClone()
     {
+        YamlModelText.EnsureCanCopyChildren(this);
         var keysClone = new List<YamlNode>(_keys.Count);
         for (var i = 0; i < _keys.Count; i++)
             keysClone.Add((YamlNode)_keys[i].DeepClone());

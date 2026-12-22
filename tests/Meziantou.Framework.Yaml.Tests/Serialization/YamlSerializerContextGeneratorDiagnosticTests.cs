@@ -79,7 +79,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
 
         var result = RunGenerator(Source);
         Assert.Empty(result.GeneratorDiagnostics);
-        Assert.Empty(result.GeneratedSource);
+        AssertInvalidContext(result.GeneratedSource, "MFY020");
     }
 
     [Fact]
@@ -707,8 +707,229 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Empty(diagnostics);
     }
 
+    // The converter reads the whole value: the constructor and the members of the type are not used
+    [Theory]
+    [InlineData("public Item(ReadOnlySpan<int> x) => X = x.Length; public int X { get; set; }")]
+    [InlineData("public Item(ref int x) => X = x; public int X { get; set; }")]
+    [InlineData("public Action? Callback { get; set; }")]
+    public void TypeWithAContextConverter_IsNotValidatedAsAnObject(string members)
+    {
+        var source = $$"""
+            #nullable enable
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            public class Item { {{members}} }
+
+            public sealed class ItemConverter : YamlConverter<Item>
+            {
+                public override Item? Read(YamlReader reader) { reader.Skip(); return null; }
+
+                public override void Write(YamlWriter writer, Item? value) => writer.WriteNullValue();
+            }
+
+            public class Holder { public Item? Value { get; set; } }
+
+            [YamlSourceGenerationOptions(Converters = [typeof(ItemConverter)])]
+            [YamlSerializable(typeof(Item))]
+            [YamlSerializable(typeof(Holder))]
+            public partial class SampleContext : YamlSerializerContext;
+            """;
+
+        Assert.Empty(RunAnalyzer(source));
+        var result = RunGenerator(source);
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain("MFY0", result.GeneratedSource);
+    }
+
+    // The generated code and the library files added to the compilation cannot rely on ImplicitUsings
     [Fact]
-    public void AnalyzerReportsErrorForNonPartialContext()
+    public void ProjectWithoutGlobalUsings_GeneratedCodeCompiles()
+    {
+        const string Source = """
+            #nullable enable
+            using Meziantou.Framework.Yaml;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            namespace Sample;
+
+            public enum Kind { None, First }
+
+            [YamlPolymorphic]
+            [YamlDerivedType(typeof(Dog), "dog", Tag = "!dog")]
+            public abstract class Animal { public string? Name { get; set; } }
+
+            public sealed class Dog : Animal { public int Age { get; set; } }
+
+            public record Person(string Name, int? Age, System.Collections.Generic.IReadOnlyList<string>? Tags = null);
+
+            public struct Point { public int X { get; set; } public double Y { get; set; } }
+
+            public class Item : IYamlOnDeserialized, IYamlOnSerializing
+            {
+                public required string Id { get; init; }
+                public Kind Kind { get; set; }
+                public System.Guid Guid { get; set; }
+                public System.DateTimeOffset Date { get; set; }
+                public System.TimeSpan? Duration { get; set; }
+                public System.Uri? Link { get; set; }
+                public byte[]? Data { get; set; }
+                public Animal? Animal { get; set; }
+                public Person? Person { get; set; }
+                public Point? Point { get; set; }
+                public object? Untyped { get; set; }
+                public int[]? Array { get; set; }
+                public System.Collections.Generic.HashSet<string>? Set { get; set; }
+                public System.Collections.Immutable.ImmutableArray<int> Immutable { get; set; }
+                public System.Collections.Generic.Dictionary<int, Point>? Points { get; set; }
+                public System.Collections.Generic.KeyValuePair<string, int> Pair { get; set; }
+
+                [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+                public System.Collections.Generic.List<Person> People { get; } = [];
+
+                [YamlInclude]
+                private int Hidden { get; set; }
+
+                [YamlExtensionData]
+                public System.Collections.Generic.Dictionary<string, object?>? Extra { get; set; }
+
+                public void OnDeserialized() { }
+
+                public void OnSerializing() { }
+            }
+
+            [YamlSerializable(typeof(Item))]
+            [YamlSerializable(typeof(System.Collections.Generic.List<Item>))]
+            public partial class SampleContext : YamlSerializerContext;
+            """;
+
+        var result = RunGenerator(Source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+        Assert.Contains("partial class SampleContext", result.GeneratedSource);
+    }
+
+    [Fact]
+    public void FileLocalContext_IsReportedAndTheOtherContextsAreGenerated()
+    {
+        const string Source = """
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            public class Item { public int X { get; set; } }
+
+            [YamlSerializable(typeof(Item))]
+            file partial class LocalContext : YamlSerializerContext;
+
+            [YamlSerializable(typeof(Item))]
+            public partial class SampleContext : YamlSerializerContext;
+            """;
+
+        var result = RunGenerator(Source);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("MFY008", diagnostic.Id);
+        Assert.Contains("LocalContext", diagnostic.GetMessage());
+        var compilerError = Assert.Single(result.OutputCompilation.GetDiagnostics(), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("LocalContext", compilerError.GetMessage());
+        Assert.Contains("partial class SampleContext", result.GeneratedSource);
+    }
+
+    [Theory]
+    [InlineData("public class Item { public Action? Callback { get; set; } }", "MFY002", "'Callback'")]
+    [InlineData("public class Item { public Span<int> Value { get => default; set { } } }", "MFY002", "'Value'")]
+    [InlineData("public class Item { [YamlInclude] private Nested? Value { get; set; } private class Nested { public int X { get; set; } } }", "MFY010", "Nested' is not accessible")]
+    [InlineData("public class Item { [YamlInclude] private List<Nested>? Value { get; set; } private class Nested { public int X { get; set; } } }", "MFY010", "Nested' is not accessible")]
+    [InlineData("public class Item { public Item(ref int x) => X = x; public int X { get; set; } }", "MFY009", "'x'")]
+    [InlineData("public class Item { public Item(ReadOnlySpan<int> x) => X = x.Length; public int X { get; set; } }", "MFY009", "'x'")]
+    [InlineData("file class Item { public int X { get; set; } }", "MFY007", "is file-local")]
+    [InlineData("public class Item { [Obsolete] public Old? Value { get; set; } } [Obsolete(\"Do not use\", error: true)] public class Old { public int X { get; set; } }", "MFY010", "is obsolete")]
+    public void InvalidContext_OnlyTheDiagnosticOfTheAnalyzerIsReported(string type, string expectedId, string expectedMessage)
+    {
+        var source = $$"""
+            #nullable enable
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            {{type}}
+
+            [YamlSerializable(typeof(Item))]
+            [YamlSerializable(typeof(int))]
+            public partial class SampleContext : YamlSerializerContext;
+
+            public static class Usage
+            {
+                public static object Value => SampleContext.Default.Int32;
+                public static object Context => new SampleContext();
+            }
+            """;
+
+        var diagnostic = Assert.Single(RunAnalyzer(source));
+        Assert.Equal(expectedId, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains(expectedMessage, diagnostic.GetMessage());
+
+        var result = RunGenerator(source);
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(expectedId, result.GeneratedSource);
+    }
+
+    [Fact]
+    public void TypeNamesDoNotConflictWithTheMembersOfTheContext()
+    {
+        const string Source = """
+            global using System;
+            global using System.Collections.Generic;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            public class RuntimeConverters { public int X { get; set; } }
+            public class RuntimeCustomConverterCache { public int X { get; set; } }
+            public class FormatYamlEnumName { public int X { get; set; } }
+            public class CreateDefaultOptions { public int X { get; set; } }
+            public class WriteValue0 { public int X { get; set; } }
+            public class ReadValue1 { public int X { get; set; } }
+            public class WriteMembers0 { public int X { get; set; } }
+            public class ReadObjectCore0 { public int X { get; set; } }
+            public class PopulateValue0 { public int X { get; set; } }
+            public class GeneratedTypeInfo0 { public int X { get; set; } }
+
+            [YamlSerializable(typeof(RuntimeConverters))]
+            [YamlSerializable(typeof(RuntimeCustomConverterCache))]
+            [YamlSerializable(typeof(FormatYamlEnumName))]
+            [YamlSerializable(typeof(CreateDefaultOptions))]
+            [YamlSerializable(typeof(WriteValue0))]
+            [YamlSerializable(typeof(ReadValue1))]
+            [YamlSerializable(typeof(WriteMembers0))]
+            [YamlSerializable(typeof(ReadObjectCore0))]
+            [YamlSerializable(typeof(PopulateValue0))]
+            [YamlSerializable(typeof(GeneratedTypeInfo0))]
+            [YamlSerializable(typeof(Models.Settings))]
+            public partial class Settings : YamlSerializerContext;
+
+            namespace Models
+            {
+                public class Settings { public int X { get; set; } }
+            }
+            """;
+
+        var result = RunGenerator(Source);
+
+        Assert.Empty(RunAnalyzer(Source));
+        Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(" Settings1", result.GeneratedSource);
+        Assert.Contains(" RuntimeConverters1", result.GeneratedSource);
+    }
+
+    [Fact]
+    public void GeneratorReportsErrorForNonPartialContext()
     {
         const string Source = """
             using Meziantou.Framework.Yaml.Serialization;
@@ -719,21 +940,19 @@ public class YamlSerializerContextGeneratorDiagnosticTests
             }
             """;
 
-        var diagnostics = RunAnalyzer(Source)
-            .Where(static diagnostic => diagnostic.Id == "MFY001")
-            .ToArray();
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Contains("TestContext", diagnostic.GetMessage());
+        // The analyzer does not report it, as the compiler hides its diagnostics when the context does not implement its base type
+        Assert.Empty(RunAnalyzer(Source));
 
         var result = RunGenerator(Source);
-        Assert.Empty(result.GeneratorDiagnostics);
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("MFY001", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("TestContext", diagnostic.GetMessage());
         Assert.Empty(result.GeneratedSource);
     }
 
     [Fact]
-    public void AnalyzerReportsErrorForContextNestedInNonPartialType()
+    public void GeneratorReportsErrorForContextNestedInNonPartialType()
     {
         const string Source = """
             using Meziantou.Framework.Yaml.Serialization;
@@ -747,11 +966,12 @@ public class YamlSerializerContextGeneratorDiagnosticTests
             }
             """;
 
-        var diagnostic = Assert.Single(RunAnalyzer(Source), diagnostic => diagnostic.Id == "MFY001");
-        Assert.Contains("Outer.TestContext", diagnostic.GetMessage());
+        Assert.Empty(RunAnalyzer(Source));
 
         var result = RunGenerator(Source);
-        Assert.Empty(result.GeneratorDiagnostics);
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("MFY001", diagnostic.Id);
+        Assert.Contains("Outer.TestContext", diagnostic.GetMessage());
         Assert.Empty(result.GeneratedSource);
     }
 
@@ -880,7 +1100,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         driver = driver.RunGenerators(compilation);
         var firstResult = Assert.Single(driver.GetRunResult().Results);
         Assert.Equal(
-            ["Sample.FirstContext.g.cs", "Sample.Outer+NestedContext.g.cs", "Sample.LastContext.g.cs", "YamlThrowHelper.g.cs", "YamlMergeKey.g.cs", "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"],
+            ["Sample.FirstContext.g.cs", "Sample.Outer+NestedContext.g.cs", "Sample.LastContext.g.cs", "YamlThrowHelper.g.cs", "YamlMergeKey.g.cs", "YamlMergedMappingKeys.g.cs", "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"],
             firstResult.GeneratedSources.Select(static source => source.HintName));
 
         driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", parseOptions)));
@@ -1454,7 +1674,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Contains(expectedMessage, diagnostic.GetMessage());
 
         var result = RunGenerator(source);
-        Assert.Empty(result.GeneratedSource);
+        AssertInvalidContext(result.GeneratedSource, "MFY026");
     }
 
     [Fact]
@@ -1783,6 +2003,10 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 public Dictionary<Item, int>? ItemKeys { get; set; }
 
                 public List<BitArray>? Tables { get; set; }
+
+                public Range Range { get; set; }
+
+                public Index? Index { get; set; }
             }
 
             [YamlSerializable(typeof(Model))]
@@ -1800,7 +2024,9 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         var members = diagnostics.Where(static diagnostic => diagnostic.Id == "MFY002").Select(static diagnostic => diagnostic.GetMessage()).ToArray();
         var types = diagnostics.Where(static diagnostic => diagnostic.Id == "MFY007").Select(static diagnostic => diagnostic.GetMessage()).ToArray();
 
-        Assert.HasCount(5, members);
+        Assert.HasCount(7, members);
+        Assert.Contains(members, static message => message.Contains("'Range'", StringComparison.Ordinal));
+        Assert.Contains(members, static message => message.Contains("'Index'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'List'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'Type'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'Callback'", StringComparison.Ordinal));
@@ -1815,7 +2041,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.All(diagnostics.Where(static diagnostic => diagnostic.Id is "MFY002" or "MFY007"), static diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
 
         var result = RunGenerator(Source);
-        Assert.DoesNotContain("UnsupportedTypesContext", result.GeneratedSource);
+        AssertInvalidContext(result.GeneratedSource, "MFY007");
     }
 
     [Fact]
@@ -1853,6 +2079,13 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.Empty(RunAnalyzer(Source));
         Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Assert.Contains("writer.WriteDictionaryKey(pair.Key);", result.GeneratedSource);
+    }
+
+    private static void AssertInvalidContext(string generatedSource, string diagnosticId)
+    {
+        Assert.Contains("throw new global::System.InvalidOperationException", generatedSource);
+        Assert.Contains(diagnosticId, generatedSource);
+        Assert.DoesNotContain("WriteValue0", generatedSource);
     }
 
     private static Diagnostic[] RunAnalyzer([StringSyntax("c#-test")] string source)
@@ -2043,6 +2276,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow,
                 PreferredObjectCreationHandling = YamlObjectCreationHandling.Populate,
                 DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins,
+                ReferenceHandling = YamlReferenceHandling.None,
                 DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag,
                 TypeDiscriminatorPropertyName = "$kind",
                 UnknownDerivedTypeHandling = YamlUnknownDerivedTypeHandling.FallBackToBase)]

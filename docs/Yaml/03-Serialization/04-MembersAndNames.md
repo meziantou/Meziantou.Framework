@@ -86,6 +86,8 @@ internal sealed class Product
 
 [\[YamlIgnore\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute) without a condition means [Always](cref:Meziantou.Framework.Yaml.YamlIgnoreCondition.Always). [IgnoreReadOnlyProperties](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyProperties) and [IgnoreReadOnlyFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyFields) skip the members that have no setter when writing.
 
+A member that is not read cannot be set through the constructor either: the parameter with the same name gets its default value, whatever the YAML contains.
+
 ## Fields and non-public members
 
 Only the public properties are serialized by default. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.
@@ -128,3 +130,25 @@ internal enum Level
 Two members cannot have the same name, ignoring the case, unless they have the same value: reading or writing such an enum throws an `InvalidOperationException`, and the source generator reports the `MFY027` diagnostic. This includes a name set with the attribute that is the name of a member without it.
 
 When reading, the name is matched ignoring the case, and a number is accepted as the numeric value of the member.
+
+A combination of the members of a `[Flags]` enum is written with their names, separated by commas:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlEnumMemberNameTests.cs;region=YamlEnumMemberNameAttribute_Flags;format=md-fenced-code-block;dedent=true -->
+```csharp
+[Flags]
+internal enum Permissions
+{
+    None = 0,
+
+    [YamlEnumMemberName("can-read")]
+    Read = 1,
+
+    [YamlEnumMemberName("can-write")]
+    Write = 2,
+
+    Delete = 4,
+}
+```
+<!-- endref -->
+
+`Permissions.Read | Permissions.Delete` is written `can-read, Delete`. The names of the members in C#, such as `Read, Delete`, are read too. When a custom name of the enum contains a comma, a combination is written as a number.

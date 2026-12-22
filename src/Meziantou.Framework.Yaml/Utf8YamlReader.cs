@@ -43,6 +43,7 @@ public ref struct Utf8YamlReader
     private readonly ReadOnlySpan<byte> _buffer;
     private readonly bool _isFinalBlock;
     private readonly int _maxDepth;
+    private readonly int _maxNodeCount;
     private readonly Utf8YamlReaderOptions _options;
 
     // Set by the token source, which reads the tokens of a block again when one is incomplete: a partial read then keeps
@@ -66,7 +67,13 @@ public ref struct Utf8YamlReader
     // When the block is not final, a token is complete only if a line break follows it in the buffer
     private readonly int _lastLineBreak;
 
-    private TagDirective[]? _tagDirectives;
+    private TagDirectiveSet? _tagDirectives;
+
+    // The scalars, the aliases and the collections read since the start of the input
+    private long _nodeCount;
+
+    // A limit of the options is exceeded: more data cannot resolve the error
+    private bool _limitExceeded;
 
     // Position of the next byte to read
     private int _pos;
@@ -115,6 +122,7 @@ public ref struct Utf8YamlReader
     }
 
     /// <summary>Initializes a reader over a complete UTF-8 YAML input.</summary>
+    /// <exception cref="YamlException">The input is longer than <see cref="Utf8YamlReaderOptions.MaxInputLength"/>.</exception>
     public Utf8YamlReader(ReadOnlySpan<byte> utf8Yaml, Utf8YamlReaderOptions options)
         : this(utf8Yaml, isFinalBlock: true, new Utf8YamlReaderState(options))
     {
@@ -124,6 +132,7 @@ public ref struct Utf8YamlReader
     /// <param name="utf8Yaml">The bytes not consumed by the previous reader, followed by the new data.</param>
     /// <param name="isFinalBlock"><see langword="true"/> when <paramref name="utf8Yaml"/> holds the end of the input.</param>
     /// <param name="state">The <see cref="CurrentState"/> of the previous reader, or a new state for the first block.</param>
+    /// <exception cref="YamlException">The input is longer than <see cref="Utf8YamlReaderOptions.MaxInputLength"/>.</exception>
     public Utf8YamlReader(ReadOnlySpan<byte> utf8Yaml, bool isFinalBlock, Utf8YamlReaderState state)
         : this(utf8Yaml, isFinalBlock, state, stopsAtIncompleteToken: false)
     {
@@ -144,6 +153,8 @@ public ref struct Utf8YamlReader
         _isFinalBlock = isFinalBlock;
         _options = state.Options;
         _maxDepth = state.Options.EffectiveMaxDepth;
+        _maxNodeCount = state.Options.EffectiveMaxNodeCount;
+        state.Options.CheckInputLength(state._data.BufferStart + utf8Yaml.Length, sourceName: null);
         _token.Indicator = -1;
         _token.ExplicitKeyIndicator = -1;
         _token.Properties = NodeProperties.None;
@@ -277,6 +288,7 @@ public ref struct Utf8YamlReader
                 Properties = _properties,
                 Pending = _pending,
                 TagDirectives = _tagDirectives,
+                NodeCount = _nodeCount,
             },
         };
 
@@ -301,6 +313,7 @@ public ref struct Utf8YamlReader
         _properties = state._data.Properties;
         _pending = state._data.Pending;
         _tagDirectives = state._data.TagDirectives;
+        _nodeCount = state._data.NodeCount;
     }
 
     // The byte order marks at the start of the line that continues after the consumed bytes
@@ -507,9 +520,10 @@ public ref struct Utf8YamlReader
                 return result;
             }
         }
-        catch (YamlException)
+        catch (YamlException) when (!_limitExceeded || _pos > _lastLineBreak)
         {
-            // The error may come from the missing data. It is reported again when the final block is read.
+            // The error may come from the missing data. It is reported again when the final block is read. A limit that is
+            // exceeded is reported at once: the rest of the input must not be read.
         }
 
         _stoppedAtIncompleteToken = true;
@@ -530,9 +544,11 @@ public ref struct Utf8YamlReader
             if (_pos <= _lastLineBreak)
                 return result;
         }
-        catch (YamlException)
+        catch (YamlException) when (!_limitExceeded || _pos > _lastLineBreak)
         {
-            // The error may come from the missing data. It is reported again when the final block is read.
+            // The error may come from the missing data. It is reported again when the final block is read. A limit that is
+            // exceeded is reported at once: the rest of the input must not be read.
+            _limitExceeded = false;
         }
 
         RestoreState(in snapshot);
@@ -883,14 +899,14 @@ public ref struct Utf8YamlReader
                 throw CreateError(start, "Invalid %TAG directive");
             }
 
+            CheckTagLength(second.Length, start);
             ValidateTagEscapes(second, start);
 
             if (FindTagDirective(first) is not null)
                 throw CreateError(start, "The tag handle is declared twice");
 
-            // Copy on write: a state saved before this directive keeps the previous array
-            TagDirective[] directives = [.. _tagDirectives ?? [], new TagDirective(first.ToArray(), second.ToArray())];
-            _tagDirectives = directives;
+            // The set is immutable: a state saved before this directive keeps the previous one
+            _tagDirectives = TagDirectiveSet.Add(_tagDirectives, first.ToArray(), second.ToArray());
         }
 
         static ReadOnlySpan<byte> NextParameter(ReadOnlySpan<byte> line, ref int index)
@@ -1652,14 +1668,15 @@ public ref struct Utf8YamlReader
         }
     }
 
-    // An implicit key has at most 1024 Unicode characters, up to its ':'
-    private readonly void CheckImplicitKeyLength()
+    private readonly void CheckImplicitKeyLength() => CheckImplicitKeyLength(_scanStart, _scanColon);
+
+    // An implicit key, a flow collection included, has at most 1024 Unicode characters, up to its ':'
+    private readonly void CheckImplicitKeyLength(int start, int colon)
     {
-        var length = _scanColon - _scanStart;
-        if (length > 1024)
+        if (colon - start > 1024)
         {
             var characters = 0;
-            foreach (var b in _buffer[_scanStart.._scanColon])
+            foreach (var b in _buffer[start..colon])
             {
                 if ((b & 0xC0) != 0x80)
                 {
@@ -1668,7 +1685,7 @@ public ref struct Utf8YamlReader
             }
 
             if (characters > 1024)
-                throw CreateError(_scanStart, "An implicit key cannot be longer than 1024 characters");
+                throw CreateError(start, "An implicit key cannot be longer than 1024 characters");
         }
     }
 
@@ -1755,13 +1772,25 @@ public ref struct Utf8YamlReader
         return true;
     }
 
+    // The end of the buffer inside a flow collection: the rest of the collection can be in the next block
+    private bool EndOfFlowInput(int position, string message)
+    {
+        if (_isFinalBlock)
+            throw CreateError(position, message);
+
+        // The position is after the last line break: the token is incomplete. This is common, for instance once per line for
+        // a reader that gives the lines one at a time, so it is not reported with an exception.
+        _pos = _buffer.Length;
+        return false;
+    }
+
     private bool ReadFlowSequenceEntry()
     {
         SkipFlowTrivia();
         var buffer = _buffer;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow sequence");
+            return EndOfFlowInput(pos, "Unterminated flow sequence");
 
         var c = buffer[pos];
         if (c == ']')
@@ -1801,7 +1830,7 @@ public ref struct Utf8YamlReader
         var buffer = _buffer;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow sequence");
+            return EndOfFlowInput(pos, "Unterminated flow sequence");
 
         var c = buffer[pos];
         if (c == ',')
@@ -1823,7 +1852,7 @@ public ref struct Utf8YamlReader
         var buffer = _buffer;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow mapping");
+            return EndOfFlowInput(pos, "Unterminated flow mapping");
 
         var c = buffer[pos];
         if (c == '}')
@@ -1866,7 +1895,7 @@ public ref struct Utf8YamlReader
         var buffer = _buffer;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow mapping");
+            return EndOfFlowInput(pos, "Unterminated flow mapping");
 
         var c = buffer[pos];
         SetState(ContainerState.FlowMappingAfterValue);
@@ -1888,7 +1917,7 @@ public ref struct Utf8YamlReader
         var buffer = _buffer;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow mapping");
+            return EndOfFlowInput(pos, "Unterminated flow mapping");
 
         var c = buffer[pos];
         if (c == ',')
@@ -1922,7 +1951,7 @@ public ref struct Utf8YamlReader
         SkipFlowTrivia();
         var pos = _pos;
         if (pos >= _buffer.Length)
-            throw CreateError(pos, "Unterminated flow sequence");
+            return EndOfFlowInput(pos, "Unterminated flow sequence");
 
         SetState(ContainerState.FlowPairEnd);
         if (_buffer[pos] == ':' && (afterJsonKey || IsBlankOrFlowIndicatorAt(pos + 1)))
@@ -1961,7 +1990,7 @@ public ref struct Utf8YamlReader
         _newLine = false;
         var pos = _pos;
         if (pos >= buffer.Length)
-            throw CreateError(pos, "Unterminated flow collection");
+            return EndOfFlowInput(pos, "Unterminated flow collection");
 
         // The implicit key of a pair in a flow sequence is on one line, with its properties (YAML 1.2 §7.4.2): a node
         // whose properties are on a previous line is not a key
@@ -1980,10 +2009,9 @@ public ref struct Utf8YamlReader
                     _properties = NodeProperties.None;
                     PushEntry(ContainerState.FlowPairKey, CurrentIndent);
                     SetToken(Utf8YamlTokenKind.MappingStart, Utf8YamlTokenFlags.Flow, keyStart, 0);
-                    _pos = keyStart;
 
-                    // The key is read again from its first property
-                    _lineStart = _buffer[..keyStart].LastIndexOfAny(LineBreaks) + 1;
+                    // The key is read again from its first property, which is on the same line
+                    _pos = keyStart;
                     return true;
                 }
 
@@ -2088,7 +2116,11 @@ public ref struct Utf8YamlReader
                             p++;
                         }
 
-                        return p < buffer.Length && buffer[p] == ':';
+                        if (p >= buffer.Length || buffer[p] != ':')
+                            return false;
+
+                        CheckImplicitKeyLength(start, p);
+                        return true;
                     }
 
                     atNodeStart = false;
@@ -2289,7 +2321,7 @@ public ref struct Utf8YamlReader
     }
 
     // Scans a tag: '!<verbatim>', '!', '!suffix', '!!suffix' or '!handle!suffix'. Returns its end.
-    private readonly int ScanTag(int start)
+    private int ScanTag(int start)
     {
         var buffer = _buffer;
         if (start + 1 < buffer.Length && buffer[start + 1] == '<')
@@ -2300,6 +2332,7 @@ public ref struct Utf8YamlReader
                 throw CreateError(start, "Expected '>' at the end of the verbatim tag");
 
             var content = buffer.Slice(contentStart, length);
+            CheckTagLength(content.Length, start);
             ValidateTagEscapes(content, start);
             if (content.IsEmpty || content.SequenceEqual("!"u8) || (content[0] != '!' && !HasDecodedUriScheme(content)))
                 throw CreateError(start, "A verbatim tag must be a local tag or a URI");
@@ -2315,12 +2348,15 @@ public ref struct Utf8YamlReader
         }
 
         var suffixStart = start + 1;
+        var prefixLength = 1;
         if (p < buffer.Length && buffer[p] == '!')
         {
             var handle = buffer[start..(p + 1)];
-            if (handle.Length > 2 && FindTagDirective(handle) is null)
+            var directive = FindTagDirective(handle);
+            if (handle.Length > 2 && directive is null)
                 throw CreateError(start, "The tag handle " + Encoding.UTF8.GetString(handle) + " is not declared by a %TAG directive");
 
+            prefixLength = directive?.Prefix.Length ?? CoreTagPrefix.Length;
             suffixStart = p + 1;
         }
 
@@ -2329,6 +2365,12 @@ public ref struct Utf8YamlReader
         if (end == suffixStart && suffixStart != start + 1)
             throw CreateError(start, "Expected the suffix of the tag");
 
+        if (suffixStart == start + 1 && _tagDirectives is not null && FindTagDirective("!"u8) is { } primary)
+        {
+            prefixLength = primary.Prefix.Length;
+        }
+
+        CheckTagLength(prefixLength + end - suffixStart, start);
         ValidateTagEscapes(buffer[suffixStart..end], start);
         return end;
 
@@ -2359,6 +2401,37 @@ public ref struct Utf8YamlReader
 
             return false;
         }
+    }
+
+    private static ReadOnlySpan<byte> CoreTagPrefix => "tag:yaml.org,2002:"u8;
+
+    // Every node can have a tag, and each tag repeats the prefix of its directive: the limit bounds the memory they take
+    private void CheckTagLength(int length, int tagStart)
+    {
+        if (length > _options.EffectiveMaxTagLength)
+        {
+            _limitExceeded = true;
+            var mark = GetMark(tagStart);
+            throw new YamlException(mark, mark, $"The tag is longer than the maximum of {_options.EffectiveMaxTagLength} bytes.");
+        }
+    }
+
+    private void CountNode(int position)
+    {
+        if (++_nodeCount > _maxNodeCount)
+        {
+            ThrowTooManyNodes(position);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowTooManyNodes(int position)
+    {
+        _limitExceeded = true;
+
+        // An empty node can be before the buffer, after a token that a previous reader consumed
+        var mark = GetMark(Math.Clamp(position, 0, _buffer.Length));
+        throw new YamlException(mark, mark, $"The input has more than the maximum of {_maxNodeCount} nodes.");
     }
 
     // A '%' starts a URI escape of two hexadecimal digits, and the escaped bytes are valid UTF-8
@@ -2397,7 +2470,7 @@ public ref struct Utf8YamlReader
     }
 
     /// <summary>Gets the %TAG directives of the current document, from its start token to its end.</summary>
-    internal readonly TagDirective[]? DocumentTagDirectives => _tagDirectives;
+    internal readonly TagDirectiveSet? DocumentTagDirectives => _tagDirectives;
 
     /// <summary>Decodes the URI escapes of the prefix of a %TAG directive, which the reader validated.</summary>
     internal static byte[] DecodeTagPrefix(ReadOnlySpan<byte> prefix)
@@ -2407,22 +2480,23 @@ public ref struct Utf8YamlReader
         return buffer[..length];
     }
 
-    private readonly TagDirective? FindTagDirective(ReadOnlySpan<byte> handle)
-    {
-        if (_tagDirectives is not null)
-        {
-            foreach (var directive in _tagDirectives)
-            {
-                if (handle.SequenceEqual(directive.Handle))
-                    return directive;
-            }
-        }
-
-        return null;
-    }
+    private readonly TagDirective? FindTagDirective(ReadOnlySpan<byte> handle) => _tagDirectives?.Find(handle);
 
     /// <summary>Gets the tag of the current node resolved with the %TAG directives, such as <c>tag:yaml.org,2002:str</c>; <c>!</c> for the non-specific tag; <see langword="null"/> without tag.</summary>
     public readonly string? GetTag()
+    {
+        HashSet<string>? sharedTags = null;
+        return GetTag(ref sharedTags, sharesTags: false);
+    }
+
+    // The tags of a document that are kept to share their strings: past this number, the other tags get their own string
+    private const int MaxSharedTagCount = 1024;
+
+    /// <summary>Gets the tag of the current node like <see cref="GetTag()"/>, with one string for the nodes that have the same tag.</summary>
+    /// <param name="sharedTags">The strings of the tags already read, created when it is needed.</param>
+    internal readonly string? GetTag(ref HashSet<string>? sharedTags) => GetTag(ref sharedTags, sharesTags: true);
+
+    private readonly string? GetTag(ref HashSet<string>? sharedTags, bool sharesTags)
     {
         if (_token.Properties.TagStart < 0)
             return null;
@@ -2443,14 +2517,33 @@ public ref struct Utf8YamlReader
             var secondBang = tag[1..].IndexOf((byte)'!');
             var handle = secondBang < 0 ? tag[..1] : tag[..(secondBang + 2)];
             suffix = tag[handle.Length..];
-            prefix = FindTagDirective(handle) is { } directive ? directive.Prefix : handle.Length == 2 ? "tag:yaml.org,2002:"u8 : "!"u8;
+            prefix = FindTagDirective(handle) is { } directive ? directive.Prefix : handle.Length == 2 ? CoreTagPrefix : "!"u8;
         }
 
         // The URI escapes of the prefix and of the suffix are decoded
-        var buffer = new byte[prefix.Length + suffix.Length];
+        var maxLength = prefix.Length + suffix.Length;
+        Span<byte> buffer = maxLength <= 256 ? stackalloc byte[256] : new byte[maxLength];
         _ = TryDecodeTag(prefix, buffer, out var prefixLength);
-        _ = TryDecodeTag(suffix, buffer.AsSpan(prefixLength), out var suffixLength);
-        return Encoding.UTF8.GetString(buffer, 0, prefixLength + suffixLength);
+        _ = TryDecodeTag(suffix, buffer[prefixLength..], out var suffixLength);
+        var utf8 = buffer[..(prefixLength + suffixLength)];
+        if (!sharesTags)
+            return Encoding.UTF8.GetString(utf8);
+
+        // A UTF-8 text has at most one UTF-16 character per byte
+        Span<char> chars = utf8.Length <= 256 ? stackalloc char[256] : new char[utf8.Length];
+        ReadOnlySpan<char> text = chars[..Encoding.UTF8.GetChars(utf8, chars)];
+        sharedTags ??= new HashSet<string>(StringComparer.Ordinal);
+        var lookup = sharedTags.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (lookup.TryGetValue(text, out var shared))
+            return shared;
+
+        var result = text.ToString();
+        if (sharedTags.Count < MaxSharedTagCount)
+        {
+            sharedTags.Add(result);
+        }
+
+        return result;
     }
 
     // Sets _scanColon when ':' follows the scanned scalar or alias on the same line. In a flow collection, it can follow a
@@ -2963,6 +3056,7 @@ public ref struct Utf8YamlReader
 
     private void EmitScanned()
     {
+        CountNode(_scanStart);
         _token.Kind = _scanKind;
         _token.Flags = _scanFlags;
         _token.Start = _scanStart;
@@ -3269,8 +3363,12 @@ public ref struct Utf8YamlReader
     private void PushEntry(ContainerState state, int indent)
     {
         if (_depth >= _maxDepth)
+        {
+            _limitExceeded = true;
             throw YamlDepthHelper.CreateMaxDepthExceededException(_maxDepth, GetMark(_pos), GetMark(_pos), sourceName: null);
+        }
 
+        CountNode(_pos);
         var entry = ((indent + 1) << 4) | (int)state;
         if (_stackOverflow is null)
         {
@@ -3691,7 +3789,8 @@ public ref struct Utf8YamlReader
         public int[]? StackOverflow;
         public NodeProperties Properties;
         public TokenData Pending;
-        public TagDirective[]? TagDirectives;
+        public TagDirectiveSet? TagDirectives;
+        public long NodeCount;
     }
 
     /// <summary>A %TAG directive: the handle, such as <c>!e!</c>, and the prefix it stands for.</summary>
@@ -3700,6 +3799,90 @@ public ref struct Utf8YamlReader
         public byte[] Handle { get; } = handle;
 
         public byte[] Prefix { get; } = prefix;
+    }
+
+    /// <summary>
+    /// An immutable set of %TAG directives. Adding a directive shares the rest of the set with the previous one, and the
+    /// directives are in a search tree ordered by hash code, so many directives take neither quadratic time nor memory.
+    /// </summary>
+    /// <remarks>The hash code is seeded for each process: the input cannot choose handles that unbalance the tree.</remarks>
+    internal sealed class TagDirectiveSet
+    {
+        private readonly Node _root;
+        private readonly TagDirective _last;
+        private readonly TagDirectiveSet? _previous;
+
+        private TagDirectiveSet(Node root, TagDirective last, TagDirectiveSet? previous)
+        {
+            _root = root;
+            _last = last;
+            _previous = previous;
+            Count = (previous?.Count ?? 0) + 1;
+        }
+
+        public int Count { get; }
+
+        /// <summary>Creates a set with the directives of <paramref name="set"/> and another one, whose handle is not in the set.</summary>
+        public static TagDirectiveSet Add(TagDirectiveSet? set, byte[] handle, byte[] prefix)
+        {
+            var directive = new TagDirective(handle, prefix);
+            return new TagDirectiveSet(Insert(set?._root, directive, GetHashCode(handle)), directive, set);
+        }
+
+        public TagDirective? Find(ReadOnlySpan<byte> handle)
+        {
+            var hashCode = GetHashCode(handle);
+            var node = _root;
+            while (node is not null)
+            {
+                if (node.HashCode == hashCode && handle.SequenceEqual(node.Directive.Handle))
+                    return node.Directive;
+
+                node = hashCode < node.HashCode ? node.Left : node.Right;
+            }
+
+            return null;
+        }
+
+        /// <summary>Gets the directives in the order they were added.</summary>
+        public TagDirective[] ToArray()
+        {
+            var result = new TagDirective[Count];
+            for (var set = this; set is not null; set = set._previous)
+            {
+                result[set.Count - 1] = set._last;
+            }
+
+            return result;
+        }
+
+        private static Node Insert(Node? node, TagDirective directive, int hashCode)
+        {
+            if (node is null)
+                return new Node(directive, hashCode, left: null, right: null);
+
+            return hashCode < node.HashCode
+                ? new Node(node.Directive, node.HashCode, Insert(node.Left, directive, hashCode), node.Right)
+                : new Node(node.Directive, node.HashCode, node.Left, Insert(node.Right, directive, hashCode));
+        }
+
+        private static int GetHashCode(ReadOnlySpan<byte> handle)
+        {
+            var hashCode = new HashCode();
+            hashCode.AddBytes(handle);
+            return hashCode.ToHashCode();
+        }
+
+        private sealed class Node(TagDirective directive, int hashCode, Node? left, Node? right)
+        {
+            public TagDirective Directive { get; } = directive;
+
+            public int HashCode { get; } = hashCode;
+
+            public Node? Left { get; } = left;
+
+            public Node? Right { get; } = right;
+        }
     }
 
     [InlineArray(InlineStackSize)]

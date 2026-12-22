@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Serialization.References;
@@ -9,27 +10,32 @@ internal sealed class YamlReferenceReader
     // The position of each declaration of an anchor, by the instance of its name: every declaration has its own instance,
     // so the name a converter registers a value with tells which declaration it read, even when the node contains another
     // node with the same anchor
-    private readonly Dictionary<string, int> _declarations = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, Declaration> _declarations = new(ReferenceEqualityComparer.Instance);
     private int _nextDeclaration;
-    private readonly Dictionary<string, MappingRecording> _mappingAnchors = new(StringComparer.Ordinal);
-    private readonly List<MappingRecording> _activeRecordings = [];
+
+    // The recording of each anchored mapping and sequence, by its start: a buffered node declares its anchors again when it is
+    // read, and the aliases that were read before that refer to the recording
+    private readonly Dictionary<ParsingEvent, NodeRecording> _recordings = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, NodeRecording> _nodeAnchors = new(StringComparer.Ordinal);
+    private readonly List<NodeRecording> _activeRecordings = [];
     private readonly long _maxReplayedNodeCount;
     private long _replayedNodeCount;
 
     /// <param name="maxReplayedNodeCount">
     /// The number of nodes replayed aliases may produce in total, which bounds the expansion of merge keys that refer
-    /// to mappings that merge other mappings.
+    /// to mappings that merge other mappings, and of the aliases to nodes that have no value.
     /// </param>
     public YamlReferenceReader(int maxReplayedNodeCount = YamlSerializerOptions.DefaultMaxAliasExpansionNodeCount)
     {
         _maxReplayedNodeCount = maxReplayedNodeCount;
     }
 
-    /// <summary>Records the events of the anchored mappings, so an alias to one of them can be replayed.</summary>
+    /// <summary>Records the events of the anchored mappings and sequences, so an alias to one of them can be replayed.</summary>
     /// <param name="parsingEvent">An event read from the parser. Replayed events are not recorded again.</param>
     /// <remarks>
     /// A merge key copies the entries of the mapping node an alias refers to, not the value that node was
-    /// deserialized into, so the events of the node are kept until the end of the stream.
+    /// deserialized into, and a node that is skipped, such as the value of a key that matches no member, has no value. The
+    /// events of the nodes are thus kept until the end of the stream.
     /// </remarks>
     public void Record(ParsingEvent parsingEvent)
     {
@@ -52,53 +58,48 @@ internal sealed class YamlReferenceReader
 
         if (parsingEvent is NodeEvent { Anchor: { } anchor })
         {
-            if (parsingEvent is MappingStart)
+            if (parsingEvent is MappingStart or SequenceStart)
             {
-                var recording = new MappingRecording();
+                // The anchor of the event is declared once the event is recorded
+                var recording = new NodeRecording(_nextDeclaration, isMapping: parsingEvent is MappingStart);
                 recording.Events.Add(parsingEvent);
                 recording.Depth = 1;
                 recording.NodeCount = 1;
-                _mappingAnchors[anchor] = recording;
+                _nodeAnchors[anchor] = recording;
+                _recordings[parsingEvent] = recording;
                 _activeRecordings.Add(recording);
             }
             else
             {
-                _mappingAnchors.Remove(anchor);
+                _nodeAnchors.Remove(anchor);
             }
         }
     }
 
-    /// <summary>Gets the mapping an alias refers to now, which <see cref="GetMappingEvents(string, MappingRecording?)"/> replays.</summary>
-    /// <returns>The recording of the mapping, or <see langword="null"/> when the alias does not refer to a mapping.</returns>
-    public MappingRecording? GetMappingAnchor(string alias) => _mappingAnchors.GetValueOrDefault(alias);
+    /// <summary>Gets the mapping or the sequence an alias refers to now, which <see cref="GetEvents"/> replays.</summary>
+    /// <returns>The recording of the node, or <see langword="null"/> when the alias refers to neither a mapping nor a sequence.</returns>
+    public NodeRecording? GetNodeAnchor(string alias) => _nodeAnchors.GetValueOrDefault(alias);
 
-    /// <summary>Gets the recorded events of the mapping an alias refers to.</summary>
+    /// <summary>Gets the recorded events of the node an alias referred to when <see cref="GetNodeAnchor"/> returned <paramref name="recording"/>.</summary>
     /// <exception cref="InvalidOperationException">
-    /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or the replayed events
-    /// exceed the alias expansion limit.
+    /// The alias is unknown, does not refer to a mapping when <paramref name="requiresMapping"/> is <see langword="true"/>,
+    /// refers to a node that contains it, or the replayed events exceed the alias expansion limit.
     /// </exception>
-    public IReadOnlyList<ParsingEvent> GetMappingEvents(string alias) => GetMappingEvents(alias, GetMappingAnchor(alias));
-
-    /// <summary>Gets the recorded events of the mapping an alias referred to when <see cref="GetMappingAnchor"/> returned <paramref name="recording"/>.</summary>
-    /// <exception cref="InvalidOperationException">
-    /// The alias is unknown, does not refer to a mapping, refers to a mapping that contains it, or the replayed events
-    /// exceed the alias expansion limit.
-    /// </exception>
-    public IReadOnlyList<ParsingEvent> GetMappingEvents(string alias, MappingRecording? recording)
+    public IReadOnlyList<ParsingEvent> GetEvents(string alias, NodeRecording? recording, bool requiresMapping)
     {
+        if (recording is null ? _anchors.ContainsKey(alias) : requiresMapping && !recording.IsMapping)
+        {
+            throw new InvalidOperationException($"The YAML alias '*{alias}' does not refer to a {(requiresMapping ? "mapping" : "mapping or a sequence")}.");
+        }
+
         if (recording is null)
         {
-            if (_anchors.ContainsKey(alias))
-            {
-                throw new InvalidOperationException($"The YAML alias '*{alias}' does not refer to a mapping.");
-            }
-
             throw new InvalidOperationException($"Unknown YAML alias '*{alias}'.");
         }
 
         if (!recording.IsComplete)
         {
-            throw new InvalidOperationException($"The YAML alias '*{alias}' refers to a mapping that contains it.");
+            throw new InvalidOperationException($"The YAML alias '*{alias}' refers to a {(recording.IsMapping ? "mapping" : "sequence")} that contains it.");
         }
 
         _replayedNodeCount += recording.NodeCount;
@@ -110,14 +111,26 @@ internal sealed class YamlReferenceReader
         return recording.Events;
     }
 
-    /// <summary>Declares the anchor of the node the reader moved to.</summary>
-    /// <returns>The instance of the name to register the value of the node with.</returns>
-    public string Declare(string anchor)
+    /// <summary>Tells that <paramref name="replacement"/> is the start of the same node as <paramref name="original"/>.</summary>
+    public void ReplaceNode(ParsingEvent original, ParsingEvent replacement)
     {
-        if (!_declarations.TryAdd(anchor, _nextDeclaration))
+        if (_recordings.TryGetValue(original, out var recording))
+        {
+            _recordings[replacement] = recording;
+        }
+    }
+
+    /// <summary>Declares the anchor of the node the reader moved to.</summary>
+    /// <param name="anchor">The name of the anchor.</param>
+    /// <param name="node">The event of the node, or <see langword="null"/> when the events are not recorded.</param>
+    /// <returns>The instance of the name to register the value of the node with.</returns>
+    public string Declare(string anchor, ParsingEvent? node)
+    {
+        var declaration = new Declaration(_nextDeclaration, node is null ? null : _recordings.GetValueOrDefault(node), IsNodeKnown: node is not null);
+        if (!_declarations.TryAdd(anchor, declaration))
         {
             anchor = new string(anchor.AsSpan());
-            _declarations.Add(anchor, _nextDeclaration);
+            _declarations.Add(anchor, declaration);
         }
 
         _nextDeclaration++;
@@ -132,10 +145,15 @@ internal sealed class YamlReferenceReader
     {
         if (!_declarations.TryGetValue(anchor, out var declaration))
         {
-            declaration = _nextDeclaration++;
+            declaration = new Declaration(_nextDeclaration++, Recording: null, IsNodeKnown: false);
         }
 
-        if (!_anchors.TryGetValue(anchor, out var existing) || existing.Declaration <= declaration)
+        if (value is not null && declaration.Recording is not null)
+        {
+            declaration.Recording.Value = value;
+        }
+
+        if (!_anchors.TryGetValue(anchor, out var existing) || existing.Declaration.Position <= declaration.Position)
         {
             _anchors[anchor] = new Binding(declaration, value, scalar);
         }
@@ -154,20 +172,57 @@ internal sealed class YamlReferenceReader
         return scalar is not null;
     }
 
-    public object Resolve(string alias)
+    /// <summary>Gets the value of the node an alias refers to.</summary>
+    /// <param name="alias">The name of the alias.</param>
+    /// <param name="recording">The mapping or the sequence the alias refers to, or <see langword="null"/> when it is not known.</param>
+    /// <param name="value">When successful, receives the value of the node.</param>
+    /// <returns>
+    /// <see langword="false"/> when the node has no value and must be replayed: it was skipped, or its converter does not
+    /// register its value.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">The alias is unknown, or refers to a node that contains it and that has no value yet.</exception>
+    public bool TryResolve(string alias, NodeRecording? recording, [NotNullWhen(true)] out object? value)
     {
-        if (_anchors.TryGetValue(alias, out var binding) && binding.Value is not null)
+        if (recording?.Value is not null)
         {
-            return binding.Value;
+            value = recording.Value;
+            return true;
+        }
+
+        // The value of another node that has the same anchor, before or after it, is not the value of the recorded node. The
+        // node is not known when a converter registers a value with a name that the reader did not give.
+        if (_anchors.TryGetValue(alias, out var binding) && binding.Value is not null &&
+            !binding.Declaration.IsNodeKnown && (recording is null || binding.Declaration.Position >= recording.Position))
+        {
+            value = binding.Value;
+            return true;
+        }
+
+        if (recording is { IsComplete: true })
+        {
+            value = null;
+            return false;
         }
 
         throw new InvalidOperationException($"Unknown YAML alias '*{alias}'.");
     }
 
-    private readonly record struct Binding(int Declaration, object? Value, Scalar? Scalar);
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Declaration(int Position, NodeRecording? Recording, bool IsNodeKnown);
 
-    internal sealed class MappingRecording
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Binding(Declaration Declaration, object? Value, Scalar? Scalar);
+
+    internal sealed class NodeRecording(int position, bool isMapping)
     {
+        /// <summary>Gets the position of the declaration of the anchor of the node.</summary>
+        public int Position { get; } = position;
+
+        /// <summary>Gets or sets the value the node was read into, or <see langword="null"/> when no value is registered for it.</summary>
+        public object? Value { get; set; }
+
+        public bool IsMapping { get; } = isMapping;
+
         public List<ParsingEvent> Events { get; } = [];
 
         public int Depth { get; set; }

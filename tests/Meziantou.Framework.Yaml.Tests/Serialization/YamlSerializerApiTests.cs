@@ -265,6 +265,8 @@ public class YamlSerializerApiTests
         var options = new YamlSerializerOptions
         {
             MaxDepth = 32,
+            MaxInputLength = 1_000_000,
+            MaxNodeCount = 50_000,
             AllowAnchors = false,
             AllowAliases = false,
             UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow,

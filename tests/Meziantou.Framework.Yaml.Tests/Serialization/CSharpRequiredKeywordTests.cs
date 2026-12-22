@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
@@ -8,6 +9,38 @@ namespace Meziantou.Framework.Yaml.Tests.Serialization;
 /// </summary>
 public sealed class CSharpRequiredKeywordTests
 {
+    // The constructor declares that it sets the required members: the YAML does not have to, and their values are kept
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SetsRequiredMembers_RequiredMembersAreOptional(bool useSourceGeneration)
+    {
+        var created = Read<CSharpSetsRequiredMembersModel>("Value: 1\n", useSourceGeneration)!;
+        Assert.Equal("from constructor", created.Name);
+        Assert.Equal("init", created.InitName);
+        Assert.Equal("a", Read<CSharpSetsRequiredMembersModel>("Name: a\nValue: 1\n", useSourceGeneration)!.Name);
+
+        var parameterized = Read<CSharpSetsRequiredMembersParameterModel>("name: a\nValue: 1\n", useSourceGeneration)!;
+        Assert.Equal("a!", parameterized.DisplayName);
+        Assert.Equal("a?", parameterized.InitName);
+        Assert.Equal("b", Read<CSharpSetsRequiredMembersParameterModel>("name: a\nValue: 1\nDisplayName: b\n", useSourceGeneration)!.DisplayName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SetsRequiredMembers_YamlRequiredIsStillChecked(bool useSourceGeneration)
+    {
+        Assert.Contains("Value", Assert.Throws<YamlException>(() => Read<CSharpSetsRequiredMembersModel>("{}", useSourceGeneration)).Message);
+        Assert.Contains("Value", Assert.Throws<YamlException>(() => Read<CSharpSetsRequiredMembersParameterModel>("name: a\n", useSourceGeneration)).Message);
+    }
+
+    private static T? Read<T>(string yaml, bool useSourceGeneration, YamlSerializerOptions? options = null)
+    {
+        options ??= new YamlSerializerOptions();
+        return useSourceGeneration ? YamlSerializer.Deserialize<T>(yaml, new CSharpRequiredKeywordTestContext(options)) : YamlSerializer.Deserialize<T>(yaml, options);
+    }
+
     // ─── Reflection mode tests ──────────────────────────────────────
 
     [Fact]
@@ -332,6 +365,40 @@ public sealed class CSharpRequiredSetModel
     public string? Optional { get; set; }
 }
 
+internal sealed class CSharpSetsRequiredMembersModel
+{
+    [SetsRequiredMembers]
+    public CSharpSetsRequiredMembersModel()
+    {
+        Name = "from constructor";
+        InitName = "init";
+    }
+
+    public required string Name { get; set; }
+
+    public required string InitName { get; init; }
+
+    [YamlRequired]
+    public int Value { get; set; }
+}
+
+internal sealed class CSharpSetsRequiredMembersParameterModel
+{
+    [SetsRequiredMembers]
+    public CSharpSetsRequiredMembersParameterModel(string name)
+    {
+        DisplayName = name + "!";
+        InitName = name + "?";
+    }
+
+    public required string DisplayName { get; set; }
+
+    public required string InitName { get; init; }
+
+    [YamlRequired]
+    public int Value { get; set; }
+}
+
 public sealed class CSharpRequiredInitModel
 {
     public required string Id { get; init; }
@@ -387,6 +454,8 @@ public sealed class CSharpRequiredOnlyModel
 // ─── Source generation contexts ─────────────────────────────────
 
 [YamlSerializable(typeof(CSharpRequiredSetModel))]
+[YamlSerializable(typeof(CSharpSetsRequiredMembersModel))]
+[YamlSerializable(typeof(CSharpSetsRequiredMembersParameterModel))]
 [YamlSerializable(typeof(CSharpRequiredInitModel))]
 [YamlSerializable(typeof(CSharpMixedRequiredModel))]
 [YamlSerializable(typeof(CSharpRequiredRecord))]

@@ -22,6 +22,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
     private static readonly string ThrowHelperContent = GetEmbeddedSource("Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.cs");
     private static readonly string MergeKeyContent = GetEmbeddedSource("Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.cs");
+    private static readonly string MergedMappingKeysContent = GetEmbeddedSource("Meziantou.Framework.Yaml.Serialization.Converters.YamlMergedMappingKeys.cs");
     internal static readonly SymbolDisplayFormat FullyQualifiedNullableFormat = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
         SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier | SymbolDisplayMiscellaneousOptions.ExpandValueTuple);
 
@@ -82,6 +83,30 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         id: "MFY007",
         title: "Unsupported serializable type",
         messageFormat: "Type '{0}' is not supported: {1}",
+        category: "Meziantou.Framework.Yaml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor FileLocalContext = new(
+        id: "MFY008",
+        title: "Yaml serializer context must not be file-local",
+        messageFormat: "Type '{0}' derives from Meziantou.Framework.Yaml.Serialization.YamlSerializerContext and neither it nor its containing types can be file-local, as the source generator declares a part of the type in another file",
+        category: "Meziantou.Framework.Yaml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnsupportedConstructorParameter = new(
+        id: "MFY009",
+        title: "Unsupported constructor parameter",
+        messageFormat: "The parameter '{1}' of the deserialization constructor of type '{0}' is not supported: {2}",
+        category: "Meziantou.Framework.Yaml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnusableMemberType = new(
+        id: "MFY010",
+        title: "Member type cannot be used by the generated code",
+        messageFormat: "Type '{0}' contains member '{1}' whose type '{2}' cannot be used by the generated code: {3}",
         category: "Meziantou.Framework.Yaml.SourceGeneration",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -158,6 +183,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         InvalidSourceGenerationOption,
         InvalidConverterType,
         UnsupportedSerializableType,
+        FileLocalContext,
+        UnsupportedConstructorParameter,
+        UnusableMemberType,
         InvalidDerivedTypeMapping,
         MissingYamlPolymorphicOnDerivedTypeMappingBase,
         UnresolvedOpenGenericDerivedType,
@@ -224,6 +252,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     {
         // The diagnostics are reported by YamlSerializerContextAnalyzer, so the pipeline carries only the generated sources. They
         // are strings, so an edit that does not change them does not run the output step again, and no symbol is kept alive.
+        // The exception is a context that cannot have a generated part: the compiler reports its abstract members, and then
+        // does not show the diagnostics of the analyzers, so the generator reports the diagnostic itself.
         var contexts = context.SyntaxProvider.ForAttributeWithMetadataName(
             YamlSerializableAttributeMetadataName,
             static (node, _) => node is ClassDeclarationSyntax,
@@ -240,11 +270,23 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
             foreach (var output in outputs)
             {
-                spc.AddSource(output.HintName, SourceText.From(output.Source, Encoding.UTF8));
+                if (output.Error is not null)
+                {
+                    spc.ReportDiagnostic(output.Error.ToDiagnostic());
+                }
+
+                if (output.Source is not null)
+                {
+                    spc.AddSource(output.HintName, SourceText.From(output.Source, Encoding.UTF8));
+                }
             }
+
+            if (outputs.All(static output => output.Source is null))
+                return;
 
             spc.AddSource($"YamlThrowHelper.g.cs", SourceText.From(ThrowHelperContent, Encoding.UTF8));
             spc.AddSource("YamlMergeKey.g.cs", SourceText.From(MergeKeyContent, Encoding.UTF8));
+            spc.AddSource("YamlMergedMappingKeys.g.cs", SourceText.From(MergedMappingKeysContent, Encoding.UTF8));
             spc.AddSource("Microsoft.CodeAnalysis.EmbeddedAttribute", SourceText.From(""""
                 // <auto-generated/>
                 #pragma warning disable
@@ -290,13 +332,23 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         var validationResult = ValidateContext(compilation, model);
+        if (!model.IsValid)
+        {
+            var error = ContextError.Create(validationResult.Diagnostics[0], model.ContextSymbol);
+            return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ":" + error.FilePath, HintName: string.Empty, Source: null, error);
+        }
+
         if (validationResult.HasErrors)
         {
-            return null;
+            // Without the members of the context, the compiler reports that it does not implement its base type, and then does
+            // not show the diagnostics of the analyzer
+            var errors = validationResult.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static diagnostic => diagnostic.Id + ": " + diagnostic.GetMessage(CultureInfo.InvariantCulture));
+            var invalidContextSource = GenerateContextSource(compilation, model, validationResult.DerivedTypeMappings, validationResult.ResolvedTypes, validationResult.IndexByType, string.Join(" ", errors));
+            return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), GetHintName(classSymbol), invalidContextSource, Error: null);
         }
 
         var source = GenerateContextSource(compilation, model, validationResult.DerivedTypeMappings, validationResult.ResolvedTypes, validationResult.IndexByType);
-        return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), GetHintName(classSymbol), source);
+        return new ContextOutput(classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), GetHintName(classSymbol), source, Error: null);
     }
 
     internal static object? TryCreateContextModel(SemanticModel semanticModel, ClassDeclarationSyntax classDeclaration)
@@ -347,7 +399,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var sourceGenerationOptions = new SourceGenerationOptionsModel();
         sourceGenerationOptions.ApplyFrom(yamlSourceGenerationOptions);
 
-        var isPartial = IsPartialWithPartialContainingTypes(classDeclaration);
+        var isPartial = IsPartialWithPartialContainingTypes(classDeclaration) && !IsFileLocal(classSymbol);
         var containingNamespace = classSymbol.ContainingNamespace;
         var namespaceName = containingNamespace is { IsGlobalNamespace: false } ? containingNamespace.ToDisplayString() : string.Empty;
         var typeName = classSymbol.Name;
@@ -363,7 +415,34 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             knownTypes);
     }
 
-    private sealed record ContextOutput(string Key, string HintName, string Source);
+    private sealed record ContextOutput(string Key, string HintName, string? Source, ContextError? Error);
+
+    /// <summary>A diagnostic of the generator, which keeps no symbol or syntax tree alive in the pipeline.</summary>
+    private sealed record ContextError(string DescriptorId, string ContextName, string FilePath, TextSpan Span, LinePositionSpan LineSpan)
+    {
+        public static ContextError Create(Diagnostic diagnostic, INamedTypeSymbol contextSymbol)
+            => new(diagnostic.Id, contextSymbol.ToDisplayString(), diagnostic.Location.SourceTree?.FilePath ?? string.Empty, diagnostic.Location.SourceSpan, diagnostic.Location.GetLineSpan().Span);
+
+        public Diagnostic ToDiagnostic()
+            => Diagnostic.Create(SupportedDiagnosticDescriptors.First(descriptor => descriptor.Id == DescriptorId), Location.Create(FilePath, Span, LineSpan), ContextName);
+    }
+
+    /// <summary>Indicates the diagnostic is reported by the generator, so the analyzer must not report it too.</summary>
+    internal static bool IsReportedByGenerator(Diagnostic diagnostic)
+        => diagnostic.Id == ContextMustBePartial.Id || diagnostic.Id == FileLocalContext.Id;
+
+    private static bool IsFileLocal(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // The generated code repeats the declarations of the containing types, so they must be partial too
     private static bool IsPartialWithPartialContainingTypes(ClassDeclarationSyntax classDeclaration)
@@ -387,7 +466,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         if (!model.IsValid)
         {
-            diagnostics.Add(Diagnostic.Create(ContextMustBePartial, model.ContextSymbol.Locations.FirstOrDefault(), model.ContextSymbol.ToDisplayString()));
+            diagnostics.Add(Diagnostic.Create(IsFileLocal(model.ContextSymbol) ? FileLocalContext : ContextMustBePartial, model.ContextSymbol.Locations.FirstOrDefault(), model.ContextSymbol.ToDisplayString()));
             return new ContextValidationResult(
                 diagnostics.ToImmutable(),
                 ImmutableArray<DerivedTypeMappingModel>.Empty,
@@ -415,6 +494,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         // Validate that member types are generated as well (or are known scalars).
         var validatedPolymorphicTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var reportedUnusableTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         for (var i = 0; i < resolvedTypes.Length; i++)
         {
             if (resolvedTypes[i] is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Interface } polymorphicCandidate && validatedPolymorphicTypes.Add(polymorphicCandidate.OriginalDefinition))
@@ -432,8 +512,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             ValidateClosedTypePolymorphism(knownTypes, diagnostics, named, derivedTypeMappings, model.SourceGenerationOptions);
 
             // An unsupported type is reported as a whole, not through the members it would be written with, and a type
-            // with a type-level converter is not written with its members.
-            if (IsYamlNodeType(knownTypes, named) || IsKnownScalar(knownTypes, named) || GetUnsupportedTypeReason(knownTypes, named) is not null || HasYamlConverterAttribute(knownTypes, named))
+            // with a converter, of the type or of the context, is not written with its members.
+            if (IsYamlNodeType(knownTypes, named) || IsKnownScalar(knownTypes, named) || GetUnsupportedTypeReason(knownTypes, named) is not null ||
+                IsTypeHandledByConverter(knownTypes, named, model.SourceGenerationOptions.ConverterTypes, compilation))
             {
                 continue;
             }
@@ -442,6 +523,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             {
                 continue;
             }
+
+            ValidateDeserializationConstructor(diagnostics, model, named, compilation, reportedUnusableTypes);
 
             var extensionDataMembers = GetExtensionDataMembers(knownTypes, named);
             if (extensionDataMembers.Length > 1)
@@ -481,6 +564,19 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 }
 
                 ValidateYamlConverterAttribute(knownTypes, diagnostics, member, memberType);
+
+                // The generated code names the type of the member, even when a converter handles its value
+                if (GetUnusableTypeReason(memberType, model.ContextSymbol, compilation, reportedUnusableTypes) is { } unusableTypeReason)
+                {
+                    diagnostics.Add(Diagnostic.Create(
+                        UnusableMemberType,
+                        member.Locations.FirstOrDefault(),
+                        named.ToDisplayString(),
+                        member.Name,
+                        memberType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        unusableTypeReason));
+                    continue;
+                }
 
                 if (IsKnownScalar(knownTypes, memberType) || IsYamlNodeType(knownTypes, memberType) || IsUntypedObject(memberType))
                 {
@@ -557,7 +653,96 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
         }
 
+        // The other types, such as the types of the attributes of the context, that no member reports
+        foreach (var type in resolvedTypes)
+        {
+            if (!reportedUnusableTypes.Contains(type) && GetUnusableTypeReason(type, model.ContextSymbol, compilation, reportedUnusableTypes) is { } reason)
+            {
+                var location = model.SerializableTypes.FirstOrDefault(serializableType => SymbolEqualityComparer.Default.Equals(serializableType.TypeSymbol, type))?.Location ?? model.ContextSymbol.Locations.FirstOrDefault();
+                diagnostics.Add(Diagnostic.Create(UnsupportedSerializableType, location, type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), reason));
+            }
+        }
+
         return new ContextValidationResult(diagnostics.ToImmutable(), derivedTypeMappings, resolvedTypes, indexByType);
+    }
+
+    /// <summary>
+    /// Reports the parameters of the deserialization constructor that the generated code cannot pass.
+    /// </summary>
+    private static void ValidateDeserializationConstructor(ImmutableArray<Diagnostic>.Builder diagnostics, ContextModel model, INamedTypeSymbol type, Compilation compilation, HashSet<ITypeSymbol> reportedUnusableTypes)
+    {
+        if (type.IsAbstract || GetSerializableTypeShapeIsNotObject(model.KnownTypes, type) || !TrySelectDeserializationConstructor(model.KnownTypes, type, out var constructor, out _) || constructor is null)
+        {
+            return;
+        }
+
+        foreach (var parameter in constructor.Parameters)
+        {
+            var reason = parameter switch
+            {
+                { RefKind: RefKind.Ref or RefKind.Out } => "it is passed by reference.",
+                { Type: { IsRefLikeType: true } or IPointerTypeSymbol or IFunctionPointerTypeSymbol } => "its type cannot be stored in an object.",
+                _ => GetUnusableTypeReason(parameter.Type, model.ContextSymbol, compilation, reportedUnusableTypes),
+            };
+            if (reason is not null)
+            {
+                diagnostics.Add(Diagnostic.Create(
+                    UnsupportedConstructorParameter,
+                    parameter.Locations.FirstOrDefault(),
+                    type.ToDisplayString(),
+                    parameter.Name,
+                    reason + " Use '[YamlConstructor]' to select another constructor, or register a converter."));
+            }
+        }
+    }
+
+    /// <summary>Indicates the type is read by a dedicated reader, such as the one of a collection, rather than with its constructor and members.</summary>
+    private static bool GetSerializableTypeShapeIsNotObject(KnownTypes knownTypes, INamedTypeSymbol type)
+        => TryGetSequenceElementType(knownTypes, type, out _, out _) || TryGetDictionaryTypes(knownTypes, type, out _, out _, out _) || TryGetKeyValuePairTypes(knownTypes, type, out _, out _);
+
+    /// <summary>
+    /// Gets why the generated code cannot name <paramref name="type"/>, or <see langword="null"/> when it can. The types that
+    /// cannot be named are added to <paramref name="unusableTypes"/>, including the ones that <paramref name="type"/> uses.
+    /// </summary>
+    private static string? GetUnusableTypeReason(ITypeSymbol type, INamedTypeSymbol contextSymbol, Compilation compilation, HashSet<ITypeSymbol> unusableTypes)
+    {
+        string? reason = null;
+        if (type is IArrayTypeSymbol arrayType)
+        {
+            reason = GetUnusableTypeReason(arrayType.ElementType, contextSymbol, compilation, unusableTypes);
+        }
+        else if (type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named)
+        {
+            foreach (var typeArgument in named.TypeArguments)
+            {
+                reason ??= GetUnusableTypeReason(typeArgument, contextSymbol, compilation, unusableTypes);
+            }
+
+            if (named.ContainingType is not null)
+            {
+                reason ??= GetUnusableTypeReason(named.ContainingType, contextSymbol, compilation, unusableTypes);
+            }
+
+            if (named.IsFileLocal)
+            {
+                reason ??= $"the type '{named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}' is file-local.";
+            }
+            else if (!compilation.IsSymbolAccessibleWithin(named, contextSymbol))
+            {
+                reason ??= $"the type '{named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}' is not accessible from the context '{contextSymbol.ToDisplayString()}'.";
+            }
+            else if (UnsafeAccessorRegistry.IsObsoleteError(named) && !UnsafeAccessorRegistry.IsInObsoleteContext(contextSymbol))
+            {
+                reason ??= $"the type '{named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}' is obsolete, and its use is an error.";
+            }
+        }
+
+        if (reason is not null)
+        {
+            unusableTypes.Add(type);
+        }
+
+        return reason;
     }
 
     /// <summary>
@@ -775,6 +960,11 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return null;
         }
 
+        if (named.IsRefLikeType)
+        {
+            return "a ref struct cannot be stored in an object.";
+        }
+
         if (named.TypeKind == TypeKind.Delegate || InheritsFrom(named, SpecialType.System_Delegate))
         {
             return "delegates cannot be serialized.";
@@ -789,6 +979,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if (IsAsyncEnumerableInterface(named, asyncEnumerableOfT) || named.AllInterfaces.Any(symbol => IsAsyncEnumerableInterface(symbol, asyncEnumerableOfT)))
         {
             return "asynchronous sequences cannot be serialized synchronously. Materialize the sequence into a List<T> first.";
+        }
+
+        // Their properties have no setter, so their content would be lost
+        if (KnownTypes.IsType(named, knownTypes.Range) || KnownTypes.IsType(named, knownTypes.Index))
+        {
+            return "its members are read-only, so it could not be read back. Use a custom converter.";
         }
 
         if ((IsNonGenericEnumerableInterface(named) || named.AllInterfaces.Any(IsNonGenericEnumerableInterface)) && IsDeclaredInSystemNamespace(named))
@@ -2736,31 +2932,33 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         };
     }
 
+    private static bool IsValueTuple(INamedTypeSymbol? type)
+        => type is { Name: "ValueTuple", IsGenericType: true, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
+
     private static MemberModel CreateMemberModel(KnownTypes knownTypes, ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy, UnsafeAccessorRegistry accessors)
     {
         var serializedName = GetSerializedMemberName(knownTypes, member, declaringType, propertyNamingPolicy);
         var nameForRead = ToLiteral(serializedName);
         var nameForWrite = nameForRead;
         var type = GetMemberType(member) ?? throw new InvalidOperationException("Member type could not be determined.");
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, member, declaringType, accessors);
+        var (accessExpression, assign) = CreateMemberAccessExpressions(member, accessors);
         var memberIgnoreCondition = TryGetIgnoreCondition(knownTypes, member, out var rawCondition) ? rawCondition : GetDeclaredIgnoreCondition(knownTypes, declaringType);
         var converterTypeName = GetYamlConverterAttributeTypeName(knownTypes, member, type);
         var objectCreationHandling = GetObjectCreationHandling(knownTypes, member);
         var (blockSequenceMappingStyle, blockSequenceSequenceStyle) = GetBlockSequenceItemStyles(knownTypes, member);
         var stringStyle = GetStringStyle(knownTypes, member);
-        var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
+        var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true } && !DeserializationConstructorSetsRequiredMembers(knownTypes, declaringType);
         var isRequired = isRequiredKeyword || HasAttribute(knownTypes, member, knownTypes.YamlRequiredAttribute);
         var isIgnoredOnRead = memberIgnoreCondition == IgnoreWhenReading;
-        var isInitOnly = member is IPropertySymbol property && IsInitOnlyProperty(property);
         var hasIncludeAttribute = HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
-        var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !hasIncludeAttribute;
+        // The elements of a tuple are fields that are always serialized: without them, its content would be lost
+        var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !IsValueTuple(member.ContainingType) && !hasIncludeAttribute;
         var isReadOnlyProperty = member is IPropertySymbol && !IsWritableMember(knownTypes, member);
         var isReadOnlyField = member is IFieldSymbol { IsReadOnly: true };
-        var disallowNull = IsNonNullableReferenceType(type);
+        var (disallowNullOnSerialize, disallowNullOnDeserialize) = GetMemberNullability(member);
         var numberHandling = converterTypeName is null ? GetNumberHandlingValue(knownTypes, member, type, declaringType) : null;
         var enumCustomNames = converterTypeName is null ? GetEnumCustomNames(knownTypes, type) : null;
-        var skipObjectInitializer = usesAccessorForWrite || RequiresConstructorAccessor(knownTypes, declaringType, accessors) || CreatesInstanceBeforeReadingMembers(knownTypes, declaringType);
-        return new MemberModel(member, type, nameForRead, nameForWrite, accessExpression, assign, memberIgnoreCondition, converterTypeName, objectCreationHandling, blockSequenceMappingStyle, blockSequenceSequenceStyle, stringStyle, isRequired, isIgnoredOnRead, isInitOnly, isRequiredKeyword, requiresIncludeFields, disallowNull, disallowNull, isReadOnlyProperty, isReadOnlyField, skipObjectInitializer, numberHandling, enumCustomNames)
+        return new MemberModel(member, type, nameForRead, nameForWrite, accessExpression, assign, memberIgnoreCondition, converterTypeName, objectCreationHandling, blockSequenceMappingStyle, blockSequenceSequenceStyle, stringStyle, isRequired, isIgnoredOnRead, requiresIncludeFields, disallowNullOnSerialize, disallowNullOnDeserialize, isReadOnlyProperty, isReadOnlyField, numberHandling, enumCustomNames)
         {
             SerializedName = serializedName,
             Order = GetMemberOrder(knownTypes, member),
@@ -2771,11 +2969,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Builds the read and write expressions for a member, falling back to <c>[UnsafeAccessor]</c> stubs when the
     /// member cannot be referenced directly from the generated context.
     /// </summary>
-    private static (Func<string, string> Access, Func<string, string> Assign, bool UsesAccessorForWrite) CreateMemberAccessExpressions(
-        KnownTypes knownTypes,
-        ISymbol member,
-        INamedTypeSymbol declaringType,
-        UnsafeAccessorRegistry accessors)
+    private static (Func<string, string> Access, Func<string, string> Assign) CreateMemberAccessExpressions(ISymbol member, UnsafeAccessorRegistry accessors)
     {
         if (member is IPropertySymbol property)
         {
@@ -2783,44 +2977,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 ? receiver => accessors.GetPropertyReadExpression(property, getMethod, receiver)
                 : receiver => receiver + "." + EscapeIdentifier(property.Name);
 
-            // An init-only setter can only be called from an object initializer, which is not available when the
-            // instance itself is created through an accessor, nor for a value type or a class created before its members
-            // are read, whose members are assigned after it is created.
+            // An init-only setter can only be called from an object initializer, which must set the member even when the
+            // YAML does not contain it. The instance is created first and its members are assigned afterwards, like the
+            // reflection-based contract does, so a member that is not read keeps the value the constructor gave it, and a
+            // populated member, an anchor, and IYamlOnDeserializing all observe the instance being read.
             if (property.SetMethod is { } setMethod &&
-                (!accessors.IsAccessible(setMethod) ||
-                 ((IsInitOnlyProperty(property) || property.IsRequired) && (declaringType.IsValueType || RequiresConstructorAccessor(knownTypes, declaringType, accessors))) ||
-                 (IsInitOnlyProperty(property) && CreatesInstanceBeforeReadingMembers(knownTypes, declaringType))))
+                (!accessors.IsAccessible(setMethod) || IsInitOnlyProperty(property)))
             {
-                return (access, rhs => accessors.GetPropertyWriteExpression(property, setMethod, "instance", rhs), true);
+                return (access, rhs => accessors.GetPropertyWriteExpression(property, setMethod, "instance", rhs));
             }
 
-            return (access, rhs => "instance." + EscapeIdentifier(property.Name) + " = " + rhs, false);
+            return (access, rhs => "instance." + EscapeIdentifier(property.Name) + " = " + rhs);
         }
 
         if (member is IFieldSymbol field && !accessors.IsAccessible(field))
         {
-            return (receiver => accessors.GetFieldExpression(field, receiver), rhs => accessors.GetFieldExpression(field, "instance") + " = " + rhs, true);
+            return (receiver => accessors.GetFieldExpression(field, receiver), rhs => accessors.GetFieldExpression(field, "instance") + " = " + rhs);
         }
 
-        return (receiver => receiver + "." + EscapeIdentifier(member.Name), rhs => "instance." + EscapeIdentifier(member.Name) + " = " + rhs, false);
+        return (receiver => receiver + "." + EscapeIdentifier(member.Name), rhs => "instance." + EscapeIdentifier(member.Name) + " = " + rhs);
     }
-
-    /// <summary>
-    /// Indicates the deserialization constructor of <paramref name="type"/> can only be invoked through an <c>[UnsafeAccessor]</c> stub.
-    /// </summary>
-    private static bool RequiresConstructorAccessor(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
-        => GetInaccessibleDeserializationConstructor(knownTypes, type, accessors) is not null;
-
-    /// <summary>
-    /// Indicates an instance of <paramref name="type"/> is created by its parameterless deserialization constructor before
-    /// its members are read, as the reflection-based contract does. Init-only members are then assigned through accessors
-    /// rather than an object initializer, so a populated member, an anchor, and <c>IYamlOnDeserializing</c> all observe the
-    /// instance being read.
-    /// </summary>
-    internal static bool CreatesInstanceBeforeReadingMembers(KnownTypes knownTypes, INamedTypeSymbol type)
-        => type is { TypeKind: TypeKind.Class, IsAbstract: false } &&
-           TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _) &&
-           constructor is { Parameters.Length: 0 };
 
     /// <summary>
     /// Indicates <paramref name="type"/> declares or inherits a <c>required</c> member that an object creation expression
@@ -2828,8 +3004,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// </summary>
     internal static bool HasRequiredMembersNotSetByConstructor(INamedTypeSymbol type, IMethodSymbol constructor)
     {
-        // The attribute is matched by name, as the compiler does: an assembly can declare its own copy
-        if (constructor.GetAttributes().Any(static attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute")))
+        if (SetsRequiredMembers(constructor))
         {
             return false;
         }
@@ -2846,6 +3021,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     }
 
     /// <summary>
+    /// Indicates the deserialization constructor of <paramref name="type"/> declares that it sets the <c>required</c>
+    /// members, which the YAML then does not have to provide.
+    /// </summary>
+    private static bool DeserializationConstructorSetsRequiredMembers(KnownTypes knownTypes, INamedTypeSymbol type)
+    {
+        if (type.IsAbstract || !TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _))
+        {
+            return false;
+        }
+
+        // A value type is created with its parameterless constructor when it declares one
+        constructor ??= type.InstanceConstructors.FirstOrDefault(static candidate => candidate is { DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 });
+        return constructor is not null && SetsRequiredMembers(constructor);
+    }
+
+    // The attribute is matched by name, as the compiler does: an assembly can declare its own copy
+    private static bool SetsRequiredMembers(IMethodSymbol constructor)
+        => constructor.GetAttributes().Any(static attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute"));
+
+    /// <summary>
     /// Gets the deserialization constructor of <paramref name="type"/> when the generated context cannot invoke it directly.
     /// </summary>
     private static IMethodSymbol? GetInaccessibleDeserializationConstructor(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
@@ -2858,6 +3053,13 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         if (!TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _) || constructor is null)
         {
             return null;
+        }
+
+        // An object creation expression must set all the required members, but the constructor can already set some of them, and
+        // some may not be read. The accessor has no such restriction: the members that are read are assigned afterwards.
+        if (constructor.Parameters.Length > 0 && HasRequiredMembersNotSetByConstructor(type, constructor))
+        {
+            return constructor;
         }
 
         return accessors.IsAccessible(constructor) ? null : constructor;
@@ -3062,6 +3264,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         var enumTypeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         List<(string Member, string Scalar)>? result = null;
+        var memberByValue = new Dictionary<object, string>();
         foreach (var member in named.GetMembers())
         {
             if (member is not IFieldSymbol { IsStatic: true, HasConstantValue: true } field)
@@ -3076,7 +3279,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
 
             result ??= new List<(string, string)>();
-            result.Add((enumTypeName + "." + field.Name, name));
+
+            // The members that have the same value are named as the first one
+            if (!memberByValue.TryGetValue(field.ConstantValue, out var memberExpression))
+            {
+                memberExpression = UnsafeAccessorRegistry.IsObsoleteError(field)
+                    ? "((" + enumTypeName + ")(" + GetNumericLiteral(field.ConstantValue) + "))"
+                    : enumTypeName + "." + EscapeIdentifier(field.Name);
+                memberByValue.Add(field.ConstantValue, memberExpression);
+            }
+
+            result.Add((memberExpression, name));
         }
 
         return result;
@@ -3097,18 +3310,46 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static void EmitEnumWriteSwitch(StringBuilder builder, List<(string Member, string Scalar)> names, string valueExpression, string indent)
+    /// <summary>Gets the name to write for each value: the last one when several members have the same value, as the reflection-based converter.</summary>
+    private static IEnumerable<(string Member, string Scalar)> GetWrittenEnumNames(List<(string Member, string Scalar)> names)
+        => names.GroupBy(static name => name.Member, StringComparer.Ordinal).Select(static group => group.Last());
+
+    private static void EmitEnumWriteSwitch(StringBuilder builder, ITypeSymbol enumType, List<(string Member, string Scalar)> names, string valueExpression, string indent)
     {
         builder.Append(indent).Append("switch (").Append(valueExpression).AppendLine(")");
         builder.Append(indent).AppendLine("{");
-        foreach (var (member, scalar) in names)
+        foreach (var (member, scalar) in GetWrittenEnumNames(names))
         {
             builder.Append(indent).Append("    case ").Append(member).Append(": writer.WriteString(").Append(ToLiteral(scalar)).AppendLine("); break;");
         }
 
-        builder.Append(indent).Append("    default: writer.WriteScalar(FormatYamlEnumName(").Append(valueExpression).AppendLine(")); break;");
+        builder.Append(indent).Append("    default: writer.WriteScalar(").Append(GetFormatEnumExpression(enumType, names, valueExpression)).AppendLine("); break;");
         builder.Append(indent).AppendLine("}");
     }
+
+    /// <summary>Gets the expression formatting an enum value that has no custom name: the members of a combination of flags can have one.</summary>
+    private static string GetFormatEnumExpression(ITypeSymbol enumType, List<(string Member, string Scalar)> names, string valueExpression)
+        => IsFlagsEnum(enumType)
+            ? "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.FormatEnumFlags(" + valueExpression + ", " + GetEnumNamesExpression(enumType, names) + ")"
+            : "FormatYamlEnumName(" + valueExpression + ")";
+
+    /// <summary>Gets the call that parses an enum value, up to its <c>out</c> argument.</summary>
+    private static string GetTryParseEnumExpression(KnownTypes knownTypes, ITypeSymbol enumType)
+    {
+        var enumTypeName = enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        return IsFlagsEnum(enumType) && GetEnumCustomNames(knownTypes, enumType) is { } names
+            ? "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnumFlags<" + enumTypeName + ">(reader, " + GetEnumNamesExpression(enumType, names) + ", "
+            : "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<" + enumTypeName + ">(reader, ";
+    }
+
+    private static string GetEnumNamesExpression(ITypeSymbol enumType, List<(string Member, string Scalar)> names)
+    {
+        var pairTypeName = "global::System.Collections.Generic.KeyValuePair<" + enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ", string>";
+        return "new " + pairTypeName + "[] { " + string.Join(", ", names.Select(name => "new " + pairTypeName + "(" + name.Member + ", " + ToLiteral(name.Scalar) + ")")) + " }";
+    }
+
+    private static bool IsFlagsEnum(ITypeSymbol enumType)
+        => enumType.GetAttributes().Any(static attribute => attribute.AttributeClass is { Name: "FlagsAttribute", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } });
 
     private static void EmitEnumReadChain(
         StringBuilder builder,
@@ -3612,6 +3853,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                         continue;
                     }
 
+                    // The value of a read-only span cannot be boxed, nor read back
+                    if (property is { Type.IsRefLikeType: true, SetMethod: null })
+                    {
+                        continue;
+                    }
+
                     AddSerializableMember(members, indexByClrName, property, IsIgnoredAlways(knownTypes, property, declaredIgnoreCondition));
 
                     continue;
@@ -3621,6 +3868,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 {
                     // A named tuple element (e.g. 'A' in '(int A, string B)') only exists at compile time; reflection sees ItemN.
                     if (field.CorrespondingTupleField is { } tupleField && !SymbolEqualityComparer.Default.Equals(tupleField, field))
+                    {
+                        continue;
+                    }
+
+                    // The elements after the seventh one are in the tuple of the 'Rest' field.
+                    if (IsValueTuple(current) && field.Name.StartsWith("Item", StringComparison.Ordinal) && field.Name is not ("Item1" or "Item2" or "Item3" or "Item4" or "Item5" or "Item6" or "Item7"))
                     {
                         continue;
                     }
@@ -3638,6 +3891,47 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         return members.Where(static member => member is not null).Select(static member => member!).ToImmutableArray();
+    }
+
+    /// <summary>
+    /// Gets the names of the members that are never read, whose value must not be given to a constructor parameter either.
+    /// </summary>
+    private static HashSet<string> GetIgnoredMemberNames(KnownTypes knownTypes, INamedTypeSymbol type)
+    {
+        var declaredIgnoreCondition = GetDeclaredIgnoreCondition(knownTypes, type);
+        var hierarchy = new Stack<INamedTypeSymbol>();
+        for (INamedTypeSymbol? current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            hierarchy.Push(current);
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var current in hierarchy)
+        {
+            foreach (var member in current.GetMembers())
+            {
+                if (member.IsStatic || member is not (IPropertySymbol { IsIndexer: false } or IFieldSymbol))
+                {
+                    continue;
+                }
+
+                var isPublic = member is IPropertySymbol property ? property.GetMethod is { DeclaredAccessibility: Accessibility.Public } : member.DeclaredAccessibility == Accessibility.Public;
+                var canRead = isPublic || HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
+                if (IsIgnoredAlways(knownTypes, member, canRead ? declaredIgnoreCondition : null) ||
+                    (!canRead && TryGetIgnoreCondition(knownTypes, member, out var condition) && condition == IgnoreWhenReading))
+                {
+                    // A member that can be read and that is only ignored when reading is a member of the contract
+                    names.Add(member.Name);
+                }
+                else if (canRead)
+                {
+                    // A member replaces the one it overrides or hides
+                    names.Remove(member.Name);
+                }
+            }
+        }
+
+        return names;
     }
 
     private static void AddSerializableMember(List<ISymbol?> members, Dictionary<string, int> indexByClrName, ISymbol member, bool isIgnored)
@@ -3768,22 +4062,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             kind = isReadOnly ? ExtensionDataKind.ReadOnlyDictionary : ExtensionDataKind.Dictionary;
         }
 
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, symbol, type, accessors);
+        var (accessExpression, assign) = CreateMemberAccessExpressions(symbol, accessors);
         Func<string, string>? assignExpression = null;
         var canAssign = false;
-        var isInitOnly = false;
 
         if (symbol is IPropertySymbol property)
         {
-            // An init-only setter reached through an accessor behaves like a regular setter: it can be called after construction.
-            isInitOnly = IsInitOnlyProperty(property) && !usesAccessorForWrite;
-            if (property.SetMethod is not null)
+            canAssign = property.SetMethod is not null;
+            if (canAssign)
             {
-                canAssign = !isInitOnly;
-                if (canAssign)
-                {
-                    assignExpression = assign;
-                }
+                assignExpression = assign;
             }
         }
         else if (symbol is IFieldSymbol field)
@@ -3795,7 +4083,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
         }
 
-        return new ExtensionDataMemberModel(symbol, memberType, kind, dictionaryValueType, accessExpression, assignExpression, canAssign, isInitOnly);
+        return new ExtensionDataMemberModel(symbol, memberType, kind, dictionaryValueType, accessExpression, assignExpression, canAssign);
     }
 
     private static bool IsWritableMember(KnownTypes knownTypes, ISymbol member)
@@ -3855,8 +4143,76 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private static bool IsNonNullableReferenceType(ITypeSymbol type)
         => type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.NotAnnotated;
 
+    /// <summary>
+    /// Indicates whether <paramref name="type"/>, declared as <paramref name="declaredType"/>, rejects null. This is the
+    /// state that <c>NullabilityInfoContext</c> gives to the reflection-based serializer: the constructed type of a member
+    /// declared as a type parameter is not known to it, only the constraints of the type parameter are.
+    /// </summary>
+    private static bool IsNonNullableDeclaration(ITypeSymbol type, ITypeSymbol declaredType)
+    {
+        if (!type.IsReferenceType || declaredType.NullableAnnotation != NullableAnnotation.NotAnnotated)
+        {
+            return false;
+        }
+
+        return declaredType is not ITypeParameterSymbol typeParameter ||
+               typeParameter.HasNotNullConstraint ||
+               (typeParameter.HasReferenceTypeConstraint && typeParameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.NotAnnotated);
+    }
+
+    private static bool DisallowsNull(IParameterSymbol parameter)
+        => parameter.Type.IsReferenceType &&
+           (HasCodeAnalysisAttribute(parameter.GetAttributes(), "DisallowNullAttribute") ||
+            (IsNonNullableDeclaration(parameter.Type, parameter.OriginalDefinition.Type) && !HasCodeAnalysisAttribute(parameter.GetAttributes(), "AllowNullAttribute")));
+
+    private static (bool DisallowNullOnSerialize, bool DisallowNullOnDeserialize) GetMemberNullability(ISymbol member)
+    {
+        // The attributes of a property are declared on the property in source, and on the return value of its getter and the
+        // parameter of its setter in metadata
+        ITypeSymbol type;
+        ITypeSymbol declaredType;
+        ImmutableArray<AttributeData> readAttributes;
+        ImmutableArray<AttributeData> writeAttributes;
+        var canRead = true;
+        var canWrite = true;
+        switch (member)
+        {
+            case IPropertySymbol property:
+                type = property.Type;
+                declaredType = property.OriginalDefinition.Type;
+                canRead = property.GetMethod is not null;
+                canWrite = property.SetMethod is not null;
+                readAttributes = property.GetMethod is { } getMethod ? property.GetAttributes().AddRange(getMethod.GetReturnTypeAttributes()) : [];
+                writeAttributes = property.SetMethod is { } setMethod ? property.GetAttributes().AddRange(setMethod.Parameters[setMethod.Parameters.Length - 1].GetAttributes()) : [];
+                break;
+
+            case IFieldSymbol field:
+                type = field.Type;
+                declaredType = field.OriginalDefinition.Type;
+                readAttributes = writeAttributes = field.GetAttributes();
+                break;
+
+            default:
+                return (false, false);
+        }
+
+        if (!type.IsReferenceType)
+        {
+            return (false, false);
+        }
+
+        var isNonNullable = IsNonNullableDeclaration(type, declaredType);
+        return (
+            canRead && (HasCodeAnalysisAttribute(readAttributes, "NotNullAttribute") || (isNonNullable && !HasCodeAnalysisAttribute(readAttributes, "MaybeNullAttribute"))),
+            canWrite && (HasCodeAnalysisAttribute(writeAttributes, "DisallowNullAttribute") || (isNonNullable && !HasCodeAnalysisAttribute(writeAttributes, "AllowNullAttribute"))));
+    }
+
+    // The attributes are matched by name, as the compiler does: an assembly can declare its own copies
+    private static bool HasCodeAnalysisAttribute(ImmutableArray<AttributeData> attributes, string name)
+        => attributes.Any(attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", name));
+
     private static string GetDefaultMemberAssignmentExpression(MemberModel member)
-        => IsNonNullableReferenceType(member.Type) ? "default!" : "default";
+        => member.Type.IsReferenceType ? "default!" : "default";
 
     private static string GetNonNullableValueExpression(ITypeSymbol type, string expression)
         => IsNonNullableReferenceType(type) ? expression + "!" : expression;
@@ -4271,7 +4627,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 {
                     if (string.Equals(pair.Key, "TypeDiscriminatorPropertyName", StringComparison.Ordinal) && pair.Value.Value is string name)
                     {
-                        discriminatorPropertyNameOverride = name;
+                        // A blank name is ignored, like the reflection-based serializer does
+                        discriminatorPropertyNameOverride = string.IsNullOrWhiteSpace(name) ? null : name;
                     }
                     else if (string.Equals(pair.Key, "DiscriminatorStyle", StringComparison.Ordinal) && pair.Value.Value is int styleValue)
                     {
@@ -4501,6 +4858,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         usedNames.Add("TypeInfo");
         usedNames.Add("GetTypeInfo");
 
+        // A member cannot have the name of its type, nor of the other members that are generated
+        usedNames.Add(model.TypeName);
+        usedNames.Add("FormatYamlEnumName");
+        usedNames.Add("CreateDefaultOptions");
+        usedNames.Add("RuntimeConverters");
+        usedNames.Add("RuntimeCustomConverterCache");
+        usedNames.Add("IsSourceGenerationConverter");
+        usedNames.Add("_runtimeConverters");
+        usedNames.Add("s_typeIndexByType");
+        usedNames.Add("s_runtimeCustomConverterTypes");
+
         for (var i = 0; i < types.Length; i++)
         {
             var baseName = requestedNames.TryGetValue(types[i], out var requestedName)
@@ -4513,8 +4881,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
             var candidate = baseName;
             var suffix = 1;
-            while (!SyntaxFacts.IsValidIdentifier(candidate) || usedNames.Contains(candidate))
+            while (!SyntaxFacts.IsValidIdentifier(candidate) || usedNames.Contains(candidate) || IsIndexedGeneratedMemberName(candidate))
             {
+                if (IsIndexedGeneratedMemberName(candidate))
+                {
+                    // A suffix does not remove this conflict
+                    baseName = "_" + baseName;
+                    candidate = baseName;
+                    suffix = 1;
+                    continue;
+                }
+
                 candidate = baseName + suffix.ToString(CultureInfo.InvariantCulture);
                 suffix++;
             }
@@ -4524,6 +4901,41 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         return names.ToImmutable();
+    }
+
+    /// <summary>Indicates the name can be the one of a member generated for a type, such as <c>WriteValue1</c>.</summary>
+    private static bool IsIndexedGeneratedMemberName(string name)
+    {
+        ReadOnlySpan<string> prefixes =
+        [
+            "_typeInfo",
+            "GeneratedTypeInfo",
+            "WriteValue",
+            "ReadValue",
+            "PopulateValue",
+            "WriteMembers",
+            "ReadObjectCore",
+            "GetPolymorphicClassifierContext",
+            "GetUnionClassifierContext",
+            "ReadCSharpUnionCase",
+            "s_polymorphicClassifierContext",
+            "s_unionClassifierContext",
+            "s_sourceGenerationConverter",
+            "__sortedMemberOrder",
+            "__memberNames",
+            "__encodedName",
+            "__unsafeAccessor",
+            "__UnsafeAccessors",
+        ];
+        foreach (var prefix in prefixes)
+        {
+            if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.Ordinal) && char.IsAsciiDigit(name[prefix.Length]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string BuildTypeInfoPropertyBaseName(ITypeSymbol typeSymbol)
@@ -4939,6 +5351,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
     private static string? GetDuplicateKeyHandling(SourceGenerationOptionsModel options)
         => options.DuplicateKeyHandling is { Length: > 0 } value ? value : null;
+
+    private static string GetPreservesReferencesExpression(SourceGenerationOptionsModel options)
+        => options.ReferenceHandling switch
+        {
+            null or "" => "reader.Options.ReferenceHandling != global::Meziantou.Framework.Yaml.YamlReferenceHandling.None",
+            "None" => "false",
+            _ => "true",
+        };
 
     private static bool? GetSortedMappingOrder(SourceGenerationOptionsModel options)
         => options.MappingOrder switch

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Nodes;
@@ -40,8 +41,9 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// </param>
     /// <remarks>
     /// Use this overload for untrusted input: it applies <see cref="YamlSerializerOptions.MaxDepth"/>,
-    /// <see cref="YamlSerializerOptions.AllowAnchors"/>, <see cref="YamlSerializerOptions.AllowAliases"/> and
-    /// <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/>.
+    /// <see cref="YamlSerializerOptions.AllowAnchors"/>, <see cref="YamlSerializerOptions.AllowAliases"/>,
+    /// <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/>, <see cref="YamlSerializerOptions.MaxInputLength"/>,
+    /// <see cref="YamlSerializerOptions.MaxNodeCount"/> and <see cref="YamlSerializerOptions.MaxTagLength"/>.
     /// </remarks>
     public static YamlStream Load(TextReader stream, YamlSerializerOptions? options)
     {
@@ -49,8 +51,8 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
 
         // The text is kept, so that the stream can be written back with only the nodes that changed rewritten
-        var text = stream.ReadToEnd();
-        var parser = Parser.CreateParser(new StringReader(text), effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName);
+        var text = ReadText(stream, effectiveOptions);
+        var parser = new Utf8YamlParser(text, effectiveOptions.ReaderOptions, effectiveOptions.SourceName);
         var result = Load(new EventReader(parser), effectiveOptions, trackSource: true);
         result.SourceText = text;
 
@@ -58,6 +60,23 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         result._preservedText = text;
         result._preservedTextVersion = YamlSourceEditor.ObserveModelVersion();
         return result;
+    }
+
+    // The reader stops as soon as the text is too long: a character is at least one UTF-8 byte
+    private static string ReadText(TextReader reader, YamlSerializerOptions options)
+    {
+        if (options.MaxInputLength == 0)
+            return reader.ReadToEnd();
+
+        var text = new StringBuilder();
+        var buffer = new char[4096];
+        while (reader.Read(buffer, 0, buffer.Length) is > 0 and var read)
+        {
+            text.Append(buffer, 0, read);
+            options.ReaderOptions.CheckInputLength(text.Length, options.SourceName);
+        }
+
+        return text.ToString();
     }
 
     /// <summary>Gets the text the stream was loaded from, if any.</summary>
@@ -92,7 +111,18 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
 
         // The version is observed before the text is written: a change made while it is written changes the version
         var version = YamlSourceEditor.ObserveModelVersion();
-        var text = YamlSourceEditor.Render(this);
+        string text;
+        try
+        {
+            text = YamlSourceEditor.Render(this);
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            // The walk of a node that contains itself always ends here
+            YamlModelText.ThrowIfCyclic(this);
+            throw;
+        }
+
         _preservedText = text;
         _preservedTextVersion = version;
         return text;
@@ -111,7 +141,7 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// <summary>Loads data, honoring the anchor, alias and alias-expansion limits of <paramref name="options"/>.</summary>
     /// <param name="eventReader">The event reader.</param>
     /// <param name="options">
-    /// The options used to bound alias expansion. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
+    /// The options used to bound alias expansion, including the depth of the copies that the aliases create. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
     /// </param>
     public static YamlStream Load(EventReader eventReader, YamlSerializerOptions? options)
     {

@@ -836,6 +836,12 @@ public abstract class YamlReaderWriterBase
                 return "asynchronous sequences cannot be serialized synchronously. Materialize the sequence into a List<T> first.";
             }
 
+            // Their properties have no setter, so their content would be lost
+            if (type == typeof(Range) || type == typeof(Index))
+            {
+                return "its members are read-only, so it could not be read back. Use a custom converter.";
+            }
+
             if (typeof(IEnumerable).IsAssignableFrom(type) && IsDeclaredInSystemNamespace(type))
             {
                 return "this collection type is not supported. Use a supported collection such as List<T>, Dictionary<TKey, TValue>, or an array.";

@@ -5,6 +5,7 @@ namespace Meziantou.Framework.Yaml.Schemas;
 /// <ul>
 /// <li>bool(true):  y|Y|yes|Yes|YES|true|True|TRUE|on|On|ON</li>
 /// <li>bool(false): n|N|no|No|NO|false|False|FALSE|off|Off|OFF</li>
+/// <li>int: a number that starts with a zero is octal, as in YAML 1.1 (<c>010</c> is 8), whereas it is decimal in the core schema</li>
 /// <li>timestamp</li>
 /// </ul>
 /// </summary>

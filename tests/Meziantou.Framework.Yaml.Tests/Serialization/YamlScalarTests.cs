@@ -661,6 +661,76 @@ public sealed class YamlScalarTests
             : YamlSerializer.Deserialize<T>(yaml, options);
     }
 
+    [Theory]
+    [InlineData("0x10", 16d)]
+    [InlineData("-0x10", -16d)]
+    [InlineData("+0o17", 15d)]
+    [InlineData("0b101", 5d)]
+    [InlineData("0x1e1", 481d)]
+    [InlineData("0x_FF", 255d)]
+    [InlineData("0x10000000000000000", 18446744073709551616d)]
+    [InlineData("0x", null)]
+    [InlineData("0xZZ", null)]
+    [InlineData("0o8", null)]
+    [InlineData("0b1e1", null)]
+    [InlineData("0x1.8", null)]
+    [InlineData("0x10 _", null)]
+    [InlineData("0x_ 10", null)]
+    public void Deserialize_PrefixedIntegers_AreReadAsFractionalNumbers(string yaml, double? expected)
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            Assert.Equal(expected, Read<double>(useSourceGeneration));
+            Assert.Equal((float?)expected, Read<float>(useSourceGeneration));
+            Assert.Equal(expected, (double?)Read<decimal>(useSourceGeneration));
+        }
+
+        T? Read<T>(bool useSourceGeneration)
+            where T : struct
+        {
+            try
+            {
+                return useSourceGeneration ? YamlSerializer.Deserialize<T>(yaml, new ScalarYamlContext(new YamlSerializerOptions())) : YamlSerializer.Deserialize<T>(yaml);
+            }
+            catch (YamlException)
+            {
+                return null;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_PrefixedIntegers_OutOfRange(bool useSchema)
+    {
+        var options = new YamlSerializerOptions { UseSchema = useSchema };
+        var huge = "0x1" + new string('0', 20_000);
+
+        Assert.Equal(decimal.MaxValue, YamlSerializer.Deserialize<decimal>("0xFFFFFFFFFFFFFFFFFFFFFFFF", options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<decimal>("0x1000000000000000000000000", options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<decimal>(huge, options));
+        Assert.Equal(double.PositiveInfinity, YamlSerializer.Deserialize<double>("0x1" + new string('0', 300), options));
+        Assert.Equal(double.PositiveInfinity, YamlSerializer.Deserialize<double>(huge, options));
+
+        // The core schema has no sign before a base prefix
+        if (!useSchema)
+        {
+            Assert.Equal(decimal.MinValue, YamlSerializer.Deserialize<decimal>("-0xFFFFFFFFFFFFFFFFFFFFFFFF", options));
+            Assert.Equal(double.NegativeInfinity, YamlSerializer.Deserialize<double>("-" + huge, options));
+        }
+    }
+
+    // The digits of the octal integers of the extended schema have no prefix: they must not be read again in base 10
+    [Fact]
+    public void Deserialize_ExtendedSchemaOctalInteger_IsReadAsDecimal()
+    {
+        var options = new YamlSerializerOptions { UseSchema = true, Schema = YamlSchemaKind.Extended };
+
+        Assert.Equal(8m, YamlSerializer.Deserialize<decimal>("010", options));
+        Assert.Equal(18446744073709551616m, YamlSerializer.Deserialize<decimal>("02000000000000000000000", options));
+    }
+
     [Fact]
     public void Deserialize_SchemaIntegers_AreReadAsFloatingPointNumbers()
     {
@@ -1147,6 +1217,8 @@ public sealed class YamlScalarTests
 [YamlSerializable(typeof(YamlScalarTests.ScalarHolder))]
 [YamlSerializable(typeof(YamlScalarTests.RoundedNumbersHolder))]
 [YamlSerializable(typeof(float))]
+[YamlSerializable(typeof(double))]
+[YamlSerializable(typeof(decimal))]
 [YamlSerializable(typeof(float?))]
 [YamlSerializable(typeof(Half))]
 [YamlSerializable(typeof(Half?))]

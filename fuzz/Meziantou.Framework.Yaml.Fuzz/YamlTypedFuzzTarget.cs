@@ -23,10 +23,10 @@ internal static class YamlTypedFuzzTarget
     public static readonly string[] Tokens =
     [
         "Name", "Count", "Total", "Price", "Ratio", "Enabled", "CreatedAt", "Optional", "Child", "Tags", "Children", "Metadata", "Sku", "Quantity", "UnitPrice",
-        "Scores", "Levels", "Stock", "Lines", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
+        "Scores", "Levels", "Stock", "Lines", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "TextRatio", "Flags", "FlagKeys", "can-read", "can-write", "Delete", "Tuple", "Item1", "Item2", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
         "2024-01-01T00:00:00.0000000Z", "2024-01-01T00:00:00.0000000", "2024-01-01T00:00:00.0000000+02:00", "2024-01-01", "9223372036854775808", "\"", "'", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ",
         "Shape", "Shapes", "Label", "Radius", "Side", "Inner", "Sides", "Animal", "Volume", "Tiny", "Vehicle", "Wheels", "Model", "Gears", "Plugin", "Id", "Channels", "Width", "Closed", "Extensible", "NodeExtensible", "Required", "Note",
-        "Constructed", "Delay", "Guid", "Duration", "Date", "Time", "Offset", "Uri", "Version", "Char", "Rune", "ImmutableArray", "ImmutableList", "ImmutableSet", "FrozenSet", "FrozenDictionary", "FrozenIntDictionary", "Queue", "Stack", "Bag",
+        "Constructed", "Confined", "Role", "Level", "Items", "Computed", "Delay", "Guid", "Duration", "Date", "Time", "Offset", "Uri", "Version", "Char", "Rune", "ImmutableArray", "ImmutableList", "ImmutableSet", "FrozenSet", "FrozenDictionary", "FrozenIntDictionary", "Queue", "Stack", "Bag",
         "Node", "NodeMapping", "Union", "$type", "kind", "circle", "square", "3", "dog", "puppy", "audio", "TypedClosedCircle", "TypedClosedSquare", "!square", "!dog", "!puppy", "!bike", "!car", "!audio", "!!binary ", "!!map ", "!!seq ", "!local ",
         "0f8fad5b-d9cb-469f-a165-70867728950e", "{0f8fad5b-d9cb-469f-a165-70867728950e}", "1.02:03:04.5000000", "-00:00:01", "23:59:59.9999999", "2024-02-29", "0001-01-01", "9999-12-31", "+05:30", "https://example.com/a?b=c#d", "relative/path", "1.2.3.4", "\\U0001F600", "\\uD800",
     ];
@@ -66,6 +66,16 @@ internal static class YamlTypedFuzzTarget
         return options;
     }
 
+    private static bool HasExtensionKeysThatDifferByCase(TypedPayload payload)
+    {
+        return HasDuplicate(payload.Extensible?.Extra?.Keys) ||
+            HasDuplicate(payload.Confined?.Extra?.Keys) ||
+            HasDuplicate(payload.NodeExtensible?.Extra?.Select(static entry => (entry.Key as YamlValue)?.Value).OfType<string>());
+
+        static bool HasDuplicate(IEnumerable<string>? keys)
+            => keys is not null && keys.GroupBy(static key => key, StringComparer.OrdinalIgnoreCase).Any(static group => group.Skip(1).Any());
+    }
+
     [FuzzTarget("yaml-deserialize-typed")]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -86,6 +96,8 @@ internal static class YamlTypedFuzzTarget
         {
             return;
         }
+
+        AssertConfined(reflection.Value.Confined, generated.Value.Confined);
 
         var written = Write(reflection.Value, options)!;
 
@@ -117,6 +129,12 @@ internal static class YamlTypedFuzzTarget
         {
             reloaded = YamlSerializer.Deserialize<TypedPayload>(written, options);
         }
+        catch (YamlException) when (options is { PropertyNameCaseInsensitive: true, DuplicateKeyHandling: YamlDuplicateKeyHandling.Error } && HasExtensionKeysThatDifferByCase(reflection.Value))
+        {
+            // The extension data keeps the case of its keys, so it can have a merged key and the same explicit key in another
+            // case, which are duplicates once they are written in one mapping
+            return;
+        }
         catch (YamlException ex)
         {
             throw new FuzzAssertionException($"The written YAML cannot be read back: {ex.Message}\n{written}", ex);
@@ -144,6 +162,26 @@ internal static class YamlTypedFuzzTarget
         }
 
         FuzzAssert.Equal(written, Write(reloaded, options), "The written values do not read back to the same values");
+    }
+
+    // The YAML cannot set the members that are not read, even through the constructor, and it adds to the populated ones
+    private static void AssertConfined(TypedConfined? reflection, TypedConfined? generated)
+    {
+        FuzzAssert.Equal(reflection is null, generated is null, "Only one serializer reads the confined value");
+        if (reflection is null || generated is null)
+        {
+            return;
+        }
+
+        foreach (var value in new[] { reflection, generated })
+        {
+            FuzzAssert.Equal("user", value.Role, "The YAML sets an ignored member");
+            FuzzAssert.Equal(1, value.Level, "The YAML sets a member ignored when reading");
+            FuzzAssert.True(value.Items is [7, ..], "The populated collection lost its first item");
+            FuzzAssert.True(value.Extra is null || !value.Extra.ContainsKey(nameof(TypedConfined.Computed)), "A read-only member is read as extension data");
+        }
+
+        FuzzAssert.Equal(string.Join(',', reflection.Items), string.Join(',', generated.Items), "The serializers populate the collection with different items");
     }
 
     private static void AssertContextOverloads(string yaml, byte[]? utf8, TypedFuzzContext context, ReadResult expected, YamlSerializerOptions options)
@@ -371,6 +409,19 @@ internal static class YamlTypedFuzzTarget
             "Pair: {Key: a, Value: 1, Value: nope}\n",
             "Pair: {Key: a, Typo: 1}\n",
             "Text: '123'\n",
+            "TextRatio: '.nan'\n",
+            "TextRatio: -.inf\n",
+            "TextRatio: 'NaN'\n",
+            "Flags: can-read\nFlagKeys: {'can-read, can-write': 1, Delete: 2}\n",
+            "Flags: can-read, can-write, Delete\n",
+            "Flags: CAN-READ,Write\n",
+            "Flags: can-read, 2\n",
+            "Flags: 9\nFlagKeys: {7: 1}\n",
+            "Tuple: {Item1: 1, Item2: a}\n",
+            "Tuple: {Item1: 1, First: 2, Item2: ~}\n",
+            "Tuple: ~\n",
+            "Pair: ~\n",
+            "Price: 0x10\nRatio: -0x1F\nSingle: 0b101\nHalf: 0o17\n",
             "Text: !!str 123\n",
             "Text: !!bool '123'\n",
             "Price: 79228162514264337593543950336\n",
@@ -419,6 +470,10 @@ internal static class YamlTypedFuzzTarget
             "Constructed: {Id: a, Count: 2, Delay: '00:00:01', Note: n}\n",
             "Constructed: {Note: n}\n",
             "Constructed: {id: x, Id: y, Count: nope}\n",
+            "Confined: {Name: a, Role: admin, role: admin, Level: 9, Items: [1, 2], Computed: 3, Other: 4}\n",
+            "Confined: {Items: [1], <<: {Role: admin, Items: [2], Computed: 1}, Items: [3], Name: b}\n",
+            "Confined: {Name: a, Items: null}\n",
+            "Confined: {Name: a, Items: [1, nope]}\n",
             "Guid: 0f8fad5b-d9cb-469f-a165-70867728950e\nDuration: 1.02:03:04.5000000\nDate: 2024-02-29\nTime: '23:59:59.9999999'\nOffset: 2024-01-01T00:00:00+05:30\nUri: https://example.com/a?b=c#d\nVersion: 1.2.3.4\nChar: x\nRune: \"\\U0001F600\"\n",
             "Guid: '{0f8fad5b-d9cb-469f-a165-70867728950e}'\nDuration: -00:00:01\nDate: 0001-01-01\nTime: 00:00\nUri: relative/path\nVersion: 1.2\nChar: ''\n",
             "Duration: 10675199.02:48:05.4775807\nDate: 9999-12-31\nOffset: 2024-01-01T00:00:00Z\nChar: ab\nRune: \"\\uD800\"\n",
@@ -443,6 +498,11 @@ internal static class YamlTypedFuzzTarget
             "Union: [a, b]\n",
             "Union: true\n",
             "Union: null\n",
+            "Child: {<<: {<<: {Quantity: 1, Sku: a}, Quantity: 2}}\n",
+            "Child: {<<: {Quantity: 1, Quantity: 2}}\n",
+            "Record: {<<: {<<: {Size: 1}, Size: 2, Code: c}}\n",
+            "x: &d {Sku: a, Quantity: 1}\nChild: *d\nChildren: [*d, *d]\n",
+            "x: &l [a, b]\nTags: *l\nStock: {<<: {Sku: a}}\n",
         ];
 
         var index = 0;
@@ -502,6 +562,15 @@ internal static class YamlTypedFuzzTarget
         [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
         public int Text { get; set; }
 
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+        public double TextRatio { get; set; }
+
+        public TypedFlags Flags { get; set; }
+
+        public Dictionary<TypedFlags, int>? FlagKeys { get; set; }
+
+        public (int First, string? Second) Tuple { get; set; }
+
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public Dictionary<int, int> Levels { get; set; } = new() { [1] = 9 };
 
@@ -530,6 +599,8 @@ internal static class YamlTypedFuzzTarget
         public TypedRequired? Required { get; set; }
 
         public TypedConstructed? Constructed { get; set; }
+
+        public TypedConfined? Confined { get; set; }
 
         public Guid Guid { get; set; }
 
@@ -701,6 +772,27 @@ internal static class YamlTypedFuzzTarget
         public string? Note { get; set; }
     }
 
+    internal sealed class TypedConfined(string? name, string role = "user", int level = 1)
+    {
+        public string? Name { get; } = name;
+
+        [YamlIgnore]
+        public string Role { get; } = role;
+
+        [YamlIgnore(Condition = YamlIgnoreCondition.WhenReading)]
+        public int Level { get; } = level;
+
+        public int Computed { get; } = 42;
+
+        // Not written: reading it back would add the items to the initial one again
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        [YamlIgnore(Condition = YamlIgnoreCondition.WhenWriting)]
+        public List<int> Items { get; } = [7];
+
+        [YamlExtensionData]
+        public Dictionary<string, object?>? Extra { get; set; }
+    }
+
     internal sealed class TypedConstructed
     {
         public TypedConstructed(string? id)
@@ -734,6 +826,20 @@ internal static class YamlTypedFuzzTarget
         Red,
         Green,
         Blue,
+    }
+
+    [Flags]
+    internal enum TypedFlags
+    {
+        None = 0,
+
+        [YamlEnumMemberName("can-read")]
+        Read = 1,
+
+        [YamlEnumMemberName("can-write")]
+        Write = 2,
+
+        Delete = 4,
     }
 
     internal enum TypedSmall : byte

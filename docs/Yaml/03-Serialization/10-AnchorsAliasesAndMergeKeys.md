@@ -76,11 +76,15 @@ Assert.Same(config!.First, config.Second);
 
 A document can use the same anchor several times: an alias refers to the last node before it that has this anchor.
 
+The anchor can be on a value that the serializer skips, such as the value of a key that matches no member. This is how a document declares shared blocks under its own keys (`x-defaults: &defaults`). The first alias to the node then reads it as if it was written there, and the next ones give the same instance.
+
+A read-only member that is [populated](06-ReadingBehavior.md) keeps its instance: an alias adds the content of the anchored node to it, read again as new values.
+
 With the default [None](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.None), a document that contains an alias throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) that says that aliases need [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve). An anchor without alias is always accepted. To reject documents that use anchors or aliases at all, see [Reading untrusted YAML](../09-UntrustedInput.md).
 
 ## Merge keys
 
-A merge key (`<<`) copies the entries of other mappings into the current one. Its value is a mapping, an alias to a mapping, or a sequence of them. The keys of the mapping itself win over the merged ones, and in a sequence the first mappings win over the next ones:
+A merge key (`<<`) copies the entries of other mappings into the current one. Its value is a mapping, an alias to a mapping, or a sequence of them. The keys of the mapping itself win over the merged ones, wherever the merge key is, and in a sequence the first mappings win over the next ones. A merged mapping can have a merge key too, and follows the same rules:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlReferenceHandlingTests.cs;region=YamlReferenceHandling_MergeKeys;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -118,5 +122,7 @@ Assert.Equal(2, config["prod"]["retries"]);
 
 - As for any alias, a merged alias requires [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve) or [PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal).
 - An alias merges the entries of the anchored mapping as written in the document, whatever type that mapping was read into.
+- [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) limits the length of a chain of aliases, where each mapping merges the previous one.
+- [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) applies to the keys of each merged mapping. A key that is both in a mapping and in the mapping it merges is not a duplicate.
 - Merge keys belong to the [Core](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Core) and [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) [schemas](11-Schemas.md); with the [Json](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Json) and [Failsafe](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Failsafe) schemas, `<<` is an ordinary key.
 - Merge keys apply to objects and to dictionaries, whatever the type of their keys: the keys of a merged mapping are read like the other keys of the dictionary, such as `<<: {1: 2}` for a `Dictionary<int, int>`.

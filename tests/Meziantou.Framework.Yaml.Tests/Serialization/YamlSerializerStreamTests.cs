@@ -203,6 +203,256 @@ public sealed class YamlSerializerStreamTests
         Assert.Equal(expected.Message, Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<List<GeneratedPerson>>(stream)).Message);
     }
 
+    // Every overload that reads an input applies its limits, the exact value included
+    [Fact]
+    public async Task Deserialize_InputLimits()
+    {
+        const string Yaml = "a: é\nb: !!str c\n";
+        await Check(new YamlSerializerOptions { MaxInputLength = 17 }, new YamlSerializerOptions { MaxInputLength = 16 });
+        await Check(new YamlSerializerOptions { MaxNodeCount = 5 }, new YamlSerializerOptions { MaxNodeCount = 4 });
+        await Check(new YamlSerializerOptions { MaxTagLength = 21 }, new YamlSerializerOptions { MaxTagLength = 20 });
+
+        static async Task Check(YamlSerializerOptions accepted, YamlSerializerOptions rejected)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(Yaml);
+            byte[] utf8WithByteOrderMark = [0xEF, 0xBB, 0xBF, .. utf8];
+            byte[] utf16 = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Yaml)];
+            Func<YamlSerializerOptions, Dictionary<string, string>?>[] reads =
+            [
+                options => YamlSerializer.Deserialize<Dictionary<string, string>>(Yaml, options),
+                options => YamlSerializer.Deserialize<Dictionary<string, string>>(utf8, options),
+                options => YamlSerializer.Deserialize<Dictionary<string, string>>(new StringReader(Yaml), options),
+                options => YamlSerializer.Deserialize<Dictionary<string, string>>(new StreamReader(new MemoryStream(utf8)), options),
+                options => YamlSerializer.TryDeserialize<Dictionary<string, string>>(Yaml, out var value, options) ? value : throw new YamlException("TryDeserialize"),
+            ];
+            foreach (var read in reads)
+            {
+                Assert.Equal("é", read(accepted)!["a"]);
+                Assert.Throws<YamlException>(() => read(rejected));
+            }
+
+            foreach (var bytes in (byte[][])[utf8, utf8WithByteOrderMark, utf16])
+            {
+                foreach (var createStream in (Func<Stream>[])[() => new MemoryStream(bytes), () => new ParserTests.TrickleStream(bytes)])
+                {
+                    Assert.Equal("é", YamlSerializer.Deserialize<Dictionary<string, string>>(createStream(), accepted)!["a"]);
+                    Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Dictionary<string, string>>(createStream(), rejected));
+                    Assert.Equal("é", (await YamlSerializer.DeserializeAsync<Dictionary<string, string>>(createStream(), accepted))!["a"]);
+                    await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<Dictionary<string, string>>(createStream(), rejected));
+                }
+            }
+        }
+    }
+
+    // The first reads can return a part of the byte order mark
+    [Fact]
+    public async Task Deserialize_InputLimits_IgnoreASplitByteOrderMark()
+    {
+        var options = new YamlSerializerOptions { MaxInputLength = 1 };
+        foreach (var encoding in (Encoding[])[new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32])
+        {
+            byte[] accepted = [.. encoding.GetPreamble(), .. encoding.GetBytes("1")];
+            byte[] rejected = [.. encoding.GetPreamble(), .. encoding.GetBytes("12")];
+
+            using (var stream = new ParserTests.TrickleStream(accepted, readLength: 2))
+            {
+                Assert.Equal(1, YamlSerializer.Deserialize<int>(stream, options));
+            }
+
+            using (var stream = new ParserTests.TrickleStream(accepted, readLength: 2))
+            {
+                Assert.Equal(1, await YamlSerializer.DeserializeAsync<int>(stream, options));
+            }
+
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<int>(new ParserTests.TrickleStream(rejected, readLength: 2), options));
+            await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<int>(new ParserTests.TrickleStream(rejected, readLength: 2), options));
+        }
+
+        await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<int>(new ParserTests.TrickleStream("12"u8.ToArray()), options));
+    }
+
+    [Fact]
+    public async Task Deserialize_MaxInputLength_StopsReadingAnEndlessStream()
+    {
+        var options = new YamlSerializerOptions { MaxInputLength = 100_000 };
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<object>(new EndlessStream(), options));
+        await Assert.ThrowsAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<object>(new EndlessStream(), options));
+        Assert.Throws<YamlException>(() => YamlDocument.Parse(new EndlessStream(), new Utf8YamlReaderOptions { MaxInputLength = 100_000 }));
+        Assert.Throws<YamlException>(() => Meziantou.Framework.Yaml.Nodes.YamlStream.Load(new StreamReader(new EndlessStream()), options));
+    }
+
+    [Fact]
+    public void Options_NegativeInputLimits_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new YamlSerializerOptions { MaxInputLength = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new YamlSerializerOptions { MaxNodeCount = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new YamlSerializerOptions { MaxTagLength = -1 });
+    }
+
+    [Fact]
+    public async Task SerializeAndDeserializeAsync()
+    {
+        #region YamlSerializer_Async
+        using var stream = new MemoryStream();
+        await YamlSerializer.SerializeAsync(stream, new Dictionary<string, int> { ["http"] = 80, ["https"] = 443 });
+
+        stream.Position = 0;
+        var ports = await YamlSerializer.DeserializeAsync<Dictionary<string, int>>(stream);
+        Assert.Equal(443, ports!["https"]);
+        #endregion
+    }
+
+    [Fact]
+    public async Task SerializeAndDeserializeAsync_EveryOverload_GivesTheResultOfTheSynchronousOne()
+    {
+        var context = new TestYamlSerializerContext();
+        var person = new GeneratedPerson { FirstName = "Zoé", Age = 42 };
+        var options = new YamlSerializerOptions { PropertyNamingPolicy = YamlNamingPolicy.CamelCase };
+        (Action<Stream> Serialize, Func<Stream, Task> SerializeAsync)[] writes =
+        [
+            (stream => YamlSerializer.Serialize(stream, person, options), stream => YamlSerializer.SerializeAsync(stream, person, options)),
+            (stream => YamlSerializer.Serialize(stream, person, context), stream => YamlSerializer.SerializeAsync(stream, person, context)),
+            (stream => YamlSerializer.Serialize(stream, person, typeof(GeneratedPerson), options), stream => YamlSerializer.SerializeAsync(stream, person, typeof(GeneratedPerson), options)),
+            (stream => YamlSerializer.Serialize(stream, person, typeof(GeneratedPerson), context), stream => YamlSerializer.SerializeAsync(stream, person, typeof(GeneratedPerson), context)),
+            (stream => YamlSerializer.Serialize(stream, person, context.GeneratedPerson), stream => YamlSerializer.SerializeAsync(stream, person, context.GeneratedPerson)),
+            (stream => YamlSerializer.Serialize(stream, person, (YamlTypeInfo)context.GeneratedPerson), stream => YamlSerializer.SerializeAsync(stream, person, (YamlTypeInfo)context.GeneratedPerson)),
+        ];
+        foreach (var (serialize, serializeAsync) in writes)
+        {
+            using var expected = new MemoryStream();
+            using var actual = new MemoryStream();
+            serialize(expected);
+            await serializeAsync(actual);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+            Assert.True(actual.CanWrite);
+        }
+
+        var utf8 = "first_name: Zoé\nAge: 42\n"u8.ToArray();
+        Func<Stream, Task<object?>>[] reads =
+        [
+            async stream => await YamlSerializer.DeserializeAsync<GeneratedPerson>(stream),
+            async stream => await YamlSerializer.DeserializeAsync<GeneratedPerson>(stream, context),
+            async stream => await YamlSerializer.DeserializeAsync(stream, typeof(GeneratedPerson)),
+            async stream => await YamlSerializer.DeserializeAsync(stream, typeof(GeneratedPerson), context),
+            async stream => await YamlSerializer.DeserializeAsync(stream, context.GeneratedPerson),
+            async stream => await YamlSerializer.DeserializeAsync(stream, (YamlTypeInfo)context.GeneratedPerson),
+        ];
+        foreach (var read in reads)
+        {
+            using var memoryStream = new MemoryStream(utf8);
+            using var trickleStream = new ParserTests.TrickleStream(utf8);
+            foreach (var stream in (Stream[])[memoryStream, trickleStream])
+            {
+                var value = Assert.IsType<GeneratedPerson>(await read(stream));
+                Assert.Equal(("Zoé", 42), (value.FirstName, value.Age));
+                Assert.True(stream.CanRead);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Async_ReadsAndWritesTheStreamAsynchronously()
+    {
+        using var stream = new AsyncOnlyStream();
+        await YamlSerializer.SerializeAsync(stream, new string('x', 100_000));
+        stream.Position = 0;
+        Assert.Equal(new string('x', 100_000), await YamlSerializer.DeserializeAsync<string>(stream));
+    }
+
+    [Fact]
+    public async Task Async_CanceledToken_Throws()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        using var stream = new MemoryStream("a: 1\n"u8.ToArray());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await YamlSerializer.DeserializeAsync<object>(stream, cancellationToken: cancellation.Token));
+        using var output = new MemoryStream();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => YamlSerializer.SerializeAsync(output, 1, cancellationToken: cancellation.Token));
+        Assert.Equal(0, output.Length);
+    }
+
+    // The arguments are validated by the call, not when the task is awaited
+    [Fact]
+    public void Async_InvalidArguments_ThrowSynchronously()
+    {
+        Assert.Throws<ArgumentNullException>(() => { _ = YamlSerializer.SerializeAsync(null!, 1); });
+        Assert.Throws<ArgumentNullException>(() => { _ = YamlSerializer.SerializeAsync(Stream.Null, 1, inputType: null!); });
+        Assert.Throws<ArgumentNullException>(() => { _ = YamlSerializer.DeserializeAsync<int>(null!).AsTask(); });
+        Assert.Throws<ArgumentNullException>(() => { _ = YamlSerializer.DeserializeAsync(Stream.Null, returnType: null!).AsTask(); });
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_InvalidYaml_ReportsTheErrorOfTheSynchronousMethod()
+    {
+        var utf8 = "a: [1\n"u8.ToArray();
+        var expected = Assert.ThrowsAny<YamlException>(() => YamlSerializer.Deserialize<object>(new MemoryStream(utf8)));
+        var actual = await Assert.ThrowsAnyAsync<YamlException>(async () => await YamlSerializer.DeserializeAsync<object>(new MemoryStream(utf8)));
+        Assert.Equal(expected.Message, actual.Message);
+    }
+
+    private sealed class AsyncOnlyStream : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(Span<byte> buffer) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            var length = (int)Math.Min(Math.Min(buffer.Length, 1000), Length - Position);
+            GetBuffer().AsMemory((int)Position, length).CopyTo(buffer);
+            Position += length;
+            return length;
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            base.Write(buffer.ToArray(), 0, buffer.Length);
+        }
+    }
+
+    // A stream of items that never ends, and that fails when it is read much more than the limit of the tests
+    private sealed class EndlessStream : Stream
+    {
+        private long _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_position > 2_000_000)
+                throw new InvalidOperationException("The stream is read after the limit");
+
+            for (var i = 0; i < count; i++)
+            {
+                buffer[offset + i] = "- a\n"u8[(int)(_position++ % 4)];
+            }
+
+            return count;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Fact]
     public void Deserialize_Utf8Bytes()
     {

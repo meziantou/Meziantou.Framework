@@ -43,6 +43,8 @@ A derived type registered without a discriminator nor a tag, `[YamlDerivedType(t
 
 When writing, the runtime type must be registered exactly: a subclass of `Dog` that is not registered throws a `NotSupportedException`, instead of being written as a `Dog` without its own members.
 
+A derived type that has a [converter](07-CustomConverters.md), or that is a collection, is written by its converter. A discriminator property cannot be added to that output, so writing the value throws a `NotSupportedException` when the [DiscriminatorStyle](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.DiscriminatorStyle) writes a property for the type. Use `YamlTypeDiscriminatorStyle.Tag` and register a tag for such a type. The value of a polymorphic type is read from a mapping, so the output of the converter can only be read back when it is a mapping.
+
 A type cannot register the same derived type, discriminator or tag twice: the serializer throws an `InvalidOperationException` the first time the type is used.
 
 ## Options
@@ -54,7 +56,7 @@ A type cannot register the same derived type, discriminator or tag twice: the se
 | [UnknownDerivedTypeHandling](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.UnknownDerivedTypeHandling) | [Fail](cref:Meziantou.Framework.Yaml.YamlUnknownDerivedTypeHandling.Fail) (default), [FallBackToBase](cref:Meziantou.Framework.Yaml.YamlUnknownDerivedTypeHandling.FallBackToBase) | What happens when reading a discriminator that matches no derived type. |
 | [InferClosedTypePolymorphism](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.InferClosedTypePolymorphism) | `false` by default | See [Closed hierarchies](#closed-hierarchies). |
 
-Set them on [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) for one base type, or on [YamlSerializerOptions.PolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PolymorphismOptions) for every type.
+Set them on [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) for one base type, or on [YamlSerializerOptions.PolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PolymorphismOptions) for every type. A blank [TypeDiscriminatorPropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute.TypeDiscriminatorPropertyName) on the attribute counts as not set: the name of the options applies.
 
 ## Identify the type with a tag
 

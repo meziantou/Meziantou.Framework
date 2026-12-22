@@ -171,6 +171,65 @@ public sealed class YamlIgnoreAttributeTests
         Assert.Equal(0, roundTrip.FirstValue);
     }
 
+    // The name of a parameter does not make the YAML set a member that is never read
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IgnoredMember_IsNotSetThroughTheConstructor(bool useSourceGeneration)
+    {
+        var record = ReadIgnoredParameter<IgnoredParameterRecord>("Name: a\nIsAdmin: true\nisAdmin: true\n", useSourceGeneration)!;
+        Assert.Equal("a", record.Name);
+        Assert.False(record.IsAdmin);
+
+        var defaults = ReadIgnoredParameter<IgnoredParameterDefaultModel>("Name: a\nRole: admin\nrole: admin\nLevel: 9\nCode: 9\nIsAdmin: true\nisAdmin: true\n", useSourceGeneration)!;
+        Assert.False(defaults.GetIsAdmin());
+        Assert.Equal("a", defaults.Name);
+        Assert.Equal("user", defaults.Role);
+        Assert.Equal(1, defaults.Level);
+        Assert.Equal(0, defaults.GetCode());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IgnoredMember_IsNotSetThroughTheConstructorByAMerge(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Schema = YamlSchemaKind.Extended };
+        var value = ReadIgnoredParameter<IgnoredParameterDefaultModel>("<<: {Name: a, Role: admin, Level: 9}\n", useSourceGeneration, options)!;
+
+        Assert.Equal("a", value.Name);
+        Assert.Equal("user", value.Role);
+        Assert.Equal(1, value.Level);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IgnoredMember_OfTheConstructorIsAnUnmappedKey(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow };
+
+        Assert.Throws<YamlException>(() => ReadIgnoredParameter<IgnoredParameterRecord>("Name: a\nIsAdmin: true\n", useSourceGeneration, options));
+        Assert.Equal(1, ReadIgnoredParameter<IgnoredParameterDefaultModel>("Name: a\nLevel: 9\n", useSourceGeneration, options)!.Level);
+    }
+
+    // An ignored member is hidden by a member of the derived type that is not ignored
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IgnoredMember_HiddenByTheDerivedTypeIsSetThroughTheConstructor(bool useSourceGeneration)
+    {
+        Assert.Equal(3, ReadIgnoredParameter<HidingIgnoredParameterModel>("Level: 3\n", useSourceGeneration)!.Level);
+    }
+
+    private static T? ReadIgnoredParameter<T>(string yaml, bool useSourceGeneration, YamlSerializerOptions? options = null)
+    {
+        options ??= new YamlSerializerOptions();
+        return useSourceGeneration
+            ? YamlSerializer.Deserialize<T>(yaml, new IgnoreConditionContext(options))
+            : YamlSerializer.Deserialize<T>(yaml, options);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -218,6 +277,22 @@ public sealed class YamlIgnoreAttributeTests
         {
             Assert.Equal(expectedDefaults, YamlSerializer.Serialize(defaults, options));
             Assert.Equal(ExpectedValues, YamlSerializer.Serialize(values, options));
+        }
+    }
+
+    // The default value of a struct is not the value that its parameterless constructor creates
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhenWritingDefault_ComparesAStructWithItsDefaultValue(bool useSourceGeneration)
+    {
+        var context = new IgnoreConditionContext(new YamlSerializerOptions());
+        string Write(DefaultStructIgnoreModel value) => useSourceGeneration ? YamlSerializer.Serialize(value, context) : YamlSerializer.Serialize(value);
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("{}\n", Write(new DefaultStructIgnoreModel()));
+            Assert.Equal("Value:\n  X: 5\nOptional:\n  X: 0\n", Write(new DefaultStructIgnoreModel { Value = new(), Optional = default(ConstructedStructIgnoreModel) }));
         }
     }
 
@@ -323,6 +398,22 @@ internal sealed class NullableValueTypeIgnoreModel
     public int? ThirdValue { get; set; }
 }
 
+internal struct ConstructedStructIgnoreModel
+{
+    public ConstructedStructIgnoreModel() => X = 5;
+
+    public int X { get; set; }
+}
+
+internal sealed class DefaultStructIgnoreModel
+{
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingDefault)]
+    public ConstructedStructIgnoreModel Value { get; set; }
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingDefault)]
+    public ConstructedStructIgnoreModel? Optional { get; set; }
+}
+
 [YamlIgnore]
 internal sealed class TypeAlwaysIgnoreExtensionDataModel
 {
@@ -339,6 +430,40 @@ internal sealed class ReadOnlyNonNullableIgnoreModel(string name, List<int> item
     public List<int> Items { get; } = items;
 }
 
+internal sealed record IgnoredParameterRecord(string Name, [property: YamlIgnore] bool IsAdmin);
+
+internal sealed class IgnoredParameterDefaultModel(string name, int code, string role = "user", int level = 1, bool isAdmin = false)
+{
+    public string Name { get; } = name;
+
+    [YamlIgnore]
+    public string Role { get; } = role;
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenReading)]
+    public int Level { get; } = level;
+
+    [YamlIgnore]
+    private int Code { get; } = code;
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenReading)]
+    private bool IsAdmin { get; } = isAdmin;
+
+    public int GetCode() => Code;
+
+    public bool GetIsAdmin() => IsAdmin;
+}
+
+internal class HiddenIgnoredParameterModel
+{
+    [YamlIgnore]
+    public int Level { get; set; }
+}
+
+internal sealed class HidingIgnoredParameterModel(int level) : HiddenIgnoredParameterModel
+{
+    public new int Level { get; } = level;
+}
+
 internal sealed class ReadOnlyFieldNonNullableIgnoreModel(string name)
 {
     public readonly string Name = name;
@@ -352,6 +477,10 @@ internal sealed class ReadOnlyFieldNonNullableIgnoreModel(string name)
 [YamlSerializable(typeof(TypeWhenReadingIgnoreModel))]
 [YamlSerializable(typeof(NullableValueTypeIgnoreModel))]
 [YamlSerializable(typeof(ReadOnlyNonNullableIgnoreModel))]
+[YamlSerializable(typeof(IgnoredParameterRecord))]
+[YamlSerializable(typeof(IgnoredParameterDefaultModel))]
+[YamlSerializable(typeof(HidingIgnoredParameterModel))]
+[YamlSerializable(typeof(DefaultStructIgnoreModel))]
 [YamlSerializable(typeof(ReadOnlyFieldNonNullableIgnoreModel))]
 internal sealed partial class IgnoreConditionContext : YamlSerializerContext
 {

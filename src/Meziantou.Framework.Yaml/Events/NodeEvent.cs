@@ -1,13 +1,36 @@
-using System.Text.RegularExpressions;
+using System.Buffers;
 
 namespace Meziantou.Framework.Yaml.Events;
 
 /// <summary>Contains the behavior that is common between node events.</summary>
-public abstract partial class NodeEvent : ParsingEvent
+public abstract class NodeEvent : ParsingEvent
 {
-    /// <summary>Matches <c>ns-anchor-name</c>: one or more printable characters other than whitespace and flow indicators.</summary>
-    [GeneratedRegex(@"^[^\x00-\x20\x7F-\x84\x86-\x9F,\[\]{}\uFEFF]+$", RegexOptions.None, matchTimeoutMilliseconds: -1)]
-    internal static partial Regex AnchorValidator { get; }
+    // The characters of most names
+    private static readonly SearchValues<char> SimpleAnchorCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.");
+
+    /// <summary>
+    /// Determines whether the text is an <c>ns-anchor-name</c>: one or more printable characters other than whitespace, line
+    /// breaks and flow indicators. These are the names that <see cref="Utf8YamlWriter"/> accepts.
+    /// </summary>
+    internal static bool IsValidAnchorName(ReadOnlySpan<char> name)
+    {
+        if (name.IsEmpty)
+            return false;
+
+        for (var i = name.IndexOfAnyExcept(SimpleAnchorCharacters); i >= 0 && i < name.Length;)
+        {
+            if (Rune.DecodeFromUtf16(name[i..], out var rune, out var length) is not OperationStatus.Done)
+                return false;
+
+            // NEL, LS and PS are characters of YAML 1.2
+            if (rune.Value is <= 0x20 or (>= 0x7F and < 0x85) or (> 0x85 and < 0xA0) or ',' or '[' or ']' or '{' or '}' or 0xFEFF or 0xFFFE or 0xFFFF)
+                return false;
+
+            i += length;
+        }
+
+        return true;
+    }
 
     /// <summary>Gets the anchor.</summary>
     /// <value></value>
@@ -45,7 +68,7 @@ public abstract partial class NodeEvent : ParsingEvent
                 throw new ArgumentException("Anchor value must not be empty.", nameof(anchor));
             }
 
-            if (!AnchorValidator.IsMatch(anchor))
+            if (!IsValidAnchorName(anchor))
             {
                 throw new ArgumentException("Anchor value must not contain whitespace or a flow indicator.", nameof(anchor));
             }

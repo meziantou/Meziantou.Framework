@@ -48,7 +48,7 @@ internal static class YamlThrowHelper
     }
 
     /// <summary>Throws an exception for an alias read without reference handling.</summary>
-    public static YamlException ThrowAliasNotSupported(YamlReader reader, Type type)
+    public static YamlException ThrowAliasNotSupported(YamlReader reader, global::System.Type type)
         => new(reader.SourceName, reader.Start, reader.End, $"Aliases are not supported when deserializing into '{type}' unless ReferenceHandling is Preserve.");
 
     /// <summary>Throws an exception for expected Scalar Key.</summary>
@@ -76,27 +76,27 @@ internal static class YamlThrowHelper
         => new(reader.SourceName, reader.Start, reader.End, $"Duplicate mapping key '{key}'.");
 
     /// <summary>Throws an exception for unknown Type Discriminator.</summary>
-    public static YamlException ThrowUnknownTypeDiscriminator(YamlReader reader, string? discriminatorValue, Type baseType)
+    public static YamlException ThrowUnknownTypeDiscriminator(YamlReader reader, string? discriminatorValue, global::System.Type baseType)
         => ThrowUnknownTypeDiscriminator(reader, reader.Start, reader.End, discriminatorValue, baseType);
 
     /// <summary>Throws an exception for unknown Type Discriminator, located at the polymorphic node.</summary>
-    public static YamlException ThrowUnknownTypeDiscriminator(YamlReader reader, Mark start, Mark end, string? discriminatorValue, Type baseType)
+    public static YamlException ThrowUnknownTypeDiscriminator(YamlReader reader, Mark start, Mark end, string? discriminatorValue, global::System.Type baseType)
         => new(reader.SourceName, start, end, $"Unknown type discriminator '{discriminatorValue}' for '{baseType}'.");
 
     /// <summary>Throws an exception for unknown Type Tag.</summary>
-    public static YamlException ThrowUnknownTypeTag(YamlReader reader, string? tag, Type baseType)
+    public static YamlException ThrowUnknownTypeTag(YamlReader reader, string? tag, global::System.Type baseType)
         => ThrowUnknownTypeTag(reader, reader.Start, reader.End, tag, baseType);
 
     /// <summary>Throws an exception for unknown Type Tag, located at the polymorphic node.</summary>
-    public static YamlException ThrowUnknownTypeTag(YamlReader reader, Mark start, Mark end, string? tag, Type baseType)
+    public static YamlException ThrowUnknownTypeTag(YamlReader reader, Mark start, Mark end, string? tag, global::System.Type baseType)
         => new(reader.SourceName, start, end, $"Unknown type tag '{tag}' for '{baseType}'.");
 
     /// <summary>Throws an exception for abstract Type Without Discriminator.</summary>
-    public static YamlException ThrowAbstractTypeWithoutDiscriminator(YamlReader reader, Type type)
+    public static YamlException ThrowAbstractTypeWithoutDiscriminator(YamlReader reader, global::System.Type type)
         => ThrowAbstractTypeWithoutDiscriminator(reader, reader.Start, reader.End, type);
 
     /// <summary>Throws an exception for abstract Type Without Discriminator, located at the polymorphic node.</summary>
-    public static YamlException ThrowAbstractTypeWithoutDiscriminator(YamlReader reader, Mark start, Mark end, Type type)
+    public static YamlException ThrowAbstractTypeWithoutDiscriminator(YamlReader reader, Mark start, Mark end, global::System.Type type)
         => new(reader.SourceName, start, end, $"Cannot deserialize abstract type '{type}' without a known derived type discriminator.");
 
     /// <summary>Converts the value an alias resolved to into the type being deserialized.</summary>
@@ -107,7 +107,7 @@ internal static class YamlThrowHelper
         {
             return (T)value!;
         }
-        catch (InvalidCastException exception)
+        catch (global::System.InvalidCastException exception)
         {
             throw new YamlException(reader.SourceName, reader.Start, reader.End, exception.Message, exception);
         }
@@ -193,7 +193,7 @@ internal static class YamlThrowHelper
     public static YamlException ThrowInvalidUriScalar(YamlReader reader)
         => ThrowInvalidScalar(reader, $"Invalid Uri scalar '{reader.ScalarValue}'.");
 
-    /// <summary>Throws an exception for invalid <see cref="CultureInfo"/> Scalar.</summary>
+    /// <summary>Throws an exception for invalid <see cref="global::System.Globalization.CultureInfo"/> Scalar.</summary>
     public static YamlException ThrowInvalidCultureInfoScalar(YamlReader reader)
         => ThrowInvalidScalar(reader, $"Invalid CultureInfo scalar '{reader.ScalarValue}'.");
 
@@ -260,12 +260,12 @@ internal static class YamlThrowHelper
     /// <param name="mappingStart">The start location of the mapping.</param>
     /// <param name="declaringType">The target CLR type being deserialized.</param>
     /// <param name="missingMemberNames">The YAML member names that were missing.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="missingMemberNames"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowMissingRequiredMembers(YamlReader reader, Mark mappingStart, Type declaringType, IReadOnlyList<string> missingMemberNames)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="missingMemberNames"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowMissingRequiredMembers(YamlReader reader, Mark mappingStart, global::System.Type declaringType, global::System.Collections.Generic.IReadOnlyList<string> missingMemberNames)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(missingMemberNames);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(missingMemberNames);
 
         var joined = missingMemberNames.Count == 0 ? string.Empty : string.Join(", ", missingMemberNames);
         var message = missingMemberNames.Count == 0
@@ -280,13 +280,13 @@ internal static class YamlThrowHelper
     /// <param name="declaringType">The CLR type being deserialized.</param>
     /// <param name="callbackName">The callback name being invoked.</param>
     /// <param name="exception">The callback exception.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, <paramref name="callbackName"/>, or <paramref name="exception"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowCallbackInvocationFailed(YamlReader reader, Type declaringType, string callbackName, Exception exception)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, <paramref name="callbackName"/>, or <paramref name="exception"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowCallbackInvocationFailed(YamlReader reader, global::System.Type declaringType, string callbackName, global::System.Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(callbackName);
-        ArgumentNullException.ThrowIfNull(exception);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(callbackName);
+        global::System.ArgumentNullException.ThrowIfNull(exception);
 
         return new YamlException(reader.SourceName, reader.Start, reader.End, $"An error occurred while invoking '{callbackName}' on '{declaringType}'.", exception);
     }
@@ -295,12 +295,12 @@ internal static class YamlThrowHelper
     /// <param name="declaringType">The CLR type being serialized.</param>
     /// <param name="callbackName">The callback name being invoked.</param>
     /// <param name="exception">The callback exception.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="declaringType"/>, <paramref name="callbackName"/>, or <paramref name="exception"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowCallbackInvocationFailed(Type declaringType, string callbackName, Exception exception)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="declaringType"/>, <paramref name="callbackName"/>, or <paramref name="exception"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowCallbackInvocationFailed(global::System.Type declaringType, string callbackName, global::System.Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(callbackName);
-        ArgumentNullException.ThrowIfNull(exception);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(callbackName);
+        global::System.ArgumentNullException.ThrowIfNull(exception);
 
         return new YamlException(Mark.Empty, Mark.Empty, $"An error occurred while invoking '{callbackName}' on '{declaringType}'.", exception);
     }
@@ -310,12 +310,12 @@ internal static class YamlThrowHelper
     /// <param name="mappingStart">The start location of the mapping.</param>
     /// <param name="declaringType">The target CLR type being deserialized.</param>
     /// <param name="parameterName">The constructor parameter name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="parameterName"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowMissingRequiredConstructorParameter(YamlReader reader, Mark mappingStart, Type declaringType, string parameterName)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="parameterName"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowMissingRequiredConstructorParameter(YamlReader reader, Mark mappingStart, global::System.Type declaringType, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(parameterName);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(parameterName);
 
         return new YamlException(reader.SourceName, mappingStart, reader.End, $"Missing required constructor parameter '{parameterName}' for '{declaringType}'.");
     }
@@ -324,12 +324,12 @@ internal static class YamlThrowHelper
     /// <param name="reader">The reader positioned on the null value.</param>
     /// <param name="declaringType">The target CLR type being deserialized.</param>
     /// <param name="memberName">The member name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="memberName"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowNullForNonNullableMember(YamlReader reader, Type declaringType, string memberName)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="memberName"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowNullForNonNullableMember(YamlReader reader, global::System.Type declaringType, string memberName)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(memberName);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(memberName);
 
         return new YamlException(reader.SourceName, reader.Start, reader.End, $"The YAML member '{memberName}' cannot be null because '{declaringType}' declares it as non-nullable.");
     }
@@ -338,12 +338,12 @@ internal static class YamlThrowHelper
     /// <param name="reader">The reader positioned on the null value.</param>
     /// <param name="declaringType">The target CLR type being deserialized.</param>
     /// <param name="parameterName">The constructor parameter name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="parameterName"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowNullForNonNullableConstructorParameter(YamlReader reader, Type declaringType, string parameterName)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="parameterName"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowNullForNonNullableConstructorParameter(YamlReader reader, global::System.Type declaringType, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(parameterName);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(parameterName);
 
         return new YamlException(reader.SourceName, reader.Start, reader.End, $"The constructor parameter '{parameterName}' on '{declaringType}' cannot be null because it is declared as non-nullable.");
     }
@@ -351,11 +351,11 @@ internal static class YamlThrowHelper
     /// <summary>Throws an exception when a non-nullable member value is null during serialization.</summary>
     /// <param name="declaringType">The CLR type being serialized.</param>
     /// <param name="memberName">The member name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="declaringType"/> or <paramref name="memberName"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowNullForNonNullableMember(Type declaringType, string memberName)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="declaringType"/> or <paramref name="memberName"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowNullForNonNullableMember(global::System.Type declaringType, string memberName)
     {
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(memberName);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(memberName);
 
         return new YamlException(Mark.Empty, Mark.Empty, $"The member '{memberName}' on '{declaringType}' cannot be serialized as null because it is declared as non-nullable.");
     }
@@ -364,12 +364,12 @@ internal static class YamlThrowHelper
     /// <param name="reader">The reader positioned on the unmapped member value.</param>
     /// <param name="declaringType">The target CLR type being deserialized.</param>
     /// <param name="memberName">The unmapped YAML member name.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="memberName"/> is <see langword="null"/>.</exception>
-    public static YamlException ThrowUnmappedMember(YamlReader reader, Type declaringType, string memberName)
+    /// <exception cref="global::System.ArgumentNullException"><paramref name="reader"/>, <paramref name="declaringType"/>, or <paramref name="memberName"/> is <see langword="null"/>.</exception>
+    public static YamlException ThrowUnmappedMember(YamlReader reader, global::System.Type declaringType, string memberName)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(declaringType);
-        ArgumentNullException.ThrowIfNull(memberName);
+        global::System.ArgumentNullException.ThrowIfNull(reader);
+        global::System.ArgumentNullException.ThrowIfNull(declaringType);
+        global::System.ArgumentNullException.ThrowIfNull(memberName);
 
         return new YamlException(reader.SourceName, reader.Start, reader.End, $"The YAML member '{memberName}' could not be mapped to '{declaringType}'.");
     }

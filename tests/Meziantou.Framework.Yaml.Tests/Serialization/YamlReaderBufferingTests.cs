@@ -133,7 +133,7 @@ public sealed class YamlReaderBufferingTests
     [InlineData("- $type: dog\n  Name: Rex\n- $type: cat\n  Name: Mittens\n")]
     [InlineData("- Name: Rex\n  $type: dog\n  Tags: [a, b, {c: d}]\n  Notes: |\n    line 1\n    line 2\n  Folded: >\n    a\n    b\n")]
     [InlineData("- &a {$type: dog, Name: &n Rex}\n- {$type: cat, Friend: *a, Name: *n}\n- *a\n")]
-    [InlineData("- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &x again\n- *x\n")]
+    [InlineData("- &x [1, 2]\n- $type: dog\n  Values: *x\n  Other: &y {k: v}\n  Again: *y\n  Name: &z again\n- *x\n")]
     [InlineData("- &s one\n- {$type: dog, A: *s, B: &s two, C: *s}\n")]
     [InlineData("- $type: dog\n  Nothing: ~\n  Empty:\n  Text: 'single'\n  More: \"double\\n\"\n  Tagged: !!str 12\n  Number: 0x1F\n")]
     [InlineData("- !dog\n  Name: Rex\n  Multi: a\n    b\n\n    c\n- plain scalar\n- [1, [2, [3]]]\n- {}\n- []\n- !!str\n")]
@@ -178,6 +178,21 @@ public sealed class YamlReaderBufferingTests
         }
     }
 
+    // The node is read after all its anchors are known: an alias still refers to the node that is before it
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_AliasRefersToTheNodeBeforeIt()
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve };
+        var reader = YamlReader.Create("- &x [1, 2]\n- {$type: dog, Values: *x, Name: &x again, Other: *x}\n", options);
+        Assert.True(reader.Read() && reader.Read());
+        reader.Skip();
+
+        var buffered = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var discriminator);
+
+        Assert.Equal("dog", discriminator);
+        Assert.Equal("StartMapping||||\nScalar|Values|||\nAlias||||x\nScalar|Name|||\nScalar|again||x|\nScalar|Other|||\nScalar|again|||\nEndMapping||||", ReadTokens(buffered));
+    }
+
     [Theory]
     [InlineData("$type: dog\nName: Rex\n", false, "dog")]
     [InlineData("Name: Rex\n$type: dog\n", false, "dog")]
@@ -200,6 +215,50 @@ public sealed class YamlReaderBufferingTests
 
         Assert.Equal(expected, discriminator);
         Assert.Equal(YamlTokenType.None, reader.TokenType);
+    }
+
+    // A mapping of a buffered node is read from the same events, with its own discriminators and its own tag removed
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_ReadsAPartOfABufferedNode()
+    {
+        var reader = YamlReader.Create("- !a {$type: x, k: {n: 1}, child: !b {i: [1, 2], kind: y, $type: z, last: {m: 2}}, end: 3}\n- next\n", new YamlSerializerOptions());
+        reader.Read();
+        reader.Read();
+
+        var first = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var type);
+        Assert.Equal("x", type);
+        Assert.Equal("next", reader.ScalarValue);
+
+        first.Read();
+        Assert.Equal("!a", first.Tag);
+        var again = first.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: true, out type);
+        Assert.Null(type);
+        Assert.False(first.Read());
+
+        again.Read();
+        Assert.Null(again.Tag);
+        again.Read();
+        Assert.Equal("k", again.ScalarValue);
+        again.Read();
+        again.Skip();
+        Assert.Equal("child", again.ScalarValue);
+        again.Read();
+
+        var child = again.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out type);
+        Assert.Equal("z", type);
+        Assert.Equal("end", again.ScalarValue);
+        child.Read();
+        child = child.BufferCurrentNodeAndRemoveDiscriminator("kind", removeTag: true, out type);
+        Assert.Equal("y", type);
+
+        var tokens = new List<string>();
+        while (child.Read())
+        {
+            Assert.Null(child.Tag);
+            tokens.Add(child.ScalarValue ?? child.TokenType.ToString());
+        }
+
+        Assert.Equal(["StartMapping", "i", "StartSequence", "1", "2", "EndSequence", "last", "StartMapping", "m", "2", "EndMapping", "EndMapping"], tokens);
     }
 
     [Fact]

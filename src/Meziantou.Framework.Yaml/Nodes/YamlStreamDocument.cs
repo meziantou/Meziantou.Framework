@@ -35,7 +35,7 @@ public class YamlStreamDocument : IYamlModelNode
     /// <summary>Loads data, honoring the anchor, alias and alias-expansion limits of <paramref name="options"/>.</summary>
     /// <param name="eventReader">The event reader.</param>
     /// <param name="options">
-    /// The options used to bound alias expansion. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
+    /// The options used to bound alias expansion, including the depth of the copies that the aliases create. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
     /// </param>
     public static YamlStreamDocument Load(EventReader eventReader, YamlSerializerOptions? options)
     {
@@ -43,10 +43,10 @@ public class YamlStreamDocument : IYamlModelNode
         return Load(eventReader, CreateContext(options));
     }
 
-    internal static YamlModelLoadContext CreateContext(YamlSerializerOptions? options)
+    internal static YamlModelLoadContext CreateContext(YamlSerializerOptions? options, YamlModelLoadContext.AliasExpansionBudget? budget = null, int depth = 0)
     {
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
-        return new YamlModelLoadContext(effectiveOptions.EffectiveMaxAliasExpansionNodeCount, effectiveOptions.AllowAnchors, effectiveOptions.AllowAliases);
+        return new YamlModelLoadContext(effectiveOptions.EffectiveMaxAliasExpansionNodeCount, effectiveOptions.EffectiveMaxDepth, effectiveOptions.AllowAnchors, effectiveOptions.AllowAliases, budget, depth);
     }
 
     internal static YamlStreamDocument Load(EventReader eventReader, YamlModelLoadContext context)

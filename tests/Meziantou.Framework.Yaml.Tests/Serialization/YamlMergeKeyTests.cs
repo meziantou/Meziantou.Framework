@@ -1,4 +1,5 @@
 #pragma warning disable MA0048 // File name must match type name
+using System.Globalization;
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
@@ -326,6 +327,146 @@ public sealed class YamlMergeKeyTests
         Assert.Equal(3, result["c"]["x3"]);
     }
 
+    [Theory]
+    [InlineData(false, "<<: {<<: {A: 1}, A: 2}")]
+    [InlineData(false, "<<: {A: 2, <<: {A: 1}}")]
+    [InlineData(false, "<<: {<<: {<<: {A: 0}, A: 1}, A: 2}")]
+    [InlineData(false, "<<: [{<<: {A: 1}, A: 2}, {A: 3}]")]
+    [InlineData(false, "<<: [{<<: {A: 2}}, {A: 3}]")]
+    [InlineData(false, "<<: {<<: [{A: 0}, {A: 1}], A: 2}")]
+    [InlineData(false, "A: 2\n<<: {<<: {A: 0}, A: 1}")]
+    [InlineData(false, "<<: {<<: {A: 0}, A: 1}\nA: 2")]
+    [InlineData(true, "<<: {<<: {A: 1}, A: 2}")]
+    [InlineData(true, "<<: {A: 2, <<: {A: 1}}")]
+    [InlineData(true, "<<: {<<: {<<: {A: 0}, A: 1}, A: 2}")]
+    [InlineData(true, "<<: [{<<: {A: 1}, A: 2}, {A: 3}]")]
+    [InlineData(true, "<<: [{<<: {A: 2}}, {A: 3}]")]
+    [InlineData(true, "<<: {<<: [{A: 0}, {A: 1}], A: 2}")]
+    [InlineData(true, "A: 2\n<<: {<<: {A: 0}, A: 1}")]
+    [InlineData(true, "<<: {<<: {A: 0}, A: 1}\nA: 2")]
+    public void Deserialize_NestedMerge_TheKeysOfTheMappingThatContainsItWin(bool useSourceGeneration, string yaml)
+    {
+        foreach (var duplicateKeyHandling in Enum.GetValues<YamlDuplicateKeyHandling>())
+        {
+            Assert.Equal(2, Read<MergePayload>()!.A);
+            Assert.Equal(2, Read<MergeExtensible>()!.Extra!["A"]);
+            Assert.Equal(2, Read<MergeOverrides>()!.A);
+            Assert.Equal(2, Read<Dictionary<string, object?>>()!["A"]);
+            Assert.Equal(2, Read<Dictionary<string, int>>()!["A"]);
+
+            // The record needs a value for B
+            Assert.Equal(2, YamlSerializer.Deserialize<MergeRecord>("B: 5\n" + yaml, CreateOptions())!.A);
+
+            T? Read<T>() => YamlSerializer.Deserialize<T>(yaml, CreateOptions());
+
+            YamlSerializerOptions CreateOptions() => useSourceGeneration
+                ? MergeKeyYamlContext.Default.CreateOptions(o => o with { DuplicateKeyHandling = duplicateKeyHandling })
+                : new() { DuplicateKeyHandling = duplicateKeyHandling };
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_MergeAlias_ToADefaultThatExtendsAnotherOne(bool useSourceGeneration)
+    {
+        var yaml =
+            "Defaults: &base\n" +
+            "  A: 1\n" +
+            "  B: 1\n" +
+            "Other: &other\n" +
+            "  <<: *base\n" +
+            "  A: 2\n" +
+            "Prod:\n" +
+            "  <<: *other\n" +
+            "Record:\n" +
+            "  <<: *other\n" +
+            "InitOnly:\n" +
+            "  <<: *other\n";
+
+        var result = DeserializeWithPreserve<MergeAliasRoot>(yaml, useSourceGeneration)!;
+
+        Assert.Equal(2, result.Prod!.A);
+        Assert.Equal(1, result.Prod.B);
+        Assert.Equal(new MergeRecord(B: 1, A: 2), result.Record);
+        Assert.Equal(2, result.InitOnly!.A);
+        Assert.Equal(1, result.InitOnly.B);
+    }
+
+    [Theory]
+    [InlineData(false, "<<: {A: 2, A: 3}", 2, 3)]
+    [InlineData(false, "<<: {<<: {A: 1}, A: 2, A: 3}", 2, 3)]
+    [InlineData(false, "<<: [{A: 2, A: 3}, {A: 4}]", 2, 3)]
+    [InlineData(false, "A: 1\n<<: {A: 2, A: 3}", 1, 1)]
+    [InlineData(true, "<<: {A: 2, A: 3}", 2, 3)]
+    [InlineData(true, "<<: {<<: {A: 1}, A: 2, A: 3}", 2, 3)]
+    [InlineData(true, "<<: [{A: 2, A: 3}, {A: 4}]", 2, 3)]
+    [InlineData(true, "A: 1\n<<: {A: 2, A: 3}", 1, 1)]
+    public void Deserialize_DuplicateKeysOfAMergedMapping_FollowDuplicateKeyHandling(bool useSourceGeneration, string yaml, int firstWins, int lastWins)
+    {
+        AssertHandling<MergePayload>("", value => value.A);
+        AssertHandling<MergeRecord>("B: 5\n", value => value.A);
+        AssertHandling<Dictionary<string, int>>("", value => value["A"]);
+        AssertHandling<MergeExtensible>("", value => Convert.ToInt32(value.Extra!["A"], CultureInfo.InvariantCulture));
+
+        void AssertHandling<T>(string prefix, Func<T, int> getValue)
+        {
+            var exception = Assert.Throws<YamlException>(() => Read<T>(YamlDuplicateKeyHandling.Error));
+            Assert.Contains("Duplicate mapping key 'A'", exception.Message, StringComparison.Ordinal);
+            Assert.Equal(firstWins, getValue(Read<T>(YamlDuplicateKeyHandling.FirstWins)!));
+            Assert.Equal(lastWins, getValue(Read<T>(YamlDuplicateKeyHandling.LastWins)!));
+
+            TValue? Read<TValue>(YamlDuplicateKeyHandling duplicateKeyHandling) => useSourceGeneration
+                ? YamlSerializer.Deserialize<TValue>(prefix + yaml, MergeKeyYamlContext.Default.CreateOptions(o => o with { DuplicateKeyHandling = duplicateKeyHandling }))
+                : YamlSerializer.Deserialize<TValue>(prefix + yaml, new YamlSerializerOptions { DuplicateKeyHandling = duplicateKeyHandling });
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_ChainOfMergeAliases_IsBoundedByMaxDepth(bool useSourceGeneration)
+    {
+        Assert.Equal(1, Read<Dictionary<string, MergePayload>>(CreateYaml(20))!["last"].A);
+        AssertThrows<Dictionary<string, MergePayload>>();
+        AssertThrows<Dictionary<string, MergeInitOnlyPayload>>("B");
+        AssertThrows<Dictionary<string, Dictionary<string, int>>>();
+        AssertThrows<Dictionary<string, Dictionary<int, int>>>("1");
+        AssertThrows<Dictionary<string, Dictionary<string, object?>>>();
+        AssertThrows<Dictionary<string, object?>>();
+
+        static string CreateYaml(int count, string key = "A")
+            => "x0: &a0 {" + key + ": 1}\n"
+                + string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"x{i}: &a{i} {{<<: *a{i - 1}}}\n")))
+                + string.Create(CultureInfo.InvariantCulture, $"last: {{<<: *a{count}}}\n");
+
+        void AssertThrows<T>(string key = "A")
+        {
+            var exception = Assert.Throws<YamlException>(() => Read<T>(CreateYaml(5_000, key)));
+            Assert.Contains("maximum nesting depth of 64", exception.Message, StringComparison.Ordinal);
+        }
+
+        T? Read<T>(string yaml) => DeserializeWithPreserve<T>(yaml, useSourceGeneration);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_ChainOfMergeAliasesInBufferedNodes_IsBoundedByMaxDepth(bool useSourceGeneration)
+    {
+        Assert.Equal("a", Read(10)!["last"].Child!.Child!.Child!.Name);
+        var exception = Assert.Throws<YamlException>(() => Read(5_000));
+        Assert.Contains("maximum nesting depth of 64", exception.Message, StringComparison.Ordinal);
+
+        Dictionary<string, MergePolymorphicBase>? Read(int count)
+        {
+            var yaml = "x0: &a0 {$type: node, Name: a}\n"
+                + string.Concat(Enumerable.Range(1, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"x{i}: &a{i} {{$type: node, Name: a, Child: {{$type: node, <<: *a{i - 1}}}}}\n")))
+                + string.Create(CultureInfo.InvariantCulture, $"last: {{$type: node, <<: *a{count}}}\n");
+            return DeserializeWithPreserve<Dictionary<string, MergePolymorphicBase>>(yaml, useSourceGeneration);
+        }
+    }
+
     private static T? DeserializeWithPreserve<T>(string yaml, bool useSourceGeneration, int maxAliasExpansionNodeCount = 0)
         => useSourceGeneration
             ? YamlSerializer.Deserialize<T>(yaml, MergeKeyYamlContext.Default.CreateOptions(o => o with { ReferenceHandling = YamlReferenceHandling.Preserve, MaxAliasExpansionNodeCount = maxAliasExpansionNodeCount }))
@@ -386,6 +527,28 @@ public sealed class YamlMergeKeyTests
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public Section Prod { get; } = new() { Name = "initial" };
     }
+
+    internal sealed class MergeExtensible
+    {
+        [YamlExtensionData]
+        public Dictionary<string, object?>? Extra { get; set; }
+    }
+
+    internal sealed class MergeOverrides
+    {
+        public object? A { get; set; }
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(MergePolymorphicNode), "node")]
+    internal abstract class MergePolymorphicBase
+    {
+        public string? Name { get; set; }
+
+        public MergePolymorphicBase? Child { get; set; }
+    }
+
+    internal sealed class MergePolymorphicNode : MergePolymorphicBase;
 
     internal sealed class MergeAliasRoot
     {
@@ -657,6 +820,14 @@ public sealed class YamlMergeKeyTests
 [YamlSerializable(typeof(YamlMergeKeyTests.MergeInitOnlyPayload))]
 [YamlSerializable(typeof(YamlMergeKeyTests.MergeDictionaryHolder))]
 [YamlSerializable(typeof(YamlMergeKeyTests.MergeAliasRoot))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeExtensible))]
+[YamlSerializable(typeof(YamlMergeKeyTests.MergeOverrides))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.MergePayload>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.MergeInitOnlyPayload>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeKeyTests.MergePolymorphicBase>))]
+[YamlSerializable(typeof(Dictionary<string, int>))]
+[YamlSerializable(typeof(Dictionary<string, Dictionary<int, int>>))]
+[YamlSerializable(typeof(Dictionary<string, Dictionary<string, object?>>))]
 [YamlSerializable(typeof(Dictionary<string, Dictionary<string, int>>))]
 [YamlSerializable(typeof(Dictionary<string, string>))]
 [YamlSerializable(typeof(Dictionary<string, object?>))]

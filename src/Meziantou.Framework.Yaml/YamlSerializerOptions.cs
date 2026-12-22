@@ -265,7 +265,8 @@ public sealed record YamlSerializerOptions
 
     /// <summary>Gets or sets the maximum allowed nesting depth for YAML mappings and sequences during serialization and deserialization.</summary>
     /// <remarks>
-    /// A value of <c>0</c> uses the default limit of 64.
+    /// A value of <c>0</c> uses the default limit of 64. In the document object model, the limit includes the copies of the
+    /// anchored nodes that the aliases create.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
     public int MaxDepth
@@ -305,7 +306,12 @@ public sealed record YamlSerializerOptions
     /// copy of the anchored subtree. Nesting anchors so that each level references the previous one several times makes
     /// the node count grow exponentially while the document grows linearly, which lets a very small payload exhaust
     /// memory. Only nodes produced by alias expansion count towards this limit; documents without aliases are never
-    /// affected, and <see cref="MaxDepth"/> does not help because the growth is in breadth rather than depth.
+    /// affected. <see cref="MaxDepth"/> does not limit this growth, which is mostly in breadth; it limits the depth of the
+    /// copies separately.
+    /// </para>
+    /// <para>
+    /// The limit applies to a whole input: the documents of a stream, or all the <see cref="Nodes.YamlNode"/> values that
+    /// the serializer reads from it.
     /// </para>
     /// <para>
     /// The serializer applies the same limit to the nodes a merge key replays when its value is an alias
@@ -314,6 +320,68 @@ public sealed record YamlSerializerOptions
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
     public int MaxAliasExpansionNodeCount
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
+
+    /// <summary>Gets or sets the maximum length of the YAML input, in UTF-8 bytes.</summary>
+    /// <remarks>
+    /// <para>A value of <c>0</c>, the default, means no limit.</para>
+    /// <para>
+    /// The input is rejected with a <see cref="YamlException"/> as soon as more bytes are read, so the length of a stream
+    /// does not have to be known before. A string, a <see cref="TextReader"/> or a UTF-16 stream is measured once
+    /// converted to UTF-8.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
+    public long MaxInputLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
+
+    /// <summary>Gets or sets the maximum number of nodes of the YAML input: its scalars, aliases, mappings and sequences.</summary>
+    /// <remarks>
+    /// <para>A value of <c>0</c>, the default, means no limit.</para>
+    /// <para>
+    /// The keys of a mapping are nodes too, and the limit applies to all the documents of the input together. A node takes
+    /// more memory than its text, so this bounds the memory of the result better than <see cref="MaxInputLength"/>. The
+    /// nodes that aliases create are limited by <see cref="MaxAliasExpansionNodeCount"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
+    public int MaxNodeCount
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the maximum length of a tag of the YAML input, with the prefix of its <c>%TAG</c> directive, and of such a
+    /// prefix, in UTF-8 bytes before the URI escapes are decoded.
+    /// </summary>
+    /// <remarks>
+    /// <para>A value of <c>0</c> uses the default limit of 1024.</para>
+    /// <para>
+    /// A tag of a few characters can stand for a long one, with the prefix that a <c>%TAG</c> directive declares once: the
+    /// limit bounds the memory that the tags of the nodes take.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
+    public int MaxTagLength
     {
         get;
         init
@@ -367,6 +435,21 @@ public sealed record YamlSerializerOptions
     }
 
     internal int EffectiveMaxDepth => YamlDepthHelper.GetEffectiveMaxDepth(MaxDepth);
+
+    /// <summary>Gets the limits of the reader of an input.</summary>
+    internal Utf8YamlReaderOptions ReaderOptions => new()
+    {
+        MaxDepth = MaxDepth,
+        MaxInputLength = MaxInputLength,
+        MaxNodeCount = MaxNodeCount,
+        MaxTagLength = MaxTagLength,
+    };
+
+    /// <summary>
+    /// Gets the limits of the reader of a text that the library wrote, such as a buffered node: its layout, which can be longer
+    /// than the one of the input it comes from, must not make it exceed the limits of the input.
+    /// </summary>
+    internal Utf8YamlReaderOptions WrittenTextReaderOptions => new() { MaxDepth = MaxDepth, MaxTagLength = int.MaxValue };
 
     internal const int DefaultMaxAliasExpansionNodeCount = 100_000;
 

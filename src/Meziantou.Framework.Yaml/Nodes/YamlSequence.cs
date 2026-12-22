@@ -229,6 +229,7 @@ public class YamlSequence : YamlContainer, IList<YamlNode>
     /// <summary>Creates a deep clone of the current value.</summary>
     public override YamlNode DeepClone()
     {
+        YamlModelText.EnsureCanCopyChildren(this);
         var contentsClone = new List<YamlNode>(_contents.Count);
         for (var i = 0; i < _contents.Count; i++)
             contentsClone.Add((YamlNode)_contents[i].DeepClone());

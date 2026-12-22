@@ -84,7 +84,8 @@ You can also create a context with a [YamlSerializerOptions](cref:Meziantou.Fram
 
 Besides the [supported types](03-Serialization/03-SupportedTypes.md) and the attributes, the generated code handles:
 
-- non-public members marked with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) and non-public constructors marked with [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute), reached through `UnsafeAccessorAttribute`, which NativeAOT and trimming understand;
+- non-public members marked with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) and non-public constructors marked with [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute), reached through `UnsafeAccessorAttribute`, which NativeAOT and trimming understand. The type of the member must still be accessible from the context;
+- members and constructors marked with `[Obsolete(error: true)]`, reached the same way;
 - [polymorphism](03-Serialization/08-Polymorphism.md): the derived types of [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) and of closed hierarchies are generated. Declare the derived types that live in another assembly with [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) on the context.
 - [populated members](03-Serialization/06-ReadingBehavior.md#fill-existing-collections): the metadata of a type created without constructor arguments sets the members of the object that a member already holds. [YamlTypeInfo.CanPopulate](cref:Meziantou.Framework.Yaml.YamlTypeInfo.CanPopulate) tells whether the metadata of a type supports it. The object of a type created by a constructor that takes arguments, or of a polymorphic type, is replaced.
 
@@ -102,6 +103,8 @@ The property is a feature switch: the trimmer removes the reflection code from t
 
 ## Diagnostics
 
+When a context has an error, its generated members throw an `InvalidOperationException` that lists the errors, so that the diagnostics are the only errors of the build. The exception is only visible when the analyzers are disabled, for example with `RunAnalyzers=false`.
+
 | Id | Severity | Description |
 | --- | --- | --- |
 | `MFY001` | Error | The context type, or one of its containing types, is not declared `partial`. |
@@ -110,7 +113,10 @@ The property is a feature switch: the trimmer removes the reflection code from t
 | `MFY004` | Error | A type declares several [\[YamlExtensionData\]](cref:Meziantou.Framework.Yaml.Serialization.YamlExtensionDataAttribute) members. |
 | `MFY005` | Error | A [\[YamlSourceGenerationOptions\]](cref:Meziantou.Framework.Yaml.Serialization.YamlSourceGenerationOptionsAttribute) value is invalid. |
 | `MFY006` | Error | A converter type is invalid. |
-| `MFY007` | Error | A serializable type, or the element or key type of a serializable collection, is not supported. |
+| `MFY007` | Error | A serializable type, or the element or key type of a serializable collection, is not supported, or the context cannot use it (for example, a private nested type). |
+| `MFY008` | Error | The context type, or one of its containing types, is `file`-local. The generated part of the context is in another file. |
+| `MFY009` | Error | A parameter of the deserialization constructor is not supported: it is a `ref` or `out` parameter, a span, or its type cannot be used by the context. |
+| `MFY010` | Error | The type of a member cannot be used by the context: it is not accessible from it, `file`-local, or obsolete with an error. |
 | `MFY020` | Error | [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) declares a type that is not assignable to the base type. |
 | `MFY021` | Warning | The base type of a [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) has no [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute); the serializer defaults are used. |
 | `MFY022` | Warning | An open generic derived type cannot be closed for the base type, and is ignored. |

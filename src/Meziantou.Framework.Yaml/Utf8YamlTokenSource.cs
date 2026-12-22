@@ -34,6 +34,10 @@ internal sealed class Utf8YamlTokenSource
     // A reader is created from the saved state, and the state saved again, once per batch of tokens instead of once per token
     private const int BatchSize = 64;
 
+    // An incomplete token of this length, in bytes, is read again after each block; a longer one only when its text has
+    // doubled, so that a token of many small blocks, such as the lines of a text reader, is read in linear time
+    private const int MinDeferredReadLength = 256;
+
     // The stack is probed when a collection starts at the first nesting level, then once every this many levels
     private const int StackProbeInterval = 8;
 
@@ -68,6 +72,17 @@ internal sealed class Utf8YamlTokenSource
     private int _length;
     private bool _isFinalBlock;
     private Utf8YamlReaderState _state;
+
+    // The number of UTF-8 bytes read by blocks, for the limit of the options
+    private long _readByteCount;
+
+    // The length of the pending text from which an incomplete token is read again, 0 when no token is incomplete, and
+    // whether it was read again before that because of a document marker
+    private long _nextReadLength;
+    private bool _documentMarkerRead;
+
+    // The strings of the tags of the nodes, shared by the nodes that have the same tag
+    private HashSet<string>? _sharedTags;
 
     // The tokens read by the last reader, handed out one at a time. They are relative to the buffer at _batchBufferIndex.
     private BatchedToken[] _batch = RentBatch();
@@ -121,13 +136,13 @@ internal sealed class Utf8YamlTokenSource
     // The line of the location starts with a byte order mark, which is not one of its columns
     private bool _markLineStartsAfterByteOrderMark;
 
-    public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName)
-        : this(yaml, maxDepth, sourceName, poolsBuffer: false)
+    public Utf8YamlTokenSource(string yaml, Utf8YamlReaderOptions options, string? sourceName)
+        : this(yaml, options, sourceName, poolsBuffer: false)
     {
     }
 
     /// <param name="yaml">The YAML text.</param>
-    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="options">The limits of the reader.</param>
     /// <param name="sourceName">The name of the source, for the errors.</param>
     /// <param name="poolsBuffer">
     /// <see langword="true"/> to encode the text to a pooled buffer, which <see cref="ReturnPooledBuffers"/> gives back, so a
@@ -135,15 +150,19 @@ internal sealed class Utf8YamlTokenSource
     /// handed out can still be resolved after the read, like a location of a copy that is not pooled: the text is then
     /// encoded again.
     /// </param>
-    public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName, bool poolsBuffer)
+    public Utf8YamlTokenSource(string yaml, Utf8YamlReaderOptions options, string? sourceName, bool poolsBuffer)
     {
         SourceName = sourceName;
-        _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
+        _state = new Utf8YamlReaderState(options);
+
+        // A UTF-16 character is at least one UTF-8 byte: a longer text is rejected before it is encoded
+        options.CheckInputLength(yaml.Length, sourceName);
         try
         {
             if (poolsBuffer)
             {
                 var byteCount = StrictUtf8.GetByteCount(yaml);
+                options.CheckInputLength(byteCount, sourceName);
                 _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
                 _isPooledBuffer = true;
                 _length = StrictUtf8.GetBytes(yaml, _buffer);
@@ -153,6 +172,7 @@ internal sealed class Utf8YamlTokenSource
             {
                 _buffer = StrictUtf8.GetBytes(yaml);
                 _length = _buffer.Length;
+                options.CheckInputLength(_length, sourceName);
             }
         }
         catch (EncoderFallbackException)
@@ -183,16 +203,16 @@ internal sealed class Utf8YamlTokenSource
     }
 
     /// <param name="reader">The reader of the YAML text.</param>
-    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="options">The limits of the reader.</param>
     /// <param name="sourceName">The name of the source, for the errors.</param>
     /// <param name="poolsBuffers">
     /// <see langword="true"/> to rent the buffers of the blocks from the pools, for an owner that calls
     /// <see cref="ReturnPooledBuffers"/> when it is done, so that a read does not allocate them.
     /// </param>
-    public Utf8YamlTokenSource(TextReader reader, int maxDepth, string? sourceName, bool poolsBuffers = false)
+    public Utf8YamlTokenSource(TextReader reader, Utf8YamlReaderOptions options, string? sourceName, bool poolsBuffers = false)
     {
         SourceName = sourceName;
-        _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
+        _state = new Utf8YamlReaderState(options);
         _textReader = reader;
         _encoder = StrictUtf8.GetEncoder();
         CreateTextBuffers(poolsBuffers);
@@ -219,10 +239,11 @@ internal sealed class Utf8YamlTokenSource
         }
     }
 
-    public Utf8YamlTokenSource(ReadOnlySpan<byte> utf8Yaml, int maxDepth, string? sourceName)
+    public Utf8YamlTokenSource(ReadOnlySpan<byte> utf8Yaml, Utf8YamlReaderOptions options, string? sourceName)
     {
         SourceName = sourceName;
-        _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
+        _state = new Utf8YamlReaderState(options);
+        options.CheckInputLength(utf8Yaml.Length, sourceName);
 
         // The source is a class, which cannot keep a span: the bytes are copied to a pooled buffer, given back by ReturnPooledBuffers
         _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(utf8Yaml.Length, 1));
@@ -235,17 +256,17 @@ internal sealed class Utf8YamlTokenSource
     }
 
     /// <param name="stream">The stream of the YAML text.</param>
-    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="options">The limits of the reader.</param>
     /// <param name="sourceName">The name of the source, for the errors.</param>
     /// <param name="poolsBuffers">
     /// <see langword="true"/> to rent the buffers of the blocks from the pools, for an owner that calls
     /// <see cref="ReturnPooledBuffers"/> when it is done, so that a read does not allocate them. A seekable stream that
     /// is read whole is always read to a pooled buffer.
     /// </param>
-    public Utf8YamlTokenSource(Stream stream, int maxDepth, string? sourceName, bool poolsBuffers = false)
+    public Utf8YamlTokenSource(Stream stream, Utf8YamlReaderOptions options, string? sourceName, bool poolsBuffers = false)
     {
         SourceName = sourceName;
-        _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
+        _state = new Utf8YamlReaderState(options);
 
         // The encoding is detected from the byte order mark, like StreamReader does, and is UTF-8 without one. The first
         // bytes are read to a small buffer: the buffer of the input depends on the encoding and on whether the stream can seek.
@@ -284,6 +305,11 @@ internal sealed class Utf8YamlTokenSource
 
         _stream = stream;
         var byteOrderMarkLength = prefix.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
+        if (stream.CanSeek)
+        {
+            options.CheckInputLength(_length + stream.Length - stream.Position - byteOrderMarkLength, sourceName);
+        }
+
         if (stream.CanSeek && _length == 4 && stream.Length - stream.Position <= WholeStreamMaxLength - 4)
         {
             // The rest of the stream fits in a pooled buffer, which the source gives back like the copy of a span
@@ -300,16 +326,19 @@ internal sealed class Utf8YamlTokenSource
                 if (length == whole.Length)
                 {
                     // The stream grew since its length was read: read the rest by blocks, in a buffer that can grow
+                    options.CheckInputLength(length - byteOrderMarkLength, sourceName);
                     _buffer = new byte[Math.Max(length * 2, BlockSize * 2)];
                     whole.AsSpan(0, length).CopyTo(_buffer);
                     ArrayPool<byte>.Shared.Return(whole);
                     _start = byteOrderMarkLength;
                     _length = length - byteOrderMarkLength;
+                    AddReadBytes(_length);
                     Fill();
                     return;
                 }
             }
 
+            options.CheckInputLength(length - byteOrderMarkLength, sourceName);
             _buffer = whole;
             _isPooledBuffer = true;
             _start = byteOrderMarkLength;
@@ -325,11 +354,12 @@ internal sealed class Utf8YamlTokenSource
         prefix.CopyTo(_buffer);
         _start = byteOrderMarkLength;
         _length -= byteOrderMarkLength;
+        AddReadBytes(_length);
         Fill();
     }
 
     /// <summary>Gets the strict UTF-16 or UTF-32 encoding of the byte order mark <paramref name="prefix"/> starts with, like the stream reader detects it, or <see langword="null"/>.</summary>
-    private static Encoding? GetUnicodeEncoding(ReadOnlySpan<byte> prefix)
+    internal static Encoding? GetUnicodeEncoding(ReadOnlySpan<byte> prefix)
     {
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE, 0x00, 0x00]))
             return new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true);
@@ -743,6 +773,7 @@ internal sealed class Utf8YamlTokenSource
             {
                 // The buffer keeps its bytes until more data is needed: the state stays relative to it
                 _state = reader.StateWithoutConsuming;
+                _nextReadLength = 0;
                 continue;
             }
 
@@ -765,8 +796,84 @@ internal sealed class Utf8YamlTokenSource
             _tokenBufferIndex = bufferIndex;
             _tokenLineNumber = lineNumber;
             _tokenCharOffset = charOffset;
+            var pendingLength = _length;
             Save(ref reader);
+            if (_length < pendingLength)
+            {
+                // A directive or a byte order mark was read: the incomplete token is another one
+                _nextReadLength = 0;
+            }
+
+            FillForIncompleteToken();
+        }
+    }
+
+    // Reads more text for the token that the buffer does not hold completely. The token is read again from its start, so its
+    // text must grow by a constant factor between two reads. A document marker ends most tokens, and the source can wait for
+    // an answer after it, like a connection does: it makes the token be read again once before its text has grown enough.
+    private void FillForIncompleteToken()
+    {
+        if (_length < MinDeferredReadLength)
+        {
             Fill();
+            return;
+        }
+
+        if (_length >= _nextReadLength)
+        {
+            _nextReadLength = _length * 2L;
+            _documentMarkerRead = false;
+        }
+
+        // A marker, which can follow a byte order mark, can be cut by the end of the text already read
+        var searchStart = _length - "\n\uFEFF---\r"u8.Length;
+        while (true)
+        {
+            Fill();
+            if (_isFinalBlock || _length >= _nextReadLength)
+                return;
+
+            if (!_documentMarkerRead && ContainsDocumentMarkerLine(ref searchStart))
+            {
+                _documentMarkerRead = true;
+                return;
+            }
+        }
+    }
+
+    // Looks for a line that starts with a marker, like Utf8YamlReader.DocumentMarkerAt. searchStart moves to where the
+    // search of the text read next starts.
+    private bool ContainsDocumentMarkerLine(ref int searchStart)
+    {
+        var text = _buffer.AsSpan(_start, _length);
+        while (true)
+        {
+            var lineBreak = text[searchStart..].IndexOfAny((byte)'\r', (byte)'\n');
+            if (lineBreak < 0)
+            {
+                searchStart = text.Length;
+                return false;
+            }
+
+            var lineStart = searchStart + lineBreak + 1;
+            var line = text[lineStart..];
+            var afterByteOrderMark = line.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
+            if (afterByteOrderMark)
+            {
+                line = line[3..];
+            }
+
+            if (line.Length < "---\n".Length || (line[3] == '\r' && line.Length < "---\r\n".Length))
+            {
+                // The line is looked at again, from the line break before it, when more text is read
+                searchStart = lineStart - 1;
+                return false;
+            }
+
+            if ((line.StartsWith("---"u8) || (!afterByteOrderMark && line.StartsWith("..."u8))) && line[3] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                return true;
+
+            searchStart = lineStart;
         }
     }
 
@@ -823,7 +930,7 @@ internal sealed class Utf8YamlTokenSource
                     // Most nodes have neither anchor nor tag: the strings of the entry, which may be the ones of an earlier
                     // token, are then left as they are, without the cost of storing references
                     var anchor = reader.AnchorStart < 0 ? null : Encoding.UTF8.GetString(reader.AnchorName);
-                    var tag = reader.TagStart < 0 ? null : reader.GetTag();
+                    var tag = reader.TagStart < 0 ? null : reader.GetTag(ref _sharedTags);
                     entry.HasStrings = anchor is not null || tag is not null;
                     if (entry.HasStrings)
                     {
@@ -1156,6 +1263,12 @@ internal sealed class Utf8YamlTokenSource
         _isPooledBuffer = false;
     }
 
+    private void AddReadBytes(int count)
+    {
+        _readByteCount += count;
+        _state.Options.CheckInputLength(_readByteCount, SourceName);
+    }
+
     // Moves the unread bytes to the start of the buffer and appends the next block of the stream or the text reader
     private void Fill()
     {
@@ -1180,6 +1293,7 @@ internal sealed class Utf8YamlTokenSource
             var read = _stream.Read(_buffer, _length, _buffer.Length - _length);
             _length += read;
             _isFinalBlock = read == 0;
+            AddReadBytes(read);
             return;
         }
 
@@ -1226,8 +1340,10 @@ internal sealed class Utf8YamlTokenSource
         _isFinalBlock = charCount == 0;
         try
         {
-            _length += _encoder!.GetBytes(_chars.AsSpan(0, charCount), _buffer.AsSpan(_length), flush: _isFinalBlock);
+            var byteCount = _encoder!.GetBytes(_chars.AsSpan(0, charCount), _buffer.AsSpan(_length), flush: _isFinalBlock);
+            _length += byteCount;
             _encodedCharCount += charCount;
+            AddReadBytes(byteCount);
         }
         catch (EncoderFallbackException ex)
         {

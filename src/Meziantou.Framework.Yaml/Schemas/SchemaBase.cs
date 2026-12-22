@@ -12,13 +12,14 @@ public abstract class SchemaBase : IYamlSchema
     private readonly Dictionary<string, string> _longTagToShortTag = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly List<ScalarResolutionRule> _scalarTagResolutionRules = new List<ScalarResolutionRule>();
 
-    private readonly Dictionary<Type, List<ScalarResolutionRule>> _mapTypeToScalarResolutionRuleList = new Dictionary<Type, List<ScalarResolutionRule>>();
-
     private readonly Dictionary<Type, string> _mapTypeToShortTag = new Dictionary<Type, string>();
     private readonly Dictionary<string, Type> _mapShortTagToType = new Dictionary<string, Type>(StringComparer.Ordinal);
 
-    private int _updateCounter;
     private bool _needFirstUpdate = true;
+
+    // The rules that resolve the scalars, which are never modified once published: reading them takes no lock. The lock is
+    // only taken to create them, the first time and after a rule is added.
+    private volatile ScalarRuleSet? _scalarRules;
 
     /// <summary>
     /// The string short tag: !!str
@@ -53,7 +54,7 @@ public abstract class SchemaBase : IYamlSchema
     /// <summary>Gets default Tag.</summary>
     public string? GetDefaultTag(NodeEvent nodeEvent)
     {
-        EnsureScalarRules();
+        GetScalarRules();
 
         ArgumentNullException.ThrowIfNull(nodeEvent);
 
@@ -80,7 +81,7 @@ public abstract class SchemaBase : IYamlSchema
     public string? GetDefaultTag(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        EnsureScalarRules();
+        GetScalarRules();
 
         _mapTypeToShortTag.TryGetValue(type, out var defaultTag);
         return defaultTag;
@@ -132,7 +133,7 @@ public abstract class SchemaBase : IYamlSchema
     {
         ArgumentNullException.ThrowIfNull(scalar);
 
-        EnsureScalarRules();
+        var scalarRules = GetScalarRules();
 
         defaultTag = null;
         value = null;
@@ -149,9 +150,9 @@ public abstract class SchemaBase : IYamlSchema
         }
 
         // Parse only values if we have some rules
-        if (_scalarTagResolutionRules.Count > 0)
+        if (scalarRules.Rules.Length > 0)
         {
-            foreach (var rule in _scalarTagResolutionRules)
+            foreach (var rule in scalarRules.Rules)
             {
                 var match = rule.Pattern.Match(scalar.Value);
                 if (!match.Success)
@@ -181,7 +182,7 @@ public abstract class SchemaBase : IYamlSchema
         ArgumentNullException.ThrowIfNull(scalar);
         ArgumentNullException.ThrowIfNull(type);
 
-        EnsureScalarRules();
+        var scalarRules = GetScalarRules();
 
         value = null;
 
@@ -198,18 +199,15 @@ public abstract class SchemaBase : IYamlSchema
         }
 
         // Parse only values if we have some rules
-        if (_mapTypeToScalarResolutionRuleList.Count > 0)
+        if (scalarRules.RulesByType.TryGetValue(type, out var rules))
         {
-            if (_mapTypeToScalarResolutionRuleList.TryGetValue(type, out var rules))
+            foreach (var rule in rules)
             {
-                foreach (var rule in rules)
+                var match = rule.Pattern.Match(scalar.Value);
+                if (match.Success)
                 {
-                    var match = rule.Pattern.Match(scalar.Value);
-                    if (match.Success)
-                    {
-                        value = rule.Decode(match);
-                        return true;
-                    }
+                    value = rule.Decode(match);
+                    return true;
                 }
             }
         }
@@ -268,7 +266,7 @@ public abstract class SchemaBase : IYamlSchema
     {
         // Make sure the tag is expanded to its long form
         var longTag = ShortenTag(tag);
-        _scalarTagResolutionRules.Add(new ScalarResolutionRule(longTag, regex, m => decode(m), encode is null ? null : m => encode((T)m), typeof(T)));
+        AddScalarRule(new ScalarResolutionRule(longTag, regex, m => decode(m), encode is null ? null : m => encode((T)m), typeof(T)));
     }
 
     /// <summary>Adds a scalar resolution rule for one or more CLR types.</summary>
@@ -276,7 +274,16 @@ public abstract class SchemaBase : IYamlSchema
     {
         // Make sure the tag is expanded to its long form
         var longTag = ShortenTag(tag);
-        _scalarTagResolutionRules.Add(new ScalarResolutionRule(longTag, regex, decode, encode, types));
+        AddScalarRule(new ScalarResolutionRule(longTag, regex, decode, encode, types));
+    }
+
+    private void AddScalarRule(ScalarResolutionRule rule)
+    {
+        lock (_lock)
+        {
+            _scalarTagResolutionRules.Add(rule);
+            _scalarRules = null;
+        }
     }
 
     /// <summary>Registers a default tag mapping for <typeparamref name="T"/>.</summary>
@@ -299,36 +306,44 @@ public abstract class SchemaBase : IYamlSchema
         }
     }
 
-    private void EnsureScalarRules()
+    private ScalarRuleSet GetScalarRules() => _scalarRules ?? CreateScalarRules();
+
+    private ScalarRuleSet CreateScalarRules()
     {
         lock (_lock)
         {
-            if (_needFirstUpdate || _updateCounter != _scalarTagResolutionRules.Count)
+            // Another thread can have created the rules in the meantime
+            if (_scalarRules is { } existing)
+                return existing;
+
+            if (_needFirstUpdate)
             {
                 PrepareScalarRules();
-                Update();
                 _needFirstUpdate = false;
             }
-        }
-    }
 
-    private void Update()
-    {
-        _mapTypeToScalarResolutionRuleList.Clear();
-        foreach (var rule in _scalarTagResolutionRules)
-        {
-            var types = rule.GetTypeOfValue();
-            foreach (var type in types)
+            var rulesByType = new Dictionary<Type, List<ScalarResolutionRule>>();
+            foreach (var rule in _scalarTagResolutionRules)
             {
-                if (!_mapTypeToScalarResolutionRuleList.ContainsKey(type))
-                    _mapTypeToScalarResolutionRuleList[type] = new List<ScalarResolutionRule>();
-                _mapTypeToScalarResolutionRuleList[type].Add(rule);
-            }
-        }
+                foreach (var type in rule.GetTypeOfValue())
+                {
+                    if (!rulesByType.TryGetValue(type, out var rules))
+                    {
+                        rules = [];
+                        rulesByType.Add(type, rules);
+                    }
 
-        // Update the counter
-        _updateCounter = _scalarTagResolutionRules.Count;
+                    rules.Add(rule);
+                }
+            }
+
+            var result = new ScalarRuleSet([.. _scalarTagResolutionRules], rulesByType);
+            _scalarRules = result;
+            return result;
+        }
     }
+
+    private sealed record ScalarRuleSet(ScalarResolutionRule[] Rules, Dictionary<Type, List<ScalarResolutionRule>> RulesByType);
 
     private class ScalarResolutionRule
     {

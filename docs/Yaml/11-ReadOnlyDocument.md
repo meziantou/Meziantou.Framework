@@ -57,7 +57,7 @@ A [YamlElement](cref:Meziantou.Framework.Yaml.YamlElement) is a small struct. [K
 | Write a node | [WriteTo](cref:Meziantou.Framework.Yaml.YamlElement.WriteTo), with a [UTF-8 writer](12-Utf8Writer.md#copy-a-read-only-document) |
 | Keep a node after the document is disposed | [Clone](cref:Meziantou.Framework.Yaml.YamlElement.Clone) |
 
-The number methods read plain scalars in the notation of the core schema; a quoted scalar is a string, and they return `false` for it. [ValueEquals](cref:Meziantou.Framework.Yaml.YamlElement.ValueEquals) and [TryGetProperty](cref:Meziantou.Framework.Yaml.YamlElement.TryGetProperty) take a string, a span of characters or UTF-8 bytes, and allocate nothing.
+The number and boolean methods read plain scalars in the notations of the core schema: `12`, `0x1F` or `0o17` for an integer, and also `1.5e3`, `.inf` or `.nan` for a floating-point number. They return `false` for the other scalars: a quoted scalar is a string, and so is a scalar with the tag `!!str`. [ValueEquals](cref:Meziantou.Framework.Yaml.YamlElement.ValueEquals) and [TryGetProperty](cref:Meziantou.Framework.Yaml.YamlElement.TryGetProperty) take a string, a span of characters or UTF-8 bytes, and allocate nothing.
 
 ## Keep a node
 

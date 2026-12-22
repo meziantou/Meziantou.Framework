@@ -135,6 +135,90 @@ field2: *data
     }
 
     [Fact]
+    public void Deserialize_AliasExpansionBudget_SpansTheNodesOfTheDocument()
+    {
+        // Each alias creates 4 nodes
+        const string Yaml = "k0: [&a [1, 2, 3], *a]\nk1: [&a [1, 2, 3], *a]\nk2: [&a [1, 2, 3], *a]\n";
+
+        var value = YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = 12 });
+        Assert.HasCount(3, value!);
+
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = 11 }));
+        Assert.Contains("alias expansion", exception.Message);
+    }
+
+    [Fact]
+    public void Deserialize_AliasExpansionBudget_SpansTheBufferedNodes()
+    {
+        const string Yaml = "- { Value: [&a [1, 2, 3], *a], $type: item }\n- { Value: [&a [1, 2, 3], *a], $type: item }\n";
+
+        var value = YamlSerializer.Deserialize<List<NodeHolder>>(Yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = 8 });
+        Assert.HasCount(2, value!);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<List<NodeHolder>>(Yaml, new YamlSerializerOptions { MaxAliasExpansionNodeCount = 7 }));
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(NodeHolderItem), "item")]
+    private abstract class NodeHolder
+    {
+        public YamlNode? Value { get; set; }
+    }
+
+    private sealed class NodeHolderItem : NodeHolder;
+
+    // The collections that contain the value read as a node count too
+    [Theory]
+    [InlineData(YamlReferenceHandling.None)]
+    [InlineData(YamlReferenceHandling.Preserve)]
+    public void Deserialize_NestedNode_AliasExpansionIsLimitedByMaxDepth(YamlReferenceHandling referenceHandling)
+    {
+        const string Yaml = "first: [[x]]\nroot: [&a [x], [*a]]\n";
+        const string YamlInList = "- first: [[x]]\n  root: [&a [x], [*a]]\n";
+        var options = new YamlSerializerOptions { MaxDepth = 4, ReferenceHandling = referenceHandling };
+        Assert.HasCount(2, YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, options)!);
+        Assert.Single(YamlSerializer.Deserialize<List<Dictionary<string, YamlNode>>>(YamlInList, options with { MaxDepth = 5 })!);
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<List<Dictionary<string, YamlNode>>>(YamlInList, options)).Message);
+
+        options = options with { MaxDepth = 3 };
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Dictionary<string, YamlNode>>(Yaml, options)).Message);
+    }
+
+    [Theory]
+    [InlineData("- &a [[x]]\n- [*a]\n", 4)]
+    [InlineData("- &a {k: [x]}\n- {k: *a}\n", 4)]
+    [InlineData("- &a [x]\n- &b [*a]\n- &c [*b]\n- *c\n", 4)]
+    [InlineData("- &a [&b [x]]\n- [*b]\n- *a\n", 3)]
+    [InlineData("- &a x\n- [[*a]]\n", 3)]
+    [InlineData("- &a []\n- [*a]\n", 3)]
+    public void Load_AliasExpansion_IsLimitedByMaxDepth(string yaml, int depth)
+    {
+        var allowed = new YamlSerializerOptions { MaxDepth = depth };
+        Assert.Equal(depth, GetDepth(YamlStream.Load(new StringReader(yaml), allowed)[0].Contents!));
+        Assert.Equal(depth, GetDepth(YamlSerializer.Deserialize<YamlNode>(yaml, allowed)!));
+
+        var rejected = new YamlSerializerOptions { MaxDepth = depth - 1 };
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml), rejected)).Message);
+        Assert.Contains("maximum nesting depth", Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<YamlNode>(yaml, rejected)).Message);
+
+        static int GetDepth(YamlNode node) => node switch
+        {
+            YamlSequence sequence => 1 + sequence.Select(GetDepth).DefaultIfEmpty().Max(),
+            YamlMapping mapping => 1 + mapping.Select(entry => Math.Max(GetDepth(entry.Key), GetDepth(entry.Value!))).DefaultIfEmpty().Max(),
+            _ => 0,
+        };
+    }
+
+    [Fact]
+    public void Load_ChainOfDeepAliases_IsRejected()
+    {
+        var yaml = "- &a0 x\n" + string.Concat(Enumerable.Range(1, 50).Select(i => $"- &a{i} {new string('[', 61)}*a{i - 1}{new string(']', 61)}\n"));
+
+        var exception = Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml)));
+        Assert.Contains("maximum nesting depth of 64", exception.Message);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<YamlNode>(yaml));
+    }
+
+    [Fact]
     public void Load_WithAllowAliasesFalse_RejectsAliases()
     {
         // Previously unreachable: YamlStream.Load had no overload accepting options.

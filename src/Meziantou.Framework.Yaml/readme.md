@@ -1146,6 +1146,9 @@ NativeAOT and trimming understand.
 | `MFY005` | Error | A `[YamlSourceGenerationOptions]` value is invalid. |
 | `MFY006` | Error | A converter type is invalid. |
 | `MFY007` | Error | A serializable type, or the element or key type of a serializable collection, is not supported. |
+| `MFY008` | Error | The context type, or one of its containing types, is `file`-local. |
+| `MFY009` | Error | A parameter of the deserialization constructor is not supported (`ref` or `out`, a span, or a type the context cannot use). |
+| `MFY010` | Error | The type of a member cannot be used by the context: not accessible, `file`-local, or obsolete with an error. |
 | `MFY020` | Error | `[YamlDerivedTypeMapping]` declares a type that is not assignable to the base type. |
 | `MFY021` | Warning | The base type of a `[YamlDerivedTypeMapping]` has no `[YamlPolymorphic]`; serializer defaults are used. |
 | `MFY022` | Warning | An open generic derived type cannot be closed for the base type and is ignored. |
@@ -1326,6 +1329,9 @@ Use `TryDeserialize` when a failure is expected and an exception is not wanted.
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `MaxDepth` | `64` | Caps the nesting depth of mappings and sequences while reading and writing. `0` means the default. |
+| `MaxInputLength` | `0` | Caps the length of the input, in UTF-8 bytes. `0` means no limit. |
+| `MaxNodeCount` | `0` | Caps the number of scalars, aliases, mappings and sequences of the input. `0` means no limit. |
+| `MaxTagLength` | `1024` | Caps the length of a tag once its `%TAG` prefix is added, in UTF-8 bytes. `0` means the default. |
 | `AllowAnchors` | `true` | Rejects documents declaring anchors. |
 | `AllowAliases` | `true` | Rejects documents using aliases, which prevents alias-expansion amplification. |
 | `MaxAliasExpansionNodeCount` | `100000` | Caps how many nodes aliases may materialize when building a `YamlNode` model. `0` means the default. |
@@ -1337,6 +1343,8 @@ Use `TryDeserialize` when a failure is expected and an exception is not wanted.
 var options = new YamlSerializerOptions
 {
     MaxDepth = 32,
+    MaxInputLength = 1_000_000,
+    MaxNodeCount = 50_000,
     AllowAnchors = false,
     AllowAliases = false,
     UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow,

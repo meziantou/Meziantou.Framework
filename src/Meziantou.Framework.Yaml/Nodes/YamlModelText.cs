@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Yaml.Events;
 using Meziantou.Framework.Yaml.Tokens;
 using DocumentStart = Meziantou.Framework.Yaml.Events.DocumentStart;
@@ -47,7 +48,8 @@ internal static class YamlModelText
         }
 
         var documentIndex = 0;
-        foreach (var evnt in new YamlNodeEventEnumerator(node))
+        using var events = new YamlNodeEventEnumerator(node);
+        foreach (var evnt in events)
         {
             if (evnt is DocumentStart documentStart)
             {
@@ -70,6 +72,106 @@ internal static class YamlModelText
     // be built in code since the default MaxDepth of a load is 64, gets its events, which the emitter writes without
     // recursion whatever the depth
     private const int MaxDirectDepth = 256;
+
+    /// <summary>
+    /// The depth at which a walk over the nodes checks that no node contains itself, which would make the walk endless: the
+    /// other walks, whose nodes are less nested, do not need the check.
+    /// </summary>
+    internal const int CycleCheckDepth = 256;
+
+    /// <summary>Throws when a collection of the model contains itself.</summary>
+    /// <remarks>The nodes do not know their parents, and changing one can close a cycle elsewhere: a cycle is found when the model is written or copied, not when a node is added.</remarks>
+    /// <exception cref="YamlException">A node contains itself.</exception>
+    internal static void ThrowIfCyclic(IYamlModelNode root)
+    {
+        // The depth-first walk visits each instance once. The value of a node is true until its children are all visited.
+        var isOpen = new Dictionary<YamlNode, bool>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(YamlNode Node, bool IsDone)>();
+        switch (root)
+        {
+            case YamlStream stream:
+                foreach (var document in stream)
+                {
+                    Visit(document.Contents);
+                    Walk();
+                }
+
+                break;
+
+            case YamlStreamDocument document:
+                Visit(document.Contents);
+                break;
+
+            case YamlNode node:
+                Visit(node);
+                break;
+        }
+
+        Walk();
+
+        void Visit(YamlNode? node)
+        {
+            if (node is not YamlContainer)
+                return;
+
+            if (!isOpen.TryGetValue(node, out var open))
+            {
+                pending.Push((node, IsDone: false));
+            }
+            else if (open)
+            {
+                throw new YamlException($"A {(node is YamlMapping ? "mapping" : "sequence")} of the YAML model contains itself: it cannot be written or copied.");
+            }
+        }
+
+        void Walk()
+        {
+            while (pending.TryPop(out var current))
+            {
+                if (current.IsDone)
+                {
+                    isOpen[current.Node] = false;
+                    continue;
+                }
+
+                // The node was pushed by several parents and is already visited
+                if (!isOpen.TryAdd(current.Node, true))
+                    continue;
+
+                pending.Push((current.Node, IsDone: true));
+                switch (current.Node)
+                {
+                    case YamlMapping mapping:
+                        for (var i = 0; i < mapping.Count; i++)
+                        {
+                            Visit(mapping.GetKey(i));
+                            Visit(mapping.GetValue(i));
+                        }
+
+                        break;
+
+                    case YamlSequence sequence:
+                        for (var i = 0; i < sequence.Count; i++)
+                        {
+                            Visit(sequence[i]);
+                        }
+
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>Checks the stack before the recursive copy of a collection.</summary>
+    internal static void EnsureCanCopyChildren(YamlContainer node)
+    {
+        if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return;
+
+        // The copy of a node that contains itself always ends here
+        ThrowIfCyclic(node);
+        throw new YamlException("The YAML model is nested too deeply to be copied on the current thread. Copy it on a thread with a larger stack.");
+    }
 
     // The events of the loop above, with the nodes in place of the events of their contents
     private static void WriteDirectly(IYamlModelNode node, Emitter emitter, bool suppressDocumentTags, TagDirectiveCollection? declaredTags)
@@ -108,7 +210,8 @@ internal static class YamlModelText
                 if (depth > MaxDirectDepth)
                 {
                     emitter.Emit(documentStart);
-                    foreach (var evnt in new YamlNodeEventEnumerator(contents))
+                    using var events = new YamlNodeEventEnumerator(contents);
+                    foreach (var evnt in events)
                     {
                         emitter.Emit(evnt);
                     }
@@ -137,7 +240,8 @@ internal static class YamlModelText
             // The events of the document after its start, which is the copy
             emitter.Emit(documentStart);
             var isStart = true;
-            foreach (var evnt in new YamlNodeEventEnumerator(document))
+            using var events = new YamlNodeEventEnumerator(document);
+            foreach (var evnt in events)
             {
                 if (!isStart)
                 {
@@ -168,6 +272,7 @@ internal static class YamlModelText
             return hasTag;
 
         var maxDepth = 1;
+        var isCycleChecked = false;
 
         var pending = new Stack<(YamlNode Node, int Depth)>();
         pending.Push((root, 1));
@@ -175,6 +280,12 @@ internal static class YamlModelText
         {
             maxDepth = Math.Max(maxDepth, current.Depth);
             var childDepth = current.Depth + 1;
+            if (current.Depth > CycleCheckDepth && !isCycleChecked)
+            {
+                ThrowIfCyclic(root);
+                isCycleChecked = true;
+            }
+
             switch (current.Node)
             {
                 case YamlMapping mapping:

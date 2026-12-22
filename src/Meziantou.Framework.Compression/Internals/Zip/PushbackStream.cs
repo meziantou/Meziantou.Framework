@@ -30,7 +30,7 @@ internal sealed class PushbackStream : ReadOnlyStreamBase
         set => throw new NotSupportedException();
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (buffer.IsEmpty)
             return 0;

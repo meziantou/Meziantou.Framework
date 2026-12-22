@@ -43,7 +43,7 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
         _finished = outputLength == 0;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_failed)

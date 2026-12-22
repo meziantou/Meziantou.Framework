@@ -34,7 +34,7 @@ internal sealed class ChecksumVerifyingStream : ReadOnlyStreamBase
 
     public override long Length => _expectedLength >= 0 ? _expectedLength : throw new NotSupportedException();
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_expectedLength >= 0)
         {

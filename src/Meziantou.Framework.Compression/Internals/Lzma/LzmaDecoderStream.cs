@@ -60,7 +60,7 @@ internal sealed class LzmaDecoderStream : ReadOnlyStreamBase
 
     public override long Length => _outputLength >= 0 ? _outputLength : throw new NotSupportedException();
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)

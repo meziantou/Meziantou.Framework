@@ -23,7 +23,7 @@ internal sealed class ZipDeflateEndStream : ReadOnlyStreamBase
         _decoder = new Deflate64DecoderStream(new NonClosingStream(input), deflate64, leaveOpen: false);
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_ended || buffer.IsEmpty)
             return 0;

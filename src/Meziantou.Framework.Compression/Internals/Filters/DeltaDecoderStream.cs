@@ -26,7 +26,7 @@ internal sealed class DeltaDecoderStream : ReadOnlyStreamBase
         _leaveOpen = leaveOpen;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var read = _input.Read(buffer);

@@ -1,6 +1,4 @@
-using Meziantou.Framework.Compression.Internals.IO;
-
-namespace Meziantou.Framework.Compression.Internals.Lzma;
+namespace Meziantou.Framework.Compression.Internals.IO;
 
 /// <summary>
 /// The compressed output of a compression stream: the encoders write to memory, and the compression stream copies the

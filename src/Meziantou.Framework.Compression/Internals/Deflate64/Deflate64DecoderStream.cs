@@ -71,7 +71,7 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
 
     /// <summary>
     /// Gets the bytes read from the input after the end of the final block (from the next byte boundary), once
-    /// <see cref="Read(Span{byte})"/> has returned 0.
+    /// <see cref="ReadCore(Span{byte})"/> has returned 0.
     /// </summary>
     public ReadOnlyMemory<byte> GetUnconsumedInput()
     {
@@ -81,7 +81,7 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         return _unconsumedInput ??= _reader.GetUnconsumedBytes();
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 

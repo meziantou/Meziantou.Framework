@@ -68,7 +68,7 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
         Disposed,
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_state is State.Disposed, this);
 

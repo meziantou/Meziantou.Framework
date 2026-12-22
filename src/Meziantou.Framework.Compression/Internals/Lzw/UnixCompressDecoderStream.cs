@@ -53,7 +53,7 @@ internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
         _stackTop = _stack.Length;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_headerRead)

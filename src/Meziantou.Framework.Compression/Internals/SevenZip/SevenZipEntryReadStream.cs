@@ -21,7 +21,7 @@ internal sealed class SevenZipEntryReadStream : ReadOnlyStreamBase
         _encrypted = encrypted;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_remaining <= 0 || buffer.IsEmpty)

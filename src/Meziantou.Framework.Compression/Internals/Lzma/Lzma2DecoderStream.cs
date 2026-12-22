@@ -40,7 +40,7 @@ internal sealed class Lzma2DecoderStream : ReadOnlyStreamBase
     /// <summary>Gets a value indicating whether the end of the LZMA2 stream was read.</summary>
     internal bool IsFinished => _finished && _pending == _decoder.WindowPosition;
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)

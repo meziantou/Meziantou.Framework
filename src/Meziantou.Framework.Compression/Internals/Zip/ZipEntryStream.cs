@@ -39,7 +39,7 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
         _isValid = isValid;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_isValid is not null && !_isValid())
             throw new InvalidOperationException("The reader moved past this entry: its content can no longer be read.");

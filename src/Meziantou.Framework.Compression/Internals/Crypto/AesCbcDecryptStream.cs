@@ -36,7 +36,7 @@ internal sealed class AesCbcDecryptStream : ReadOnlyStreamBase
         _iv = iv.ToArray();
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (buffer.IsEmpty)
             return 0;

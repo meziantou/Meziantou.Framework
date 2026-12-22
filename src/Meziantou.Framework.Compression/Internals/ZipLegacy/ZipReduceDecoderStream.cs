@@ -49,7 +49,7 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
         _distanceShift = 8 - compressionFactor;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_followersRead && _remaining > 0)

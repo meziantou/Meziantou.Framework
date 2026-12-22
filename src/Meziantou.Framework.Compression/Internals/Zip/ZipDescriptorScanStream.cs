@@ -39,7 +39,7 @@ internal sealed class ZipDescriptorScanStream : ReadOnlyStreamBase
     /// <summary>Gets the data descriptor, once the content is read to its end.</summary>
     public ZipDataDescriptor? Descriptor { get; private set; }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (Descriptor is not null || buffer.IsEmpty)
             return 0;

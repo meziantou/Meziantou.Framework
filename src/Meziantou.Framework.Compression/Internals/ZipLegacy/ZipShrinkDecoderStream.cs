@@ -42,7 +42,7 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
         _parents.AsSpan(FirstCode).Fill(Free);
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 

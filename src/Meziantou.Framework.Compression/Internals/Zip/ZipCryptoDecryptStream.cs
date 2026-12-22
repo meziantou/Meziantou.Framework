@@ -26,7 +26,7 @@ internal sealed class ZipCryptoDecryptStream : ReadOnlyStreamBase
 
     public static int Overhead => ZipCryptoKeys.HeaderLength;
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         var read = _input.Read(buffer);
         _keys.Decrypt(buffer[..read]);

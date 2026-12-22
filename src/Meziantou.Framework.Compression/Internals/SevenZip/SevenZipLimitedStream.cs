@@ -14,7 +14,7 @@ internal sealed class SevenZipLimitedStream : ReadOnlyStreamBase
         _remaining = length;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_remaining <= 0 || buffer.IsEmpty)
             return 0;

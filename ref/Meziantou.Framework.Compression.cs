@@ -42,6 +42,15 @@ namespace Meziantou.Framework.Compression
         public override string ToString() => throw null;
     }
 
+    public sealed class ArchiveExtractionOptions
+    {
+        public System.Func<Meziantou.Framework.Compression.ArchiveEntry, string?>? EntryPathSelector { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
+        public int MaxEntryCount { get => throw null; set { } }
+        public long MaxTotalSize { get => throw null; set { } }
+        public bool OverwriteFiles { get => throw null; set { } }
+    }
+
     public static class ArchiveFile
     {
         public static Meziantou.Framework.Compression.ArchiveFormatInfo DetectFormat(System.IO.Stream stream) => throw null;
@@ -110,9 +119,13 @@ namespace Meziantou.Framework.Compression
     public sealed class ArchiveReaderOptions
     {
         public System.Text.Encoding? EntryNameEncoding { get => throw null; set { } }
+        public int MaxEntryCount { get => throw null; set { } }
+        public long MaxKeyDerivationIterations { get => throw null; set { } }
         public long MaxMemoryUsage { get => throw null; set { } }
+        public long MaxTemporaryFileSize { get => throw null; set { } }
         public string? Password { get => throw null; set { } }
         public System.Func<int, System.IO.Stream?>? VolumeResolver { get => throw null; set { } }
+        public System.Text.Encoding? ZipCryptoPasswordEncoding { get => throw null; set { } }
     }
 
     public sealed class BZip2CompressionOptions

@@ -44,7 +44,7 @@ internal static class ZstandardDecoderFactory
             _leaveOpen = leaveOpen;
         }
 
-        public override int Read(Span<byte> buffer)
+        protected override int ReadCore(Span<byte> buffer)
         {
             var output = _output ??= Decode();
             var count = Math.Min(buffer.Length, output.Length - _position);

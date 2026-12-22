@@ -46,7 +46,7 @@ internal sealed class XzReader : ReadOnlyStreamBase
         End,
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -90,7 +91,7 @@ internal sealed class CodecStreamCore
         if (buffer.IsEmpty)
             return 0;
 
-        await _input!.PrefetchAsync(cancellationToken).ConfigureAwait(false);
+        await _input!.FillAsync(1, cancellationToken).ConfigureAwait(false);
         return decoder.Read(buffer.Span);
     }
 

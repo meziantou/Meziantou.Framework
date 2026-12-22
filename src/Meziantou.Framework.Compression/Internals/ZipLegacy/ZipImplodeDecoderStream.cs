@@ -47,7 +47,7 @@ internal sealed class ZipImplodeDecoderStream : ReadOnlyStreamBase
         _reader = new LsbBitReader(input, 4096);
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_treesRead && _remaining > 0)

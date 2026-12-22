@@ -41,7 +41,7 @@ internal sealed class WinZipAesDecryptStream : ReadOnlyStreamBase
         _cipher = cipher;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (buffer.IsEmpty)
             return 0;

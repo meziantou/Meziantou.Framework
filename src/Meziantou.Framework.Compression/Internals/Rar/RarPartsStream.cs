@@ -18,7 +18,7 @@ internal sealed class RarPartsStream : ReadOnlyStreamBase
         _parts = parts;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (buffer.IsEmpty)
             return 0;

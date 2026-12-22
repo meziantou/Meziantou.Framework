@@ -393,7 +393,7 @@ public sealed class RarArchive : Archive
 
         public override long Length => inner.Length;
 
-        public override int Read(Span<byte> buffer)
+        protected override int ReadCore(Span<byte> buffer)
         {
             var read = inner.Read(buffer);
             if (read is 0 && !buffer.IsEmpty)

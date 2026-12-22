@@ -2948,6 +2948,47 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void SourceMaps_TheUrlsOfTheScriptsAreNotKeptForever()
+    {
+        var calls = new List<string>();
+        var mapper = new JsSourceMapper(url =>
+        {
+            calls.Add(url);
+            return null;
+        });
+        mapper.Add("added.js", JsSourceMap.Parse("""{"version":3,"sources":["a.js"],"mappings":"AAAA"}"""));
+
+        // A script chooses the URL of the code of eval: the resolver receives it as is
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var exception = Assert.Throws<JsException>(() => realm.Execute("eval('throw new Error(1)//# sourceURL=../../../etc/passwd')"));
+        mapper.MapLocation(exception.Location);
+        Assert.Equal(["../../../etc/passwd"], calls);
+
+        // The results are kept for a bounded number of URLs: the first one is resolved again
+        for (var i = 0; i < 10_000; i++)
+        {
+            mapper.MapLocation(new JsSourceLocation("script" + i.ToString(CultureInfo.InvariantCulture), 1, 1));
+        }
+
+        calls.Clear();
+        mapper.MapLocation(new JsSourceLocation("script9999", 1, 1));
+        Assert.Empty(calls);
+        mapper.MapLocation(new JsSourceLocation("script0", 1, 1));
+        Assert.Equal(["script0"], calls);
+
+        // The result of a URL of an unreasonable length is not kept
+        calls.Clear();
+        var longUrl = new string('a', 100_000);
+        mapper.MapLocation(new JsSourceLocation(longUrl, 1, 1));
+        mapper.MapLocation(new JsSourceLocation(longUrl, 1, 1));
+        Assert.Equal([longUrl, longUrl], calls);
+
+        // The source maps given to Add are always kept
+        Assert.Equal(new JsSourceLocation("a.js", 1, 1), mapper.MapLocation(new JsSourceLocation("added.js", 1, 1)));
+    }
+
+    [Fact]
     public void SourceMaps_SectionsAndSourceUrls()
     {
         var sourceMap = JsSourceMap.Parse("""

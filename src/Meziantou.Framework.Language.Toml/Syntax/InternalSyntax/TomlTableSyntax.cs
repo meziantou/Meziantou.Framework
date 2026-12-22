@@ -11,12 +11,12 @@ internal sealed class TomlTableSyntax : TomlEntrySyntax
     private readonly GreenNode _closeBracketToken;
 
     public TomlTableSyntax(SyntaxKind kind, GreenNode openBracketToken, GreenNode key, GreenNode closeBracketToken)
-        : this(kind, openBracketToken, key, closeBracketToken, diagnostics: null, annotations: null)
+        : this(kind, openBracketToken, key, closeBracketToken, hasSkippedTextOnItsLine: false, diagnostics: null, annotations: null)
     {
     }
 
-    private TomlTableSyntax(SyntaxKind kind, GreenNode openBracketToken, GreenNode key, GreenNode closeBracketToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
-        : base(kind, diagnostics, annotations)
+    private TomlTableSyntax(SyntaxKind kind, GreenNode openBracketToken, GreenNode key, GreenNode closeBracketToken, bool hasSkippedTextOnItsLine, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(kind, hasSkippedTextOnItsLine, diagnostics, annotations)
     {
         SlotCount = 3;
         AdjustFlagsAndWidth(openBracketToken);
@@ -35,8 +35,9 @@ internal sealed class TomlTableSyntax : TomlEntrySyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new TomlTableSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, diagnostics, GetAnnotations());
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, GetDiagnostics(), annotations);
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new TomlTableSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), HasSkippedTextOnItsLine, GetDiagnostics(), GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, HasSkippedTextOnItsLine, diagnostics, GetAnnotations());
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, HasSkippedTextOnItsLine, GetDiagnostics(), annotations);
+    public override TomlEntrySyntax WithSkippedTextOnItsLine() => new TomlTableSyntax((SyntaxKind)RawKind, _openBracketToken, _key, _closeBracketToken, hasSkippedTextOnItsLine: true, GetDiagnostics(), GetAnnotations());
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Toml.TomlTableSyntax(this, parent, position);
 }

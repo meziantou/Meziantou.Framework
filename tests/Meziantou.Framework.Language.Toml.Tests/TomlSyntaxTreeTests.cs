@@ -680,7 +680,7 @@ public sealed class TomlSyntaxTreeTests
 
     [Theory]
     [InlineData("[a\n", "[a\nx = 1\n")]
-    [InlineData("[a\r\n", "[a\r\nx = 1\n")]
+    [InlineData("[a\r\n", "[a\r\nx = 1\r\n")]
     [InlineData("a\n", "a\nx = 1\n")]
     [InlineData("a.\n", "a.\nx = 1\n")]
     [InlineData("a!b\n", "a!b\nx = 1\n")]
@@ -1232,5 +1232,224 @@ public sealed class TomlSyntaxTreeTests
 
         Assert.Equal(TextSpan.FromBounds(0, 3), property.Span);
         Assert.Equal("=", property.GetLastToken().Text);
+    }
+
+    [Fact]
+    public void GetValue_ManyPairsUnderALongHeader()
+    {
+        const int Count = 100_000;
+        var header = string.Join('.', Enumerable.Repeat("a", Count));
+        var pairs = string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"b{i}={i}\n")));
+        var inlinePairs = string.Join(',', Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"b{i}={i}")));
+        foreach (var root in new[] { TomlSyntaxTree.ParseText("[" + header + "]\n" + pairs).GetRoot(), TomlSyntaxTree.ParseText(header + "={" + inlinePairs + "}").GetRoot() })
+        {
+            Assert.Null(root.GetValue("nope"));
+            var last = root.GetKeyValues().Last();
+            Assert.HasCount(Count + 1, last.Names);
+            Assert.HasCount(Count + 1, last.Parts);
+            Assert.Equal("b99999", last.Names[^1]);
+            Assert.Same(last.Value, root.GetValue([.. last.Names]));
+        }
+    }
+
+    [Fact]
+    public void GetValue_ManyLookups()
+    {
+        const int Count = 50_000;
+        var root = TomlSyntaxTree.ParseText(string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"b{i}={i}\n")))).GetRoot();
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal(i, Assert.IsType<TomlIntegerSyntax>(root.GetValue(string.Create(CultureInfo.InvariantCulture, $"b{i}"))).Value);
+            Assert.HasCount(Count, root.RootProperties);
+        }
+    }
+
+    [Fact]
+    public void GetValue_ReturnsTheFirstOneInSourceOrder()
+    {
+        var root = TomlSyntaxTree.ParseText("a = { b.c = 1, b = { c = 2 } }\na.b.c = 3\n[[t]]\nx = 4\n[[t]]\nx = 5\n[a]\nb = 6\n").GetRoot();
+
+        Assert.Equal("1", root.GetValue("a", "b", "c")!.ToString());
+        Assert.Equal("{ c = 2 }", root.GetValue("a", "b")!.ToString());
+        Assert.Equal("4", root.GetValue("t", "x")!.ToString());
+        Assert.Null(root.GetValue("t"));
+        Assert.Equal(["a", "a.b.c", "a.b", "a.b.c", "a.b.c", "t.x", "t.x", "a.b"], root.GetKeyValues().Select(pair => string.Join('.', pair.Names)));
+    }
+
+    [Theory]
+    [InlineData("x=", "[", 200_000)]
+    [InlineData("x=", "{a=", 200_000)]
+    public void ParseText_ManyOpenBracketsInFrontOfALongLine(string start, string open, int count)
+    {
+        // Each open bracket asks whether the line starts the next entry
+        const int Depth = 1000;
+        var text = start + string.Concat(Enumerable.Repeat(open, Depth)) + "\n" + string.Join('.', Enumerable.Repeat("a", count)) + "=1\n";
+        var tree = TomlSyntaxTree.ParseText(text, new TomlParseOptions { MaxDepth = Depth });
+
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.HasCount(2, tree.GetRoot().Entries);
+        Assert.HasCount(count, tree.GetRoot().RootProperties[1].Key.Parts);
+    }
+
+    [Fact]
+    public void ParseText_ManyOpenBracketsInFrontOfManyComments()
+    {
+        // Each open bracket reads the token after the comments as a key, then as a value
+        const int Depth = 500;
+        var text = "x=" + string.Concat(Enumerable.Repeat("[{a=", Depth)) + "\n" + string.Concat(Enumerable.Repeat("#c\n", 200_000));
+        var tree = TomlSyntaxTree.ParseText(text, new TomlParseOptions { MaxDepth = Depth * 2 });
+
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.NotEmpty(tree.GetDiagnostics());
+    }
+
+    [Fact]
+    public void ReplaceValue_EndsTheLineOfAComment()
+    {
+        var value = SyntaxFactory.ParseValue("9 # c");
+        var root = TomlSyntaxTree.ParseText("x = [1, 2]\ny = { a = 1, b = 2 }\n").GetRoot();
+        var array = (TomlArraySyntax)root.RootProperties[0].Value;
+        var table = (TomlInlineTableSyntax)root.RootProperties[1].Value;
+
+        Check("x = [9 # c\n, 2]\n", root.ReplaceNode(array.Elements[0], value));
+        Check("x = [1, 9 # c\n]\n", root.ReplaceNode(array.Elements[1], value));
+        Check("x = [9 # c\n, 1, 2]\n", root.ReplaceNode(array, array.WithElements(array.Elements.Insert(0, value))));
+        Check("y = { a = 9 # c\n, b = 2 }\n", root.ReplaceNode(table.Properties[0].Value, value));
+        Check("y = { a = 1, b = 9 # c\n}\n", root.ReplaceNode(table.Properties[1].Value, value));
+        Check("x = 9 # c\n", root.ReplaceNode(array, value.WithTrailingTrivia([.. value.GetTrailingTrivia(), SyntaxFactory.LineFeed])));
+
+        // The array keeps the comment at the end of a line that nothing follows
+        Assert.Equal("[1, 2] # c", SyntaxFactory.ParseValue("[1, 2] # c").ToFullString());
+
+        static void Check(string expected, TomlDocumentSyntax edited)
+        {
+            Assert.Contains(expected, edited.ToFullString());
+            Assert.True(SyntaxFactory.AreEquivalent(TomlSyntaxTree.ParseText(edited.ToFullString()).GetRoot(), edited));
+            Assert.Empty(TomlSyntaxTree.Create(edited).GetDiagnostics());
+        }
+    }
+
+    [Fact]
+    public void ReplaceValue_EndsTheLineOfAComment_WithTheLineBreakOfTheArray()
+    {
+        var root = TomlSyntaxTree.ParseText("x = [\r\n  1, 2\r\n]\r\n").GetRoot();
+        var array = (TomlArraySyntax)root.RootProperties[0].Value;
+
+        Assert.Equal("x = [\r\n  9 # c\r\n, 2\r\n]\r\n", root.ReplaceNode(array.Elements[0], SyntaxFactory.ParseValue("9 # c").WithLeadingTrivia(array.Elements[0].GetLeadingTrivia())).ToFullString());
+    }
+
+    [Theory]
+    [InlineData("\n5")]
+    [InlineData("# c\n5")]
+    public void ReplaceValue_OnAnotherLine_Throws(string text)
+    {
+        var root = TomlSyntaxTree.ParseText("y = 1\nz = { a = 1 }\n").GetRoot();
+        var value = SyntaxFactory.ParseValue(text);
+
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(root.RootProperties[0].Value, value));
+        Assert.Throws<ArgumentException>(() => root.ReplaceNode(((TomlInlineTableSyntax)root.RootProperties[1].Value).Properties[0].Value, value));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.TomlProperty("y", value));
+    }
+
+    [Theory]
+    [InlineData("k = 1\n[a] junk = 2\nx = 1\n", 1, "k = 1\nx = 1\n")]
+    [InlineData("a = 1 b = 2\n", 0, "")]
+    [InlineData("a = 1 b = 2 # c\nc = 3\n", 0, "c = 3\n")]
+    [InlineData("a = 1 ] x\n]foo\nc = 3\n", 0, "]foo\nc = 3\n")]
+    [InlineData("a = 1\n]foo\nc = 3\n", 0, "]foo\nc = 3\n")]
+    public void RemoveNode_RemovesTheTextSkippedAfterIt(string text, int index, string expected)
+    {
+        var root = TomlSyntaxTree.ParseText(text).GetRoot();
+
+        Assert.Equal(expected, root.RemoveNode(root.Entries[index], SyntaxRemoveOptions.KeepNoTrivia)!.ToFullString());
+        Assert.Equal(expected, root.WithEntries(root.Entries.RemoveAt(index)).ToFullString());
+    }
+
+    [Fact]
+    public void RemoveNode_KeepsTheCommentsInFrontOfTheTextSkippedAfterIt()
+    {
+        var root = TomlSyntaxTree.ParseText("k = 1\n# c\na = 1 b = 2\nx = 1\n").GetRoot();
+
+        Assert.Equal("k = 1\n# c\nx = 1\n", root.RemoveNode(root.Entries[1], SyntaxRemoveOptions.KeepLeadingTrivia)!.ToFullString());
+
+        root = TomlSyntaxTree.ParseText("# c\na = 1 b = 2\n").GetRoot();
+        Assert.Equal("# c\n", root.RemoveNode(root.Entries[0], SyntaxRemoveOptions.KeepLeadingTrivia)!.ToFullString());
+    }
+
+    [Fact]
+    public void Edits_KeepTheTextSkippedAfterAnEntryOnItsLine()
+    {
+        var root = TomlSyntaxTree.ParseText("a = 1 b = 2\nx = 1\n").GetRoot();
+        var added = SyntaxFactory.TomlProperty("n", SyntaxFactory.TomlInteger(1));
+
+        Assert.Equal("a = 5 b = 2\nx = 1\n", root.ReplaceNode(root.RootProperties[0].Value, SyntaxFactory.TomlInteger(5).WithTrailingTrivia(SyntaxFactory.Space)).ToFullString());
+        Assert.Equal("a = 1 b = 2\nn = 1\nx = 1\n", root.InsertNodesAfter(root.Entries[0], [added]).ToFullString());
+        Assert.Equal("n = 1\na = 1 b = 2\nx = 1\n", root.InsertNodesBefore(root.Entries[0], [added]).ToFullString());
+        Assert.Equal("n = 1 b = 2\nx = 1\n", root.ReplaceNode(root.Entries[0], added.WithTrailingTrivia(SyntaxFactory.Space)).ToFullString());
+        Assert.Equal("a = 1 b = 2\nn = 1\nx = 1\n", root.InsertNodesAfter(root.Entries[1], [added]).ToFullString());
+    }
+
+    [Fact]
+    public void InsertAtStart_KeepsTheByteOrderMarkFirst()
+    {
+        var added = SyntaxFactory.TomlProperty("b", SyntaxFactory.TomlInteger(2));
+        var root = TomlSyntaxTree.ParseText("\uFEFFa = 1\n").GetRoot();
+
+        Assert.Equal("\uFEFFb = 2\na = 1\n", root.InsertNodesBefore(root.Entries[0], [added]).ToFullString());
+        Assert.Equal("\uFEFFb = 2\na = 1\n", root.WithEntries(root.Entries.Insert(0, added)).ToFullString());
+        Assert.Equal("\uFEFFb = 2\n", TomlSyntaxTree.ParseText("\uFEFF").GetRoot().AddEntries(added).ToFullString());
+        Assert.Equal("\uFEFFb = 2\n\n", TomlSyntaxTree.ParseText("\uFEFF\n").GetRoot().AddEntries(added).ToFullString());
+        Assert.Equal("\uFEFF# c\nb = 2\n", TomlSyntaxTree.ParseText("\uFEFF# c\n").GetRoot().AddEntries(added).ToFullString());
+
+        // Anywhere else, it is whitespace TOML does not allow, which an edit leaves where it is
+        root = TomlSyntaxTree.ParseText("a = 1\n\uFEFFc = 1\n").GetRoot();
+        Assert.Equal("a = 1\n\uFEFFc = 1\nb = 2\n", root.AddEntries(added).ToFullString());
+    }
+
+    [Theory]
+    [InlineData("a = 1\r\n", "a = 1\r\nb = [ # c\r\n1\r\n]\r\n")]
+    [InlineData("a = 1", "a = 1\nb = [ # c\n1\n]\n")]
+    [InlineData("# c\r\na = 1", "# c\r\na = 1\r\nb = [ # c\r\n1\r\n]\r\n")]
+    [InlineData("# c\r\n# d", "# c\r\n# d\r\nb = [ # c\r\n1\r\n]\r\n")]
+    [InlineData("a = [\r\n  1\r\n]", "a = [\r\n  1\r\n]\r\nb = [ # c\r\n1\r\n]\r\n")]
+    public void AddEntries_UsesTheLineBreakOfTheDocument(string text, string expected)
+    {
+        var root = TomlSyntaxTree.ParseText(text).GetRoot();
+
+        Assert.Equal(expected, root.AddEntries(SyntaxFactory.TomlProperty("b", SyntaxFactory.ParseValue("[ # c\n1\n]"))).ToFullString());
+    }
+
+    [Fact]
+    public void ReplaceValue_KeepsTheCommentAtTheEndOfTheDocumentOnItsLine()
+    {
+        var root = TomlSyntaxTree.ParseText("a = 1\r\n# end\r\n").GetRoot();
+
+        Assert.Equal("a = \"x\"\r\n# end\r\n", root.ReplaceNode(root.RootProperties[0].Value, SyntaxFactory.TomlString("x")).ToFullString());
+        Assert.Equal("a = \"x\"\r\n# end\r\n", root.ReplaceNode(root.RootProperties[0], root.RootProperties[0].WithValue(SyntaxFactory.TomlString("x"))).ToFullString());
+    }
+
+    [Fact]
+    public void InsertBeforeASkippedLine_KeepsItOnItsLine()
+    {
+        var root = TomlSyntaxTree.ParseText("a = 1\n,\n").GetRoot();
+        var added = SyntaxFactory.TomlProperty("b", SyntaxFactory.ParseValue("9 # c"));
+
+        Assert.Equal("a = 1\nb = 9 # c\n,\n", root.InsertNodesBefore(root.Entries[1], [added]).ToFullString());
+        Assert.Equal("a = 1\nb = 9\n,\n", root.InsertNodesBefore(root.Entries[1], [added.WithTrailingTrivia()]).ToFullString());
+
+        // Nothing can follow the comment on its line, so the text that was there goes
+        root = TomlSyntaxTree.ParseText("a = 1 , 2\nx = 1\n").GetRoot();
+        Assert.Equal("b = 9 # c\nx = 1\n", root.ReplaceNode(root.Entries[0], added).ToFullString());
+    }
+
+    [Fact]
+    public void ParseText_SkippedTextOnTheLineAfterAnUnfinishedPair()
+    {
+        const string Text = "inline-t = { nest =\n\n[\\inlist]\n";
+        var tree = TomlSyntaxTree.ParseText(Text);
+
+        Assert.Equal(Text, tree.GetRoot().ToFullString());
+        Assert.NotEmpty(tree.GetDiagnostics());
     }
 }

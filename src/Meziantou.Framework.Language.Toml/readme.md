@@ -137,8 +137,8 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-Every entry of a document has to end its line, so `TomlDocument` and `AddEntries` add a line feed to an entry that does
-not already end with one. So does any edit that puts an entry in front of another: `ReplaceNode`, `InsertNodesAfter`,
+Every entry of a document has to end its line, so `TomlDocument` and `AddEntries` add a line break to an entry that does
+not already end with one: the first one of the document, or a line feed. So does any edit that puts an entry in front of another: `ReplaceNode`, `InsertNodesAfter`,
 `InsertNodesBefore`, or a rewriter. A comment in front of an entry gets a line break after it too, or it would hide the
 entry. `AddElements` and `AddProperties` lay new items out the way the array or inline table already is, on its line
 or one per line.
@@ -146,12 +146,18 @@ or one per line.
 `SyntaxFactory.ParseValue` reads a single value, which is the easiest way to get one written exactly as you want, such
 as a literal or multi-line string. The comments and blank lines after it are kept as its trailing trivia. A key defined
 twice in an inline table is not a grammar mistake, so `ParseValue` does not report it; the tree the value ends up in
-does.
+does. Its trivia is part of the value: put in place of another one with `ReplaceNode` or `TomlPropertySyntax.WithValue`,
+it does not keep the comment after the old value, while the `WithValue` method of a value, such as an integer, does.
+
+Edits keep the rest of the document reading as it did: a comment after an item of an array or of an inline table gets a
+line break when something follows it, the text the parser skipped after an entry on its line goes with that entry, and a
+byte order mark stays at the start of the document. There is no method that sets or removes a key by name: find the pair
+with `GetKeyValues` and edit its `Property`, or add an entry. `WithChanges` parses the whole text again.
 
 The factory methods refuse what TOML cannot hold rather than writing a document that does not read back: a string with
 a lone surrogate, whitespace other than spaces and tabs, a line break other than `\n` and `\r\n`, a comment with a
 control character, `Token` for a kind whose text is not fixed, such as a key or a number, or a key/value pair whose
-value starts with a line break or a comment.
+value starts with a line break or a comment. Replacing the value of a pair with one that does throws as well.
 
 ## Diagnostics
 
@@ -199,7 +205,7 @@ does `GetDiagnostics()` on a node that is part of a tree.
 
 A tree made from a root, with `WithRoot` or `Create`, reports the diagnostics of its text: it parses the text again,
 with its own options, the first time it is asked. So a duplicate removed by an edit is no longer reported, one the edit
-added is, and so is an edit that built nodes that do not read back as themselves, such as a comment that hides the
+added is, and so is an edit that built nodes that do not read back as themselves, such as a line break in front of an
 bracket after it. The nodes are kept as they are, and the root becomes the root of the tree when it was part of none,
 so the nodes you hold report the diagnostics of the tree too.
 

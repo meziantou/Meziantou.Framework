@@ -1,4 +1,8 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Email.Internals.Ltp;
+using Meziantou.Framework.Email.Internals.Ndb;
 
 namespace Meziantou.Framework.Email.Tests;
 
@@ -438,6 +442,68 @@ public sealed class PstWriterTests
         }
 
         return result;
+    }
+
+    /// <summary>The identifiers of the items of a heap have 14 bits for the index and 13 bits for the block in a file of 4K pages, 11 and 16 bits in the other files.</summary>
+    [Theory]
+    [InlineData(PstFormat.Ansi, 11)]
+    [InlineData(PstFormat.Unicode, 11)]
+    [InlineData(PstFormat.Unicode4K, 14)]
+    public void Heap_IdentifiersOfSeveralBlocks(PstFormat format, int indexBits)
+    {
+        var expected = Enumerable.Range(0, 100).Select(i => string.Concat(Enumerable.Repeat(i.ToString("D4", CultureInfo.InvariantCulture), format is PstFormat.Ansi ? 75 : 25))).ToList();
+        var message = new MapiMessageBuilder { Subject = "a" };
+        for (var i = 0; i < expected.Count; i++)
+        {
+            message.Properties.Set(new MapiPropertyTag((ushort)(0x6600 + i), MapiPropertyType.Unicode), expected[i]);
+        }
+
+        using var file = PstFile.Open(Write(new PstWriterOptions { Format = format, Encryption = PstEncryption.None }, writer => writer.RootFolder.AddItem(message)));
+        Assert.Empty(file.Validate());
+        var item = file.Store.IpmSubtree!.EnumerateItems().Single();
+        Assert.Equal(expected, Enumerable.Range(0, expected.Count).Select(i => item.Properties.GetValueOrDefault<string>((ushort)(0x6600 + i))));
+
+        // Read the identifiers without the library: the user root of the heap is the header of a B-tree of the properties, with one level
+        var blocks = file.Reader.GetNode(item.NodeId)!.ReadDataBlocks();
+        Assert.True(blocks.Length > 1);
+        var header = GetItem(BinaryPrimitives.ReadUInt32LittleEndian(blocks[0].AsSpan(4)));
+        Assert.Equal([0xB5, 2, 6, 0], header[..4]);
+        var records = GetItem(BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4)));
+        var usedBlocks = new HashSet<int>();
+        for (var offset = 0; offset < records.Length; offset += 8)
+        {
+            var id = BinaryPrimitives.ReadUInt16LittleEndian(records.AsSpan(offset));
+            if (id is >= 0x6600 and < 0x6700)
+            {
+                var hid = BinaryPrimitives.ReadUInt32LittleEndian(records.AsSpan(offset + 4));
+                usedBlocks.Add((int)(hid >> (5 + indexBits)));
+                Assert.Equal(expected[id - 0x6600], format is PstFormat.Ansi ? Encoding.ASCII.GetString(GetItem(hid)) : Encoding.Unicode.GetString(GetItem(hid)));
+            }
+        }
+
+        Assert.True(usedBlocks.Count > 1);
+
+        byte[] GetItem(uint hid)
+        {
+            Assert.Equal(0u, hid & 0x1F);
+            var index = (int)(hid >> 5) & ((1 << indexBits) - 1);
+            var block = blocks[(int)(hid >> (5 + indexBits))];
+            var pageMap = BinaryPrimitives.ReadUInt16LittleEndian(block);
+            var start = BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(pageMap + 4 + ((index - 1) * 2)));
+            var end = BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(pageMap + 4 + (index * 2)));
+            return block[start..end];
+        }
+    }
+
+    private static byte[] Write(PstWriterOptions options, Action<PstWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = PstWriter.Create(stream, options, leaveOpen: true))
+        {
+            write(writer);
+        }
+
+        return stream.ToArray();
     }
 
     private static byte[] LargeContent() => [.. Enumerable.Range(0, 100_000).Select(i => (byte)(i * 7))];

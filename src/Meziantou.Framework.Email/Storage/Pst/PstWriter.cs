@@ -206,7 +206,7 @@ public sealed class PstWriter : IDisposable
         }
 
         var nameMap = new NodeContent();
-        PropertyContextWriter.Write(nameMap, _names.CreateProperties().Select(property => new WriterProperty(property.Tag, property.Value)), _ndb.Layout.MaxLeafDataSize);
+        PropertyContextWriter.Write(nameMap, _names.CreateProperties().Select(property => new WriterProperty(property.Tag, property.Value)), _ndb.Layout);
         AddNode(Nids.NameToIdMap, nameMap, 0);
 
         _ndb.Complete();
@@ -376,6 +376,7 @@ public sealed class PstWriter : IDisposable
         {
             SetDefault(properties, PropertyIds.MessageCodepage, MapiPropertyType.Integer32, _string8Encoding.CodePage);
         }
+
         if (item.Recipients.Count > 0)
         {
             SetDefault(properties, PropertyIds.DisplayTo, StringType, string.Join("; ", to));
@@ -385,7 +386,7 @@ public sealed class PstWriter : IDisposable
 
         size += properties.Sum(property => (long)(property.Value?.Length ?? 0));
         Set(properties, PropertyIds.MessageSize, MapiPropertyType.Integer32, (int)Math.Min(int.MaxValue, size));
-        PropertyContextWriter.Write(node, properties, _ndb.Layout.MaxLeafDataSize);
+        PropertyContextWriter.Write(node, properties, _ndb.Layout);
         return (node, properties);
     }
 
@@ -439,7 +440,7 @@ public sealed class PstWriter : IDisposable
         }
 
         Set(properties, PropertyIds.AttachSize, MapiPropertyType.Integer32, (int)Math.Min(int.MaxValue, size));
-        PropertyContextWriter.Write(node, properties, _ndb.Layout.MaxLeafDataSize);
+        PropertyContextWriter.Write(node, properties, _ndb.Layout);
         return (node, properties, size);
     }
 
@@ -484,7 +485,7 @@ public sealed class PstWriter : IDisposable
 
         var properties = GetFolderProperties(folder, children.Count > 0);
         var pc = new NodeContent();
-        PropertyContextWriter.Write(pc, properties, _ndb.Layout.MaxLeafDataSize);
+        PropertyContextWriter.Write(pc, properties, _ndb.Layout);
         AddNode(folder.NodeId, pc, folder.Parent?.NodeId ?? folder.NodeId);
 
         if (folder.IsSearchFolder)
@@ -536,7 +537,7 @@ public sealed class PstWriter : IDisposable
         Set(properties, PropertyIds.ValidFolderMask, MapiPropertyType.Integer32, 0x89);
         Set(properties, PropertyIds.PstPassword, MapiPropertyType.Integer32, 0);
         var content = new NodeContent();
-        PropertyContextWriter.Write(content, properties, _ndb.Layout.MaxLeafDataSize);
+        PropertyContextWriter.Write(content, properties, _ndb.Layout);
         AddNode(Nids.MessageStore, content, 0);
     }
 

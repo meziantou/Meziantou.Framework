@@ -19,6 +19,7 @@ internal sealed class NdbLayout
         SubnodeLeafEntrySize = 12,
         SubnodeIntermediateEntrySize = 8,
         HeaderSize = 512,
+        HidIndexBits = 11,
     };
 
     public static NdbLayout Unicode { get; } = new()
@@ -37,6 +38,7 @@ internal sealed class NdbLayout
         SubnodeLeafEntrySize = 24,
         SubnodeIntermediateEntrySize = 16,
         HeaderSize = 564,
+        HidIndexBits = 11,
     };
 
     public static NdbLayout Unicode4K { get; } = new()
@@ -55,6 +57,7 @@ internal sealed class NdbLayout
         SubnodeLeafEntrySize = 24,
         SubnodeIntermediateEntrySize = 16,
         HeaderSize = 564,
+        HidIndexBits = 14,
     };
 
     public PstFormat Format { get; private init; }
@@ -103,6 +106,26 @@ internal sealed class NdbLayout
     public int HeaderSize { get; private init; }
 
     public int BrefSize => IdSize * 2;
+
+    /// <summary>
+    /// The number of bits of the index of the allocation in a heap identifier (HID), between the 5 bits of its type and the bits of the index of its block.
+    /// [MS-PST] 2.3.1.1 gives 11 bits, and 16 bits for the block. The files with 4K pages, which it does not describe, have 14 bits, and 13 bits for the block.
+    /// </summary>
+    public int HidIndexBits { get; private init; }
+
+    /// <summary>The maximum index of an allocation in a block of a heap. The indexes start at 1.</summary>
+    public int MaxHidIndex => (1 << HidIndexBits) - 1;
+
+    /// <summary>The maximum number of blocks of a heap that a heap identifier can refer to.</summary>
+    public int MaxHeapBlockCount => 1 << (32 - 5 - HidIndexBits);
+
+    /// <summary>Returns the heap identifier of an allocation.</summary>
+    /// <param name="blockIndex">The index of the block, from 0.</param>
+    /// <param name="index">The index of the allocation in the block, from 1.</param>
+    public uint CreateHid(int blockIndex, int index) => ((uint)blockIndex << (5 + HidIndexBits)) | ((uint)index << 5);
+
+    /// <summary>Returns the index of the block, from 0, and the index of the allocation in the block, from 1, of a heap identifier.</summary>
+    public (int BlockIndex, int Index) SplitHid(uint hid) => ((int)(hid >> (5 + HidIndexBits)), (int)(hid >> 5) & MaxHidIndex);
 
     public static NdbLayout Get(PstFormat format) => format switch
     {

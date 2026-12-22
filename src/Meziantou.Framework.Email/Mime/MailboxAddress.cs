@@ -167,14 +167,15 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
     internal bool CanBeWritten => GetWritableAddress().Length > 0;
 
     /// <summary>Returns the address as it is written, without its angle brackets: the characters that end it are quoted or removed.</summary>
-    private string GetWritableAddress()
+    private string GetWritableAddress() => GetWritableAddress(Address);
+
+    private static string GetWritableAddress(string address)
     {
-        if (IsValidAddress(Address))
+        if (IsValidAddress(address))
         {
-            return Address;
+            return address;
         }
 
-        var address = Address;
         if (address.AsSpan().IndexOfAny("<>\r\n") >= 0)
         {
             address = string.Concat(address.Where(c => c is not ('<' or '>' or '\r' or '\n')));
@@ -205,6 +206,12 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
         if (tokenizer.TryReadAddress(inAngleBrackets: true, out var result) && tokenizer.IsAtEnd)
         {
             return result;
+        }
+
+        // A comment or a quoted string that does not end would contain the closing angle bracket and the next addresses
+        if (address.AsSpan().IndexOfAny("()\"") >= 0)
+        {
+            return GetWritableAddress(string.Concat(address.Where(c => c is not ('(' or ')' or '"'))));
         }
 
         return address;

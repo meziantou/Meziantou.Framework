@@ -716,6 +716,20 @@ public sealed class MimeMessageTests
     }
 
     [Theory]
+    [InlineData("alice@ (", "alice@")]
+    [InlineData("\"alice", "alice")]
+    [InlineData("alice@example.com (a", "alice@example.com a")]
+    public void MailboxAddress_InvalidAddressDoesNotHideTheNextOne(string address, string expected)
+    {
+        var formatted = MailboxAddress.FormatList([new MailboxAddress("A", address), new MailboxAddress("B", "(b)\"@example.com"), new MailboxAddress("C", "c@example.com")]);
+        var addresses = MailboxAddress.ParseList(formatted);
+        Assert.Equal(["A", "B", "C"], addresses.Select(item => item.Name));
+        Assert.Equal(expected, addresses[0].Address);
+        Assert.Equal("c@example.com", addresses[2].Address);
+        Assert.Equal(formatted, MailboxAddress.FormatList(addresses));
+    }
+
+    [Theory]
     [InlineData("alice@example.com(comment)", "alice@example.com")]
     [InlineData("alice@example.com(a).org", "alice@example.com.org")]
     [InlineData("alice(comment)@example.com", "\"alice(comment)\"@example.com")]

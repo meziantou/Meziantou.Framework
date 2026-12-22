@@ -65,6 +65,101 @@ public sealed class PpmdRarTests
     }
 
     [Fact]
+    public void Initialize_SmallerMemory_BehavesAsANewModel()
+    {
+        // The size of the memory decides when the model restarts, even when the decoder has more memory
+        var data = Ppmd7Tests.CreateData("two-letters");
+        var model = new Ppmd7Model(1 << 16);
+        model.Init(32);
+        var packed = Encode(model, data);
+        Assert.True(model.RestartCount > 0);
+
+        var decoder = new PpmdRarDecoder();
+        foreach (var memorySize in (int[])[1 << 20, (1 << 18) + 3, 1 << 17])
+        {
+            Assert.True(decoder.Initialize(new ArrayByteSource(packed), 6, memorySize, resetModel: true, maxMemoryUsage: 1 << 30));
+            decoder.DecodeSymbol();
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(decoder.Initialize(new ArrayByteSource(packed), 32, 1 << 16, resetModel: true, maxMemoryUsage: 1 << 30));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 1 << 16);
+        foreach (var value in data)
+        {
+            Assert.Equal(value, decoder.DecodeSymbol());
+        }
+    }
+
+    [Fact]
+    public void Initialize_LargerMemoryEachTime_AllocatesLessThanTwiceTheLargest()
+    {
+        const int Megabyte = 1 << 20;
+        var decoder = new PpmdRarDecoder();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 1; i <= 40; i++)
+        {
+            Assert.True(decoder.Initialize(new ArrayByteSource([0, 0, 0, 0]), 8, i * Megabyte, resetModel: true, maxMemoryUsage: 40 * Megabyte));
+        }
+
+        // 1 + 2 + 4 + 8 + 16 + 32 + 40 MiB, instead of 820 MiB
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 110L * Megabyte);
+    }
+
+    [Fact]
+    public void Blocks_AlternateTheMemorySize()
+    {
+        // Each block has one byte, then asks for a new model
+        const int BlockCount = 400;
+        var data = new Rar29CraftedData();
+        for (var i = 0; i < BlockCount; i++)
+        {
+            data.PpmdBlock(4, 31 + (i % 2), EncodeBlock(4, 31 + (i % 2), [(byte)('a' + (i % 26)), 2, i is BlockCount - 1 ? (byte)2 : (byte)0]));
+        }
+
+        var expected = new byte[BlockCount];
+        for (var i = 0; i < BlockCount; i++)
+        {
+            expected[i] = (byte)('a' + (i % 26));
+        }
+
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar29(new RarCraftedEntry("data", data.ToArray(), BlockCount, 1 << 20) { Content = expected })));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using var content = archive.Entries[0].Open();
+        var actual = new byte[BlockCount];
+        content.ReadExactly(actual);
+        Assert.Equal(0, content.Read(new byte[1]));
+        Assert.Equal(expected, actual);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 100L << 20);
+    }
+
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(1000, false)]
+    public void Blocks_WithoutOutput(int blockCount, bool isValid)
+    {
+        var data = new Rar29CraftedData();
+        for (var i = 0; i < blockCount; i++)
+        {
+            data.PpmdBlock(4, 1 + (i % 2), EncodeBlock(4, 1 + (i % 2), [2, 0]));
+        }
+
+        var expected = "content"u8.ToArray();
+        data.PpmdBlock(6, 1, EncodeBlock(6, 1, [.. expected, 2, 2]));
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar29(new RarCraftedEntry("data", data.ToArray(), expected.Length, 1 << 20) { Content = expected })));
+        using var content = archive.Entries[0].Open();
+        var actual = new byte[expected.Length];
+        if (isValid)
+        {
+            content.ReadExactly(actual);
+            Assert.Equal(expected, actual);
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => content.ReadExactly(actual));
+        }
+    }
+
+    [Fact]
     public void Blocks_ContinueTheModel()
     {
         // RAR starts a new range coder for each PPMd block, and keeps the model unless the block resets it
@@ -171,7 +266,15 @@ public sealed class PpmdRarTests
         }
     }
 
-    private static byte[] Encode(Ppmd7Model model, byte[] data)
+    /// <summary>Encodes a PPMd block with a new model. The byte 2 starts an escape sequence: 0 for a new block, 2 for the end of the file.</summary>
+    internal static byte[] EncodeBlock(int order, int megabytes, byte[] data)
+    {
+        var model = new Ppmd7Model((uint)megabytes << 20);
+        model.Init(order);
+        return Encode(model, data);
+    }
+
+    internal static byte[] Encode(Ppmd7Model model, byte[] data)
     {
         var rangeEncoder = default(Ppmd7aTestRangeEncoder);
         var output = new MemoryStream();

@@ -60,4 +60,6 @@ RAR5 archives check the password when an entry is opened, or when the archive is
 
 - Creating RAR archives is not supported: the RAR compression format is proprietary.
 - The archives of RAR 1.5 and the encryption of RAR 2.0 throw a `NotSupportedException`, as the RAR 2.9 archives whose filters are not one of the standard filters of WinRAR.
+- The dictionary of a RAR5 entry can have up to 4 GiB, and more with the RAR 7 compression. Decoding an entry needs a window of the size of its dictionary, or of its content when it is smaller. When that is more than [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) (2 GiB by default), opening the entry throws an `InvalidDataException`: increase the limit to read it.
+- The data that ask for much more work than their size are rejected: more than 8 filters on the same block (RAR5 archives never have several ones), more than 8,192 filters that wait for their data, or more than 100 PPMd models in a row that decode nothing.
 - The NTFS streams, the access lists and the recovery records are ignored.

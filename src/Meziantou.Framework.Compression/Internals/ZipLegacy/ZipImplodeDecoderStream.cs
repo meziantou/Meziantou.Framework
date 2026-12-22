@@ -11,23 +11,46 @@ namespace Meziantou.Framework.Compression.Internals.ZipLegacy;
 /// from the length tree (the code 63 is followed by 8 more bits), plus 2, or 3 with a literal tree.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The trees are canonical Huffman codes (the codes of each length follow those of the shorter lengths, in the order of the
 /// values) whose bits are complemented. The bytes before the start of the data read as zeros, as Info-ZIP does.
+/// </para>
+/// <para>
+/// PKZIP 1.01 and 1.02 add 3 to the length with a window of 8 KiB, and 2 with a window of 4 KiB, whatever the number of trees
+/// (https://www.hanshq.net/zip2.html). No field of the archive tells it, but the data decode to another length with the wrong
+/// rule. When both rules differ, the data are read first and measured: the rule of the specification is used, unless only
+/// the other one gives the length of the content.
+/// </para>
 /// </remarks>
 internal sealed class ZipImplodeDecoderStream : ReadOnlyStreamBase
 {
     private const int WindowSize = 1 << 13;
 
+    // The bytes that a step needs in the buffer of the reader: the trees (3 times 257 bytes), or an item (at most 55 bits),
+    // and the 64 bits the reader keeps in advance
+    private const int TreesInput = (3 * 257) + 8;
+    private const int ItemInput = 16;
+
+    // The archives of PKZIP 1.01 and 1.02 are from 1989, and were stored on floppy disks: longer data are not measured
+    private const int MaxMeasuredLength = 16 * 1024 * 1024;
+
     private readonly Stream _input;
     private readonly bool _leaveOpen;
-    private readonly LsbBitReader _reader;
+    private readonly long _outputLength;
+    private readonly bool _largeWindow;
     private readonly bool _literalTree;
     private readonly int _distanceLowBits;
-    private readonly int _minimumLength;
     private readonly LsbHuffmanDecoder _literalCode = new(256);
     private readonly LsbHuffmanDecoder _lengthCode = new(64);
     private readonly LsbHuffmanDecoder _distanceCode = new(64);
     private readonly byte[] _window = new byte[WindowSize];
+
+    // The data read to be measured
+    private byte[] _measured = [];
+    private int _measuredLength;
+
+    private LsbBitReader? _reader;
+    private int _minimumLength;
     private long _position;
     private long _remaining;
     private bool _treesRead;
@@ -40,19 +63,139 @@ internal sealed class ZipImplodeDecoderStream : ReadOnlyStreamBase
         ArgumentOutOfRangeException.ThrowIfNegative(outputLength);
         _input = input;
         _leaveOpen = leaveOpen;
+        _outputLength = outputLength;
         _remaining = outputLength;
+        _largeWindow = largeWindow;
         _literalTree = literalTree;
         _distanceLowBits = largeWindow ? 7 : 6;
-        _minimumLength = literalTree ? 3 : 2;
-        _reader = new LsbBitReader(input, 4096);
     }
 
     protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_treesRead && _remaining > 0)
+        if (_remaining is 0 || buffer.IsEmpty)
+            return 0;
+
+        if (_reader is null)
         {
-            ReadTrees();
+            while (NeedsMeasuredData)
+            {
+                var read = _input.Read(GetMeasuredFreeSpace().Span);
+                if (read is 0)
+                    break;
+
+                _measuredLength += read;
+            }
+
+            _reader = CreateReader();
+        }
+
+        return Decode(_reader, buffer, asynchronous: false);
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_remaining is 0 || buffer.IsEmpty)
+            return 0;
+
+        if (_reader is null)
+        {
+            while (NeedsMeasuredData)
+            {
+                var read = await _input.ReadAsync(GetMeasuredFreeSpace(), cancellationToken).ConfigureAwait(false);
+                if (read is 0)
+                    break;
+
+                _measuredLength += read;
+            }
+
+            _reader = CreateReader();
+        }
+
+        while (true)
+        {
+            var read = Decode(_reader, buffer.Span, asynchronous: true);
+            if (read > 0)
+                return read;
+
+            await _reader.FillAsync(_treesRead ? ItemInput : TreesInput, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // The minimum length of a copy
+    private int StandardMinimumLength => _literalTree ? 3 : 2;
+
+    private int OldMinimumLength => _largeWindow ? 3 : 2;
+
+    private bool NeedsMeasuredData => StandardMinimumLength != OldMinimumLength && _measuredLength < MaxMeasuredLength;
+
+    private Memory<byte> GetMeasuredFreeSpace()
+    {
+        if (_measuredLength == _measured.Length)
+        {
+            Array.Resize(ref _measured, Math.Clamp(_measured.Length * 2, 16 * 1024, MaxMeasuredLength));
+        }
+
+        return _measured.AsMemory(_measuredLength);
+    }
+
+    private LsbBitReader CreateReader()
+    {
+        _minimumLength = StandardMinimumLength;
+        var input = _input;
+        if (_measuredLength > 0)
+        {
+            if (_measuredLength < MaxMeasuredLength && !HasOutputLength(StandardMinimumLength) && HasOutputLength(OldMinimumLength))
+            {
+                _minimumLength = OldMinimumLength;
+            }
+
+            input = new PrefixedStream(_measured, _measuredLength, _input, leaveOpen: true);
+            _measured = [];
+        }
+
+        return new LsbBitReader(input, 4096);
+    }
+
+    /// <summary>Gets a value indicating whether the measured data decode to the length of the content, and end there, with a minimum length of the copies.</summary>
+    private bool HasOutputLength(int minimumLength)
+    {
+        var reader = new LsbBitReader(new MemoryStream(_measured, 0, _measuredLength, writable: false), 4096);
+        try
+        {
+            ReadTrees(reader);
+            var length = 0L;
+            while (length < _outputLength)
+            {
+                if (ReadItem(reader, out _, out _, out var copyLength))
+                {
+                    length++;
+                }
+                else
+                {
+                    length += copyLength + minimumLength;
+                }
+            }
+
+            return length == _outputLength && !reader.TryRead(8, out _);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the reader.</summary>
+    private int Decode(LsbBitReader reader, Span<byte> buffer, bool asynchronous)
+    {
+        if (!_treesRead)
+        {
+            if (asynchronous && !reader.HasInput(TreesInput))
+                return 0;
+
+            ReadTrees(reader);
+            _treesRead = true;
         }
 
         var written = 0;
@@ -66,26 +209,45 @@ internal sealed class ZipImplodeDecoderStream : ReadOnlyStreamBase
                 continue;
             }
 
-            if (_reader.Read(1) is not 0)
-            {
-                var literal = _literalTree ? _literalCode.Decode(_reader) : (int)_reader.Read(8);
-                buffer[written++] = Output((byte)literal);
-                continue;
-            }
+            if (asynchronous && !reader.HasInput(ItemInput))
+                break;
 
-            var low = (int)_reader.Read(_distanceLowBits);
-            var high = _distanceCode.Decode(_reader);
-            _copyDistance = ((high << _distanceLowBits) | low) + 1;
-            var length = _lengthCode.Decode(_reader);
-            if (length is 63)
+            if (ReadItem(reader, out var literal, out _copyDistance, out var copyLength))
             {
-                length += (int)_reader.Read(8);
+                buffer[written++] = Output(literal);
             }
-
-            _copyRemaining = length + _minimumLength;
+            else
+            {
+                _copyRemaining = copyLength + _minimumLength;
+            }
         }
 
         return written;
+    }
+
+    /// <summary>Reads an item: a literal, or a copy, whose length does not have the minimum length.</summary>
+    /// <returns><see langword="true"/> for a literal; <see langword="false"/> for a copy.</returns>
+    private bool ReadItem(LsbBitReader reader, out byte literal, out int copyDistance, out int copyLength)
+    {
+        literal = 0;
+        copyDistance = 0;
+        copyLength = 0;
+        if (reader.Read(1) is not 0)
+        {
+            literal = (byte)(_literalTree ? _literalCode.Decode(reader) : (int)reader.Read(8));
+            return true;
+        }
+
+        var low = (int)reader.Read(_distanceLowBits);
+        var high = _distanceCode.Decode(reader);
+        copyDistance = ((high << _distanceLowBits) | low) + 1;
+        copyLength = _lengthCode.Decode(reader);
+        if (copyLength is 63)
+        {
+            copyLength += (int)reader.Read(8);
+        }
+
+        return false;
     }
 
     private byte Output(byte value)
@@ -96,30 +258,29 @@ internal sealed class ZipImplodeDecoderStream : ReadOnlyStreamBase
         return value;
     }
 
-    private void ReadTrees()
+    private void ReadTrees(LsbBitReader reader)
     {
-        _treesRead = true;
         Span<byte> lengths = stackalloc byte[256];
         if (_literalTree)
         {
-            ReadTree(lengths);
+            ReadTree(reader, lengths);
             _literalCode.Build(lengths, inverted: true);
         }
 
-        ReadTree(lengths[..64]);
+        ReadTree(reader, lengths[..64]);
         _lengthCode.Build(lengths[..64], inverted: true);
-        ReadTree(lengths[..64]);
+        ReadTree(reader, lengths[..64]);
         _distanceCode.Build(lengths[..64], inverted: true);
     }
 
     /// <summary>Reads the bit lengths of a tree: a byte with the number of bytes minus 1, then bytes with a count minus 1 (high 4 bits) and a bit length minus 1 (low 4 bits).</summary>
-    private void ReadTree(Span<byte> lengths)
+    private static void ReadTree(LsbBitReader reader, Span<byte> lengths)
     {
-        var byteCount = (int)_reader.Read(8) + 1;
+        var byteCount = (int)reader.Read(8) + 1;
         var index = 0;
         for (var i = 0; i < byteCount; i++)
         {
-            var value = (int)_reader.Read(8);
+            var value = (int)reader.Read(8);
             var length = (value & 0x0F) + 1;
             var count = (value >> 4) + 1;
             if (index + count > lengths.Length)

@@ -6,7 +6,16 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Converts the appointments, tasks and contacts of Outlook to and from iCalendar and vCard.</summary>
 internal static class CalendarConverter
 {
-    private static readonly DateTime Origin = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    // [MS-OXCICAL] 2.1.3.1.1.20.62: this number of minutes is the default reminder, which is 15 minutes
+    private const int DefaultReminderDelta = 0x5AE980E1;
+    private const int DefaultReminderMinutes = 15;
+
+    // The properties of a series that are written in the event of each of its modified occurrences: up to this number of characters
+    private const long MaxCopiedLength = 64 * 1024 * 1024;
+
+    // A recurrence with more occurrences, or with an occurrence after the last year of Outlook, never ends
+    private const int MaxOccurrences = 100_000;
+    private const int MaxYear = 4500;
 
     public static VCard ToVCard(MapiContact contact)
     {
@@ -20,7 +29,7 @@ internal static class CalendarConverter
             NameSuffix = contact.Generation,
             Organization = contact.CompanyName,
             Title = contact.JobTitle,
-            Birthday = contact.Birthday is { } birthday ? DateOnly.FromDateTime(birthday.AddHours(12)) : null,
+            Birthday = contact.Birthday is { } birthday ? GetDate(birthday) : null,
             Note = contact.Body,
         };
 
@@ -87,13 +96,11 @@ internal static class CalendarConverter
         builder.Email1Address = emails.ElementAtOrDefault(0);
         builder.Email2Address = emails.ElementAtOrDefault(1);
         builder.Email3Address = emails.ElementAtOrDefault(2);
-        foreach (var phone in card.Phones)
+        var faxes = card.Phones.Where(phone => phone.HasType("fax")).ToList();
+        builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, (faxes.Find(fax => !fax.HasType("home")) ?? faxes.FirstOrDefault())?.Value);
+        foreach (var phone in card.Phones.Where(phone => !phone.HasType("fax") && !phone.HasType("pager")))
         {
-            if (phone.HasType("fax"))
-            {
-                builder.Properties.SetValue(PropertyIds.BusinessFaxNumber, MapiPropertyType.Unicode, phone.Value);
-            }
-            else if (phone.HasType("cell"))
+            if (phone.HasType("cell"))
             {
                 builder.MobileTelephoneNumber ??= phone.Value;
             }
@@ -107,8 +114,15 @@ internal static class CalendarConverter
             }
         }
 
+        var hasHomeAddress = false;
+        var hasBusinessAddress = false;
         foreach (var address in card.Addresses)
         {
+            if (address.HasType("home") ? hasHomeAddress : hasBusinessAddress)
+            {
+                continue;
+            }
+
             var postal = new MapiPostalAddress
             {
                 Street = string.Join("\n", new[] { address.PostOfficeBox, address.ExtendedAddress, address.Street }.Where(part => !string.IsNullOrEmpty(part))) is { Length: > 0 } street ? street : null,
@@ -121,10 +135,12 @@ internal static class CalendarConverter
             if (address.HasType("home"))
             {
                 builder.SetHomeAddress(postal);
+                hasHomeAddress = true;
             }
             else
             {
                 builder.SetBusinessAddress(postal);
+                hasBusinessAddress = true;
             }
         }
 
@@ -148,18 +164,59 @@ internal static class CalendarConverter
         return builder;
     }
 
-    public static VEvent AddAppointment(VCalendar calendar, MapiAppointment appointment)
+    /// <summary>Adds the components of an item. The properties of the item are read as they are converted: when one is malformed, the components that are already added are removed.</summary>
+    private static T AddItem<T>(VCalendar calendar, Func<T> add)
     {
-        var uid = appointment.Uid ?? CreateUid(appointment);
-        var master = calendar.Add(new VEvent());
-        master.Uid = uid;
-        master.Sequence = appointment.Sequence;
-        master.Stamp = CalendarDateTime.FromUtc(appointment.LastModificationTime ?? appointment.CreationTime ?? new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        master.Summary = appointment.Subject;
-        master.Description = appointment.Body;
-        master.Location = appointment.Location;
-        SetTimes(master, appointment.Start, appointment.End, appointment.IsAllDay);
-        master.Transparency = appointment.BusyStatus == MapiBusyStatus.Free ? "TRANSPARENT" : "OPAQUE";
+        var count = calendar.Components.Count;
+        var isAdded = false;
+        try
+        {
+            var result = add();
+            isAdded = true;
+            return result;
+        }
+        finally
+        {
+            while (!isAdded && calendar.Components.Count > count)
+            {
+                calendar.Components.RemoveAt(calendar.Components.Count - 1);
+            }
+        }
+    }
+
+    public static VEvent AddAppointment(VCalendar calendar, MapiAppointment appointment) => AddItem(calendar, () => AddAppointmentCore(calendar, appointment));
+
+    private static VEvent AddAppointmentCore(VCalendar calendar, MapiAppointment appointment)
+    {
+        var pattern = appointment.GetRecurrence();
+        var series = pattern is not null && appointment.Start is { } start ? new Series(calendar, appointment, pattern, start) : null;
+        var master = new VEvent
+        {
+            Uid = appointment.Uid ?? CreateUid(appointment),
+            Sequence = appointment.Sequence,
+            Stamp = CalendarDateTime.FromUtc(appointment.LastModificationTime ?? appointment.CreationTime ?? new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
+            Summary = appointment.Subject,
+            Description = appointment.Body,
+            Location = appointment.Location,
+        };
+
+        if (series is not null)
+        {
+            master.Start = series.Start;
+            master.End = series.End;
+        }
+        else if (appointment.IsAllDay)
+        {
+            master.Start = appointment.Start is { } first ? CalendarDateTime.FromDate(GetDate(first)) : null;
+            master.End = appointment.End is { } last ? CalendarDateTime.FromDate(GetDate(last)) : null;
+        }
+        else
+        {
+            master.Start = appointment.Start is { } first ? CalendarDateTime.FromUtc(first) : null;
+            master.End = appointment.End is { } last ? CalendarDateTime.FromUtc(last) : null;
+        }
+
+        master.Transparency = GetTransparency(appointment.BusyStatus);
         if (appointment.Categories.Count > 0)
         {
             master.SetCategories(appointment.Categories);
@@ -180,22 +237,16 @@ internal static class CalendarConverter
 
         if (appointment.ReminderSet && appointment.ReminderDelta is { } delta)
         {
-            var alarm = new CalendarComponent("VALARM");
-            alarm.SetValue("ACTION", "DISPLAY");
-            alarm.SetText("DESCRIPTION", appointment.Subject ?? "Reminder");
-            alarm.SetValue("TRIGGER", CalendarDuration.Format(-delta));
-            master.Components.Add(alarm);
-            alarm.Calendar = calendar;
+            AddReminder(master, delta, appointment.Subject);
         }
 
-        if (appointment.GetRecurrence() is not { } pattern || appointment.Start is not { } start)
+        calendar.Add(master);
+        if (pattern is null || series is null)
         {
             return master;
         }
 
-        // The pattern is in local times: the offset of the first occurrence converts them to UTC (the changes of daylight saving time are not known)
-        var offset = pattern.StartDate + pattern.StartTimeOffset - start;
-        if (ToRule(pattern, offset) is { } rule)
+        if (ToRule(pattern, series) is { } rule)
         {
             master.RecurrenceRule = rule;
         }
@@ -205,23 +256,144 @@ internal static class CalendarConverter
         {
             if (!modified.Contains(deleted.Date))
             {
-                master.AddExceptionDate(appointment.IsAllDay ? new CalendarDateTime(deleted, isDate: true) : CalendarDateTime.FromUtc(DateTime.SpecifyKind(deleted.Date + pattern.StartTimeOffset - offset, DateTimeKind.Utc)));
+                master.AddExceptionDate(series.GetOccurrence(deleted));
             }
+        }
+
+        // The event of an occurrence replaces it: it does not have the properties of the series ([RFC 5545] 3.8.4.4)
+        var copied = master.Properties.Where(property => property.Name is "DESCRIPTION" or "CATEGORIES" or "ORGANIZER" or "ATTENDEE").ToList();
+        if (copied.Sum(property => 64L + property.Value.Length) * pattern.Exceptions.Count > MaxCopiedLength)
+        {
+            copied.RemoveAll(property => property.Name is "DESCRIPTION" or "ATTENDEE");
         }
 
         foreach (var exception in pattern.Exceptions)
         {
-            var occurrence = calendar.Add(new VEvent());
-            occurrence.Uid = uid;
-            occurrence.Sequence = master.Sequence;
-            occurrence.Stamp = master.Stamp;
-            occurrence.RecurrenceId = appointment.IsAllDay ? new CalendarDateTime(exception.OriginalStartDate, isDate: true) : CalendarDateTime.FromUtc(DateTime.SpecifyKind(exception.OriginalStartDate - offset, DateTimeKind.Utc));
-            occurrence.Summary = exception.Subject ?? appointment.Subject;
-            occurrence.Location = exception.Location ?? appointment.Location;
-            SetTimes(occurrence, DateTime.SpecifyKind(exception.StartDateTime - offset, DateTimeKind.Utc), DateTime.SpecifyKind(exception.EndDateTime - offset, DateTimeKind.Utc), appointment.IsAllDay);
+            var isAllDay = exception.IsAllDay ?? appointment.IsAllDay;
+            var occurrence = new VEvent
+            {
+                Uid = master.Uid,
+                Sequence = master.Sequence,
+                Stamp = master.Stamp,
+                RecurrenceId = appointment.IsAllDay ? new CalendarDateTime(exception.OriginalStartDate, isDate: true) : series.ToCalendar(exception.OriginalStartDate),
+                Summary = exception.Subject ?? appointment.Subject,
+                Location = exception.Location ?? appointment.Location,
+                Start = isAllDay ? new CalendarDateTime(exception.StartDateTime, isDate: true) : series.ToCalendar(exception.StartDateTime),
+                End = isAllDay ? new CalendarDateTime(GetAllDayEnd(exception.StartDateTime, exception.EndDateTime - exception.StartDateTime), isDate: true) : series.ToCalendar(exception.EndDateTime),
+                Transparency = GetTransparency(exception.BusyStatus ?? appointment.BusyStatus),
+            };
+
+            foreach (var property in copied)
+            {
+                var copy = new ContentLine(property.Name, property.Value);
+                foreach (var parameter in property.Parameters)
+                {
+                    copy.Parameters.Add(parameter);
+                }
+
+                occurrence.Properties.Add(copy);
+            }
+
+            var reminder = exception.ReminderDelta is { } minutes ? TimeSpan.FromMinutes(minutes) : appointment.ReminderDelta;
+            if ((exception.ReminderSet ?? (exception.ReminderDelta is not null || appointment.ReminderSet)) && reminder is { } value)
+            {
+                AddReminder(occurrence, value, occurrence.Summary);
+            }
+
+            calendar.Add(occurrence);
         }
 
         return master;
+    }
+
+    private static string GetTransparency(MapiBusyStatus status) => status == MapiBusyStatus.Free ? "TRANSPARENT" : "OPAQUE";
+
+    private static void AddReminder(VEvent ev, TimeSpan delta, string? subject)
+    {
+        if (delta == TimeSpan.FromMinutes(DefaultReminderDelta))
+        {
+            delta = TimeSpan.FromMinutes(DefaultReminderMinutes);
+        }
+
+        var alarm = new CalendarComponent("VALARM");
+        alarm.SetValue("ACTION", "DISPLAY");
+        alarm.SetText("DESCRIPTION", subject ?? "Reminder");
+        alarm.SetValue("TRIGGER", CalendarDuration.Format(-delta));
+        ev.Components.Add(alarm);
+    }
+
+    /// <summary>Returns the date of a time in UTC at midnight in the time zone of its writer, such as the one of an all-day appointment: noon in UTC is in the same day for the offsets of less than 12 hours.</summary>
+    private static DateOnly GetDate(DateTime value) => DateOnly.FromDateTime(AddClamped(value, TimeSpan.FromHours(12)));
+
+    /// <summary>Returns the end of an event that lasts whole days, exclusive: at least the day after its start.</summary>
+    private static DateTime GetAllDayEnd(DateTime start, TimeSpan duration) => AddClamped(start.Date, TimeSpan.FromDays(Math.Max(1, Math.Round(duration.TotalDays, MidpointRounding.AwayFromZero))));
+
+    /// <summary>The times of a recurring appointment: the pattern has local times, in the time zone of the appointment.</summary>
+    private sealed class Series
+    {
+        private readonly VCalendar _calendar;
+        private readonly OutlookTimeZone _timeZone;
+        private readonly DateTime _localStart;
+
+        public Series(VCalendar calendar, MapiAppointment appointment, MapiRecurrencePattern pattern, DateTime start)
+        {
+            _calendar = calendar;
+            IsAllDay = appointment.IsAllDay;
+
+            // The pattern has a precision of a minute
+            start = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
+            _localStart = AddClamped(pattern.StartDate.Date, pattern.StartTimeOffset + new TimeSpan(start.Ticks % TimeSpan.TicksPerMinute));
+            var difference = _localStart - start;
+            if (difference.Duration() >= TimeSpan.FromDays(1) || start.Year > MaxYear)
+            {
+                // The start of the pattern is not the one of the appointment
+                _localStart = IsAllDay ? GetDate(start).ToDateTime(TimeOnly.MinValue) : start;
+                _timeZone = OutlookTimeZone.Fixed(TimeSpan.Zero, name: null);
+            }
+            else
+            {
+                _timeZone = OutlookTimeZone.Read(appointment) ?? OutlookTimeZone.Fixed(difference, name: null);
+            }
+
+            Start = GetOccurrence(_localStart);
+            if (appointment.End is { } end)
+            {
+                end = DateTime.SpecifyKind(end, DateTimeKind.Unspecified);
+                var localEnd = AddClamped(_localStart, end - start);
+                if (IsAllDay)
+                {
+                    End = new CalendarDateTime(GetAllDayEnd(_localStart, end - start), isDate: true);
+                }
+                else if (!_timeZone.IsUtc && end.Year <= MaxYear && ToUtc(_localStart) == start && TimeZone.GetOffsetsAtUtc(end) is { } offsets)
+                {
+                    End = ToCalendar(AddClamped(end, offsets.Offset));
+                }
+                else
+                {
+                    End = ToCalendar(localEnd);
+                }
+            }
+        }
+
+        public bool IsAllDay { get; }
+
+        public CalendarDateTime Start { get; }
+
+        public CalendarDateTime? End { get; }
+
+        /// <summary>Gets the time zone in the calendar, which is added when a time first needs it.</summary>
+        private VTimeZone TimeZone => field ??= _timeZone.GetOrAdd(_calendar);
+
+        /// <summary>Returns the start of the occurrence of a day.</summary>
+        public CalendarDateTime GetOccurrence(DateTime date) => IsAllDay ? new CalendarDateTime(date, isDate: true) : ToCalendar(AddClamped(date.Date, _localStart.TimeOfDay));
+
+        /// <summary>Returns the end of a rule whose last occurrence is on a day: it has the type of the start, and is in UTC for a time ([RFC 5545] 3.3.10).</summary>
+        public CalendarDateTime GetUntil(DateTime date) => IsAllDay ? new CalendarDateTime(date, isDate: true) : CalendarDateTime.FromUtc(ToUtc(AddClamped(date.Date, _localStart.TimeOfDay)));
+
+        /// <summary>Returns a local time in the time zone of the appointment.</summary>
+        public CalendarDateTime ToCalendar(DateTime value) => _timeZone.IsUtc ? CalendarDateTime.FromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc)) : new CalendarDateTime(DateTime.SpecifyKind(value, DateTimeKind.Unspecified), TimeZone.Id);
+
+        private DateTime ToUtc(DateTime value) => _timeZone.IsUtc ? value : AddClamped(value, -(TimeZone.GetUtcOffset(value) ?? TimeSpan.Zero));
     }
 
     public static MapiAppointmentBuilder ToAppointment(VEvent ev) => ToAppointment(ev, new MapiAppointmentBuilder());
@@ -249,7 +421,7 @@ internal static class CalendarConverter
         builder.Body = ev.Description;
         builder.Location = ev.Location;
         builder.IsAllDay = ev.IsAllDay;
-        builder.BusyStatus = string.Equals(ev.Transparency, "TRANSPARENT", StringComparison.OrdinalIgnoreCase) ? MapiBusyStatus.Free : MapiBusyStatus.Busy;
+        builder.BusyStatus = GetBusyStatus(ev);
         builder.Uid = ev.Uid;
         builder.Sequence = ev.Sequence;
         if (ev.Organizer is not null || ev.Attendees.Count > 0)
@@ -257,11 +429,9 @@ internal static class CalendarConverter
             builder.IsMeeting = true;
         }
 
-        var start = ev.Start;
-        var startUtc = start?.ToUtc(ev.Calendar) ?? start?.Value;
-        var endUtc = ev.End is { } end ? end.ToUtc(ev.Calendar) ?? end.Value : ev.Duration is { } duration && startUtc is { } s ? AddClamped(s, duration) : startUtc is { } single && ev.IsAllDay ? single.AddDays(1) : startUtc;
-        builder.Start = startUtc is { } a ? DateTime.SpecifyKind(a, DateTimeKind.Utc) : null;
-        builder.End = endUtc is { } b ? DateTime.SpecifyKind(b, DateTimeKind.Utc) : null;
+        var (start, end) = GetUtcTimes(ev);
+        builder.Start = start;
+        builder.End = end;
         if (ev.Categories.Count > 0)
         {
             builder.Categories = ev.Categories;
@@ -279,26 +449,74 @@ internal static class CalendarConverter
             builder.Recipients.Add(new MapiRecipientBuilder(attendee.Name, attendee.Address, string.Equals(attendee.Role, "OPT-PARTICIPANT", StringComparison.OrdinalIgnoreCase) ? MapiRecipientType.Cc : MapiRecipientType.To));
         }
 
-        foreach (var alarm in ev.Components.Where(component => component.Name == "VALARM"))
+        if (GetReminder(ev, start, end) is { } reminder)
         {
-            if (CalendarDuration.Parse(alarm.GetProperty("TRIGGER")?.Value) is { } trigger && trigger <= TimeSpan.Zero)
-            {
-                builder.Reminder = -trigger;
-                break;
-            }
+            builder.Reminder = reminder;
         }
 
-        if (start is { } first && ev.RecurrenceRule is { } rule && startUtc is { } firstUtc && endUtc is { } lastUtc)
+        if (ev.Start is { } first && ev.RecurrenceRule is { } rule && start is { } firstUtc && end is { } lastUtc)
         {
-            builder.Recurrence = ToPattern(rule, first.Value, lastUtc - firstUtc, ev);
+            // The times that are not in a time zone of the calendar are stored as they are in UTC
+            var timeZone = first.IsDate || first.ToUtc(ev.Calendar) is null ? null : ev.FindTimeZone(first);
+            if (ToPattern(rule, first, lastUtc - firstUtc, ev, timeZone, builder) is { } pattern)
+            {
+                var outlookTimeZone = (timeZone is null ? null : OutlookTimeZone.FromVTimeZone(timeZone, first.Value)) ?? OutlookTimeZone.Fixed(TimeSpan.Zero, "UTC");
+                builder.Recurrence = pattern;
+                builder.Properties.SetValue(NamedProperties.TimeZoneStruct, outlookTimeZone.ToStruct());
+                builder.Properties.SetValue(NamedProperties.TimeZoneDescription, outlookTimeZone.Name);
+            }
         }
 
         return builder;
     }
 
+    private static MapiBusyStatus GetBusyStatus(VEvent ev) => string.Equals(ev.Transparency, "TRANSPARENT", StringComparison.OrdinalIgnoreCase) ? MapiBusyStatus.Free : MapiBusyStatus.Busy;
+
+    /// <summary>Returns the times of an event in UTC. The floating times and the times in a time zone the calendar does not define are kept as they are.</summary>
+    private static (DateTime? Start, DateTime? End) GetUtcTimes(VEvent ev)
+    {
+        if (ev.Start is not { } start)
+        {
+            return (null, ev.End is { } value ? ToUtc(value, ev.Calendar) : null);
+        }
+
+        var startUtc = ToUtc(start, ev.Calendar);
+        if (ev.End is { } end)
+        {
+            return (startUtc, ToUtc(end, ev.Calendar));
+        }
+
+        return (startUtc, AddClamped(startUtc, ev.Duration ?? (ev.IsAllDay ? TimeSpan.FromDays(1) : TimeSpan.Zero)));
+    }
+
+    private static DateTime ToUtc(CalendarDateTime value, VCalendar? calendar) => DateTime.SpecifyKind(value.ToUtc(calendar) ?? value.Value, DateTimeKind.Utc);
+
+    /// <summary>Returns how long before the start the first alarm fires, or <see langword="null"/> when no alarm fires before the start.</summary>
+    private static TimeSpan? GetReminder(VEvent ev, DateTime? start, DateTime? end)
+    {
+        var duration = end > start ? end.Value - start.Value : TimeSpan.Zero;
+        foreach (var alarm in ev.Components.Where(component => component.Name == "VALARM"))
+        {
+            if (alarm.GetProperty("TRIGGER") is not { } property || CalendarDuration.Parse(property.Value) is not { } trigger)
+            {
+                continue;
+            }
+
+            // The alarm of an event of 2 hours that fires 15 minutes before its end fires after its start
+            var offset = string.Equals(property.GetParameter("RELATED"), "END", StringComparison.OrdinalIgnoreCase) ? duration : TimeSpan.Zero;
+            if (trigger <= -offset)
+            {
+                return -(trigger + offset);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Converts a meeting message to an invitation of iTIP (RFC 5546): a calendar with a <c>METHOD</c>.</summary>
     public static VEvent AddMeetingMessage(VCalendar calendar, MapiMeetingMessage message)
     {
+        var master = AddItem(calendar, () => AddMeetingMessageCore(calendar, message));
         calendar.Method = message.MeetingMessageType switch
         {
             MapiMeetingMessageType.Request => "REQUEST",
@@ -306,7 +524,12 @@ internal static class CalendarConverter
             _ => "REPLY",
         };
 
-        var master = AddAppointment(calendar, message);
+        return master;
+    }
+
+    private static VEvent AddMeetingMessageCore(VCalendar calendar, MapiMeetingMessage message)
+    {
+        var master = AddAppointmentCore(calendar, message);
         var events = calendar.Events.Where(ev => string.Equals(ev.Uid, master.Uid, StringComparison.Ordinal)).ToList();
         if (message.SenderEmailAddress is { } sender)
         {
@@ -413,15 +636,17 @@ internal static class CalendarConverter
         return builder;
     }
 
-    public static VTodo AddTask(VCalendar calendar, MapiTask task)
+    public static VTodo AddTask(VCalendar calendar, MapiTask task) => AddItem(calendar, () => AddTaskCore(calendar, task));
+
+    private static VTodo AddTaskCore(VCalendar calendar, MapiTask task)
     {
         var todo = calendar.Add(new VTodo());
         todo.Uid = CreateUid(task);
         todo.SetDateTime("DTSTAMP", CalendarDateTime.FromUtc(task.LastModificationTime ?? task.CreationTime ?? new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
         todo.Summary = task.Subject;
         todo.Description = task.Body;
-        todo.Start = task.StartDate is { } start ? CalendarDateTime.FromDate(DateOnly.FromDateTime(start.AddHours(12))) : null;
-        todo.Due = task.DueDate is { } due ? CalendarDateTime.FromDate(DateOnly.FromDateTime(due.AddHours(12))) : null;
+        todo.Start = task.StartDate is { } start ? CalendarDateTime.FromDate(GetDate(start)) : null;
+        todo.Due = task.DueDate is { } due ? CalendarDateTime.FromDate(GetDate(due)) : null;
         todo.Completed = task.DateCompleted is { } completed ? CalendarDateTime.FromUtc(DateTime.SpecifyKind(completed, DateTimeKind.Utc)) : null;
         todo.PercentComplete = (int)Math.Round(Math.Clamp(task.PercentComplete, 0, 1) * 100, MidpointRounding.AwayFromZero);
         todo.Status = task.Status switch
@@ -437,13 +662,14 @@ internal static class CalendarConverter
 
     public static MapiTaskBuilder ToTask(VTodo todo)
     {
+        // The start and the due date of a task are dates, stored as midnight in UTC: the time of the to-do, whatever its time zone is, is in this day for its writer
         var builder = new MapiTaskBuilder
         {
             Subject = todo.Summary,
             Body = todo.Description,
-            StartDate = todo.Start is { } start ? DateTime.SpecifyKind(start.ToUtc(todo.Calendar) ?? start.Value, DateTimeKind.Utc) : null,
-            DueDate = todo.Due is { } due ? DateTime.SpecifyKind(due.ToUtc(todo.Calendar) ?? due.Value, DateTimeKind.Utc) : null,
-            DateCompleted = todo.Completed is { } completed ? DateTime.SpecifyKind(completed.ToUtc(todo.Calendar) ?? completed.Value, DateTimeKind.Utc) : null,
+            StartDate = todo.Start is { } start ? DateTime.SpecifyKind(start.Value.Date, DateTimeKind.Utc) : null,
+            DueDate = todo.Due is { } due ? DateTime.SpecifyKind(due.Value.Date, DateTimeKind.Utc) : null,
+            DateCompleted = todo.Completed is { } completed ? ToUtc(completed, todo.Calendar) : null,
             PercentComplete = Math.Clamp(todo.PercentComplete ?? 0, 0, 100) / 100.0,
             Status = todo.Status?.ToUpperInvariant() switch
             {
@@ -458,7 +684,7 @@ internal static class CalendarConverter
     }
 
     /// <summary>Returns the rule of a pattern, or <see langword="null"/> for a pattern of the Hijri calendar.</summary>
-    internal static RecurrenceRule? ToRule(MapiRecurrencePattern pattern, TimeSpan offset)
+    private static RecurrenceRule? ToRule(MapiRecurrencePattern pattern, Series series)
     {
         var rule = new RecurrenceRule { WeekStart = pattern.FirstDayOfWeek };
         var yearly = pattern.Frequency == MapiRecurrenceFrequency.Yearly;
@@ -496,7 +722,8 @@ internal static class CalendarConverter
                 }
                 else
                 {
-                    rule.ByMonthDay.Add(pattern.PatternType == MapiRecurrencePatternType.MonthEnd ? -1 : Math.Clamp(pattern.DayOfMonth, 1, 31));
+                    // The day 31 is the last day of the shorter months, which a rule skips ([MS-OXCICAL] 2.1.3.2.2.3)
+                    rule.ByMonthDay.Add(pattern.PatternType == MapiRecurrencePatternType.MonthEnd || pattern.DayOfMonth >= 31 ? -1 : Math.Max(1, pattern.DayOfMonth));
                 }
 
                 break;
@@ -509,8 +736,8 @@ internal static class CalendarConverter
             case MapiRecurrenceEndType.EndAfterOccurrences:
                 rule.Count = Math.Max(1, pattern.OccurrenceCount);
                 break;
-            case MapiRecurrenceEndType.EndAfterDate:
-                rule.Until = CalendarDateTime.FromUtc(DateTime.SpecifyKind(pattern.EndDate.Date + pattern.StartTimeOffset - offset, DateTimeKind.Utc));
+            case MapiRecurrenceEndType.EndAfterDate when pattern.EndDate.Year <= MaxYear:
+                rule.Until = series.GetUntil(pattern.EndDate);
                 break;
         }
 
@@ -518,9 +745,12 @@ internal static class CalendarConverter
     }
 
     /// <summary>Returns the pattern of a rule, or <see langword="null"/> when Outlook cannot represent the rule.</summary>
-    private static MapiRecurrencePattern? ToPattern(RecurrenceRule rule, DateTime start, TimeSpan duration, VEvent ev)
+    private static MapiRecurrencePattern? ToPattern(RecurrenceRule rule, CalendarDateTime eventStart, TimeSpan duration, VEvent ev, VTimeZone? timeZone, MapiAppointmentBuilder builder)
     {
-        if (rule.OtherParts.Count > 0 || rule.BySetPosition.Count > 1)
+        // [MS-OXOCAL] 2.2.1.44.1: the maximum intervals are 999 days, 99 weeks and 99 months, and the dates are from 1601 to 4500
+        var start = eventStart.Value;
+        var maxInterval = rule.Frequency switch { RecurrenceFrequency.Daily => 999, RecurrenceFrequency.Yearly => 99 / 12, _ => 99 };
+        if (rule.OtherParts.Count > 0 || rule.BySetPosition.Count > 1 || rule.Interval > maxInterval || start < MapiRecurrencePattern.Origin || start.Year > MaxYear)
         {
             return null;
         }
@@ -536,19 +766,22 @@ internal static class CalendarConverter
         var days = rule.ByDay.Aggregate(MapiDaysOfWeek.None, (current, day) => current | (MapiDaysOfWeek)(1 << (int)day.Day));
         switch (rule.Frequency)
         {
-            case RecurrenceFrequency.Daily when rule.ByDay.Count == 0 && rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0:
+            case RecurrenceFrequency.Daily when rule.BySetPosition.Count == 0 && rule.ByDay.Count == 0 && rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0:
                 pattern.Frequency = MapiRecurrenceFrequency.Daily;
                 pattern.PatternType = MapiRecurrencePatternType.Day;
                 pattern.Period = rule.Interval * 1440;
-                pattern.FirstDateTime = (int)((long)(start.Date - Origin).TotalMinutes % pattern.Period);
+                pattern.FirstDateTime = (int)((long)(start.Date - MapiRecurrencePattern.Origin).TotalMinutes % pattern.Period);
                 break;
-            case RecurrenceFrequency.Weekly when rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0 && rule.ByDay.All(day => day.Position == 0):
+            case RecurrenceFrequency.Weekly when rule.BySetPosition.Count == 0 && rule.ByMonth.Count == 0 && rule.ByMonthDay.Count == 0 && rule.ByDay.All(day => day.Position == 0):
                 pattern.Frequency = MapiRecurrenceFrequency.Weekly;
                 pattern.PatternType = MapiRecurrencePatternType.Week;
                 pattern.Period = rule.Interval;
                 pattern.DaysOfWeek = days == MapiDaysOfWeek.None ? (MapiDaysOfWeek)(1 << (int)start.DayOfWeek) : days;
+
+                // The first week can start before the origin of the dates
                 var weekStart = start.Date.AddDays(-(((int)start.DayOfWeek - (int)rule.WeekStart + 7) % 7));
-                pattern.FirstDateTime = (int)((long)(weekStart - Origin).TotalMinutes % (pattern.Period * 10080L));
+                var period = pattern.Period * 10080L;
+                pattern.FirstDateTime = (int)(((long)(weekStart - MapiRecurrencePattern.Origin).TotalMinutes + period) % period);
                 break;
             case RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly:
                 {
@@ -579,7 +812,7 @@ internal static class CalendarConverter
                         pattern.DaysOfWeek = days;
                         pattern.WeekOfMonth = position == -1 ? 5 : position;
                     }
-                    else if (rule.ByMonthDay is [-1])
+                    else if (rule.ByMonthDay is [-1] && rule.BySetPosition.Count == 0)
                     {
                         pattern.PatternType = MapiRecurrencePatternType.MonthEnd;
                         pattern.DayOfMonth = 31;
@@ -601,7 +834,7 @@ internal static class CalendarConverter
                     }
 
                     var months = ((start.Year - 1601) * 12) + start.Month - 1;
-                    pattern.FirstDateTime = (int)(Origin.AddMonths(months % pattern.Period) - Origin).TotalMinutes;
+                    pattern.FirstDateTime = (int)(MapiRecurrencePattern.Origin.AddMonths(months % pattern.Period) - MapiRecurrencePattern.Origin).TotalMinutes;
                     break;
                 }
 
@@ -609,41 +842,144 @@ internal static class CalendarConverter
                 return null;
         }
 
-        if (rule.Count is { } count)
-        {
-            pattern.EndType = MapiRecurrenceEndType.EndAfterOccurrences;
-            pattern.OccurrenceCount = count;
-            pattern.EndDate = GetOccurrences(ev.GetOccurrences).Take(count).LastOrDefault(start).Date;
-        }
-        else if (rule.Until is not null && ev.Start is { } eventStart)
-        {
-            pattern.EndType = MapiRecurrenceEndType.EndAfterDate;
-            pattern.EndDate = GetOccurrences(() => ev.GetRuleOccurrences(eventStart)).LastOrDefault(start).Date;
-            pattern.OccurrenceCount = 10;
-        }
-        else
-        {
-            pattern.EndType = MapiRecurrenceEndType.NeverEnd;
-        }
-
-        foreach (var exception in ev.GetExcludedOccurrences())
-        {
-            pattern.DeletedInstanceDates.Add(exception.Date);
-        }
-
-        return pattern;
+        return AddOccurrences(pattern, rule, eventStart, ev, timeZone, builder) ? pattern : null;
     }
 
-    private static IEnumerable<DateTime> GetOccurrences(Func<IEnumerable<DateTime>> getOccurrences)
+    /// <summary>Adds the end of a rule to its pattern, and its deleted and modified occurrences, or returns <see langword="false"/> when the occurrences are not supported.</summary>
+    private static bool AddOccurrences(MapiRecurrencePattern pattern, RecurrenceRule rule, CalendarDateTime start, VEvent ev, VTimeZone? timeZone, MapiAppointmentBuilder builder)
     {
+        var deleted = new List<DateTime>();
+        var exceptions = new List<MapiRecurrenceException>();
+        var last = start.Value;
+        var count = 0;
+        var hasEnd = rule.Count is not null || rule.Until is not null;
         try
         {
-            return [.. getOccurrences().Take(100_000)];
+            // The dates that are not an occurrence of the rule are ignored ([MS-OXCICAL] 2.1.3.1.1.20.13)
+            var excluded = ev.GetExcludedOccurrences().ToHashSet();
+            var modified = GetModifiedOccurrences(ev, start, timeZone);
+            var lastChange = excluded.Concat(modified.Keys).DefaultIfEmpty(DateTime.MinValue).Max();
+            foreach (var occurrence in ev.GetRuleOccurrences(start))
+            {
+                if (count == MaxOccurrences || occurrence.Year > MaxYear)
+                {
+                    hasEnd = false;
+                    break;
+                }
+
+                if (!hasEnd && occurrence > lastChange)
+                {
+                    break;
+                }
+
+                count++;
+                last = occurrence;
+                if (modified.TryGetValue(occurrence, out var replacement))
+                {
+                    deleted.Add(occurrence.Date);
+                    if (!string.Equals(replacement.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) && exceptions.Count < ushort.MaxValue)
+                    {
+                        exceptions.Add(ToException(replacement, occurrence, ev, timeZone, builder));
+                    }
+                }
+                else if (excluded.Contains(occurrence))
+                {
+                    deleted.Add(occurrence.Date);
+                }
+            }
         }
         catch (NotSupportedException)
         {
-            return [];
+            return false;
         }
+
+        if (hasEnd)
+        {
+            pattern.EndType = rule.Count is not null ? MapiRecurrenceEndType.EndAfterOccurrences : MapiRecurrenceEndType.EndAfterDate;
+            pattern.OccurrenceCount = count;
+            pattern.EndDate = last.Date;
+        }
+
+        foreach (var date in deleted)
+        {
+            pattern.DeletedInstanceDates.Add(date);
+        }
+
+        foreach (var exception in exceptions.OrderBy(exception => exception.StartDateTime))
+        {
+            pattern.ModifiedInstanceDates.Add(exception.StartDateTime.Date);
+            pattern.Exceptions.Add(exception);
+        }
+
+        return true;
+    }
+
+    /// <summary>Returns the events that replace an occurrence of a recurring event, by the start of the occurrence.</summary>
+    private static Dictionary<DateTime, VEvent> GetModifiedOccurrences(VEvent ev, CalendarDateTime start, VTimeZone? timeZone)
+    {
+        var result = new Dictionary<DateTime, VEvent>();
+        if (ev.Uid is not { } uid || ev.RecurrenceId is not null || ev.Calendar is null)
+        {
+            return result;
+        }
+
+        foreach (var occurrence in ev.Calendar.FindModifiedOccurrences(uid))
+        {
+            if (occurrence.RecurrenceId is not { } id || occurrence.Start is null)
+            {
+                continue;
+            }
+
+            foreach (var original in ev.GetOccurrenceStarts(id, start, timeZone))
+            {
+                // The last revision of the occurrence
+                if (!result.TryGetValue(original, out var other) || (occurrence.Sequence ?? 0) >= (other.Sequence ?? 0))
+                {
+                    result[original] = occurrence;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Converts an event that replaces an occurrence: its times in the time zone of the series, and its values that differ from the ones of the series.</summary>
+    private static MapiRecurrenceException ToException(VEvent occurrence, DateTime original, VEvent series, VTimeZone? timeZone, MapiAppointmentBuilder builder)
+    {
+        var (startUtc, endUtc) = GetUtcTimes(occurrence);
+        var start = startUtc ?? original;
+        var end = endUtc ?? start;
+        var duration = end > start ? end - start : TimeSpan.Zero;
+        var isAllDay = occurrence.IsAllDay;
+        var localStart = !isAllDay && timeZone?.GetOffsetsAtUtc(start) is { } offsets ? AddClamped(start, offsets.Offset) : start;
+        var exception = new MapiRecurrenceException
+        {
+            OriginalStartDate = DateTime.SpecifyKind(original, DateTimeKind.Unspecified),
+            StartDateTime = DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified),
+            EndDateTime = DateTime.SpecifyKind(AddClamped(localStart, duration), DateTimeKind.Unspecified),
+            Subject = occurrence.Summary == series.Summary ? null : occurrence.Summary,
+            Location = occurrence.Location == series.Location ? null : occurrence.Location,
+            IsAllDay = isAllDay == series.IsAllDay ? null : isAllDay,
+        };
+
+        var busyStatus = GetBusyStatus(occurrence);
+        if (busyStatus != builder.BusyStatus)
+        {
+            exception.BusyStatus = busyStatus;
+        }
+
+        var reminder = GetReminder(occurrence, startUtc, endUtc);
+        if (reminder is not null != builder.Reminder is not null)
+        {
+            exception.ReminderSet = reminder is not null;
+        }
+
+        if (reminder is { } value && value != builder.Reminder)
+        {
+            exception.ReminderDelta = (int)value.TotalMinutes;
+        }
+
+        return exception;
     }
 
     private static IEnumerable<DayOfWeek> GetDays(MapiDaysOfWeek days)
@@ -654,21 +990,6 @@ internal static class CalendarConverter
             {
                 yield return day;
             }
-        }
-    }
-
-    private static void SetTimes(VEvent ev, DateTime? start, DateTime? end, bool isAllDay)
-    {
-        if (isAllDay)
-        {
-            // An all-day appointment starts at midnight in the time zone of its writer: noon in UTC is in the same day for the offsets of less than 12 hours
-            ev.Start = start is { } s ? CalendarDateTime.FromDate(DateOnly.FromDateTime(s.AddHours(12))) : null;
-            ev.End = end is { } e ? CalendarDateTime.FromDate(DateOnly.FromDateTime(e.AddHours(12))) : null;
-        }
-        else
-        {
-            ev.Start = start is { } s ? CalendarDateTime.FromUtc(DateTime.SpecifyKind(s, DateTimeKind.Utc)) : null;
-            ev.End = end is { } e ? CalendarDateTime.FromUtc(DateTime.SpecifyKind(e, DateTimeKind.Utc)) : null;
         }
     }
 

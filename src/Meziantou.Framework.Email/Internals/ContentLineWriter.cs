@@ -2,20 +2,35 @@ using System.Text;
 
 namespace Meziantou.Framework.Email.Internals;
 
-/// <summary>Writes content lines: the parameters quoted when they need it, the lines folded at 75 bytes, and the values of vCard 2.1 that are not ASCII in quoted-printable.</summary>
+/// <summary>Writes content lines: the parameters quoted when they need it, and the lines folded at 75 bytes. In vCard 2.1, which has no escape for the line breaks and folds the lines only at a white space of the text, the values that are not ASCII, that have a line break or that do not fit on a line are in quoted-printable.</summary>
 internal static class ContentLineWriter
 {
     private const int MaxLineLength = 75;
 
     public static void Write(StringBuilder output, ContentLine line, bool vcard21)
     {
-        if (vcard21 && !IsAscii(line.Value))
+        var text = Format(line, vcard21);
+        if (!vcard21)
         {
-            WriteQuotedPrintable(output, line);
+            Fold(output, text, length: 0);
             return;
         }
 
-        Fold(output, Format(line, vcard21));
+        if (IsAscii(line.Value) && ContentLineReader.IsBase64(line.Parameters))
+        {
+            // The white space is not part of the data, but it would be part of the parameters
+            var value = line.Value.Length;
+            output.Append(text, 0, text.Length - value);
+            Fold(output, text[^value..], text.Length - value);
+        }
+        else if (text.Length > MaxLineLength || !IsAscii(line.Value) || HasEscapedLineBreak(line.Value))
+        {
+            WriteQuotedPrintable(output, line);
+        }
+        else
+        {
+            output.Append(text).Append("\r\n");
+        }
     }
 
     public static string Format(ContentLine line, bool vcard21)
@@ -40,7 +55,7 @@ internal static class ContentLineWriter
             if (vcard21 && parameter.Name == "TYPE")
             {
                 // vCard 2.1 writes the types without a name (TEL;WORK;VOICE), except the ones that are not words
-                builder.AppendJoin(';', parameter.Values.Select(value => IsWord(value) ? value.ToUpperInvariant() : "TYPE=" + FormatParameterValue(value)));
+                builder.AppendJoin(';', parameter.Values.Select(value => IsTypeWithoutName(value) ? value.ToUpperInvariant() : "TYPE=" + FormatParameterValue(value)));
                 continue;
             }
 
@@ -83,8 +98,21 @@ internal static class ContentLineWriter
         return ReplaceLineBreaks(builder.ToString(), "\r\n");
     }
 
+    private static bool HasEscapedLineBreak(string value)
+    {
+        for (var i = 0; i < value.Length - 1; i++)
+        {
+            if (value[i] == '\\' && value[++i] is 'n' or 'N')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Gets whether a type can be written without a name in vCard 2.1: a word that is not the name of an encoding, which a parameter without a name can also be.</summary>
-    private static bool IsWord(string value) => value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+    internal static bool IsTypeWithoutName(string value) => value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
         && !value.Equals("QUOTED-PRINTABLE", StringComparison.OrdinalIgnoreCase) && !value.Equals("BASE64", StringComparison.OrdinalIgnoreCase)
         && !value.Equals("8BIT", StringComparison.OrdinalIgnoreCase) && !value.Equals("7BIT", StringComparison.OrdinalIgnoreCase);
 
@@ -100,9 +128,8 @@ internal static class ContentLineWriter
     }
 
     /// <summary>Folds a line: a line break then a space every 75 bytes of UTF-8, without splitting a character.</summary>
-    private static void Fold(StringBuilder output, string line)
+    private static void Fold(StringBuilder output, string line, int length)
     {
-        var length = 0;
         for (var i = 0; i < line.Length; i++)
         {
             var c = line[i];
@@ -134,7 +161,7 @@ internal static class ContentLineWriter
             copy.Parameters.Add(parameter);
         }
 
-        copy.SetParameter("CHARSET", "UTF-8");
+        copy.SetParameter("CHARSET", Ascii.IsValid(line.Value) ? null : "UTF-8");
         copy.SetParameter("ENCODING", "QUOTED-PRINTABLE");
         var head = Format(copy, vcard21: true);
         output.Append(head);

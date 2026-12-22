@@ -6,19 +6,31 @@ namespace Meziantou.Framework.Email;
 /// <summary>A property of a vCard or of an iCalendar component: <c>[group.]NAME;PARAM=value:value</c> ([RFC 6350] 3.3, [RFC 5545] 3.1).</summary>
 public sealed class ContentLine
 {
+    private ChangeTracker? _tracker;
+
     /// <summary>Creates a content line.</summary>
     /// <param name="name">The name of the property, such as <c>TEL</c> or <c>DTSTART</c>.</param>
     /// <param name="value">The value, as it is written (escaped text, a date, a recurrence rule...).</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a character other than the ASCII letters, the digits, <c>-</c> and <c>_</c>.</exception>
     public ContentLine(string name, string value)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ContentLineName.ThrowIfNotName(name);
         ArgumentNullException.ThrowIfNull(value);
         Name = name;
         Value = value;
     }
 
     /// <summary>Gets or sets the group of the property (the prefix before a dot, <c>item1.TEL</c>), or <see langword="null"/>.</summary>
-    public string? Group { get; set; }
+    /// <exception cref="ArgumentException">The value has a line break.</exception>
+    public string? Group
+    {
+        get;
+        set
+        {
+            ContentLineName.ThrowIfLineBreak(value);
+            field = value;
+        }
+    }
 
     /// <summary>Gets the name of the property, in upper case.</summary>
     public string Name
@@ -31,7 +43,18 @@ public sealed class ContentLine
     public IList<ContentLineParameter> Parameters { get; } = [];
 
     /// <summary>Gets or sets the value, as it is written: the text values are escaped (<c>\,</c>, <c>\;</c>, <c>\n</c>). The reader decodes the values of vCard 2.1 in quoted-printable.</summary>
-    public string Value { get; set; }
+    public string Value
+    {
+        get;
+        set
+        {
+            field = value;
+            _tracker?.Invalidate();
+        }
+    }
+
+    /// <summary>Sets the tracker of the changes of <see cref="Value"/>, or returns <see langword="false"/> when the property already has another one.</summary>
+    internal bool TryAttach(ChangeTracker tracker) => tracker.TryAttach(ref _tracker);
 
     /// <summary>Returns the values of a parameter.</summary>
     /// <param name="name">The name of the parameter, without case.</param>
@@ -58,8 +81,10 @@ public sealed class ContentLine
     /// <summary>Sets a parameter, or removes it when the value is <see langword="null"/>.</summary>
     /// <param name="name">The name of the parameter.</param>
     /// <param name="value">The value.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a character other than the ASCII letters, the digits, <c>-</c> and <c>_</c>.</exception>
     public void SetParameter(string name, string? value)
     {
+        ContentLineName.ThrowIfNotName(name);
         for (var i = Parameters.Count - 1; i >= 0; i--)
         {
             if (string.Equals(Parameters[i].Name, name, StringComparison.OrdinalIgnoreCase))

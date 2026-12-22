@@ -368,6 +368,28 @@ public sealed class MailboxConverterTests : IDisposable
         Assert.Empty(result.Errors);
     }
 
+    [Theory]
+    [InlineData("20260101T090000Z", "FREQ=DAILY;INTERVAL=134217728")]
+    [InlineData("20260101T090000Z", "FREQ=YEARLY;INTERVAL=1073741824")]
+    [InlineData("00010101T000000Z", "FREQ=WEEKLY;WKST=SU")]
+    public void Mbox_InvitationWithUnsupportedRecurrence(string start, string rule)
+    {
+        // The recurrence that Outlook cannot represent does not stop the conversion of the mailbox
+        var mboxPath = Path.Combine(_directory, "mbox");
+        Directory.CreateDirectory(mboxPath);
+        File.WriteAllText(Path.Combine(mboxPath, "Inbox"), "From - Thu Jan  1 09:00:00 2026\r\nSubject: First\r\n\r\nText\r\n\r\n"
+            + "From - Thu Jan  1 09:00:00 2026\r\nSubject: Invitation\r\nMIME-Version: 1.0\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n"
+            + $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Invitation\r\nDTSTART:{start}\r\nRRULE:{rule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n\r\n"
+            + "From - Thu Jan  1 09:00:00 2026\r\nSubject: Last\r\n\r\nText\r\n");
+        var msgPath = Path.Combine(_directory, "msg");
+        var result = MailboxConverter.Convert(mboxPath, msgPath, MailboxFormat.Msg);
+        Assert.Empty(result.Errors);
+        Assert.Equal(3, result.MessageCount);
+        var messages = Directory.EnumerateFiles(msgPath, "*.msg", SearchOption.AllDirectories).Select(path => MsgFile.Load(path)).OrderBy(message => message.Subject, StringComparer.Ordinal).ToList();
+        Assert.Equal(["First", "Invitation", "Last"], messages.Select(message => message.Subject));
+        Assert.Null(Assert.IsType<MapiMeetingMessage>(messages[1]).GetRecurrence());
+    }
+
     [Fact]
     public void InvalidPaths()
     {

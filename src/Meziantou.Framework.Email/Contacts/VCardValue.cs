@@ -1,3 +1,5 @@
+using Meziantou.Framework.Email.Internals;
+
 namespace Meziantou.Framework.Email.Contacts;
 
 /// <summary>A value of a vCard with its types: an email address, a telephone number, a URL...</summary>
@@ -18,6 +20,21 @@ public sealed class VCardValue
 
     /// <summary>Gets the types, in lower case, such as <c>work</c>, <c>home</c>, <c>cell</c>, <c>fax</c> or <c>pref</c>.</summary>
     public IList<string> Types { get; }
+
+    /// <summary>Gets or sets the group of the property (<c>item1</c> in <c>item1.TEL</c>), or <see langword="null"/>. The properties of a group go together: <c>item1.X-ABLABEL</c> in <see cref="VCard.OtherProperties"/> is the label of <c>item1.TEL</c>.</summary>
+    /// <exception cref="ArgumentException">The value has a line break.</exception>
+    public string? Group
+    {
+        get;
+        set
+        {
+            ContentLineName.ThrowIfLineBreak(value);
+            field = value;
+        }
+    }
+
+    /// <summary>Gets the parameters of the property other than its types, such as <c>VALUE=uri</c> or <c>PREF=2</c>. <c>PREF</c> is the order of preference, from 1 to 100, of a value with the type <c>pref</c>; it is 1 when there is no parameter.</summary>
+    public IList<ContentLineParameter> Parameters { get; } = [];
 
     /// <summary>Gets whether the value has a type.</summary>
     /// <param name="type">The type, without case.</param>

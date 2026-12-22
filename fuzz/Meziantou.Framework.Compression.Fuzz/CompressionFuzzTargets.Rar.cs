@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Compression.Internals.Rar;
+using Meziantou.Framework.Compression.Tests;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.CompressionFuzz;
@@ -142,8 +143,8 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>dictionary, size (3 bytes), chunk, data</c>: the compressed data of a RAR5 file. The decoder rejects invalid data
-    /// with an <see cref="InvalidDataException"/>, returns at most the size of the file, and returns the same bytes
-    /// whatever the size of the reads.
+    /// with an <see cref="InvalidDataException"/>, returns at most the size of the file, allocates little, and returns the
+    /// same bytes whatever the size of the reads, the way it reads its input, the size of its window, and its previous file.
     /// </summary>
     [FuzzTarget("rar5-unpack", MaxLength = 64 * 1024)]
     [FuzzSeedSource(nameof(GetRar5UnpackSeeds))]
@@ -165,8 +166,9 @@ public static partial class CompressionFuzzTargets
     /// <summary>
     /// <c>version, size (3 bytes), chunk, data</c>: the compressed data of a RAR 2.9 file (or a RAR 2.0 file when bit 0
     /// of <c>version</c> is set). The decoder rejects invalid data with an <see cref="InvalidDataException"/>, or a
-    /// <see cref="NotSupportedException"/> for a RarVM program, returns at most the size of the file, and returns the same
-    /// bytes whatever the size of the reads.
+    /// <see cref="NotSupportedException"/> for a RarVM program, returns at most the size of the file, allocates little, and
+    /// returns the same bytes whatever the size of the reads, the way it reads its input, the size of its window, and its
+    /// previous file.
     /// </summary>
     [FuzzTarget("rar29-unpack", MaxLength = 128 * 1024)]
     [FuzzSeedSource(nameof(GetRar29UnpackSeeds))]
@@ -185,6 +187,172 @@ public static partial class CompressionFuzzTargets
         CheckRarUnpack(header, ref data);
     }
 
+    /// <summary>
+    /// <c>options, operations</c>: writes the literals, the matches and the filters of two files of a solid stream, which are
+    /// always valid, and decodes them. The decoder returns the bytes that the operations define, with a window that has the
+    /// whole dictionary or not.
+    /// </summary>
+    [FuzzTarget("rar5-symbols", MaxLength = 4 * 1024)]
+    [FuzzSeedSource(nameof(GetRar5SymbolsSeeds))]
+    internal static void Rar5SymbolsTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        const int MaxLength = 2 * 1024 * 1024;
+        var dictionarySize = 0x40000L << (options & 3);
+        var extendedDistances = (options & 8) != 0;
+        var unpacker = new Rar5Unpacker(RarMaxMemoryUsage) { ExtendedDistances = extendedDistances };
+        if ((options & 4) != 0)
+        {
+            unpacker.MaxContiguousDictionarySize = 0x40000;
+        }
+
+        var content = new List<byte>();
+        long[] distances = [0, 0, 0, 0];
+        var lastLength = 0;
+        for (var file = 0; file < 2; file++)
+        {
+            var packed = new Rar5CraftedData(extendedDistances);
+            var start = content.Count;
+            var filters = new List<RarFilter>();
+            var filterEnd = start;
+            while (!data.IsEmpty && content.Count - start < MaxLength)
+            {
+                var operation = FuzzReader.ReadByte(ref data);
+                if (operation is 0xFF)
+                    break;
+
+                switch (operation & 7)
+                {
+                    case 0 or 1:
+                        int value = FuzzReader.ReadByte(ref data);
+                        for (var i = 0; i <= operation >> 3; i++)
+                        {
+                            packed.Literal((byte)value);
+                            content.Add((byte)value);
+                            value += value | 1;
+                        }
+
+                        break;
+
+                    case 2 or 3 or 4:
+                        var number = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) | (FuzzReader.ReadByte(ref data) << 16);
+                        lastLength = 5 + (FuzzReader.ReadByte(ref data) * 16);
+                        if (content.Count > 0)
+                        {
+                            var distance = (number % Math.Min(content.Count, dictionarySize)) + 1;
+                            packed.Match(distance, lastLength);
+                            distances = [distance, distances[0], distances[1], distances[2]];
+                            Copy(distance, lastLength);
+                        }
+                        else
+                        {
+                            lastLength = 0;
+                        }
+
+                        break;
+
+                    case 5:
+                        packed.RepeatMatch();
+                        Copy(distances[0], lastLength);
+                        break;
+
+                    case 6:
+                        var index = (operation >> 3) & 3;
+                        if (distances[index] is not 0)
+                        {
+                            lastLength = 2 + FuzzReader.ReadByte(ref data);
+                            packed.RepeatDistance(index, lastLength);
+                            var repeated = distances[index];
+                            distances.AsSpan(0, index).CopyTo(distances.AsSpan(1));
+                            distances[0] = repeated;
+                            Copy(repeated, lastLength);
+                        }
+
+                        break;
+
+                    default:
+                        if ((operation & 0x80) != 0)
+                        {
+                            packed.EndBlock(newTables: (operation & 0x40) != 0);
+                        }
+                        else if (content.Count >= filterEnd)
+                        {
+                            var filter = new RarFilter
+                            {
+                                Start = content.Count + (operation >> 5),
+                                Length = 1 + (FuzzReader.ReadByte(ref data) * 256) + FuzzReader.ReadByte(ref data),
+                                Type = ((operation >> 3) & 3) switch
+                                {
+                                    0 => RarFilterType.Delta,
+                                    1 => RarFilterType.E8,
+                                    2 => RarFilterType.E8E9,
+                                    _ => RarFilterType.Arm,
+                                },
+                                Channels = 1u + (operation & 0x60u) / 0x20,
+                            };
+                            packed.Filter((uint)(operation >> 5), (uint)filter.Length, (operation >> 3) & 3, (int)filter.Channels);
+                            filters.Add(filter);
+                            filterEnd = (int)filter.Start + filter.Length;
+                        }
+
+                        break;
+                }
+            }
+
+            while (content.Count < filterEnd)
+            {
+                packed.Literal(1);
+                content.Add(1);
+            }
+
+            // The matches refer to the data before the filters
+            var expected = content.GetRange(start, content.Count - start).ToArray();
+            foreach (var filter in filters)
+            {
+                var buffer = new byte[filter.Length * 2];
+                var filterStart = (int)filter.Start - start;
+                expected.AsSpan(filterStart, filter.Length).CopyTo(buffer);
+                buffer.AsSpan(filter.Apply(buffer, filterStart, rar5: true), filter.Length).CopyTo(expected.AsSpan(filterStart));
+            }
+
+            var actual = new byte[expected.Length];
+            unpacker.StartFile(new MemoryStream(packed.ToArray(), writable: false), expected.Length, dictionarySize, solid: file > 0);
+            var length = 0;
+            int read;
+            while ((read = unpacker.Read(actual.AsSpan(length))) > 0)
+            {
+                length += read;
+            }
+
+            FuzzAssert.Equal(expected.Length, length, "The decoder does not return the whole file");
+            FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "The decoder returns other bytes than the ones the symbols define");
+            unpacker.FinishFile();
+            FuzzAssert.True(unpacker.IsFileFinished, "The decoder does not finish the file");
+        }
+
+        void Copy(long distance, int length)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                content.Add(content[^(int)distance]);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRar5SymbolsSeeds()
+    {
+        yield return ("empty", [0]);
+        yield return ("literals", [0, 0xF8, 1, 0xF8, 7]);
+
+        // Literals, matches longer than their distance, repeated matches and distances, then a second file
+        yield return ("matches", [0, 0xF8, 1, 2, 3, 0, 0, 255, 5, 3, 200, 1, 0, 10, 6, 40, 14, 3, 5, 0xFF, 2, 9, 9, 0, 20, 5, 6, 1]);
+        yield return ("filters", [0, 0x07, 1, 100, 0xF8, 3, 2, 0, 0, 0, 200, 0x0F, 0, 50, 0xF9, 0xE8, 0x17, 0, 60, 0xF8, 0xE9, 0x1F, 0, 100, 0xF8, 0xEB, 0xFF, 0x27, 0, 10, 0xF8, 1]);
+
+        // More data than the window of 256 KiB, and matches with the oldest bytes
+        byte[] large = [6, 0xF8, 1, 0xF8, 77, .. Enumerable.Repeat((byte[])[0xF8, 201, 4, 63, 0, 0, 255], 150).SelectMany(item => item), 2, 0xF0, 0xFF, 0x07, 255, 2, 0x55, 0x55, 0x05, 255, 0x87, 5, 0xC7, 5];
+        yield return ("history", large);
+        yield return ("history-extended", [14, .. large[1..], 0xFF, .. large[1..200]]);
+    }
+
     private static long ReadRarSize(ref ReadOnlySpan<byte> data)
     {
         return (FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) | (FuzzReader.ReadByte(ref data) << 16)) % (RarMaxOutput + 1);
@@ -194,7 +362,15 @@ public static partial class CompressionFuzzTargets
     {
         var chunk = 1 + FuzzReader.ReadByte(ref data);
         var input = data.ToArray();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         var whole = DecodeRar(header, input, header.UnpackedSize is 0 ? 1 : (int)header.UnpackedSize);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        // The content (at most 4 MiB), the windows and the PPMd models that double up to the memory limit, and small objects for each filter
+        var maxAllocated = (4 * RarMaxMemoryUsage) + (64L * input.Length);
+        FuzzAssert.True(allocated <= maxAllocated, $"The decoder allocates {allocated} bytes for {input.Length} bytes of compressed data");
+
+        CheckRarReuse(header, input, chunk, whole);
         if (whole is null)
             return;
 
@@ -204,16 +380,54 @@ public static partial class CompressionFuzzTargets
         FuzzAssert.True(whole.AsSpan().SequenceEqual(chunked), "The decoder returns other bytes when the reads are smaller");
     }
 
-    private static byte[]? DecodeRar(RarFileHeader header, byte[] input, int chunk)
+    /// <summary>
+    /// Decodes the data again with a decoder that stopped in the middle of another file, that reads its input
+    /// asynchronously by small chunks, and whose window is smaller than the dictionary.
+    /// </summary>
+    private static void CheckRarReuse(RarFileHeader header, byte[] input, int chunk, byte[]? expected)
+    {
+        var unpacker = RarDecoding.CreateUnpacker(header, RarMaxMemoryUsage);
+        unpacker.MaxContiguousDictionarySize = 0x40000;
+        DecodeRar(unpacker, header, input, chunk, maxOutput: chunk * 100L);
+        byte[]? actual = null;
+        try
+        {
+            using var stream = RarDecoding.OpenDecoded(new RarAsyncOnlyStream(input, chunk * 16), header, unpacker, solid: false);
+            using var output = new MemoryStream();
+            var buffer = new byte[16384];
+            while (true)
+            {
+                // The source completes synchronously
+                var read = stream.ReadAsync(buffer).AsTask();
+                FuzzAssert.True(read.IsCompleted, "The decoder does not complete an asynchronous read whose source is completed");
+                var count = read.GetAwaiter().GetResult();
+                if (count is 0)
+                    break;
+
+                output.Write(buffer, 0, count);
+            }
+
+            actual = output.ToArray();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+        }
+
+        FuzzAssert.True((expected is null) == (actual is null), "A decoder that is reused does not fail as a new one");
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "A decoder that is reused returns other bytes than a new one");
+    }
+
+    private static byte[]? DecodeRar(RarFileHeader header, byte[] input, int chunk) => DecodeRar(RarDecoding.CreateUnpacker(header, RarMaxMemoryUsage), header, input, chunk, long.MaxValue);
+
+    private static byte[]? DecodeRar(RarUnpacker unpacker, RarFileHeader header, byte[] input, int chunk, long maxOutput)
     {
         try
         {
-            var unpacker = RarDecoding.CreateUnpacker(header, RarMaxMemoryUsage);
             using var stream = RarDecoding.OpenDecoded(new MemoryStream(input, writable: false), header, unpacker, solid: false);
             using var output = new MemoryStream();
             var buffer = new byte[chunk];
             int read;
-            while ((read = stream.Read(buffer)) > 0)
+            while (output.Length < maxOutput && (read = stream.Read(buffer)) > 0)
             {
                 output.Write(buffer, 0, read);
             }
@@ -317,6 +531,34 @@ public static partial class CompressionFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetRarUnpackSeeds(bool rar5)
     {
+        // Filters of the unit tests: many small ones, the chained ones of RAR 2.9, and one whose code is long
+        if (rar5)
+        {
+            var filters = new Rar5CraftedData();
+            for (var i = 0; i < 3000; i++)
+            {
+                filters.Filter(0, 10, type: i % 4);
+                filters.Literal(0xE8);
+                filters.Match(1, 9);
+            }
+
+            yield return ("crafted-filters", [0, 0x30, 0x75, 0, 63, .. filters.ToArray()]);
+        }
+        else
+        {
+            var chain = new Rar29CraftedData();
+            chain.StartLzBlock();
+            chain.DeltaFilter(0, 100, channels: 3);
+            chain.E8E9Filter(0, 100);
+            chain.Literals(Enumerable.Repeat((byte)0x18, 100).ToArray());
+            chain.EndLzBlock();
+            chain.StartLzBlock();
+            chain.DeltaFilterWithPadding(0, 100, channels: 1, codeLength: 60_000);
+            chain.Match(100, 100);
+            chain.EndFile();
+            yield return ("crafted-filters", [0, 200, 0, 0, 63, .. chain.ToArray()]);
+        }
+
         foreach (var (name, data) in GetRarTestFiles())
         {
             List<(string Name, RarFileHeader Header, byte[] Packed)> files = [];
@@ -380,6 +622,46 @@ public static partial class CompressionFuzzTargets
     }
 
     private sealed record RarEntrySummary(string Name, long Length, string? Hash, bool IsHardLink);
+
+    /// <summary>A stream that refuses synchronous reads, and whose asynchronous reads complete at once with at most <c>maxRead</c> bytes.</summary>
+    private sealed class RarAsyncOnlyStream(byte[] data, int maxRead) : Stream
+    {
+        private int _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("The decoder reads its input synchronously.");
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = Math.Min(Math.Min(buffer.Length, maxRead), data.Length - _position);
+            data.AsSpan(_position, read).CopyTo(buffer.Span);
+            _position += read;
+            return new(read);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 
     /// <summary>A stream that cannot seek and whose reads return at most <c>maxRead</c> bytes.</summary>
     private sealed class RarShortReadStream(byte[] data, int maxRead) : Stream

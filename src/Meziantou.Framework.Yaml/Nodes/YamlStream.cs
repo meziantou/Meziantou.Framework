@@ -92,7 +92,18 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
 
         // The version is observed before the text is written: a change made while it is written changes the version
         var version = YamlSourceEditor.ObserveModelVersion();
-        var text = YamlSourceEditor.Render(this);
+        string text;
+        try
+        {
+            text = YamlSourceEditor.Render(this);
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            // The walk of a node that contains itself always ends here
+            YamlModelText.ThrowIfCyclic(this);
+            throw;
+        }
+
         _preservedText = text;
         _preservedTextVersion = version;
         return text;
@@ -111,7 +122,7 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// <summary>Loads data, honoring the anchor, alias and alias-expansion limits of <paramref name="options"/>.</summary>
     /// <param name="eventReader">The event reader.</param>
     /// <param name="options">
-    /// The options used to bound alias expansion. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
+    /// The options used to bound alias expansion, including the depth of the copies that the aliases create. If <see langword="null"/>, <see cref="YamlSerializerOptions.Default"/> is used.
     /// </param>
     public static YamlStream Load(EventReader eventReader, YamlSerializerOptions? options)
     {

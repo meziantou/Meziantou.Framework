@@ -30,7 +30,7 @@ public class AnchorAlias : ParsingEvent
             throw new YamlException(start, end, "Anchor value must not be empty.");
         }
 
-        if (!NodeEvent.AnchorValidator.IsMatch(value))
+        if (!NodeEvent.IsValidAnchorName(value))
         {
             throw new YamlException(start, end, "Anchor value must not contain whitespace or a flow indicator.");
         }

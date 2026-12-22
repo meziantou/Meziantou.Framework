@@ -1107,8 +1107,15 @@ internal static class YamlSourceEditor
     // is an alias in the source, but Emit writes it as any other node.
     private static BlockEnd BlockEndOf(YamlNode? node, string source, bool isEmitted = true)
     {
-        while (true)
+        var root = node;
+        for (var depth = 0; ; depth++)
         {
+            // The last child of a node that contains itself can be the node
+            if (depth == YamlModelText.CycleCheckDepth)
+            {
+                YamlModelText.ThrowIfCyclic(root!);
+            }
+
             switch (node)
             {
                 case { AliasStart: not null } when !isEmitted:

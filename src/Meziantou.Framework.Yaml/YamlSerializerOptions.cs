@@ -265,7 +265,8 @@ public sealed record YamlSerializerOptions
 
     /// <summary>Gets or sets the maximum allowed nesting depth for YAML mappings and sequences during serialization and deserialization.</summary>
     /// <remarks>
-    /// A value of <c>0</c> uses the default limit of 64.
+    /// A value of <c>0</c> uses the default limit of 64. In the document object model, the limit includes the copies of the
+    /// anchored nodes that the aliases create.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
     public int MaxDepth
@@ -305,7 +306,12 @@ public sealed record YamlSerializerOptions
     /// copy of the anchored subtree. Nesting anchors so that each level references the previous one several times makes
     /// the node count grow exponentially while the document grows linearly, which lets a very small payload exhaust
     /// memory. Only nodes produced by alias expansion count towards this limit; documents without aliases are never
-    /// affected, and <see cref="MaxDepth"/> does not help because the growth is in breadth rather than depth.
+    /// affected. <see cref="MaxDepth"/> does not limit this growth, which is mostly in breadth; it limits the depth of the
+    /// copies separately.
+    /// </para>
+    /// <para>
+    /// The limit applies to a whole input: the documents of a stream, or all the <see cref="Nodes.YamlNode"/> values that
+    /// the serializer reads from it.
     /// </para>
     /// <para>
     /// The serializer applies the same limit to the nodes a merge key replays when its value is an alias

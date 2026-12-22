@@ -126,6 +126,196 @@ public class YamlNodeTest
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mapping_ChangesWithLookups_DoNotBuildTheIndexForEachChange(bool removesLast)
+    {
+        const int Count = 4_000;
+        var mapping = new YamlMapping();
+        for (var i = 0; i < Count; i++)
+        {
+            mapping.Add(new YamlValue("k" + i.ToString(CultureInfo.InvariantCulture)), new YamlValue(i));
+        }
+
+        var names = Enumerable.Range(0, Count).Select(i => "k" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        if (removesLast)
+        {
+            Array.Reverse(names);
+        }
+
+        // The index of the keys takes more than 100 KB: building it for each change would allocate hundreds of megabytes
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var name in names)
+        {
+            Assert.True(mapping.Remove(name));
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.Empty(mapping);
+        Assert.InRange(allocated, 0, 50_000_000);
+    }
+
+    [Fact]
+    public void Mapping_RenamedKeysWithLookups_DoNotBuildTheIndexForEachChange()
+    {
+        const int Count = 2_000;
+        var mapping = new YamlMapping();
+        for (var i = 0; i < Count; i++)
+        {
+            mapping.Add(new YamlValue("k" + i.ToString(CultureInfo.InvariantCulture)), new YamlValue(i));
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < Count; i++)
+        {
+            ((YamlValue)mapping[i].Key).Value = "renamed" + i.ToString(CultureInfo.InvariantCulture);
+            Assert.True(mapping.ContainsKey("renamed" + i.ToString(CultureInfo.InvariantCulture)));
+            Assert.False(mapping.ContainsKey("k" + i.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 30_000_000);
+    }
+
+    [Fact]
+    public void EnumerateEvents_CanBeEnumeratedSeveralTimes()
+    {
+        var stream = YamlStream.Load(new StringReader("a: [1, {b: c}]\n"));
+        foreach (var events in new[] { stream.EnumerateEvents(), stream[0].EnumerateEvents(), stream[0].Contents!.EnumerateEvents() })
+        {
+            var expected = events.ToList();
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected, events.ToList());
+
+            using var first = events.GetEnumerator();
+            Assert.True(first.MoveNext());
+            using var second = events.GetEnumerator();
+            Assert.True(second.MoveNext());
+            Assert.True(first.MoveNext());
+            Assert.Same(expected[0], second.Current);
+            Assert.Same(expected[1], first.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void NodeThatContainsItself_IsReported(int kind)
+    {
+        var sequence = new YamlSequence();
+        var mapping = new YamlMapping();
+        YamlNode node = kind is 0 or 3 ? sequence : mapping;
+        switch (kind)
+        {
+            case 0:
+                sequence.Add(sequence);
+                break;
+            case 1:
+                mapping.Add(new YamlValue("key"), mapping);
+                break;
+            case 2:
+                mapping.Add(mapping, new YamlValue("value"));
+                break;
+            case 3:
+                // Each level has two branches
+                sequence.Add(sequence);
+                sequence.Add(new YamlValue("a"));
+                sequence.Add(sequence);
+                break;
+            case 4:
+                mapping.Add(new YamlValue("key"), sequence);
+                sequence.Add(mapping);
+                break;
+        }
+
+        AssertReported(() => node.ToString());
+        AssertReported(() => node.DeepClone());
+        AssertReported(() => node.EnumerateEvents().Count());
+        AssertReported(() => node.WriteTo(new Emitter(TextWriter.Null)));
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(node));
+
+        var document = new YamlStreamDocument { Contents = node };
+        AssertReported(() => document.ToString());
+        AssertReported(() => document.DeepClone());
+        AssertReported(() => new YamlStream { document }.EnumerateEvents().Count());
+
+        var stream = YamlStream.Load(new StringReader("a: [1]\nb: 2\n"));
+        ((YamlMapping)stream[0].Contents!)["b"] = node;
+        AssertReported(() => stream.ToString());
+        AssertReported(() => stream.ToStringPreservingFormatting());
+
+        static void AssertReported(Action action) => Assert.Contains("contains itself", Assert.Throws<YamlException>(action).Message);
+    }
+
+    [Fact]
+    public void NodeAddedSeveralTimes_IsNotACycle()
+    {
+        var shared = new YamlSequence { new YamlValue("a") };
+        YamlNode node = new YamlSequence { shared, shared };
+        for (var i = 0; i < 300; i++)
+        {
+            node = new YamlSequence { node };
+        }
+
+        Assert.Equal(node.EnumerateEvents().Count(), node.DeepClone().EnumerateEvents().Count());
+        Assert.NotEmpty(node.ToString());
+    }
+
+    [Theory]
+    [InlineData("- a\n-\n", "[a, null]")]
+    [InlineData("-\n- ''\n- \"\"\n- ~\n", "[null, '', \"\", ~]")]
+    [InlineData("- &a\n- !!str\n", "[&a , !!str ]")]
+    public void NullItemWithoutText_StaysNullInAFlowSequence(string yaml, string expected)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml));
+        var sequence = (YamlSequence)stream[0].Contents!;
+        sequence.Style = YamlStyle.Flow;
+
+        Assert.Equal(expected, sequence.ToString());
+        Assert.Equal(YamlSerializer.Deserialize<List<string?>>(yaml), sequence.ToObject<List<string?>>());
+        Assert.Equal(YamlSerializer.Deserialize<List<string?>>(yaml), YamlSerializer.Deserialize<List<string?>>(stream.ToStringPreservingFormatting()));
+    }
+
+    [Fact]
+    public void EmptyStringItem_StaysAStringInAFlowSequence()
+    {
+        var sequence = new YamlSequence { new YamlValue("a"), new YamlValue("") };
+        sequence.Style = YamlStyle.Flow;
+
+        Assert.Equal("[a, '']", sequence.ToString());
+    }
+
+    [Theory]
+    [InlineData("x\n")]
+    [InlineData("x\ny")]
+    [InlineData("x y")]
+    [InlineData("x,")]
+    [InlineData("\uFEFF")]
+    public void Anchor_InvalidName_Throws(string anchor)
+    {
+        Assert.Throws<ArgumentException>(() => new YamlValue("v") { Anchor = anchor });
+        Assert.Throws<ArgumentException>(() => new YamlSequence { Anchor = anchor });
+        Assert.Throws<YamlException>(() => new Events.AnchorAlias(anchor));
+    }
+
+    [Fact]
+    public void Anchor_LoneSurrogate_Throws()
+    {
+        // Not a theory: an attribute cannot contain a lone surrogate
+        Assert.Throws<ArgumentException>(() => new YamlValue("v") { Anchor = "a\uD83D" });
+        Assert.Throws<YamlException>(() => new Events.AnchorAlias("\uDE00"));
+    }
+
+    [Fact]
+    public void TagDirective_HandleWithALineBreak_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new Tokens.TagDirective("!a!\n", "tag:a"));
+        Assert.Throws<ArgumentException>(() => new Tokens.TagDirective("!\n", "tag:a"));
+    }
+
     [Fact]
     public void ReadmeExample_Load()
     {

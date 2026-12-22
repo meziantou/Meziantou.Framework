@@ -8,19 +8,41 @@ namespace Meziantou.Framework.Yaml.Nodes;
 /// anchored subtree. Nesting anchors so that each level references the previous one several times makes the node
 /// count grow exponentially while the document grows linearly, which lets a sub-kilobyte payload exhaust memory.
 /// Every node produced by an alias is charged against a budget so that expansion stays proportional to the input.
+/// A copy can also be as deep as the text allows, and be inserted as deep: the depth of the alias and the one of the copy
+/// are checked together.
 /// </remarks>
 internal sealed class YamlModelLoadContext
 {
-    private readonly Dictionary<object, long> _nodeCounts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<YamlNode, NodeSize> _nodeSizes = new(ReferenceEqualityComparer.Instance);
     private readonly long _maxAliasExpansionNodeCount;
-    private long _aliasExpansionNodeCount;
+    private readonly AliasExpansionBudget _budget;
+    private readonly int _maxDepth;
 
-    public YamlModelLoadContext(int maxAliasExpansionNodeCount, bool allowAnchors, bool allowAliases)
+    // The number of collections that contain the node being loaded
+    private int _depth;
+
+    /// <param name="maxAliasExpansionNodeCount">The number of nodes that the aliases can create.</param>
+    /// <param name="maxDepth">The maximum depth of the loaded nodes.</param>
+    /// <param name="allowAnchors">Whether the document can have anchors.</param>
+    /// <param name="allowAliases">Whether the document can have aliases.</param>
+    /// <param name="budget">The nodes already created by the aliases of the same input, or <see langword="null"/> when the context loads all of it.</param>
+    public YamlModelLoadContext(int maxAliasExpansionNodeCount, int maxDepth, bool allowAnchors, bool allowAliases, AliasExpansionBudget? budget = null)
     {
         _maxAliasExpansionNodeCount = maxAliasExpansionNodeCount;
+        _maxDepth = maxDepth;
+        _budget = budget ?? new AliasExpansionBudget();
         AllowAnchors = allowAnchors;
         AllowAliases = allowAliases;
     }
+
+    /// <summary>The number of nodes that the aliases of an input created, shared by the contexts that load a part of it.</summary>
+    public sealed class AliasExpansionBudget
+    {
+        public long NodeCount { get; set; }
+    }
+
+    // The number of nodes of a tree, and the number of nested collections of its deepest branch: 0 for a scalar
+    private readonly record struct NodeSize(long Count, int Depth);
 
     // The last declaration of each anchor of the current document. A collection declares its anchor before its children
     // are loaded, so that a child with the same anchor replaces it for the aliases that follow.
@@ -46,13 +68,21 @@ internal sealed class YamlModelLoadContext
         return declaration;
     }
 
+    /// <summary>Starts to load the children of a collection.</summary>
+    public void EnterCollection() => _depth++;
+
+    /// <summary>Ends the children of a collection.</summary>
+    public void ExitCollection() => _depth--;
+
     /// <summary>Completes a declaration with its node, now that the node is loaded.</summary>
     public void CompleteAnchor(AnchorDeclaration? declaration, YamlNode node)
     {
         if (declaration is not null)
         {
             declaration.Node = node;
-            RegisterNodeCount(node);
+
+            // Only anchored nodes can be expanded later, so nothing else is worth measuring
+            _nodeSizes[node] = Measure(node);
         }
     }
 
@@ -86,81 +116,72 @@ internal sealed class YamlModelLoadContext
     /// <exception cref="YamlException">Expanding the alias would exceed the budget.</exception>
     private void ChargeAliasExpansion(YamlNode anchored, string alias, Mark start, Mark end)
     {
-        var remaining = _maxAliasExpansionNodeCount - _aliasExpansionNodeCount;
-        var count = CountNodes(anchored, remaining);
-        if (count > remaining)
+        // The size was measured when the anchored node was loaded
+        var size = _nodeSizes[anchored];
+        if (size.Depth > 0 && _depth + size.Depth > _maxDepth)
+        {
+            throw new YamlException(start, end, FormattableString.Invariant($"Expanding the alias '*{alias}' would exceed the maximum nesting depth of {_maxDepth}. Set {nameof(YamlSerializerOptions)}.{nameof(YamlSerializerOptions.MaxDepth)} to allow more."));
+        }
+
+        if (size.Count > _maxAliasExpansionNodeCount - _budget.NodeCount)
         {
             throw new YamlException(start, end, FormattableString.Invariant($"Expanding the alias '*{alias}' would materialize more than the maximum of {_maxAliasExpansionNodeCount} nodes allowed for alias expansion. Set {nameof(YamlSerializerOptions)}.{nameof(YamlSerializerOptions.MaxAliasExpansionNodeCount)} to allow more, or disable aliases with {nameof(YamlSerializerOptions.AllowAliases)}."));
         }
 
-        _aliasExpansionNodeCount += count;
+        _budget.NodeCount += size.Count;
     }
 
-    /// <summary>Records the node count of an anchored element so later aliases can be charged without rewalking it.</summary>
-    private void RegisterNodeCount(YamlNode element)
+    /// <summary>Counts the nodes of a loaded node and its nested collections, using the size of the anchored nodes it contains.</summary>
+    private NodeSize Measure(YamlNode element)
     {
-        // Only anchored elements can be expanded later, so nothing else is worth measuring.
-        _nodeCounts[element] = CountNodes(element, long.MaxValue);
-    }
-
-    /// <summary>
-    /// Counts the nodes in <paramref name="element"/>, giving up as soon as the count exceeds <paramref name="limit"/>.
-    /// </summary>
-    /// <remarks>
-    /// Stopping at the limit keeps the work bounded by the remaining budget, so counting cannot itself become the
-    /// expensive operation the budget exists to prevent.
-    /// </remarks>
-    private long CountNodes(YamlNode element, long limit)
-    {
-        if (_nodeCounts.TryGetValue(element, out var cached))
-        {
-            return cached;
-        }
+        if (element is YamlValue)
+            return new NodeSize(Count: 1, Depth: 0);
 
         long count = 0;
-        var pending = new Stack<YamlNode>();
-        pending.Push(element);
+        var depth = 0;
 
-        while (pending.Count > 0)
+        // The nodes with the number of collections of the element that contain them
+        var pending = new Stack<(YamlNode Node, int ParentCount)>();
+        pending.Push((element, 0));
+        while (pending.TryPop(out var current))
         {
-            var current = pending.Pop();
-            if (_nodeCounts.TryGetValue(current, out var known))
+            if (_nodeSizes.TryGetValue(current.Node, out var known))
             {
-                count += known;
-            }
-            else
-            {
-                count++;
-                switch (current)
-                {
-                    case YamlMapping mapping:
-                        foreach (var key in mapping.Keys)
-                        {
-                            pending.Push(key);
-                            if (mapping[key] is { } value)
-                            {
-                                pending.Push(value);
-                            }
-                        }
-
-                        break;
-
-                    case YamlSequence sequence:
-                        foreach (var item in sequence)
-                        {
-                            pending.Push(item);
-                        }
-
-                        break;
-                }
+                count += known.Count;
+                depth = Math.Max(depth, current.ParentCount + known.Depth);
+                continue;
             }
 
-            if (count > limit)
+            count++;
+            if (current.Node is YamlContainer)
             {
-                return count;
+                depth = Math.Max(depth, current.ParentCount + 1);
+            }
+
+            switch (current.Node)
+            {
+                case YamlMapping mapping:
+                    for (var i = 0; i < mapping.Count; i++)
+                    {
+                        pending.Push((mapping.GetKey(i), current.ParentCount + 1));
+                        if (mapping.GetValue(i) is { } value)
+                        {
+                            pending.Push((value, current.ParentCount + 1));
+                        }
+                    }
+
+                    break;
+
+                case YamlSequence sequence:
+                    for (var i = 0; i < sequence.Count; i++)
+                    {
+                        pending.Push((sequence[i], current.ParentCount + 1));
+                    }
+
+                    break;
             }
         }
 
-        return count;
+        return new NodeSize(count, depth);
     }
 }

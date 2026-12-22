@@ -37,6 +37,8 @@ Assert.Equal("Sample product", name);
 
 The model expands each alias into a copy of the node of its anchor: the last node before the alias, in the same document, that has this anchor. An alias to a node that contains it, such as `&a [*a]`, would be a copy of itself: the model does not support these recursive aliases, and loading them throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). A [YamlDocument](11-ReadOnlyDocument.md) can read them. When the YAML comes from an untrusted source, pass the options that limit this expansion: see [Reading untrusted YAML](09-UntrustedInput.md#document-object-model).
 
+Code can also build a mapping or a sequence that contains itself. Such a node has no YAML text: writing it, copying it or enumerating its events throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException).
+
 ## Read several documents
 
 A [YamlStream](cref:Meziantou.Framework.Yaml.Nodes.YamlStream) holds every document of the text, in order:

@@ -506,6 +506,21 @@ public sealed class YamlWriterTests
         Assert.Equal("end", roundTrip?.Other);
     }
 
+    [Theory]
+    [InlineData("a 🚀\nb\n", ScalarStyle.Literal, "|\n  a 🚀\n  b\n")]
+    [InlineData("🚀\n𝒳 b", ScalarStyle.Literal, "|-\n  🚀\n  𝒳 b\n")]
+    [InlineData("a 🚀\nb\n", ScalarStyle.Folded, ">\n  a 🚀\n\n  b\n")]
+    [InlineData("a \uFFFF\nb\n", ScalarStyle.Literal, "\"a \\uFFFF\\nb\\n\"\n")]
+    public void StringStyle_Block_WritesTheCharactersOutsideOfTheBasicMultilingualPlane(string text, ScalarStyle style, string expected)
+    {
+        var options = StringStyleOptions(style);
+        var yaml = YamlSerializer.Serialize(text, options);
+
+        Assert.Equal(expected, yaml);
+        Assert.Equal(text, YamlSerializer.Deserialize<string>(yaml, options));
+        Assert.Equal(yaml, Encoding.UTF8.GetString(YamlSerializer.SerializeToUtf8Bytes(text, options)));
+    }
+
     [Fact]
     public void StringStyle_Literal_PicksTheChompingIndicatorFromTheTrailingLineBreaks()
     {
@@ -1515,6 +1530,89 @@ public sealed class YamlWriterTests
         }
 
         Assert.Equal(isMapping ? "&a !t {}" : "&a !t []", buffer.ToString());
+    }
+
+    [Theory]
+    [InlineData("x\nadmin: true\nz")]
+    [InlineData("x\n")]
+    [InlineData("x y")]
+    [InlineData("x]")]
+    [InlineData("x\u0001")]
+    public void WriteAnchorAndWriteAlias_InvalidName_Throws(string name)
+    {
+        var writer = CreateWriter(new YamlSerializerOptions(), out var buffer);
+        Assert.Throws<ArgumentException>(() => writer.WriteAnchor(name));
+        Assert.Throws<ArgumentException>(() => writer.WriteAlias(name));
+        writer.WriteScalar("a");
+
+        Assert.Equal("a", buffer.ToString());
+    }
+
+    [Theory]
+    [InlineData("a:b")]
+    [InlineData("日本🚀")]
+    [InlineData("a#!*&")]
+    public void WriteAnchorAndWriteAlias_ValidName_CanBeRead(string name)
+    {
+        var writer = CreateWriter(new YamlSerializerOptions(), out var buffer);
+        writer.WriteStartSequence();
+        writer.WriteAnchor(name);
+        writer.WriteScalar("a");
+        writer.WriteAlias(name);
+        writer.WriteEndSequence();
+
+        using var document = YamlDocument.Parse(buffer.ToString());
+        Assert.Equal(name, document.Root[0].Anchor);
+        Assert.Equal("a", document.Root[1].ResolveAlias().GetString());
+    }
+
+    [Theory]
+    [InlineData("!t\nadmin: true")]
+    [InlineData("!t ")]
+    [InlineData("!t x")]
+    [InlineData("!a,b")]
+    [InlineData("!a!b!c")]
+    [InlineData("!a!")]
+    [InlineData("!!")]
+    [InlineData("!%4")]
+    [InlineData("!%FF")]
+    [InlineData("!é")]
+    [InlineData("!<>")]
+    [InlineData("!<!>")]
+    [InlineData("!<%21>")]
+    [InlineData("!<%21a>")]
+    [InlineData("!<tag:a")]
+    [InlineData("!<tag:a>b>")]
+    [InlineData("!<a b>")]
+    [InlineData("!<a>")]
+    [InlineData("dog")]
+    [InlineData("tag:yaml.org,2002:str")]
+    public void WriteTag_InvalidTag_Throws(string tag)
+    {
+        var writer = CreateWriter(new YamlSerializerOptions(), out var buffer);
+        Assert.Throws<ArgumentException>(() => writer.WriteTag(tag));
+        writer.WriteScalar("a");
+
+        Assert.Equal("a", buffer.ToString());
+    }
+
+    [Theory]
+    [InlineData("!", "!")]
+    [InlineData("!dog", "!dog")]
+    [InlineData("!a%21b%20%C3%A9", "!a!b é")]
+    [InlineData("!!str", "tag:yaml.org,2002:str")]
+    [InlineData("!<tag:example.com,2000:a[1]>", "tag:example.com,2000:a[1]")]
+    [InlineData("!<!local>", "!local")]
+    [InlineData("!<%74ag:x>", "tag:x")]
+    public void WriteTag_ValidTag_CanBeRead(string tag, string expected)
+    {
+        var writer = CreateWriter(new YamlSerializerOptions(), out var buffer);
+        writer.WriteTag(tag);
+        writer.WriteScalar("a");
+
+        Assert.Equal(tag + " a", buffer.ToString());
+        using var document = YamlDocument.Parse(buffer.ToString());
+        Assert.Equal(expected, document.Root.Tag);
     }
 
     [Fact]

@@ -541,6 +541,7 @@ public sealed class ZipArchive : Archive
             VersionMadeBy = versionMadeBy,
             Comment = options?.Comment ?? "",
             KnownLength = knownLength,
+            MaxDegreeOfParallelism = defaults.MaxDegreeOfParallelism,
         };
 
         ZipWriter.Validate(settings);

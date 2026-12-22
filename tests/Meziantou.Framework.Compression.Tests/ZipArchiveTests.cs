@@ -55,13 +55,10 @@ public sealed class ZipArchiveTests
         var stream = ZipTestData.OpenReadAsyncOnly(fileName, seekable: true, maxRead: 100);
         await using var archive = await ZipArchive.CreateAsync(stream, readerOptions: new ArchiveReaderOptions { Password = password }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(expectedFiles.Order(StringComparer.Ordinal), archive.Entries.Where(entry => !entry.IsDirectory).Select(entry => entry.FullName).Order(StringComparer.Ordinal));
-        if (ZipTestData.IsAsynchronous(fileName))
+        foreach (var name in expectedFiles)
         {
-            foreach (var name in expectedFiles)
-            {
-                var content = await ZipTestData.ReadAllAsync(await archive.GetEntry(name)!.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
-                Assert.Equal(ZipTestData.GetExpectedHash(name), ZipTestData.Hash(content));
-            }
+            var content = await ZipTestData.ReadAllAsync(await archive.GetEntry(name)!.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+            Assert.Equal(ZipTestData.GetExpectedHash(name), ZipTestData.Hash(content));
         }
     }
 

@@ -47,6 +47,25 @@ public sealed class ZipCompressionOptions
     /// <summary>Gets or sets when the zip64 extensions are written. The default is <see cref="Zip64Mode.Auto"/>.</summary>
     public Zip64Mode Zip64 { get; set; }
 
+    /// <summary>
+    /// Gets or sets the maximum number of threads that compress the content of an entry with
+    /// <see cref="ZipCompressionMethod.BZip2"/>. The default is 1. The other methods use 1 thread.
+    /// </summary>
+    /// <value>1 to compress on the calling thread, a larger value to compress the blocks on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
+    /// <remarks>The compressed data is the same for all the values. See <see cref="BZip2CompressionOptions.MaxDegreeOfParallelism"/> for the memory it uses.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
+    public int MaxDegreeOfParallelism
+    {
+        get;
+        set
+        {
+            if (value is 0 or < -1)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+
+            field = value;
+        }
+    } = 1;
+
     /// <exception cref="ArgumentException">The password is empty: the entries would not be encrypted.</exception>
     internal static void Validate(ZipCompressionOptions? compressionOptions)
     {

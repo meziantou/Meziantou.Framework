@@ -233,6 +233,8 @@ public sealed class ArchiveFileTests
     [Theory]
     [InlineData("Archive/sample.tar")]
     [InlineData("Archive/sample.tar.gz")]
+    [InlineData("Archive/sample.tar.bz2")]
+    [InlineData("Archive/sample.tar.Z")]
     [InlineData("Archive/sample.tar.xz")]
     [InlineData("Archive/sample.tar.lzma")]
     [InlineData("Archive/sample.tar.lz")]

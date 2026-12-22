@@ -198,5 +198,5 @@ using (var archive = ZipFile.OpenRead(path))
 <!-- endref -->
 
 - The constructors of `ZipArchive`, [Open](cref:Meziantou.Framework.Compression.ZipArchiveEntry.Open), [LinkTarget](cref:Meziantou.Framework.Compression.ZipArchiveEntry.LinkTarget) and [CreateSymbolicLinkEntry](cref:Meziantou.Framework.Compression.ZipArchive.CreateSymbolicLinkEntry) use the stream synchronously. `CreateEntryFromFileAsync` stores a symbolic link asynchronously.
-- The compression itself runs on the thread that calls the method.
+- The compression itself runs on the thread that calls the method, unless [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.ZipCompressionOptions.MaxDegreeOfParallelism) lets BZip2 use several threads. The result is the same for all the values, and the other methods use one thread.
 - A cancelled write is a failed write: the archive cannot be completed. A cancelled `CreateEntryFromFileAsync` removes its entry when the stream is seekable.

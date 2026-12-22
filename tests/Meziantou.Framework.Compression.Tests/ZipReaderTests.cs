@@ -135,11 +135,8 @@ public sealed class ZipReaderTests
                     continue;
 
                 names.Add(entry.FullName);
-                if (ZipTestData.IsAsynchronous(fileName))
-                {
-                    var content = await ZipTestData.ReadAllAsync(await entry.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
-                    Assert.Equal(ZipTestData.GetExpectedHash(entry.FullName), ZipTestData.Hash(content));
-                }
+                var content = await ZipTestData.ReadAllAsync(await entry.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+                Assert.Equal(ZipTestData.GetExpectedHash(entry.FullName), ZipTestData.Hash(content));
             }
 
             Assert.Equal(expectedFiles.Order(StringComparer.Ordinal), names.Order(StringComparer.Ordinal));

@@ -270,10 +270,6 @@ public static partial class CompressionFuzzTargets
 
     private static async Task<(string Name, byte[]? Content, Type? Error, string? LinkTarget)> ReadZipEntryAsync(ZipArchiveEntry entry, bool async)
     {
-        // The other methods are decoded by streams that are not specific to zip
-        if (entry.CompressionMethod is ZipCompressionMethod.BZip2)
-            return (entry.FullName, null, null, null);
-
         try
         {
             using var stream = async ? await entry.OpenAsync().ConfigureAwait(false) : entry.Open();

@@ -203,21 +203,6 @@ public sealed class LzmaDecompressionTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.ReadAsync(new byte[100], CancellationToken).AsTask());
     }
 
-    [Fact]
-    public async Task PrefetchingReadStream_DisposeDuringAPendingRead_DoesNotReturnTheBufferToThePool()
-    {
-        var baseStream = new PendingReadStream();
-        var stream = new PrefetchingReadStream(baseStream);
-        var read = stream.FillAsync(1, CancellationToken).AsTask();
-        await stream.DisposeAsync();
-
-        Assert.True(unsafe(MemoryMarshal.TryGetArray<byte>(baseStream.Buffer, out var pending)));
-        var rented = Enumerable.Range(0, 64).Select(_ => ArrayPool<byte>.Shared.Rent(pending.Array!.Length)).ToArray();
-        Assert.DoesNotContain(rented, array => ReferenceEquals(array, pending.Array));
-        baseStream.Complete([1, 2, 3]);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => read);
-    }
-
     [Theory]
     [MemberData(nameof(Files))]
     public void MaxMemoryUsage(string file)

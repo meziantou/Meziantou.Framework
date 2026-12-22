@@ -133,7 +133,7 @@ The creation and last access times of the files are not stored by default. Set [
 
 ## Compress on several threads
 
-By default, an archive is compressed on the calling thread. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.MaxDegreeOfParallelism) to compress with LZMA2 on several threads, as the `-mmt` option of 7-Zip. The other methods still use one thread:
+By default, an archive is compressed on the calling thread. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.MaxDegreeOfParallelism) to compress with LZMA2 or BZip2 on several threads, as the `-mmt` option of 7-Zip. The other methods still use one thread:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs;region=SevenZipArchive_Parallel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -155,6 +155,7 @@ using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, lea
 
 The content of a folder (a solid block) is split into blocks that are compressed independently:
 
+- The blocks of BZip2 are always independent, so its result is the same with 1 thread. The other points are about LZMA2.
 - The result does not depend on the number of threads or on the machine: the compressed data is the same for all the values other than 1. It is a bit larger than with 1 thread, because a block cannot refer to the previous ones.
 - [ParallelBlockSize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.ParallelBlockSize) sets the size of the blocks. The default is the one of 7-Zip, 4 times the dictionary: 1 MiB at level 1, 128 MiB at level 5, and 256 MiB from level 6. Content smaller than a block uses at most 2 threads, from level 5, so set smaller blocks to compress a few tens of megabytes faster. The smaller the blocks, the larger the archive.
 - Each thread needs the memory of a block and of its own dictionary (see [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level) above). The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. Lower the dictionary size, or the size of the blocks, to use less memory and more threads.

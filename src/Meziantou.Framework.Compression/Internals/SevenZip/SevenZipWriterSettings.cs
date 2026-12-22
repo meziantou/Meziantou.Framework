@@ -17,7 +17,7 @@ internal sealed class SevenZipWriterSettings
     private static readonly SevenZipFilter[] NoFilters = [];
     private static readonly SevenZipFilter[] ExecutableFilters = [SevenZipFilter.X86];
 
-    private readonly Dictionary<uint, Ppmd7Model> _ppmdModels = [];
+    private readonly PpmdMemoryPool _ppmdMemoryPool = new();
 
     /// <summary>The filters of all the entries, or <see langword="null"/> to choose them from the name of each entry.</summary>
     private readonly SevenZipFilter[]? _filters;
@@ -165,7 +165,7 @@ internal sealed class SevenZipWriterSettings
         {
             SevenZipCompressionMethod.Copy => SevenZipEncoderSpec.Copy,
             SevenZipCompressionMethod.Deflate => GetDeflateSpec(Options.Level),
-            _ => SevenZipCoders.CreateMethodEncoderSpec(method, Options, contentLength, _ppmdModels),
+            _ => SevenZipCoders.CreateMethodEncoderSpec(method, Options, contentLength, _ppmdMemoryPool),
         };
     }
 

@@ -34,25 +34,6 @@ internal sealed class LsbBitReader
     /// <summary>Gets the number of bits available before the next read from the stream.</summary>
     public int BitCount => _count;
 
-    /// <summary>Gets the number of bytes read from the stream, after the bits of <see cref="BitCount"/>.</summary>
-    public int BufferedBytes => _length - _position;
-
-    /// <summary>Gets a value indicating whether the end of the stream is reached: only the bits read already remain.</summary>
-    public bool IsEndOfStream => _ended;
-
-    /// <summary>Gets a value indicating whether every bit of the stream is consumed.</summary>
-    public bool IsAtEnd
-    {
-        get
-        {
-            if (_count > 0)
-                return false;
-
-            Refill();
-            return _count is 0;
-        }
-    }
-
     /// <summary>Returns the next <paramref name="count"/> bits (at most 32) without consuming them; the bits after the end of the stream are zeros.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public uint Peek(int count)
@@ -118,85 +99,6 @@ internal sealed class LsbBitReader
             }
 
             _length += read;
-        }
-    }
-
-    /// <summary>Forgets the bits read, to read other data from the stream.</summary>
-    public void Reset()
-    {
-        _position = 0;
-        _length = 0;
-        _ended = false;
-        _bits = 0;
-        _count = 0;
-    }
-
-    /// <summary>Discards the bits up to the next byte boundary.</summary>
-    public void AlignToByte() => Consume(_count & 7);
-
-    /// <summary>Reads whole bytes, after <see cref="AlignToByte"/>.</summary>
-    /// <returns>The number of bytes read: fewer than requested at the end of the stream only.</returns>
-    public int ReadBytes(Span<byte> destination)
-    {
-        var read = 0;
-        while (read < destination.Length && _count >= 8)
-        {
-            destination[read++] = (byte)_bits;
-            _bits >>= 8;
-            _count -= 8;
-        }
-
-        if (read < destination.Length && _position < _length)
-        {
-            var count = Math.Min(destination.Length - read, _length - _position);
-            _buffer.AsSpan(_position, count).CopyTo(destination[read..]);
-            _position += count;
-            read += count;
-        }
-
-        while (read < destination.Length && !_ended)
-        {
-            var count = _stream.Read(destination[read..]);
-            if (count is 0)
-            {
-                _ended = true;
-                break;
-            }
-
-            read += count;
-        }
-
-        return read;
-    }
-
-    /// <summary>
-    /// Returns the bytes read from the stream and not consumed yet, from the next byte boundary. They are valid until the
-    /// next use of the reader, which must not read bits anymore.
-    /// </summary>
-    public ReadOnlyMemory<byte> GetUnconsumedBytes()
-    {
-        var bitBytes = _count >> 3;
-        var bits = _bits >> (_count & 7);
-        var start = _position - bitBytes;
-        if (start < 0)
-        {
-            // The bits come from the previous content of the buffer
-            var result = new byte[bitBytes + (_length - _position)];
-            _buffer.AsSpan(_position, _length - _position).CopyTo(result.AsSpan(bitBytes));
-            WriteBits(result, bitBytes, bits);
-            return result;
-        }
-
-        WriteBits(_buffer.AsSpan(start), bitBytes, bits);
-        return _buffer.AsMemory(start, _length - start);
-
-        static void WriteBits(Span<byte> destination, int count, ulong bits)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                destination[i] = (byte)bits;
-                bits >>= 8;
-            }
         }
     }
 

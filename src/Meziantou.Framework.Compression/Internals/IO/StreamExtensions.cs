@@ -48,24 +48,4 @@ internal static class StreamExtensions
             count -= read;
         }
     }
-
-    /// <summary>Reads and discards <paramref name="count"/> bytes, or throws an <see cref="InvalidDataException"/> when the stream ends first.</summary>
-    public static async ValueTask SkipAsync(this Stream stream, long count, CancellationToken cancellationToken)
-    {
-        if (stream.CanSeek)
-        {
-            stream.Skip(count);
-            return;
-        }
-
-        var buffer = new byte[(int)Math.Min(81920, Math.Max(count, 1))];
-        while (count > 0)
-        {
-            var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, count)), cancellationToken).ConfigureAwait(false);
-            if (read is 0)
-                throw new InvalidDataException("Unexpected end of data.");
-
-            count -= read;
-        }
-    }
 }

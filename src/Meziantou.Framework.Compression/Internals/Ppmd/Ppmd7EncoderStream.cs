@@ -55,19 +55,23 @@ internal sealed class Ppmd7EncoderStream : WriteOnlyStreamBase
         }
 
         var memorySize = 1u << (level + 19);
-        if (knownLength >= 0)
+        return (DefaultOrders[level], knownLength >= 0 ? ReduceMemorySize(memorySize, knownLength) : memorySize);
+    }
+
+    /// <summary>Reduces a memory size to the smallest power of two, from 64 KiB, that is at least 16 times the length of the data, as 7-Zip.</summary>
+    internal static uint ReduceMemorySize(uint memorySize, long dataLength)
+    {
+        for (var i = 16; i < 32; i++)
         {
-            for (var reduced = 1u << 16; reduced < memorySize; reduced <<= 1)
-            {
-                if (knownLength <= reduced / 16)
-                {
-                    memorySize = reduced;
-                    break;
-                }
-            }
+            var size = 1u << i;
+            if (size >= memorySize)
+                break;
+
+            if (dataLength <= size / 16)
+                return size;
         }
 
-        return (DefaultOrders[level], memorySize);
+        return memorySize;
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)

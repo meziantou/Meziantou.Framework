@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Compression.Internals;
+using Meziantou.Framework.Compression.Internals.Ppmd;
 using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression.Tests;
@@ -1791,15 +1792,53 @@ public sealed class SevenZipArchiveTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public void Create_BZip2_SeveralThreads_SameArchive(int level)
+    {
+        // Several blocks at both levels
+        var content = new byte[2_000_000];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)((i * 31) ^ (i >> 7));
+        }
+
+        var expected = Write(maxDegreeOfParallelism: 1);
+        Assert.Equal<byte>(expected, Write(maxDegreeOfParallelism: 4));
+
+        using var result = new SevenZipArchive(new MemoryStream(expected));
+        using var copy = new MemoryStream();
+        using (var stream = Assert.Single(result.Entries).Open())
+        {
+            stream.CopyTo(copy);
+        }
+
+        Assert.Equal<byte>(content, copy.ToArray());
+
+        byte[] Write(int maxDegreeOfParallelism)
+        {
+            var output = new MemoryStream();
+            var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.BZip2, Level = level, MaxDegreeOfParallelism = maxDegreeOfParallelism, StoreLastWriteTime = false };
+            using (var archive = new SevenZipArchive(output, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+            {
+                using var stream = archive.CreateEntry("file.bin").Open();
+                stream.Write(content);
+            }
+
+            return output.ToArray();
+        }
+    }
+
     [Fact]
     public void Create_PpmdModelsFitTheContent()
     {
         // As 7-Zip: 16 times the content, at least 64 KiB, and at most the size of the level
-        Assert.Equal(1u << 16, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 505));
-        Assert.Equal(1u << 16, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 4096));
-        Assert.Equal(1u << 17, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 4097));
-        Assert.Equal(1u << 24, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 1 << 24));
-        Assert.Equal(5000u, SevenZipCoders.ReducePpmdMemorySize(5000, 1));
+        Assert.Equal(1u << 16, Ppmd7EncoderStream.ReduceMemorySize(1u << 24, 505));
+        Assert.Equal(1u << 16, Ppmd7EncoderStream.ReduceMemorySize(1u << 24, 4096));
+        Assert.Equal(1u << 17, Ppmd7EncoderStream.ReduceMemorySize(1u << 24, 4097));
+        Assert.Equal(1u << 24, Ppmd7EncoderStream.ReduceMemorySize(1u << 24, 1 << 24));
+        Assert.Equal(5000u, Ppmd7EncoderStream.ReduceMemorySize(5000, 1));
 
         var path = GetPath("nonsolid.7z");
         var before = GC.GetAllocatedBytesForCurrentThread();

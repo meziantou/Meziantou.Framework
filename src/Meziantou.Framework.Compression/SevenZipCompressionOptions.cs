@@ -144,15 +144,18 @@ public sealed class SevenZipCompressionOptions
     public bool CompressHeaders { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the maximum number of threads that compress the data with <see cref="SevenZipCompressionMethod.Lzma2"/>, as the
-    /// <c>-mmt</c> switch of 7-Zip. The default is 1. The other methods use 1 thread.
+    /// Gets or sets the maximum number of threads that compress the data with <see cref="SevenZipCompressionMethod.Lzma2"/> or
+    /// <see cref="SevenZipCompressionMethod.BZip2"/>, as the <c>-mmt</c> switch of 7-Zip. The default is 1. The other methods use 1 thread.
     /// </summary>
-    /// <value>1 to compress on the calling thread, a larger value to compress blocks of <see cref="ParallelBlockSize"/> bytes on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
+    /// <value>1 to compress on the calling thread, a larger value to compress blocks on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
     /// <remarks>
     /// <para>
-    /// The blocks are compressed independently, so the archive is a bit larger than with 1 thread. The compressed data is the
-    /// same for all the values other than 1, on all the machines. From the level 5, a second thread finds the matches of each
-    /// block, so even data of a single block is compressed faster.
+    /// The blocks of LZMA2 have <see cref="ParallelBlockSize"/> bytes. They are compressed independently, so the archive is a bit
+    /// larger than with 1 thread. The compressed data is the same for all the values other than 1, on all the machines. From the
+    /// level 5, a second thread finds the matches of each block, so even data of a single block is compressed faster.
+    /// </para>
+    /// <para>
+    /// The blocks of BZip2 are always independent: the compressed data is the same for all the values, 1 included.
     /// </para>
     /// <para>
     /// The blocks are kept in memory, and each thread has its own dictionary. The number of blocks compressed at the same time

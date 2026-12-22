@@ -1383,4 +1383,48 @@ public sealed class ZipArchiveWriteTests
         Assert.Equal(["résumé/café.txt", "日本語.txt"], bcl.Entries.Select(entry => entry.FullName));
     }
 
+    [Fact]
+    public void Write_BZip2_SeveralThreads_SameArchive()
+    {
+        var content = new byte[2_000_000];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)((i * 31) ^ (i >> 7));
+        }
+
+        var expected = WriteArchive(maxDegreeOfParallelism: 1);
+        Assert.Equal<byte>(expected, WriteArchive(maxDegreeOfParallelism: 4));
+
+        using var result = new ZipArchive(new MemoryStream(expected), ZipArchiveMode.Read);
+        using var copy = new MemoryStream();
+        using (var stream = Assert.Single(result.Entries).Open())
+        {
+            stream.CopyTo(copy);
+        }
+
+        Assert.Equal<byte>(content, copy.ToArray());
+
+        byte[] WriteArchive(int maxDegreeOfParallelism)
+        {
+            var output = new MemoryStream();
+            var options = new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.BZip2, MaxDegreeOfParallelism = maxDegreeOfParallelism };
+            using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+            {
+                using var stream = archive.CreateEntry("file.bin", new ZipEntryOptions { LastWriteTime = new DateTimeOffset(2024, 1, 2, 3, 4, 6, TimeSpan.Zero) }).Open();
+                stream.Write(content);
+            }
+
+            return output.ToArray();
+        }
+    }
+
+    [Fact]
+    public void MaxDegreeOfParallelism_InvalidValue()
+    {
+        var options = new ZipCompressionOptions();
+        Assert.Equal(1, options.MaxDegreeOfParallelism);
+        options.MaxDegreeOfParallelism = -1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = -2);
+    }
 }

@@ -173,12 +173,6 @@ internal static class ZipTestData
         }
     }
 
-    /// <summary>
-    /// Gets a value indicating whether the content of a fixture is decoded without reading its input synchronously. The
-    /// decoders of the other methods are not specific to zip.
-    /// </summary>
-    public static bool IsAsynchronous(string fileName) => fileName is not "bzip2.zip";
-
     /// <summary>Creates a stream that is not seekable, whose synchronous reads throw, and whose reads return at most <paramref name="maxReadLength"/> bytes.</summary>
     public static Stream CreateAsyncOnlyStream(byte[] data, int maxReadLength)
     {

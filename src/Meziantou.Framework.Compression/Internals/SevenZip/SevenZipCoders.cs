@@ -145,8 +145,8 @@ internal static class SevenZipCoders
     /// <param name="method">The compression method.</param>
     /// <param name="options">The options of the archive.</param>
     /// <param name="contentLength">The maximum length of the content when it is known.</param>
-    /// <param name="ppmdModels">The PPMd models of the writer, which writes one folder at a time, by memory size.</param>
-    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options, long? contentLength, Dictionary<uint, Ppmd7Model> ppmdModels)
+    /// <param name="ppmdMemoryPool">The memory of the PPMd models of the previous folders: allocating it costs much more than initializing it again.</param>
+    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options, long? contentLength, PpmdMemoryPool ppmdMemoryPool)
     {
         var level = options.Level;
         var dictionarySize = options.DictionarySize;
@@ -177,7 +177,7 @@ internal static class SevenZipCoders
                     // As 7-Zip: blocks of 100,000 bytes at level 1, 500,000 at level 3, and 900,000 from level 5, with several passes from level 7
                     var blockSize = dictionarySize is { } size ? Math.Clamp(size / 100_000, 1, 9) : level switch { <= 2 => 1, <= 4 => 5, _ => 9 };
                     var passes = level switch { >= 9 => 7, >= 7 => 2, _ => 1 };
-                    return new SevenZipEncoderSpec(SevenZipMethodId.BZip2, output => (new BZip2EncoderStream(output, blockSize, leaveOpen: false, passes: passes), () => []));
+                    return new SevenZipEncoderSpec(SevenZipMethodId.BZip2, output => (new BZip2EncoderStream(output, blockSize, leaveOpen: false, passes: passes, maxDegreeOfParallelism: options.MaxDegreeOfParallelism), () => []));
                 }
 
             case SevenZipCompressionMethod.Ppmd:
@@ -190,44 +190,18 @@ internal static class SevenZipCoders
 
                     if (contentLength is { } length)
                     {
-                        memorySize = ReducePpmdMemorySize(memorySize, length);
+                        memorySize = Ppmd7EncoderStream.ReduceMemorySize(memorySize, length);
                     }
 
                     var properties = new byte[5];
                     properties[0] = (byte)order;
                     BinaryPrimitives.WriteUInt32LittleEndian(properties.AsSpan(1), memorySize);
-                    return new SevenZipEncoderSpec(SevenZipMethodId.Ppmd, output =>
-                    {
-                        // Allocating the memory of a model costs much more than initializing it again
-                        if (!ppmdModels.TryGetValue(memorySize, out var model))
-                        {
-                            model = new Ppmd7Model(memorySize);
-                            ppmdModels.Add(memorySize, model);
-                        }
-
-                        return (new Ppmd7EncoderStream(output, order, model, leaveOpen: false), () => properties);
-                    });
+                    return new SevenZipEncoderSpec(SevenZipMethodId.Ppmd, output => (new Ppmd7EncoderStream(output, order, memorySize, leaveOpen: false, ppmdMemoryPool), () => properties));
                 }
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(method));
         }
-    }
-
-    /// <summary>Reduces the memory of a PPMd model to a power of 2 of at least 16 times the content and 64 KiB, as 7-Zip.</summary>
-    internal static uint ReducePpmdMemorySize(uint memorySize, long contentLength)
-    {
-        for (var i = 16; i < 32; i++)
-        {
-            var size = 1u << i;
-            if (size >= memorySize)
-                break;
-
-            if (contentLength <= size / 16)
-                return size;
-        }
-
-        return memorySize;
     }
 
     /// <summary>Throws an <see cref="ArgumentException"/> when the encoder of a method cannot use the options.</summary>

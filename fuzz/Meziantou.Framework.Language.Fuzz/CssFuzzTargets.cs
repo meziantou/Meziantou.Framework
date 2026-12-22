@@ -4,8 +4,9 @@ using Meziantou.Framework.Language.Css;
 namespace Meziantou.Framework.Language.Fuzz;
 
 /// <summary>
-/// CSS style sheets and declaration lists: the shared invariants, the statements of the root reproducing the text, and
-/// the value helpers of <see cref="CssExtensions"/> on every token the parser produced.
+/// CSS style sheets and declaration lists: the shared invariants, the statements of the root reproducing the text, the
+/// value helpers of <see cref="CssExtensions"/> on every token the parser produced, the diagnostics being on the text they
+/// are about, a byte order mark changing nothing, and a rewritten tree keeping the kinds of its nodes.
 /// </summary>
 public static class CssFuzzTargets
 {
@@ -15,6 +16,7 @@ public static class CssFuzzTargets
         "unicode-range", "U+0025-00FF", "u+4??", "!important", "url(", "url(\"", "/*", "*/", "<!--", "-->", ":hover", "::before", ":nth-child(", ":nth-last-of-type(", "2n+1", "-n+3", "odd", "even", " of ",
         ":is(", ":where(", ":not(", ":has(", ":lang(", ":host(", "::part(", "[", "]", "=", "~=", "|=", "^=", "$=", "*=", " i]", " s]", "||", "|", ">", "+", "~", "&", "*",
         "{", "}", "(", ")", ";", ":", ",", "\\", "\\31 ", "\"", "'", "#", "#id", ".", ".cls", "-", "--", "--x", "1e3", "-.5", "10px", "50%", "1\\70x",
+        "@color-profile ", "@custom-selector ", ":--x", "::marker", "::first-letter", "::slotted(", "style(", "selector(", "not(", "entry ", "scroll ", "initial", "default", "layer(", "\uFEFF", "\u00A0", "\u2014",
         "calc(", "var(--x)", "and", "or", "not", "only", "screen", "(min-width: 10px)", "(width >= 600px)", "<", "<=", ">=", "from", "to", "@", "\n", "\t", "\f", "\r\n", " ",
     ];
 
@@ -40,10 +42,15 @@ public static class CssFuzzTargets
             CheckToken(token);
         }
 
+        var diagnostics = tree.GetDiagnostics().ToArray();
+        CheckDiagnostics(diagnostics, text);
+        CheckByteOrderMark(diagnostics, text, options);
+
         var walker = new CountingWalker();
         try
         {
             walker.Visit(root);
+            CheckKinds(root);
         }
         catch (InsufficientExecutionStackException)
         {
@@ -52,6 +59,45 @@ public static class CssFuzzTargets
         }
 
         SyntaxTreeInvariants.CheckWalker(shape, walker.TokenCount, walker.TriviaCount);
+    }
+
+    /// <summary>The diagnostics about a single token point at that token, rather than at one that looks like it.</summary>
+    private static void CheckDiagnostics(Diagnostic[] diagnostics, string text)
+    {
+        foreach (var diagnostic in diagnostics)
+        {
+            var span = diagnostic.Location.SourceSpan;
+            var covered = text.AsSpan(span.Start, span.Length);
+            switch (diagnostic.Id)
+            {
+                case "CSS0005":
+                    FuzzAssert.True(covered is [>= '\u0080'], $"The unusual character of an identifier is {FuzzAssert.Format(covered.ToString())}");
+                    break;
+
+                case "CSS0018":
+                    FuzzAssert.Equal("!", covered.ToString(), "An invalid !important is not reported at its '!'");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>A byte order mark is trivia: the text after it has the same diagnostics, one character further.</summary>
+    private static void CheckByteOrderMark(Diagnostic[] diagnostics, string text, CssParseOptions options)
+    {
+        if (text.StartsWith('\uFEFF'))
+            return;
+
+        var expected = diagnostics.Select(diagnostic => (diagnostic.Id, Start: diagnostic.Location.SourceSpan.Start + 1, diagnostic.Location.SourceSpan.Length, diagnostic.Message));
+        var actual = CssSyntaxTree.ParseText("\uFEFF" + text, options).GetDiagnostics().Select(diagnostic => (diagnostic.Id, diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length, diagnostic.Message));
+        FuzzAssert.True(expected.SequenceEqual(actual), "A byte order mark changes the diagnostics");
+    }
+
+    /// <summary>The kind the parser gives to a node is the one its tokens determine, which is what an edited node gets.</summary>
+    private static void CheckKinds(CssStyleSheetSyntax root)
+    {
+        var rewritten = new TriviaRewriter().Visit(root);
+        FuzzAssert.True(rewritten is not null, "A rewriter that only changes trivia removes the root");
+        FuzzAssert.True(root.DescendantNodes().Select(node => node.RawKind).SequenceEqual(rewritten.DescendantNodes().Select(node => node.RawKind)), "A rewriter that only changes trivia changes the kind of a node");
     }
 
     private static void CheckToken(SyntaxToken token)
@@ -125,7 +171,24 @@ public static class CssFuzzTargets
         yield return FuzzSeed.FromText("escapes", [0, 0], ".\\31 23 { content: \"\\201C\\\"\"; width: calc(100% - 2 * var(--gap, 1em)); } /* comment */ <!-- --> #\\@x {}");
         yield return FuzzSeed.FromText("page", [0, 0], "@charset \"utf-8\";\n@namespace svg url(http://www.w3.org/2000/svg);\n@page :first { margin: 1in; @top-left { content: \"x\" } }");
         yield return FuzzSeed.FromText("declarations", [1, 0], "color: red; background: url(a.png) no-repeat; --custom: { a b }; margin: -1.5e2px 50% 0 auto !important");
+        yield return FuzzSeed.FromText("byte-order-mark", [0, 0], "\uFEFF@charset \"utf-8\";\n.card{}");
+        yield return FuzzSeed.FromText("layer-keywords", [0, 0], "@layer a.initial, default; @import url(a.css) layer(b.unset); @layer x; @import 'b.css';");
+        yield return FuzzSeed.FromText("placement", [0, 0], "a!b{} @keyframes none{} @import 'x'; @namespace 12; @namespace ns url(x); ns|a{} @import 'y';");
+        yield return FuzzSeed.FromText("unmatched-closers", [0, 0], "a{ color: calc(1px + 2px)); b: ( ] ) ] ! x; --x: { ) } a ! b; y:f(!) !; }");
+        yield return FuzzSeed.FromText("style-ranges", [0, 0], "@container style(--x > 10px) and style((1px < --y <= calc(2px) a)) or style(--z = ) { a {} }");
+        yield return FuzzSeed.FromText("pseudo-elements", [0, 0], "a:not(::before), a::before b, ::before::marker, :has(:not(:has(b))), :is(::after, c), ::slotted(d::before) {} a:is(::before):hover{} @scope (a::before) {}");
+        yield return FuzzSeed.FromText("nested-failures", [0, 0], "@media ((((a b c) x) x) x) {} @supports (f([a (b] c) x) x) {} :is(:is(:is(a !) !) !) {}");
+        yield return FuzzSeed.FromText("nested-rules-like-declarations", [0, 0], "a { b:hover {} b:hover {} b:hover {} c:d {} e } f:g {} h:i {}");
+        yield return FuzzSeed.FromText("timeline-ranges", [0, 0], "@keyframes k { entry 150% {} entry -10%, scroll 10% {} 150% {} }");
+        yield return FuzzSeed.FromText("missing-spaces", [0, 0], "@supports not(display: grid) {} @media not(color) {} @container and(width > 1px) {}");
+        yield return FuzzSeed.FromText("unusual-characters", [0, 0], "a{color:\u00A0red} a\u2014b, .\u201Cc\u201D, .\\\u00A0 { d: 1p\u2212x f\u00D7() }");
+        yield return FuzzSeed.FromText("custom-selector", [0, 0], "@custom-selector :--heading h1, h2; @color-profile --a { src: url(a.icc) } :--heading ::first-letter::prefix {}");
         yield return FuzzSeed.FromText("deep", [0, 1], "a { b { c { d { color: red } } } } @media (a) { @media (b) { x { y: z } } }");
+    }
+
+    private sealed class TriviaRewriter : CssSyntaxRewriter
+    {
+        public override SyntaxToken VisitToken(SyntaxToken token) => token.WithTrailingTrivia(SyntaxFactory.Space);
     }
 
     private sealed class CountingWalker() : CssSyntaxWalker(SyntaxWalkerDepth.Trivia)

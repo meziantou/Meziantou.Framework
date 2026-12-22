@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
+using System.IO.Hashing;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Compression.Internals.Filters;
 using Meziantou.Framework.Compression.Internals.Lzma;
@@ -28,7 +29,23 @@ public static partial class CompressionFuzzTargets
         "\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF", "\u00E0", "\u00C0", "\u0080", "\u0001", "\u0002", "\u00E8", "\u00E9", "\u000F\u0080",
     ]);
 
-    private static IEnumerable<(string Name, byte[] Data)> GetLzmaFileXzSeeds() => GetLzmaFileSeeds(".xz");
+    private static IEnumerable<(string Name, byte[] Data)> GetLzmaFileXzSeeds()
+    {
+        foreach (var seed in GetLzmaFileSeeds(".xz"))
+        {
+            yield return seed;
+        }
+
+        // Blocks with their sizes, which several threads can decompress
+        var text = "XZ blocks are independent. "u8.ToArray();
+        using var output = new MemoryStream();
+        using (var stream = new XzStream(output, new XzCompressionOptions { Preset = 0, BlockSize = 60, MaxDegreeOfParallelism = 2, Check = XzCheck.Crc32 }, leaveOpen: true))
+        {
+            stream.Write(Repeat(text, 10));
+        }
+
+        yield return ("blocks-with-sizes", output.ToArray());
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetLzmaFileLzmaSeeds() => GetLzmaFileSeeds(".lzma");
 
@@ -38,10 +55,85 @@ public static partial class CompressionFuzzTargets
     [FuzzTarget("xz-decode")]
     [FuzzSeedSource(nameof(GetLzmaFileXzSeeds))]
     [FuzzDictionary(nameof(LzmaTokens))]
-    internal static void XzDecodeTarget(ReadOnlySpan<byte> data)
+    internal static void XzDecodeTarget(ReadOnlySpan<byte> data) => CheckXz(data.ToArray());
+
+    /// <summary><c>data</c>: an XZ file whose CRC32 of the headers, of the index and of the footer are replaced by the correct ones, so that the fuzzer reaches the code after them.</summary>
+    [FuzzTarget("xz-decode-valid-crc")]
+    [FuzzSeedSource(nameof(GetLzmaFileXzSeeds))]
+    [FuzzDictionary(nameof(LzmaTokens))]
+    internal static void XzDecodeValidCrcTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
+        RepairXz(input);
+        CheckXz(input);
+    }
+
+    private static void RepairXz(Span<byte> data)
+    {
+        if (data.Length < 2 * XzFormat.StreamHeaderSize)
+            return;
+
+        XzFormat.HeaderMagic.CopyTo(data);
+        WriteCrc(data[6..8], data[8..]);
+        var position = XzFormat.StreamHeaderSize;
+        var blockHeaderSize = data[position] == 0 ? 0 : XzBlockHeader.GetSize(data[position]);
+        if (blockHeaderSize > 0 && blockHeaderSize <= data.Length - position)
+        {
+            WriteCrc(data.Slice(position, blockHeaderSize - 4), data[(position + blockHeaderSize - 4)..]);
+        }
+
+        var footer = data[^XzFormat.StreamFooterSize..];
+        XzFormat.FooterMagic.CopyTo(footer[10..]);
+        WriteCrc(footer[4..10], footer);
+        var indexSize = (BinaryPrimitives.ReadUInt32LittleEndian(footer[4..]) + 1L) * 4;
+        var indexStart = data.Length - XzFormat.StreamFooterSize - indexSize;
+        if (indexSize >= 8 && indexStart >= XzFormat.StreamHeaderSize)
+        {
+            var index = data.Slice((int)indexStart, (int)indexSize);
+            WriteCrc(index[..^4], index[^4..]);
+        }
+
+        static void WriteCrc(ReadOnlySpan<byte> source, Span<byte> destination) => BinaryPrimitives.WriteUInt32LittleEndian(destination, Crc32.HashToUInt32(source));
+    }
+
+    private static void CheckXz(byte[] input)
+    {
         CheckDecoders(input, stream => new XzStream(stream, CompressionMode.Decompress), "XzStream");
+
+        // The blocks that declare their sizes are decompressed by the thread pool. The limit keeps the fuzzer from allocating the sizes the data declare.
+        var expected = Decode(_ => new XzStream(new MemoryStream(input), CompressionMode.Decompress), inputChunkSize: 0, readSize: 1000);
+        var options = new XzDecompressionOptions { MaxDegreeOfParallelism = 3, MaxMemoryUsage = 16 * 1024 * 1024 };
+        var parallel = Decode(chunk => new XzStream(new ChunkedReadStream(input, chunk), options), inputChunkSize: 100, readSize: 1000);
+        if (parallel.Error?.Message.Contains("maximum memory usage", StringComparison.Ordinal) is not true)
+        {
+            Compare(expected, parallel, "XzStream with several threads");
+        }
+
+        if (expected.Error is null && expected.Output.Length < MaxLzmaDecodedLength)
+        {
+            CheckSeek(input, expected.Output);
+        }
+        else
+        {
+            // The index may be valid, and the data corrupt: only the exceptions are checked
+            Decode(_ => new XzStream(new MemoryStream(input), new XzDecompressionOptions { EnableSeeking = true }), inputChunkSize: 0, readSize: 1000);
+        }
+    }
+
+    /// <summary>Reads valid XZ data at several positions: the data must be the ones of a sequential read.</summary>
+    private static void CheckSeek(byte[] input, byte[] expected)
+    {
+        using var stream = new XzStream(new MemoryStream(input), new XzDecompressionOptions { EnableSeeking = true });
+        FuzzAssert.Equal(expected.Length, stream.Length, "The length of the index is not the one of the data");
+        var buffer = new byte[(expected.Length / 3) + 1];
+        for (var i = 0; i < 8; i++)
+        {
+            var position = (int)(expected.Length * (i * 5L % 8) / 8);
+            stream.Position = position;
+            var count = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            FuzzAssert.Equal(Math.Min(buffer.Length, expected.Length - position), count, "A read after a seek returns another length");
+            FuzzAssert.True(expected.AsSpan(position, count).SequenceEqual(buffer.AsSpan(0, count)), "A read after a seek returns other data");
+        }
     }
 
     /// <summary><c>data</c>: a .lzma file.</summary>
@@ -52,6 +144,7 @@ public static partial class CompressionFuzzTargets
     {
         var input = data.ToArray();
         CheckDecoders(input, stream => new LzmaStream(stream, CompressionMode.Decompress), "LzmaStream");
+        CheckDecoders(input, stream => new LzmaStream(stream, new LzmaDecompressionOptions { ThrowOnTrailingData = true }), "LzmaStream without trailing data");
     }
 
     /// <summary><c>data</c>: an lzip file.</summary>
@@ -119,6 +212,8 @@ public static partial class CompressionFuzzTargets
         var expected = Decode(chunk => new Bcj2DecoderStream(new ChunkedReadStream(main, chunk), new ChunkedReadStream(call, chunk), new ChunkedReadStream(jump, chunk), new ChunkedReadStream(rangeCoder, chunk), outputLength, leaveOpen: false), inputChunkSize: int.MaxValue, readSize: 1 << 16);
         var actual = Decode(chunk => new Bcj2DecoderStream(new ChunkedReadStream(main, chunk), new ChunkedReadStream(call, chunk), new ChunkedReadStream(jump, chunk), new ChunkedReadStream(rangeCoder, chunk), outputLength, leaveOpen: false), inputChunkSize: 1, readSize: 1);
         Compare(expected, actual, "Bcj2DecoderStream");
+        var asynchronous = Decode(chunk => new Bcj2DecoderStream(new ChunkedReadStream(main, chunk) { AsyncOnly = true }, new ChunkedReadStream(call, chunk) { AsyncOnly = true }, new ChunkedReadStream(jump, chunk) { AsyncOnly = true }, new ChunkedReadStream(rangeCoder, chunk) { AsyncOnly = true }, outputLength, leaveOpen: false), inputChunkSize: 10, readSize: 100, isAsync: true);
+        Compare(expected, asynchronous, "Bcj2DecoderStream (asynchronous)");
         if (expected.Error is null && outputLength >= 0)
         {
             FuzzAssert.Equal(outputLength, expected.Output.Length, "Bcj2DecoderStream does not return the declared length");
@@ -293,12 +388,15 @@ public static partial class CompressionFuzzTargets
         FuzzAssert.True(data.AsSpan().SequenceEqual(result.ToArray()), $"{name} does not decompress the data it compressed");
     }
 
-    /// <summary>Decodes with large reads, then with 1-byte reads of an input read 1 byte at a time: the results must agree.</summary>
+    /// <summary>Decodes with large reads, with 1-byte reads of an input read 1 byte at a time, and asynchronously from an input that cannot be read synchronously: the results must agree.</summary>
     private static void CheckDecoders(byte[] input, Func<Stream, Stream> createDecoder, string name)
     {
         var expected = Decode(chunk => createDecoder(new ChunkedReadStream(input, chunk)), inputChunkSize: int.MaxValue, readSize: 1 << 16);
         var actual = Decode(chunk => createDecoder(new ChunkedReadStream(input, chunk)), inputChunkSize: 1, readSize: 1);
         Compare(expected, actual, name);
+
+        var asynchronous = Decode(chunk => createDecoder(new ChunkedReadStream(input, chunk) { AsyncOnly = true }), inputChunkSize: 100, readSize: 1000, isAsync: true);
+        Compare(expected, asynchronous, name + " (asynchronous)");
     }
 
     private static void Compare(DecodeResult expected, DecodeResult actual, string name)
@@ -315,7 +413,7 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    private static DecodeResult Decode(Func<int, Stream> createDecoder, int inputChunkSize, int readSize)
+    private static DecodeResult Decode(Func<int, Stream> createDecoder, int inputChunkSize, int readSize, bool isAsync = false)
     {
         using var output = new MemoryStream();
         try
@@ -324,7 +422,8 @@ public static partial class CompressionFuzzTargets
             var buffer = new byte[readSize];
             while (output.Length < MaxLzmaDecodedLength)
             {
-                var read = decoder.Read(buffer, 0, (int)Math.Min(buffer.Length, MaxLzmaDecodedLength - output.Length));
+                var count = (int)Math.Min(buffer.Length, MaxLzmaDecodedLength - output.Length);
+                var read = isAsync ? decoder.ReadAsync(buffer, 0, count).GetAwaiter().GetResult() : decoder.Read(buffer, 0, count);
                 if (read == 0)
                     break;
 
@@ -450,6 +549,9 @@ public static partial class CompressionFuzzTargets
     {
         private int _position;
 
+        /// <summary>Gets or sets a value indicating whether the synchronous reads throw.</summary>
+        public bool AsyncOnly { get; set; }
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -467,6 +569,18 @@ public static partial class CompressionFuzzTargets
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
+        {
+            if (AsyncOnly)
+                throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+            return ReadData(buffer);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(ReadData(buffer.Span));
+
+        private int ReadData(Span<byte> buffer)
         {
             var count = Math.Min(Math.Min(buffer.Length, chunkSize), data.Length - _position);
             data.AsSpan(_position, count).CopyTo(buffer);

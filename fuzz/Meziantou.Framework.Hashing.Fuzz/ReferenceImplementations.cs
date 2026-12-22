@@ -414,9 +414,10 @@ internal static partial class ReferenceImplementations
             }
         }
 
-        // 6 bits left are a character that encodes no byte, and the bits after the last byte are zero
+        // 6 bits left are a character that encodes no byte, the bits after the last byte are zero, and the library does not
+        // read a salt or a tag of more than 1 KiB
         result = [.. bytes];
-        return bitCount is not 6 && bits is 0;
+        return bitCount is not 6 && bits is 0 && bytes.Count <= 1024;
     }
 
     /// <summary>The bcrypt variant of base64 (alphabet "./A-Za-z0-9", no padding) of 16 bytes of salt: 22 characters.</summary>

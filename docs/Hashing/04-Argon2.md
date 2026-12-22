@@ -30,9 +30,14 @@ Assert.True(ok);
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/Argon2Tests.cs;region=Argon2_NeedsRehash;format=md-fenced-code-block;dedent=true -->
 ```csharp
+var password = "my password";
+
+// The hash stored for the user, created with weaker parameters than the default ones
+var hash = Argon2.HashPassword(password, memorySizeInKiB: 19 * 1024, passes: 2, parallelism: 1);
+
 if (Argon2.Verify(password, hash, maxMemorySizeInKiB: 256 * 1024, maxPasses: 10) && Argon2.NeedsRehash(hash))
 {
-    // The hash was created with weaker parameters: replace it while the password is known
+    // The password is correct: this is the only moment the application knows it, so replace the hash now
     hash = Argon2.HashPassword(password);
 }
 
@@ -44,7 +49,7 @@ Assert.Equal(3, info.Passes);
 
 The cost of a hash is its memory size multiplied by its number of passes. A hash whose cost is lower than the desired one is replaced, and a hash whose cost is higher is kept, because the new hash would be easier to attack. When the costs are the same, a hash that uses less memory, another variant or the old version of Argon2 is replaced.
 
-[ParseHash](cref:Meziantou.Framework.Hashing.Argon2.ParseHash) returns the variant, the version and the parameters of a hash ([Argon2HashInfo](cref:Meziantou.Framework.Hashing.Argon2HashInfo)), and throws a `FormatException` when the value is not an Argon2 hash. [TryParseHash](cref:Meziantou.Framework.Hashing.Argon2.TryParseHash) returns `false` instead.
+[ParseHash](cref:Meziantou.Framework.Hashing.Argon2.ParseHash) returns the variant, the version and the parameters of a hash ([Argon2HashInfo](cref:Meziantou.Framework.Hashing.Argon2HashInfo)), and throws a `FormatException` when the value is not an Argon2 hash. [TryParseHash](cref:Meziantou.Framework.Hashing.Argon2.TryParseHash) returns `false` instead. A hash whose salt or tag has more than 1024 bytes is not valid, so that a crafted hash cannot make the application allocate a lot of memory.
 
 ## Derive a key
 
@@ -96,8 +101,13 @@ By default, the lanes are computed one after the other, on the calling thread: `
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/Argon2Tests.cs;region=Argon2_Threads;format=md-fenced-code-block;dedent=true -->
 ```csharp
+var salt = RandomNumberGenerator.GetBytes(16);
+
+// Stop the computation if it is not complete after a minute
+using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+
 // Compute the 4 lanes on 4 threads. The number of threads does not change the key, unlike the parallelism.
-var key = Argon2.DeriveBytes(Argon2Type.Argon2id, "my password"u8, salt, parallelism: 4, memorySizeInKiB: 64 * 1024, passes: 3, outputLength: 32, maxDegreeOfParallelism: 4, cancellationToken: cancellationToken);
+var key = Argon2.DeriveBytes(Argon2Type.Argon2id, "my password"u8, salt, parallelism: 4, memorySizeInKiB: 64 * 1024, passes: 3, outputLength: 32, maxDegreeOfParallelism: 4, cancellationToken: cancellation.Token);
 ```
 <!-- endref -->
 

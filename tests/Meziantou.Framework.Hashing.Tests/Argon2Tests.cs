@@ -158,12 +158,14 @@ public sealed class Argon2Tests
     [Fact]
     public void Argon2_Threads()
     {
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var cancellationToken = global::Xunit.TestContext.Current.CancellationToken;
-
         #region Argon2_Threads
+        var salt = RandomNumberGenerator.GetBytes(16);
+
+        // Stop the computation if it is not complete after a minute
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+
         // Compute the 4 lanes on 4 threads. The number of threads does not change the key, unlike the parallelism.
-        var key = Argon2.DeriveBytes(Argon2Type.Argon2id, "my password"u8, salt, parallelism: 4, memorySizeInKiB: 64 * 1024, passes: 3, outputLength: 32, maxDegreeOfParallelism: 4, cancellationToken: cancellationToken);
+        var key = Argon2.DeriveBytes(Argon2Type.Argon2id, "my password"u8, salt, parallelism: 4, memorySizeInKiB: 64 * 1024, passes: 3, outputLength: 32, maxDegreeOfParallelism: 4, cancellationToken: cancellation.Token);
         #endregion
 
         Assert.Equal(Argon2.DeriveBytes(Argon2Type.Argon2id, "my password"u8, salt, 4, 64 * 1024, 3, 32), key);
@@ -187,13 +189,15 @@ public sealed class Argon2Tests
     [Fact]
     public void Argon2_RehashOnLogin()
     {
-        var hash = Argon2.HashPassword("my password", memorySizeInKiB: 19 * 1024, passes: 2, parallelism: 1);
+        #region Argon2_NeedsRehash
         var password = "my password";
 
-        #region Argon2_NeedsRehash
+        // The hash stored for the user, created with weaker parameters than the default ones
+        var hash = Argon2.HashPassword(password, memorySizeInKiB: 19 * 1024, passes: 2, parallelism: 1);
+
         if (Argon2.Verify(password, hash, maxMemorySizeInKiB: 256 * 1024, maxPasses: 10) && Argon2.NeedsRehash(hash))
         {
-            // The hash was created with weaker parameters: replace it while the password is known
+            // The password is correct: this is the only moment the application knows it, so replace the hash now
             hash = Argon2.HashPassword(password);
         }
 
@@ -270,6 +274,20 @@ public sealed class Argon2Tests
         var hash = Argon2.HashPassword("a\uFFFD", 8, 1, 1);
         Assert.True(Argon2.Verify("a\uFFFD", hash, 8, 1));
         Assert.False(Argon2.Verify(password, hash, 8, 1));
+    }
+
+    [Theory]
+    [InlineData(1024, 1024, true)]
+    [InlineData(1025, 32, false)]
+    [InlineData(16, 1025, false)]
+    public void Verify_LimitsTheLengthOfTheSaltAndOfTheTag(int saltLength, int tagLength, bool expected)
+    {
+        var salt = new byte[saltLength];
+        var tag = Argon2.DeriveBytes(Argon2Type.Argon2id, "password"u8, salt, parallelism: 1, memorySizeInKiB: 8, passes: 1, tagLength);
+        var hash = $"$argon2id$v=19$m=8,t=1,p=1${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(tag).TrimEnd('=')}";
+
+        Assert.Equal(expected, Argon2.TryParseHash(hash, out _));
+        Assert.Equal(expected, Argon2.Verify("password", hash, maxMemorySizeInKiB: 8, maxPasses: 1));
     }
 
     [Theory]

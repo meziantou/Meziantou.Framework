@@ -19,6 +19,10 @@ public static partial class Argon2
     // The length that the reference implementation requires
     private const int MinPasswordSaltLength = 8;
 
+    // 1 KiB in unpadded base64: the salt and the tag come from the hash, so their length must not choose how much memory is
+    // allocated. The usual values have 16 to 64 bytes.
+    private const int MaxEncodedFieldLength = 1366;
+
     // Unlike Encoding.UTF8, it does not replace the characters that cannot be encoded: different passwords would match
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -133,7 +137,7 @@ public static partial class Argon2
     /// <summary>Reads the parameters of a hash.</summary>
     /// <param name="hash">The hash.</param>
     /// <returns>The parameters of the hash.</returns>
-    /// <exception cref="FormatException">The hash is not a valid Argon2 hash.</exception>
+    /// <exception cref="FormatException">The hash is not a valid Argon2 hash, or its salt or its tag has more than 1024 bytes.</exception>
     public static Argon2HashInfo ParseHash(string hash)
     {
         ArgumentNullException.ThrowIfNull(hash);
@@ -143,7 +147,7 @@ public static partial class Argon2
     /// <summary>Reads the parameters of a hash.</summary>
     /// <param name="hash">The hash.</param>
     /// <returns>The parameters of the hash.</returns>
-    /// <exception cref="FormatException">The hash is not a valid Argon2 hash.</exception>
+    /// <exception cref="FormatException">The hash is not a valid Argon2 hash, or its salt or its tag has more than 1024 bytes.</exception>
     public static Argon2HashInfo ParseHash(ReadOnlySpan<char> hash)
     {
         if (TryParseHash(hash, out var result))
@@ -327,7 +331,7 @@ public static partial class Argon2
     private static bool TryDecodeUnpaddedBase64(ReadOnlySpan<char> value, out byte[] result)
     {
         result = [];
-        if (value.Length % 4 is 1)
+        if (value.Length > MaxEncodedFieldLength || value.Length % 4 is 1)
             return false;
 
         var padded = new char[(value.Length + 3) / 4 * 4];

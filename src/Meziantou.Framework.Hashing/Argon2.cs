@@ -166,6 +166,7 @@ public static partial class Argon2
             // Steps 3 and 4: B[i][0] = H'^(1024)(H_0 || LE32(0) || LE32(i)) and B[i][1] = H'^(1024)(H_0 || LE32(1) || LE32(i))
             for (var lane = 0; lane < parallelism; lane++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 for (var column = 0; column < 2; column++)
                 {
                     BinaryPrimitives.WriteUInt32LittleEndian(h0[Blake2b.MaxHashSize..], (uint)column);

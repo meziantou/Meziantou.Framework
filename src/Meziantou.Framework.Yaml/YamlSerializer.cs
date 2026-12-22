@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Yaml;
 /// <summary>
 /// Serializes and deserializes YAML payloads, following a <c>System.Text.Json</c>-style API shape.
 /// </summary>
-public static class YamlSerializer
+public static partial class YamlSerializer
 {
     private const string ReflectionSwitchName = YamlSerializerFeatureSwitches.ReflectionSwitchName;
     [ThreadStatic]
@@ -1433,26 +1433,26 @@ public static class YamlSerializer
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         ArgumentNullException.ThrowIfNull(yaml);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName, poolsBuffer: true));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.ReaderOptions, typeInfo.Options.SourceName, poolsBuffer: true));
     }
 
     private static T? DeserializeCore<T>(YamlTypeInfo<T> typeInfo, string yaml)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         ArgumentNullException.ThrowIfNull(yaml);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName, poolsBuffer: true));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.ReaderOptions, typeInfo.Options.SourceName, poolsBuffer: true));
     }
 
     private static object? DeserializeCore(YamlTypeInfo typeInfo, ReadOnlySpan<byte> utf8Yaml)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(utf8Yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(utf8Yaml, typeInfo.Options.ReaderOptions, typeInfo.Options.SourceName));
     }
 
     private static T? DeserializeCore<T>(YamlTypeInfo<T> typeInfo, ReadOnlySpan<byte> utf8Yaml)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(utf8Yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(utf8Yaml, typeInfo.Options.ReaderOptions, typeInfo.Options.SourceName));
     }
 
     private static object? DeserializeCore(YamlTypeInfo typeInfo, TextReader reader)
@@ -1556,9 +1556,13 @@ public static class YamlSerializer
     // The first block of the text is read and decoded when the source is created
     private static Utf8YamlTokenSource CreateSource(TextReader reader, YamlSerializerOptions options)
     {
+        // The text is already in memory: it is read as a string, instead of a line at a time
+        if (reader.GetType() == typeof(StringReader))
+            return new Utf8YamlTokenSource(reader.ReadToEnd(), options.ReaderOptions, options.SourceName, poolsBuffer: true);
+
         try
         {
-            return new Utf8YamlTokenSource(reader, options.EffectiveMaxDepth, options.SourceName, poolsBuffers: true);
+            return new Utf8YamlTokenSource(reader, options.ReaderOptions, options.SourceName, poolsBuffers: true);
         }
         catch (DecoderFallbackException exception)
         {
@@ -1570,7 +1574,7 @@ public static class YamlSerializer
     {
         try
         {
-            return new Utf8YamlTokenSource(utf8Stream, options.EffectiveMaxDepth, options.SourceName, poolsBuffers: true);
+            return new Utf8YamlTokenSource(utf8Stream, options.ReaderOptions, options.SourceName, poolsBuffers: true);
         }
         catch (DecoderFallbackException exception)
         {

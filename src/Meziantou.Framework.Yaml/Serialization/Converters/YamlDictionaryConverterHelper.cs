@@ -215,7 +215,7 @@ internal static class YamlDictionaryConverterHelper
         var keyDocument = new StringBuilder();
         converter.Write(new YamlWriter(keyDocument, writer.Options), key);
 
-        var reader = YamlReader.Create(keyDocument.ToString(), writer.Options);
+        var reader = YamlReader.CreateForWrittenText(keyDocument.ToString(), writer.Options);
         while (reader.Read())
         {
             switch (reader.TokenType)

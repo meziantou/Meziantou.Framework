@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Yaml.Events;
@@ -248,6 +249,139 @@ public static class YamlFuzzTargets
             CheckClones(document, data.Length);
             CheckPositions(document, utf8);
             CheckAliases(document);
+            CheckScalarValues(document);
+            CheckInputLimits(utf8, documentNodes.Count(line => line[0] != '-'));
+        }
+    }
+
+    // The limits accept an input that reaches them, and reject one that exceeds them by one, whole or read by a few bytes
+    private static void CheckInputLimits(byte[] utf8, int nodeCount)
+    {
+        var hasByteOrderMark = utf8.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
+        foreach (var createStream in (Func<Stream>[])[() => new MemoryStream(utf8), () => new TrickleStream(utf8)])
+        {
+            FuzzAssert.True(IsAccepted(createStream(), new Utf8YamlReaderOptions { MaxInputLength = utf8.Length, MaxNodeCount = nodeCount }), "An input that reaches the limits is rejected");
+            FuzzAssert.True(IsReadAsEvents(createStream(), new Utf8YamlReaderOptions { MaxInputLength = utf8.Length, MaxNodeCount = nodeCount }), "The events of an input that reaches the limits are rejected");
+
+            // 0 means no limit
+            if (nodeCount > 1)
+            {
+                FuzzAssert.True(!IsAccepted(createStream(), new Utf8YamlReaderOptions { MaxNodeCount = nodeCount - 1 }), "An input with too many nodes is accepted");
+                FuzzAssert.True(!IsReadAsEvents(createStream(), new Utf8YamlReaderOptions { MaxNodeCount = nodeCount - 1 }), "The events of an input with too many nodes are accepted");
+            }
+
+            if (utf8.Length > 1 && !hasByteOrderMark)
+            {
+                FuzzAssert.True(!IsAccepted(createStream(), new Utf8YamlReaderOptions { MaxInputLength = utf8.Length - 1 }), "An input that is too long is accepted");
+                FuzzAssert.True(!IsReadAsEvents(createStream(), new Utf8YamlReaderOptions { MaxInputLength = utf8.Length - 1 }), "The events of an input that is too long are accepted");
+            }
+        }
+
+        static bool IsAccepted(Stream stream, Utf8YamlReaderOptions options)
+        {
+            try
+            {
+                YamlDocument.Parse(stream, options).Dispose();
+                return true;
+            }
+            catch (YamlException)
+            {
+                return false;
+            }
+        }
+
+        static bool IsReadAsEvents(Stream stream, Utf8YamlReaderOptions options)
+        {
+            try
+            {
+                var source = new Utf8YamlTokenSource(stream, options, sourceName: null);
+                while (source.Read())
+                {
+                }
+
+                return true;
+            }
+            catch (YamlException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static readonly Regex CoreIntRegex = new(@"\A(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)\z", RegexOptions.CultureInvariant);
+    private static readonly Regex CoreFloatRegex = new(@"\A(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?(?:\.inf|\.Inf|\.INF)|\.nan|\.NaN|\.NAN)\z", RegexOptions.CultureInvariant);
+
+    // The typed values of a scalar are the ones of the regular expressions of the core schema (YAML 1.2.2 §10.3.2), for a
+    // plain scalar whose tag allows them
+    private static void CheckScalarValues(YamlDocument document)
+    {
+        for (var i = 0; i < document.DocumentCount; i++)
+        {
+            Check(document.GetDocumentRoot(i));
+        }
+
+        static void Check(YamlElement node)
+        {
+            switch (node.Kind)
+            {
+                case YamlElementKind.Sequence:
+                    foreach (var item in node.EnumerateSequence())
+                    {
+                        Check(item);
+                    }
+
+                    break;
+
+                case YamlElementKind.Mapping:
+                    foreach (var entry in node.EnumerateMapping())
+                    {
+                        Check(entry.Key);
+                        Check(entry.Value);
+                    }
+
+                    break;
+
+                case YamlElementKind.Scalar:
+                    CheckScalar(node);
+                    break;
+            }
+        }
+
+        static void CheckScalar(YamlElement node)
+        {
+            var text = node.GetString();
+            var isPlain = node.ScalarStyle is ScalarStyle.Plain;
+            var isInt = isPlain && CoreIntRegex.IsMatch(text);
+            var integer = System.Numerics.BigInteger.Zero;
+            if (isInt)
+            {
+                integer = text switch
+                {
+                    ['0', 'x', .. var digits] => System.Numerics.BigInteger.Parse("0" + digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture),
+                    ['0', 'o', .. var digits] => digits.Aggregate(System.Numerics.BigInteger.Zero, (value, digit) => (value * 8) + (digit - '0')),
+                    _ => System.Numerics.BigInteger.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture),
+                };
+            }
+
+            var hasInt64 = isInt && node.Tag is (null or "tag:yaml.org,2002:int") && integer >= long.MinValue && integer <= long.MaxValue;
+            FuzzAssert.Equal(hasInt64, node.TryGetInt64(out var int64), $"TryGetInt64 of {FuzzAssert.Format(text)} with the tag {node.Tag}");
+            FuzzAssert.Equal(hasInt64 ? (long)integer : 0, int64, $"The integer of {FuzzAssert.Format(text)}");
+
+            var hasDouble = isPlain && node.Tag switch
+            {
+                null or "tag:yaml.org,2002:float" => isInt || CoreFloatRegex.IsMatch(text),
+                "tag:yaml.org,2002:int" => isInt,
+                _ => false,
+            };
+            FuzzAssert.Equal(hasDouble, node.TryGetDouble(out var number), $"TryGetDouble of {FuzzAssert.Format(text)} with the tag {node.Tag}");
+            if (hasDouble && isInt)
+            {
+                FuzzAssert.Equal(double.Parse(integer.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), number, $"The number of {FuzzAssert.Format(text)}");
+            }
+
+            var hasBoolean = isPlain && node.Tag is (null or "tag:yaml.org,2002:bool") && text is ("true" or "True" or "TRUE" or "false" or "False" or "FALSE");
+            FuzzAssert.Equal(hasBoolean, node.TryGetBoolean(out var boolean), $"TryGetBoolean of {FuzzAssert.Format(text)} with the tag {node.Tag}");
+            FuzzAssert.Equal(hasBoolean && text[0] is ('t' or 'T'), boolean, $"The boolean of {FuzzAssert.Format(text)}");
         }
     }
 
@@ -1400,6 +1534,9 @@ public static class YamlFuzzTargets
             using var reader = new StreamReader(new TrickleStream(data.ToArray()), encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 16);
             FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(reader)), "The string and StreamReader buffers produce different events");
 
+            // Another reader than a StringReader or a StreamReader is read one line at a time
+            FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(new LineReader(yaml))), "The string and the reader read line by line produce different events");
+
             // The parser of a stream reads its bytes, whole from a seekable stream or by blocks from another one. Its byte
             // order mark is not a character, which the parsers above keep, so the positions are compared without one.
             if (!data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
@@ -1410,7 +1547,7 @@ public static class YamlFuzzTargets
         }
 
         // The parser computes the locations of the tokens of a batch together: they are the ones computed for each token
-        FuzzAssert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }), "The locations computed by batch are not the locations of each token");
+        FuzzAssert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }), "The locations computed by batch are not the locations of each token");
         CheckLocationsResolvedAfterTheRead(yaml);
     }
 
@@ -1418,7 +1555,7 @@ public static class YamlFuzzTargets
     // text again, and is the location resolved while the text was read
     private static void CheckLocationsResolvedAfterTheRead(string yaml)
     {
-        var source = new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true);
+        var source = new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null, poolsBuffer: true);
         if (!source.KeepsWholeInput)
             return;
 
@@ -1942,6 +2079,9 @@ public static class YamlFuzzTargets
             // A stream that returns a few bytes per read makes the reader continue in a new buffer at every position
             AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(bytes), options)), "A stream read by a few bytes gives another result");
 
+            // The asynchronous overload reads the stream to its end, then reads the same value
+            AssertSameResult(fromStream, Capture(() => YamlSerializer.DeserializeAsync<object>(new MemoryStream(bytes), options).AsTask().GetAwaiter().GetResult()), "The Stream and asynchronous overloads disagree");
+
             // The bytes after a UTF-16 or UTF-32 byte order mark are decoded strictly: an invalid sequence, such as an
             // unpaired surrogate, is reported instead of being replaced with U+FFFD
             foreach (var (preamble, encoding) in (ReadOnlySpan<(byte[], Encoding)>)[([0xFF, 0xFE], Utf16Strict), ([0xFE, 0xFF], Utf16BigEndianStrict), ([0xFF, 0xFE, 0, 0], Utf32Strict)])
@@ -1982,6 +2122,12 @@ public static class YamlFuzzTargets
             YamlSerializer.Serialize(stream, fromString.Value, options);
             return stream.ToArray();
         }, "The Stream overload");
+        AssertSameUtf8(serialized, () =>
+        {
+            using var stream = new MemoryStream();
+            YamlSerializer.SerializeAsync(stream, fromString.Value, options).GetAwaiter().GetResult();
+            return stream.ToArray();
+        }, "The asynchronous Stream overload");
 
         var reloadOptions = options with { AllowAnchors = true, AllowAliases = true };
 
@@ -2432,6 +2578,15 @@ public static class YamlFuzzTargets
         ("characters-that-are-not-ascii", "\u043A\u043B\u044E\u0447: \u00E9 \u20AC \U0001F680\nblock: |\n  \u65E5\u672C\n"),
         ("single-line-scalars", "a: b\nc:   d  \ne: f # g\nh: http://x:80/y\n- i\n"),
         ("long-line", "[" + string.Join(',', Enumerable.Repeat("aé€😀", 200)) + "]"),
+        ("flow-collection-keys-on-one-line", "[[a]: b, {c: d}: e, [f, [g]]: h, &x [i]: j, !!seq [k]: l]\n"),
+        ("long-flow-collection-key", "[" + string.Join(", ", Enumerable.Repeat("abcdefgh", 100)) + "]: v\n"),
+        ("long-explicit-flow-collection-key", "? [" + string.Join(", ", Enumerable.Repeat("abcdefgh", 110)) + "]\n: v\n? {" + string.Join(", ", Enumerable.Range(0, 110).Select(i => $"key{i}: v")) + "}\n: [? [" + string.Join(",", Enumerable.Repeat("abcdefgh", 120)) + "] : v]\n"),
+        ("too-long-flow-collection-key", "- [" + string.Join(", ", Enumerable.Repeat("abcdefgh", 110)) + "]: v\n- [[" + new string('k', 1023) + "]: v]\n"),
+        ("tag-directives", string.Concat(Enumerable.Range(0, 20).Select(i => $"%TAG !h{i}! tag:example.com,{i}:\n")) + "---\n- !h0!a x\n- !h19!b y\n- !h0!a z\n...\n%TAG !h0! tag:example.org:\n--- !h0!a x\n"),
+        ("long-tag", "%TAG !e! tag:" + new string('a', 1000) + "\n---\n- !e!abcdefghijk x\n- !e!abcdefghijkl x\n"),
+        ("core-schema-scalars", "[0x1F, 0o17, -12, +.5, 1., 1e5, -.inf, .nan, NaN, Infinity, 1_000, 0x8000000000000000, 0x20000000000001000, !!str 1, !!int 1, !!int 1.5, !!float 1, !!bool true, !!str true, ! 2, '3']\n"),
+        ("long-tokens-before-document-markers", "|\n" + string.Concat(Enumerable.Repeat("  0123456789\n", 60)) + "...\n---\n\"" + string.Concat(Enumerable.Repeat("0123456789\n  ", 60)) + "\"\n--- [\n" + string.Concat(Enumerable.Repeat("a,\n", 200)) + "]\n"),
+        ("aliases-of-nested-anchors", "- &a [x, &b {k: &c [y, *a]}, *b]\n- [*c]\n- [*b, *c]\n"),
         ("nested-anchor-redefinition", "outer: &x [ &x inner ]\nafter: *x\nother: &x { &x key: &x value }\nlast: *x\n"),
         ("anchors-of-two-documents", "- &a first\n- *a\n---\n- &a second\n- *a\n"),
         ("recursive-aliases", "&a [*a, &b {k: *b, l: [*a]}]"),
@@ -2915,6 +3070,15 @@ public static class YamlFuzzTargets
     private sealed record DeserializeResult(object? Value, string? Error);
 
     /// <summary>A read-only stream that returns between 1 and 3 bytes per read.</summary>
+    private sealed class LineReader(string text) : TextReader
+    {
+        private int _position;
+
+        public override int Peek() => _position < text.Length ? text[_position] : -1;
+
+        public override int Read() => _position < text.Length ? text[_position++] : -1;
+    }
+
     private sealed class TrickleStream(byte[] data) : Stream
     {
         private int _position;

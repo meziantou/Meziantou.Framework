@@ -220,7 +220,7 @@ public abstract class YamlNode : IYamlModelNode
         var yaml = expectedType is null
             ? YamlSerializer.Serialize(value, effectiveOptions)
             : YamlSerializer.Serialize(value, expectedType, effectiveOptions);
-        var stream = YamlStream.Load(new EventReader(Parser.CreateParser(new StringReader(yaml), effectiveOptions.EffectiveMaxDepth)), new YamlSerializerOptions { MaxDepth = effectiveOptions.MaxDepth });
+        var stream = YamlStream.Load(new EventReader(new Utf8YamlParser(yaml, effectiveOptions.WrittenTextReaderOptions, sourceName: null)), new YamlSerializerOptions { MaxDepth = effectiveOptions.MaxDepth });
         var contents = stream.Count == 0 ? null : stream[0].Contents;
         if (contents is null)
         {

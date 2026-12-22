@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Nodes;
@@ -40,8 +41,9 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// </param>
     /// <remarks>
     /// Use this overload for untrusted input: it applies <see cref="YamlSerializerOptions.MaxDepth"/>,
-    /// <see cref="YamlSerializerOptions.AllowAnchors"/>, <see cref="YamlSerializerOptions.AllowAliases"/> and
-    /// <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/>.
+    /// <see cref="YamlSerializerOptions.AllowAnchors"/>, <see cref="YamlSerializerOptions.AllowAliases"/>,
+    /// <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/>, <see cref="YamlSerializerOptions.MaxInputLength"/>,
+    /// <see cref="YamlSerializerOptions.MaxNodeCount"/> and <see cref="YamlSerializerOptions.MaxTagLength"/>.
     /// </remarks>
     public static YamlStream Load(TextReader stream, YamlSerializerOptions? options)
     {
@@ -49,8 +51,8 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
 
         // The text is kept, so that the stream can be written back with only the nodes that changed rewritten
-        var text = stream.ReadToEnd();
-        var parser = Parser.CreateParser(new StringReader(text), effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName);
+        var text = ReadText(stream, effectiveOptions);
+        var parser = new Utf8YamlParser(text, effectiveOptions.ReaderOptions, effectiveOptions.SourceName);
         var result = Load(new EventReader(parser), effectiveOptions, trackSource: true);
         result.SourceText = text;
 
@@ -58,6 +60,23 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         result._preservedText = text;
         result._preservedTextVersion = YamlSourceEditor.ObserveModelVersion();
         return result;
+    }
+
+    // The reader stops as soon as the text is too long: a character is at least one UTF-8 byte
+    private static string ReadText(TextReader reader, YamlSerializerOptions options)
+    {
+        if (options.MaxInputLength == 0)
+            return reader.ReadToEnd();
+
+        var text = new StringBuilder();
+        var buffer = new char[4096];
+        while (reader.Read(buffer, 0, buffer.Length) is > 0 and var read)
+        {
+            text.Append(buffer, 0, read);
+            options.ReaderOptions.CheckInputLength(text.Length, options.SourceName);
+        }
+
+        return text.ToString();
     }
 
     /// <summary>Gets the text the stream was loaded from, if any.</summary>

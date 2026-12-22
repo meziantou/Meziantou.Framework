@@ -335,6 +335,29 @@ public class YamlNodeTest
     }
 
     [Fact]
+    public void Load_InputLimits()
+    {
+        const string Yaml = "a: é\nb: !tag c\n";
+        Check(new YamlSerializerOptions { MaxInputLength = 16 }, new YamlSerializerOptions { MaxInputLength = 15 });
+        Check(new YamlSerializerOptions { MaxNodeCount = 5 }, new YamlSerializerOptions { MaxNodeCount = 4 });
+        Check(new YamlSerializerOptions { MaxTagLength = 4 }, new YamlSerializerOptions { MaxTagLength = 3 });
+
+        static void Check(YamlSerializerOptions accepted, YamlSerializerOptions rejected)
+        {
+            Assert.HasCount(1, YamlStream.Load(new StringReader(Yaml), accepted));
+            Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(Yaml), rejected));
+        }
+    }
+
+    // The limits are the ones of an input: the text that the library writes to convert a value is not one
+    [Fact]
+    public void FromObject_InputLimits_DoNotApply()
+    {
+        var options = new YamlSerializerOptions { MaxInputLength = 1, MaxNodeCount = 1, MaxTagLength = 1 };
+        Assert.IsType<YamlSequence>(YamlNode.FromObject(new[] { 1, 2, 3 }, options));
+    }
+
+    [Fact]
     public void ReadmeExample_LoadWithOptions()
     {
         #region YamlStream_LoadWithOptions

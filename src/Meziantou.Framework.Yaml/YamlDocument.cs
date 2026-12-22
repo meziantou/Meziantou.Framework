@@ -22,7 +22,7 @@ public sealed class YamlDocument : IDisposable
     private readonly string?[]? _tags;
 
     // The %TAG directives of each document, with their prefixes as written
-    private readonly Utf8YamlReader.TagDirective[]?[] _documentTagDirectives;
+    private readonly Utf8YamlReader.TagDirectiveSet?[] _documentTagDirectives;
     private LineIndex? _lineIndex;
 
     // The number of UTF-16 characters before every CharCheckpointSize bytes, created when the position of a node far from
@@ -40,7 +40,7 @@ public sealed class YamlDocument : IDisposable
     private readonly int[]? _segmentStarts;
     private readonly int[]? _segmentSourceStarts;
 
-    private YamlDocument(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, Row[] rows, int rowCount, int[] documentRoots, string?[]? tags, Utf8YamlReader.TagDirective[]?[] documentTagDirectives)
+    private YamlDocument(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, Row[] rows, int rowCount, int[] documentRoots, string?[]? tags, Utf8YamlReader.TagDirectiveSet?[] documentTagDirectives)
     {
         _documentTagDirectives = documentTagDirectives;
         _utf8 = utf8;
@@ -86,6 +86,9 @@ public sealed class YamlDocument : IDisposable
     public static YamlDocument Parse(string yaml, Utf8YamlReaderOptions options = default)
     {
         ArgumentNullException.ThrowIfNull(yaml);
+
+        // A UTF-16 character is at least one UTF-8 byte
+        options.CheckInputLength(yaml.Length, sourceName: null);
         var buffer = ArrayPool<byte>.Shared.Rent(StrictUtf8.GetMaxByteCount(yaml.Length));
         try
         {
@@ -132,6 +135,11 @@ public sealed class YamlDocument : IDisposable
     public static YamlDocument Parse(Stream utf8Yaml, Utf8YamlReaderOptions options = default)
     {
         ArgumentNullException.ThrowIfNull(utf8Yaml);
+        if (utf8Yaml.CanSeek)
+        {
+            options.CheckInputLength(utf8Yaml.Length - utf8Yaml.Position, sourceName: null);
+        }
+
         var buffer = ArrayPool<byte>.Shared.Rent(utf8Yaml.CanSeek ? (int)Math.Clamp(utf8Yaml.Length - utf8Yaml.Position + 1, 256, Array.MaxLength) : 4096);
         var length = 0;
         try
@@ -151,6 +159,7 @@ public sealed class YamlDocument : IDisposable
                     break;
 
                 length += read;
+                options.CheckInputLength(length, sourceName: null);
             }
 
             return Parse(buffer.AsMemory(0, length), buffer, options);
@@ -169,9 +178,10 @@ public sealed class YamlDocument : IDisposable
         var rows = ArrayPool<Row>.Shared.Rent(Math.Clamp(utf8.Length / 8, 16, 1024));
         var rowCount = 0;
         var roots = new List<int>();
-        var rootTagDirectives = new List<Utf8YamlReader.TagDirective[]?>();
-        Utf8YamlReader.TagDirective[]? tagDirectives = null;
+        var rootTagDirectives = new List<Utf8YamlReader.TagDirectiveSet?>();
+        Utf8YamlReader.TagDirectiveSet? tagDirectives = null;
         List<string?>? tags = null;
+        HashSet<string>? sharedTags = null;
         Span<int> inlineStack = stackalloc int[64];
         var stack = inlineStack;
         int[]? rentedStack = null;
@@ -232,7 +242,7 @@ public sealed class YamlDocument : IDisposable
                 {
                     tags ??= [];
                     tagIndex = tags.Count;
-                    tags.Add(reader.GetTag());
+                    tags.Add(reader.GetTag(ref sharedTags));
                 }
 
                 var nodeStart = token.Start;
@@ -301,10 +311,10 @@ public sealed class YamlDocument : IDisposable
         ArgumentNullException.ThrowIfNull(writer);
         for (var i = 0; i < _documentRoots.Length; i++)
         {
-            if (_documentTagDirectives[i] is { Length: > 0 } directives)
+            if (_documentTagDirectives[i] is { } directives)
             {
                 // The directives start the document
-                foreach (var directive in directives)
+                foreach (var directive in directives.ToArray())
                 {
                     writer.WriteTagDirectiveCore(directive.Handle, Utf8YamlReader.DecodeTagPrefix(directive.Prefix));
                 }
@@ -547,19 +557,7 @@ public sealed class YamlDocument : IDisposable
         var rows = _rows;
         ObjectDisposedException.ThrowIf(rows is null, this);
         var buffer = Utf8Span;
-        var ranges = new List<(int Start, int End)>();
-        var pending = new Stack<int>();
-        AddRange(index);
-        while (pending.TryPop(out var start))
-        {
-            for (var i = start; i < rows[start].EndRow; i++)
-            {
-                if (rows[i].Token.Kind is Utf8YamlTokenKind.Alias && FindAnchor(i) is >= 0 and var anchored)
-                {
-                    AddRange(anchored);
-                }
-            }
-        }
+        var ranges = GetCloneRanges(rows, index);
 
         // The lines of the rows, merged when they overlap
         var sourceLines = _lineIndex ??= LineIndex.Create(buffer);
@@ -568,8 +566,11 @@ public sealed class YamlDocument : IDisposable
         for (var i = 0; i < ranges.Count; i++)
         {
             ref readonly var first = ref rows[ranges[i].Start];
-            var start = LineStart(buffer, first.NodeStart);
-            var end = LineEnd(buffer, first.NodeEnd);
+            var start = sourceLines.Starts[FindLine(sourceLines, first.NodeStart)];
+
+            // After the line break of the line, so that a block scalar at the end of the line is followed by it
+            var nextLine = FindLine(sourceLines, first.NodeEnd) + 1;
+            var end = nextLine < sourceLines.Starts.Length ? sourceLines.Starts[nextLine] : buffer.Length;
             if (spans.Count > 0 && start <= spans[^1].End)
             {
                 spans[^1] = (spans[^1].Start, Math.Max(end, spans[^1].End));
@@ -629,25 +630,10 @@ public sealed class YamlDocument : IDisposable
         var clone = new YamlDocument(text, cloneRows, _tags, CreateLineIndex(text, segmentStarts, segmentSourceStarts, sourceLines), segmentStarts, segmentSourceStarts);
         return new YamlElement(clone, cloneIndex);
 
-        // Adds the node and its descendants, unless a range has them; a range they contain is replaced
-        void AddRange(int row)
+        static int FindLine(LineIndex lines, int offset)
         {
-            var end = rows[row].EndRow;
-            foreach (var range in ranges)
-            {
-                if (row >= range.Start && end <= range.End)
-                    return;
-            }
-
-            ranges.RemoveAll(range => range.Start >= row && range.End <= end);
-            var position = 0;
-            while (position < ranges.Count && ranges[position].Start < row)
-            {
-                position++;
-            }
-
-            ranges.Insert(position, (row, end));
-            pending.Push(row);
+            var line = Array.BinarySearch(lines.Starts, offset);
+            return line < 0 ? ~line - 1 : line;
         }
 
         static Row Rebase(Row row, int delta, int rowDelta)
@@ -663,18 +649,66 @@ public sealed class YamlDocument : IDisposable
             row.EndRow += rowDelta;
             return row;
         }
+    }
 
-        static int LineStart(ReadOnlySpan<byte> buffer, int offset) => buffer[..offset].LastIndexOfAny((byte)'\r', (byte)'\n') + 1;
+    // The rows of the node and of the anchored nodes that its aliases refer to, directly or not, in the order of the rows.
+    // The ranges do not overlap: two nodes are either nested or separate, and a node in another range is left out.
+    private List<(int Start, int End)> GetCloneRanges(Row[] rows, int index)
+    {
+        var nodeEnd = rows[index].EndRow;
+        var ranges = new List<(int Start, int End)> { (index, nodeEnd) };
+        var pending = new Stack<int>();
+        AddAnchoredNodes(index, nodeEnd);
 
-        // After the line break of the line, so that a block scalar at the end of the line is followed by it
-        static int LineEnd(ReadOnlySpan<byte> buffer, int offset)
+        // The rows out of the node that were read. The rows of a node are read together, so its descendants were read too.
+        HashSet<int>? visited = null;
+        while (pending.TryPop(out var start))
         {
-            var lineBreak = buffer[offset..].IndexOfAny((byte)'\r', (byte)'\n');
-            if (lineBreak < 0)
-                return buffer.Length;
+            visited ??= [];
+            if (visited.Contains(start))
+                continue;
 
-            lineBreak += offset;
-            return buffer[lineBreak] == '\r' && lineBreak + 1 < buffer.Length && buffer[lineBreak + 1] == '\n' ? lineBreak + 2 : lineBreak + 1;
+            var end = rows[start].EndRow;
+            ranges.Add((start, end));
+            for (var i = start; i < end;)
+            {
+                if (i == index || !visited.Add(i))
+                {
+                    i = rows[i].EndRow;
+                    continue;
+                }
+
+                AddAnchoredNodes(i, i + 1);
+                i++;
+            }
+        }
+
+        if (ranges.Count == 1)
+            return ranges;
+
+        ranges.Sort((left, right) => left.Start.CompareTo(right.Start));
+        var count = 0;
+        for (var i = 0; i < ranges.Count; i++)
+        {
+            var range = ranges[i];
+            if (count == 0 || range.Start >= ranges[count - 1].End)
+            {
+                ranges[count++] = range;
+            }
+        }
+
+        ranges.RemoveRange(count, ranges.Count - count);
+        return ranges;
+
+        void AddAnchoredNodes(int start, int end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (rows[i].Token.Kind is Utf8YamlTokenKind.Alias && FindAnchor(i) is >= 0 and var anchored && (anchored < index || anchored >= nodeEnd))
+                {
+                    pending.Push(anchored);
+                }
+            }
         }
     }
 

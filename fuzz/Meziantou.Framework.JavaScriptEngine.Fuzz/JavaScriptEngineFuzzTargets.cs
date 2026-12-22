@@ -819,6 +819,12 @@ public static partial class JavaScriptEngineFuzzTargets
         ("(\\s+)$", "", "a  b  "),
         ("((a+?)(b*))c", "", "aabaabc"),
         ("(?<x>a+)\\k<x>b", "", "aaab"),
+        ("(?:(?:(?<a>x)|b)c|(?<a>e))\\k<a>", "", "ee"),
+        ("(?:(?<a>x)|(?:(?<a>y)|(?<a>z)))|(?<a>w)", "", "z"),
+        ("(?:(?:(?<a>x)|b)c|d)(?<a>e)", "", "de"),
+        ("[\\p{L}--[a-z]--[A-Y]]+", "v", "abZY"),
+        ("[\\q{ab|cd|e}&&\\q{ab|e}&&\\q{e|ab|x}]+", "v", "cdabex"),
+        ("[\\w--[a-y]]\\w[^\\W]", "iv", "ab_ab"),
         ("(\\u{1F600}+)$", "u", "\U0001F600\U0001F600x\U0001F600"),
     ];
 

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -32,6 +33,9 @@ internal sealed class JsonParser
     private const int MaxCachedKeyLength = 32;
     private const int MaxCachedKeys = 4096;
 
+    // The limits of the engine are checked each time this many characters are read
+    private const int WorkCheckInterval = 4096;
+
     // The characters that end the fast scan of a string: the quote, the backslash and the control characters
     private static readonly SearchValues<char> StringSpecialCharacters = SearchValues.Create("\"\\\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F");
 
@@ -52,6 +56,7 @@ internal sealed class JsonParser
     private Dictionary<string, CachedKey>? _keyCache;
     private StringBuilder? _builder;
     private int _position;
+    private int _lastWorkCheck;
 
     private JsonParser(JsRealm realm, string text, bool trackSource)
     {
@@ -105,6 +110,26 @@ internal sealed class JsonParser
         }
     }
 
+    /// <summary>Counts the characters read since the last call as work of the engine, which checks its limits.</summary>
+    private void CountWork(int position)
+    {
+        var length = position - _lastWorkCheck;
+        _lastWorkCheck = position;
+        JsEngine.CountCurrentWork(length);
+    }
+
+    /// <summary>Adds an item to a list, and checks the memory limit before the list allocates a large array.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Add<T>(List<T> list, T item)
+    {
+        if (list.Count == list.Capacity)
+        {
+            JsEngine.EnsureCurrentCanAllocate(list.Capacity * 2L * Unsafe.SizeOf<T>());
+        }
+
+        list.Add(item);
+    }
+
     private JsValue ParseText(out JsonParseRecord? record)
     {
         var value = ParseValue(out record);
@@ -124,6 +149,11 @@ internal sealed class JsonParser
         {
             // Read a value: a primitive value, or the start of a container
             SkipWhiteSpace();
+            if (_position - _lastWorkCheck >= WorkCheckInterval)
+            {
+                CountWork(_position);
+            }
+
             if (_position >= text.Length)
             {
                 ThrowUnexpectedEnd();
@@ -152,7 +182,7 @@ internal sealed class JsonParser
 
                     var obj = new JsObject(_objectPrototype);
                     var firstKey = ParsePropertyName(out var firstCachedKey);
-                    _stack.Add(new Frame(obj, firstKey, firstCachedKey, _trackSource ? [] : null));
+                    Add(_stack, new Frame(obj, firstKey, firstCachedKey, _trackSource ? [] : null));
                     continue;
 
                 case '[':
@@ -170,7 +200,7 @@ internal sealed class JsonParser
                         break;
                     }
 
-                    _stack.Add(new Frame(_elements.Count, _elementRecords.Count));
+                    Add(_stack, new Frame(_elements.Count, _elementRecords.Count));
                     continue;
 
                 case '"':
@@ -255,10 +285,10 @@ internal sealed class JsonParser
                 }
                 else
                 {
-                    _elements.Add(value);
+                    Add(_elements, value);
                     if (_trackSource)
                     {
-                        _elementRecords.Add(record!);
+                        Add(_elementRecords, record!);
                     }
 
                     if (_position < text.Length && text[_position] == ',')
@@ -272,6 +302,7 @@ internal sealed class JsonParser
                         _position++;
                         _stack.RemoveAt(frameIndex);
                         var count = _elements.Count - frame.ElementsStart;
+                        JsEngine.EnsureCurrentCanAllocate((long)count * Unsafe.SizeOf<JsValue>());
                         var array = JsArray.Create(_realm, CollectionsMarshal.AsSpan(_elements).Slice(frame.ElementsStart, count));
                         _elements.RemoveRange(frame.ElementsStart, count);
                         value = array;
@@ -375,6 +406,7 @@ internal sealed class JsonParser
         if (text[position] == '"')
         {
             _position = position + 1;
+            JsEngine.EnsureCurrentCanAllocate(end * (long)sizeof(char));
             return text.Substring(start, end);
         }
 
@@ -383,6 +415,11 @@ internal sealed class JsonParser
         builder.Append(text, start, end);
         while (true)
         {
+            if (position - _lastWorkCheck >= WorkCheckInterval)
+            {
+                CountWork(position);
+            }
+
             if (position >= text.Length)
             {
                 _position = position;
@@ -393,6 +430,7 @@ internal sealed class JsonParser
             if (c == '"')
             {
                 _position = position + 1;
+                JsEngine.EnsureCurrentCanAllocate(builder.Length * (long)sizeof(char));
                 return builder.ToString();
             }
 

@@ -11,10 +11,18 @@ internal sealed class RegExpCodeGenerator
     private readonly List<string> _strings = [];
     private readonly List<RegExpLookaroundInfo> _lookarounds = [];
     private readonly List<RegExpBackreferenceInfo> _backreferences = [];
+
+    // A pattern with a few classes compares them, and has no dictionary
+    private const int MaxComparedClasses = 8;
+    private readonly List<CodePointSet> _classSets = [];
+    private Dictionary<CodePointSet, int>? _classIndexes;
+    private Dictionary<(CodePointSet Set, bool Invert, bool IgnoreCase), CodePointSet>? _matchSets;
+    private Dictionary<RegExpSequenceNode, int>? _sharedLiterals;
     private readonly bool _unicode;
     private readonly bool _optimize;
     private readonly List<int> _skippableRepeatsWithGroups = [];
     private int _registerCount;
+    private int _uncheckedWork;
 
     private RegExpCodeGenerator(bool unicode, bool optimize)
     {
@@ -96,12 +104,16 @@ internal sealed class RegExpCodeGenerator
 
     private int Position => _code.Count;
 
+    /// <summary>Counts the work, and checks the limits of the running script periodically.</summary>
+    private void CountWork(int units) => RegExpParser.CountWork(ref _uncheckedWork, units);
+
     private void Emit(RegExpNode node, bool backward)
     {
         // The parser limits the nesting, but this pass can need more stack for a level than the parser
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new RegExpSyntaxException(RegExpParser.TooLargeMessage);
 
+        CountWork(1);
         switch (node)
         {
             case RegExpEmptyNode:
@@ -170,6 +182,14 @@ internal sealed class RegExpCodeGenerator
     {
         var items = sequence.Items;
         var count = items.Length;
+        if (sequence.IsShared && _sharedLiterals is not null && _sharedLiterals.TryGetValue(sequence, out var literal))
+        {
+            // \p{RGI_Emoji} has thousands of sequences each time it is used
+            _code.Add(backward ? RegExpOpCode.StringBack : RegExpOpCode.String);
+            _code.Add(literal);
+            return;
+        }
+
         for (var i = 0; i < count; i++)
         {
             var index = backward ? count - 1 - i : i;
@@ -199,8 +219,15 @@ internal sealed class RegExpCodeGenerator
                 }
 
                 _code.Add(backward ? RegExpOpCode.StringBack : RegExpOpCode.String);
+                if (sequence.IsShared && runLength == count)
+                {
+                    _sharedLiterals ??= [];
+                    _sharedLiterals.Add(sequence, _strings.Count);
+                }
+
                 _code.Add(_strings.Count);
                 _strings.Add(builder.ToString());
+                CountWork(runLength);
                 i += runLength - 1;
                 continue;
             }
@@ -221,7 +248,9 @@ internal sealed class RegExpCodeGenerator
     /// </summary>
     private bool CannotStartWith(RegExpNode node, RegExpNode character)
     {
-        var (follow, canBeEmpty) = RegExpSearchInfo.GetFirstCharacters(node, _unicode, depth: 0);
+        var budget = RegExpSearchInfo.FirstCharactersBudget;
+        var (follow, canBeEmpty) = RegExpSearchInfo.GetFirstCharacters(node, _unicode, depth: 0, ref budget);
+        CountWork(RegExpSearchInfo.FirstCharactersBudget - budget);
         if (follow is null || canBeEmpty)
             return false;
 
@@ -246,6 +275,22 @@ internal sealed class RegExpCodeGenerator
     }
 
     private CodePointSet GetMatchSet(RegExpSetNode set)
+    {
+        if (!set.Invert && !set.IgnoreCase)
+            return set.Set;
+
+        var key = (set.Set, set.Invert, set.IgnoreCase);
+        _matchSets ??= [];
+        if (_matchSets.TryGetValue(key, out var result))
+            return result;
+
+        CountWork(set.Set.RangeCount);
+        result = CreateMatchSet(set);
+        _matchSets.Add(key, result);
+        return result;
+    }
+
+    private CodePointSet CreateMatchSet(RegExpSetNode set)
     {
         var matchSet = set.IgnoreCase ? RegExpCaseFolding.AddCaseEquivalents(set.Set, _unicode) : set.Set;
         if (set.Invert)
@@ -391,9 +436,40 @@ internal sealed class RegExpCodeGenerator
 
     private int GetClassIndex(CodePointSet set)
     {
-        var index = _classes.Count;
-        _classes.Add(new RegExpCharClass(set));
+        var index = FindClass(set);
+        if (index < 0)
+        {
+            index = _classes.Count;
+            _classes.Add(new RegExpCharClass(set));
+            _classSets.Add(set);
+            _classIndexes?.Add(set, index);
+        }
+
         return index;
+    }
+
+    /// <summary>Gets the index of a class of the program that has the same characters, or -1.</summary>
+    private int FindClass(CodePointSet set)
+    {
+        if (_classIndexes is not null)
+            return _classIndexes.TryGetValue(set, out var index) ? index : -1;
+
+        for (var i = 0; i < _classSets.Count; i++)
+        {
+            if (CodePointSet.ValueComparer.Equals(_classSets[i], set))
+                return i;
+        }
+
+        if (_classSets.Count >= MaxComparedClasses)
+        {
+            _classIndexes = new Dictionary<CodePointSet, int>(CodePointSet.ValueComparer);
+            for (var i = 0; i < _classSets.Count; i++)
+            {
+                _classIndexes.Add(_classSets[i], i);
+            }
+        }
+
+        return -1;
     }
 
     private void EmitQuantifier(RegExpQuantifierNode quantifier, bool backward)

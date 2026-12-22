@@ -1239,6 +1239,89 @@ public sealed class RegExpMatcherTests
         Assert.Equal(["uuu"], Exec("\\u{3}", "", "uuu"));
     }
 
+    // Two groups may have the same name when at most one of them participates in a match. V8 gives the same results
+    [Theory]
+    [InlineData("(?<a>x)|(?<a>y)", true)]
+    [InlineData("(?<a>x)(?<a>y)", false)]
+    [InlineData("(?:(?<a>x)|(?<a>y))(?<a>z)", false)]
+    [InlineData("(?:(?<a>x)|(?<a>y))|(?<a>z)", true)]
+    [InlineData("(?<a>(?<a>x))", false)]
+    [InlineData("(?<a>x(?:b|(?<a>y)))", false)]
+    [InlineData("(?:(?<a>x)|(?:(?<a>y)|(?<a>z)))|(?<a>w)", true)]
+    [InlineData("(?:(?:(?<a>x)|b)c|d)(?<a>e)", false)]
+    [InlineData("(?:(?:(?<a>x)|b)c|(?<a>e))", true)]
+    [InlineData("(?<a>x)|(?<b>y)(?<a>z)|(?<b>w)", true)]
+    [InlineData("(?<a>x)|(?<b>y)|(?<a>z)(?<b>w)(?<b>v)", false)]
+    [InlineData("(?=(?<a>x))|(?<a>y)", true)]
+    [InlineData("(?=(?<a>x))(?<a>y)", false)]
+    [InlineData("(?:(?<a>1)|2)|(?:(?<a>3)|(?:4|(?<a>5)))", true)]
+    [InlineData("(?:(?<a>1)|(?:(?<a>3)|(?:4|(?<a>5)))6)(?<a>7)|8", false)]
+
+    // V8 accepts this one, although both groups participate in the match of "xe" (MightBothParticipate)
+    [InlineData("(?:(?<a>x)|b)(?:c|(?<a>e))", false)]
+    public void Parse_DuplicateGroupNames(string pattern, bool expected)
+    {
+        Assert.Equal(expected, RegExpParser.TryParse(pattern, RegExpFlags.None, out _, out _));
+        Assert.Equal(expected, RegExpParser.TryParse(pattern, RegExpFlags.UnicodeSets, out _, out _));
+    }
+
+    // The parser shares the sets of the escapes and of the properties: an operation must not change them. The expected results
+    // are the ones of V8
+    [Theory]
+    [InlineData("[\\p{L}--[a-z]--[A-Y]]+", "v", "abZY\u00E9", "Z")]
+    [InlineData("[[a-z]&&[b-y]&&[c-x]]+", "v", "abcxyz", "cx")]
+    [InlineData("[\\q{ab|cd|e}&&\\q{ab|e}&&\\q{e|ab|x}]+", "v", "cdabex", "abe")]
+    [InlineData("[\\q{ab|cd|e}--\\q{ab|x}--e]+", "v", "abecd", "cd")]
+    [InlineData("[\\w!]\\w", "v", "!!a", "!a")]
+    [InlineData("[\\w!]\\w", "iv", "!!\u017F", "!\u017F")]
+    [InlineData("[\\w--[a-y]]\\w", "iv", "ab_ab", "_a")]
+    [InlineData("[^\\W]\\W", "iv", "!a!", "a!")]
+    [InlineData("[\\p{Lu}x]\\p{Lu}", "iv", "xXa", "xX")]
+    [InlineData("[\\p{Lu}x]\\p{Lu}", "v", "xxA", "xA")]
+    [InlineData("[\\p{RGI_Emoji}--\\q{\U0001F468\u200D\U0001F469\u200D\U0001F467}]\\p{RGI_Emoji}", "v", "\U0001F468\u200D\U0001F469\u200D\U0001F467\U0001F600\U0001F468\u200D\U0001F469\u200D\U0001F467", "\U0001F469\u200D\U0001F467\U0001F600")]
+    [InlineData("[\\p{RGI_Emoji}&&\\q{\U0001F468\u200D\U0001F469\u200D\U0001F467|a}]+", "v", "a\U0001F600\U0001F468\u200D\U0001F469\u200D\U0001F467", "\U0001F468\u200D\U0001F469\u200D\U0001F467")]
+    [InlineData("[\\s\\d\\s\\dx]+\\s", "", "1 x 2 ", "1 x 2 ")]
+    [InlineData("[z-|b-da-cx-y]+", "", "xabcd", "xabcd")]
+    [InlineData("[\\u{10400}-\\u{10410}\\u212A]+", "iv", "k\U00010428K", "k\U00010428K")]
+    public void Exec_ClassSetOperations(string pattern, string flags, string input, string expected)
+    {
+        Assert.Equal(expected, Exec(pattern, flags, input)?[0]);
+        Assert.Equal(expected, Exec($"(?:{pattern}|{pattern}){{1}}", flags, input)?[0]);
+    }
+
+    // The compilation of these patterns took a time and a memory quadratic in their length, or thousands of times the ones
+    // of their first element
+    [Fact]
+    public void Compile_LargePatterns()
+    {
+        var characters = string.Concat(Enumerable.Range(0, 60_000).Select(i => (char)(0x4E00 + (i * 7919 % 20_000))));
+        (string Name, string Pattern, string Flags, int MaxMegabytes)[] cases =
+        [
+            ("characters", "[" + characters + "]", "", 50),
+            ("characters in a set", "[" + characters + "]", "v", 50),
+            ("characters in a set that ignores the case", "[" + characters + "]", "iv", 50),
+            ("strings", "[\\q{" + string.Join('|', characters.AsEnumerable()) + "}]", "v", 50),
+            ("properties of strings", string.Concat(Enumerable.Repeat("\\p{RGI_Emoji}", 500)), "v", 200),
+            ("differences", "[\\p{RGI_Emoji}" + string.Concat(Enumerable.Repeat("--\\p{RGI_Emoji}", 500)) + "]", "v", 50),
+            ("group names", string.Join('|', Enumerable.Repeat("(?<a>)", 150_000)), "", 200),
+            ("named backreferences", string.Join('|', Enumerable.Repeat("(?<a>)", 10_000)) + string.Concat(Enumerable.Repeat("\\k<a>", 10_000)), "", 100),
+            ("escapes", string.Concat(Enumerable.Repeat("\\W", 20_000)), "iv", 50),
+            ("nested sequences", string.Concat(Enumerable.Repeat("(?:", 200)) + string.Concat(Enumerable.Repeat("a*", 50_000)) + string.Concat(Enumerable.Repeat("a*)", 200)), "", 100),
+        ];
+
+        foreach (var (name, pattern, flags, maxMegabytes) in cases)
+        {
+            // The first use of a property creates its tables
+            Compile("\\p{RGI_Emoji}\\W[\\p{L}a]", "iv");
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            Compile(pattern, flags);
+            allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+            Assert.True(allocatedBytes < maxMegabytes * 1024L * 1024L, $"{name}: {allocatedBytes / 1024 / 1024} MB");
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"{name}: {stopwatch.Elapsed}");
+        }
+    }
+
     [Fact]
     public void Parse_TooDeep()
     {

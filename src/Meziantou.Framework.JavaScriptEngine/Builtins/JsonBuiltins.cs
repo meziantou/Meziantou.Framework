@@ -61,6 +61,7 @@ internal static class JsonBuiltins
                 var length = JsOperations.LengthOfArrayLike(replacerObject);
                 for (long k = 0; k < length; k++)
                 {
+                    JsEngine.CountCurrentWork(1);
                     var v = replacerObject.Get(PropertyKey.FromInteger(k));
                     string? item = null;
                     if (v.Cell is JsString str)
@@ -167,6 +168,7 @@ internal static class JsonBuiltins
         public JsValue InternalizeProperty(JsObject holder, in PropertyKey name, JsonParseRecord? parseRecord)
         {
             realm.Engine.CheckCallDepth();
+            JsEngine.CountCurrentWork(1);
             var value = holder.Get(name);
             var context = new JsObject(realm.Intrinsics.ObjectPrototype);
             List<JsonParseRecord>? elementRecords = null;

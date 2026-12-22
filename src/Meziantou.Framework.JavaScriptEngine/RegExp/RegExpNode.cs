@@ -32,6 +32,9 @@ internal sealed class RegExpSequenceNode(RegExpNode[] items) : RegExpNode(GetMin
 {
     public RegExpNode[] Items { get; } = items;
 
+    /// <summary>Gets whether several nodes can contain this one (a string of a property): its program is generated once.</summary>
+    public bool IsShared { get; init; }
+
     private static int GetMinLength(RegExpNode[] items)
     {
         var length = 0L;

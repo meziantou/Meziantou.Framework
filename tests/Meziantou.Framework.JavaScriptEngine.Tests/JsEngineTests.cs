@@ -1455,6 +1455,39 @@ public sealed class JsEngineTests
         Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
     }
 
+    // The parsers check the limits while they run, not only once their result is allocated
+    [Theory]
+    [InlineData("JSON.parse('['.repeat(1 << 22))")]
+    [InlineData("JSON.parse('[' + '0,'.repeat(1 << 22) + '0]')")]
+    [InlineData("JSON.parse('[' + '[],'.repeat(1 << 21) + '0]')")]
+    [InlineData("JSON.parse('['.repeat(1 << 21) + '0' + ']'.repeat(1 << 21), (key, value) => value)")]
+    [InlineData("JSON.parse('\"' + '\\\\n'.repeat(1 << 22) + '\"')")]
+    [InlineData("new RegExp('(?:)|'.repeat(1 << 21))")]
+    [InlineData("new RegExp('\\\\p{RGI_Emoji}'.repeat(1 << 14), 'v')")]
+    [InlineData("new RegExp('[\\\\W\\\\D]'.repeat(1 << 16), 'iv')")]
+    [InlineData("eval('/' + '[\\\\W\\\\D]'.repeat(1 << 16) + '/iv')")]
+    public void ExecutionLimits_LimitsStopTheParsers(string code)
+    {
+        // The strings take up to 26 MB
+        using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 48 * 1024 * 1024 }))
+        {
+            var realm = engine.CreateRealm();
+            var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 80L * 1024 * 1024);
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(5) }))
+        {
+            var realm = engine.CreateRealm();
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute(code));
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"Elapsed: {stopwatch.Elapsed}");
+        }
+    }
+
     [Fact]
     public void ExecutionLimits_BuiltinsWithinTheLimits()
     {

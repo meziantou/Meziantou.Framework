@@ -255,8 +255,14 @@ internal sealed partial class LanguageParser
         var valueEnd = end;
         var last = -1;
         var beforeLast = -1;
+        var firstExclamation = -1;
         for (var i = _index; i < end; i = SkipComponentValue(i))
         {
+            if (firstExclamation < 0 && KindAt(i) == SyntaxKind.ExclamationToken)
+            {
+                firstExclamation = i;
+            }
+
             beforeLast = last;
             last = i;
         }
@@ -267,6 +273,7 @@ internal sealed partial class LanguageParser
             valueEnd = beforeLast;
         }
 
+        var valueStart = _index;
         var values = ParseComponentValues(valueEnd);
         GreenNode? important = null;
         if (hasImportant)
@@ -275,21 +282,22 @@ internal sealed partial class LanguageParser
         }
 
         var semicolon = _index == end && end < _limit && KindAt(end) == SyntaxKind.SemicolonToken ? EatToken() : null;
-        var isCustomProperty = SyntaxFacts.IsCustomPropertyName(name.ValueText);
-        if (!isCustomProperty)
+        if (values.Count == 0 && !SyntaxFacts.IsCustomPropertyName(name.ValueText))
         {
-            if (values.Count == 0)
-            {
-                AddError(nameIndex, CssDiagnosticDescriptors.EmptyDeclarationValue, name.ValueText);
-            }
+            AddError(nameIndex, CssDiagnosticDescriptors.EmptyDeclarationValue, name.ValueText);
+        }
 
-            foreach (var value in values)
+        // No property accepts what <declaration-value> excludes, custom properties included: a closing token that closes
+        // nothing, at any depth, and a "!" that is not in a function or a block. The tokenizer reports the bad strings and URLs.
+        for (var i = valueStart; i < valueEnd; i++)
+        {
+            if (i == firstExclamation)
             {
-                if (value is CssTokenValueSyntax && value.GetSlot(0)?.RawKind == (int)SyntaxKind.ExclamationToken)
-                {
-                    AddError(IndexOfToken(start, value), CssDiagnosticDescriptors.InvalidImportant);
-                    break;
-                }
+                AddError(i, CssDiagnosticDescriptors.InvalidImportant);
+            }
+            else if (KindAt(i) is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken && _match[i] < 0)
+            {
+                AddError(i, CssDiagnosticDescriptors.UnexpectedToken, _tokens[i].Text);
             }
         }
 
@@ -301,19 +309,6 @@ internal sealed partial class LanguageParser
         var node = new CssDeclarationSyntax(name, colon, PooledList(values), important, semicolon);
 
         return (CssDeclarationSyntax)Finish(node, _starts[start], mark);
-    }
-
-    /// <summary>Finds the index of the first token of <paramref name="node"/>, a node built from the tokens from <paramref name="from"/> onward.</summary>
-    private int IndexOfToken(int from, GreenNode node)
-    {
-        var first = node.GetFirstTerminal();
-        for (var i = from; i < _index; i++)
-        {
-            if (ReferenceEquals(_tokens[i], first))
-                return i;
-        }
-
-        return from;
     }
 
     /// <summary>Parses a qualified rule: a prelude up to a <c>{}</c> block.</summary>

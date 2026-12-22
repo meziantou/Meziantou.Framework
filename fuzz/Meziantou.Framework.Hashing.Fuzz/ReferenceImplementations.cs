@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.Hashing.Fuzz;
 
@@ -7,7 +8,7 @@ namespace Meziantou.Framework.Hashing.Fuzz;
 /// Straightforward implementations of the algorithms, written from their specifications, that the targets compare the
 /// library with. They favor clarity over speed: no tables, no vectors, one byte or one block at a time.
 /// </summary>
-internal static class ReferenceImplementations
+internal static partial class ReferenceImplementations
 {
     private const string BcryptAlphabet = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private const int KangarooTwelveChunkSize = 8192;
@@ -32,8 +33,14 @@ internal static class ReferenceImplementations
         [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
     ];
 
-    /// <summary>CRC-32 (ISO-HDLC, the CRC of zlib and PNG): reflected polynomial 0xEDB88320, one bit at a time.</summary>
-    public static uint Crc32(ReadOnlySpan<byte> data)
+    /// <summary>CRC-32 (ISO-HDLC, the CRC of zlib and PNG): reflected polynomial 0xEDB88320.</summary>
+    public static uint Crc32(ReadOnlySpan<byte> data) => ReflectedCrc32(data, 0xEDB88320);
+
+    /// <summary>CRC-32C (Castagnoli, the CRC of iSCSI): reflected polynomial 0x82F63B78.</summary>
+    public static uint Crc32C(ReadOnlySpan<byte> data) => ReflectedCrc32(data, 0x82F63B78);
+
+    /// <summary>A reflected 32-bit CRC, one bit at a time.</summary>
+    private static uint ReflectedCrc32(ReadOnlySpan<byte> data, uint polynomial)
     {
         var crc = 0xFFFFFFFFu;
         foreach (var value in data)
@@ -41,7 +48,7 @@ internal static class ReferenceImplementations
             crc ^= value;
             for (var bit = 0; bit < 8; bit++)
             {
-                crc = (crc & 1) is not 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+                crc = (crc & 1) is not 0 ? (crc >> 1) ^ polynomial : crc >> 1;
             }
         }
 
@@ -62,11 +69,29 @@ internal static class ReferenceImplementations
         return (b << 16) | a;
     }
 
-    /// <summary>Unkeyed BLAKE2b (RFC 7693), one 128-byte block at a time.</summary>
-    public static byte[] Blake2b(ReadOnlySpan<byte> message, int hashSize)
+    /// <summary>
+    /// BLAKE2b (RFC 7693, and the BLAKE2 specification for the salt and the personalization string), one 128-byte block at a
+    /// time: the state is the initialization vector XOR the parameter block, and the padded key is the first block.
+    /// </summary>
+    public static byte[] Blake2b(ReadOnlySpan<byte> message, int hashSize, ReadOnlySpan<byte> key = default, ReadOnlySpan<byte> salt = default, ReadOnlySpan<byte> personalization = default)
     {
+        var parameters = new byte[64];
+        parameters[0] = (byte)hashSize;
+        parameters[1] = (byte)key.Length;
+        parameters[2] = 1; // Fanout
+        parameters[3] = 1; // Depth
+        salt.CopyTo(parameters.AsSpan(32));
+        personalization.CopyTo(parameters.AsSpan(48));
         var state = (ulong[])Blake2bInitializationVector.Clone();
-        state[0] ^= 0x01010000UL ^ (ulong)hashSize;
+        for (var i = 0; i < 8; i++)
+        {
+            state[i] ^= BinaryPrimitives.ReadUInt64LittleEndian(parameters.AsSpan(i * 8));
+        }
+
+        if (!key.IsEmpty)
+        {
+            message = (byte[])[.. key, .. new byte[128 - key.Length], .. message];
+        }
 
         var blockCount = Math.Max(1, (message.Length + 127) / 128);
         var block = new byte[128];
@@ -115,6 +140,284 @@ internal static class ReferenceImplementations
         finalNode.AddRange(LengthEncode(leafCount));
         finalNode.AddRange([0xFF, 0xFF]);
         return TurboShake.HashData(securityStrength, finalNode.ToArray(), outputLength, 0x06);
+    }
+
+    /// <summary>
+    /// KMAC, or KMACXOF when <paramref name="isXof"/> is set (NIST SP 800-185 section 4), assembled from the public cSHAKE:
+    /// cSHAKE(bytepad(encode_string(K), rate) || X || right_encode(L), N = "KMAC", S), where L is the length of the output in
+    /// bits, or 0 for KMACXOF.
+    /// </summary>
+    public static byte[] Kmac(int securityStrength, ReadOnlySpan<byte> key, ReadOnlySpan<byte> message, int outputLength, ReadOnlySpan<byte> customization, bool isXof)
+    {
+        var rate = securityStrength is 128 ? 168 : 136;
+        var input = new List<byte>();
+        input.AddRange(LeftEncode((ulong)rate));
+        input.AddRange(LeftEncode((ulong)key.Length * 8));
+        input.AddRange(key);
+        while (input.Count % rate is not 0)
+        {
+            input.Add(0);
+        }
+
+        input.AddRange(message);
+        var encodedLength = LeftEncode(isXof ? 0 : (ulong)outputLength * 8);
+        input.AddRange([.. encodedLength[1..], encodedLength[0]]);
+        return Shake.HashData(securityStrength, input.ToArray(), outputLength, "KMAC"u8, customization);
+    }
+
+    // left_encode(x) (NIST SP 800-185 section 2.3.1): the number of bytes of x (at least 1), then x in big-endian
+    private static byte[] LeftEncode(ulong value)
+    {
+        var bytes = new List<byte>(9);
+        do
+        {
+            bytes.Insert(0, (byte)value);
+            value >>= 8;
+        }
+        while (value > 0);
+
+        bytes.Insert(0, (byte)bytes.Count);
+        return [.. bytes];
+    }
+
+    /// <summary>
+    /// Argon2 (RFC 9106 section 3), one block and one 64-bit word at a time, with the BLAKE2b of this class. The version 0x10
+    /// overwrites the blocks in the passes after the first one instead of combining them with XOR.
+    /// </summary>
+    public static byte[] Argon2(Argon2Type type, Argon2Version version, ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, int parallelism, int memorySizeInKiB, int passes, int outputLength, ReadOnlySpan<byte> secret, ReadOnlySpan<byte> associatedData)
+    {
+        // Section 3.2, step 1
+        var h0 = Blake2b(
+            [
+                .. LE32(parallelism), .. LE32(outputLength), .. LE32(memorySizeInKiB), .. LE32(passes), .. LE32((int)version), .. LE32((int)type),
+                .. LE32(password.Length), .. password,
+                .. LE32(salt.Length), .. salt,
+                .. LE32(secret.Length), .. secret,
+                .. LE32(associatedData.Length), .. associatedData,
+            ],
+            hashSize: 64);
+
+        // Step 2: B[lane][column], q columns
+        var segmentLength = memorySizeInKiB / (4 * parallelism);
+        var laneLength = 4 * segmentLength;
+        var blocks = new ulong[parallelism][][];
+        for (var lane = 0; lane < parallelism; lane++)
+        {
+            // Steps 3 and 4
+            blocks[lane] = new ulong[laneLength][];
+            blocks[lane][0] = ToWords(Argon2VariableLengthHash([.. h0, .. LE32(0), .. LE32(lane)], 1024));
+            blocks[lane][1] = ToWords(Argon2VariableLengthHash([.. h0, .. LE32(1), .. LE32(lane)], 1024));
+        }
+
+        // Steps 5 and 6
+        for (var pass = 0; pass < passes; pass++)
+        {
+            for (var slice = 0; slice < 4; slice++)
+            {
+                for (var lane = 0; lane < parallelism; lane++)
+                {
+                    for (var index = 0; index < segmentLength; index++)
+                    {
+                        var column = (slice * segmentLength) + index;
+                        if (pass is 0 && column < 2)
+                            continue;
+
+                        var previous = blocks[lane][(column + laneLength - 1) % laneLength];
+
+                        // Section 3.4.1: J_1 || J_2
+                        ulong random;
+                        if (type is Argon2Type.Argon2i || (type is Argon2Type.Argon2id && pass is 0 && slice < 2))
+                        {
+                            var input = new ulong[128];
+                            input[0] = (ulong)pass;
+                            input[1] = (ulong)lane;
+                            input[2] = (ulong)slice;
+                            input[3] = (ulong)(laneLength * parallelism);
+                            input[4] = (ulong)passes;
+                            input[5] = (ulong)type;
+                            input[6] = (ulong)((index / 128) + 1);
+                            random = Argon2Compress(new ulong[128], Argon2Compress(new ulong[128], input))[index % 128];
+                        }
+                        else
+                        {
+                            random = previous[0];
+                        }
+
+                        // Section 3.4.2: the reference set W is the blocks computed in the 3 other slices (the previous ones in the
+                        // first pass), with the ones of the current segment in the same lane, without the previous block
+                        var referenceLane = pass is 0 && slice is 0 ? lane : (int)((uint)(random >> 32) % (uint)parallelism);
+                        var completeColumns = (pass is 0 ? slice : 3) * segmentLength;
+                        var setSize = referenceLane == lane
+                            ? completeColumns + index - 1
+                            : completeColumns - (index is 0 ? 1 : 0);
+                        var j1 = (ulong)(uint)random;
+                        var x = (j1 * j1) >> 32;
+                        var y = ((ulong)setSize * x) >> 32;
+                        var position = setSize - 1 - (int)y;
+                        var start = pass is 0 ? 0 : ((slice + 1) % 4) * segmentLength;
+
+                        var block = Argon2Compress(previous, blocks[referenceLane][(start + position) % laneLength]);
+                        if (pass > 0 && version is Argon2Version.Version13)
+                        {
+                            block = Xor(block, blocks[lane][column]);
+                        }
+
+                        blocks[lane][column] = block;
+                    }
+                }
+            }
+        }
+
+        // Steps 7 and 8
+        var final = new ulong[128];
+        for (var lane = 0; lane < parallelism; lane++)
+        {
+            final = Xor(final, blocks[lane][laneLength - 1]);
+        }
+
+        var bytes = new byte[1024];
+        for (var i = 0; i < 128; i++)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(i * 8), final[i]);
+        }
+
+        return Argon2VariableLengthHash(bytes, outputLength);
+    }
+
+    // https://www.rfc-editor.org/rfc/rfc9106#section-3.3: the variable-length hash function H'
+    private static byte[] Argon2VariableLengthHash(ReadOnlySpan<byte> input, int length)
+    {
+        byte[] prefixed = [.. LE32(length), .. input];
+        if (length <= 64)
+            return Blake2b(prefixed, length);
+
+        var result = new List<byte>(length);
+        var v = Blake2b(prefixed, 64);
+        while (length - result.Count > 64)
+        {
+            result.AddRange(v.AsSpan(0, 32));
+            v = Blake2b(v, Math.Min(64, length - result.Count));
+        }
+
+        result.AddRange(v);
+        return [.. result];
+    }
+
+    // https://www.rfc-editor.org/rfc/rfc9106#section-3.5: the compression function G, a matrix of 8x8 registers of 2 words
+    private static ulong[] Argon2Compress(ulong[] x, ulong[] y)
+    {
+        var r = Xor(x, y);
+        var z = (ulong[])r.Clone();
+        for (var row = 0; row < 8; row++)
+        {
+            Argon2Permute(z, Enumerable.Range(0, 16).Select(i => (row * 16) + i).ToArray());
+        }
+
+        for (var column = 0; column < 8; column++)
+        {
+            Argon2Permute(z, Enumerable.Range(0, 16).Select(i => (i / 2 * 16) + (column * 2) + (i % 2)).ToArray());
+        }
+
+        return Xor(z, r);
+    }
+
+    // https://www.rfc-editor.org/rfc/rfc9106#section-3.6: the permutation P of the 16 words at these positions
+    private static void Argon2Permute(ulong[] v, int[] positions)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Mix(i, 4 + i, 8 + i, 12 + i);
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            Mix(i, 4 + ((i + 1) % 4), 8 + ((i + 2) % 4), 12 + ((i + 3) % 4));
+        }
+
+        void Mix(int a, int b, int c, int d)
+        {
+            HalfMix(positions[a], positions[b], positions[c], positions[d], 32, 24);
+            HalfMix(positions[a], positions[b], positions[c], positions[d], 16, 63);
+        }
+
+        void HalfMix(int a, int b, int c, int d, int rotation1, int rotation2)
+        {
+            v[a] = v[a] + v[b] + (2 * (v[a] & 0xFFFFFFFF) * (v[b] & 0xFFFFFFFF));
+            v[d] = BitOperations.RotateRight(v[d] ^ v[a], rotation1);
+            v[c] = v[c] + v[d] + (2 * (v[c] & 0xFFFFFFFF) * (v[d] & 0xFFFFFFFF));
+            v[b] = BitOperations.RotateRight(v[b] ^ v[c], rotation2);
+        }
+    }
+
+    private static ulong[] Xor(ulong[] x, ulong[] y) => x.Zip(y, (a, b) => a ^ b).ToArray();
+
+    private static ulong[] ToWords(byte[] block)
+    {
+        return Enumerable.Range(0, block.Length / 8).Select(i => BinaryPrimitives.ReadUInt64LittleEndian(block.AsSpan(i * 8))).ToArray();
+    }
+
+    private static byte[] LE32(int value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+
+    [GeneratedRegex(@"\A\$argon2(?<type>id|i|d)\$(v=(?<version>16|19)\$)?m=(?<memory>[1-9][0-9]{0,9}),t=(?<passes>[1-9][0-9]{0,9}),p=(?<parallelism>[1-9][0-9]{0,9})\$(?<salt>[A-Za-z0-9+/]+)\$(?<tag>[A-Za-z0-9+/]+)\z", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex Argon2HashRegex { get; }
+
+    /// <summary>Parses "$argon2id$v=19$m=65536,t=3,p=4$salt$tag" with a regular expression, and decodes the base64 fields one bit at a time.</summary>
+    public static bool TryParseArgon2Hash(string hash, out Argon2HashInfo info, out byte[] salt, out byte[] tag)
+    {
+        info = default;
+        salt = [];
+        tag = [];
+        var match = Argon2HashRegex.Match(hash);
+        if (!match.Success)
+            return false;
+
+        var type = match.Groups["type"].Value switch
+        {
+            "d" => Argon2Type.Argon2d,
+            "i" => Argon2Type.Argon2i,
+            _ => Argon2Type.Argon2id,
+        };
+        var version = match.Groups["version"].Value is "19" ? Argon2Version.Version13 : Argon2Version.Version10;
+        var memory = long.Parse(match.Groups["memory"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var passes = long.Parse(match.Groups["passes"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var parallelism = long.Parse(match.Groups["parallelism"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        if (memory > int.MaxValue || passes > int.MaxValue || parallelism > 0xFFFFFF || memory < 8 * parallelism)
+            return false;
+
+        if (!TryDecodeBase64(match.Groups["salt"].Value, out salt) || salt.Length < 8 || !TryDecodeBase64(match.Groups["tag"].Value, out tag) || tag.Length < 4)
+            return false;
+
+        info = new Argon2HashInfo(type, version, (int)memory, (int)passes, (int)parallelism);
+        return true;
+    }
+
+    private static bool TryDecodeBase64(string value, out byte[] result)
+    {
+        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        var bytes = new List<byte>();
+        var bits = 0;
+        var bitCount = 0;
+        foreach (var c in value)
+        {
+            bits = (bits << 6) | Alphabet.IndexOf(c, StringComparison.Ordinal);
+            bitCount += 6;
+            if (bitCount >= 8)
+            {
+                bitCount -= 8;
+                bytes.Add((byte)(bits >> bitCount));
+                bits &= (1 << bitCount) - 1;
+            }
+        }
+
+        // 6 bits left are a character that encodes no byte, the bits after the last byte are zero, and the library does not
+        // read a salt or a tag of more than 1 KiB
+        result = [.. bytes];
+        return bitCount is not 6 && bits is 0 && bytes.Count <= 1024;
     }
 
     /// <summary>The bcrypt variant of base64 (alphabet "./A-Za-z0-9", no padding) of 16 bytes of salt: 22 characters.</summary>

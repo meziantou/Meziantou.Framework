@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
 
 namespace Meziantou.Framework.Hashing.Tests;
@@ -55,6 +56,17 @@ public sealed class KeccakTests
         { 256, 4, true, 64, "20c570c31346f703c9ac36c61c03cb64c3970d0cfc787e9b79599d273a68d2f7f69d4cc3de9d104a351689f27cf6f5951f0103f33f4f24871024d9c27773a8dd" },
         { 256, 200, false, 64, "75358cf39e41494e949707927cee0af20a3ff553904c86b08f21cc414bcfd691589d27cf5e15369cbbff8b9a4c2eb17800855d0235ff635da82533ec6b759b69" },
         { 256, 200, true, 64, "b58618f71f92e1d56c1b8c55ddd7cd188b97b4ca4d99831eb2699a837da2e4d970fbacfde50033aea585f1a2708510c32d07880801bd182898fe476876fc8965" },
+    };
+
+    // NIST SP 800-185 KMACXOF_samples.pdf, also computed by OpenSSL: K = 40..5F
+    public static TheoryData<int, int, bool, int, string> KmacXofVectors => new()
+    {
+        { 128, 4, false, 32, "cd83740bbd92ccc8cf032b1481a0f4460e7ca9dd12b08a0c4031178bacd6ec35" },
+        { 128, 4, true, 32, "31a44527b4ed9f5c6101d11de6d26f0620aa5c341def41299657fe9df1a3b16c" },
+        { 128, 200, true, 32, "47026c7cd793084aa0283c253ef658490c0db61438b8326fe9bddf281b83ae0f" },
+        { 256, 4, true, 64, "1755133f1534752aad0748f2c706fb5c784512cab835cd15676b16c0c6647fa96faa7af634a0bf8ff6df39374fa00fad9a39e322a7c92065a64eb1fb0801eb2b" },
+        { 256, 200, false, 64, "ff7b171f1e8a2b24683eed37830ee797538ba8dc563f6da1e667391a75edc02ca633079f81ce12a25f45615ec89972031d18337331d24ceb8f8ca8e6a19fd98b" },
+        { 256, 200, true, 64, "d5be731c954ed7732846bb59dbe3a8e30f83e77a4bff4459f2f1c2b4ecebb8ce67ba01c62e8ab8578d2d499bd1bb276768781190020a306a97de281dcc30305d" },
     };
 
     // RFC 9861 §5 (WPT WebCryptoAPI/digest/turboshake.tentative.https.any.js): input ("ptn:<n>" or hex), D, output
@@ -308,6 +320,300 @@ public sealed class KeccakTests
         var longer = Kmac.HashData(128, key, [1, 2, 3], 64, []);
         var shorter = Kmac.HashData(128, key, [1, 2, 3], 32, []);
         Assert.NotEqual(longer.AsSpan(0, 32).ToArray(), shorter);
+    }
+
+    [Theory]
+    [MemberData(nameof(KmacXofVectors))]
+    public void KmacXof_Vectors(int securityBits, int dataLength, bool customized, int outputLength, string expected)
+    {
+        var key = Enumerable.Range(0x40, 32).Select(i => (byte)i).ToArray();
+        var data = Enumerable.Range(0, dataLength).Select(i => (byte)i).ToArray();
+        var customization = customized ? "My Tagged Application"u8 : [];
+        Assert.Equal(expected, Convert.ToHexStringLower(KmacXof.HashData(securityBits, key, data, outputLength, customization)));
+
+        var destination = new byte[outputLength];
+        KmacXof.HashData(securityBits, key, data, destination, customization);
+        Assert.Equal(expected, Convert.ToHexStringLower(destination));
+
+        // The length is not part of the input: a shorter output is a prefix of a longer one
+        Assert.Equal(expected[..20], Convert.ToHexStringLower(KmacXof.HashData(securityBits, key, data, 10, customization)));
+
+        // Unlike KMAC with the same length
+        Assert.NotEqual(expected, Convert.ToHexStringLower(Kmac.HashData(securityBits, key, data, outputLength, customization)));
+    }
+
+    [Fact]
+    public void Documentation_KmacXof()
+    {
+        #region KmacXof_Usage
+        var key = RandomNumberGenerator.GetBytes(32);
+
+        // KMACXOF256: read as many bytes as needed. The length does not have to be known in advance.
+        using var kmac = new KmacXof(256, key, customization: "Key derivation"u8);
+        kmac.AppendData("context"u8);
+        var encryptionKey = new byte[32];
+        var authenticationKey = new byte[32];
+        kmac.Read(encryptionKey);
+        kmac.Read(authenticationKey);
+
+        // A shorter output is a prefix of a longer one
+        var output = KmacXof.HashData(256, key, "context"u8, outputLength: 64, customization: "Key derivation"u8);
+        Assert.Equal(output, encryptionKey.Concat(authenticationKey).ToArray());
+        #endregion
+    }
+
+    [Fact]
+    public void Kmac_EmptyOutput_Throws()
+    {
+        // An empty code would match any message
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => Kmac.HashData(128, [], [], 0));
+        Assert.Throws<ArgumentOutOfRangeException>("destination", () => Kmac.HashData(128, [], [], Span<byte>.Empty));
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => Kmac.HashData(128, [], Stream.Null, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => KmacXof.HashData(128, [], [], 0));
+        Assert.Throws<ArgumentOutOfRangeException>("destination", () => KmacXof.HashData(128, [], [], Span<byte>.Empty));
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => KmacXof.HashData(128, [], Stream.Null, 0));
+
+        using var kmac = new Kmac(128, []);
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => kmac.GetHashAndReset(0));
+        Assert.Throws<ArgumentOutOfRangeException>("destination", () => kmac.GetHashAndReset(Span<byte>.Empty));
+        using var kmacXof = new KmacXof(128, []);
+        Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => kmacXof.GetHashAndReset(0));
+        Assert.Throws<ArgumentOutOfRangeException>("destination", () => kmacXof.GetHashAndReset(Span<byte>.Empty));
+    }
+
+    [Fact]
+    public void Kmac_Dispose_PreventsTheUseOfTheInstance()
+    {
+        var kmac = new Kmac(128, [1]);
+        kmac.Dispose();
+        kmac.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => kmac.AppendData([1]));
+        Assert.Throws<ObjectDisposedException>(() => kmac.GetHashAndReset(32));
+        Assert.Throws<ObjectDisposedException>(() => kmac.GetHashAndReset(new byte[32]));
+
+        var kmacXof = new KmacXof(128, [1]);
+        kmacXof.Dispose();
+        kmacXof.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => kmacXof.AppendData([1]));
+        Assert.Throws<ObjectDisposedException>(() => kmacXof.Read(new byte[1]));
+        Assert.Throws<ObjectDisposedException>(() => kmacXof.Reset());
+        Assert.Throws<ObjectDisposedException>(() => kmacXof.GetHashAndReset(32));
+    }
+
+    // The lengths are around the blocks of the sponges, the chunks of KangarooTwelve and its groups of 2, 4 and 8 leaves
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1000)]
+    [InlineData(8191)]
+    [InlineData(8192)]
+    [InlineData(8193)]
+    [InlineData(16384)]
+    [InlineData(24577)]
+    [InlineData(100_000)]
+    [InlineData(300_001)]
+    public async Task IncrementalAndStreamHashes_MatchTheOneShotHash(int length)
+    {
+        var data = GetData("ptn:" + length.ToString(CultureInfo.InvariantCulture));
+        var customization = GetData("ptn:20");
+        var token = global::Xunit.TestContext.Current.CancellationToken;
+        Stream GetStream() => new MemoryStream(data);
+
+        var expected = Sha3.HashData(256, data);
+        Assert.Equal(expected, Sha3.HashData(256, GetStream()));
+        Assert.Equal(expected, await Sha3.HashDataAsync(256, GetStream(), token));
+        var sha3 = new Sha3(256);
+        Assert.Equal(32, sha3.HashSize);
+        AssertIncremental(expected, data, sha3.AppendData, _ => sha3.GetHashAndReset());
+        AssertIncremental(expected, data, sha3.AppendData, sha3.GetHashAndReset);
+
+        expected = Shake.HashData(128, data, 100, [], customization);
+        Assert.Equal(expected, Shake.HashData(128, GetStream(), 100, [], customization));
+        Assert.Equal(expected, await Shake.HashDataAsync(128, GetStream(), 100, [], customization, token));
+        var shake = new Shake(128, [], customization);
+        AssertIncremental(expected, data, shake.AppendData, shake.GetHashAndReset);
+
+        expected = TurboShake.HashData(256, data, 100, 0x07);
+        Assert.Equal(expected, TurboShake.HashData(256, GetStream(), 100, 0x07));
+        Assert.Equal(expected, await TurboShake.HashDataAsync(256, GetStream(), 100, 0x07, token));
+        var turboShake = new TurboShake(256, 0x07);
+        AssertIncremental(expected, data, turboShake.AppendData, turboShake.GetHashAndReset);
+        AssertRead(expected, data, turboShake.AppendData, turboShake.Read, turboShake.Reset);
+
+        foreach (var securityStrength in (int[])[128, 256])
+        {
+            expected = KangarooTwelve.HashData(securityStrength, data, 100, customization);
+            Assert.Equal(expected, KangarooTwelve.HashData(securityStrength, GetStream(), 100, customization));
+            Assert.Equal(expected, await KangarooTwelve.HashDataAsync(securityStrength, GetStream(), 100, customization, token));
+            var kangarooTwelve = new KangarooTwelve(securityStrength, customization);
+            AssertIncremental(expected, data, kangarooTwelve.AppendData, kangarooTwelve.GetHashAndReset);
+            AssertRead(expected, data, kangarooTwelve.AppendData, kangarooTwelve.Read, kangarooTwelve.Reset);
+        }
+
+        byte[] key = [1, 2, 3];
+        expected = Kmac.HashData(256, key, data, 100, customization);
+        Assert.Equal(expected, Kmac.HashData(256, key, GetStream(), 100, customization));
+        Assert.Equal(expected, await Kmac.HashDataAsync(256, key, GetStream(), 100, customization, token));
+        using var kmac = new Kmac(256, key, customization);
+        AssertIncremental(expected, data, kmac.AppendData, kmac.GetHashAndReset);
+
+        expected = KmacXof.HashData(256, key, data, 100, customization);
+        Assert.Equal(expected, KmacXof.HashData(256, key, GetStream(), 100, customization));
+        Assert.Equal(expected, await KmacXof.HashDataAsync(256, key, GetStream(), 100, customization, token));
+        using var kmacXof = new KmacXof(256, key, customization);
+        AssertIncremental(expected, data, kmacXof.AppendData, kmacXof.GetHashAndReset);
+        AssertRead(expected, data, kmacXof.AppendData, kmacXof.Read, kmacXof.Reset);
+    }
+
+    private delegate void AppendAction(ReadOnlySpan<byte> data);
+
+    private delegate void ReadAction(Span<byte> destination);
+
+    private static void AssertIncremental(byte[] expected, byte[] data, AppendAction append, Func<int, byte[]> getHash)
+    {
+        foreach (var step in (int[])[data.Length + 1, 1009, 8192, 20_000])
+        {
+            Append(data, append, step);
+            Assert.Equal(expected, getHash(expected.Length));
+        }
+    }
+
+    private static void AssertIncremental(byte[] expected, byte[] data, AppendAction append, ReadAction getHash)
+    {
+        Append(data, append, step: 5000);
+        var destination = new byte[expected.Length];
+        getHash(destination);
+        Assert.Equal(expected, destination);
+    }
+
+    private static void AssertRead(byte[] expected, byte[] data, AppendAction append, ReadAction read, Action reset)
+    {
+        for (var iteration = 0; iteration < 2; iteration++)
+        {
+            Append(data, append, step: 5000);
+            var output = new byte[expected.Length];
+            for (var i = 0; i < output.Length; i += 9)
+            {
+                read(output.AsSpan(i, Math.Min(9, output.Length - i)));
+            }
+
+            Assert.Equal(expected, output);
+            Assert.Throws<InvalidOperationException>(() => append([1]));
+            reset();
+        }
+    }
+
+    private static void Append(byte[] data, AppendAction append, int step)
+    {
+        for (var i = 0; i < data.Length; i += step)
+        {
+            append(data.AsSpan(i, Math.Min(step, data.Length - i)));
+        }
+    }
+
+    [Fact]
+    public async Task HashStream_ReadsFromTheCurrentPosition()
+    {
+        #region HashData_Stream
+        using var stream = new MemoryStream([1, 2, 3, 4, 5]);
+
+        // The stream is read from its current position to its end, and never loaded in memory as a whole
+        stream.Position = 2;
+        var digest = Sha3.HashData(256, stream);
+        Assert.Equal(Sha3.HashData(256, [3, 4, 5]), digest);
+
+        // The same digest, with the data appended in several parts
+        var sha3 = new Sha3(256);
+        sha3.AppendData([3]);
+        sha3.AppendData([4, 5]);
+        Assert.Equal(digest, sha3.GetHashAndReset());
+        #endregion
+
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        stream.Position = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Sha3.HashDataAsync(256, stream, cancellation.Token));
+        Assert.Throws<ArgumentNullException>(() => Sha3.HashData(256, (Stream)null!));
+    }
+
+#if NET11_0_OR_GREATER
+    [Fact]
+    public void PermuteSingle_ArmSha3_MatchesTheScalarReference()
+    {
+        AssertPermuteSingleMatchesTheScalarReference<KeccakArmSha3Operations>();
+    }
+
+    [Fact]
+    public void VectorPermutation_ArmSha3_MatchesTheScalarReference()
+    {
+        AssertVectorPermutationMatchesTheScalarReference<KeccakArmSha3Operations, Vector128<ulong>>();
+    }
+
+    private static void AssertPermuteSingleMatchesTheScalarReference<TOperations>()
+        where TOperations : struct, IKeccakOperations<Vector128<ulong>>
+    {
+        global::Xunit.Assert.SkipUnless(TOperations.IsSupported, "The instructions are not supported on this processor");
+
+        var expected = CreateState(1);
+        var actual = CreateState(1);
+        foreach (var rounds in (int[])[24, 12, 24])
+        {
+            KeccakSponge.PermuteScalar(expected, rounds);
+            KeccakVectorPermutation.PermuteSingle<TOperations>(actual, rounds);
+            Assert.Equal(expected, actual);
+        }
+    }
+#endif
+
+    [Fact]
+    public void VectorPermutation_AdvSimd_MatchesTheScalarReference()
+    {
+        AssertVectorPermutationMatchesTheScalarReference<KeccakAdvSimdOperations, Vector128<ulong>>();
+    }
+
+    [Fact]
+    public void VectorPermutation_Avx2_MatchesTheScalarReference()
+    {
+        AssertVectorPermutationMatchesTheScalarReference<KeccakAvx2Operations, Vector256<ulong>>();
+    }
+
+    [Fact]
+    public void VectorPermutation_Avx512_MatchesTheScalarReference()
+    {
+        AssertVectorPermutationMatchesTheScalarReference<KeccakAvx512Operations, Vector512<ulong>>();
+    }
+
+    private static void AssertVectorPermutationMatchesTheScalarReference<TOperations, TVector>()
+        where TOperations : struct, IKeccakOperations<TVector>
+        where TVector : struct
+    {
+        global::Xunit.Assert.SkipUnless(TOperations.IsSupported, "The instructions are not supported on this processor");
+
+        // Independent leaves, whose chaining values are the ones of TurboSHAKE with the domain separation byte of the leaves
+        var leaves = CreateState(2, KangarooTwelveTree.ChunkSize / 8 * TOperations.StateCount).SelectMany(BitConverter.GetBytes).ToArray();
+        foreach (var (rate, length) in ((int, int)[])[(168, 32), (136, 64)])
+        {
+            var chainingValues = new byte[length * TOperations.StateCount];
+            KeccakVectorPermutation.HashLeaves<TOperations, TVector>(leaves, rate, chainingValues);
+            for (var leaf = 0; leaf < TOperations.StateCount; leaf++)
+            {
+                var expected = TurboShake.HashData(rate is 168 ? 128 : 256, leaves.AsSpan(leaf * KangarooTwelveTree.ChunkSize, KangarooTwelveTree.ChunkSize), length, KangarooTwelveTree.LeafDomainSeparation);
+                Assert.Equal(expected, chainingValues.AsSpan(leaf * length, length).ToArray());
+            }
+        }
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static ulong[] CreateState(int seed, int length = 25)
+    {
+        var random = new Random(seed);
+        var state = new ulong[length];
+        for (var i = 0; i < state.Length; i++)
+        {
+            state[i] = (ulong)random.NextInt64() ^ ((ulong)random.Next() << 63);
+        }
+
+        return state;
     }
 
     [Theory]

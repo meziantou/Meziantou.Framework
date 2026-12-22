@@ -12,10 +12,40 @@ namespace Meziantou.Framework.Hashing
 
     public static class Argon2
     {
+        public const int DefaultMemorySizeInKiB = 65536;
+        public const int DefaultParallelism = 4;
+        public const int DefaultPasses = 3;
         public const int MaxParallelism = 16777215;
         public const int MinOutputLength = 4;
         public static void DeriveBytes(Meziantou.Framework.Hashing.Argon2Type type, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> salt, int parallelism, int memorySizeInKiB, int passes, System.Span<byte> destination, System.ReadOnlySpan<byte> secret = default, System.ReadOnlySpan<byte> associatedData = default, Meziantou.Framework.Hashing.Argon2Version version = Meziantou.Framework.Hashing.Argon2Version.Version13) { }
         public static byte[] DeriveBytes(Meziantou.Framework.Hashing.Argon2Type type, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> salt, int parallelism, int memorySizeInKiB, int passes, int outputLength, System.ReadOnlySpan<byte> secret = default, System.ReadOnlySpan<byte> associatedData = default, Meziantou.Framework.Hashing.Argon2Version version = Meziantou.Framework.Hashing.Argon2Version.Version13) => throw null;
+        public static void DeriveBytes(Meziantou.Framework.Hashing.Argon2Type type, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> salt, int parallelism, int memorySizeInKiB, int passes, System.Span<byte> destination, int maxDegreeOfParallelism, System.ReadOnlySpan<byte> secret = default, System.ReadOnlySpan<byte> associatedData = default, Meziantou.Framework.Hashing.Argon2Version version = Meziantou.Framework.Hashing.Argon2Version.Version13, System.Threading.CancellationToken cancellationToken = default) { }
+        public static byte[] DeriveBytes(Meziantou.Framework.Hashing.Argon2Type type, System.ReadOnlySpan<byte> password, System.ReadOnlySpan<byte> salt, int parallelism, int memorySizeInKiB, int passes, int outputLength, int maxDegreeOfParallelism, System.ReadOnlySpan<byte> secret = default, System.ReadOnlySpan<byte> associatedData = default, Meziantou.Framework.Hashing.Argon2Version version = Meziantou.Framework.Hashing.Argon2Version.Version13, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static string HashPassword(System.ReadOnlySpan<char> password, int memorySizeInKiB = 65536, int passes = 3, int parallelism = 4, Meziantou.Framework.Hashing.Argon2Type type = Meziantou.Framework.Hashing.Argon2Type.Argon2id, System.ReadOnlySpan<byte> secret = default, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static string HashPassword(string password, int memorySizeInKiB = 65536, int passes = 3, int parallelism = 4, Meziantou.Framework.Hashing.Argon2Type type = Meziantou.Framework.Hashing.Argon2Type.Argon2id, System.ReadOnlySpan<byte> secret = default, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static bool NeedsRehash(System.ReadOnlySpan<char> hash, int memorySizeInKiB = 65536, int passes = 3, int parallelism = 4, Meziantou.Framework.Hashing.Argon2Type type = Meziantou.Framework.Hashing.Argon2Type.Argon2id) => throw null;
+        public static bool NeedsRehash(string hash, int memorySizeInKiB = 65536, int passes = 3, int parallelism = 4, Meziantou.Framework.Hashing.Argon2Type type = Meziantou.Framework.Hashing.Argon2Type.Argon2id) => throw null;
+        public static Meziantou.Framework.Hashing.Argon2HashInfo ParseHash(System.ReadOnlySpan<char> hash) => throw null;
+        public static Meziantou.Framework.Hashing.Argon2HashInfo ParseHash(string hash) => throw null;
+        public static bool TryParseHash(System.ReadOnlySpan<char> hash, out Meziantou.Framework.Hashing.Argon2HashInfo result) => throw null;
+        public static bool TryParseHash(string? hash, out Meziantou.Framework.Hashing.Argon2HashInfo result) => throw null;
+        public static bool Verify(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> hash, int maxMemorySizeInKiB, int maxPasses, System.ReadOnlySpan<byte> secret = default, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static bool Verify(string password, string hash, int maxMemorySizeInKiB, int maxPasses, System.ReadOnlySpan<byte> secret = default, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public readonly struct Argon2HashInfo : System.IEquatable<Meziantou.Framework.Hashing.Argon2HashInfo>
+    {
+        public int MemorySizeInKiB { get => throw null; }
+        public int Parallelism { get => throw null; }
+        public int Passes { get => throw null; }
+        public Meziantou.Framework.Hashing.Argon2Type Type { get => throw null; }
+        public Meziantou.Framework.Hashing.Argon2Version Version { get => throw null; }
+        public Argon2HashInfo(Meziantou.Framework.Hashing.Argon2Type type, Meziantou.Framework.Hashing.Argon2Version version, int memorySizeInKiB, int passes, int parallelism) { }
+        public bool Equals(Meziantou.Framework.Hashing.Argon2HashInfo other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public override int GetHashCode() => throw null;
+        public static bool operator ==(Meziantou.Framework.Hashing.Argon2HashInfo left, Meziantou.Framework.Hashing.Argon2HashInfo right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Hashing.Argon2HashInfo left, Meziantou.Framework.Hashing.Argon2HashInfo right) => throw null;
     }
 
     public enum Argon2Type
@@ -40,8 +70,14 @@ namespace Meziantou.Framework.Hashing
         public static string GenerateSalt(int workFactor = 11, Meziantou.Framework.Hashing.BcryptVersion version = Meziantou.Framework.Hashing.BcryptVersion.Revision2B) => throw null;
         public static string HashPassword(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> salt) => throw null;
         public static string HashPassword(string password, string salt) => throw null;
+        public static string HashPassword(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> salt, System.Threading.CancellationToken cancellationToken) => throw null;
         public static string HashPassword(System.ReadOnlySpan<char> password, int workFactor = 11, Meziantou.Framework.Hashing.BcryptVersion version = Meziantou.Framework.Hashing.BcryptVersion.Revision2B) => throw null;
         public static string HashPassword(string password, int workFactor = 11, Meziantou.Framework.Hashing.BcryptVersion version = Meziantou.Framework.Hashing.BcryptVersion.Revision2B) => throw null;
+        public static string HashPassword(string password, string salt, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static string HashPassword(System.ReadOnlySpan<char> password, int workFactor, Meziantou.Framework.Hashing.BcryptVersion version, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static string HashPassword(string password, int workFactor, Meziantou.Framework.Hashing.BcryptVersion version, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static bool IsPasswordTruncated(System.ReadOnlySpan<char> password) => throw null;
+        public static bool IsPasswordTruncated(string password) => throw null;
         public static bool NeedsRehash(System.ReadOnlySpan<char> hash, int workFactor = 11, Meziantou.Framework.Hashing.BcryptVersion version = Meziantou.Framework.Hashing.BcryptVersion.Revision2B) => throw null;
         public static bool NeedsRehash(string hash, int workFactor = 11, Meziantou.Framework.Hashing.BcryptVersion version = Meziantou.Framework.Hashing.BcryptVersion.Revision2B) => throw null;
         public static Meziantou.Framework.Hashing.BcryptHashInfo ParseHash(System.ReadOnlySpan<char> hash) => throw null;
@@ -52,6 +88,8 @@ namespace Meziantou.Framework.Hashing
         public static bool Verify(string password, string hash) => throw null;
         public static bool Verify(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> hash, int maxWorkFactor) => throw null;
         public static bool Verify(string password, string hash, int maxWorkFactor) => throw null;
+        public static bool Verify(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> hash, int maxWorkFactor, System.Threading.CancellationToken cancellationToken) => throw null;
+        public static bool Verify(string password, string hash, int maxWorkFactor, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 
     public readonly struct BcryptHashInfo : System.IEquatable<Meziantou.Framework.Hashing.BcryptHashInfo>
@@ -75,16 +113,25 @@ namespace Meziantou.Framework.Hashing
         Revision2Y = 4,
     }
 
-    public sealed class Blake2b
+    public sealed class Blake2b : System.IDisposable
     {
         public const int MaxHashSize = 64;
+        public const int MaxKeySize = 64;
+        public const int MaxPersonalizationSize = 16;
+        public const int MaxSaltSize = 16;
         public int HashSize { get => throw null; }
         public Blake2b(int hashSize = 64) { }
+        public Blake2b(int hashSize, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> salt = default, System.ReadOnlySpan<byte> personalization = default) { }
         public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public void Dispose() { }
         public byte[] GetHashAndReset() => throw null;
         public void GetHashAndReset(System.Span<byte> destination) { }
         public static void HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination) { }
         public static byte[] HashData(System.ReadOnlySpan<byte> source, int hashSize = 64) => throw null;
+        public static byte[] HashData(System.IO.Stream source, int hashSize = 64, System.ReadOnlySpan<byte> key = default, System.ReadOnlySpan<byte> salt = default, System.ReadOnlySpan<byte> personalization = default) => throw null;
+        public static void HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> salt = default, System.ReadOnlySpan<byte> personalization = default) { }
+        public static byte[] HashData(System.ReadOnlySpan<byte> source, int hashSize, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> salt = default, System.ReadOnlySpan<byte> personalization = default) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(System.IO.Stream source, int hashSize = 64, System.ReadOnlySpan<byte> key = default, System.ReadOnlySpan<byte> salt = default, System.ReadOnlySpan<byte> personalization = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public static class Crc32
@@ -93,22 +140,68 @@ namespace Meziantou.Framework.Hashing
         public static uint Compute(System.ReadOnlySpan<byte> data) => throw null;
     }
 
-    public static class KangarooTwelve
+    public static class Crc32C
     {
+        public static uint Append(uint crc, System.ReadOnlySpan<byte> data) => throw null;
+        public static uint Compute(System.ReadOnlySpan<byte> data) => throw null;
+    }
+
+    public sealed class KangarooTwelve
+    {
+        public int SecurityStrength { get => throw null; }
+        public KangarooTwelve(int securityStrength, System.ReadOnlySpan<byte> customization = default) { }
+        public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public byte[] GetHashAndReset(int outputLength) => throw null;
+        public static byte[] HashData(int securityStrength, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
         public static void HashData(int securityStrength, System.ReadOnlySpan<byte> source, System.Span<byte> destination, System.ReadOnlySpan<byte> customization = default) { }
         public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int securityStrength, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public void Read(System.Span<byte> destination) { }
+        public void Reset() { }
     }
 
-    public static class Kmac
+    public sealed class Kmac : System.IDisposable
     {
+        public int SecurityStrength { get => throw null; }
+        public Kmac(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> customization = default) { }
+        public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public void Dispose() { }
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public byte[] GetHashAndReset(int outputLength) => throw null;
+        public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
         public static void HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> source, System.Span<byte> destination, System.ReadOnlySpan<byte> customization = default) { }
         public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int securityStrength, System.ReadOnlySpan<byte> key, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
-    public static class Sha3
+    public sealed class KmacXof : System.IDisposable
     {
+        public int SecurityStrength { get => throw null; }
+        public KmacXof(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> customization = default) { }
+        public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public void Dispose() { }
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public byte[] GetHashAndReset(int outputLength) => throw null;
+        public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
+        public static void HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> source, System.Span<byte> destination, System.ReadOnlySpan<byte> customization = default) { }
+        public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> source, int outputLength, System.ReadOnlySpan<byte> customization = default) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int securityStrength, System.ReadOnlySpan<byte> key, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> customization = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public void Read(System.Span<byte> destination) { }
+        public void Reset() { }
+    }
+
+    public sealed class Sha3
+    {
+        public int HashSize { get => throw null; }
+        public Sha3(int hashSizeInBits) { }
+        public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public byte[] GetHashAndReset() => throw null;
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public static byte[] HashData(int hashSizeInBits, System.IO.Stream source) => throw null;
         public static byte[] HashData(int hashSizeInBits, System.ReadOnlySpan<byte> source) => throw null;
         public static void HashData(int hashSizeInBits, System.ReadOnlySpan<byte> source, System.Span<byte> destination) { }
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int hashSizeInBits, System.IO.Stream source, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public sealed class Shake
@@ -117,17 +210,30 @@ namespace Meziantou.Framework.Hashing
         public Shake(int securityStrength, System.ReadOnlySpan<byte> functionName = default, System.ReadOnlySpan<byte> customization = default) { }
         public void AppendData(System.ReadOnlySpan<byte> data) { }
         public void AppendData(byte value) { }
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public byte[] GetHashAndReset(int outputLength) => throw null;
+        public static byte[] HashData(int securityStrength, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> functionName = default, System.ReadOnlySpan<byte> customization = default) => throw null;
         public static void HashData(int securityStrength, System.ReadOnlySpan<byte> source, System.Span<byte> destination, System.ReadOnlySpan<byte> functionName = default, System.ReadOnlySpan<byte> customization = default) { }
         public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> source, int outputLength, System.ReadOnlySpan<byte> functionName = default, System.ReadOnlySpan<byte> customization = default) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int securityStrength, System.IO.Stream source, int outputLength, System.ReadOnlySpan<byte> functionName = default, System.ReadOnlySpan<byte> customization = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public void Read(System.Span<byte> destination) { }
         public byte ReadByte() => throw null;
         public void Reset() { }
     }
 
-    public static class TurboShake
+    public sealed class TurboShake
     {
         public const byte DefaultDomainSeparation = 31;
+        public int SecurityStrength { get => throw null; }
+        public TurboShake(int securityStrength, byte domainSeparation = 31) { }
+        public void AppendData(System.ReadOnlySpan<byte> data) { }
+        public void GetHashAndReset(System.Span<byte> destination) { }
+        public byte[] GetHashAndReset(int outputLength) => throw null;
+        public static byte[] HashData(int securityStrength, System.IO.Stream source, int outputLength, byte domainSeparation = 31) => throw null;
         public static void HashData(int securityStrength, System.ReadOnlySpan<byte> source, System.Span<byte> destination, byte domainSeparation = 31) { }
         public static byte[] HashData(int securityStrength, System.ReadOnlySpan<byte> source, int outputLength, byte domainSeparation = 31) => throw null;
+        public static System.Threading.Tasks.ValueTask<byte[]> HashDataAsync(int securityStrength, System.IO.Stream source, int outputLength, byte domainSeparation = 31, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public void Read(System.Span<byte> destination) { }
+        public void Reset() { }
     }
 }

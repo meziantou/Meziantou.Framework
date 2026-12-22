@@ -345,6 +345,24 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("leaked:0,true", document.Title);
     }
 
+    // https://wicg.github.io/webcrypto-modern-algos/#kmac: the output length is a multiple of 8 bits, and 0 is one
+    [Fact]
+    public void Kmac_OutputLengthOfZero_IsAnEmptySignature()
+    {
+        var document = LoadAndWaitForTitle("""
+            <script>
+              (async () => {
+                const data = new Uint8Array([1, 2, 3, 4]);
+                const key = await crypto.subtle.importKey('raw-secret', new Uint8Array(32), 'KMAC128', false, ['sign', 'verify']);
+                const sign = outputLength => crypto.subtle.sign({ name: 'KMAC128', outputLength }, key, data).then(value => value.byteLength, e => e.name);
+                document.title = await sign(0) + ';' + await sign(256) + ';' + await sign(7);
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("0;32;OperationError", document.Title);
+    }
+
     // The usages of a key are its internal slot: the array iterator of the page does not change them when the page reads
     // the usages attribute or clones the key
     [Theory]

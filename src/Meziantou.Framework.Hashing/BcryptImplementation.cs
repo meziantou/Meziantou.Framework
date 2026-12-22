@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text.Unicode;
 
 namespace Meziantou.Framework.Hashing;
 
@@ -8,7 +10,8 @@ internal sealed class BcryptImplementation
     private const int BCryptSaltLen = 16;
     private const int BlowfishNumRounds = 16;
 
-    private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    // The key, and all but one byte of the longest character of UTF-8 (see TryGetKey)
+    private const int KeyBufferLength = Bcrypt.MaxPasswordLengthInBytes + 3;
 
     private static readonly uint[] POrig =
     [
@@ -182,14 +185,24 @@ internal sealed class BcryptImplementation
         return result.ToString();
     }
 
-    public static string HashPassword(string password, string salt)
+    public static string HashPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> salt, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(password);
-        ArgumentNullException.ThrowIfNull(salt);
-        return HashPassword(password.AsSpan(), salt.AsSpan());
+        // Two passwords can have the same key when one of them contains a NUL character, see TryGetKey
+        var containsNul = password.Contains('\0');
+        if (!TryHashPassword(password, salt, allowNul: false, cancellationToken, out var hash))
+        {
+            throw new ArgumentException(
+                containsNul
+                    ? "The password contains a NUL character, which BCrypt cannot tell apart from the end of the password."
+                    : "The password cannot be encoded as UTF-8. It contains an unpaired surrogate.",
+                nameof(password));
+        }
+
+        return hash;
     }
 
-    public static string HashPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> salt)
+    /// <summary>Hashes a password, or returns <see langword="false"/> when the password is not valid. The salt is validated first.</summary>
+    private static bool TryHashPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> salt, bool allowNul, CancellationToken cancellationToken, [NotNullWhen(true)] out string? hash)
     {
         if (salt.Length < 28)
             throw new FormatException("Invalid salt format");
@@ -242,71 +255,97 @@ internal sealed class BcryptImplementation
         if (!IsCanonicalSaltFinalChar(saltPayload[^1]))
             throw new FormatException("Invalid salt: the last character carries bits that cannot round-trip");
 
+        hash = null;
+        if (!allowNul && password.Contains('\0'))
+            return false;
 
-        byte[] passwordBytes;
+        Span<byte> key = stackalloc byte[KeyBufferLength];
         try
         {
-            passwordBytes = GetPasswordBytes(password, minorRevision);
-        }
-        catch (EncoderFallbackException ex)
-        {
-            throw new ArgumentException("The password cannot be encoded as UTF-8. It contains an unpaired surrogate.", nameof(password), ex);
-        }
+            if (!TryGetKey(password, minorRevision, key, out var keyLength))
+                return false;
 
-        return HashBytes(passwordBytes, saltPayload, minorRevision, workFactor);
+            hash = HashBytes(key[..keyLength], saltPayload, minorRevision, workFactor, cancellationToken);
+            return true;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
     }
 
-    private static byte[] GetPasswordBytes(ReadOnlySpan<char> password, char minorRevision)
+    /// <summary>
+    /// Gets the key material of a password: its first 72 bytes in UTF-8. The rest of the password is only validated, so the
+    /// memory and the time do not depend on its length beyond a scan of its characters.
+    /// </summary>
+    /// <param name="password">The password.</param>
+    /// <param name="minorRevision">The revision of the hash.</param>
+    /// <param name="destination">A buffer of <see cref="KeyBufferLength"/> bytes. It contains a part of the password even when this method returns <see langword="false"/>.</param>
+    /// <param name="length">The length of the key material: at most 72 bytes.</param>
+    /// <returns><see langword="false"/> when UTF-8 cannot encode the password, because it contains an unpaired surrogate.</returns>
+    private static bool TryGetKey(ReadOnlySpan<char> password, char minorRevision, Span<byte> destination, out int length)
     {
-        // The original '2' revision uses the password as-is, with no NUL terminator.
-        if (minorRevision < 'a')
-            return Utf8.GetBytes(password);
-
-        // The 'a' revision and later append a NUL terminator to the password before it is used as key material.
-        // Unlike the C implementations, the password is not truncated at an embedded NUL: .NET strings are not
-        // NUL-terminated, so every byte of the password takes part in the hash.
-        var passwordBytes = new byte[Utf8.GetByteCount(password) + 1];
-        Utf8.GetBytes(password, passwordBytes);
-        passwordBytes[^1] = 0; // Null terminator
-
-        return passwordBytes;
-    }
-
-    public static bool Verify(string password, string hash)
-    {
-        ArgumentNullException.ThrowIfNull(password);
-        ArgumentNullException.ThrowIfNull(hash);
-
-        return Verify(password.AsSpan(), hash.AsSpan());
-    }
-
-    public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash)
-    {
-        string computedHash;
-        try
+        // The buffer holds 72 bytes and all but one byte of a 4-byte character: when the encoder stops because the next
+        // character does not fit, at least 72 bytes are written. The key can end in the middle of a character.
+        var status = Utf8.FromUtf16(password, destination[..KeyBufferLength], out var charsRead, out length, replaceInvalidSequences: false);
+        if (status is not (OperationStatus.Done or OperationStatus.DestinationTooSmall) || ContainsUnpairedSurrogate(password[charsRead..]))
         {
-            computedHash = HashPassword(password, hash);
-        }
-        catch (ArgumentException ex) when (ex.InnerException is EncoderFallbackException)
-        {
-            // A password that cannot be encoded as UTF-8 can never have produced a stored hash, so report
-            // a mismatch instead of letting the exception escape a method that returns bool. This is
-            // deliberately checked after HashPassword has validated the hash itself, so an unsupported
-            // revision still fails loudly even when the password is also invalid.
+            length = 0;
             return false;
         }
 
-        var hashBytes = Utf8.GetBytes(hash);
-        var computedHashBytes = Utf8.GetBytes(computedHash);
-        return CryptographicOperations.FixedTimeEquals(hashBytes, computedHashBytes);
+        if (length >= Bcrypt.MaxPasswordLengthInBytes)
+        {
+            length = Bcrypt.MaxPasswordLengthInBytes;
+            return true;
+        }
+
+        // The original '2' revision uses the password as it is. The 'a' revision and later append a NUL terminator to the
+        // password before it is used as key material. The key is then repeated to fill 72 bytes, so a password that contains
+        // a NUL character can have the same key as a shorter one: "ab\0ab" is "ab" repeated with its terminators. The C
+        // implementations stop at the first NUL character. HashPassword rejects these passwords, and Verify accepts them for
+        // the hashes that already exist.
+        if (minorRevision >= 'a')
+        {
+            destination[length] = 0;
+            length++;
+        }
+
+        return true;
     }
 
-    private static string HashBytes(ReadOnlySpan<byte> passwordBytes, ReadOnlySpan<char> extractedSalt, char minorRevision, int workFactor)
+    private static bool ContainsUnpairedSurrogate(ReadOnlySpan<char> value)
+    {
+        while (true)
+        {
+            var index = value.IndexOfAnyInRange('\uD800', '\uDFFF');
+            if (index < 0)
+                return false;
+
+            if (index + 1 >= value.Length || !char.IsSurrogatePair(value[index], value[index + 1]))
+                return true;
+
+            value = value[(index + 2)..];
+        }
+    }
+
+    public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash, CancellationToken cancellationToken)
+    {
+        // A password that cannot be encoded as UTF-8 can never have produced a stored hash, so report a mismatch instead of
+        // throwing from a method that returns bool. TryHashPassword validates the hash before the password, so an
+        // unsupported revision still fails loudly even when the password is also invalid.
+        if (!TryHashPassword(password, hash, allowNul: true, cancellationToken, out var computedHash))
+            return false;
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(hash), Encoding.UTF8.GetBytes(computedHash));
+    }
+
+    private static string HashBytes(ReadOnlySpan<byte> passwordBytes, ReadOnlySpan<char> extractedSalt, char minorRevision, int workFactor, CancellationToken cancellationToken)
     {
         var saltBytes = DecodeBase64(extractedSalt, BCryptSaltLen);
 
         var bcrypt = new BcryptImplementation();
-        var hashed = bcrypt.CryptRaw(passwordBytes, saltBytes, workFactor);
+        var hashed = bcrypt.CryptRaw(passwordBytes, saltBytes, workFactor, cancellationToken);
 
         var result = new StringBuilder(60);
         result.Append("$2");
@@ -578,7 +617,7 @@ internal sealed class BcryptImplementation
         }
     }
 
-    private byte[] CryptRaw(ReadOnlySpan<byte> inputBytes, ReadOnlySpan<byte> saltBytes, int workFactor)
+    private byte[] CryptRaw(ReadOnlySpan<byte> inputBytes, ReadOnlySpan<byte> saltBytes, int workFactor, CancellationToken cancellationToken)
     {
         if (workFactor is < Bcrypt.MinWorkFactor or > Bcrypt.MaxWorkFactor)
             throw new ArgumentException("Bad number of rounds", nameof(workFactor));
@@ -593,24 +632,40 @@ internal sealed class BcryptImplementation
 
         Span<uint> inputWords = stackalloc uint[BlowfishNumRounds + 2];
         Span<uint> saltWords = stackalloc uint[BlowfishNumRounds + 2];
-        GetKeyWords(inputBytes, inputWords);
-        GetKeyWords(saltBytes, saltWords);
-
-        InitializeKey();
-        EksKey(saltWords, inputWords);
-
-        for (var i = 0u; i < rounds; i++)
+        try
         {
-            Key(inputWords);
-            Key(saltWords);
-        }
+            GetKeyWords(inputBytes, inputWords);
+            GetKeyWords(saltBytes, saltWords);
 
-        for (var i = 0; i < 64; i++)
-        {
-            for (var j = 0; j < cdata.Length; j += 2)
+            InitializeKey();
+            EksKey(saltWords, inputWords);
+
+            for (var i = 0u; i < rounds; i++)
             {
-                Encipher(_p, _s, ref cdata[j], ref cdata[j + 1]);
+                // A round takes tens of microseconds
+                if (i % 16 == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                Key(inputWords);
+                Key(saltWords);
             }
+
+            for (var i = 0; i < 64; i++)
+            {
+                for (var j = 0; j < cdata.Length; j += 2)
+                {
+                    Encipher(_p, _s, ref cdata[j], ref cdata[j + 1]);
+                }
+            }
+        }
+        finally
+        {
+            // The words of the key are the password, and the key schedule can be used to test passwords without the cost
+            inputWords.Clear();
+            ((Span<uint>)_p).Clear();
+            ((Span<uint>)_s).Clear();
         }
 
         var result = new byte[cdata.Length * 4];

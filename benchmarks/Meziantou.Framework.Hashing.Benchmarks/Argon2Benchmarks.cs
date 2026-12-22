@@ -17,4 +17,7 @@ public class Argon2Benchmarks
 
     [Benchmark]
     public void DeriveBytes() => Argon2.DeriveBytes(Type, "my password"u8, "0123456789abcdef"u8, Parallelism, memorySizeInKiB: 4096, passes: 3, _destination);
+
+    [Benchmark]
+    public void DeriveBytes_OneThreadPerLane() => Argon2.DeriveBytes(Type, "my password"u8, "0123456789abcdef"u8, Parallelism, memorySizeInKiB: 4096, passes: 3, _destination, maxDegreeOfParallelism: Parallelism);
 }

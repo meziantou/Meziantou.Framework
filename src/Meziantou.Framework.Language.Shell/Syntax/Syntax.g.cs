@@ -305,20 +305,23 @@ internal sealed partial class CmdLabelStatementSyntax : ShellStatementSyntax
 
 internal sealed partial class CmdParenthesizedBlockSyntax : ShellStatementSyntax
 {
+    private readonly GreenNode? _leadingElements;
     private readonly GreenNode _openParenToken;
     private readonly GreenNode _statements;
     private readonly GreenNode _closeParenToken;
     private readonly GreenNode? _redirections;
 
-    public CmdParenthesizedBlockSyntax(GreenNode openParenToken, GreenNode statements, GreenNode closeParenToken, GreenNode? redirections)
-        : this(openParenToken, statements, closeParenToken, redirections, diagnostics: null, annotations: null)
+    public CmdParenthesizedBlockSyntax(GreenNode? leadingElements, GreenNode openParenToken, GreenNode statements, GreenNode closeParenToken, GreenNode? redirections)
+        : this(leadingElements, openParenToken, statements, closeParenToken, redirections, diagnostics: null, annotations: null)
     {
     }
 
-    private CmdParenthesizedBlockSyntax(GreenNode openParenToken, GreenNode statements, GreenNode closeParenToken, GreenNode? redirections, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private CmdParenthesizedBlockSyntax(GreenNode? leadingElements, GreenNode openParenToken, GreenNode statements, GreenNode closeParenToken, GreenNode? redirections, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.CmdParenthesizedBlock, diagnostics, annotations)
     {
-        SlotCount = 4;
+        SlotCount = 5;
+        AdjustFlagsAndWidth(leadingElements);
+        _leadingElements = leadingElements;
         AdjustFlagsAndWidth(openParenToken);
         _openParenToken = openParenToken;
         AdjustFlagsAndWidth(statements);
@@ -331,27 +334,29 @@ internal sealed partial class CmdParenthesizedBlockSyntax : ShellStatementSyntax
 
     internal override GreenNode? GetSlot(int index) => index switch
     {
-        0 => _openParenToken,
-        1 => _statements,
-        2 => _closeParenToken,
-        3 => _redirections,
+        0 => _leadingElements,
+        1 => _openParenToken,
+        2 => _statements,
+        3 => _closeParenToken,
+        4 => _redirections,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdParenthesizedBlockSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdParenthesizedBlockSyntax(slots[0], RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], GetDiagnostics(), GetAnnotations());
 
-    internal override bool IsListSlot(int index) => index is 3;
+    internal override bool IsListSlot(int index) => index is 0 or 4;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
-        1 => child is ShellStatementListSyntax,
-        3 => child is ShellRedirectionSyntax,
+        0 => child is ShellSyntaxNode,
+        2 => child is ShellStatementListSyntax,
+        4 => child is ShellRedirectionSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdParenthesizedBlockSyntax(_openParenToken, _statements, _closeParenToken, _redirections, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdParenthesizedBlockSyntax(_leadingElements, _openParenToken, _statements, _closeParenToken, _redirections, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CmdParenthesizedBlockSyntax(_openParenToken, _statements, _closeParenToken, _redirections, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CmdParenthesizedBlockSyntax(_leadingElements, _openParenToken, _statements, _closeParenToken, _redirections, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.CmdParenthesizedBlockSyntax(this, parent, position);
 }
@@ -5004,6 +5009,7 @@ public sealed partial class CmdLabelStatementSyntax : ShellStatementSyntax
 
 public sealed partial class CmdParenthesizedBlockSyntax : ShellStatementSyntax
 {
+    private SyntaxNode? _leadingElements;
     private SyntaxNode? _statements;
     private SyntaxNode? _redirections;
 
@@ -5012,46 +5018,53 @@ public sealed partial class CmdParenthesizedBlockSyntax : ShellStatementSyntax
     {
     }
 
-    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
+    public SyntaxList<ShellSyntaxNode> LeadingElements => new(GetRed(ref _leadingElements, 0));
 
-    public ShellStatementListSyntax Statements => (ShellStatementListSyntax)GetRed(ref _statements, 1)!;
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
-    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+    public ShellStatementListSyntax Statements => (ShellStatementListSyntax)GetRed(ref _statements, 2)!;
 
-    public SyntaxList<ShellRedirectionSyntax> Redirections => new(GetRed(ref _redirections, 3));
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
+
+    public SyntaxList<ShellRedirectionSyntax> Redirections => new(GetRed(ref _redirections, 4));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public CmdParenthesizedBlockSyntax Update(SyntaxToken openParenToken, ShellStatementListSyntax statements, SyntaxToken closeParenToken, SyntaxList<ShellRedirectionSyntax> redirections)
+    public CmdParenthesizedBlockSyntax Update(SyntaxList<ShellSyntaxNode> leadingElements, SyntaxToken openParenToken, ShellStatementListSyntax statements, SyntaxToken closeParenToken, SyntaxList<ShellRedirectionSyntax> redirections)
     {
-        if (openParenToken.Node == Green.GetSlot(0) && ReferenceEquals(statements.Green, Green.GetSlot(1)) && closeParenToken.Node == Green.GetSlot(2) && redirections.Green == Green.GetSlot(3))
+        if (leadingElements.Green == Green.GetSlot(0) && openParenToken.Node == Green.GetSlot(1) && ReferenceEquals(statements.Green, Green.GetSlot(2)) && closeParenToken.Node == Green.GetSlot(3) && redirections.Green == Green.GetSlot(4))
             return this;
 
-        return SyntaxFactory.CmdParenthesizedBlock(openParenToken, statements, closeParenToken, redirections).WithAnnotationsFrom(this);
+        return SyntaxFactory.CmdParenthesizedBlock(leadingElements, openParenToken, statements, closeParenToken, redirections).WithAnnotationsFrom(this);
     }
 
+    /// <summary>Returns this node with <paramref name="leadingElements"/> in place of its <see cref="LeadingElements"/>.</summary>
+    public CmdParenthesizedBlockSyntax WithLeadingElements(SyntaxList<ShellSyntaxNode> leadingElements) => Update(leadingElements, OpenParenToken, Statements, CloseParenToken, Redirections);
+
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public CmdParenthesizedBlockSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(openParenToken, Statements, CloseParenToken, Redirections);
+    public CmdParenthesizedBlockSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(LeadingElements, openParenToken, Statements, CloseParenToken, Redirections);
 
     /// <summary>Returns this node with <paramref name="statements"/> in place of its <see cref="Statements"/>.</summary>
-    public CmdParenthesizedBlockSyntax WithStatements(ShellStatementListSyntax statements) => Update(OpenParenToken, statements, CloseParenToken, Redirections);
+    public CmdParenthesizedBlockSyntax WithStatements(ShellStatementListSyntax statements) => Update(LeadingElements, OpenParenToken, statements, CloseParenToken, Redirections);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public CmdParenthesizedBlockSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(OpenParenToken, Statements, closeParenToken, Redirections);
+    public CmdParenthesizedBlockSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(LeadingElements, OpenParenToken, Statements, closeParenToken, Redirections);
 
     /// <summary>Returns this node with <paramref name="redirections"/> in place of its <see cref="Redirections"/>.</summary>
-    public CmdParenthesizedBlockSyntax WithRedirections(SyntaxList<ShellRedirectionSyntax> redirections) => Update(OpenParenToken, Statements, CloseParenToken, redirections);
+    public CmdParenthesizedBlockSyntax WithRedirections(SyntaxList<ShellRedirectionSyntax> redirections) => Update(LeadingElements, OpenParenToken, Statements, CloseParenToken, redirections);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        1 => GetRed(ref _statements, 1),
-        3 => GetRed(ref _redirections, 3),
+        0 => GetRed(ref _leadingElements, 0),
+        2 => GetRed(ref _statements, 2),
+        4 => GetRed(ref _redirections, 4),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        1 => _statements,
-        3 => _redirections,
+        0 => _leadingElements,
+        2 => _statements,
+        4 => _redirections,
         _ => null,
     };
 
@@ -10947,7 +10960,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Statements) ?? node.Statements, VisitToken(node.CloseParenToken), VisitList(node.Redirections));
+        return node.Update(VisitList(node.LeadingElements), VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Statements) ?? node.Statements, VisitToken(node.CloseParenToken), VisitList(node.Redirections));
     }
 
     public override SyntaxNode? VisitCmdSet(CmdSetStatementSyntax node)
@@ -11574,8 +11587,8 @@ public static partial class SyntaxFactory
         => (CmdLabelStatementSyntax)new Syntax.InternalSyntax.CmdLabelStatementSyntax(Required(colonToken), Required(nameToken)).CreateRed();
 
     /// <summary>Builds a <see cref="CmdParenthesizedBlockSyntax"/> from its parts.</summary>
-    public static CmdParenthesizedBlockSyntax CmdParenthesizedBlock(SyntaxToken openParenToken, ShellStatementListSyntax statements, SyntaxToken closeParenToken, SyntaxList<ShellRedirectionSyntax> redirections)
-        => (CmdParenthesizedBlockSyntax)new Syntax.InternalSyntax.CmdParenthesizedBlockSyntax(Required(openParenToken), statements.Green, Required(closeParenToken), redirections.Green).CreateRed();
+    public static CmdParenthesizedBlockSyntax CmdParenthesizedBlock(SyntaxList<ShellSyntaxNode> leadingElements, SyntaxToken openParenToken, ShellStatementListSyntax statements, SyntaxToken closeParenToken, SyntaxList<ShellRedirectionSyntax> redirections)
+        => (CmdParenthesizedBlockSyntax)new Syntax.InternalSyntax.CmdParenthesizedBlockSyntax(leadingElements.Green, Required(openParenToken), statements.Green, Required(closeParenToken), redirections.Green).CreateRed();
 
     /// <summary>Builds a <see cref="CmdSetStatementSyntax"/> from its parts.</summary>
     public static CmdSetStatementSyntax CmdSetStatement(SyntaxToken setKeyword, SyntaxToken switchToken, SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value, SyntaxList<ShellRedirectionSyntax> redirections)

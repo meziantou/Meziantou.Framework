@@ -20,7 +20,7 @@ internal sealed class OggOpusReader : IMediaTagReader
             {
                 try
                 {
-                    VorbisComment.VorbisCommentReader.TryParse(opusTags.AsSpan(OpusTagsPrefix.Length, opusTagsLength - OpusTagsPrefix.Length), tags);
+                    VorbisComment.VorbisCommentReader.TryParse(opusTags.AsSpan(OpusTagsPrefix.Length, opusTagsLength - OpusTagsPrefix.Length), tags, isOpus: true);
                 }
                 finally
                 {

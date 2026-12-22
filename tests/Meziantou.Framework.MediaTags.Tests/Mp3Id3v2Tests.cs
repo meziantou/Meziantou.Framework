@@ -809,7 +809,7 @@ public sealed class Mp3Id3v2Tests
 
         var tags = ReadMp3(bytes);
         tags.NativeFields!.RemoveAt(tags.NativeFields.ToList().FindIndex(field => field.Id == "PRIV"));
-        tags.NativeFields.Add(new MediaNativeField { TagType = MediaTagType.Id3v2, Id = "UFID", Data = [.. "http://musicbrainz.org"u8, 0, .. "id"u8] });
+        tags.NativeFields.Add(new MediaNativeField { TagType = MediaTagType.Id3v2, Id = "UFID", Data = [.. "http://example.com"u8, 0, .. "id"u8] });
         var written = WriteMp3(bytes, tags);
 
         var frames = ReadFrameIds(written);
@@ -818,6 +818,103 @@ public sealed class Mp3Id3v2Tests
         Assert.DoesNotContain("PRIV", frames);
         Assert.Equal(["TPUB", "UFID"], ReadMp3(written).NativeFields!.Select(field => field.Id));
     }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void ReadTags_MusicBrainzUniqueFileIdentifier_IsTheRecordingId(byte version)
+    {
+        var bytes = BuildId3Tag(version, 0,
+            ("TXXX", 0, [3, .. "MusicBrainz Track Id"u8, 0, .. "text-id"u8]),
+            ("UFID", 0, UniqueFileIdentifierBody("http://example.com", "other")),
+            ("UFID", 0, UniqueFileIdentifierBody("http://musicbrainz.org", "file-id")));
+
+        // The UFID frame wins over the TXXX frame
+        var tags = ReadMp3(bytes);
+        Assert.Equal("file-id", tags.MusicBrainzTrackId);
+        Assert.Empty(tags.CustomFields);
+        Assert.Equal(UniqueFileIdentifierBody("http://example.com", "other"), Assert.Single(tags.NativeFields!).Data);
+
+        tags.Title = "Title";
+        Assert.Equal(["file-id"], ReadRecordingIds(WriteMp3(bytes, tags)));
+    }
+
+    [Fact]
+    public void ReadTags_V22MusicBrainzUniqueFileIdentifier_IsTheRecordingId()
+    {
+        var bytes = BuildId3v22Tag(("UFI", UniqueFileIdentifierBody("http://musicbrainz.org", "file-id\0")));
+
+        Assert.Equal("file-id", ReadMp3(bytes).MusicBrainzTrackId);
+    }
+
+    [Theory]
+    [InlineData("new-id")]
+    [InlineData("\u00E9")] // Not ASCII, so it is stored in a TXXX frame
+    [InlineData("0123456789012345678901234567890123456789012345678901234567890123456789")] // Longer than the 64 bytes of a UFID frame
+    [InlineData("")]
+    [InlineData(null)]
+    public void WriteTags_ChangedMusicBrainzTrackId_ReplacesTheUniqueFileIdentifier(string? id)
+    {
+        var bytes = BuildId3Tag(4, 0,
+            ("UFID", 0, UniqueFileIdentifierBody("http://musicbrainz.org", "old-id")),
+            ("TXXX", 0, [3, .. "MusicBrainz Track Id"u8, 0, .. "old-id"u8]),
+            ("UFID", 0, UniqueFileIdentifierBody("http://example.com", "other")));
+
+        var tags = ReadMp3(bytes);
+        tags.MusicBrainzTrackId = id;
+        var written = WriteMp3(bytes, tags);
+        Assert.Equal(id is null ? [] : [id], ReadRecordingIds(written));
+        Assert.Equal(id, ReadMp3(written).MusicBrainzTrackId);
+        Assert.Contains("http://example.com\0other", ReadFrameBodies(written, "UFID").Select(Encoding.UTF8.GetString));
+
+        // Tags that were not read from the file replace the identifier too
+        written = WriteMp3(bytes, new MediaTagInfo { MusicBrainzTrackId = id });
+        Assert.Equal(id is null ? [] : [id], ReadRecordingIds(written));
+        Assert.Contains("http://example.com\0other", ReadFrameBodies(written, "UFID").Select(Encoding.UTF8.GetString));
+    }
+
+    [Fact]
+    public void WriteTags_MusicBrainzUniqueFileIdentifierThatIsNotText_IsKeptUntilTheIdIsSet()
+    {
+        byte[] body = [.. "http://musicbrainz.org"u8, 0, 1, 2, 3];
+        var bytes = BuildId3Tag(4, 0, ("UFID", 0, body));
+
+        var tags = ReadMp3(bytes);
+        Assert.Null(tags.MusicBrainzTrackId);
+        Assert.Equal(body, Assert.Single(tags.NativeFields!).Data);
+        Assert.Equal([body], ReadFrameBodies(WriteMp3(bytes, tags), "UFID"));
+
+        tags.MusicBrainzTrackId = "new-id";
+        Assert.Equal([UniqueFileIdentifierBody("http://musicbrainz.org", "new-id")], ReadFrameBodies(WriteMp3(bytes, tags), "UFID"));
+    }
+
+    [Fact]
+    public void WriteTags_NativeMusicBrainzUniqueFileIdentifier_IsRefused()
+    {
+        var tags = new MediaTagInfo { NativeFields = [new MediaNativeField { TagType = MediaTagType.Id3v2, Id = "UFID", Data = UniqueFileIdentifierBody("http://musicbrainz.org", "id") }] };
+
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.mp3")), writable: false), output, tags, MediaFormat.Mp3);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(MediaTagError.InvalidTagData, result.Error);
+    }
+
+    private static byte[] UniqueFileIdentifierBody(string owner, string id) => [.. Encoding.ASCII.GetBytes(owner), 0, .. Encoding.ASCII.GetBytes(id)];
+
+    private static List<byte[]> ReadFrameBodies(byte[] tag, string frameId)
+    {
+        using var stream = new MemoryStream(tag);
+        Assert.True(Id3v2Reader.TryReadFrames(stream, out _, out var frames));
+        return [.. frames.Where(frame => frame.Id == frameId).Select(frame => frame.Payload!.Value.ToArray())];
+    }
+
+    /// <summary>Reads the MusicBrainz recording ID of every frame that can hold it.</summary>
+    private static List<string> ReadRecordingIds(byte[] tag) =>
+    [
+        .. ReadFrameBodies(tag, "UFID").Select(Encoding.UTF8.GetString).Where(body => body.StartsWith("http://musicbrainz.org\0", StringComparison.Ordinal)).Select(body => body[(body.IndexOf('\0', StringComparison.Ordinal) + 1)..]),
+        .. ReadFrameBodies(tag, "TXXX").Select(body => Encoding.UTF8.GetString(body, 1, body.Length - 1)).Where(body => body.StartsWith("MusicBrainz Track Id\0", StringComparison.Ordinal)).Select(body => body[(body.IndexOf('\0', StringComparison.Ordinal) + 1)..]),
+    ];
 
     [Theory]
     [InlineData("TIT2", 0)]

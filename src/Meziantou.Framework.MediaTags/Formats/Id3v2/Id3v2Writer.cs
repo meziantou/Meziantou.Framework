@@ -93,7 +93,11 @@ internal static class Id3v2Writer
 
         foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzFields(tags, useVorbisNames: false))
         {
-            AddUserDefinedTextFrame(frames, key, value);
+            // The recording ID has its own frame. A TXXX frame holds the values this frame cannot store.
+            if (key == TagFieldMapping.MusicBrainzTrackIdItunes && Id3v2UniqueFileIdentifier.TryBuildMusicBrainzFrame(value, out var uniqueFileIdentifier))
+                frames.Add(BuildFrame(Id3v2FrameId.UniqueFileIdentifier, uniqueFileIdentifier));
+            else
+                AddUserDefinedTextFrame(frames, key, value);
         }
 
         // Custom fields as TXXX
@@ -190,11 +194,16 @@ internal static class Id3v2Writer
         return true;
     }
 
+    private static bool IsMusicBrainzIdentifier(MediaNativeField field)
+        => field.TagType == MediaTagType.Id3v2 && field.Id == Id3v2FrameId.UniqueFileIdentifier && (field.Flags & Id3v2Reader.V24EncryptionFlag) == 0
+        && Id3v2UniqueFileIdentifier.IsMusicBrainzFrame(field.Data);
+
     /// <summary>
-    /// Removes the comments and the lyrics that cannot be written next to the ones of the properties: those in the same language,
-    /// and all of them when the property is not set, as one of them would then be read as the property.
+    /// Removes the frames that cannot be written next to the ones of the properties: the comments and the lyrics in the same
+    /// language, and all of them when the property is not set, as one of them would then be read as the property; and the
+    /// MusicBrainz identifier that is not text, when the property is set, as there is one identifier per owner.
     /// </summary>
-    internal static List<MediaNativeField> FilterTranslations(IEnumerable<MediaNativeField> fields, MediaTagInfo tags)
+    internal static List<MediaNativeField> FilterConflicts(IEnumerable<MediaNativeField> fields, MediaTagInfo tags)
     {
         var languages = new HashSet<(string, string)>();
         var result = new List<MediaNativeField>();
@@ -206,6 +215,9 @@ internal static class Id3v2Writer
                 if (value is null || language == GetLanguage(tags, field.Id) || !languages.Add((field.Id, language)))
                     continue;
             }
+
+            if (tags.MusicBrainzTrackId is not null && IsMusicBrainzIdentifier(field))
+                continue;
 
             result.Add(field);
         }
@@ -268,7 +280,7 @@ internal static class Id3v2Writer
     /// <param name="frames">The complete frames.</param>
     /// <param name="error">Why a native field cannot be written.</param>
     /// <remarks>
-    /// Publisher, sort names, ratings, UFID, PRIV and the like are the user's data. Without them, every tag edit of a
+    /// Publisher, sort names, ratings, PRIV and the like are the user's data. Without them, every tag edit of a
     /// <see cref="MediaTagInfo"/> that was not read from the file would delete them.
     /// </remarks>
     public static bool TryGetFramesToWrite(Stream? existingTag, MediaTagInfo tags, MediaTagWriteOptions options, out List<byte[]> frames, [NotNullWhen(false)] out string? error)
@@ -286,7 +298,7 @@ internal static class Id3v2Writer
                     return false;
             }
 
-            foreach (var field in FilterTranslations(nativeFields, tags))
+            foreach (var field in FilterConflicts(nativeFields, tags))
             {
                 frames.Add(BuildFrame(field.Id, field.Data, (ushort)field.Flags));
             }
@@ -302,7 +314,7 @@ internal static class Id3v2Writer
         {
             if (Id3v2Reader.TryReadFrames(existingTag, out var header, out var existingFrames))
             {
-                foreach (var field in FilterTranslations(SelectNativeFields(existingFrames, header), tags))
+                foreach (var field in FilterConflicts(SelectNativeFields(existingFrames, header), tags))
                 {
                     frames.Add(BuildFrame(field.Id, field.Data, (ushort)field.Flags));
                 }
@@ -336,6 +348,12 @@ internal static class Id3v2Writer
         if (IsRegeneratedFrame(field.Id))
         {
             error = $"The ID3v2 frame '{field.Id}' is written from a property of MediaTagInfo, and cannot be written as a native field.";
+            return false;
+        }
+
+        if (IsMusicBrainzIdentifier(field) && Id3v2UniqueFileIdentifier.TryReadMusicBrainzId(field.Data, out _))
+        {
+            error = $"The MusicBrainz '{field.Id}' frame is written from {nameof(MediaTagInfo)}.{nameof(MediaTagInfo.MusicBrainzTrackId)}, and cannot be written as a native field.";
             return false;
         }
 
@@ -383,6 +401,10 @@ internal static class Id3v2Writer
             {
                 continue;
             }
+
+            // The MusicBrainz recording ID is regenerated too. The identifiers of the other owners are kept.
+            if (frameId == Id3v2FrameId.UniqueFileIdentifier && frame.Payload is { } identifier && Id3v2UniqueFileIdentifier.TryReadMusicBrainzId(identifier.Span, out _))
+                continue;
 
             var preserved = header.MajorVersion == 4
                 ? PreserveV24Frame(frame, header.Unsynchronisation)

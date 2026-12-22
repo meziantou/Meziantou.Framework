@@ -118,6 +118,203 @@ public sealed class WeakCollectionTests
         return new WeakReference<JsObject>(key);
     }
 
+    /// <summary>A chain of entries, where each value has the next key: the garbage collector must not scan it in quadratic time (no limit of the engine can stop a collection).</summary>
+    [Theory]
+    [InlineData("const map = new WeakMap(); add = (key, value) => map.set(key, value); create = () => ({});")]
+    [InlineData("const map = new WeakMap(); add = (key, value) => map.set(key, value); create = () => Symbol();")]
+    [InlineData("let registry = new FinalizationRegistry(() => {}); add = (key, value) => registry.register(key, value); create = () => ({}); done = () => registry = null;")]
+    [InlineData("let registry = new FinalizationRegistry(() => {}); add = (key, value) => registry.register({}, value, key); create = () => ({}); done = () => registry = null;")]
+    public void ChainOfEntries_IsCollectedInLinearTime(string code)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute($$"""
+            var add, create, done;
+            {{code}}
+            const first = create();
+            for (let i = 0, key = first; i < 20_000; i++) { const next = create(); add(key, next); key = next; }
+            done?.();
+            """);
+
+        // About one minute when it is quadratic, a few milliseconds otherwise
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        GC.Collect();
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(15));
+        GC.KeepAlive(realm);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeadCollection_ReleasesItsValuesWhileTheKeysLive(bool isSymbol)
+    {
+        using var test = new CollectionsTestEngine();
+        JsValue key = isSymbol ? new JsSymbol("key") : test.Object();
+        var values = AddToDeadCollections(test, key);
+        for (var i = 0; i < 20 && values.Exists(IsAlive); i++)
+        {
+            CollectGarbage();
+        }
+
+        Assert.DoesNotContain(values, IsAlive);
+        GC.KeepAlive(key);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference<JsObject>> AddToDeadCollections(CollectionsTestEngine test, JsValue key)
+        {
+            var mapValue = test.Object();
+            Invoke(test.New("WeakMap"), "set", key, mapValue);
+            var heldValue = test.Object();
+            Invoke(test.New("FinalizationRegistry", test.Function((_, _) => default)), "register", key, heldValue);
+            var tokenHeldValue = test.Object();
+            Invoke(test.New("FinalizationRegistry", test.Function((_, _) => default)), "register", test.Object(), tokenHeldValue, key);
+            return [new(mapValue), new(heldValue), new(tokenHeldValue)];
+        }
+    }
+
+    [Fact]
+    public void WeakMap_WellKnownSymbolKey_DoesNotKeepTheRealmAlive()
+    {
+        // The value references the map through its realm, and the key is never collected
+        var realm = CreateRealmReference();
+        for (var i = 0; i < 20 && IsRealmAlive(realm); i++)
+        {
+            CollectGarbage();
+        }
+
+        Assert.False(IsRealmAlive(realm));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference<JsRealm> CreateRealmReference()
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            Assert.Equal("object undefined true false", realm.Execute("""
+                var map = new WeakMap([[Symbol.iterator, {}], [Symbol.match, 1]]), set = new WeakSet([Symbol.iterator]);
+                [typeof map.get(Symbol.iterator), typeof map.get(Symbol.species), map.delete(Symbol.match), map.delete(Symbol.match)].join(' ');
+                """).AsString());
+            return new WeakReference<JsRealm>(realm);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool IsRealmAlive(WeakReference<JsRealm> realm) => realm.TryGetTarget(out _);
+    }
+
+    [Fact]
+    public void WeakMap_KeyInManyMaps()
+    {
+        using var test = new CollectionsTestEngine();
+        foreach (var key in new JsValue[] { test.Object(), new JsSymbol("key") })
+        {
+            var maps = Enumerable.Range(0, 200).Select(_ => test.New("WeakMap")).ToArray();
+            for (var i = 0; i < maps.Length; i++)
+            {
+                Invoke(maps[i], "set", key, i);
+                Assert.Equal(0, Invoke(maps[0], "get", key).AsNumber());
+            }
+
+            for (var i = 0; i < maps.Length; i += 3)
+            {
+                Assert.True(Invoke(maps[i], "delete", key).AsBoolean());
+                Assert.False(Invoke(maps[i], "delete", key).AsBoolean());
+            }
+
+            for (var i = 0; i < maps.Length; i++)
+            {
+                Assert.Equal(i % 3 != 0, Invoke(maps[i], "has", key).AsBoolean());
+                Assert.Equal(i % 3 == 0 ? JsValue.Undefined : i, Invoke(maps[i], "get", key));
+                Invoke(maps[i], "set", key, -i);
+                Assert.Equal(-i, Invoke(maps[i], "get", key).AsNumber());
+            }
+        }
+    }
+
+    [Fact]
+    public void WeakMap_KeyDropsTheEntriesOfTheDeadMaps()
+    {
+        using var test = new CollectionsTestEngine();
+        var key = test.Object();
+        for (var i = 0; i < 50; i++)
+        {
+            for (var j = 0; j < 100; j++)
+            {
+                Invoke(test.New("WeakMap"), "set", key, j);
+            }
+
+            CollectGarbage();
+            CollectGarbage();
+        }
+
+        // 5000 maps were created, and at most the ones of the last rounds are alive
+        var count = key.PrivateElements!.WeakEntries is WeakEntryIndex index ? index.Entries.Count : 0;
+        Assert.True(count < 1000, $"The key has {count} entries");
+    }
+
+    [Fact]
+    public void WeakEntries_ReusesTheHandlesOfTheRemovedEntries()
+    {
+        using var test = new CollectionsTestEngine();
+        var entries = new WeakEntries();
+        var keys = Enumerable.Range(0, 100).Select(_ => test.Object()).ToArray();
+        for (var i = 0; i < 10_000; i++)
+        {
+            var key = keys[i % keys.Length];
+            var entry = new TestWeakEntry();
+            entries.Add(key, entry);
+            Assert.Same(entry, entries.Find(key));
+            if (i % keys.Length != 0 || i > keys.Length)
+            {
+                Assert.Same(entry, entries.Remove(key));
+                Assert.Null(entries.Find(key));
+            }
+            else
+            {
+                keys[0] = test.Object();
+            }
+        }
+
+        // The handles of the removed entries are used again before the garbage collector runs
+        Assert.True(entries.HandleCount <= 16, $"{entries.HandleCount} handles");
+    }
+
+    private sealed class TestWeakEntry : WeakEntry
+    {
+        public override void Clear()
+        {
+        }
+    }
+
+    [Fact]
+    public void WeakMap_SymbolKeyUsedByConcurrentEngines()
+    {
+        // Unlike the objects, the symbols can be used by several engines at the same time
+        var symbols = Enumerable.Range(0, 4).Select(i => JsSymbol.Create("shared" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        Parallel.For(0, 8, _ =>
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            using var scope = engine.Enter();
+            for (var i = 0; i < symbols.Length; i++)
+            {
+                realm.GlobalObject.SetProperty("symbol" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), symbols[i]);
+            }
+
+            Assert.True(realm.Execute("""
+                (() => {
+                  const symbols = [symbol0, symbol1, symbol2, symbol3];
+                  for (let i = 0; i < 500; i++) {
+                    const maps = Array.from({ length: 10 }, () => new WeakMap());
+                    maps.forEach((map, j) => symbols.forEach((symbol, k) => map.set(symbol, i + j + k)));
+                    if (!maps.every((map, j) => symbols.every((symbol, k) => map.get(symbol) === i + j + k && map.delete(symbol)))) return false;
+                    if (maps.some(map => symbols.some(symbol => map.has(symbol)))) return false;
+                    symbols.forEach(symbol => maps[0].set(symbol, 1));
+                  }
+                  return true;
+                })()
+                """).AsBoolean());
+        });
+    }
+
     [Fact]
     public void WeakRef_Deref()
     {
@@ -221,5 +418,120 @@ public sealed class WeakCollectionTests
         Invoke(registry, "register", test.Object(), "second", test.Object());
         Invoke(registry, "register", test.Object(), "unregistered", token);
         Invoke(registry, "unregister", token);
+    }
+
+    [Fact]
+    public void FinalizationRegistry_ReleasesTheUnregisteredCells()
+    {
+        using var test = new CollectionsTestEngine();
+        var registry = test.New("FinalizationRegistry", test.Function((_, _) => default));
+        var target = test.Object();
+        var token = test.Object();
+        var otherToken = test.Object();
+        var heldValues = Register();
+        CollectGarbage();
+        Assert.DoesNotContain(heldValues, IsAlive);
+        Assert.Equal(1, ((JsFinalizationRegistry)registry.AsObject()).CellCount);
+
+        // The cell of the other token is still registered
+        Assert.True(Invoke(registry, "unregister", otherToken).AsBoolean());
+        Assert.False(Invoke(registry, "unregister", token).AsBoolean());
+        GC.KeepAlive(target);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        List<WeakReference<JsObject>> Register()
+        {
+            var result = new List<WeakReference<JsObject>>();
+            Invoke(registry, "register", target, 0, otherToken);
+            for (var i = 0; i < 100; i++)
+            {
+                var heldValue = test.Object();
+                result.Add(new(heldValue));
+                Invoke(registry, "register", target, heldValue, token);
+                Invoke(registry, "register", target, heldValue, token);
+                Assert.True(Invoke(registry, "unregister", token).AsBoolean());
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void FinalizationRegistry_ReleasesTheCleanedCellsOfALiveToken()
+    {
+        using var test = new CollectionsTestEngine();
+        var count = 0;
+        var registry = test.New("FinalizationRegistry", test.Function((_, _) =>
+        {
+            count++;
+            return default;
+        }));
+        var token = test.Object();
+        var target = test.Object();
+        var heldValues = Register();
+        for (var i = 0; i < 20 && count < 100; i++)
+        {
+            CollectGarbage();
+            test.Engine.RunJobs();
+        }
+
+        Assert.Equal(100, count);
+        CollectGarbage();
+        Assert.DoesNotContain(heldValues, IsAlive);
+        Assert.Equal(1, ((JsFinalizationRegistry)registry.AsObject()).CellCount);
+        Assert.True(Invoke(registry, "unregister", token).AsBoolean());
+        GC.KeepAlive(target);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        List<WeakReference<JsObject>> Register()
+        {
+            var result = new List<WeakReference<JsObject>>();
+            Invoke(registry, "register", target, 0, token);
+            for (var i = 0; i < 100; i++)
+            {
+                var heldValue = test.Object();
+                result.Add(new(heldValue));
+                Invoke(registry, "register", test.Object(), heldValue, token);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>The callbacks that did not run when one of them throws, or is stopped by a limit, run in another job.</summary>
+    [Theory]
+    [InlineData("throw new Error('cleanup')", typeof(JsException))]
+    [InlineData("while (true) {}", typeof(JsTerminationException))]
+    [InlineData("hostError()", typeof(InvalidOperationException))]
+    public void FinalizationRegistry_CleansUpTheOtherCellsAfterAnError(string code, Type exceptionType)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 100_000 });
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        realm.GlobalObject.SetProperty("hostError", realm.CreateFunction("hostError", 0, (_, _) => throw new InvalidOperationException()));
+        realm.Execute($$"""
+            var count = 0, target = {};
+            var registry = new FinalizationRegistry(value => { count++; if (count === 1) { {{code}} } });
+            registry.register(target, 1);
+            registry.register(target, 2);
+            registry.register(target, 3);
+            target = null;
+            for (let i = 0; i < 5; i++) registry.register({}, i);
+            """);
+
+        // Runs once the targets are collected: the cleanup is not scheduled again by another collection
+        var registry = (JsFinalizationRegistry)realm.Execute("registry").AsObject();
+        for (var i = 0; i < 20 && registry.CollectedTargetCount < 6; i++)
+        {
+            CollectGarbage();
+        }
+
+        Assert.Equal(6, registry.CollectedTargetCount);
+        var exception = Assert.ThrowsAny<Exception>(engine.RunJobs);
+        Assert.IsType(exceptionType, exception);
+        Assert.Equal(1, realm.Execute("count").AsNumber());
+        engine.RunJobs();
+        Assert.Equal(8, realm.Execute("count").AsNumber());
+        Assert.Equal(0, registry.CellCount);
     }
 }

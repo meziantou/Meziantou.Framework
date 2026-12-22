@@ -3,12 +3,20 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// <summary>A JavaScript symbol. Two symbols are the same value only if they are the same instance.</summary>
 public sealed class JsSymbol : JsCell
 {
+    private WeakEntry? _weakEntries;
+
     internal JsSymbol(string? description, bool isRegistered = false)
         : base(JsValueKind.Symbol)
     {
         Description = description;
         IsRegistered = isRegistered;
     }
+
+    /// <summary>Gets the entries of the weak collections whose key is the symbol, protected by the lock of <see cref="JavaScriptEngine.WeakEntries"/>.</summary>
+    internal ref WeakEntry? WeakEntries => ref _weakEntries;
+
+    /// <summary>Gets whether the symbol is one of <see cref="WellKnownSymbols"/>: it is never collected.</summary>
+    internal bool IsWellKnown { get; init; }
 
     /// <summary>Gets the description of the symbol, or null (<c>Symbol()</c>).</summary>
     public string? Description { get; }

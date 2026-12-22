@@ -278,30 +278,85 @@ public static class Smime
                 return "The key usage of the certificate does not allow signatures.";
             }
 
-            if (extension is X509EnhancedKeyUsageExtension enhancedKeyUsage && !enhancedKeyUsage.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value is EmailProtectionOid or AnyExtendedKeyUsageOid))
-            {
-                return "The extended key usage of the certificate does not allow signing emails.";
-            }
         }
 
-        using var chain = new X509Chain { ChainPolicy = chainPolicy.Clone() };
+        if (!AllowsEmailProtection(certificate))
+        {
+            return "The extended key usage of the certificate does not allow signing emails.";
+        }
 
         // The usages of an authority limit the certificates it issues: one for web servers cannot vouch for an email signer
-        if (!chain.ChainPolicy.ApplicationPolicy.Cast<Oid>().Any(oid => oid.Value == EmailProtectionOid))
-        {
-            chain.ChainPolicy.ApplicationPolicy.Add(new Oid(EmailProtectionOid));
-        }
-
+        using var chain = new X509Chain { ChainPolicy = CreateEmailProtectionPolicy(chainPolicy, out var checksUsages) };
         chain.ChainPolicy.ExtraStore.AddRange(cms.Certificates);
         chain.ChainPolicy.ExtraStore.AddRange(extraStore);
         if (chain.Build(certificate))
         {
+            if (!checksUsages && !chainPolicy.VerificationFlags.HasFlag(X509VerificationFlags.IgnoreWrongUsage) && !chain.ChainElements.All(element => AllowsEmailProtection(element.Certificate)))
+            {
+                return "The extended key usage of an authority of the certificate does not allow signing emails.";
+            }
+
             return null;
         }
 
         var status = string.Join(' ', chain.ChainStatus.Select(status => status.StatusInformation.Trim()).Where(information => information.Length > 0).Distinct(StringComparer.Ordinal));
         return status.Length > 0 ? status : "The chain of the certificate is not valid.";
     }
+
+    /// <summary>Returns a copy of a policy that requires the usage to protect emails.</summary>
+    /// <param name="chainPolicy">The policy.</param>
+    /// <param name="checksUsages"><see langword="true"/> when the policy checks the usage; <see langword="false"/> when the caller must check it on the certificates of the chain.</param>
+    private static X509ChainPolicy CreateEmailProtectionPolicy(X509ChainPolicy chainPolicy, out bool checksUsages)
+    {
+#if !NET11_0_OR_GREATER
+        if (!OperatingSystem.IsWindows())
+        {
+            // Before .NET 11, a chain does not know anyExtendedKeyUsage ([RFC 5280] 4.2.1.12) on the other platforms than Windows,
+            // and refuses the certificates that have it. A usage cannot be removed from a policy: all the other members are copied
+            checksUsages = false;
+            var copy = new X509ChainPolicy
+            {
+                DisableCertificateDownloads = chainPolicy.DisableCertificateDownloads,
+                RevocationFlag = chainPolicy.RevocationFlag,
+                RevocationMode = chainPolicy.RevocationMode,
+                TrustMode = chainPolicy.TrustMode,
+                UrlRetrievalTimeout = chainPolicy.UrlRetrievalTimeout,
+                VerificationFlags = chainPolicy.VerificationFlags,
+                VerificationTime = chainPolicy.VerificationTime,
+                VerificationTimeIgnored = chainPolicy.VerificationTimeIgnored,
+            };
+            copy.CustomTrustStore.AddRange(chainPolicy.CustomTrustStore);
+            copy.ExtraStore.AddRange(chainPolicy.ExtraStore);
+            foreach (var oid in chainPolicy.CertificatePolicy)
+            {
+                copy.CertificatePolicy.Add(oid);
+            }
+
+            foreach (var oid in chainPolicy.ApplicationPolicy)
+            {
+                if (oid.Value != EmailProtectionOid)
+                {
+                    copy.ApplicationPolicy.Add(oid);
+                }
+            }
+
+            return copy;
+        }
+#endif
+
+        checksUsages = true;
+        var result = chainPolicy.Clone();
+        if (!result.ApplicationPolicy.Cast<Oid>().Any(oid => oid.Value == EmailProtectionOid))
+        {
+            result.ApplicationPolicy.Add(new Oid(EmailProtectionOid));
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns whether a certificate has no extended key usage, or one that allows protecting emails.</summary>
+    private static bool AllowsEmailProtection(X509Certificate2 certificate) =>
+        certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().All(extension => extension.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value is EmailProtectionOid or AnyExtendedKeyUsageOid));
 
     private static DateTimeOffset? GetSigningTime(SignerInfo signer)
     {

@@ -172,6 +172,7 @@ public sealed class SmimeTests
     [InlineData("1.3.6.1.5.5.7.3.4", true)]
     [InlineData("2.5.29.37.0", true)]
     [InlineData("1.3.6.1.5.5.7.3.1", false)]
+    [InlineData("1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.4", true)]
     public void Verify_ChainPolicy_ExtendedKeyUsageOfTheAuthority(string? usages, bool isValid)
     {
         // An authority for web servers cannot issue the certificate of an email signer
@@ -198,6 +199,10 @@ public sealed class SmimeTests
         Assert.Equal(isValid, Smime.Verify(message.Body, policy, [authorityCertificate]).IsValid);
         Assert.HasCount(1, policy.ApplicationPolicy);
 
+        // The policy ignores the usages
+        policy.VerificationFlags |= X509VerificationFlags.IgnoreWrongUsage;
+        Assert.True(Smime.Verify(message.Body, policy, [authorityCertificate]).IsValid);
+
         static CertificateRequest CreateRequest(string subject, RSA key, bool isAuthority, string? usages)
         {
             var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -205,7 +210,7 @@ public sealed class SmimeTests
             request.CertificateExtensions.Add(new X509KeyUsageExtension(isAuthority ? X509KeyUsageFlags.KeyCertSign : X509KeyUsageFlags.DigitalSignature, critical: true));
             if (usages is not null)
             {
-                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usages)], critical: false));
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([.. usages.Split(',').Select(usage => new Oid(usage))], critical: false));
             }
 
             return request;

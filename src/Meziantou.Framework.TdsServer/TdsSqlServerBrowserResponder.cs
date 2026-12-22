@@ -141,6 +141,7 @@ internal sealed class TdsSqlServerBrowserResponder : IDisposable
 
     private async Task ReceiveLoopAsync(CancellationToken cancellationToken)
     {
+        var consecutiveFailures = 0;
         while (!cancellationToken.IsCancellationRequested)
         {
             UdpReceiveResult request;
@@ -163,9 +164,23 @@ internal sealed class TdsSqlServerBrowserResponder : IDisposable
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Stopped answering SQL Server Browser requests after a socket failure");
-                return;
+                // The failure may be transient, such as a lack of buffers: keep answering, after a delay so that a
+                // persistent failure does not spin
+                consecutiveFailures++;
+                _logger.LogError(ex, "Failed to receive a SQL Server Browser request");
+                try
+                {
+                    await Task.Delay(TdsServer.GetRetryDelay(consecutiveFailures), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                continue;
             }
+
+            consecutiveFailures = 0;
 
             var tcpPort = _getTcpPort();
             if (tcpPort is null)

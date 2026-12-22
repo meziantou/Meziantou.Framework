@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -176,6 +177,9 @@ internal static class IntrinsicSizing
             if (box.Parent is { ChildrenAreInline: false } parent && box.IsBlockLevel && box.IsInFlow && box.Kind is ContainerBoxKind.Normal or ContainerBoxKind.Anonymous
                 && !BlockFormattingContext.EstablishesNewFormattingContext(box, WritingDirection.FromStyle(parent.Style.Layout)))
             {
+                if (!StackGuard.HasSufficientStack)
+                    return GetIntrinsicInlineSizesOnNewStack(context, box, input);
+
                 var participantSizes = FormattingContext.For(box).ComputeIntrinsicInlineSizes(context, box, input);
                 return new IntrinsicSizes(Math.Max(0, participantSizes.MinContent), Math.Max(Math.Max(0, participantSizes.MinContent), participantSizes.MaxContent));
             }
@@ -200,6 +204,11 @@ internal static class IntrinsicSizing
                 return entry.Sizes;
         }
 
+        // The sizes of a deeply nested box are computed on a new stack, as its layout (see LayoutContext.LayoutBox): the boxes whose
+        // sizes depend on their contents are measured with a recursion over their descendants
+        if (!StackGuard.HasSufficientStack)
+            return GetIntrinsicInlineSizesOnNewStack(context, box, input);
+
         var preventionCount = context.LayoutCachingPreventionCount;
         var sizes = FormattingContext.For(box).ComputeIntrinsicInlineSizes(context, box, input);
         sizes = new IntrinsicSizes(Math.Max(0, sizes.MinContent), Math.Max(Math.Max(0, sizes.MinContent), sizes.MaxContent));
@@ -221,6 +230,10 @@ internal static class IntrinsicSizing
         cache.InitialContainingBlockSize = context.InitialContainingBlockSize;
         return sizes;
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static IntrinsicSizes GetIntrinsicInlineSizesOnNewStack(LayoutContext context, ContainerBox box, IntrinsicSizingInput input)
+        => StackGuard.RunOnNewStack(() => GetIntrinsicInlineSizesForInput(context, box, input));
 
     /// <summary>
     /// Returns whether the <c>contain-intrinsic-size</c> of a box behaves as <c>none</c> in a physical axis: no explicit intrinsic inner

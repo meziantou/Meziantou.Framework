@@ -1764,6 +1764,21 @@ public static partial class TdsServerFuzzTargets
             .. TdsWire.SmpPacket(0x04, 0, 1, 6),
         ]);
 
+        // A DATA packet beyond the receive window the server advertised, or that repeats a sequence number, closes the connection
+        yield return Seed("mars-beyond-window", [
+            .. marsPreLogin,
+            .. login,
+            .. TdsWire.SmpPacket(0x01, 0, 0, 4),
+            .. TdsWire.SmpPacket(0x08, 0, 5, 4, TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))),
+        ]);
+        yield return Seed("mars-repeated-sequence-number", [
+            .. marsPreLogin,
+            .. login,
+            .. TdsWire.SmpPacket(0x01, 0, 0, 4),
+            .. TdsWire.SmpPacket(0x08, 0, 1, 4, TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))),
+            .. TdsWire.SmpPacket(0x08, 0, 1, 4, TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 2"))),
+        ]);
+
         // The SQL Server ODBC driver of Windows speaks TDS 7.1: its LOGIN7 has no ibChangePassword and cbSSPILong
         var tds71Login = TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds71));
         yield return Seed("tds71-sql-batch", [.. preLogin, .. tds71Login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1", withAllHeaders: false))]);

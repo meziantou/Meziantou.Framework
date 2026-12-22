@@ -43,6 +43,8 @@ A derived type registered without a discriminator nor a tag, `[YamlDerivedType(t
 
 When writing, the runtime type must be registered exactly: a subclass of `Dog` that is not registered throws a `NotSupportedException`, instead of being written as a `Dog` without its own members.
 
+A derived type that has a converter, or that is a collection, is written by its converter. A discriminator property cannot be added to that output, so writing the value throws a `NotSupportedException` when the [DiscriminatorStyle](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.DiscriminatorStyle) writes a property for the type. Use `YamlTypeDiscriminatorStyle.Tag` and register a tag for such a type. The value of a polymorphic type is read from a mapping, so the output of the converter can only be read back when it is a mapping.
+
 A type cannot register the same derived type, discriminator or tag twice: the serializer throws an `InvalidOperationException` the first time the type is used.
 
 ## Options

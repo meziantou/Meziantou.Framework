@@ -38,6 +38,7 @@ public sealed class PythonLockFileDependencyScanner : DependencyScanner
         var tree = TomlSyntaxTree.ParseText(text, context.FullPath);
 
         var inPackage = false;
+        var inPackageTable = false;
         var inPackageSource = false;
         TomlStringSyntax? name = null;
         TomlStringSyntax? version = null;
@@ -59,6 +60,7 @@ public sealed class PythonLockFileDependencyScanner : DependencyScanner
                     inPackage = false;
                 }
 
+                inPackageTable = inPackage && table.IsArrayOfTables && tableName is ["package"];
                 inPackageSource = inPackage && !table.IsArrayOfTables && tableName is ["package", "source"];
                 continue;
             }
@@ -76,6 +78,11 @@ public sealed class PythonLockFileDependencyScanner : DependencyScanner
 
                 continue;
             }
+
+            // The keys of the other sub-tables are not the ones of the package: [package.dependencies] and [package.extras] hold names
+            // of packages and extras, which can be "name" or "version"
+            if (!inPackageTable)
+                continue;
 
             switch (property.Key.Names)
             {
@@ -148,8 +155,9 @@ public sealed class PythonLockFileDependencyScanner : DependencyScanner
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

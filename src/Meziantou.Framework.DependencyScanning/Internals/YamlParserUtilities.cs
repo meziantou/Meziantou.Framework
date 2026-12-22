@@ -6,21 +6,35 @@ namespace Meziantou.Framework.DependencyScanning.Internals;
 
 internal static class YamlParserUtilities
 {
+    // Merges can nest, but no file a scanner reads nests more than a few of them
+    private const int MaxMergeDepth = 16;
+
     /// <summary>Parses the file, or returns <see langword="null"/> when it is not valid YAML or when <paramref name="shouldParse"/> rejects its text.</summary>
-    public static YamlFile? LoadYamlFile(ScanFileContext context, Func<string, bool>? shouldParse = null)
+    /// <param name="context">The context of the scanned file.</param>
+    /// <param name="shouldParse">Determines from the text of the file whether it is parsed.</param>
+    /// <param name="reportInvalidFile">
+    /// Whether a file that is not valid YAML is reported to the callback of the scan. It must be <see langword="false"/> when
+    /// the scanner reads files whose name does not tell what they are, such as the <c>.yaml</c> templates of a Helm chart, which are not valid YAML.
+    /// </param>
+    public static YamlFile? LoadYamlFile(ScanFileContext context, Func<string, bool>? shouldParse = null, bool reportInvalidFile = true)
     {
+        using var textReader = new StreamReader(context.Content, leaveOpen: true);
+        var text = textReader.ReadToEnd();
+        if (shouldParse is not null && !shouldParse(text))
+            return null;
+
         try
         {
-            using var textReader = new StreamReader(context.Content, leaveOpen: true);
-            var text = textReader.ReadToEnd();
-            if (shouldParse is not null && !shouldParse(text))
-                return null;
-
             var stream = YamlStream.Load(new StringReader(text));
             return new YamlFile(context, text, stream);
         }
-        catch
+        catch (YamlException ex)
         {
+            if (reportInvalidFile)
+            {
+                context.ReportInvalidFile(ex);
+            }
+
             return null;
         }
     }
@@ -37,6 +51,49 @@ internal static class YamlParserUtilities
         }
 
         return null;
+    }
+
+    /// <summary>Gets the properties of a mapping, including the ones of the mappings it merges with the <c>&lt;&lt;</c> key. A key of the mapping wins over a merged one, and the first merged mapping over the next ones.</summary>
+    /// <remarks>https://yaml.org/type/merge.html</remarks>
+    public static List<KeyValuePair<string, YamlNode?>> GetMergedProperties(YamlNode? node)
+    {
+        var result = new List<KeyValuePair<string, YamlNode?>>();
+        AddProperties(node, new HashSet<string>(StringComparer.Ordinal), depth: 0);
+        return result;
+
+        void AddProperties(YamlNode? node, HashSet<string> names, int depth)
+        {
+            if (node is not YamlMapping mapping || depth > MaxMergeDepth)
+                return;
+
+            foreach (var child in mapping)
+            {
+                if (child.Key is YamlValue key && !IsMergeKey(key) && names.Add(key.Value))
+                {
+                    result.Add(new(key.Value, child.Value));
+                }
+            }
+
+            foreach (var child in mapping)
+            {
+                if (child.Key is not YamlValue key || !IsMergeKey(key))
+                    continue;
+
+                if (child.Value is YamlSequence sequence)
+                {
+                    foreach (var item in sequence)
+                    {
+                        AddProperties(item, names, depth + 1);
+                    }
+                }
+                else
+                {
+                    AddProperties(child.Value, names, depth + 1);
+                }
+            }
+        }
+
+        static bool IsMergeKey(YamlValue key) => key.Value is "<<" && key.Scalar.Style is ScalarStyle.Plain;
     }
 
     public static string? GetScalarValue(YamlNode? node)

@@ -62,6 +62,7 @@ public sealed class SwiftPackageDependencyScanner : DependencyScanner
 
         var tokens = SwiftLexer.Tokenize(text);
         var matchingParentheses = ComputeMatchingParentheses(text, tokens);
+        TextLineMap? lineMap = null;
 
         for (var i = 0; i < tokens.Count; i++)
         {
@@ -80,8 +81,8 @@ public sealed class SwiftPackageDependencyScanner : DependencyScanner
             if (dependencyName is not null || dependencyVersion is not null)
             {
                 context.ReportDependency(this, dependencyName, dependencyVersion, DependencyType.SwiftPackage,
-                    nameLocation: dependencyNameRange is { } nameRange ? CreateLocation(context, text, nameRange) : null,
-                    versionLocation: dependencyVersionRange is { } versionRange ? CreateLocation(context, text, versionRange) : null);
+                    nameLocation: dependencyNameRange is { } nameRange ? CreateLocation(context, text, ref lineMap, nameRange) : null,
+                    versionLocation: dependencyVersionRange is { } versionRange ? CreateLocation(context, text, ref lineMap, versionRange) : null);
             }
 
             // Nested .package calls are part of the arguments of this call
@@ -131,12 +132,13 @@ public sealed class SwiftPackageDependencyScanner : DependencyScanner
         return result;
     }
 
-    private static Location CreateLocation(ScanFileContext context, string text, TextRange range)
+    private static Location CreateLocation(ScanFileContext context, string text, ref TextLineMap? lineMap, TextRange range)
     {
         if (!range.IsVerbatim || range.Length <= 0 || ContainsNewLine(text, range))
             return new NonUpdatableLocation(context);
 
-        return TextLocation.FromIndex(context.FileSystem, context.FullPath, text, range.Start, range.Length);
+        lineMap ??= new TextLineMap(text);
+        return TextLocation.FromIndex(context.FileSystem, context.FullPath, lineMap, range.Start, range.Length);
     }
 
     private static bool ContainsNewLine(string text, TextRange range)

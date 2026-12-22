@@ -257,7 +257,7 @@ public abstract class DependencyScanner
         var (candidateRootDirectory, candidateFilePath) = ScanPathUtilities.NormalizeCandidatePaths(rootDirectory, filePath);
         var fullPath = options.UsesDefaultFileSystem ? candidateFilePath : filePath;
 
-        var scanFileContext = new ScanFileContext(fullPath, onDependencyFound, options, cancellationToken);
+        var scanFileContext = new ScanFileContext(candidateRootDirectory, fullPath, isDirectoryScan: false, onDependencyFound, options, cancellationToken);
         try
         {
             foreach (var scanner in scanners)
@@ -279,11 +279,11 @@ public abstract class DependencyScanner
         }
     }
 
-    private static async Task ScanFileAsync<T>(ScannerOptions options, DependencyFound onDependencyFound, FileToScan<T> file, CancellationToken cancellationToken)
+    private static async Task ScanFileAsync<T>(ScannerOptions options, DependencyFound onDependencyFound, string rootDirectory, FileToScan<T> file, CancellationToken cancellationToken)
         where T : struct, IEnabledScannersArray
     {
         var scanners = options.EnabledScanners;
-        var scanFileContext = new ScanFileContext(file.FullPath, onDependencyFound, options, cancellationToken);
+        var scanFileContext = new ScanFileContext(rootDirectory, file.FullPath, isDirectoryScan: true, onDependencyFound, options, cancellationToken);
         try
         {
             for (var i = 0; i < scanners.Length; i++)
@@ -359,7 +359,7 @@ public abstract class DependencyScanner
         foreach (var file in EnumerateFilesToScan<T>(path, options))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await ScanFileAsync(options, onDependencyFound, file, cancellationToken).ConfigureAwait(false);
+            await ScanFileAsync(options, onDependencyFound, path, file, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -451,7 +451,7 @@ public abstract class DependencyScanner
                 while (reader.TryRead(out var file))
                 {
                     linkedCancellationToken.ThrowIfCancellationRequested();
-                    await ScanFileAsync(options, onDependencyFound, file, linkedCancellationToken).ConfigureAwait(false);
+                    await ScanFileAsync(options, onDependencyFound, path, file, linkedCancellationToken).ConfigureAwait(false);
                 }
             }
         }

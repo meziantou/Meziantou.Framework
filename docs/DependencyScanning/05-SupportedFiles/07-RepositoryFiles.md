@@ -10,14 +10,15 @@ description: The Git submodules, Renovate presets and agent plugins declared in 
 - The name is the `url` as written in `.gitmodules`, and the version is the commit recorded in the Git index.
 - When the index cannot be read, for example in a source archive or a clone made with `--no-checkout`, the submodule is reported with a `null` version.
 - The submodule `name`, `path` and `branch` are in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata), as well as the `url`, which is resolved against `remote.origin.url` when it is relative (`../other.git`), and is `null` when a relative URL cannot be resolved.
+- Updating the version checks out the commit in the submodule, whatever the `submodule.<name>.update` setting is, and adds it to the index of the repository. The update throws a [DependencyScannerException](cref:Meziantou.Framework.DependencyScanning.DependencyScannerException) when the folder of the submodule is not its own repository, for instance because the submodule could not be cloned.
 
 ## Renovate configuration
 
-[RenovateExtendsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.RenovateExtendsDependencyScanner) reads `renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, `.renovaterc.json5`, `renovaterc`, `renovaterc.json` and `renovaterc.json5`, at the root of the repository or in the `.github` or `.gitlab` folder.
+[RenovateExtendsDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.RenovateExtendsDependencyScanner) reads `renovate.json`, `renovate.jsonc`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, `.renovaterc.jsonc`, `.renovaterc.json5`, `renovaterc`, `renovaterc.json` and `renovaterc.json5`, at the root of the repository or in the `.github` or `.gitlab` folder.
 
 - The presets of `extends`, at the root and in `packageRules`, are reported as [RenovateConfiguration](cref:Meziantou.Framework.DependencyScanning.DependencyType.RenovateConfiguration).
-- A preset written `name#ref` is reported with the ref as its version; a preset without `#` has no version.
-- `.json5` files are read as JSON with comments and trailing commas. JSON5-only syntax, such as unquoted property names or single-quoted strings, is not supported.
+- A preset written `name#ref` is reported with the ref as its version; a preset without `#` has no version. The parameters of a preset are not part of the version: `github>owner/repo#v1(a, b)` has the version `v1`.
+- `.json5` and `.jsonc` files are read as JSON with comments and trailing commas. JSON5-only syntax, such as unquoted property names or single-quoted strings, is not supported: such a file is [reported as invalid](../07-HandlingErrors.md#invalid-files).
 
 ## Agent plugins
 

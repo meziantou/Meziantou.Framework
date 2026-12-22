@@ -1,0 +1,14 @@
+namespace Meziantou.Framework.DependencyScanning.Tool;
+
+/// <summary>The services of the environment that the updaters use, so that the tests can replace them.</summary>
+internal sealed class UpdaterServices
+{
+    public HttpClient HttpClient { get; init; } = SharedHttpClient.InstanceWithAutoRedirect;
+
+    /// <summary>Gets the time limit of a request, including the download of its body.</summary>
+    public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(100);
+
+    public IProcessFactory ProcessFactory { get; init; } = ProcessWrapper.DefaultProcessFactory;
+
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+}

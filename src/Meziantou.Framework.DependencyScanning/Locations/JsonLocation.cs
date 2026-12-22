@@ -48,18 +48,16 @@ internal sealed class JsonLocation : Location
         {
             var file = await StreamUtilities.ReadForUpdateAsync(stream, isXml: false, cancellationToken).ConfigureAwait(false);
             var syntaxTree = JsonSyntaxTree.ParseText(file.Text);
-            var (updatedRoot, valueStart) = ReplaceValue(syntaxTree, oldValue, newValue);
-            var updatedContent = updatedRoot.ToFullString();
+            var updatedContent = ReplaceValue(syntaxTree, oldValue, newValue).ToFullString();
             await StreamUtilities.WriteForUpdateAsync(stream, file, updatedContent, cancellationToken).ConfigureAwait(false);
 
             if (StartPosition >= 0)
             {
-                StartPosition = valueStart;
                 Length = newValue.Length;
             }
 
             SetCurrentValue(newValue);
-            NotifyValueReplaced(valueStart, oldValue.Length, newValue.Length);
+            NotifyValueReplaced(Math.Max(0, StartPosition), oldValue, newValue);
         }
         finally
         {
@@ -72,30 +70,33 @@ internal sealed class JsonLocation : Location
         return string.Create(CultureInfo.InvariantCulture, $"{FilePath}:{JsonPath}");
     }
 
-    private (string Value, int ValueStart) UpdateTextValue(string? currentValue, string oldValue, string newValue)
+    private bool HoldsValue(string currentValue, string value)
     {
         if (StartPosition < 0)
-        {
-            if (!string.Equals(currentValue, oldValue, StringComparison.Ordinal))
-                throw new DependencyScannerException($"Expected value '{oldValue}' does not match the current value '{currentValue}'. The file was probably modified since last scan.");
+            return string.Equals(currentValue, value, StringComparison.Ordinal);
 
-            return (newValue, 0);
-        }
-
-        if (currentValue is null)
-            throw new DependencyScannerException("Current value is null. The file was probably modified since last scan.");
-
-        var index = FindOldValue(currentValue, oldValue);
-        return (string.Concat(currentValue.AsSpan(0, index), newValue, currentValue.AsSpan(index + oldValue.Length)), index);
+        return StartPosition <= currentValue.Length && currentValue.AsSpan(StartPosition).StartsWith(value, StringComparison.Ordinal);
     }
 
-    private protected override void OnSiblingValueReplaced(Location sibling, int start, int oldLength, int newLength)
+    private protected override void OnValueReplaced(Location other, int start, string oldValue, string newValue)
     {
-        if (sibling is JsonLocation other && StartPosition >= start + oldLength &&
-            string.Equals(other.JsonPath, JsonPath, StringComparison.Ordinal) &&
-            string.Equals(other.FilePath, FilePath, StringComparison.Ordinal))
+        if (other is not JsonLocation location ||
+            !string.Equals(location.JsonPath, JsonPath, StringComparison.Ordinal) ||
+            !string.Equals(location.FilePath, FilePath, StringComparison.Ordinal))
         {
-            StartPosition += newLength - oldLength;
+            return;
+        }
+
+        if (TryFollowValue(Math.Max(0, StartPosition), start, oldValue, newValue))
+        {
+            if (StartPosition >= 0)
+            {
+                Length = newValue.Length;
+            }
+        }
+        else if (StartPosition >= start + oldValue.Length)
+        {
+            StartPosition += newValue.Length - oldValue.Length;
         }
     }
 
@@ -115,43 +116,41 @@ internal sealed class JsonLocation : Location
         return false;
     }
 
-    private int FindOldValue(string currentValue, string oldValue)
+    private JsonStringSyntax? FindString(JsonSyntaxTree syntaxTree)
     {
-        if (StartPosition <= currentValue.Length && oldValue.Length <= currentValue.Length - StartPosition &&
-            currentValue.AsSpan(StartPosition, oldValue.Length).Equals(oldValue, StringComparison.Ordinal))
+        if (!JsonPathExpression.TryParse(JsonPath, out var path) || path.EvaluateValue(syntaxTree) is not JsonStringSyntax node)
+            return null;
+
+        // The scan does not report the values under a name that an object holds twice, as only one of them is used
+        for (SyntaxNode? current = node; current is not null; current = current.Parent)
         {
-            return StartPosition;
+            if (current is JsonMemberSyntax { Parent: JsonObjectSyntax parent } member && parent.Members.Count(other => string.Equals(other.Name, member.Name, StringComparison.Ordinal)) > 1)
+                return null;
         }
 
-        // Several locations can share one string, such as "name#version". Updating one of them moves the ones after it,
-        // so the value is searched again, but only where it can have moved to: anywhere after the recorded start when
-        // the string grew, or at its end when the string shrank. Anything before that window belongs to another part
-        // of the string, and the value is only replaced when it occurs exactly once in the window.
-        var searchStart = Math.Max(0, Math.Min(StartPosition, currentValue.Length - oldValue.Length));
-        var index = currentValue.IndexOf(oldValue, searchStart, StringComparison.Ordinal);
-        if (index >= 0 && (oldValue.Length == 0 || currentValue.IndexOf(oldValue, index + 1, StringComparison.Ordinal) < 0))
-            return index;
-
-        throw new DependencyScannerException($"Expected value '{oldValue}' was not found at the recorded location in the current value '{currentValue}'. The file was probably modified since last scan.");
+        return node;
     }
 
-    private (JsonDocumentSyntax Root, int ValueStart) ReplaceValue(JsonSyntaxTree syntaxTree, string oldValue, string newValue)
+    private JsonDocumentSyntax ReplaceValue(JsonSyntaxTree syntaxTree, string oldValue, string newValue)
     {
-        if (!JsonPathExpression.TryParse(JsonPath, out var path))
-            throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
+        var stringNode = FindString(syntaxTree) ?? throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
+        var currentValue = stringNode.Value;
 
-        var node = path.EvaluateValue(syntaxTree);
-        if (node is not JsonStringSyntax stringNode)
-            throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
+        // The locations that share the string follow the updates of each other, so the value is never searched elsewhere
+        if (!HoldsValue(currentValue, oldValue))
+            throw new DependencyScannerException($"Expected value '{oldValue}' was not found at the recorded location in the current value '{currentValue}'. The file was probably modified since last scan.");
 
-        var (updatedValue, valueStart) = UpdateTextValue(stringNode.Value, oldValue, newValue);
-        if (string.Equals(updatedValue, stringNode.Value, StringComparison.Ordinal))
-            return (syntaxTree.GetRoot(), valueStart);
+        EnsureSiblingsHoldTheirValues((sibling, value) => sibling is not JsonLocation location || (location.FindString(syntaxTree) is { } node && location.HoldsValue(node.Value, value)));
+
+        var start = Math.Max(0, StartPosition);
+        var updatedValue = string.Concat(currentValue.AsSpan(0, start), newValue, currentValue.AsSpan(start + oldValue.Length));
+        if (string.Equals(updatedValue, currentValue, StringComparison.Ordinal))
+            return syntaxTree.GetRoot();
 
         // Replacing the token rebuilds the nodes above it and leaves the rest of the document as it was, so the file
         // comes back byte for byte the same apart from this one value.
         var updatedToken = SyntaxFactory.Literal(updatedValue).WithTriviaFrom(stringNode.StringToken);
 
-        return (syntaxTree.GetRoot().ReplaceToken(stringNode.StringToken, updatedToken), valueStart);
+        return syntaxTree.GetRoot().ReplaceToken(stringNode.StringToken, updatedToken);
     }
 }

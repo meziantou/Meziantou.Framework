@@ -3,7 +3,7 @@ using Meziantou.Framework.Versioning;
 namespace Meziantou.Framework.DependencyScanning.Tool;
 
 /// <summary>
-/// Parses versions that may omit the minor or the patch component, such as the Docker tag <c>8.0</c>
+/// Parses versions that may omit the minor or the patch component, such as the GitHub Actions tag <c>v4</c>
 /// or the npm range <c>~7</c>. <see cref="SemanticVersion.TryParse(string, out SemanticVersion)"/> requires
 /// all three components, so those values would otherwise be rejected as unsupported.
 /// </summary>

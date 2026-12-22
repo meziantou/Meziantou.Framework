@@ -42,8 +42,9 @@ public sealed class SwiftPackageLockFileDependencyScanner : DependencyScanner
                     versionLocation: versionLocation);
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 

@@ -3,6 +3,7 @@ namespace Meziantou.Framework.DependencyScanning.Internals;
 /// <summary>
 /// Minimal lexer for Gradle build scripts written in Groovy or Kotlin. It only distinguishes what the Java scanner needs
 /// (identifiers, strings, punctuation and operators) and drops comments and whitespace.
+/// The slashy strings of Groovy (<c>/.../</c> and <c>$/.../$</c>), mostly regular expressions, are reported as <see cref="GradleTokenKind.Other"/>.
 /// </summary>
 internal static class GradleLexer
 {
@@ -10,6 +11,11 @@ internal static class GradleLexer
     {
         var tokens = new List<GradleToken>();
         var i = 0;
+
+        // Whether a line break ends a statement at each level of nesting: it does between braces, but not between parentheses or brackets
+        var isLineBreakSignificant = new Stack<bool>();
+        var tokenCountAtLineBreak = 0;
+        var hasUnterminatedSlashyString = false;
 
         // Groovy scripts may start with a shebang line
         if (text.StartsWith("#!", StringComparison.Ordinal))
@@ -23,6 +29,11 @@ internal static class GradleLexer
             var next = i + 1 < text.Length ? text[i + 1] : '\0';
             if (char.IsWhiteSpace(c))
             {
+                if (c is '\r' or '\n')
+                {
+                    tokenCountAtLineBreak = tokens.Count;
+                }
+
                 i++;
                 continue;
             }
@@ -45,10 +56,24 @@ internal static class GradleLexer
                 continue;
             }
 
+            // Once a slashy string runs to the end of the file, the script is not valid, and the next ones are not searched
+            if (!isKotlin && !hasUnterminatedSlashyString && (c == '/' ? IsSlashyStringAllowed() : c == '$' && next == '/' && (i == 0 || !IsIdentifierCharacter(text[i - 1]))))
+            {
+                var end = c == '/' ? SkipSlashyString(text, i) : SkipDollarSlashyString(text, i);
+                if (end >= 0)
+                {
+                    tokens.Add(new GradleToken(GradleTokenKind.Other, i, end, i, end, IsVerbatim: false));
+                    i = end;
+                    continue;
+                }
+
+                hasUnterminatedSlashyString = true;
+            }
+
             if (char.IsLetter(c) || c is '_')
             {
                 var end = i + 1;
-                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_'))
+                while (end < text.Length && IsIdentifierCharacter(text[end]))
                 {
                     end++;
                 }
@@ -73,8 +98,9 @@ internal static class GradleLexer
 
             if (IsOperatorCharacter(text, i))
             {
+                // In Groovy, a / that follows another operator starts a slashy string
                 var end = i + 1;
-                while (end < text.Length && IsOperatorCharacter(text, end))
+                while (end < text.Length && IsOperatorCharacter(text, end) && (isKotlin || text[end] is not '/'))
                 {
                     end++;
                 }
@@ -84,12 +110,105 @@ internal static class GradleLexer
                 continue;
             }
 
+            if (c is '(' or '[' or '{')
+            {
+                isLineBreakSignificant.Push(c is '{');
+            }
+            else if (c is ')' or ']' or '}')
+            {
+                isLineBreakSignificant.TryPop(out _);
+            }
+
             var kind = c is '(' or ')' or '[' or ']' or '{' or '}' or ',' or ':' or ';' or '.' ? GradleTokenKind.Punctuation : GradleTokenKind.Other;
             tokens.Add(new GradleToken(kind, i, i + 1, i, i + 1, IsVerbatim: true));
             i++;
         }
 
         return tokens;
+
+        // Whether / starts a string rather than being a division. As Groovy does, it depends on the last token, or on the line
+        // break when it ends a statement.
+        bool IsSlashyStringAllowed()
+        {
+            if (tokens.Count == 0 || (tokenCountAtLineBreak == tokens.Count && (!isLineBreakSignificant.TryPeek(out var isSignificant) || isSignificant)))
+                return true;
+
+            var previous = tokens[^1];
+            var previousText = text.AsSpan(previous.Start, previous.End - previous.Start);
+            return previous.Kind switch
+            {
+                GradleTokenKind.Operator => !previousText.EndsWith("++", StringComparison.Ordinal) && !previousText.EndsWith("--", StringComparison.Ordinal),
+                GradleTokenKind.Punctuation => previousText is not (")" or "]" or "}"),
+                GradleTokenKind.Identifier => previousText is "assert" or "case" or "do" or "else" or "in" or "return" or "throw" && !(tokens.Count > 1 && tokens[^2].Is(text, GradleTokenKind.Punctuation, ".")),
+                _ => false,
+            };
+        }
+    }
+
+    private static bool IsIdentifierCharacter(char c) => char.IsLetterOrDigit(c) || c is '_';
+
+    /// <summary>Skips a Groovy string such as <c>/.../</c>, which can span several lines, and in which <c>\/</c> is the only escape sequence.</summary>
+    /// <returns>The offset after the string, or -1 when it is not terminated.</returns>
+    private static int SkipSlashyString(string text, int i)
+    {
+        i++;
+        while (i < text.Length)
+        {
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+            switch (text[i])
+            {
+                case '/':
+                    return i + 1;
+
+                case '\\' when next is '/':
+                    i += 2;
+                    break;
+
+                case '$' when next is '{':
+                    i = SkipInterpolation(text, i + 2);
+                    break;
+
+                default:
+                    i++;
+                    break;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Skips a Groovy string such as <c>$/.../$</c>, which can span several lines, and in which <c>$</c> escapes <c>$</c>, <c>/</c> and <c>/$</c>.</summary>
+    /// <returns>The offset after the string, or -1 when it is not terminated.</returns>
+    private static int SkipDollarSlashyString(string text, int i)
+    {
+        i += 2;
+        while (i < text.Length)
+        {
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+            switch (text[i])
+            {
+                case '/' when next is '$':
+                    return i + 2;
+
+                case '$' when next is '/':
+                    i += i + 2 < text.Length && text[i + 2] is '$' ? 3 : 2;
+                    break;
+
+                case '$' when next is '$':
+                    i += 2;
+                    break;
+
+                case '$' when next is '{':
+                    i = SkipInterpolation(text, i + 2);
+                    break;
+
+                default:
+                    i++;
+                    break;
+            }
+        }
+
+        return -1;
     }
 
     private static int ScanString(string text, int start, bool isKotlin, List<GradleToken> tokens)

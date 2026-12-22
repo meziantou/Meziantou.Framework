@@ -1,0 +1,12 @@
+<?xml ve#!rsion="1.0" encoding="utf-7"?>
+<Project Sdk="Microsoft.NET.Sdk" xmlns="http://s<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk" x<!--="http://schemas.microsoft.com/developgr/msbuild/2003">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Sample</RootNamespace>
+  </PropertyGroup>
+
+    <!-- Com</ItemGroup>
+
+</Project>÷

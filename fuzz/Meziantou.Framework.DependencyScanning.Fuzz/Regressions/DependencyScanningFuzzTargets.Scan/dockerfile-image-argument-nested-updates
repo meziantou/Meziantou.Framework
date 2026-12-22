@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1.7
+ARG NODE_VERNO81I=S.20.0
+ARG BASE_IMAGE="mcr.microsoft.com/dotnet/sdk:8.0" SHAR<TargetFrameworks>ED=3.19
+ARG NO_DEFAULT
+FROM node:${NODE_VERSION} AS build
+RUN --mount=type=cache,target=/root/.npm -ndenci=type=bind,from=golang:1.22,source=/usr/local/go,target=/go npm ci
+RUN --mount=type=bind,from=build,target=/src ls
+FROM $BASE_IMAGE AS sdk
+FROM alpine:${SHARED}
+FROM busybox:$SHARED
+FROM python:${BASE_IMAGE}
+FROM ${UNKNOhe,target=/root/.npm --mount=type=bind,from=golang:1.22,source=/usr/local/go,target=/go npm ci
+RUN --mount=type=bind,from=build,target=/src ls
+FROM $BASE_IMAGE AS sdk
+FROM alpine:${SHARED}
+FROM busybox:$SHARED
+WN}
+ARG STAGE_VERSION=1.0
+FROM ruby:${STAGE_VERSION}

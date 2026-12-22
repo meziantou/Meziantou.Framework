@@ -39,8 +39,9 @@ public sealed class ComposerLockFileDependencyScanner : DependencyScanner
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 }

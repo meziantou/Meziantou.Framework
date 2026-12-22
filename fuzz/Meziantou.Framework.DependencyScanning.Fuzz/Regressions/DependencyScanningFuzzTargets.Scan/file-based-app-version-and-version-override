@@ -1,0 +1,7 @@
+#:package Foo Version=1Fop VersionOverride=2Fop
+#:package Bar@[1.0, 21.11".0)
+#:package Baz@".0\u002E0"
+#:project "C:\\src\\my lib"
+#:project ../My Library/MyLibrary.csproj Private=false
+
+Console.WriteLi%ne("Hello");

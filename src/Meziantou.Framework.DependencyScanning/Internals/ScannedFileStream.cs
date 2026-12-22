@@ -55,9 +55,12 @@ internal sealed class ScannedFileStream : Stream
         }
     }
 
-    /// <summary>Opens a file for scanning. The stream of a file that cannot seek, such as a named pipe, is a <see cref="FileStream"/>.</summary>
+    /// <summary>Opens a file for scanning. The stream of a file that cannot seek is a <see cref="FileStream"/>.</summary>
     public static Stream Open(string path)
     {
+        if (IsEmptyOrSpecialFile(path))
+            return new MemoryStream([], writable: false);
+
         SafeFileHandle? handle = null;
         try
         {
@@ -82,6 +85,37 @@ internal sealed class ScannedFileStream : Stream
             {
                 return false;
             }
+        }
+    }
+
+    /// <summary>Determines, without opening it, whether a file is empty or is a special file of Unix, such as a named pipe, a socket or a device.</summary>
+    /// <remarks>
+    /// Opening a named pipe waits until another process writes to it, and .NET does not expose the type of the file. The
+    /// length of a special file is 0, so there is nothing to read in the files this method finds, whatever they are.
+    /// </remarks>
+    public static bool IsEmptyOrSpecialFile(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return false;
+
+        try
+        {
+            // The length of a symbolic link is the one of its own content, not of its target
+            var file = new FileInfo(path);
+            if (file.LinkTarget is not null)
+            {
+                if (file.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo target)
+                    return false;
+
+                file = target;
+            }
+
+            return file.Exists && file.Length is 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Opening the file reports the error
+            return false;
         }
     }
 

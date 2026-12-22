@@ -84,8 +84,9 @@ internal static class SwiftLexer
                     continue;
                 }
 
-                // Compiler directive or attribute such as #if, #endif, #available
-                var end = i + 1;
+                // Compiler directive or attribute such as #if, #endif, #available. The other # are skipped with it, so that
+                // they are counted once.
+                var end = quoteIndex;
                 while (end < text.Length && IsIdentifierCharacter(text[end]))
                 {
                     end++;
@@ -111,10 +112,11 @@ internal static class SwiftLexer
 
             if (c == '`')
             {
-                var end = text.IndexOf('`', i + 1, StringComparison.Ordinal);
-                var lineEnd = text.AsSpan(i + 1).IndexOfAny('\r', '\n');
-                if (end > i + 1 && (lineEnd < 0 || end < i + 1 + lineEnd))
+                // The search stops at the end of the line, which can be the end of the file
+                var length = text.AsSpan(i + 1).IndexOfAny('`', '\r', '\n');
+                if (length > 0 && text[i + 1 + length] == '`')
                 {
+                    var end = i + 1 + length;
                     AddToken(tokens, isTopLevel, SwiftTokenKind.Identifier, i + 1, end);
                     i = end + 1;
                     continue;
@@ -238,13 +240,15 @@ internal static class SwiftLexer
                 // \u{1F600}
                 if (escaped == 'u' && escapedIndex + 1 < value.Length && value[escapedIndex + 1] == '{')
                 {
-                    var closeIndex = value.IndexOf('}', escapedIndex + 2, StringComparison.Ordinal);
-                    if (closeIndex > escapedIndex + 2 && closeIndex - escapedIndex - 2 <= 8 &&
-                        int.TryParse(value.AsSpan(escapedIndex + 2, closeIndex - escapedIndex - 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var codePoint) &&
+                    // It has 8 digits at most, so the closing brace is not searched further
+                    var codePointIndex = escapedIndex + 2;
+                    var length = value.AsSpan(codePointIndex, Math.Min(9, value.Length - codePointIndex)).IndexOf('}');
+                    if (length > 0 &&
+                        int.TryParse(value.AsSpan(codePointIndex, length), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var codePoint) &&
                         codePoint is (>= 0 and < 0xD800) or (> 0xDFFF and <= 0x10FFFF))
                     {
                         result.Append(char.ConvertFromUtf32(codePoint));
-                        i = closeIndex + 1;
+                        i = codePointIndex + length + 1;
                         continue;
                     }
                 }

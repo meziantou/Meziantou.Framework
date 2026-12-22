@@ -4,16 +4,17 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Yaml;
 
 namespace Meziantou.Framework.DependencyScanning.Fuzz;
 
 /// <summary>
 /// The default scanners scan a file of an in-memory repository. A scanner may only fail on a document it cannot parse
-/// (<see cref="XmlException"/>, <see cref="JsonException"/>); any other exception reported to
+/// (<see cref="XmlException"/>, <see cref="JsonException"/>, <see cref="YamlException"/>); any other exception reported to
 /// <see cref="ScannerOptions.OnFileScanFailed"/> is a failure. A dependency with a name or a version has a location for it,
 /// the line of a location is in the file, and updating an updatable location to the value it holds succeeds and leaves
 /// the file unchanged: otherwise the reported value is not at the reported location. Updating a location to another value
-/// writes this value and nothing else, the in-memory overloads, the dependency type filters, and the directory and file
+/// writes this value and nothing else, the updates of several locations of one scan give the same file in any order, the in-memory overloads, the dependency type filters, and the directory and file
 /// list scans agree with the scan of the file, and an update the file cannot take is refused as documented. The version
 /// is the resolved version when there is one, and the raw version otherwise, the version location is the resolved version
 /// location, the raw version location holds the raw version, and the dependencies that share a version location, such as
@@ -106,6 +107,8 @@ public static partial class DependencyScanningFuzzTargets
         new("Native.vcxproj"),
         new("packages.Project.config", "Project.csproj"),
         new(".github/workflows/sample.yml"),
+        new("pnpm-workspace.yaml"),
+        new("renovate.jsonc"),
     ];
 
     private static readonly string[] Tokens =
@@ -117,6 +120,9 @@ public static partial class DependencyScanningFuzzTargets
         "[dependencies]", "[dev-dependencies]", "[workspace.dependencies]", "[[package]]", "[versions]", "[libraries]", "[project]", "[tool.poetry.dependencies]", "[packages]", "version = ", "name = ", "require (", "module ", "go ", "replace ", " => ", "h1:",
         "gem ", "source ", "specs:", "GEM", "DEPENDENCIES", ".package(url: ", "from: ", "exact: ", "implementation ", "implementation(\"", "#:package ", "#:sdk ", "lockfileVersion: ", "__metadata:", "resolution: ", "  version ", "npm:", "workspace:", "file:", "link:", "snapshots:", "(", ")", "_", "[submodule \"", "path = ", "url = ", "DIRC", "-r ", "--hash=", "; python_version",
         "$(", "<PropertyGroup>", "</PropertyGroup>", " Condition=\"", "#:property ", "def ", "val ", "ext.", "ext {", "extra[", " by extra(", "version: ", "version.ref = ", "$", "${project.ext.",
+        "catalog:", "catalogs:", "overrides:", "\"catalog\"", "\"catalogs\"", "\"workspaces\"", "\"overrides\"", ">", "@>=", "<<: ", "<<: [", "&a ", "*a", "${{ if a }}:", "${{ else }}:", "${{ each a in b }}:", "${{ a }}", "$[ a ]",
+        "parameters:", "type: stepList", "default:", "extends:", "pool:", "vmImage: ", "task: ", "stages:", "<Analyzer Include=\"", "<PackageDownload Include=\"", "<DotNetCliToolReference Include=\"", "];[", "<TargetFrameworks>", "#!", "# syntax=", "--from=\"",
+        "%r{", "?\"", "{ |s| ", "when ", "s.add_dependency ", "~/", "$/", "/$", "+=", "dependencies {", "constraints {", "project(", "url ", "!!", "latest.release", "[tool.uv]", "build-constraint-dependencies = ", "[[tool.poetry.dependencies.a]]", "[package.dependencies]", "::__archiveUrl=",
     ];
 
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>
@@ -161,6 +167,7 @@ public static partial class DependencyScanningFuzzTargets
         CheckAsynchronousStreams(fileSystem, filePath, dependencies);
         CheckUpdatesToSameValue(fileSystem, filePath, dependencies);
         CheckUpdatesToNewValues(fileSystem, filePath, files);
+        CheckSeveralUpdates(fileSystem, filePath, files);
     }
 
     /// <summary>Scans a file with the default scanners, and checks that the scanners only failed on a document they cannot parse.</summary>
@@ -195,7 +202,7 @@ public static partial class DependencyScanningFuzzTargets
     {
         foreach (var (path, exception) in failures)
         {
-            if (exception is not XmlException and not JsonException)
+            if (exception is not XmlException and not JsonException and not YamlException)
                 throw new FuzzAssertionException($"A scanner failed on {path}", exception);
         }
     }
@@ -372,6 +379,70 @@ public static partial class DependencyScanningFuzzTargets
         fileSystem.Restore(files);
     }
 
+    /// <summary>
+    /// The locations of one scan follow the updates of each other, so updating them from the first one to the last one
+    /// gives the same files as updating them from the last one to the first one, where an update never moves the locations
+    /// that are not updated yet. An update is only refused when a value contains another one, such as an argument of a
+    /// Dockerfile used both as an image and as a tag: updating one of them can change the other one.
+    /// </summary>
+    private static void CheckSeveralUpdates(InMemoryFileSystem fileSystem, string filePath, Dictionary<string, byte[]> files)
+    {
+        var forward = UpdateLocations(reverse: false);
+        var backward = UpdateLocations(reverse: true);
+        fileSystem.Restore(files);
+        if (forward is null || backward is null)
+            return;
+
+        if (!forward.Value.HasNestedValues)
+        {
+            FuzzAssert.Equal(0, forward.Value.RefusedCount, "An update was refused after the ones of the previous locations");
+            FuzzAssert.Equal(0, backward.Value.RefusedCount, "An update was refused after the ones of the next locations");
+        }
+
+        if (forward.Value.RefusedCount is 0 && backward.Value.RefusedCount is 0)
+        {
+            FuzzAssert.Equal(backward.Value.Content, forward.Value.Content, "The order of the updates changes the files");
+        }
+
+        (int RefusedCount, bool HasNestedValues, string Content)? UpdateLocations(bool reverse)
+        {
+            fileSystem.Restore(files);
+            var dependencies = ScanFile(fileSystem, filePath, out _);
+
+            // Two locations at the same place hold the value of the last update
+            var changes = GetValueChanges(dependencies).DistinctBy(change => $"{change.Location} {Math.Max(0, GetStartPosition(change.Location) as int? ?? 0)}", StringComparer.Ordinal).Take(MaxCheckedValueChanges).ToArray();
+            var refusedCount = 0;
+            for (var i = 0; i < changes.Length; i++)
+            {
+                var index = reverse ? changes.Length - 1 - i : i;
+                var change = changes[index];
+
+                // The values have other lengths, so that the updates move the locations that follow them
+                var newValue = change.NewValue + new string('1', index % 3);
+                var content = fileSystem.GetContent(change.Location.FilePath);
+                try
+                {
+                    change.Location.UpdateAsync(newValue).GetAwaiter().GetResult();
+                }
+                catch (DependencyScannerException ex) when (IsUnsupportedUpdate(ex))
+                {
+                    return null;
+                }
+                catch (DependencyScannerException)
+                {
+                    refusedCount++;
+                    FuzzAssert.True(content.AsSpan().SequenceEqual(fileSystem.GetContent(change.Location.FilePath)), $"Updating {change.Dependency} at {change.Location} was refused, but changed the file");
+                }
+            }
+
+
+            // An update also checks the other values of the dependency, which may not be updated here
+            var values = GetValues(dependencies);
+            var hasNestedValues = values.Any(value => values.Any(other => other.Length > value.Length && other.Contains(value, StringComparison.Ordinal)));
+            return (refusedCount, hasNestedValues, string.Join("\n---\n", fileSystem.Paths.Order(StringComparer.Ordinal).Select(path => Encoding.UTF8.GetString(fileSystem.GetContent(path)!))));
+        }
+    }
+
     private static IEnumerable<ValueChange> GetValueChanges(IReadOnlyCollection<Dependency> dependencies)
     {
         var values = GetValues(dependencies);
@@ -492,7 +563,7 @@ public static partial class DependencyScanningFuzzTargets
         // the version is also reported on its own
         var remaining = actual.Select(Describe).ToList();
         var unmatched = expected.Where(dependency => !remaining.Remove(Describe(dependency))).ToArray();
-        var mismatch = unmatched.Any(dependency => !remaining.Remove(Describe((dependency.Type, dependency.Name?.Replace(change.Value, newValue, StringComparison.Ordinal), dependency.Version?.Replace(change.Value, newValue, StringComparison.Ordinal)))));
+        var mismatch = unmatched.Any(dependency => !GetReplacements(dependency.Name).Any(name => GetReplacements(dependency.Version).Any(version => remaining.Remove(Describe((dependency.Type, name, version))))));
         if (mismatch || remaining.Count > 0)
         {
             var content = fileSystem.GetContent(updatedFilePath)!;
@@ -503,6 +574,33 @@ public static partial class DependencyScanningFuzzTargets
         string? Replace(string? value, Location? location)
         {
             return location is not null && value == change.Value && keys.TryGetValue(location, out var key) && key == updatedKey ? newValue : value;
+        }
+
+        // The value may also contain the same text elsewhere, such as the version "1.0-1.0.2" made of two variables (fuzz
+        // regression), so either all the occurrences are replaced or a single one
+        IEnumerable<string?> GetReplacements(string? value)
+        {
+            yield return value?.Replace(change.Value, newValue, StringComparison.Ordinal);
+            if (value is null || change.Value.Length is 0)
+                yield break;
+
+            for (var index = value.IndexOf(change.Value, StringComparison.Ordinal); index >= 0; index = value.IndexOf(change.Value, index + 1, StringComparison.Ordinal))
+            {
+                yield return string.Concat(value.AsSpan(0, index), newValue, value.AsSpan(index + change.Value.Length));
+            }
+
+            // The updated value may contain this one, such as a tag "name:version" that is an image on its own (fuzz regression)
+            if (value.Length is 0)
+                yield break;
+
+            for (var index = change.Value.IndexOf(value, StringComparison.Ordinal); index >= 0; index = change.Value.IndexOf(value, index + 1, StringComparison.Ordinal))
+            {
+                var end = newValue.Length - (change.Value.Length - index - value.Length);
+                if (end > index)
+                {
+                    yield return newValue[index..end];
+                }
+            }
         }
 
         static bool IsInFile(Dependency dependency, string path)

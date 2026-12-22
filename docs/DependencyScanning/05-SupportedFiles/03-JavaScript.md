@@ -1,6 +1,6 @@
 ---
 title: JavaScript
-description: The npm packages found in package.json files and in the npm, pnpm, Yarn and Bun lock files.
+description: The npm packages found in package.json files, in the catalogs of pnpm and Bun, and in the npm, pnpm, Yarn and Bun lock files.
 ---
 
 ## package.json
@@ -9,14 +9,24 @@ description: The npm packages found in package.json files and in the npm, pnpm, 
 
 - the dependency sections (`dependencies`, `devDependencies`, ...);
 - `packageManager`, under the name it is written with;
-- npm `overrides`, including nested overrides and their `.` key, Yarn `resolutions`, and pnpm `pnpm.overrides`.
+- npm `overrides`, including nested overrides and their `.` key, Yarn `resolutions`, and pnpm `pnpm.overrides`;
+- the Bun catalogs (`catalog` and `catalogs`), at the root and under `workspaces`.
 
 The version is the text of the file, such as `^1.2.0`. More rules:
 
-- In overrides and resolutions, the package is the last one of the key, without its version selector: `"**/a/@scope/b@^1.0.0": "2.0.0"` is reported as `@scope/b` version `2.0.0`.
+- In overrides and resolutions, the package is the last one of the key, without its version selector: `"**/a/@scope/b@^1.0.0": "2.0.0"` is reported as `@scope/b` version `2.0.0`. The version selector of a pnpm override can be a range that contains `>`, such as `"foo@>=1.0.0 <2.0.0"`.
 - An alias (`"name": "npm:package@1.0.0"`) is reported as the aliased package, with the alias name in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `alias` key.
-- Protocol and path specifiers (`workspace:`, `file:`, `link:`, git URLs, `github:`, tarball URLs, `owner/repo` shorthands, ...) and override references (`$name`) are reported with a version location that is not updatable.
+- Protocol and path specifiers (`workspace:`, `catalog:`, `file:`, `link:`, git URLs, `github:`, tarball URLs, `owner/repo` shorthands, ...) and override references (`$name`) are reported with a version location that is not updatable.
 - The version of `packageManager` is not updatable when a Corepack hash (`+sha512...`) follows it, as the hash would no longer match.
+
+## pnpm-workspace.yaml
+
+[PnpmWorkspaceDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PnpmWorkspaceDependencyScanner) reads `pnpm-workspace.yaml` files, and reports as [Npm](cref:Meziantou.Framework.DependencyScanning.DependencyType.Npm):
+
+- the packages of the default catalog (`catalog`) and of the named catalogs (`catalogs`);
+- the `overrides`, with the same rules as the ones of `package.json`. A dependency that an override removes (`"foo": "-"`) is not reported.
+
+A `package.json` file that uses a catalog (`"react": "catalog:"`) does not contain the version: update the entry of the catalog, which changes the version for all the packages of the workspace.
 
 ## Lock files
 

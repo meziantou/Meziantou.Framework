@@ -15,6 +15,8 @@ internal sealed class JsonNodeDocument
         AllowDuplicateProperties = false,
     };
 
+    private static readonly JsonDocumentOptions DuplicatePropertiesJsonDocumentOptions = JsonDocumentOptions with { AllowDuplicateProperties = true };
+
     // A larger file grows the buffer, rather than allocating it at once
     private const int MaxInitialCapacity = 16 * 1024 * 1024;
 
@@ -28,7 +30,9 @@ internal sealed class JsonNodeDocument
     /// <summary>Parses a JSON document, reporting any malformed content as a <see cref="JsonException"/>.</summary>
     /// <remarks>
     /// System.Text.Json only reports invalid strings when they are read. Everything is validated here instead, so that a
-    /// scanner only has to handle <see cref="JsonException"/>.
+    /// scanner only has to handle <see cref="JsonException"/>. A name that an object holds twice is accepted, as the tools
+    /// that use the files do, until a scanner reads its value: which one applies is ambiguous, so the methods of this class
+    /// then throw a <see cref="JsonException"/>.
     /// </remarks>
     /// <exception cref="JsonException">The document is not valid JSON.</exception>
     public static async ValueTask<JsonNodeDocument> ParseAsync(Stream stream, CancellationToken cancellationToken)
@@ -68,7 +72,53 @@ internal sealed class JsonNodeDocument
             throw new JsonException("The JSON document is not valid UTF-8.");
 
         ValidateEscapedStrings(utf8Json);
-        return JsonNode.Parse(utf8Json, nodeOptions: null, documentOptions: JsonDocumentOptions) ?? throw new JsonException("Expected a JSON value.");
+        JsonNode? result;
+        try
+        {
+            result = JsonNode.Parse(utf8Json, nodeOptions: null, documentOptions: JsonDocumentOptions);
+        }
+        catch (JsonException)
+        {
+            // Duplicate names are rare, so the document is only parsed again when it is not valid without them
+            using var document = JsonDocument.Parse(utf8Json.ToArray(), DuplicatePropertiesJsonDocumentOptions);
+            result = CreateNode(document.RootElement);
+        }
+
+        return result ?? throw new JsonException("Expected a JSON value.");
+    }
+
+    /// <summary>Creates a node in which the value of a name that an object holds twice is a <see cref="DuplicateProperty"/>.</summary>
+    private static JsonNode? CreateNode(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var jsonObject = new JsonObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    jsonObject[property.Name] = jsonObject.ContainsKey(property.Name) ? JsonValue.Create(new DuplicateProperty(property.Name)) : CreateNode(property.Value);
+                }
+
+                return jsonObject;
+
+            case JsonValueKind.Array:
+                var jsonArray = new JsonArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    jsonArray.Add(CreateNode(item));
+                }
+
+                return jsonArray;
+
+            default:
+                return JsonValue.Create(element.Clone());
+        }
+    }
+
+    private static void EnsureNotDuplicate(JsonNode? node)
+    {
+        if (node is JsonValue value && value.TryGetValue<DuplicateProperty>(out var property))
+            throw new JsonException($"The property '{property.Name}' is defined several times in the same object.");
     }
 
     /// <summary>Ensures every escaped string decodes, which an escaped lone surrogate such as <c>"\uD800"</c> does not.</summary>
@@ -133,10 +183,12 @@ internal sealed class JsonNodeDocument
         return Root as JsonObject;
     }
 
+    /// <exception cref="JsonException">The object holds a name twice.</exception>
     public static IEnumerable<(string Name, JsonNode? Value)> GetProperties(JsonObject jsonObject)
     {
         foreach (var property in jsonObject)
         {
+            EnsureNotDuplicate(property.Value);
             yield return (property.Key, property.Value);
         }
     }
@@ -151,12 +203,14 @@ internal sealed class JsonNodeDocument
 
     public static bool TryGetProperty(JsonObject jsonObject, string propertyName, out JsonNode? value)
     {
-        return jsonObject.TryGetPropertyValue(propertyName, out value);
+        var result = jsonObject.TryGetPropertyValue(propertyName, out value);
+        EnsureNotDuplicate(value);
+        return result;
     }
 
     public static bool TryGetObject(JsonObject jsonObject, string propertyName, [NotNullWhen(true)] out JsonObject? value)
     {
-        if (jsonObject.TryGetPropertyValue(propertyName, out var node) && node is JsonObject jsonObjectValue)
+        if (TryGetProperty(jsonObject, propertyName, out var node) && node is JsonObject jsonObjectValue)
         {
             value = jsonObjectValue;
             return true;
@@ -168,7 +222,7 @@ internal sealed class JsonNodeDocument
 
     public static bool TryGetArray(JsonObject jsonObject, string propertyName, [NotNullWhen(true)] out JsonArray? value)
     {
-        if (jsonObject.TryGetPropertyValue(propertyName, out var node) && node is JsonArray jsonArrayValue)
+        if (TryGetProperty(jsonObject, propertyName, out var node) && node is JsonArray jsonArrayValue)
         {
             value = jsonArrayValue;
             return true;
@@ -180,6 +234,7 @@ internal sealed class JsonNodeDocument
 
     public static bool TryGetString(JsonNode? node, [NotNullWhen(true)] out string? value)
     {
+        EnsureNotDuplicate(node);
         if (node is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var stringValue))
         {
             value = stringValue;
@@ -211,4 +266,6 @@ internal sealed class JsonNodeDocument
 
         throw new InvalidOperationException("The JSON node was not found in its parent array.");
     }
+
+    private sealed record DuplicateProperty(string Name);
 }

@@ -1,5 +1,12 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
-using Meziantou.Framework;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using NuGet.Configuration;
 using NuGet.Versioning;
 
@@ -103,7 +110,8 @@ public sealed class FunctionalTests
     {
         var dependency = new Dependency(name: null, "1.0.0", dependencyType, nameLocation: null, versionLocation: null);
 
-        foreach (var updater in new PackageUpdater[] { new NuGetPackageUpdater(), new NpmPackageUpdater(), new DockerPackageUpdater(), new GitHubActionsUpdater() })
+        var context = new UpdaterContext(new CommandDiagnostics(TextWriter.Null));
+        foreach (var updater in new PackageUpdater[] { new NuGetPackageUpdater(context), new NpmPackageUpdater(context), new DockerPackageUpdater(context), new GitHubActionsUpdater(context) })
         {
             Assert.Null(await updater.GetUpdatedVersionAsync(dependency, XunitCancellationToken));
         }
@@ -229,17 +237,17 @@ public sealed class FunctionalTests
             """, XunitCancellationToken);
 
         var console = new ConsoleHelper(_testOutputHelper);
-        var result = await Program.MainImpl(["update", "--directory", tempDir.FullPath, "--dependency-type", "GitHubActions"], console.ConfigureConsole);
+        using var github = CreateGitHubHandler(("v3", "3333"), ("v4", "4444"));
+        var result = await Program.MainImpl(["update", "--directory", tempDir.FullPath, "--dependency-type", "GitHubActions"], console.ConfigureConsole, CreateServices(github));
         Assert.Equal(0, result);
 
         // The tool's own listing is what proves the glob fix: before it, the scan reported only the
-        // Dockerfile and the workflow under .github was never visited. This is decided before any network
-        // call, unlike the resulting version - updating an action needs a live GitHub API request, which is
-        // anonymous in CI and routinely rate-limited on shared runner IPs, so it cannot be asserted here.
+        // Dockerfile and the workflow under .github was never visited.
         Assert.Contains("GitHubActions:actions/checkout", console.Output);
 
         var dependencies = await DependencyScanner.ScanDirectoryAsync(tempDir.FullPath, options: null, XunitCancellationToken);
-        Assert.Single(dependencies, static dep => dep.Type is DependencyType.GitHubActions);
+        var actionDependency = Assert.Single(dependencies, static dep => dep.Type is DependencyType.GitHubActions);
+        Assert.Equal("v4", actionDependency.Version);
 
         var dockerDependency = Assert.Single(dependencies, static dep => dep.Type is DependencyType.DockerImage);
         Assert.Equal("1.27.1", dockerDependency.Version);
@@ -408,7 +416,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://feed1/v3/index.json"], Urls(resolution.PackageSources));
         Assert.Equal(["https://feed1/v3/index.json"], Urls(resolution.AllConfiguredSources));
@@ -422,7 +430,7 @@ public sealed class FunctionalTests
         var projectFile = tempDir.CreateEmptyFile("a.csproj");
         await File.WriteAllTextAsync(projectFile, "<Project />", XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         Assert.Empty(resolution.PackageSources);
         Assert.Empty(resolution.AllConfiguredSources);
@@ -455,7 +463,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://child/v3/index.json"], Urls(resolution.PackageSources));
         Assert.Equal(["https://child/v3/index.json"], Urls(resolution.AllConfiguredSources));
@@ -489,7 +497,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://feed3/v3/index.json"], Urls(resolution.PackageSources));
         Assert.Equal(["https://feed3/v3/index.json"], Urls(resolution.AllConfiguredSources));
@@ -519,7 +527,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://private/v3/index.json"], Urls(resolution.PackageSources));
         Assert.True(resolution.HasSourceMappings);
@@ -549,8 +557,8 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var contoso = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
-        var newtonsoft = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json");
+        var contoso = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
+        var newtonsoft = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json", ConfigurationFilePolicy.Strict);
 
         // 'Contoso.*' is more specific than '*', so the public feed must not be queried for it
         Assert.Equal(["https://private/v3/index.json"], Urls(contoso.PackageSources));
@@ -581,8 +589,8 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
-        var other = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Other");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
+        var other = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Other", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://exact/v3/index.json"], Urls(resolution.PackageSources));
         Assert.Equal(["https://prefix/v3/index.json"], Urls(other.PackageSources));
@@ -612,7 +620,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(2, resolution.PackageSources.Count);
         Assert.Contains("https://first/v3/index.json", Urls(resolution.PackageSources));
@@ -639,7 +647,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json", ConfigurationFilePolicy.Strict);
 
         Assert.Empty(resolution.PackageSources);
         Assert.Equal(["https://private/v3/index.json"], Urls(resolution.AllConfiguredSources));
@@ -669,7 +677,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
 
         Assert.Empty(resolution.PackageSources);
         Assert.True(resolution.HasSourceMappings);
@@ -710,8 +718,8 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var contosoResolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
-        var newtonsoftResolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json");
+        var contosoResolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
+        var newtonsoftResolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Newtonsoft.Json", ConfigurationFilePolicy.Strict);
 
         Assert.Empty(contosoResolution.PackageSources);
         Assert.Equal(["https://api.nuget.org/v3/index.json"], Urls(newtonsoftResolution.PackageSources));
@@ -741,7 +749,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "CONTOSO.library");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "CONTOSO.library", ConfigurationFilePolicy.Strict);
 
         // Package ids are case-insensitive on every platform, so the public feed must not be queried
         Assert.Equal(["https://private/v3/index.json"], Urls(resolution.PackageSources));
@@ -771,7 +779,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Contoso.Library", ConfigurationFilePolicy.Strict);
 
         // NuGet ignores everything after the first '*', so 'Contoso.*.Extensions' behaves like 'Contoso.*'
         Assert.Equal(["https://private/v3/index.json"], Urls(resolution.PackageSources));
@@ -796,7 +804,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         Assert.Equal(["https://enabled/v3/index.json"], Urls(resolution.PackageSources));
         Assert.Equal(["https://enabled/v3/index.json"], Urls(resolution.AllConfiguredSources));
@@ -820,7 +828,7 @@ public sealed class FunctionalTests
             </configuration>
             """, XunitCancellationToken);
 
-        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id");
+        var resolution = NuGetPackageSourceResolver.Resolve(FullPath.FromPath(projectFile), "Package.Id", ConfigurationFilePolicy.Strict);
 
         var source = Assert.Single(resolution.PackageSources);
         Assert.Equal(tempDir.GetFullPath("packages"), FullPath.FromPath(source.Source));
@@ -833,9 +841,9 @@ public sealed class FunctionalTests
         var packageFile = tempDir.CreateEmptyFile("package.json");
         await File.WriteAllTextAsync(packageFile, "{}", XunitCancellationToken);
 
-        var registry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "lodash");
+        var registry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "lodash", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://registry.npmjs.org/", registry.ToString());
+        Assert.Equal("https://registry.npmjs.org/lodash", registry.ToString());
     }
 
     [Fact]
@@ -846,13 +854,13 @@ public sealed class FunctionalTests
         await File.WriteAllTextAsync(marketplaceFile, "{}", XunitCancellationToken);
         await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".npmrc"), "registry=https://npmrc.registry/", XunitCancellationToken);
 
-        var declaredRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(marketplaceFile), "@acme/plugin", "https://declared.registry");
-        var invalidDeclaredRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(marketplaceFile), "@acme/plugin", "not a url");
-        var noDeclaredRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(marketplaceFile), "@acme/plugin", declaredRegistry: null);
+        var declaredRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(marketplaceFile), "@acme/plugin", "https://declared.registry", ConfigurationFilePolicy.Strict).PackageUri;
+        var invalidDeclaredRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(marketplaceFile), "@acme/plugin", "not a url", ConfigurationFilePolicy.Strict).PackageUri;
+        var noDeclaredRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(marketplaceFile), "@acme/plugin", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://declared.registry/", declaredRegistry.ToString());
-        Assert.Equal("https://npmrc.registry/", invalidDeclaredRegistry.ToString());
-        Assert.Equal("https://npmrc.registry/", noDeclaredRegistry.ToString());
+        Assert.Equal("https://declared.registry/@acme/plugin", declaredRegistry.ToString());
+        Assert.Equal("https://npmrc.registry/@acme/plugin", invalidDeclaredRegistry.ToString());
+        Assert.Equal("https://npmrc.registry/@acme/plugin", noDeclaredRegistry.ToString());
     }
 
     [Fact]
@@ -867,9 +875,9 @@ public sealed class FunctionalTests
         await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".npmrc"), "registry=https://root.registry/", XunitCancellationToken);
         await File.WriteAllTextAsync(srcDirectory / ".npmrc", "registry=https://child.registry/", XunitCancellationToken);
 
-        var registry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "lodash");
+        var registry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "lodash", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://child.registry/", registry.ToString());
+        Assert.Equal("https://child.registry/lodash", registry.ToString());
     }
 
     [Fact]
@@ -883,11 +891,11 @@ public sealed class FunctionalTests
             @contoso:registry=https://scope.registry/
             """, XunitCancellationToken);
 
-        var scopedRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "@contoso/pkg");
-        var defaultRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "left-pad");
+        var scopedRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "@contoso/pkg", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
+        var defaultRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "left-pad", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://scope.registry/", scopedRegistry.ToString());
-        Assert.Equal("https://default.registry/", defaultRegistry.ToString());
+        Assert.Equal("https://scope.registry/@contoso/pkg", scopedRegistry.ToString());
+        Assert.Equal("https://default.registry/left-pad", defaultRegistry.ToString());
     }
 
     [Fact]
@@ -898,9 +906,9 @@ public sealed class FunctionalTests
         await File.WriteAllTextAsync(packageFile, "{}", XunitCancellationToken);
         await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".npmrc"), "contoso:registry=https://scope.registry/", XunitCancellationToken);
 
-        var scopedRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "@contoso/pkg");
+        var scopedRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "@contoso/pkg", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://scope.registry/", scopedRegistry.ToString());
+        Assert.Equal("https://scope.registry/@contoso/pkg", scopedRegistry.ToString());
     }
 
     [Fact]
@@ -916,11 +924,11 @@ public sealed class FunctionalTests
             @contoso:registry='https://scoped.registry'
             """, XunitCancellationToken);
 
-        var defaultRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "left-pad");
-        var scopedRegistry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "@contoso/pkg");
+        var defaultRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "left-pad", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
+        var scopedRegistry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "@contoso/pkg", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://quoted.registry/", defaultRegistry.ToString());
-        Assert.Equal("https://scoped.registry/", scopedRegistry.ToString());
+        Assert.Equal("https://quoted.registry/left-pad", defaultRegistry.ToString());
+        Assert.Equal("https://scoped.registry/@contoso/pkg", scopedRegistry.ToString());
     }
 
     [Fact]
@@ -935,9 +943,9 @@ public sealed class FunctionalTests
         await File.WriteAllTextAsync(packageFile, "{}", XunitCancellationToken);
         await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".npmrc"), "registry=https://root.registry/", XunitCancellationToken);
 
-        var registry = NpmPackageSourceResolver.ResolveRegistry(FullPath.FromPath(packageFile), "left-pad");
+        var registry = NpmPackageSourceResolver.Resolve(FullPath.FromPath(packageFile), "left-pad", declaredRegistry: null, ConfigurationFilePolicy.Strict).PackageUri;
 
-        Assert.Equal("https://root.registry/", registry.ToString());
+        Assert.Equal("https://root.registry/left-pad", registry.ToString());
     }
 
     [Fact]
@@ -950,6 +958,12 @@ public sealed class FunctionalTests
         Assert.Equal(">=2.0.0", strategy.GetUpdateReferenceText(">=1.0.0", "2.0.0"));
         Assert.Equal("=2.0.0", strategy.GetUpdateReferenceText("=1.0.0", "2.0.0"));
         Assert.Equal("2.0.0", strategy.GetUpdateReferenceText("1.0.0", "2.0.0"));
+
+        // Without an operator, a partial version is a range that a complete version would pin
+        Assert.Equal("2", strategy.GetUpdateReferenceText("1", "2.3.4"));
+        Assert.Equal("2.3", strategy.GetUpdateReferenceText("1.0", "2.3.4"));
+        Assert.Equal("=2", strategy.GetUpdateReferenceText("=1", "2.3.4"));
+        Assert.Equal("1", strategy.GetUpdateReferenceText("1", "1.9.0"));
 
         // A partial range keeps its prefix and gains the full version, like 'npm update --save'
         Assert.Equal("^1.9.4", strategy.GetUpdateReferenceText("^1.1", "1.9.4"));
@@ -1001,6 +1015,35 @@ public sealed class FunctionalTests
     [Theory]
     [InlineData("1.0.0-alpine", "1.0.1-alpine", true)]
     [InlineData("1.0.0-alpine", "1.0.1-slim", false)]
+    // A leading zero is not a semantic version
+    [InlineData("22.04", "24.04", true)]
+    [InlineData("22.04", "22.10", true)]
+    [InlineData("22.10", "22.04", false)]
+    [InlineData("22.04", "24.04.1", false)]
+    [InlineData("3.09-slim", "3.10-slim", true)]
+    // The prefix must be the same
+    [InlineData("v2.10", "v2.11", true)]
+    [InlineData("v2.10", "v3.0", true)]
+    [InlineData("v2.10", "v3", false)]
+    [InlineData("v2.10", "v3.0.1", false)]
+    [InlineData("v2.10", "2.11", false)]
+    [InlineData("2.10", "v2.11", false)]
+    [InlineData("v1.2.3-debian", "v1.2.4-debian", true)]
+    // A date is not a version
+    [InlineData("3", "20261128", false)]
+    [InlineData("3", "202611", false)]
+    [InlineData("3", "4", true)]
+    [InlineData("18-alpine", "19-alpine", true)]
+    [InlineData("1.0", "20261128.1", false)]
+    [InlineData("20250108", "20261128", true)]
+    [InlineData("202501", "202611", true)]
+    [InlineData("202501", "20261128", false)]
+    // The number of a build
+    [InlineData("3", "20261399", true)]
+    [InlineData("1000", "1001", true)]
+    [InlineData("v", "v1", false)]
+    [InlineData("1.", "2.", false)]
+    [InlineData("1.2.3.4", "1.2.3.5", false)]
     [InlineData("1.0.0", "1.0.1-alpine", false)]
     [InlineData("1.0.0", "1.1.0", true)]
     // Two- and one-component tags are the common shape for official images
@@ -1070,6 +1113,8 @@ public sealed class FunctionalTests
     [InlineData("1.0", "2", false)]
     [InlineData("1", "2.0", false)]
     [InlineData("1", "v2", false)]
+    [InlineData("v3", "v20261128", false)]
+    [InlineData("v20250108", "v20261128", true)]
     public void GitHubActionsVersioningStrategy_IsCompatibleVersion(string currentVersion, string candidateVersion, bool expectedResult)
     {
         var strategy = GitHubActionsVersioningStrategy.Instance;
@@ -1145,7 +1190,7 @@ public sealed class FunctionalTests
         var workflowDependency = Assert.Single(dependencies, static dep => dep.Name is "actions/checkout" && dep.VersionLocation!.IsUpdatable);
         var actionDependency = Assert.Single(dependencies, static dep => dep.Name is "actions/cache");
 
-        var update = Assert.Single(GitHubActionsUpdater.GetLockFileUpdates([workflowDependency, actionDependency]));
+        var update = Assert.Single(GitHubActionsUpdater.GetLockFileUpdates(tempDir.FullPath, [workflowDependency, actionDependency]));
         Assert.Equal(tempDir.FullPath / ".github" / "workflows" / "actions.lock", update.LockFile);
         Assert.Equal(tempDir.FullPath, update.RepositoryRoot);
         Assert.Equal(new[] { ".github/workflows/ci.yml", ".github/workflows/release.yml" }, update.Workflows);
@@ -1164,14 +1209,14 @@ public sealed class FunctionalTests
             """, XunitCancellationToken);
 
         var dependencies = await ScanDependencies(tempDir);
-        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(dependencies));
+        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(tempDir.FullPath, dependencies));
 
         // A lock file without workflows, or that is not valid YAML, has nothing to update
         await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".github/workflows/actions.lock"), "version: v0.0.3\nworkflows: {}\n", XunitCancellationToken);
-        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(dependencies));
+        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(tempDir.FullPath, dependencies));
 
         await File.WriteAllTextAsync(tempDir.FullPath / ".github" / "workflows" / "actions.lock", "workflows: [", XunitCancellationToken);
-        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(dependencies));
+        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(tempDir.FullPath, dependencies));
     }
 
     [Fact]
@@ -1192,12 +1237,922 @@ public sealed class FunctionalTests
 
         var dependencies = await ScanDependencies(tempDir);
         Assert.Contains(dependencies, static dep => dep.Type is DependencyType.DockerImage);
-        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(dependencies));
+        Assert.Empty(GitHubActionsUpdater.GetLockFileUpdates(tempDir.FullPath, dependencies));
     }
 
     private static async Task<IReadOnlyList<Dependency>> ScanDependencies(TemporaryDirectory temporaryDirectory)
     {
         var deps = (await DependencyScanner.ScanDirectoryAsync(temporaryDirectory.FullPath, options: null, XunitCancellationToken)).ToList();
         return deps.OrderBy(dep => dep.VersionLocation!.FilePath, StringComparer.Ordinal).ToArray();
+    }
+
+    [Fact]
+    public async Task GitHubActions_TheDateOfTheCommitIsUsed()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var workflow = await tempDir.CreateTextFileAsync(".github/workflows/ci.yml", """
+            jobs:
+              test:
+                steps:
+                  - uses: actions/checkout@v3
+            """, XunitCancellationToken);
+
+        using var github = new FakeHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            // The real response has no date
+            "/repos/actions/checkout/tags" => Json("""
+                [
+                  { "name": "v6.0.0", "commit": { "sha": "6666", "url": "https://api.github.com/repos/actions/checkout/commits/6666" }, "node_id": "a" },
+                  { "name": "v6", "commit": { "sha": "6666", "url": "https://api.github.com/repos/actions/checkout/commits/6666" }, "node_id": "b" },
+                  { "name": "v5", "commit": { "sha": "5555", "url": "https://api.github.com/repos/actions/checkout/commits/5555" }, "node_id": "c" },
+                  { "name": "v4", "commit": { "sha": "4444", "url": "https://api.github.com/repos/actions/checkout/commits/4444" }, "node_id": "d" },
+                  { "name": "v3", "commit": { "sha": "3333", "url": "https://api.github.com/repos/actions/checkout/commits/3333" }, "node_id": "e" }
+                ]
+                """),
+            "/repos/actions/checkout/git/commits/6666" => Json("""{ "sha": "6666", "committer": { "name": "GitHub", "date": "2026-05-30T10:00:00Z" } }"""),
+            "/repos/actions/checkout/git/commits/5555" => Json("""{ "sha": "5555", "committer": { "name": "GitHub", "date": "2026-05-01T10:00:00Z" } }"""),
+            _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}"),
+        });
+
+        var (exitCode, console) = await RunAsync(CreateServices(github), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(console.Error);
+        Assert.Contains("uses: actions/checkout@v5", await File.ReadAllTextAsync(workflow, XunitCancellationToken));
+
+        // The dates are only requested until a tag is old enough
+        Assert.Equal(["/repos/actions/checkout/tags", "/repos/actions/checkout/git/commits/6666", "/repos/actions/checkout/git/commits/5555"], github.Requests.Select(uri => uri.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task GitHubActions_UnknownDateIsReported()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(".github/workflows/ci.yml", """
+            jobs:
+              test:
+                steps:
+                  - uses: actions/checkout@v3
+            """, XunitCancellationToken);
+
+        using var github = CreateGitHubHandler(("v4", "4444"), ("v5", "5555"));
+        github.Responses["/repos/actions/checkout/git/commits/5555"] = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        var (exitCode, console) = await RunAsync(CreateServices(github), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("-> v4", console.Output);
+        Assert.Contains("The version v5 of ", console.Error);
+        Assert.Contains("its publication date is unknown", console.Error);
+    }
+
+    [Fact]
+    public async Task GitHubActions_TagsAreDownloadedOncePerRepository()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        foreach (var name in (string[])["a", "b"])
+        {
+            await tempDir.CreateTextFileAsync($".github/workflows/{name}.yml", """
+                jobs:
+                  test:
+                    steps:
+                      - uses: actions/checkout/path-a@v3
+                      - uses: Actions/Checkout/path-b@v3
+                """, XunitCancellationToken);
+        }
+
+        using var github = CreateGitHubHandler(("v4", "4444"));
+        var (exitCode, console) = await RunAsync(CreateServices(github), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("4 dependencies updated", console.Output);
+        Assert.HasCount(2, github.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "GitHub API returned 401")]
+    [InlineData(HttpStatusCode.Forbidden, "GitHub API returned 403")]
+    [InlineData(HttpStatusCode.TooManyRequests, "GitHub API returned 429")]
+    [InlineData(HttpStatusCode.OK, "invalid start of a value")]
+    [InlineData(null, "The server cannot be reached")]
+    public async Task GitHubActions_FailureIsReported(HttpStatusCode? statusCode, string expectedMessage)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(".github/workflows/ci.yml", """
+            jobs:
+              test:
+                steps:
+                  - uses: actions/checkout@v3
+                  - uses: other/action@v3
+            """, XunitCancellationToken);
+
+        using var github = CreateGitHubHandler(("v4", "4444"));
+        github.Responses["/repos/other/action/tags"] = () => statusCode is null
+            ? throw new HttpRequestException("The server cannot be reached")
+            : new HttpResponseMessage(statusCode.Value) { Content = new StringContent("<html>") };
+
+        // The list is not complete, but the other dependencies are in it
+        var (listExitCode, listConsole) = await RunAsync(CreateServices(github), "list", "--directory", tempDir.FullPath, "--upgradable", "--format", "Json");
+        Assert.Equal(1, listExitCode);
+        Assert.Contains("Unable to check GitHubActions:other/action@v3", listConsole.Error);
+        Assert.Contains(expectedMessage, listConsole.Error);
+        using var json = JsonDocument.Parse(listConsole.Output);
+        Assert.Equal("actions/checkout", Assert.Single(json.RootElement.EnumerateArray()).GetProperty("name").GetString());
+
+        var (updateExitCode, updateConsole) = await RunAsync(CreateServices(github), "update", "--directory", tempDir.FullPath);
+        Assert.Equal(1, updateExitCode);
+        Assert.Contains("Unable to update GitHubActions:other/action@v3", updateConsole.Error);
+        Assert.Contains(expectedMessage, updateConsole.Error);
+        Assert.Contains("1 dependencies updated, 1 failed", updateConsole.Output);
+    }
+
+    [Fact]
+    public async Task DockerImage_TagsAreDownloadedOncePerImage()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var dockerfile = await tempDir.CreateTextFileAsync("a/Dockerfile", """
+            FROM alpine:3
+            FROM ubuntu:22.04
+            FROM traefik:v2.10
+            """, XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("b/Dockerfile", "FROM ubuntu:20.04", XunitCancellationToken);
+
+        using var registry = new FakeHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.Host is "auth.docker.io")
+                return Json("""{ "token": "fake-token" }""");
+
+            if (request.Headers.Authorization is null)
+            {
+                var challenge = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                challenge.Headers.WwwAuthenticate.ParseAdd("Bearer realm=\"https://auth.docker.io/token\",service=\"registry.docker.io\"");
+                return challenge;
+            }
+
+            return request.RequestUri.AbsolutePath switch
+            {
+                "/v2/library/alpine/tags/list" => Json("""{ "tags": ["3", "20250108", "20261128", "latest"] }"""),
+                "/v2/library/ubuntu/tags/list" => Json("""{ "tags": ["20.04", "22.04", "24.04", "24.04.1", "latest"] }"""),
+                "/v2/library/traefik/tags/list" => Json("""{ "tags": ["2.12", "v2.10", "v2.11", "v3", "v3.0.1"] }"""),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+            };
+        });
+
+        var (exitCode, _) = await RunAsync(CreateServices(registry), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["FROM alpine:3", "FROM ubuntu:24.04", "FROM traefik:v2.11"], await File.ReadAllLinesAsync(dockerfile, XunitCancellationToken));
+        Assert.Equal("FROM ubuntu:24.04", await File.ReadAllTextAsync(tempDir / "b/Dockerfile", XunitCancellationToken));
+
+        // For each image: the request that is rejected, the token, and the tags
+        Assert.HasCount(9, registry.Requests);
+    }
+
+    [Fact]
+    public async Task DockerImage_AnonymousAccessIsRejected()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync("Dockerfile", "FROM registry.example.com/app:1.0", XunitCancellationToken);
+
+        using var registry = new FakeHttpMessageHandler(static _ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        var (exitCode, console) = await RunAsync(CreateServices(registry), "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("The registry 'registry.example.com' does not give an anonymous access to 'app'", console.Error);
+    }
+
+    [Theory]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": "Published by mistake" } }""", "1.1.0", "^1.0.0", "^1.1.0")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": true } }""", null, "^1.0.0", "^1.1.0")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "9.0.0": { "deprecated": "" } }""", null, "^1.0.0", "^9.0.0")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "2.0.0": {} }""", "1.1.0", "^1.0.0", "^1.1.0")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "2.0.0": {} }""", "1.1.0", "^1.1.0", null)]
+    // The current version is already greater than 'latest'
+    [InlineData("""{ "1.0.0": {}, "2.0.0": {}, "2.1.0": {} }""", "1.0.0", "^2.0.0", "^2.1.0")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": { "deprecated": "a" }, "2.0.0": { "deprecated": "b" } }""", "1.0.0", "^1.0.0", null)]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "2.0.0": {} }""", "2.0.0", "1", "2")]
+    [InlineData("""{ "1.0.0": {}, "1.1.0": {}, "2.0.0": {} }""", "2.0.0", "1.0", "2.0")]
+    [InlineData("""{ "1.0.0": {}, "1.9.0": {} }""", "1.9.0", "1", null)]
+    [InlineData("""{ "1.1.0": {}, "3.1.0": {} }""", "3.1.0", "^1.1", "^3.1.0")]
+    public async Task Npm_VersionSelection(string versions, string? latest, string currentVersion, string? expectedVersion)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(context => context.Response.WriteAsync($$"""{ "name": "a", "dist-tags": { {{(latest is null ? "" : $"\"latest\": \"{latest}\"")}} }, "versions": {{versions}} }"""));
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        var packageFile = await tempDir.CreateTextFileAsync("package.json", $$"""{ "dependencies": { "a": "{{currentVersion}}" } }""", XunitCancellationToken);
+
+        var (exitCode, _) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
+
+        Assert.Equal(0, exitCode);
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(packageFile, XunitCancellationToken));
+        Assert.Equal(expectedVersion ?? currentVersion, json.RootElement.GetProperty("dependencies").GetProperty("a").GetString());
+    }
+
+    [Fact]
+    public async Task Npm_LatestVersionIsTooRecent()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(context => context.Response.WriteAsync($$"""
+            {
+              "name": "a",
+              "dist-tags": { "latest": "1.2.0" },
+              "versions": { "1.0.0": {}, "1.1.0": {}, "1.2.0": {}, "2.0.0": {} },
+              "time": { "created": "2020-01-01T00:00:00Z", "1.1.0": "2020-01-01T00:00:00Z", "1.2.0": "{{DateTime.UtcNow.AddDays(-1):O}}", "2.0.0": "2020-01-01T00:00:00Z" }
+            }
+            """));
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "a": "1.0.0" } }""", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("-> 1.1.0", console.Output);
+    }
+
+    [Fact]
+    public async Task Npm_UnpublishedPackage()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(context => context.Response.WriteAsync("""{ "_id": "x", "name": "x", "time": { "created": "2020-01-01T00:00:00Z", "unpublished": { "time": "2020-01-01T00:00:00Z", "versions": ["1.0.0"] } } }"""));
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "x": "1.0.0" } }""", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"The package 'x' was unpublished from '{server.Url}x'", console.Error);
+    }
+
+    [Fact]
+    public async Task Npm_PackageIsDownloadedOncePerRegistry()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server1 = await RegistryServer.StartAsync(WritePackageAsync);
+        await using var server2 = await RegistryServer.StartAsync(WritePackageAsync);
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server1.Url}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("other/.npmrc", $"registry={server2.Url}", XunitCancellationToken);
+        for (var i = 0; i < 5; i++)
+        {
+            await tempDir.CreateTextFileAsync($"{i}/package.json", """{ "dependencies": { "a": "1.0.0", "missing": "1.0.0" } }""", XunitCancellationToken);
+            await tempDir.CreateTextFileAsync($"other/{i}/package.json", """{ "dependencies": { "a": "1.0.0" } }""", XunitCancellationToken);
+        }
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("10 dependencies updated, 5 failed", console.Output);
+        Assert.Equal(["/a", "/missing"], server1.Requests.Select(request => request.Path).Order(StringComparer.Ordinal));
+        Assert.Equal(["/a"], server2.Requests.Select(request => request.Path));
+
+        // The failure is kept too, and each dependency reports it
+        Assert.Equal(5, console.Error.Split('\n').Count(line => line.StartsWith("Unable to update Npm:missing", StringComparison.Ordinal)));
+
+        static Task WritePackageAsync(HttpContext context)
+        {
+            if (context.Request.Path == "/a")
+                return context.Response.WriteAsync("""{ "name": "a", "versions": { "1.0.0": {}, "2.0.0": {} } }""");
+
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Npm_ResponseThatNeverEnds()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(async context =>
+        {
+            if (context.Request.Path == "/b")
+            {
+                await context.Response.WriteAsync("""{ "name": "b", "versions": { "1.0.0": {}, "2.0.0": {} } }""");
+                return;
+            }
+
+            context.Response.ContentLength = 1000;
+            await context.Response.WriteAsync("{");
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        });
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "a": "1.0.0", "b": "1.0.0" } }""", XunitCancellationToken);
+
+        var services = new UpdaterServices { RequestTimeout = TimeSpan.FromSeconds(2) };
+        var (exitCode, console) = await RunAsync(services, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"The response of '{server.Url}a' was not complete after 2 seconds", console.Error);
+        Assert.Contains("1 dependencies updated, 1 failed", console.Output);
+    }
+
+    [Fact]
+    public async Task RegistryHttpClient_CancellationIsNotATimeout()
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        await using var server = await RegistryServer.StartAsync(async context =>
+        {
+            context.Response.ContentLength = 1000;
+            await context.Response.WriteAsync("{");
+            await context.Response.Body.FlushAsync();
+            await cancellationTokenSource.CancelAsync();
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        });
+
+        using var httpClient = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, server.Url);
+        var client = new RegistryHttpClient(httpClient, Timeout.InfiniteTimeSpan);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendAsync(request, static (response, cancellationToken) => response.Content.ReadAsStringAsync(cancellationToken), cancellationTokenSource.Token));
+    }
+
+    [Theory]
+    [InlineData("_authToken", "Bearer fake-token")]
+    [InlineData("_auth", "Basic fake-token")]
+    public async Task Npm_CredentialsAreSentToTheirRegistryOnly(string credentialName, string expectedAuthorization)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var otherServer = await RegistryServer.StartAsync(WritePackageAsync);
+        await using var server = await RegistryServer.StartAsync(context =>
+        {
+            if (context.Request.Path == "/npm/redirected")
+            {
+                context.Response.Redirect(otherServer.Url + "redirected");
+                return Task.CompletedTask;
+            }
+
+            return WritePackageAsync(context);
+        });
+        await tempDir.CreateTextFileAsync(".npmrc", $"""
+            registry={server.Url}npm/
+            @other:registry={otherServer.Url}
+            @path:registry={server.Url}public/
+            //127.0.0.1:{server.Url.Port}/npm/:{credentialName}=fake-token
+            """, XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "private": "1.0.0", "redirected": "1.0.0", "@other/a": "1.0.0", "@path/a": "1.0.0" } }""", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("4 dependencies updated", console.Output);
+        Assert.Equal(
+            [("/npm/private", expectedAuthorization), ("/npm/redirected", expectedAuthorization), ("/public/@path/a", "")],
+            server.Requests.OrderBy(request => request.Path, StringComparer.Ordinal));
+        Assert.Equal([("/@other/a", ""), ("/redirected", "")], otherServer.Requests.OrderBy(request => request.Path, StringComparer.Ordinal));
+
+        static Task WritePackageAsync(HttpContext context) => context.Response.WriteAsync("""{ "versions": { "1.0.0": {}, "2.0.0": {} } }""");
+    }
+
+    [Fact]
+    public async Task Npm_EnvironmentVariables()
+    {
+        using var token = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(context =>
+        {
+            if (context.Request.Headers.Authorization == "Bearer fake-secret")
+                return context.Response.WriteAsync("""{ "versions": { "1.0.0": {}, "2.0.0": {} } }""");
+
+            context.Response.StatusCode = context.Request.Path == "/hidden" ? StatusCodes.Status404NotFound : StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        });
+        await tempDir.CreateTextFileAsync(".npmrc", $$"""
+            registry={{server.Url}}
+            //127.0.0.1:{{server.Url.Port}}/:_authToken=${{{token.Name}}}
+            """, XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "private": "1.0.0", "hidden": "1.0.0" } }""", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0");
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"The registry returned 401 for '{server.Url}private'", console.Error);
+        Assert.Contains($"The package 'hidden' was not found on '{server.Url}hidden'", console.Error);
+        Assert.Contains($"'--allow-environment-variable {token.Name}'", console.Error);
+        Assert.DoesNotContain("fake-secret", console.Error);
+        Assert.All(server.Requests, request => Assert.Empty(request.Authorization));
+
+        (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--minimum-age", "0", "--allow-environment-variable", "OTHER", token.Name);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("2 dependencies updated", console.Output);
+    }
+
+    [Fact]
+    public async Task Npm_EnvironmentVariableInTheRegistryUrl()
+    {
+        using var variable = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(context => context.Response.WriteAsync("""{ "versions": { "1.0.0": {}, "2.0.0": {} } }"""));
+        await tempDir.CreateTextFileAsync(".npmrc", $$"""registry={{server.Url}}${{{variable.Name}}}/""", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "a": "1.0.0" } }""", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, "list", "--directory", tempDir.FullPath, "--upgradable", "--minimum-age", "0");
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"it uses the environment variable '{variable.Name}'", console.Error);
+        Assert.Empty(server.Requests);
+
+        (exitCode, _) = await RunAsync(services: null, "list", "--directory", tempDir.FullPath, "--upgradable", "--minimum-age", "0", "--allow-environment-variable", variable.Name);
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["/fake-secret/a"], server.Requests.Select(request => request.Path));
+    }
+
+    [Theory]
+    [InlineData("${NAME}", "fake-secret")]
+    [InlineData("a${NAME}b", "afake-secretb")]
+    [InlineData("${UNDEFINED?}a", "a")]
+    [InlineData(@"\${NAME}", "${NAME}")]
+    [InlineData(@"\\${NAME}", @"\fake-secret")]
+    [InlineData("$NAME", "$NAME")]
+    [InlineData("${NAME", "${NAME")]
+    [InlineData("${UNDEFINED}", null)]
+    public async Task NpmPackageSourceResolver_ExpandsAllowedVariables(string value, string? expectedToken)
+    {
+        using var variable = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        var packageFile = await tempDir.CreateTextFileAsync("package.json", "{}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync(".npmrc", "//registry.npmjs.org/:_authToken=" + value.Replace("NAME", variable.Name, StringComparison.Ordinal).Replace("UNDEFINED", variable.Name + "_UNDEFINED", StringComparison.Ordinal), XunitCancellationToken);
+
+        var policy = new ConfigurationFilePolicy(tempDir.FullPath, [variable.Name, variable.Name + "_UNDEFINED"]);
+        var source = NpmPackageSourceResolver.Resolve(packageFile, "a", declaredRegistry: null, policy);
+
+        Assert.Equal(expectedToken?.Replace("NAME", variable.Name, StringComparison.Ordinal), source.Authorization?.Parameter);
+        Assert.Equal(expectedToken is null, source.CredentialsError?.Contains("is not set", StringComparison.Ordinal) is true);
+    }
+
+    [Theory]
+    [InlineData("//example.com/:_authToken", "https://example.com/npm/", "a", true)]
+    [InlineData("//example.com:_authToken", "https://example.com/npm/", "a", true)]
+    [InlineData("//example.com/npm:_authToken", "https://example.com/npm/", "a", true)]
+    [InlineData("//example.com/npm/:_authToken", "https://EXAMPLE.com:443/npm", "@s/a", true)]
+    [InlineData("//example.com/np/:_authToken", "https://example.com/npm/", "a", false)]
+    [InlineData("//example.com/npm/:_authToken", "https://example.com/", "a", false)]
+    [InlineData("//example.com/npm/:_authToken", "https://example.com:8443/npm/", "a", false)]
+    [InlineData("//example.com/npm/:_authToken", "https://example.com.evil.test/npm/", "a", false)]
+    [InlineData("//example.com/npm/:_authToken", "https://example.com/npm/", "../a", false)]
+    [InlineData("//example.com/npm/:_authToken", "https://example.com/npm/", "//evil.test/npm/a", false)]
+    [InlineData("_authToken", "https://example.com/npm/", "a", false)]
+    public async Task NpmPackageSourceResolver_CredentialsBelongToAHostAndAPath(string key, string registry, string packageName, bool expectedResult)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var packageFile = await tempDir.CreateTextFileAsync("package.json", "{}", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={registry}\n{key}=fake-token\n", XunitCancellationToken);
+
+        var source = NpmPackageSourceResolver.Resolve(packageFile, packageName, declaredRegistry: null, ConfigurationFilePolicy.Strict);
+
+        Assert.Equal(expectedResult ? "Bearer fake-token" : null, source.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task ConfigurationFilesAboveTheRepositoryCanUseVariables()
+    {
+        using var variable = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync(".npmrc", $$"""//registry.npmjs.org/:_authToken=${{{variable.Name}}}""", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("nuget.config", $"""
+            <configuration>
+              <packageSources>
+                <add key="user" value="https://user.test/v3/index.json" />
+                <add key="overridden" value="https://overridden.test/v3/index.json" />
+              </packageSources>
+              <packageSourceCredentials>
+                <user>
+                  <add key="Username" value="user" />
+                  <add key="ClearTextPassword" value="%{variable.Name}%" />
+                </user>
+                <overridden>
+                  <add key="Username" value="user" />
+                  <add key="ClearTextPassword" value="%{variable.Name}%" />
+                </overridden>
+              </packageSourceCredentials>
+            </configuration>
+            """, XunitCancellationToken);
+
+        // The URL of this source belongs to the repository, so it must not receive the password of the user
+        await tempDir.CreateTextFileAsync("repo/nuget.config", """
+            <configuration>
+              <packageSources>
+                <add key="overridden" value="https://repository.test/v3/index.json" />
+              </packageSources>
+            </configuration>
+            """, XunitCancellationToken);
+        var projectFile = await tempDir.CreateTextFileAsync("repo/a.csproj", "<Project />", XunitCancellationToken);
+        var policy = new ConfigurationFilePolicy(tempDir / "repo", []);
+
+        var npmSource = NpmPackageSourceResolver.Resolve(projectFile, "a", declaredRegistry: null, policy);
+        Assert.Equal("fake-secret", npmSource.Authorization?.Parameter);
+
+        var resolution = NuGetPackageSourceResolver.Resolve(projectFile, "a", policy);
+        var source = Assert.Single(resolution.PackageSources);
+        Assert.Equal("https://user.test/v3/index.json", source.Source);
+        Assert.Equal("fake-secret", source.Credentials?.Password);
+        Assert.Contains("The NuGet source 'overridden' is not used", Assert.Single(resolution.SkippedSources));
+    }
+
+    [Fact]
+    public async Task NuGet_EnvironmentVariableInTheUrl()
+    {
+        using var variable = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(static context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        });
+        await tempDir.CreateTextFileAsync("nuget.config", $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="x" value="{server.Url}%{variable.Name}%/index.json" allowInsecureConnections="true" />
+              </packageSources>
+            </configuration>
+            """, XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("a.csproj", """<Project><ItemGroup><PackageReference Include="A" Version="1.0.0" /></ItemGroup></Project>""", XunitCancellationToken);
+
+        foreach (var command in (string[][])[["update"], ["list", "--upgradable"]])
+        {
+            var (exitCode, console) = await RunAsync(services: null, [.. command, "--directory", tempDir.FullPath]);
+            Assert.Equal(1, exitCode);
+            Assert.Contains($"The NuGet source 'x' is not used because it uses the environment variable '{variable.Name}'", console.Error);
+            Assert.Contains($"'--allow-environment-variable {variable.Name}'", console.Error);
+        }
+
+        Assert.Empty(server.Requests);
+
+        await RunAsync(services: null, "update", "--directory", tempDir.FullPath, "--allow-environment-variable", variable.Name);
+        Assert.Contains(server.Requests, static request => request.Path is "/fake-secret/index.json");
+    }
+
+    [Fact]
+    public async Task NuGetPackageSourceResolver_EnvironmentVariables()
+    {
+        using var password = new TemporaryEnvironmentVariable("fake-secret");
+        using var sourceCredentials = new TemporaryEnvironmentVariable("Username=user;Password=fake-secret", prefix: "NuGetPackageSourceCredentials_");
+        var sourceCredentialsName = sourceCredentials.Name["NuGetPackageSourceCredentials_".Length..];
+        await using var tempDir = TemporaryDirectory.Create();
+        var projectFile = await tempDir.CreateTextFileAsync("a.csproj", "<Project />", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("nuget.config", $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="Encoded" value="https://encoded.test/My%20Feed%20Name/index.json" />
+                <add key="With Password" value="https://password.test/index.json" />
+                <add key="{sourceCredentialsName}" value="https://credentials.test/index.json" />
+              </packageSources>
+              <packageSourceCredentials>
+                <With_x0020_Password>
+                  <add key="Username" value="user" />
+                  <add key="ClearTextPassword" value="%{password.Name}%" />
+                </With_x0020_Password>
+              </packageSourceCredentials>
+            </configuration>
+            """, XunitCancellationToken);
+
+        var resolution = NuGetPackageSourceResolver.Resolve(projectFile, "a", new ConfigurationFilePolicy(tempDir.FullPath, []));
+        Assert.Equal(["https://encoded.test/My%20Feed%20Name/index.json"], Urls(resolution.PackageSources));
+        Assert.HasCount(2, resolution.SkippedSources);
+        Assert.Contains($"--allow-environment-variable {password.Name}'", resolution.SkippedSources[0]);
+        Assert.Contains($"--allow-environment-variable {sourceCredentials.Name}'", resolution.SkippedSources[1]);
+
+        resolution = NuGetPackageSourceResolver.Resolve(projectFile, "a", new ConfigurationFilePolicy(tempDir.FullPath, [password.Name, sourceCredentials.Name]));
+        Assert.Equal([null, "fake-secret", "fake-secret"], resolution.PackageSources.Select(source => source.Credentials?.Password));
+        Assert.Empty(resolution.SkippedSources);
+    }
+
+    [Fact]
+    public async Task NuGet_DeprecatedVersionsAreNotUsed_AndPackageIsDownloadedOnce()
+    {
+        using var variable = new TemporaryEnvironmentVariable("fake-secret");
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(static context =>
+        {
+            var url = $"http://{context.Request.Host}";
+            var content = context.Request.Path.Value switch
+            {
+                "/index.json" => $$"""{ "version": "3.0.0", "resources": [ { "@id": "{{url}}/registration/", "@type": "RegistrationsBaseUrl/3.6.0" } ] }""",
+                "/registration/a/index.json" => $$"""
+                    {
+                      "count": 1,
+                      "items": [
+                        {
+                          "@id": "{{url}}/registration/a/index.json#page",
+                          "count": 3,
+                          "lower": "1.0.0",
+                          "upper": "9.0.0",
+                          "items": [
+                            { "catalogEntry": { "id": "A", "version": "1.0.0", "published": "2020-01-01T00:00:00Z" } },
+                            { "catalogEntry": { "id": "A", "version": "1.1.0", "published": "2020-01-01T00:00:00Z" } },
+                            { "catalogEntry": { "id": "A", "version": "9.0.0", "published": "2020-01-01T00:00:00Z", "deprecation": { "reasons": ["CriticalBugs"] } } }
+                          ]
+                        }
+                      ]
+                    }
+                    """,
+                _ => null,
+            };
+
+            if (content is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return Task.CompletedTask;
+            }
+
+            context.Response.ContentType = "application/json";
+            return context.Response.WriteAsync(content);
+        });
+
+        // The source that cannot be used is reported once, and does not prevent the use of the other one
+        await tempDir.CreateTextFileAsync("nuget.config", $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="feed" value="{server.Url}index.json" allowInsecureConnections="true" />
+                <add key="skipped" value="{server.Url}%{variable.Name}%/index.json" allowInsecureConnections="true" />
+              </packageSources>
+            </configuration>
+            """, XunitCancellationToken);
+        foreach (var name in (string[])["a", "b", "c"])
+        {
+            await tempDir.CreateTextFileAsync($"{name}/{name}.csproj", """<Project><ItemGroup><PackageReference Include="A" Version="1.0.0" /></ItemGroup></Project>""", XunitCancellationToken);
+        }
+
+        var (exitCode, console) = await RunAsync(services: null, "update", "--directory", tempDir.FullPath);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("-> 1.1.0", console.Output);
+        Assert.Contains("3 dependencies updated, 1 failed", console.Output);
+        Assert.Single(server.Requests, static request => request.Path is "/registration/a/index.json");
+        Assert.DoesNotContain(server.Requests, static request => request.Path.Contains("fake-secret", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("package-lock.json", "outer/repo", null, false)]
+    [InlineData("package-lock.json", "outer/repo", "outer/repo", false)]
+    // The lock file of an npm workspace is at the root of the repository
+    [InlineData("package-lock.json", "outer/repo", "outer", true)]
+    [InlineData("package-lock.json", "outer", null, true)]
+    [InlineData(".github/workflows/actions.lock", "outer/repo", null, false)]
+    [InlineData(".github/workflows/actions.lock", "outer/repo", "outer", true)]
+    [InlineData(".github/workflows/actions.lock", "outer", null, true)]
+    public async Task UpdateLockFiles_DoesNotLeaveTheRepository(string lockFile, string directory, string? gitRepository, bool expectedResult)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync("outer/" + lockFile, "workflows:\n  .github/workflows/ci.yml: []\n", XunitCancellationToken);
+        if (gitRepository is not null)
+        {
+            Directory.CreateDirectory(tempDir / gitRepository / ".git");
+        }
+
+        Dependency[] dependencies =
+        [
+            new("a", "1.0.0", DependencyType.Npm, nameLocation: null, new FakeLocation(tempDir / "outer/repo/packages/a/package.json")),
+            new("b", "1.0.0", DependencyType.Npm, nameLocation: null, new FakeLocation(tempDir / "outer/repo/packages/b/package.json")),
+            new("a/b", "v1", DependencyType.GitHubActions, nameLocation: null, new FakeLocation(tempDir / "outer/repo/actions/c/action.yml")),
+        ];
+
+        var processes = new ProcessRecorder(exitCode: 0);
+        var context = new UpdaterContext(new CommandDiagnostics(TextWriter.Null), new UpdaterServices { ProcessFactory = processes.Factory });
+        var root = tempDir / directory;
+        var repositoryRoot = Program.GetRepositoryRoot(root);
+        foreach (var updater in new PackageUpdater[] { new NpmPackageUpdater(context), new GitHubActionsUpdater(context) })
+        {
+            await updater.UpdateLockFileAsync(root, repositoryRoot, dependencies, XunitCancellationToken);
+        }
+
+        Assert.Equal(expectedResult ? [tempDir / "outer"] : [], processes.Processes.Select(process => FullPath.FromPath(process.WorkingDirectory)));
+    }
+
+    [Fact]
+    public async Task UpdateLockFiles_NuGet_DoesNotFollowTheLinks()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync("elsewhere/o.csproj", "<Project />", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("elsewhere/packages.lock.json", "{}", XunitCancellationToken);
+        var project = await tempDir.CreateTextFileAsync("lock/app/a.csproj", "<Project />", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("lock/app/packages.lock.json", "{}", XunitCancellationToken);
+        CreateDirectoryLink(tempDir / "lock/app/loop", tempDir / "lock");
+        CreateDirectoryLink(tempDir / "lock/ext", tempDir / "elsewhere");
+
+        var processes = new ProcessRecorder(exitCode: 0);
+        var context = new UpdaterContext(new CommandDiagnostics(TextWriter.Null), new UpdaterServices { ProcessFactory = processes.Factory });
+        var root = tempDir / "lock";
+        await new NuGetPackageUpdater(context).UpdateLockFileAsync(root, root, [new Dependency("a", "1.0.0", DependencyType.NuGet, nameLocation: null, new FakeLocation(project))], XunitCancellationToken);
+
+        Assert.Equal(["restore", project.Value, "--no-cache"], Assert.Single(processes.Processes).ArgumentList);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(null)]
+    public async Task UpdateLockFiles_FailureIsReported(int? commandExitCode)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await using var server = await RegistryServer.StartAsync(static context => context.Response.WriteAsync("""{ "versions": { "1.0.0": {}, "2.0.0": {} } }"""));
+        await tempDir.CreateTextFileAsync(".npmrc", $"registry={server.Url}", XunitCancellationToken);
+        foreach (var name in (string[])["a", "b"])
+        {
+            await tempDir.CreateTextFileAsync($"{name}/package.json", """{ "dependencies": { "a": "1.0.0" } }""", XunitCancellationToken);
+            await tempDir.CreateTextFileAsync($"{name}/package-lock.json", "{}", XunitCancellationToken);
+        }
+
+        var processes = new ProcessRecorder(commandExitCode);
+        var services = new UpdaterServices { ProcessFactory = processes.Factory };
+        var (exitCode, console) = await RunAsync(services, "update", "--directory", tempDir.FullPath, "--minimum-age", "0", "--update-lock-files");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("2 dependencies updated, 2 failed", console.Output);
+        Assert.Contains((tempDir / "a/package-lock.json").Value, console.Error);
+        Assert.Contains((tempDir / "b/package-lock.json").Value, console.Error);
+        Assert.Contains(commandExitCode is null ? "The command is not installed" : "The message of the command", console.Error);
+        Assert.HasCount(2, processes.Processes);
+    }
+
+    [Theory]
+    [InlineData("list")]
+    [InlineData("update")]
+    public async Task FileThatCannotBeRead(string command)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        var lockedFile = await tempDir.CreateTextFileAsync("a/package.json", """{ "dependencies": { "a": "1.0.0" } }""", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("b/package.json", """{ "dependencies": { "b": "latest" } }""", XunitCancellationToken);
+        await using var stream = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var (exitCode, console) = await RunAsync(services: null, command, "--directory", tempDir.FullPath);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"Unable to scan '{lockedFile}'", console.Error);
+        Assert.Contains("Npm:b@latest", console.Output);
+    }
+
+    [Theory]
+    [InlineData("does not exist", "--directory", "nonexistent-folder")]
+    [InlineData("Invalid dependency type '999'", "--dependency-type", "999")]
+    [InlineData("Invalid dependency type '1'", "--dependency-type", "NuGet,1")]
+    [InlineData("The minimum age must be at most 10675199 days", "--minimum-age", "20000000")]
+    [InlineData("'abc'", "--minimum-age", "abc")]
+    public async Task InvalidOptionValue(string expectedMessage, params string[] arguments)
+    {
+        foreach (var command in (string[])["list", "update"])
+        {
+            var (exitCode, console) = await RunAsync(services: null, [command, .. arguments]);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains(expectedMessage, console.Error);
+            Assert.DoesNotContain("Unhandled exception", console.Error);
+        }
+    }
+
+    [Theory]
+    [InlineData("NuGet", "Npm")]
+    [InlineData("nuget,npm")]
+    [InlineData("NuGet;Npm")]
+    [InlineData("NuGet Npm")]
+    public async Task SeveralDependencyTypes(params string[] values)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        await tempDir.CreateTextFileAsync("a.csproj", """<Project><ItemGroup><PackageReference Include="A" Version="1.0.0" /></ItemGroup></Project>""", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("package.json", """{ "dependencies": { "b": "1.0.0" } }""", XunitCancellationToken);
+        await tempDir.CreateTextFileAsync("Dockerfile", "FROM c:1.0.0", XunitCancellationToken);
+
+        var (exitCode, console) = await RunAsync(services: null, ["list", "--dependency-type", .. values, "--directory", tempDir.FullPath]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("2 dependencies found", console.Output);
+        Assert.DoesNotContain("DockerImage", console.Output);
+    }
+
+    [Fact]
+    public async Task FilesWithOnlyExclusions()
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        foreach (var name in (string[])["included", "excluded", "node_modules"])
+        {
+            await tempDir.CreateTextFileAsync($"{name}/package.json", $$"""{ "dependencies": { "{{name}}": "1.0.0" } }""", XunitCancellationToken);
+        }
+
+        var (exitCode, console) = await RunAsync(services: null, "list", "--directory", tempDir.FullPath, "--files", "!excluded/**/*");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("1 dependencies found", console.Output);
+        Assert.Contains("Npm:included", console.Output);
+    }
+
+    private async Task<(int ExitCode, ConsoleHelper Console)> RunAsync(UpdaterServices? services, params string[] arguments)
+    {
+        var console = new ConsoleHelper(_testOutputHelper);
+        var exitCode = await Program.MainImpl(arguments, console.ConfigureConsole, services);
+        return (exitCode, console);
+    }
+
+    private static UpdaterServices CreateServices(HttpMessageHandler handler) => new()
+    {
+        HttpClient = new HttpClient(handler, disposeHandler: false),
+        TimeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 6, 3, 0, 0, 0, TimeSpan.Zero)),
+    };
+
+    private static HttpResponseMessage Json(string content) => new() { Content = new StringContent(content) };
+
+    /// <summary>Creates a fake GitHub API with the tags of actions/checkout, whose commits are old.</summary>
+    private static FakeHttpMessageHandler CreateGitHubHandler(params (string Tag, string CommitSha)[] tags)
+    {
+        return new FakeHttpMessageHandler(request =>
+        {
+            Assert.Equal("api.github.com", request.RequestUri!.Host);
+            if (request.RequestUri.AbsolutePath.Equals("/repos/actions/checkout/tags", StringComparison.OrdinalIgnoreCase))
+                return Json(JsonSerializer.Serialize(tags.Select(static tag => new { name = tag.Tag, commit = new { sha = tag.CommitSha } })));
+
+            return Json("""{ "committer": { "date": "2020-01-01T00:00:00Z" } }""");
+        });
+    }
+
+    private static void CreateDirectoryLink(FullPath path, FullPath target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(path, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            global::Xunit.Assert.Skip("Symbolic links cannot be created on this machine: " + ex.Message);
+        }
+    }
+
+    private sealed class FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        /// <summary>The responses that replace the default one, by path.</summary>
+        public Dictionary<string, Func<HttpResponseMessage>> Responses { get; } = new(StringComparer.Ordinal);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(Responses.TryGetValue(request.RequestUri!.AbsolutePath, out var response) ? response() : send(request));
+        }
+    }
+
+    private sealed class RegistryServer : IAsyncDisposable
+    {
+        private readonly WebApplication _application;
+
+        private RegistryServer(WebApplication application) => _application = application;
+
+        public ConcurrentQueue<(string Path, string Authorization)> Requests { get; } = new();
+
+        public Uri Url { get; private set; } = null!;
+
+        public static async Task<RegistryServer> StartAsync(RequestDelegate handler)
+        {
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.Logging.ClearProviders();
+            var application = builder.Build();
+            application.Urls.Add("http://127.0.0.1:0");
+
+            var server = new RegistryServer(application);
+            application.Run(context =>
+            {
+                server.Requests.Enqueue((context.Request.Path.Value!, context.Request.Headers.Authorization.ToString()));
+                return handler(context);
+            });
+            await application.StartAsync(XunitCancellationToken);
+            server.Url = new Uri(application.Urls.Single());
+            return server;
+        }
+
+        public ValueTask DisposeAsync() => _application.DisposeAsync();
+    }
+
+    private sealed class ProcessRecorder
+    {
+        /// <param name="exitCode">The exit code of the processes, or <see langword="null"/> when they cannot start.</param>
+        public ProcessRecorder(int? exitCode)
+        {
+            Factory = new FakeProcessFactory(startInfo =>
+            {
+                Processes.Add(startInfo);
+                return exitCode is null
+                    ? throw new Win32Exception(2, "The command is not installed")
+                    : FakeProcess.Create(exitCode.Value, "", "The message of the command");
+            });
+        }
+
+        public IProcessFactory Factory { get; }
+
+        public List<ProcessStartInfo> Processes { get; } = [];
+    }
+
+    private sealed class TemporaryEnvironmentVariable : IDisposable
+    {
+        public TemporaryEnvironmentVariable(string value, string prefix = "")
+        {
+            Name = prefix + "MEZIANTOU_TEST_" + Guid.NewGuid().ToString("N");
+            Environment.SetEnvironmentVariable(Name, value);
+        }
+
+        public string Name { get; }
+
+        public void Dispose() => Environment.SetEnvironmentVariable(Name, value: null);
+    }
+
+    private sealed class FakeLocation(FullPath filePath) : Location(fileSystem: null!, filePath)
+    {
+        public override bool IsUpdatable => true;
+
+        protected override Task UpdateCoreAsync(string? oldValue, string newValue, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

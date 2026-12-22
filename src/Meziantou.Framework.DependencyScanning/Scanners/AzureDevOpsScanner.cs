@@ -1,4 +1,7 @@
+using Meziantou.Framework.DependencyScanning.Internals;
+using Meziantou.Framework.DependencyScanning.Locations;
 using Meziantou.Framework.Yaml.Nodes;
+using static Meziantou.Framework.DependencyScanning.Internals.AzurePipelinesExpression;
 using static Meziantou.Framework.DependencyScanning.Internals.YamlParserUtilities;
 
 namespace Meziantou.Framework.DependencyScanning.Scanners;
@@ -36,262 +39,11 @@ public sealed class AzureDevOpsScanner : DependencyScanner
         return false;
     }
 
-    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/pool?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-    private void ScanPool(YamlFile yaml, YamlNode node)
-    {
-        var poolNode = GetProperty(node, "pool", StringComparison.Ordinal);
-        var vmImageNode = GetProperty(poolNode, "vmImage", StringComparison.Ordinal);
-        var value = GetScalarValue(vmImageNode);
-        if (value is not null && yaml.TryMarkAsReported(vmImageNode))
-        {
-            yaml.Context.ReportDependency(this, name: null, version: value, DependencyType.AzureDevOpsVMPool, nameLocation: null, versionLocation: yaml.GetLocation(vmImageNode));
-        }
-    }
-
-    private void ScanTemplate(YamlFile yaml, YamlNode? node)
-    {
-        var templateNode = GetProperty(node, "template", StringComparison.Ordinal);
-        yaml.ReportDependencyWithSeparator(this, templateNode, DependencyType.AzureDevOpsTemplate, '@');
-    }
-
-    private void ScanStep(YamlFile yaml, YamlNode node)
-    {
-        var taskNode = GetProperty(node, "task", StringComparison.Ordinal);
-        yaml.ReportDependencyWithSeparator(this, taskNode, DependencyType.AzureDevOpsTask, '@');
-
-        ScanTemplate(yaml, node);
-    }
-
-    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/stages?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-    private void ScanStages(YamlFile yaml, YamlMapping node, HashSet<string> containerAliases)
-    {
-        var stagesNode = GetProperty(node, "stages", StringComparison.Ordinal);
-        if (stagesNode is YamlSequence stages)
-        {
-            foreach (var stage in stages)
-            {
-                ScanTemplate(yaml, stage);
-                ScanPool(yaml, stage);
-                ScanVariables(yaml, stage);
-                ScanJobs(yaml, stage, containerAliases);
-            }
-        }
-    }
-
-    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-    private void ScanJobs(YamlFile yaml, YamlNode node, HashSet<string> containerAliases)
-    {
-        var jobsNode = GetProperty(node, "jobs", StringComparison.Ordinal);
-        if (jobsNode is YamlSequence jobs)
-        {
-            foreach (var job in jobs)
-            {
-                ScanTemplate(yaml, job);
-                ScanPool(yaml, job);
-                ScanVariables(yaml, job);
-                ScanSteps(yaml, job);
-                ScanJobContainers(yaml, job, containerAliases, scanServices: true);
-                ScanDeploymentStrategy(yaml, job);
-            }
-        }
-    }
-
-    // strategy: runOnce|rolling|canary -> preDeploy|deploy|routeTraffic|postRouteTraffic|on.success|on.failure -> steps
-    private void ScanDeploymentStrategy(YamlFile yaml, YamlNode node)
-    {
-        if (GetProperty(node, "strategy", StringComparison.Ordinal) is not YamlMapping strategy)
-            return;
-
-        foreach (var strategyName in DeploymentStrategies)
-        {
-            var strategyNode = GetProperty(strategy, strategyName, StringComparison.Ordinal);
-            if (strategyNode is not YamlMapping)
-                continue;
-
-            foreach (var hookName in DeploymentLifecycleHooks)
-            {
-                ScanDeploymentHook(yaml, GetProperty(strategyNode, hookName, StringComparison.Ordinal));
-            }
-
-            var onNode = GetProperty(strategyNode, "on", StringComparison.Ordinal);
-            foreach (var hookName in DeploymentOnHooks)
-            {
-                ScanDeploymentHook(yaml, GetProperty(onNode, hookName, StringComparison.Ordinal));
-            }
-        }
-    }
-
-    private void ScanDeploymentHook(YamlFile yaml, YamlNode? hook)
-    {
-        if (hook is null)
-            return;
-
-        ScanPool(yaml, hook);
-        ScanSteps(yaml, hook);
-    }
-
-    private void ScanSteps(YamlFile yaml, YamlNode node)
-    {
-        var stepsNode = GetProperty(node, "steps", StringComparison.Ordinal);
-        if (stepsNode is YamlSequence steps)
-        {
-            foreach (var step in steps)
-            {
-                ScanStep(yaml, step);
-            }
-        }
-    }
-
-    private void ScanJobContainers(YamlFile yaml, YamlNode node, HashSet<string> containerAliases, bool scanServices)
-    {
-        ScanContainer(yaml, GetProperty(node, "container", StringComparison.Ordinal), containerAliases);
-
-        // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs-job?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-        // services: { <name>: <container resource alias | image | container> }
-        if (scanServices && GetProperty(node, "services", StringComparison.Ordinal) is YamlMapping services)
-        {
-            foreach (var service in services)
-            {
-                ScanContainer(yaml, service.Value, containerAliases);
-            }
-        }
-    }
-
-    private void ScanContainer(YamlFile yaml, YamlNode? containerNode, HashSet<string> containerAliases)
-    {
-        if (containerNode is YamlMapping container)
-        {
-            yaml.ReportDockerImage(this, GetProperty(container, "image", StringComparison.Ordinal));
-            return;
-        }
-
-        // container: <alias> references resources.containers[].container, whose image is reported from the resource.
-        // The resource may be declared in another file (the pipeline that includes a template), and the value may be an
-        // expression, so a value is only reported when it is certainly an image: it has a tag, a digest or a path.
-        if (GetScalarValue(containerNode) is { } alias && containerAliases.Contains(alias))
-            return;
-
-        yaml.ReportDockerImage(this, containerNode, requireQualifiedReference: true);
-    }
-
-    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/variables-template?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-    private void ScanVariables(YamlFile yaml, YamlNode? node)
-    {
-        if (GetProperty(node, "variables", StringComparison.Ordinal) is YamlSequence variables)
-        {
-            foreach (var variable in variables)
-            {
-                ScanTemplate(yaml, variable);
-            }
-        }
-    }
-
-    private static HashSet<string> GetContainerAliases(YamlNode node)
-    {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        if (GetProperty(node, "resources", StringComparison.Ordinal) is YamlMapping resources &&
-            GetProperty(resources, "containers", StringComparison.Ordinal) is YamlSequence containers)
-        {
-            foreach (var container in containers)
-            {
-                if (GetScalarValue(GetProperty(container, "container", StringComparison.Ordinal)) is { } alias)
-                {
-                    result.Add(alias);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private void ScanResources(YamlFile yaml, YamlNode node)
-    {
-        if (GetProperty(node, "resources", StringComparison.Ordinal) is YamlMapping resources)
-        {
-            if (GetProperty(resources, "containers", StringComparison.Ordinal) is YamlSequence containers)
-            {
-                foreach (var container in containers)
-                {
-                    var imageNode = GetProperty(container, "image", StringComparison.Ordinal);
-                    yaml.ReportDockerImage(this, imageNode);
-                }
-            }
-
-            if (GetProperty(resources, "repositories", StringComparison.Ordinal) is YamlSequence repositories)
-            {
-                foreach (var repository in repositories)
-                {
-                    var type = GetScalarValue(GetProperty(repository, "type", StringComparison.Ordinal));
-                    if (type is null || !RepositoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase))
-                        continue;
-
-                    // name is the repository name (project/repository for Azure Repos, owner/repository for GitHub and Bitbucket), ref is refs/heads/<branch> or refs/tags/<tag>
-                    var name = GetProperty(repository, "name", StringComparison.Ordinal);
-                    if (GetScalarValue(name) is not { } nameValue || !yaml.TryMarkAsReported(name))
-                        continue;
-
-                    var endpoint = GetScalarValue(GetProperty(repository, "endpoint", StringComparison.Ordinal));
-                    var alias = GetScalarValue(GetProperty(repository, "repository", StringComparison.Ordinal));
-                    var version = GetProperty(repository, "ref", StringComparison.Ordinal);
-                    yaml.Context.ReportDependency(
-                        this,
-                        name: nameValue,
-                        version: GetScalarValue(version),
-                        DependencyType.GitReference,
-                        nameLocation: yaml.GetLocation(name),
-                        versionLocation: yaml.GetLocation(version),
-                        tags: [],
-                        metadata: [
-                            KeyValuePair.Create<string, object?>("endpoint", endpoint),
-                            KeyValuePair.Create<string, object?>("repository", alias),
-                            KeyValuePair.Create<string, object?>("type", type),
-                        ]);
-                }
-            }
-
-            // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/resources-packages-package?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-            if (GetProperty(resources, "packages", StringComparison.Ordinal) is YamlSequence packages)
-            {
-                foreach (var package in packages)
-                {
-                    var type = GetScalarValue(GetProperty(package, "type", StringComparison.Ordinal));
-                    DependencyType? dependencyType = type switch
-                    {
-                        _ when string.Equals(type, "npm", StringComparison.OrdinalIgnoreCase) => DependencyType.Npm,
-                        _ when string.Equals(type, "NuGet", StringComparison.OrdinalIgnoreCase) => DependencyType.NuGet,
-                        _ => null,
-                    };
-
-                    if (dependencyType is null)
-                        continue;
-
-                    // name is <repository>/<package> on GitHub Packages
-                    var name = GetProperty(package, "name", StringComparison.Ordinal);
-                    if (GetScalarValue(name) is not { } nameValue || !yaml.TryMarkAsReported(name))
-                        continue;
-
-                    var version = GetProperty(package, "version", StringComparison.Ordinal);
-                    yaml.Context.ReportDependency(
-                        this,
-                        name: nameValue,
-                        version: GetScalarValue(version),
-                        dependencyType.Value,
-                        nameLocation: yaml.GetLocation(name),
-                        versionLocation: yaml.GetLocation(version),
-                        tags: [],
-                        metadata: [
-                            KeyValuePair.Create<string, object?>("package", GetScalarValue(GetProperty(package, "package", StringComparison.Ordinal))),
-                            KeyValuePair.Create<string, object?>("connection", GetScalarValue(GetProperty(package, "connection", StringComparison.Ordinal))),
-                            KeyValuePair.Create<string, object?>("type", type),
-                        ]);
-                }
-            }
-        }
-    }
-
     public override ValueTask ScanAsync(ScanFileContext context)
     {
-        var yaml = LoadYamlFile(context);
+        // Every YAML file is a candidate, including the ones that are not valid YAML on purpose, such as the templates of a Helm chart
+        var fileName = Path.GetFileName(context.FullPath.AsSpan()).TrimStart('.');
+        var yaml = LoadYamlFile(context, reportInvalidFile: fileName.StartsWith("azure-pipelines", StringComparison.OrdinalIgnoreCase));
         if (yaml is null)
             return ValueTask.CompletedTask;
 
@@ -300,21 +52,406 @@ public sealed class AzureDevOpsScanner : DependencyScanner
             if (document.Contents is not YamlMapping rootNode)
                 continue;
 
-            var containerAliases = GetContainerAliases(rootNode);
-            ScanPool(yaml, rootNode);
-            ScanVariables(yaml, rootNode);
-            ScanStages(yaml, rootNode, containerAliases);
-            ScanJobs(yaml, rootNode, containerAliases);
-            ScanSteps(yaml, rootNode);
+            var pipeline = new Pipeline(yaml, GetContainerAliases(rootNode));
+            ScanTemplateContent(pipeline, rootNode);
+            ScanVariables(pipeline, rootNode);
+
             // A pipeline with a single implicit job declares its steps and services at the root. A docker-compose file also
             // has a root services mapping, but no steps.
-            ScanJobContainers(yaml, rootNode, containerAliases, scanServices: GetProperty(rootNode, "steps", StringComparison.Ordinal) is not null);
-            ScanResources(yaml, rootNode);
+            ScanJobContainers(pipeline, rootNode, scanServices: GetPropertyValues(rootNode, "steps").Count > 0);
+            ScanResources(pipeline, rootNode);
+            ScanParameters(pipeline, rootNode);
 
             // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/extends?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
-            ScanTemplate(yaml, GetProperty(rootNode, "extends", StringComparison.Ordinal));
+            foreach (var extends in GetPropertyValues(rootNode, "extends"))
+            {
+                ScanTemplate(pipeline, extends);
+            }
         }
 
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>Scans the stages, the jobs, the steps and the pool of a pipeline, or the ones given to a template as parameters.</summary>
+    private void ScanTemplateContent(Pipeline pipeline, YamlNode node)
+    {
+        ScanPool(pipeline, node);
+        ScanStages(pipeline, node);
+        ScanJobs(pipeline, node);
+        ScanSteps(pipeline, node);
+    }
+
+    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/parameters?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+    private void ScanParameters(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var parameters in GetPropertyValues(node, "parameters"))
+        {
+            // parameters: { <name>: <default value> }
+            if (parameters is YamlMapping)
+            {
+                ScanTemplateContent(pipeline, parameters);
+                continue;
+            }
+
+            // parameters: [{ name: <name>, type: <type>, default: <default value> }]
+            foreach (var parameter in GetElements(parameters))
+            {
+                var type = GetPropertyValues(parameter, "type").Select(GetScalarValue).FirstOrDefault();
+                foreach (var defaultValue in GetPropertyValues(parameter, "default"))
+                {
+                    switch (type)
+                    {
+                        case "step":
+                            ScanStep(pipeline, defaultValue);
+                            break;
+
+                        case "stepList":
+                            ScanStepList(pipeline, defaultValue);
+                            break;
+
+                        case "job" or "deployment":
+                            ScanJob(pipeline, defaultValue);
+                            break;
+
+                        case "jobList" or "deploymentList":
+                            ScanJobList(pipeline, defaultValue);
+                            break;
+
+                        case "stage":
+                            ScanStage(pipeline, defaultValue);
+                            break;
+
+                        case "stageList":
+                            ScanStageList(pipeline, defaultValue);
+                            break;
+                    }
+                }
+            }
+        }
+    }
+
+    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/pool?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+    private void ScanPool(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var pool in GetPropertyValues(node, "pool"))
+        {
+            foreach (var vmImage in GetPropertyValues(pool, "vmImage"))
+            {
+                if (GetScalarValue(vmImage) is { } value && pipeline.Yaml.TryMarkAsReported(vmImage))
+                {
+                    ReportDependency(pipeline, name: null, nameLocation: null, value, pipeline.Yaml.GetLocation(vmImage), DependencyType.AzureDevOpsVMPool, metadata: []);
+                }
+            }
+        }
+    }
+
+    private void ScanTemplate(Pipeline pipeline, YamlNode node)
+    {
+        var templates = GetPropertyValues(node, "template");
+        foreach (var template in templates)
+        {
+            ReportReference(pipeline, template, DependencyType.AzureDevOpsTemplate);
+        }
+
+        // The stages, jobs, steps and pool a template receives, as in the pipelines that extend a template
+        if (templates.Count > 0)
+        {
+            foreach (var parameters in GetPropertyValues(node, "parameters"))
+            {
+                ScanTemplateContent(pipeline, parameters);
+            }
+        }
+    }
+
+    /// <summary>Reports a task or a template, <c>name@version</c>.</summary>
+    private void ReportReference(Pipeline pipeline, YamlNode node, DependencyType type)
+    {
+        var value = GetScalarValue(node);
+        if (string.IsNullOrEmpty(value))
+            return;
+
+        var separatorIndex = AzurePipelinesExpression.IndexOf(value, '@');
+        var name = separatorIndex < 0 ? value : value[..separatorIndex];
+
+        // The name is unknown until the pipeline runs
+        if (HasOnlyExpressions(name) || !pipeline.Yaml.TryMarkAsReported(node))
+            return;
+
+        var context = pipeline.Yaml.Context;
+        var nameLocation = AzurePipelinesExpression.Contains(name) ? new NonUpdatableLocation(context) : pipeline.Yaml.GetLocation(node, start: 0, length: name.Length);
+        var version = separatorIndex < 0 ? null : value[(separatorIndex + 1)..];
+        var versionLocation = version is null ? null : pipeline.Yaml.GetLocation(node, start: separatorIndex + 1, length: version.Length);
+        ReportDependency(pipeline, name, nameLocation, version, versionLocation, type, metadata: []);
+    }
+
+    private void ReportDependency(Pipeline pipeline, string? name, Location? nameLocation, string? version, Location? versionLocation, DependencyType type, ReadOnlySpan<KeyValuePair<string, object?>> metadata)
+    {
+        // A version that contains an expression is only known when the pipeline runs
+        var isResolved = version is null || !AzurePipelinesExpression.Contains(version);
+        pipeline.Yaml.Context.ReportDependency(
+            this,
+            name,
+            rawVersion: version,
+            resolvedVersion: isResolved ? version : null,
+            type,
+            nameLocation,
+            rawVersionLocation: versionLocation,
+            resolvedVersionLocation: isResolved ? versionLocation : null,
+            tags: [],
+            metadata);
+    }
+
+    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/stages?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+    private void ScanStages(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var stages in GetPropertyValues(node, "stages"))
+        {
+            ScanStageList(pipeline, stages);
+        }
+    }
+
+    private void ScanStageList(Pipeline pipeline, YamlNode stages)
+    {
+        foreach (var stage in GetElements(stages))
+        {
+            ScanStage(pipeline, stage);
+        }
+    }
+
+    private void ScanStage(Pipeline pipeline, YamlNode stage)
+    {
+        ScanTemplate(pipeline, stage);
+        ScanPool(pipeline, stage);
+        ScanVariables(pipeline, stage);
+        ScanJobs(pipeline, stage);
+    }
+
+    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+    private void ScanJobs(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var jobs in GetPropertyValues(node, "jobs"))
+        {
+            ScanJobList(pipeline, jobs);
+        }
+    }
+
+    private void ScanJobList(Pipeline pipeline, YamlNode jobs)
+    {
+        foreach (var job in GetElements(jobs))
+        {
+            ScanJob(pipeline, job);
+        }
+    }
+
+    private void ScanJob(Pipeline pipeline, YamlNode job)
+    {
+        ScanTemplate(pipeline, job);
+        ScanPool(pipeline, job);
+        ScanVariables(pipeline, job);
+        ScanSteps(pipeline, job);
+        ScanJobContainers(pipeline, job, scanServices: true);
+        ScanDeploymentStrategy(pipeline, job);
+    }
+
+    // strategy: runOnce|rolling|canary -> preDeploy|deploy|routeTraffic|postRouteTraffic|on.success|on.failure -> steps
+    private void ScanDeploymentStrategy(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var strategyNode in GetPropertyValues(node, "strategy"))
+        {
+            foreach (var strategy in DeploymentStrategies.SelectMany(name => GetPropertyValues(strategyNode, name)))
+            {
+                foreach (var hook in DeploymentLifecycleHooks.SelectMany(name => GetPropertyValues(strategy, name)))
+                {
+                    ScanDeploymentHook(pipeline, hook);
+                }
+
+                foreach (var on in GetPropertyValues(strategy, "on"))
+                {
+                    foreach (var hook in DeploymentOnHooks.SelectMany(name => GetPropertyValues(on, name)))
+                    {
+                        ScanDeploymentHook(pipeline, hook);
+                    }
+                }
+            }
+        }
+    }
+
+    private void ScanDeploymentHook(Pipeline pipeline, YamlNode hook)
+    {
+        ScanPool(pipeline, hook);
+        ScanSteps(pipeline, hook);
+    }
+
+    private void ScanSteps(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var steps in GetPropertyValues(node, "steps"))
+        {
+            ScanStepList(pipeline, steps);
+        }
+    }
+
+    private void ScanStepList(Pipeline pipeline, YamlNode steps)
+    {
+        foreach (var step in GetElements(steps))
+        {
+            ScanStep(pipeline, step);
+        }
+    }
+
+    private void ScanStep(Pipeline pipeline, YamlNode step)
+    {
+        foreach (var task in GetPropertyValues(step, "task"))
+        {
+            ReportReference(pipeline, task, DependencyType.AzureDevOpsTask);
+        }
+
+        ScanTemplate(pipeline, step);
+    }
+
+    private void ScanJobContainers(Pipeline pipeline, YamlNode node, bool scanServices)
+    {
+        foreach (var container in GetPropertyValues(node, "container"))
+        {
+            ScanContainer(pipeline, container);
+        }
+
+        if (!scanServices)
+            return;
+
+        // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs-job?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+        // services: { <name>: <container resource alias | image | container> }
+        foreach (var services in GetPropertyValues(node, "services"))
+        {
+            foreach (var (_, service) in GetProperties(services))
+            {
+                ScanContainer(pipeline, service);
+            }
+        }
+    }
+
+    private void ScanContainer(Pipeline pipeline, YamlNode? containerNode)
+    {
+        if (containerNode is YamlMapping)
+        {
+            foreach (var image in GetPropertyValues(containerNode, "image"))
+            {
+                pipeline.Yaml.ReportDockerImage(this, image);
+            }
+
+            return;
+        }
+
+        // container: <alias> references resources.containers[].container, whose image is reported from the resource.
+        // The resource may be declared in another file (the pipeline that includes a template), and the value may be an
+        // expression, so a value is only reported when it is certainly an image: it has a tag, a digest or a path.
+        if (GetScalarValue(containerNode) is { } alias && pipeline.ContainerAliases.Contains(alias))
+            return;
+
+        pipeline.Yaml.ReportDockerImage(this, containerNode, requireQualifiedReference: true);
+    }
+
+    // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/variables-template?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+    private void ScanVariables(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var variables in GetPropertyValues(node, "variables"))
+        {
+            // variables: { <name>: <value> } has no template
+            foreach (var variable in GetElements(variables))
+            {
+                ScanTemplate(pipeline, variable);
+            }
+        }
+    }
+
+    private static HashSet<string> GetContainerAliases(YamlNode node)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var container in GetResources(node, "containers"))
+        {
+            foreach (var alias in GetPropertyValues(container, "container"))
+            {
+                if (GetScalarValue(alias) is { } value)
+                {
+                    result.Add(value);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static List<YamlNode> GetResources(YamlNode node, string kind)
+    {
+        return [.. GetPropertyValues(node, "resources").SelectMany(resources => GetPropertyValues(resources, kind)).SelectMany(GetElements)];
+    }
+
+    private void ScanResources(Pipeline pipeline, YamlNode node)
+    {
+        foreach (var container in GetResources(node, "containers"))
+        {
+            foreach (var image in GetPropertyValues(container, "image"))
+            {
+                pipeline.Yaml.ReportDockerImage(this, image);
+            }
+        }
+
+        foreach (var repository in GetResources(node, "repositories"))
+        {
+            var type = GetScalarValue(GetFirstPropertyValue(repository, "type"));
+            if (type is null || !RepositoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            // name is the repository name (project/repository for Azure Repos, owner/repository for GitHub and Bitbucket), ref is refs/heads/<branch> or refs/tags/<tag>
+            ReportResource(pipeline, repository, versionPropertyName: "ref", DependencyType.GitReference,
+                KeyValuePair.Create<string, object?>("endpoint", GetScalarValue(GetFirstPropertyValue(repository, "endpoint"))),
+                KeyValuePair.Create<string, object?>("repository", GetScalarValue(GetFirstPropertyValue(repository, "repository"))),
+                KeyValuePair.Create<string, object?>("type", type));
+        }
+
+        // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/resources-packages-package?view=azure-pipelines&WT.mc_id=DT-MVP-5003978
+        foreach (var package in GetResources(node, "packages"))
+        {
+            var type = GetScalarValue(GetFirstPropertyValue(package, "type"));
+            DependencyType? dependencyType = type switch
+            {
+                _ when string.Equals(type, "npm", StringComparison.OrdinalIgnoreCase) => DependencyType.Npm,
+                _ when string.Equals(type, "NuGet", StringComparison.OrdinalIgnoreCase) => DependencyType.NuGet,
+                _ => null,
+            };
+
+            if (dependencyType is null)
+                continue;
+
+            // name is <repository>/<package> on GitHub Packages
+            ReportResource(pipeline, package, versionPropertyName: "version", dependencyType.Value,
+                KeyValuePair.Create<string, object?>("package", GetScalarValue(GetFirstPropertyValue(package, "package"))),
+                KeyValuePair.Create<string, object?>("connection", GetScalarValue(GetFirstPropertyValue(package, "connection"))),
+                KeyValuePair.Create<string, object?>("type", type));
+        }
+    }
+
+    private void ReportResource(Pipeline pipeline, YamlNode resource, string versionPropertyName, DependencyType type, params ReadOnlySpan<KeyValuePair<string, object?>> metadata)
+    {
+        var nameNode = GetFirstPropertyValue(resource, "name");
+        if (GetScalarValue(nameNode) is not { } name || (name.Length > 0 && HasOnlyExpressions(name)) || !pipeline.Yaml.TryMarkAsReported(nameNode))
+            return;
+
+        // Each branch of an expression can set another version. The dependencies share the location of the name, so that it follows its updates.
+        var nameLocation = AzurePipelinesExpression.Contains(name) ? new NonUpdatableLocation(pipeline.Yaml.Context) : pipeline.Yaml.GetLocation(nameNode);
+        var versions = GetPropertyValues(resource, versionPropertyName);
+        if (versions.Count is 0)
+        {
+            ReportDependency(pipeline, name, nameLocation, version: null, versionLocation: null, type, metadata);
+            return;
+        }
+
+        foreach (var version in versions)
+        {
+            ReportDependency(pipeline, name, nameLocation, GetScalarValue(version), pipeline.Yaml.GetLocation(version), type, metadata);
+        }
+    }
+
+    private static YamlNode? GetFirstPropertyValue(YamlNode node, string propertyName) => GetPropertyValues(node, propertyName).FirstOrDefault();
+
+    private sealed record Pipeline(YamlFile Yaml, HashSet<string> ContainerAliases);
 }

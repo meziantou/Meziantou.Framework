@@ -14,6 +14,8 @@ namespace Meziantou.Framework.DependencyScanning;
 internal class XmlLocation : Location, ILocationLineInfo
 {
     private readonly LineInfo _lineInfo;
+    private readonly string _elementName;
+    private readonly bool _isSingleText;
 
     public XmlLocation(IFileSystem fileSystem, string filePath, XElement element)
         : this(fileSystem, filePath, element, attribute: null)
@@ -24,6 +26,8 @@ internal class XmlLocation : Location, ILocationLineInfo
         : base(fileSystem, filePath)
     {
         XPath = XmlUtilities.CreateXPath(element);
+        _elementName = element.Name.LocalName;
+        _isSingleText = attribute is not null || XmlUtilities.HasOnlyText(element);
         _lineInfo = LineInfo.FromXObject((XObject?)attribute ?? element);
         AttributeName = attribute?.Name.LocalName;
     }
@@ -37,6 +41,8 @@ internal class XmlLocation : Location, ILocationLineInfo
         : base(fileSystem, filePath)
     {
         XPath = XmlUtilities.CreateXPath(element);
+        _elementName = element.Name.LocalName;
+        _isSingleText = attribute is not null || XmlUtilities.HasOnlyText(element);
         var lineInfo = LineInfo.FromXObject((XObject?)attribute ?? element);
         _lineInfo = lineInfo == default ? default : new LineInfo(lineInfo.LineNumber, lineInfo.LinePosition + Math.Max(column, 0));
         AttributeName = attribute?.Name.LocalName;
@@ -50,7 +56,8 @@ internal class XmlLocation : Location, ILocationLineInfo
     public int StartPosition { get; set; } = -1;
     public int Length { get; private set; } = -1;
 
-    public override bool IsUpdatable => CanWriteFile;
+    /// <remarks>The value of an element that holds a comment or a CDATA section does not map onto a single run of text.</remarks>
+    public override bool IsUpdatable => CanWriteFile && _isSingleText;
 
     private protected override bool TracksWrittenValue => true;
     int ILocationLineInfo.LineNumber => _lineInfo.LineNumber;
@@ -69,17 +76,16 @@ internal class XmlLocation : Location, ILocationLineInfo
         try
         {
             var file = await StreamUtilities.ReadForUpdateAsync(stream, isXml: true, cancellationToken).ConfigureAwait(false);
-            var (updatedContent, valueStart) = ReplaceValue(file.Text, oldValue, newValue);
+            var updatedContent = ReplaceValue(file.Text, oldValue, newValue);
             await StreamUtilities.WriteForUpdateAsync(stream, file, updatedContent, cancellationToken).ConfigureAwait(false);
 
             if (StartPosition >= 0)
             {
-                StartPosition = valueStart;
                 Length = newValue.Length;
             }
 
             SetCurrentValue(newValue);
-            NotifyValueReplaced(valueStart, oldValue.Length, newValue.Length);
+            NotifyValueReplaced(Math.Max(0, StartPosition), oldValue, newValue);
         }
         finally
         {
@@ -97,11 +103,47 @@ internal class XmlLocation : Location, ILocationLineInfo
         return string.Create(CultureInfo.InvariantCulture, $"{FilePath}:{XPath}/@{AttributeName}:{_lineInfo}");
     }
 
-    private (string Text, int ValueStart) ReplaceValue(string text, string oldValue, string newValue)
+    private XmlSyntaxNode? FindNode(XmlDocumentSyntax root)
+    {
+        // The path only holds indexes, so the name tells whether an element was inserted or removed before this one
+        var name = root.SelectSingleSyntaxNode(XPath) switch
+        {
+            XmlElementSyntax element => element.Name,
+            XmlEmptyElementSyntax element => element.Name,
+            _ => null,
+        };
+        if (name is null || !name.AsSpan(name.IndexOf(':', StringComparison.Ordinal) + 1).Equals(_elementName, StringComparison.Ordinal))
+            return null;
+
+        return root.SelectSingleSyntaxNode(AttributeName is null ? XPath : $"{XPath}/@{AttributeName}");
+    }
+
+    /// <summary>Determines whether the document holds a value at this location. A value that cannot be decoded, which cannot be updated either, is not checked.</summary>
+    private bool HoldsValue(string text, XmlDocumentSyntax root, string value)
+    {
+        var (sourceText, isAttribute) = FindNode(root) switch
+        {
+            XmlAttributeSyntax attribute => (text[attribute.ValueToken.SpanStart..attribute.ValueToken.Span.End], true),
+            XmlElementSyntax element when element.Content.All(child => child is XmlTextSyntax) => (element.GetInnerText(), false),
+            XmlElementSyntax => (null, false),
+            _ => ("", false),
+        };
+
+        return sourceText is null || !XmlUtilities.TryDecodeCharacterData(sourceText, isAttribute, out var currentValue, out _) || HoldsValue(currentValue, value);
+    }
+
+    private bool HoldsValue(string currentValue, string value)
+    {
+        if (StartPosition < 0)
+            return string.Equals(currentValue, value, StringComparison.Ordinal);
+
+        return StartPosition <= currentValue.Length && currentValue.AsSpan(StartPosition).StartsWith(value, StringComparison.Ordinal);
+    }
+
+    private string ReplaceValue(string text, string oldValue, string newValue)
     {
         var root = XmlSyntaxTree.ParseText(text).GetRoot();
-        var locationXPath = AttributeName is null ? XPath : $"{XPath}/@{AttributeName}";
-        var node = root.SelectSingleSyntaxNode(locationXPath) ?? throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
+        var node = FindNode(root) ?? throw new DependencyScannerException("Dependency not found. File was probably modified since last scan.");
         var (sourceStart, sourceEnd, isAttribute, quote) = node switch
         {
             XmlAttributeSyntax attribute => (attribute.ValueToken.SpanStart, attribute.ValueToken.Span.End, true, attribute.StartQuoteToken.Text is ['\''] ? '\'' : '"'),
@@ -116,19 +158,13 @@ internal class XmlLocation : Location, ILocationLineInfo
         if (!XmlUtilities.TryDecodeCharacterData(sourceText, isAttribute, out var currentValue, out var sourceOffsets))
             throw new DependencyScannerException($"The value '{sourceText}' contains an entity reference that cannot be resolved. The location cannot be mapped onto the file.");
 
-        int start;
-        if (StartPosition < 0)
-        {
-            if (!string.Equals(currentValue, oldValue, StringComparison.Ordinal))
-                throw new DependencyScannerException($"Expected value '{oldValue}' does not match the current value '{currentValue}'. The file was probably modified since last scan.");
+        // The locations that share the value follow the updates of each other, so the old value is never searched elsewhere
+        if (!HoldsValue(currentValue, oldValue))
+            throw new DependencyScannerException($"Expected value '{oldValue}' was not found at the recorded location in the current value '{currentValue}'. The file was probably modified since last scan.");
 
-            start = 0;
-        }
-        else
-        {
-            start = FindOldValue(currentValue, oldValue);
-        }
+        EnsureSiblingsHoldTheirValues((sibling, value) => sibling is not XmlLocation location || location.HoldsValue(text, root, value));
 
+        var start = Math.Max(0, StartPosition);
         var replaceStart = sourceOffsets[start];
         var replaceEnd = sourceOffsets[start + oldValue.Length];
         if (replaceStart < 0 || replaceEnd < 0)
@@ -144,41 +180,30 @@ internal class XmlLocation : Location, ILocationLineInfo
             escapedValue = string.Concat("&#xA;", escapedValue.AsSpan(1));
         }
 
-        return (string.Concat(text.AsSpan(0, replaceStart), escapedValue, text.AsSpan(replaceEnd)), start);
+        return string.Concat(text.AsSpan(0, replaceStart), escapedValue, text.AsSpan(replaceEnd));
     }
 
-    private protected override void OnSiblingValueReplaced(Location sibling, int start, int oldLength, int newLength)
+    private protected override void OnValueReplaced(Location other, int start, string oldValue, string newValue)
     {
-        if (sibling is XmlLocation other && StartPosition >= start + oldLength &&
-            string.Equals(other.XPath, XPath, StringComparison.Ordinal) &&
-            string.Equals(other.AttributeName, AttributeName, StringComparison.Ordinal) &&
-            string.Equals(other.FilePath, FilePath, StringComparison.Ordinal))
+        if (other is not XmlLocation location ||
+            !string.Equals(location.XPath, XPath, StringComparison.Ordinal) ||
+            !string.Equals(location.AttributeName, AttributeName, StringComparison.Ordinal) ||
+            !string.Equals(location.FilePath, FilePath, StringComparison.Ordinal))
         {
-            StartPosition += newLength - oldLength;
-        }
-    }
-
-    private int FindOldValue(string currentValue, string oldValue)
-    {
-        if (StartPosition <= currentValue.Length && oldValue.Length <= currentValue.Length - StartPosition &&
-            currentValue.AsSpan(StartPosition, oldValue.Length).Equals(oldValue, StringComparison.Ordinal))
-        {
-            return StartPosition;
+            return;
         }
 
-        // Several locations can share one value, such as the name and the version of Sdk="Name/1.0". Updating one of
-        // them moves the ones after it, so the value is searched again, but only where it can have moved to: anywhere
-        // after the recorded start when the value grew, or at its end when the value shrank. Anything before that window
-        // belongs to another part of the value, and the value is only replaced when it occurs exactly once in the window.
-        if (oldValue.Length > 0 && oldValue.Length <= currentValue.Length)
+        if (TryFollowValue(Math.Max(0, StartPosition), start, oldValue, newValue))
         {
-            var searchStart = Math.Max(0, Math.Min(StartPosition, currentValue.Length - oldValue.Length));
-            var index = currentValue.IndexOf(oldValue, searchStart, StringComparison.Ordinal);
-            if (index >= 0 && currentValue.IndexOf(oldValue, index + 1, StringComparison.Ordinal) < 0)
-                return index;
+            if (StartPosition >= 0)
+            {
+                Length = newValue.Length;
+            }
         }
-
-        throw new DependencyScannerException($"Expected value '{oldValue}' was not found at the recorded location in the current value '{currentValue}'. The file was probably modified since last scan.");
+        else if (StartPosition >= start + oldValue.Length)
+        {
+            StartPosition += newValue.Length - oldValue.Length;
+        }
     }
 
     private static (int Start, int End, bool IsAttribute, char Quote) GetElementContentSpan(string text, XmlElementSyntax element)

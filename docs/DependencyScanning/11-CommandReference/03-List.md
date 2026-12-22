@@ -20,10 +20,11 @@ List dependencies
 | Option | Description | Default |
 | --- | --- | --- |
 | `--directory <directory>` | Root directory |  |
-| `--files <files>` | Glob patterns to find files to scan |  |
+| `--files <files>` | Glob patterns to find files to scan. When all the patterns are exclusions, they apply to the default files |  |
 | `--dependency-type <dependency-type>` | Dependency types to include. Available values: Unknown, NuGet, Npm, PyPi, DockerImage, GitReference, DotNetSdk, DotNetTargetFramework, GitHubActions, AzureDevOpsVMPool, AzureDevOpsTask, AzureDevOpsTemplate, HelmChart, RubyGem, RenovateConfiguration, SwiftPackage, MSBuildProjectReference, DotNetAssemblyReference, AgentPlugin, AgentPluginMarketplace, RustCrate, GoModule, JavaPackage, PhpPackage |  |
 | `--exclude-git-ignored-files` | Exclude the files and the folders ignored by the .gitignore files and the .git/info/exclude file of the repository |  |
 | `--upgradable` | Only list dependencies that can be upgraded |  |
 | `--minimum-age <minimum-age>` | Minimum age in days for package versions to consider for update (default: 7). Use 0 or negative to disable filtering. Versions whose publication date is unknown are skipped, except for Docker images as registries don't expose publication dates at all. | `7` |
+| `--allow-environment-variable <allow-environment-variable>` | Names of the environment variables that the nuget.config and .npmrc files of the repository can use, such as the token of a private feed. These files also choose the servers that receive the values, so only use it on repositories you trust. By default, they cannot use any variable. |  |
 | `--format <Json\|Text>` | Output format. Available values: Text, Json |  |
 | `-?`, `-h`, `--help` | Show help and usage information |  |

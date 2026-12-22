@@ -45,8 +45,9 @@ public sealed class YarnLockFileDependencyScanner : DependencyScanner
         {
             stream = YamlStream.Load(new StringReader(text));
         }
-        catch
+        catch (YamlException ex)
         {
+            context.ReportInvalidFile(ex);
             return;
         }
 
@@ -66,7 +67,7 @@ public sealed class YarnLockFileDependencyScanner : DependencyScanner
                 if (resolution is null || !NpmPackageSpecifier.TrySplit(resolution, out var name, out var reference) || IsLocal(reference))
                     continue;
 
-                var version = reference.StartsWith("npm:", StringComparison.Ordinal) ? reference[4..] : GetScalarValue(GetProperty(value, "version", StringComparison.Ordinal));
+                var version = reference.StartsWith("npm:", StringComparison.Ordinal) ? GetRegistryVersion(reference) : GetScalarValue(GetProperty(value, "version", StringComparison.Ordinal));
                 if (string.IsNullOrEmpty(version))
                     continue;
 
@@ -134,6 +135,15 @@ public sealed class YarnLockFileDependencyScanner : DependencyScanner
         }
 
         return true;
+    }
+
+    /// <summary>Gets the version of a reference to the registry, such as <c>npm:1.0.0</c>.</summary>
+    private static string GetRegistryVersion(string reference)
+    {
+        // Yarn adds the URL of the archive when the registry serves it from an unusual one: npm:1.0.0::__archiveUrl=https%3A%2F%2F...
+        var version = reference["npm:".Length..];
+        var parametersIndex = version.IndexOf("::", StringComparison.Ordinal);
+        return parametersIndex < 0 ? version : version[..parametersIndex];
     }
 
     private static bool IsLocal(string reference)

@@ -44,7 +44,7 @@ public sealed class NpmLockFileDependencyScanner : DependencyScanner
 
             // The keys of packages are install paths, such as node_modules/a/node_modules/@scope/b
 
-            foreach (var (key, value) in packages)
+            foreach (var (key, value) in JsonNodeDocument.GetProperties(packages))
             {
                 // The root project ("") and the workspace folders are not installed from a registry
                 var nodeModulesIndex = key.LastIndexOf(NodeModulesSegment, StringComparison.Ordinal);
@@ -70,15 +70,16 @@ public sealed class NpmLockFileDependencyScanner : DependencyScanner
                     metadata: hasName ? [KeyValuePair.Create<string, object?>("alias", folderName)] : []);
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            context.ReportInvalidFile(ex);
         }
     }
 
     /// <summary>Reads the lockfile version 1 tree, where each package lists the packages installed in its own <c>node_modules</c> folder.</summary>
     private void ScanLockfileV1Dependencies(ScanFileContext context, JsonObject dependencies)
     {
-        foreach (var (folderName, value) in dependencies)
+        foreach (var (folderName, value) in JsonNodeDocument.GetProperties(dependencies))
         {
             if (value is not JsonObject entry)
                 continue;

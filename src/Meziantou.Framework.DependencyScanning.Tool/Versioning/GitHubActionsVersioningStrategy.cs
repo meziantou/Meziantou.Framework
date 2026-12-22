@@ -43,6 +43,9 @@ internal sealed class GitHubActionsVersioningStrategy : VersioningStrategy
         if (current is null || candidate is null)
             return false;
 
+        if (CalendarDate.IsChangeToDate(current.Major, candidate.Major))
+            return false;
+
         if (candidate <= current)
             return false;
 

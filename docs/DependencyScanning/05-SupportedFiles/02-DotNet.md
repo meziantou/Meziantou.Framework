@@ -9,7 +9,7 @@ Every `*.*proj` file (`.csproj`, `.vcxproj`, `.sqlproj`, `.wixproj`, `.esproj`, 
 
 | Written as | Reported as |
 | --- | --- |
-| `PackageReference`, `PackageDownload`, `GlobalPackageReference`, with `Version` or `VersionOverride` | [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) |
+| `PackageReference`, `PackageDownload`, `GlobalPackageReference`, `DotNetCliToolReference`, with `Version` or `VersionOverride` | [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) |
 | `PackageVersion` (central package management) | [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) |
 | `Sdk="Name/Version"`, `<Sdk Name="..." Version="..." />`, `<Import Sdk="..." Version="..." />` | [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) |
 | `TargetFramework`, `TargetFrameworks`, `TargetFrameworkVersion` | [DotNetTargetFramework](cref:Meziantou.Framework.DependencyScanning.DependencyType.DotNetTargetFramework), with no name |
@@ -17,6 +17,7 @@ Every `*.*proj` file (`.csproj`, `.vcxproj`, `.sqlproj`, `.wixproj`, `.esproj`, 
 
 - Like MSBuild, item types, metadata names and property names are case-insensitive (`<packagereference Include="A" version="1.0.0" />`), while keywords such as `ItemGroup` and `Include` are not.
 - An `Include` or `Update` list, such as `Include="A;B"`, is reported as one dependency per item, and names and versions are trimmed. When an item declares several packages, their shared version is not updatable.
+- A `PackageDownload` can list several versions, such as `Version="[1.0.0];[2.0.0]"`: each version is reported as a dependency.
 - An SDK without a version (`Sdk="Microsoft.NET.Sdk"`) is not reported: its version is built in or comes from `global.json`.
 - A version or a target framework that references a property, such as `Version="$(XunitVersion)"`, is resolved when the file defines the property once, in a `PropertyGroup` of the project without condition, with a literal value. The version location is the definition of the property, shared by every dependency that uses it. A property defined in another file, such as `Directory.Build.props`, defined with a condition, in a target or under `Choose`, or defined from other properties, is not resolved. Property functions (`$([System.DateTime]::Now)`) and item lists (`@(Items)`) are not resolved either. See [Properties and variables](01-Overview.md#properties-and-variables).
 
@@ -24,7 +25,7 @@ Every `*.*proj` file (`.csproj`, `.vcxproj`, `.sqlproj`, `.wixproj`, `.esproj`, 
 
 `packages.config` and `packages.<project>.config` are scanned by [PackagesConfigDependencyScanner](cref:Meziantou.Framework.DependencyScanning.Scanners.PackagesConfigDependencyScanner):
 
-- A `packages.<project>.config` file is associated with the `<project>.*proj` project of the same folder, and `packages.config` with the other projects of the folder. The package paths of the associated projects (`HintPath`, `Import` and `Error`) are reported too, as more [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) dependencies located in the project file, when the `<id>.<version>` folder is a whole path segment. Set [SearchForReferencesInAssociatedCsprojFiles](cref:Meziantou.Framework.DependencyScanning.Scanners.PackagesConfigDependencyScanner.SearchForReferencesInAssociatedCsprojFiles) to `false` on the scanner to skip the projects.
+- A `packages.<project>.config` file is associated with the `<project>.*proj` project of the same folder, and `packages.config` with the other projects of the folder. The package paths of the associated projects (`HintPath`, `Import`, `Error` and `Analyzer`) are reported too, as more [NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet) dependencies located in the project file, when the `<id>.<version>` folder is a whole path segment. Set [SearchForReferencesInAssociatedCsprojFiles](cref:Meziantou.Framework.DependencyScanning.Scanners.PackagesConfigDependencyScanner.SearchForReferencesInAssociatedCsprojFiles) to `false` on the scanner to skip the projects. A directory scan does not read a project that the [options of the scan](../04-ConfiguringTheScan.md#choose-the-files-and-the-folders) leave out, such as a file that `ShouldScanFilePredicate` rejects, a file that git ignores, or a link to a file outside the root folder.
 - The assembly version of a `Reference` (`Include="Name, Version=1.0.0.0"`) is not the package version: it is not reported as a dependency, and it is not changed when the package version is updated. It is in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `assemblyVersion` key, and its location, which accepts only valid assembly versions, under the `assemblyVersionLocation` key.
 
 ## Other .NET files

@@ -69,9 +69,11 @@ The library writes the value it is given: choosing the new version, for instance
 
 [Dependency.UpdateNameAsync](cref:Meziantou.Framework.DependencyScanning.Dependency.UpdateNameAsync) replaces the name, for instance to move to a renamed package or to another registry. It follows the same rules as [UpdateVersionAsync](cref:Meziantou.Framework.DependencyScanning.Dependency.UpdateVersionAsync), with [NameLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.NameLocation).
 
-The name and the version can be updated in any order, even when they share a line or a value, such as `FROM node:18`: each location follows the changes made by the other one.
+The locations found by one scan follow the changes made by each other. The name and the version can be updated in any order, even when they share a line or a value, such as `FROM node:18`, and so can several dependencies of the same file.
 
 ## An update never writes blindly
+
+An update only writes at the place recorded by the scan: it never searches for the value elsewhere in the file. When the file changed so that another dependency is at this place, the update is refused even if both have the same version, because the name found next to the version is checked too.
 
 Before it writes, an update checks that the file still holds the expected value at the location, and throws a [DependencyScannerException](cref:Meziantou.Framework.DependencyScanning.DependencyScannerException) without changing the file otherwise:
 

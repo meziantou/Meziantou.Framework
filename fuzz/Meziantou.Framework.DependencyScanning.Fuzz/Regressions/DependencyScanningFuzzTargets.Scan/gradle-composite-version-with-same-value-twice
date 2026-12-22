@@ -1,0 +1,23 @@
+def junitVersion = '5.10.0'
+ext.guavaVersion = "33.0.0"
+ext {
+    slf4jVersion = '5.10.0-2.0.9'
+    twiceVersion = '1.0.0'
+}
+ext['mockitoVersion'] = '5.8.0'
+twiceVersion = '1.1.0'
+def computedVersion = '1.0.' + patch
+
+ext['mockitoVersion'] = '5.8.0'
+dependencies {
+    implementation group: 'org.slf4j', name: 'slf4j-api', version: slf4jVersion
+    testImplementation "org.junit.jupiter:junit-jupiter-api:$junitVersion"
+    testImplementation "org.junit.jupiter:junit-jupiter-engine:${junitVersion}"
+    implementation "com.google.guava:guava:${project.ext.guavaVersion}"
+    implementation group: 'org.slf4j', name: 'slf4j-api', version: slf4jVersion
+    implementation "org.mockito:mockito-core:$mockitoVersion"
+    implementation "org.example:composite:$junitVersion-$slf4jVersion"
+    implementation "org.example:twice:$twiceVersion"
+    implementation "org.example:computed:$computedVersion"
+    implementation "org.example:property-path:$project.version"
+}

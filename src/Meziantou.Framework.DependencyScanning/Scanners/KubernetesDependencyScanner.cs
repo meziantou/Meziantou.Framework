@@ -30,12 +30,13 @@ public sealed class KubernetesDependencyScanner : DependencyScanner
 
     public override ValueTask ScanAsync(ScanFileContext context)
     {
-        // Every YAML file is a candidate, so the text is checked before it is parsed
+        // Every YAML file is a candidate, so the text is checked before it is parsed, and a file that is not valid is not reported
         var yaml = LoadYamlFile(context, text =>
             text.Contains("apiVersion", StringComparison.Ordinal) &&
             text.Contains("kind", StringComparison.Ordinal) &&
             text.Contains("containers", StringComparison.OrdinalIgnoreCase) &&
-            !text.Contains("{{", StringComparison.Ordinal));
+            !text.Contains("{{", StringComparison.Ordinal),
+            reportInvalidFile: false);
         if (yaml is null)
             return ValueTask.CompletedTask;
 

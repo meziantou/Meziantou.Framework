@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.DependencyScanning.Tool.Tests;
@@ -103,7 +102,7 @@ public sealed class MinimumAgeTests
     {
         var location = new RecordingLocation();
         var dependency = new Dependency("Sample.Package", "1.0.0", DependencyType.NuGet, nameLocation: null, versionLocation: location);
-        var updater = new FakePackageUpdater([new PackageVersion("2.0.0", PublishedDate: null)], versionsHavePublicationDates: false);
+        var updater = new FakePackageUpdater(CreateContext(minimumAge: 0), [new PackageVersion("2.0.0", PublishedDate: null)], versionsHavePublicationDates: false);
 
         var result = await updater.GetUpdatedVersionAsync(dependency, XunitCancellationToken);
 
@@ -117,7 +116,7 @@ public sealed class MinimumAgeTests
         // global.json reports its SDK version without a name; such dependencies must still be considered.
         var location = new RecordingLocation();
         var dependency = new Dependency(name: null, "1.0.0", DependencyType.DotNetSdk, nameLocation: null, versionLocation: location);
-        var updater = new FakePackageUpdater([new PackageVersion("2.0.0", PublishedDate: null)]);
+        var updater = new FakePackageUpdater(CreateContext(minimumAge: 0), [new PackageVersion("2.0.0", PublishedDate: null)]);
 
         var result = await updater.UpdateAsync(dependency, XunitCancellationToken);
 
@@ -131,6 +130,14 @@ public sealed class MinimumAgeTests
     [InlineData("~1.0.0", "~3.1.0")]
     [InlineData(">=1.0.0", ">=3.1.0")]
     [InlineData("=1.0.0", "=3.1.0")]
+    // '1' and '=1' mean any '1.x.x', so the new version must stay a range too
+    [InlineData("1", "3")]
+    [InlineData("1.0", "3.1")]
+    [InlineData("=1", "=3")]
+    [InlineData("^1.1", "^3.1.0")]
+    [InlineData("3", null)]
+    [InlineData("3.0", "3.1")]
+    [InlineData("3.1", null)]
     [InlineData(">1.0.0", null)]
     [InlineData("<2.0.0", null)]
     [InlineData("<=2.0.0", null)]
@@ -138,7 +145,7 @@ public sealed class MinimumAgeTests
     {
         var location = new RecordingLocation();
         var dependency = new Dependency("foo", currentVersion, DependencyType.Npm, nameLocation: null, versionLocation: location);
-        var updater = new FakePackageUpdater([new PackageVersion("1.0.0", PublishedDate: null), new PackageVersion("1.5.0", PublishedDate: null), new PackageVersion("3.1.0", PublishedDate: null)], versionsHavePublicationDates: false)
+        var updater = new FakePackageUpdater(CreateContext(minimumAge: 0), [new PackageVersion("1.0.0", PublishedDate: null), new PackageVersion("1.5.0", PublishedDate: null), new PackageVersion("3.1.0", PublishedDate: null)], versionsHavePublicationDates: false)
         {
             VersioningStrategy = NpmVersioningStrategy.Instance,
         };
@@ -154,17 +161,21 @@ public sealed class MinimumAgeTests
         var location = new RecordingLocation();
         var dependency = new Dependency("Sample.Package", "1.0.0", DependencyType.NuGet, nameLocation: null, versionLocation: location);
 
-        var updater = new FakePackageUpdater(versions, versionsHavePublicationDates)
-        {
-            MinimumAge = minimumAge,
-            TimeProvider = new FakeTimeProvider(Now),
-        };
+        var updater = new FakePackageUpdater(CreateContext(minimumAge), versions, versionsHavePublicationDates);
 
         var result = await updater.UpdateAsync(dependency, XunitCancellationToken);
         return (result, dependency, location);
     }
 
-    private sealed class FakePackageUpdater(PackageVersion[] versions, bool versionsHavePublicationDates = true) : PackageUpdater
+    private static UpdaterContext CreateContext(int minimumAge)
+    {
+        return new UpdaterContext(new CommandDiagnostics(TextWriter.Null), new UpdaterServices { TimeProvider = new FakeTimeProvider(Now) })
+        {
+            MinimumAge = minimumAge,
+        };
+    }
+
+    private sealed class FakePackageUpdater(UpdaterContext context, PackageVersion[] versions, bool versionsHavePublicationDates = true) : PackageUpdater(context)
     {
         public override VersioningStrategy VersioningStrategy { get; set; } = NuGetVersioningStrategy.Instance;
 
@@ -172,18 +183,9 @@ public sealed class MinimumAgeTests
 
         protected override bool IsSupported(Dependency dependency) => true;
 
-        protected override async IAsyncEnumerable<PackageVersion> GetVersionsAsync(Dependency dependency, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            foreach (var version in versions)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                yield return version;
-            }
+        protected override Task<PackageVersionList> GetVersionsAsync(Dependency dependency, CancellationToken cancellationToken) => Task.FromResult(new PackageVersionList(versions));
 
-            await Task.CompletedTask;
-        }
-
-        public override Task UpdateLockFileAsync(FullPath rootDirectory, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task UpdateLockFileAsync(FullPath rootDirectory, FullPath repositoryRoot, IEnumerable<Dependency> updatedDependencies, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingLocation : Location

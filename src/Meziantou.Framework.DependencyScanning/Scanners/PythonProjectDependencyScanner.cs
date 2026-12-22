@@ -44,8 +44,9 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
                     isArrayOfTables = table.IsArrayOfTables;
                     break;
 
-                // No dependency section is an array of tables, such as [[tool.uv.index]]
-                case TomlPropertySyntax property when !isArrayOfTables:
+                // Only the constraints of a Poetry package are an array of tables, such as [[tool.poetry.dependencies.requests]],
+                // and not the other ones, such as [[tool.uv.index]]
+                case TomlPropertySyntax property when !isArrayOfTables || (!isPipfile && IsPoetryPackage([.. tablePath.Select(token => token.ValueText)])):
                     ScanManifestValue(context, tree, isPipfile, [.. tablePath, .. property.Key.Parts], property.Value);
                     break;
             }
@@ -89,10 +90,38 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
                 }
             }
         }
-        else if (value is TomlStringSyntax poetryVersion && GetPoetryPackageNameIndex(names) is var nameIndex and >= 0 && !names[nameIndex].Equals("python", StringComparison.OrdinalIgnoreCase))
+        else if (GetPoetryPackageNameIndex(names) is var nameIndex and >= 0 && !names[nameIndex].Equals("python", StringComparison.OrdinalIgnoreCase))
         {
             // The python key is the version of Python the project supports, not a package
-            ReportVersionConstraint(context, tree, path[nameIndex], poetryVersion);
+            if (value is TomlStringSyntax poetryVersion)
+            {
+                ReportVersionConstraint(context, tree, path[nameIndex], poetryVersion);
+            }
+            else if (value is TomlArraySyntax constraints && IsPoetryPackage(names))
+            {
+                ReportMultipleConstraints(context, tree, path[nameIndex], constraints);
+            }
+        }
+    }
+
+    // Poetry accepts several constraints for a package: foo = [{ version = "1.9", python = "<3.8" }, { version = "2.0", python = ">=3.8" }]
+    // https://python-poetry.org/docs/dependency-specification/#multiple-constraints-dependencies
+    private void ReportMultipleConstraints(ScanFileContext context, TomlSyntaxTree tree, SyntaxToken name, TomlArraySyntax constraints)
+    {
+        foreach (var element in constraints.Elements)
+        {
+            var constraint = element switch
+            {
+                TomlStringSyntax version => version,
+                TomlInlineTableSyntax table => table.Properties.FirstOrDefault(property => property.Key.Names is ["version"])?.Value as TomlStringSyntax,
+                _ => null,
+            };
+
+            if (constraint is not null)
+            {
+                // The constraints share the key, so renaming one of them would rename the others
+                ReportVersionConstraint(context, tree, name, constraint, isNameShared: true);
+            }
         }
     }
 
@@ -103,7 +132,7 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
         ["project", "optional-dependencies", _] => true,
         ["dependency-groups", _] => true,
         ["build-system", "requires"] => true,
-        ["tool", "uv", "dev-dependencies" or "constraint-dependencies" or "override-dependencies"] => true,
+        ["tool", "uv", "dev-dependencies" or "constraint-dependencies" or "build-constraint-dependencies" or "override-dependencies"] => true,
         _ => false,
     };
 
@@ -116,6 +145,9 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
         ["tool", "poetry", "group", _, "dependencies", _, "version"] => 5,
         _ => -1,
     };
+
+    // Whether the path is the one of a package of a Poetry dependency table, and not the one of its version
+    private static bool IsPoetryPackage(string[] path) => GetPoetryPackageNameIndex(path) is var nameIndex and >= 0 && nameIndex == path.Length - 1;
 
     private void ReportRequirement(ScanFileContext context, TomlSyntaxTree tree, TomlStringSyntax requirement)
     {
@@ -131,7 +163,7 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
             CreateStringLocation(context, tree, requirement, versionIndex, versionLength));
     }
 
-    private void ReportVersionConstraint(ScanFileContext context, TomlSyntaxTree tree, SyntaxToken name, TomlStringSyntax constraint)
+    private void ReportVersionConstraint(ScanFileContext context, TomlSyntaxTree tree, SyntaxToken name, TomlStringSyntax constraint, bool isNameShared = false)
     {
         if (constraint.StringToken.ContainsDiagnostics)
             return;
@@ -141,7 +173,7 @@ public sealed class PythonProjectDependencyScanner : DependencyScanner
             return;
 
         context.ReportDependency(this, name.ValueText, text.Substring(versionIndex, versionLength), DependencyType.PyPi,
-            CreateKeyLocation(context, tree, name),
+            isNameShared ? new NonUpdatableLocation(context) : CreateKeyLocation(context, tree, name),
             CreateStringLocation(context, tree, constraint, versionIndex, versionLength));
     }
 

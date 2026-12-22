@@ -33,7 +33,7 @@ public sealed class MsBuildReferencesDependencyScanner : DependencyScanner
 
     public override async ValueTask ScanAsync(ScanFileContext context)
     {
-        var doc = await XmlUtilities.TryLoadDocumentWithoutClosingStream(context.Content, context.CancellationToken).ConfigureAwait(false);
+        var doc = await XmlUtilities.TryLoadDocumentAsync(context).ConfigureAwait(false);
         if (doc is null || doc.Root is null)
             return;
 
@@ -41,14 +41,23 @@ public sealed class MsBuildReferencesDependencyScanner : DependencyScanner
         var ns = doc.Root.GetDefaultNamespace();
         var properties = MsBuildProperties.Read(context, doc.Root);
         var items = doc.Descendants(ns + "ItemGroup").Elements().Where(element => element.Name.Namespace == ns).ToArray();
-        foreach (var package in items.Where(item => HasName(item, "PackageReference") || HasName(item, "PackageDownload") || HasName(item, "GlobalPackageReference")))
+        foreach (var package in items.Where(item => HasName(item, "PackageReference") || HasName(item, "PackageDownload") || HasName(item, "GlobalPackageReference") || HasName(item, "DotNetCliToolReference")))
         {
             var names = GetItemNames(context, package);
             if (names.Count == 0)
                 continue;
 
             var reported = false;
-            if (TryGetMetadata(context, ns, package, "Version", names.Count, out var version, out var versionLocation))
+            if (HasName(package, "PackageDownload"))
+            {
+                // PackageDownload is the only item that accepts several versions, as in "[1.0.0];[2.0.0]"
+                foreach (var (downloadVersion, downloadVersionLocation) in GetMetadataListEntries(context, ns, package, "Version", names.Count))
+                {
+                    ReportPackages(context, properties, names, downloadVersion, downloadVersionLocation);
+                    reported = true;
+                }
+            }
+            else if (TryGetMetadata(context, ns, package, "Version", names.Count, out var version, out var versionLocation))
             {
                 ReportPackages(context, properties, names, version, versionLocation);
                 reported = true;
@@ -251,8 +260,7 @@ public sealed class MsBuildReferencesDependencyScanner : DependencyScanner
     /// </summary>
     private static bool TryGetMetadata(ScanFileContext context, XNamespace ns, XElement item, string metadataName, int itemCount, [NotNullWhen(true)] out string? value, [NotNullWhen(true)] out Location? location)
     {
-        var attribute = item.Attributes().FirstOrDefault(attribute => attribute.Name.Namespace == XNamespace.None && attribute.Name.LocalName.Equals(metadataName, StringComparison.OrdinalIgnoreCase));
-        var element = item.Elements().FirstOrDefault(element => element.Name.Namespace == ns && HasName(element, metadataName));
+        var (attribute, element) = FindMetadata(ns, item, metadataName);
         var found = TryGetTrimmedValue(context, item, attribute, isVersion: true, out value, out location)
             || (element is not null && TryGetTrimmedValue(context, element, attribute: null, element.Value, isVersion: true, out value, out location));
 
@@ -262,6 +270,39 @@ public sealed class MsBuildReferencesDependencyScanner : DependencyScanner
         }
 
         return found;
+    }
+
+    /// <summary>Gets the entries of a metadata that holds a list. The locations are not updatable when the item declares several packages.</summary>
+    private static List<(string Value, Location Location)> GetMetadataListEntries(ScanFileContext context, XNamespace ns, XElement item, string metadataName, int itemCount)
+    {
+        var (attribute, element) = FindMetadata(ns, item, metadataName);
+        if (attribute is not null && string.IsNullOrWhiteSpace(attribute.Value))
+        {
+            attribute = null;
+        }
+
+        if (attribute is null && element is null)
+            return [];
+
+        var rawValue = attribute?.Value ?? element!.Value;
+        var result = new List<(string Value, Location Location)>();
+        foreach (var (start, length) in SplitList(rawValue))
+        {
+            var value = rawValue.Substring(start, length);
+            Location location = itemCount > 1
+                ? new NonUpdatableLocation(context)
+                : CreateLocation(context, value, attribute is null ? element! : item, attribute, start, length, rawValue.Length, isVersion: true);
+            result.Add((value, location));
+        }
+
+        return result;
+    }
+
+    private static (XAttribute? Attribute, XElement? Element) FindMetadata(XNamespace ns, XElement item, string metadataName)
+    {
+        var attribute = item.Attributes().FirstOrDefault(attribute => attribute.Name.Namespace == XNamespace.None && attribute.Name.LocalName.Equals(metadataName, StringComparison.OrdinalIgnoreCase));
+        var element = item.Elements().FirstOrDefault(element => element.Name.Namespace == ns && HasName(element, metadataName));
+        return (attribute, element);
     }
 
     private static bool TryGetTrimmedValue(ScanFileContext context, XElement element, XAttribute? attribute, bool isVersion, [NotNullWhen(true)] out string? value, [NotNullWhen(true)] out Location? location)
@@ -306,7 +347,6 @@ public sealed class MsBuildReferencesDependencyScanner : DependencyScanner
 
         return new XmlLocation(context.FileSystem, context.FullPath, element, attribute, start, length);
     }
-
 
     /// <summary>
     /// Splits a ';'-separated MSBuild list and returns the trimmed, non-empty entries as offsets into <paramref name="value"/>.

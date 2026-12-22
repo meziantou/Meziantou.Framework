@@ -12,6 +12,9 @@ internal static class XmlUtilities
     /// <summary>The maximum number of characters of a document, so that a huge file cannot exhaust the memory or the time of a scan.</summary>
     internal const long MaxCharactersInDocument = 16 * 1024 * 1024;
 
+    // Counting the siblings of each element is quadratic in their number, so the indexes of a longer list are computed once
+    private const int MaxCountedSiblings = 64;
+
     private static readonly XmlReaderSettings DefaultXmlSettings = CreateXmlReaderSettings(MaxCharactersInDocument, isAsync: true);
     private static readonly XmlReaderSettings DefaultSynchronousXmlSettings = CreateXmlReaderSettings(MaxCharactersInDocument, isAsync: false);
 
@@ -86,6 +89,20 @@ internal static class XmlUtilities
         }
     }
 
+    /// <summary>Loads the scanned file, or reports it to the callback of the scan and returns <see langword="null"/> when it is not valid, too deep, or too large.</summary>
+    public static async Task<XDocument?> TryLoadDocumentAsync(ScanFileContext context)
+    {
+        try
+        {
+            return await LoadDocumentWithoutClosingStreamAsync(context.Content, context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (XmlException ex)
+        {
+            context.ReportInvalidFile(ex);
+            return null;
+        }
+    }
+
     public static Task<XDocument?> TryLoadDocumentWithoutClosingStream(Stream stream, CancellationToken cancellationToken)
     {
         return TryLoadDocumentWithoutClosingStream(stream, LoadOptions.SetLineInfo, cancellationToken);
@@ -100,7 +117,6 @@ internal static class XmlUtilities
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // An invalid document is not an error: the file is simply not a document this scanner can read
             return null;
         }
     }
@@ -120,19 +136,39 @@ internal static class XmlUtilities
         return query;
     }
 
-    public static int GetElementIndex(XNode element)
+    public static int GetElementIndex(XElement element)
     {
+        if (element.Parent is not { } parent)
+            return 0;
+
+        if (parent.Annotation<ElementIndexes>() is { } knownIndexes)
+            return knownIndexes[element];
+
         // XNode.PreviousNode searches the node from the start of its parent, so the nodes are read forward
         var index = 0;
-        for (var node = element.Parent?.FirstNode; node is not null && node != element; node = node.NextNode)
+        for (var node = parent.FirstNode; node is not null && node != element; node = node.NextNode)
         {
-            if (node.NodeType is XmlNodeType.Element)
+            if (node.NodeType is XmlNodeType.Element && ++index == MaxCountedSiblings)
             {
-                index++;
+                var indexes = new ElementIndexes(parent);
+                parent.AddAnnotation(indexes);
+                return indexes[element];
             }
         }
 
         return index;
+    }
+
+    /// <summary>Gets whether the element only holds text, which is then a single run of text of the file.</summary>
+    public static bool HasOnlyText(XElement element)
+    {
+        for (var node = element.FirstNode; node is not null; node = node.NextNode)
+        {
+            if (node.NodeType is not XmlNodeType.Text)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Gets the encoding name stated by the XML declaration at the start of <paramref name="bytes"/>, if any.</summary>
@@ -302,6 +338,22 @@ internal static class XmlUtilities
         >= 0x10000 and <= 0x10FFFF => true,
         _ => false,
     };
+
+    /// <summary>The indexes of the child elements of an element. The scanners never modify a document, so they do not change.</summary>
+    private sealed class ElementIndexes
+    {
+        private readonly Dictionary<XElement, int> _indexes = [];
+
+        public ElementIndexes(XElement parent)
+        {
+            foreach (var element in parent.Elements())
+            {
+                _indexes.Add(element, _indexes.Count);
+            }
+        }
+
+        public int this[XElement element] => _indexes[element];
+    }
 
     /// <summary>Stops reading a document that nests deeper than a limit, which <see cref="XmlReaderSettings"/> cannot do.</summary>
     private sealed class DepthLimitingXmlReader : XmlReader, IXmlLineInfo

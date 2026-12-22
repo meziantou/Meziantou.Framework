@@ -162,6 +162,11 @@ internal static class StreamUtilities
             // does not register it for the whole process.
             return CodePagesEncodingProvider.Instance.GetEncoding(name, encoderFallback, decoderFallback);
         }
+        catch (NotSupportedException)
+        {
+            // .NET refuses UTF-7, as an unknown encoding
+            return null;
+        }
     }
 
     private static BomKind DetectBom(ReadOnlySpan<byte> buffer)

@@ -29,7 +29,7 @@ public sealed partial class JavaDependencyScanner
 
     private async ValueTask ScanMavenAsync(ScanFileContext context)
     {
-        var doc = await XmlUtilities.TryLoadDocumentWithoutClosingStream(context.Content, context.CancellationToken).ConfigureAwait(false);
+        var doc = await XmlUtilities.TryLoadDocumentAsync(context).ConfigureAwait(false);
         if (doc?.Root is not { } root || root.Name.LocalName is not "project")
             return;
 

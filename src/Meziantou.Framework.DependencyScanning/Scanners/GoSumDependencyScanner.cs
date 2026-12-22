@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -35,6 +36,7 @@ public sealed partial class GoSumDependencyScanner : DependencyScanner
         }
     }
 
-    [GeneratedRegex("""^(?<name>\S+)\s+(?<version>v[^\s/]+)(?:/go\.mod)?\s+h1:[^\s]+$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<name>\S+)\s+(?<version>v[^\s/]+)(?:/go\.mod)?\s+h1:[^\s]+$""", RegexOptions.CultureInvariant)]
     private static partial Regex SumDependencyRegex();
 }

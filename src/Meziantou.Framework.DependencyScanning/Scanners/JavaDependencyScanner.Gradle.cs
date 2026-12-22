@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -427,10 +428,12 @@ public sealed partial class JavaDependencyScanner
     }
 
     // group:artifact:version[:classifier][@extension] where only the version interpolates variables, such as $fooVersion or ${fooVersion}
+    // Without NonBacktracking, a string of "$" takes a quadratic time: the version is split at each of them
     [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>[^"':@\\]*\$[^"':@\\]*)(?::[^"'$:@\\]+)?(?:@[^"'$\\]+)?$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex GradleInterpolatedCoordinateRegex();
 
     // group:artifact:version[:classifier][@extension]. Interpolated versions, such as $fooVersion, are not matched.
-    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>[^"'$:@\\]+)(?::[^"'$:@\\]+)?(?:@[^"'$\\]+)?$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<name>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):(?<version>[^"'$:@\\]+)(?::[^"'$:@\\]+)?(?:@[^"'$\\]+)?$""", RegexOptions.CultureInvariant)]
     private static partial Regex GradleCoordinateRegex();
 }

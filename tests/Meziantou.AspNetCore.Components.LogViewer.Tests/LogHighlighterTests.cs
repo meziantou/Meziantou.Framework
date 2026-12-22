@@ -36,6 +36,21 @@ public class LogHighlighterTests
     }
 
     [Fact]
+    public void LongUrlDoesNotAllocateMemoryForEachCharacter()
+    {
+        // A regex with NonBacktracking allocates, and keeps, about 1 KB for each character of the URL
+        var url = "http://test.com/" + new string(')', 40_000);
+        var highlighter = new UrlLogHighlighter();
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var result = Assert.Single(highlighter.Process(url));
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.Equal(url, result.Link);
+        Assert.InRange(allocatedBytes, 0, 5_000_000);
+    }
+
+    [Fact]
     public void MatchLocalhostUrl()
     {
         var result = Highlight("a http://localhost:5000/path b", new UrlLogHighlighter());

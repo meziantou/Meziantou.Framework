@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.FileConversionTool.Mobi;
@@ -147,15 +148,19 @@ internal static partial class MobiHtml
 
     private static bool TryParseNumber(ReadOnlySpan<char> value, out int result) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out result);
 
-    [GeneratedRegex("""<(?<tag>img|/?mbp:pagebreak)\b(?<attributes>[^<>]*)>?""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""<(?<tag>img|/?mbp:pagebreak)\b(?<attributes>[^<>]*)>?""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex TagRegex();
 
-    [GeneratedRegex("""<body\b[^<>]*>?""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""<body\b[^<>]*>?""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex BodyRegex();
 
-    [GeneratedRegex("""\bfilepos\s*=\s*(?:"\s*(?<value>[0-9]+)\s*"|'\s*(?<value>[0-9]+)\s*'|(?<value>[0-9]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""\bfilepos\s*=\s*(?:"\s*(?<value>[0-9]+)\s*"|'\s*(?<value>[0-9]+)\s*'|(?<value>[0-9]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex FilePosRegex();
 
+    // Without NonBacktracking, the two \s* around the optional quote take a quadratic time on a long run of spaces
     [GeneratedRegex("""\b(?<name>recindex|hirecindex|lorecindex)\s*=\s*["']?\s*(?<value>[0-9]+)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex RecIndexRegex();
 }

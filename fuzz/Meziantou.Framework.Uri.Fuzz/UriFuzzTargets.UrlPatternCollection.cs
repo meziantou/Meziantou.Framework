@@ -22,7 +22,7 @@ public static partial class UriFuzzTargets
     internal static void UrlPatternCollectionTarget(ReadOnlySpan<byte> data)
     {
         var testCase = CollectionCase.Read(data);
-        if (testCase.Patterns.Sum(pattern => pattern.CountRepetitionCodePoints()) > MaxRepetitionCodePoints)
+        if (testCase.Patterns.Any(pattern => pattern.ContainsRegExpGroup()) && testCase.Patterns.Sum(pattern => pattern.CountRepetitionCodePoints()) > MaxRepetitionCodePoints)
             return;
 
         var collection = new UrlPatternCollection();
@@ -47,7 +47,7 @@ public static partial class UriFuzzTargets
 
         var copy = new UrlPatternCollection(collection);
         FuzzAssert.Equal(collection.Count, copy.Count, "The copy of the collection does not have the same number of patterns");
-        var maxLength = collection.Min(GetMaxInputLength);
+        var maxLength = collection.Min(pattern => pattern.HasRegExpGroups ? GetMaxInputLength(pattern) : int.MaxValue);
         foreach (var input in testCase.Inputs)
         {
             if (input.GetLength(testCase.InputBaseUrl) > maxLength)
@@ -84,9 +84,8 @@ public static partial class UriFuzzTargets
             }
 
             // The components of a URL with a special scheme are canonical, so an init made of them is the same URL. The
-            // hostname of an init is canonicalized as the host of a special URL, and the hostnames that depend on IDNA are
-            // excluded, as in uri-urlpattern-webplatform.
-            if (MatchAll.Match(url, baseUrl) is { } components && components.Protocol.Input is not "file" && SpecialSchemes.Contains(components.Protocol.Input) && !IsSensitiveUrl(url) && !IsSensitiveUrl(baseUrl))
+            // hostname of an init is canonicalized as the host of a special URL.
+            if (MatchAll.Match(url, baseUrl) is { } components && components.Protocol.Input is not "file" && SpecialSchemes.Contains(components.Protocol.Input))
             {
                 var init = new UrlPatternInit
                 {

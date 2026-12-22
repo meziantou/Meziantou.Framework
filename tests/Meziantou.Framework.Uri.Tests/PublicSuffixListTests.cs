@@ -251,13 +251,101 @@ public sealed class PublicSuffixListTests
     [InlineData("www.\uDC00.com")]
     public void TryGetDomainInfo_UnpairedSurrogate(string domain)
     {
-        var isValid = PublicSuffixList.TryGetDomainInfo(domain, out var info);
-#if !INVARIANT_GLOBALIZATION_MODE_ENABLED
-        // Without ICU, the punycode conversion of .NET 11 accepts an unpaired surrogate
-        Assert.False(isValid);
-#endif
-        Assert.Equal(isValid ? info.PublicSuffix : null, PublicSuffixList.GetPublicSuffix(domain));
-        Assert.Equal(isValid ? info.RegistrableDomain : null, PublicSuffixList.GetRegistrableDomain(domain));
+        AssertIsNotADomain(domain);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.1")]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.0.0.1.")]
+    [InlineData("127.1")]
+    [InlineData("1")]
+    [InlineData("0x7f.1")]
+    [InlineData("127.0.0.0x1")]
+    [InlineData("0X7F000001")]
+    // The digits of other scripts are mapped to ASCII
+    [InlineData("127.0.0.\uFF11")]
+    [InlineData("127\u30020\u30020\u30021")]
+    // Not valid IPv4 addresses, but not domain names either
+    [InlineData("256.256.256.256")]
+    [InlineData("1.2.3.4.5")]
+    [InlineData("example.1")]
+    [InlineData("example.09")]
+    [InlineData("example.0x")]
+    public void TryGetDomainInfo_LastLabelIsANumber(string domain)
+    {
+        AssertIsNotADomain(domain);
+        if (System.Uri.TryCreate("https://" + domain + "/", UriKind.Absolute, out var uri))
+        {
+            Assert.False(PublicSuffixList.TryGetDomainInfo(uri, out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("1.2.3.4.com", "4.com")]
+    [InlineData("127.0.0.1.example", "1.example")]
+    [InlineData("example.1a", "example.1a")]
+    [InlineData("example.0xg", "example.0xg")]
+    [InlineData("example.08a", "example.08a")]
+    public void GetRegistrableDomain_NumbersInOtherLabels(string domain, string expected)
+    {
+        Assert.Equal(expected, PublicSuffixList.GetRegistrableDomain(domain));
+    }
+
+    [Theory]
+    [InlineData("www.example\u3002co\u3002uk")]
+    [InlineData("www\uFF0Eexample\uFF0Eco\uFF0Euk\uFF0E")]
+    [InlineData("www\uFF61example\uFF61co\uFF61uk\uFF61")]
+    public void TryGetDomainInfo_InternationalizedDots(string domain)
+    {
+        Assert.True(PublicSuffixList.TryGetDomainInfo(domain, out var info));
+        Assert.Equal("www.example.co.uk", info.Domain);
+        Assert.Equal("co.uk", info.PublicSuffix);
+        Assert.Equal("example.co.uk", info.RegistrableDomain);
+        Assert.Equal("www", info.Subdomain);
+        Assert.False(PublicSuffixList.TryGetDomainInfo("a\u3002." + domain, out _));
+    }
+
+    [Theory]
+    // Breaks the bidirectional rule
+    [InlineData("\u05D0b.com")]
+    // A label that is not valid, next to a label that needs the conversion
+    [InlineData("xn--a.\u00E9.com")]
+    [InlineData("xn--.\u00E9.com")]
+    // The ASCII form has more than 253 characters
+    [InlineData("\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9.\u00E9")]
+    // Mapped to several labels
+    [InlineData("a\u2025b.com")]
+    public void TryGetDomainInfo_InvalidInternationalizedDomain(string domain)
+    {
+        AssertIsNotADomain(domain);
+    }
+
+    [Fact]
+    public void IsPublicSuffix_UnicodeFormOfEveryInternationalizedRule()
+    {
+        var count = 0;
+        foreach (var rule in Encoding.ASCII.GetString([.. PublicSuffixRules.Icann, (byte)' ', .. PublicSuffixRules.Private]).Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!rule.Contains("xn--", StringComparison.Ordinal) || rule[0] is '*' or '!')
+                continue;
+
+            var unicode = UnicodeIdna.ToUnicode(rule, out var hasErrors);
+            Assert.False(hasErrors, rule);
+            Assert.True(PublicSuffixList.IsPublicSuffix(unicode), rule);
+            Assert.True(PublicSuffixList.IsPublicSuffix(rule), rule);
+            count++;
+        }
+
+        Assert.True(count > 100);
+    }
+
+    private static void AssertIsNotADomain(string domain)
+    {
+        Assert.False(PublicSuffixList.TryGetDomainInfo(domain, out var info), domain);
+        Assert.Equal(default, info);
+        Assert.Null(PublicSuffixList.GetPublicSuffix(domain));
+        Assert.Null(PublicSuffixList.GetRegistrableDomain(domain));
         Assert.False(PublicSuffixList.IsPublicSuffix(domain));
     }
 
@@ -367,6 +455,9 @@ public sealed class PublicSuffixListTests
 
         // github.io is a public suffix: two sites hosted there are different sites
         Assert.False(IsSameSite("alice.github.io", "bob.github.io"));
+
+        // An IP address has no registrable domain
+        Assert.False(IsSameSite("127.0.0.1", "10.0.0.1"));
         #endregion
     }
 
@@ -391,7 +482,8 @@ public sealed class PublicSuffixListTests
         Assert.False(PublicSuffixList.TryGetDomainInfo("example..com", out _));
         Assert.Null(PublicSuffixList.GetRegistrableDomain(""));
 
-        // The host of a Uri must be a domain name, not an IP address
+        // An IP address is not a domain name
+        Assert.False(PublicSuffixList.TryGetDomainInfo("192.168.1.1", out _));
         Assert.False(PublicSuffixList.TryGetDomainInfo(new System.Uri("https://192.168.1.1/"), out _));
         #endregion
     }

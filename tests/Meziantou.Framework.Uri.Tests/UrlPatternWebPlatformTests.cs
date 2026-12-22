@@ -93,13 +93,6 @@ public sealed class UrlPatternWebPlatformTests
         var input = ReadString(testCase.GetProperty("input"));
         var baseUrl = testCase.TryGetProperty("base", out var baseElement) && baseElement.ValueKind is JsonValueKind.String ? ReadString(baseElement) : null;
 
-#if INVARIANT_GLOBALIZATION_MODE_ENABLED
-        // Without ICU, IdnMapping encodes a label to Punycode without applying the UTS #46 mapping first, so a
-        // host that is not ASCII cannot be canonicalized the way a browser does it
-        if (MayContainNonAsciiHost(input) || (baseUrl is not null && MayContainNonAsciiHost(baseUrl)))
-            global::Xunit.Assert.Skip("A host that is not ASCII needs ICU");
-#endif
-
         var result = UrlPattern.Create(new UrlPatternInit()).Match(input, baseUrl);
 
         if (testCase.TryGetProperty("failure", out var failure) && failure.GetBoolean())
@@ -131,23 +124,6 @@ public sealed class UrlPatternWebPlatformTests
 
         static string RemovePrefix(string value, char prefix) => value.StartsWith(prefix, StringComparison.Ordinal) ? value[1..] : value;
     }
-
-#if INVARIANT_GLOBALIZATION_MODE_ENABLED
-    /// <summary>Determines whether a URL has a code point that is not ASCII, written as is or percent-encoded, anywhere in it.</summary>
-    private static bool MayContainNonAsciiHost(string url)
-    {
-        if (!Ascii.IsValid(url))
-            return true;
-
-        for (var i = 0; i + 2 < url.Length; i++)
-        {
-            if (url[i] is '%' && url[i + 1] is (>= '8' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F') && char.IsAsciiHexDigit(url[i + 2]))
-                return true;
-        }
-
-        return false;
-    }
-#endif
 
     /// <summary>Runs one case and returns what went wrong, or <see langword="null"/> when it passed.</summary>
     private static string? Run(JsonElement testCase)

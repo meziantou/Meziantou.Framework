@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Meziantou.Framework.UrlPatternInternal;
 
 namespace Meziantou.Framework;
@@ -107,6 +106,10 @@ public sealed class UrlPattern
 
     /// <summary>Gets whether this pattern contains one or more groups which use regular expression matching.</summary>
     /// <remarks>
+    /// <para>
+    /// A pattern without such a group matches any URL in a time proportional to the length of the URL. With one, the time
+    /// depends on the regular expression, which runs without timeout and can backtrack a lot.
+    /// </para>
     /// <see href="https://urlpattern.spec.whatwg.org/#dom-urlpattern-hasregexpgroups">WHATWG URL Pattern Spec - hasRegExpGroups getter</see>
     /// </remarks>
     public bool HasRegExpGroups =>
@@ -377,7 +380,7 @@ public sealed class UrlPattern
 
     internal UrlPatternResult? Match(in UrlPatternMatchInput input)
     {
-        // The checks of the trivial components reject most inputs before any regular expression runs
+        // The checks of the trivial components reject most inputs before the other components are matched
         if (!CanMatch(in input))
             return null;
 
@@ -417,28 +420,14 @@ public sealed class UrlPattern
             CreateComponentResult(input.Hash, hashMatch, _hashComponent));
     }
 
-    private static UrlPatternComponentResult CreateComponentResult(string input, Match? match, UrlPatternComponent component)
+    private static UrlPatternComponentResult CreateComponentResult(string input, UrlPatternComponentMatch match, UrlPatternComponent component)
     {
         var groupNameList = component.GroupNameList;
         var groups = new Dictionary<string, string?>(StringComparer.Ordinal);
-
-        // The GroupNameList contains the names in order, and they correspond to
-        // positional groups in the regex (1-indexed, since group 0 is the full match).
-        // There is no match only for a component without group.
         for (var i = 0; i < groupNameList.Count; i++)
         {
-            var groupName = groupNameList[i];
-            // Groups are 1-indexed in regex (group 0 is the full match)
-            var groupIndex = i + 1;
-            if (match is not null && groupIndex < match.Groups.Count)
-            {
-                var group = match.Groups[groupIndex];
-                groups[groupName] = group.Success && (group.Length > 0 || !component.EmptyGroupIsUnmatchedList[i]) ? group.Value : null;
-            }
-            else
-            {
-                groups[groupName] = null;
-            }
+            var value = match.GetGroup(i);
+            groups[groupNameList[i]] = value is "" && component.EmptyGroupIsUnmatchedList[i] ? null : value;
         }
 
         return new UrlPatternComponentResult(input, groups);
@@ -446,7 +435,7 @@ public sealed class UrlPattern
 
     internal bool IsMatch(in UrlPatternMatchInput input)
     {
-        // The checks of the trivial components reject most inputs before any regular expression runs
+        // The checks of the trivial components reject most inputs before the other components are matched
         return CanMatch(in input) &&
             _protocolComponent.ConfirmMatch(input.Protocol) &&
             _usernameComponent.ConfirmMatch(input.Username) &&
@@ -693,7 +682,7 @@ public sealed class UrlPattern
     {
         foreach (var scheme in SpecialSchemes.All)
         {
-            if (protocolComponent.RegularExpression.IsMatch(scheme))
+            if (protocolComponent.IsMatch(scheme))
             {
                 return true;
             }

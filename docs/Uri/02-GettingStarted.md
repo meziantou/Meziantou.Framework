@@ -79,6 +79,9 @@ Assert.False(IsSameSite("example.co.uk", "contoso.co.uk"));
 
 // github.io is a public suffix: two sites hosted there are different sites
 Assert.False(IsSameSite("alice.github.io", "bob.github.io"));
+
+// An IP address has no registrable domain
+Assert.False(IsSameSite("127.0.0.1", "10.0.0.1"));
 ```
 <!-- endref -->
 

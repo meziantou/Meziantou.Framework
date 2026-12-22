@@ -15,7 +15,8 @@ public static partial class UriFuzzTargets
     /// Parses the query string of a URI, and adds, sets, replaces and removes parameters. Nothing throws, and
     /// <c>ParseQuery</c> agrees with <c>ParseNullableQuery</c>. Writing the parsed parameters and parsing them back gives the
     /// same parameters. Each operation gives the parameters it describes, leaves the part before the query and the fragment
-    /// unchanged, and keeps the other parameters. The parameters are encoded as <see cref="System.Text.Encodings.Web.UrlEncoder"/>
+    /// unchanged, and keeps the other parameters. Replacing and removing a parameter keeps the other ones as they are written,
+    /// character for character. The parameters are encoded as <see cref="System.Text.Encodings.Web.UrlEncoder"/>
     /// encodes each name and each value.
     /// </summary>
     /// <remarks>
@@ -36,14 +37,15 @@ public static partial class UriFuzzTargets
         }
 
         var (prefix, query, fragment) = SplitUri(uri);
-        var parsed = QueryStringUtilities.ParseQuery(query);
-        var nullable = QueryStringUtilities.ParseNullableQuery(query);
+        // With its '?', as System.Uri.Query has it: a second '?' is a part of the first name
+        var parsed = QueryStringUtilities.ParseQuery("?" + query);
+        var nullable = QueryStringUtilities.ParseNullableQuery("?" + query);
         FuzzAssert.Equal(parsed.IsEmpty, nullable is null, "ParseNullableQuery does not return null for a query without parameters");
         FuzzAssert.Equal(Format(parsed), Format(nullable ?? parsed), "ParseQuery and ParseNullableQuery disagree");
         FuzzAssert.Equal(parsed.Count, parsed.Select(parameter => parameter.Key).Distinct(StringComparer.Ordinal).Count(), "A name is listed twice");
         if (query is not null && !query.StartsWith('?', StringComparison.Ordinal))
         {
-            FuzzAssert.Equal(Format(parsed), Format(QueryStringUtilities.ParseQuery("?" + query)), "A leading '?' changes the parameters");
+            FuzzAssert.Equal(Format(parsed), Format(QueryStringUtilities.ParseQuery(query)), "A leading '?' changes the parameters");
         }
 
         // AddQueryString keeps the query of the URI as it is, and the other operations write all the parameters
@@ -71,17 +73,11 @@ public static partial class UriFuzzTargets
             supplied.Append(name, value);
         }
 
-        var replaced = new QueryStringParameterCollection();
-        foreach (var (name, values) in parsed.Concat(supplied))
-        {
-            replaced.Set(name, values);
-        }
-
-        var expectedReplaced = Group(Scalar(Flatten(replaced)));
-        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, (string?)parameter.Value))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(string tuples)");
-        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, new StringValues(parameter.Value)))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(StringValues tuples)");
-        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, (string?)parameter.Value))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(string pairs)");
-        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, new StringValues(parameter.Value)))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(StringValues pairs)");
+        var replaced = Replace(uri, supplied);
+        FuzzAssert.Equal(replaced, QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, (string?)parameter.Value))), "AddOrReplaceQueryString(string tuples) gives another URI");
+        FuzzAssert.Equal(replaced, QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, new StringValues(parameter.Value)))), "AddOrReplaceQueryString(StringValues tuples) gives another URI");
+        FuzzAssert.Equal(replaced, QueryStringUtilities.AddOrReplaceQueryString(uri, pairs), "AddOrReplaceQueryString(string pairs) gives another URI");
+        FuzzAssert.Equal(replaced, QueryStringUtilities.AddOrReplaceQueryString(uri, valuesPairs), "AddOrReplaceQueryString(StringValues pairs) gives another URI");
 
         // A name is decoded the same way with and without '='
         foreach (var (name, _) in parameters)
@@ -98,12 +94,8 @@ public static partial class UriFuzzTargets
             var (name, value) = parameters[0];
             CheckUri(QueryStringUtilities.AddQueryString(uri, name, value), prefix, fragment, Group([.. original, .. Scalar([(name, value)])]), "AddQueryString(name, value)");
 
-            var others = original.Where(parameter => parameter.Name != name).ToList();
-            CheckUri(QueryStringUtilities.RemoveQueryString(uri, name), prefix, fragment, Group(Scalar(others)), "RemoveQueryString");
-
-            // A replaced parameter keeps its position
-            others.Insert(original.TakeWhile(parameter => parameter.Name != name).Count(), (name, value));
-            CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, name, value), prefix, fragment, Group(Scalar(others)), "AddOrReplaceQueryString");
+            FuzzAssert.Equal(Replace(uri, new QueryStringParameterCollection { [name] = StringValues.Empty }), QueryStringUtilities.RemoveQueryString(uri, name), "RemoveQueryString gives another URI");
+            FuzzAssert.Equal(Replace(uri, new QueryStringParameterCollection { [name] = value }), QueryStringUtilities.AddOrReplaceQueryString(uri, name, value), "AddOrReplaceQueryString gives another URI");
         }
     }
 
@@ -212,7 +204,32 @@ public static partial class UriFuzzTargets
         var (actualPrefix, query, actualFragment) = SplitUri(uri);
         FuzzAssert.Equal(prefix, actualPrefix, $"{operation} changes the part before the query");
         FuzzAssert.Equal(fragment, actualFragment, $"{operation} changes the fragment");
-        FuzzAssert.Equal(expected, Format(QueryStringUtilities.ParseQuery(query)), $"{operation} gives other parameters ({FuzzAssert.Format(uri)})");
+        FuzzAssert.Equal(expected, Format(QueryStringUtilities.ParseQuery("?" + query)), $"{operation} gives other parameters ({FuzzAssert.Format(uri)})");
+    }
+
+    /// <summary>Replaces the parameters of a URI with a model of the library that works on the list of the parameters as they are written.</summary>
+    private static string Replace(string uri, QueryStringParameterCollection supplied)
+    {
+        var (prefix, query, fragment) = SplitUri(uri);
+        var written = (query ?? "").Split('&', StringSplitOptions.RemoveEmptyEntries).Select(parameter => (Text: parameter, IsSupplied: false)).ToList();
+        if (written.Count is 0 && query is not null)
+        {
+            // An empty query is kept, as AddQueryString does
+            written.Add((query, IsSupplied: true));
+        }
+
+        foreach (var (name, values) in supplied)
+        {
+            var encoded = values.Select(value => UrlEncoder.Default.Encode(name) + "=" + UrlEncoder.Default.Encode(value!)).Select(parameter => (Text: parameter, IsSupplied: true)).ToList();
+            var index = written.FindIndex(parameter => IsNamed(parameter, name));
+            written.RemoveAll(parameter => IsNamed(parameter, name));
+            written.InsertRange(index < 0 ? written.Count : index, encoded);
+        }
+
+        return prefix + (written.Count is 0 ? "" : "?" + string.Join('&', written.Select(parameter => parameter.Text))) + fragment;
+
+        static bool IsNamed((string Text, bool IsSupplied) parameter, string name)
+            => !parameter.IsSupplied && QueryStringUtilities.ParseQuery("?" + parameter.Text).Select(item => item.Key).SequenceEqual([name], StringComparer.Ordinal);
     }
 
     // Same split as QueryStringUtilities: the fragment starts at the first '#', and the query at the first '?' before it
@@ -259,6 +276,11 @@ public static partial class UriFuzzTargets
 
         yield return ("empty-query", Encode([], "http://www.example.com/?#hash", "a", "1"));
         yield return ("unpaired-surrogates", Encode([], "http://www.example.com/", "\uD83D", "a\uDE00", "b\uD83D", "\uDE00c"));
+
+        // Not valid UTF-8, and several ways to write the same parameter
+        yield return ("invalid-utf8", Encode([], "http://www.example.com/?x=%FF&p=1&y=%E9t%E9&%FF&%25FF=2#hash", "p", "%FF", "%FF", "1"));
+        yield return ("written-as-is", Encode([], "http://www.example.com/?q=a+b&debug&p&&e=%c3%a9%7E&?p&%70=2", "p", "1"));
+        yield return ("two-question-marks", Encode([], "http://www.example.com/??p=1&p=2", "p", "3", "?p", "4"));
 
         // Longer than the initial buffer, and longer once encoded
         yield return ("long-value", Encode([], "http://www.example.com/", new string('a', 300), new string('\u00E9', 300), "b", string.Concat(Enumerable.Repeat("\U0001F600", 100))));

@@ -46,6 +46,9 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
         return parameter.GetValues();
     }
 
+    /// <summary>Determines whether the collection has a parameter with the specified name, which can have no value.</summary>
+    internal bool Contains(string name) => Find(name) is not null;
+
     /// <summary>Appends the specified values to an existing parameter or adds a new parameter if it doesn't exist.</summary>
     /// <param name="name">The name of the parameter.</param>
     /// <param name="values">The values to append.</param>

@@ -430,7 +430,7 @@ internal sealed class ConstructorStringParser
             var component = UrlPatternComponent.Compile(protocolString, UrlCanonicalizer.CanonicalizeProtocol, PatternOptions.Default);
             foreach (var scheme in SpecialSchemes.All)
             {
-                if (component.RegularExpression.IsMatch(scheme))
+                if (component.IsMatch(scheme))
                 {
                     _protocolMatchesSpecialScheme = true;
                     return;

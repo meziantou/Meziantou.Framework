@@ -24,7 +24,11 @@ internal sealed class JpegXlFrameRenderer : IDisposable
 {
     private const int ReferenceCount = 4;
 
+    // The units (WorkBudget) of a sample of the canvas that a frame smaller than the image is blended on
+    private const int UnitsPerCanvasSample = 1;
+
     private readonly JpegXlImageHeader _image;
+    private readonly WorkBudget _work;
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
     private readonly JpegXlImageBuffer?[] _references = new JpegXlImageBuffer?[ReferenceCount];
@@ -36,15 +40,17 @@ internal sealed class JpegXlFrameRenderer : IDisposable
 
     /// <param name="image">The image header.</param>
     /// <param name="iccOutput">The color space of the ICC profile the samples of an XYB image are rendered to, or <see langword="null"/> for the color encoding of the image.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of row bands converted at the same time (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>): the samples do not depend on it.</param>
-    public JpegXlFrameRenderer(JpegXlImageHeader image, JpegXlIccOutput? iccOutput, AllocationScope scope, CancellationToken cancellationToken, int maxDegreeOfParallelism = 1)
+    public JpegXlFrameRenderer(JpegXlImageHeader image, JpegXlIccOutput? iccOutput, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken, int maxDegreeOfParallelism = 1)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(scope);
         _maxDegreeOfParallelism = maxDegreeOfParallelism;
         _image = image;
+        _work = work;
         _scope = scope;
         _cancellationToken = cancellationToken;
         _extraChannelCount = image.ExtraChannels.Length;
@@ -111,7 +117,7 @@ internal sealed class JpegXlFrameRenderer : IDisposable
             var deferUpsampling = frame.Upsampling != 1 && (decoded.Patches is not null || decoded.Splines is not null);
             var buffer = owned = CreateFrameBuffer(decoded, frame, deferUpsampling);
             decoded.Patches?.Apply(_image, buffer, _references, _cancellationToken);
-            decoded.Splines?.Draw(buffer, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _cancellationToken);
+            decoded.Splines?.Draw(buffer, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _work, _cancellationToken);
             if (deferUpsampling)
             {
                 var upsampled = Upsample(buffer, frame);
@@ -153,6 +159,15 @@ internal sealed class JpegXlFrameRenderer : IDisposable
 
             if (NeedsBlending(frame))
             {
+                if (!isDisplayed)
+                {
+                    if (canBeReferenced && TryBlendInReference(buffer, frame))
+                        return null;
+
+                    // The canvas has the size of the image, whatever the one of the frame
+                    _work.Charge(Math.Max(0, ((long)_image.Width * _image.Height) - ((long)buffer.Width * buffer.Height)) * (OutputColorChannelCount + _extraChannelCount) * UnitsPerCanvasSample);
+                }
+
                 var canvas = Blend(buffer, frame);
                 owned = canvas;
                 buffer.Dispose();
@@ -618,43 +633,68 @@ internal sealed class JpegXlFrameRenderer : IDisposable
                 }
             }
 
-            // The part of the frame that is on the image
-            var left = Math.Max(0, frame.X0);
-            var top = Math.Max(0, frame.Y0);
-            var right = (int)Math.Min(imageWidth, (long)frame.X0 + frameBuffer.Width);
-            var bottom = (int)Math.Min(imageHeight, (long)frame.Y0 + frameBuffer.Height);
-            if (right <= left || bottom <= top)
-            {
-                owned = null;
-                return canvas;
-            }
-
-            var width = right - left;
-            using var scratch = Av1PooledArray<float>.Rent(_scope, (long)channelCount * width, clear: false);
-            using var blendingsRental = 1 + _extraChannelCount <= JpegXlFormat.MaxStackChannels ? null : Av1PooledArray<JpegXlChannelBlending>.Rent(_scope, 1 + _extraChannelCount);
-            Span<JpegXlChannelBlending> blendings = blendingsRental is null ? stackalloc JpegXlChannelBlending[1 + _extraChannelCount] : blendingsRental.Span;
-            blendings[0] = JpegXlChannelBlending.FromFrame(frame.Blending);
-            for (var i = 0; i < _extraChannelCount; i++)
-            {
-                blendings[1 + i] = JpegXlChannelBlending.FromFrame(frame.ExtraChannelBlending[i]);
-            }
-
-            for (var y = top; y < bottom; y++)
-            {
-                if ((y & 63) == 0)
-                {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                JpegXlBlending.BlendRow(_image, canvas, left, y, frameBuffer, left - frame.X0, y - frame.Y0, width, colorCount, blendings, scratch.Span);
-            }
-
+            BlendOnCanvas(canvas, frameBuffer, frame);
             owned = null;
             return canvas;
         }
         finally
         {
             owned?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Blends a frame that is not shown in the reference frame it is saved to, when it is also the one that every channel is
+    /// blended with: a file may add many small layers one after the other, and the image is not copied for each of them.
+    /// </summary>
+    /// <returns><see langword="false"/> when the frame needs a canvas of its own (<see cref="Blend"/>).</returns>
+    private bool TryBlendInReference(JpegXlImageBuffer frameBuffer, JpegXlFrameHeader frame)
+    {
+        var slot = frame.SaveAsReference;
+        if (_references[slot] is not { } reference || frame.SaveBeforeColorTransform
+            || reference.IsBeforeColorTransform || reference.ColorChannelCount != OutputColorChannelCount
+            || reference.Width != (int)_image.Width || reference.Height != (int)_image.Height
+            || frame.Blending.Source != slot || frame.ExtraChannelBlending.Any(blending => blending.Source != slot))
+        {
+            return false;
+        }
+
+        BlendOnCanvas(reference, frameBuffer, frame);
+        return true;
+    }
+
+    /// <summary>Blends a frame over its rectangle of a canvas of the size of the image, which holds what the frame is blended with.</summary>
+    private void BlendOnCanvas(JpegXlImageBuffer canvas, JpegXlImageBuffer frameBuffer, JpegXlFrameHeader frame)
+    {
+        var colorCount = OutputColorChannelCount;
+        var channelCount = colorCount + _extraChannelCount;
+
+        // The part of the frame that is on the image
+        var left = Math.Max(0, frame.X0);
+        var top = Math.Max(0, frame.Y0);
+        var right = (int)Math.Min(canvas.Width, (long)frame.X0 + frameBuffer.Width);
+        var bottom = (int)Math.Min(canvas.Height, (long)frame.Y0 + frameBuffer.Height);
+        if (right <= left || bottom <= top)
+            return;
+
+        var width = right - left;
+        using var scratch = Av1PooledArray<float>.Rent(_scope, (long)channelCount * width, clear: false);
+        using var blendingsRental = 1 + _extraChannelCount <= JpegXlFormat.MaxStackChannels ? null : Av1PooledArray<JpegXlChannelBlending>.Rent(_scope, 1 + _extraChannelCount);
+        Span<JpegXlChannelBlending> blendings = blendingsRental is null ? stackalloc JpegXlChannelBlending[1 + _extraChannelCount] : blendingsRental.Span;
+        blendings[0] = JpegXlChannelBlending.FromFrame(frame.Blending);
+        for (var i = 0; i < _extraChannelCount; i++)
+        {
+            blendings[1 + i] = JpegXlChannelBlending.FromFrame(frame.ExtraChannelBlending[i]);
+        }
+
+        for (var y = top; y < bottom; y++)
+        {
+            if ((y & 63) == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            JpegXlBlending.BlendRow(_image, canvas, left, y, frameBuffer, left - frame.X0, y - frame.Y0, width, colorCount, blendings, scratch.Span);
         }
     }
 }

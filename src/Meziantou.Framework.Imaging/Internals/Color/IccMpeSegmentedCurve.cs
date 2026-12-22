@@ -12,10 +12,15 @@ internal sealed class IccMpeSegmentedCurve : IccMpeCurve
     {
         _breakPoints = breakPoints;
         _segments = segments;
+        Cost = SearchCost + segments.Max(segment => segment.Cost);
     }
 
     // The steps of the search of the segment, then the evaluation of the segment
-    public override long Cost => 4 + BitOperations.Log2((uint)_breakPoints.Length + 1) + 1;
+    public override long OperationCount => SearchCost + 4;
+
+    public override long Cost { get; }
+
+    private long SearchCost => BitOperations.Log2((uint)_breakPoints.Length + 1) + 1;
 
     public override double Evaluate(double value)
     {

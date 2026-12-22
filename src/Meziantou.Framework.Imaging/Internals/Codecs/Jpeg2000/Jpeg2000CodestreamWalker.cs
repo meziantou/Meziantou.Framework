@@ -39,6 +39,9 @@ internal sealed class Jpeg2000CodestreamWalker : IDisposable
     private int _startedTiles;
     private int _lastTileIndex = -1;
 
+    // The next tile to look for once the EOC marker is read: the tiles are handed over by increasing index
+    private int _nextDrainedTile;
+
     // Packed packet headers of the main header (PPM)
     private JpegXlCodestreamBuffer? _packedHeaders;
     private int _packedHeadersOffset;
@@ -102,6 +105,9 @@ internal sealed class Jpeg2000CodestreamWalker : IDisposable
 
     /// <summary>Gets the tile of the last <see cref="Jpeg2000CodestreamEvent.Tile"/> event. The caller disposes it.</summary>
     public Jpeg2000Tile? CompletedTile { get; private set; }
+
+    /// <summary>Gets the number of tiles that were looked for once the EOC marker was read.</summary>
+    public long TileLookupCount { get; private set; }
 
     /// <summary>Feeds the next bytes of the codestream.</summary>
     /// <param name="data">The bytes that follow the ones consumed so far.</param>
@@ -799,15 +805,16 @@ internal sealed class Jpeg2000CodestreamWalker : IDisposable
         if (_tiles is null || _tiles.Count == 0)
             return false;
 
-        var parts = _parts!.Span;
-        var index = -1;
-        foreach (var key in _tiles.Keys)
+        // No tile starts after the EOC marker: one pass over the tiles of the image finds those that are left
+        TileLookupCount++;
+        while (!_tiles.ContainsKey(_nextDrainedTile))
         {
-            if (index < 0 || key < index)
-            {
-                index = key;
-            }
+            TileLookupCount++;
+            _nextDrainedTile++;
         }
+
+        var parts = _parts!.Span;
+        var index = _nextDrainedTile;
 
         // A tile that declares its number of tile-parts and is still here misses some of them
         if ((parts[index] >> 8) != 0)

@@ -6,8 +6,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// hold. The size of the image, the sampling factors, the quantization values, the coefficients, and the ICC profile, the
 /// EXIF data and the XMP packet of the application segments that held them, are in the codestream and in the other boxes.
 /// </summary>
-internal sealed class JpegXlJpegReconstructionData
+internal sealed class JpegXlJpegReconstructionData : IDisposable
 {
+    /// <summary>The name of <see cref="JpegBitstreamScan.ResetPoints"/> in <see cref="TooMuch"/>.</summary>
+    public const string ResetPointsName = "that number of runs of blocks an encoder would not write";
+
+    /// <summary>The name of <see cref="JpegBitstreamScan.ExtraZeroRuns"/> in <see cref="TooMuch"/>.</summary>
+    public const string ExtraZeroRunsName = "that number of blocks that end with runs of zeros";
+
     /// <summary>An application segment that the box holds.</summary>
     public const int SegmentUnknown = 0;
 
@@ -32,8 +38,7 @@ internal sealed class JpegXlJpegReconstructionData
     /// <summary>The components have the identifiers the box lists.</summary>
     public const int ComponentsCustom = 3;
 
-    private const int MaxMarkerCount = 16384;
-    private const int MaxListLength = 1 << 24;
+    private const int MaxPaddingBits = 1 << 24;
 
     private JpegXlJpegReconstructionData()
     {
@@ -54,16 +59,36 @@ internal sealed class JpegXlJpegReconstructionData
     /// <summary>Reads the payload of a <c>jbrd</c> box.</summary>
     /// <param name="payload">The buffer that holds the payload.</param>
     /// <param name="length">The length of the payload.</param>
+    /// <param name="scope">The scope the lists of the blocks of the scans and the padding bits are rented from.</param>
     /// <param name="tracker">The tracker the segments of the Brotli stream are charged to, as metadata.</param>
+    /// <returns>The description of the file; the caller disposes it.</returns>
     /// <exception cref="InvalidImageContentException">The data are malformed.</exception>
-    public static JpegXlJpegReconstructionData Read(byte[] payload, int length, InputResourceTracker tracker)
+    public static JpegXlJpegReconstructionData Read(byte[] payload, int length, AllocationScope scope, InputResourceTracker tracker)
     {
         ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(tracker);
         var result = new JpegXlJpegReconstructionData();
-        var model = result.Model;
+        try
+        {
+            result.ReadPayload(payload, length, scope, tracker);
+            return result;
+        }
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Releases the lists of the description.</summary>
+    public void Dispose() => Model.Dispose();
+
+    private void ReadPayload(byte[] payload, int length, AllocationScope scope, InputResourceTracker tracker)
+    {
+        var model = Model;
         var reader = new JpegXlBitReader(payload, 0, length);
-        result.IsGray = reader.ReadBool();
+        IsGray = reader.ReadBool();
 
         // The markers, each as its distance to 0xC0, up to the end of image
         while (true)
@@ -73,7 +98,7 @@ internal sealed class JpegXlJpegReconstructionData
             if (marker == 0xD9)
                 break;
 
-            if (model.MarkerOrder.Count > MaxMarkerCount || reader.IsOverrun)
+            if (model.MarkerOrder.Count > JpegBitstreamModel.MaxMarkerCount || reader.IsOverrun)
                 throw Invalid("the list of the markers has no end.");
         }
 
@@ -97,7 +122,7 @@ internal sealed class JpegXlJpegReconstructionData
             if (kind > SegmentXmp || segmentLength < 2)
                 throw Invalid("an application segment is not valid.");
 
-            result.ApplicationSegments.Add((kind, segmentLength));
+            ApplicationSegments.Add((kind, segmentLength));
         }
 
         var commentLengths = new int[commentCount];
@@ -116,8 +141,8 @@ internal sealed class JpegXlJpegReconstructionData
             model.QuantizationTables.Add(new JpegBitstreamQuantizationTable(precision, slot, reader.ReadBool()));
         }
 
-        result.ComponentKind = (int)reader.ReadBits(2);
-        int[] identifiers = result.ComponentKind switch
+        ComponentKind = (int)reader.ReadBits(2);
+        int[] identifiers = ComponentKind switch
         {
             ComponentsGray => [1],
             ComponentsYCbCr => [1, 2, 3],
@@ -125,7 +150,7 @@ internal sealed class JpegXlJpegReconstructionData
             _ => new int[(int)reader.ReadU32(1, 0, 2, 0, 3, 0, 4, 0)],
         };
 
-        if (result.ComponentKind == ComponentsCustom)
+        if (ComponentKind == ComponentsCustom)
         {
             for (var i = 0; i < identifiers.Length; i++)
             {
@@ -134,7 +159,7 @@ internal sealed class JpegXlJpegReconstructionData
         }
 
         // A frame holds one component (gray) or three (color): libjxl refuses the other counts the list of identifiers can give
-        if (identifiers.Length is not (1 or 3) || result.IsGray != (identifiers.Length == 1))
+        if (identifiers.Length is not (1 or 3) || IsGray != (identifiers.Length == 1))
             throw Invalid("the components are not those of a JPEG file that a JPEG XL frame holds.");
 
         foreach (var identifier in identifiers)
@@ -237,7 +262,7 @@ internal sealed class JpegXlJpegReconstructionData
                 if (block > int.MaxValue || reader.IsOverrun)
                     throw Invalid("the blocks of a scan are not valid.");
 
-                scan.ResetPoints.Add((int)block);
+                scan.ResetPoints.Add(scope, (int)block);
             }
 
             count = (int)reader.ReadU32(0, 0, 1, 2, 4, 4, 20, 16);
@@ -249,7 +274,7 @@ internal sealed class JpegXlJpegReconstructionData
                 if (block > int.MaxValue || reader.IsOverrun)
                     throw Invalid("the blocks of a scan are not valid.");
 
-                scan.ExtraZeroRuns.Add(((int)block, runs));
+                scan.ExtraZeroRuns.Add(scope, ((int)block, runs));
             }
         }
 
@@ -263,17 +288,15 @@ internal sealed class JpegXlJpegReconstructionData
         if (reader.ReadBool())
         {
             var count = (int)reader.ReadBits(24);
-            if (count > MaxListLength || count > reader.TotalBits - reader.BitsConsumed)
+            if (count > MaxPaddingBits || count > reader.TotalBits - reader.BitsConsumed)
                 throw Invalid("the padding bits are not valid.");
 
             tracker.ChargeMetadataBytes(count);
-            var bits = new byte[count];
+            model.HasPaddingBits = true;
             for (var i = 0; i < count; i++)
             {
-                bits[i] = (byte)reader.ReadBits(1);
+                model.PaddingBits.Add(scope, (byte)reader.ReadBits(1));
             }
-
-            model.PaddingBits = bits;
         }
 
         if (reader.IsOverrun)
@@ -284,7 +307,7 @@ internal sealed class JpegXlJpegReconstructionData
         reader.ZeroPadToByte();
         var consumed = (int)reader.BytesConsumed;
         long expected = tailLength;
-        foreach (var (kind, segmentLength) in result.ApplicationSegments)
+        foreach (var (kind, segmentLength) in ApplicationSegments)
         {
             expected += kind == SegmentUnknown ? segmentLength + 1 : 0;
         }
@@ -309,7 +332,7 @@ internal sealed class JpegXlJpegReconstructionData
             throw Invalid("the segments of the file do not have the size the description gives.");
 
         var position = 0;
-        foreach (var (kind, segmentLength) in result.ApplicationSegments)
+        foreach (var (kind, segmentLength) in ApplicationSegments)
         {
             if (kind != SegmentUnknown)
             {
@@ -343,7 +366,6 @@ internal sealed class JpegXlJpegReconstructionData
         }
 
         model.TailData = segments.AsSpan(position, tailLength).ToArray();
-        return result;
     }
 
     /// <summary>Writes the payload of a <c>jbrd</c> box: the inverse of <see cref="Read"/>.</summary>
@@ -416,7 +438,7 @@ internal sealed class JpegXlJpegReconstructionData
 
         // The encoding of the count starts at 2: a file with a single Huffman table (the DC scans of a progressive file
         // only need one) cannot be described
-        if (model.HuffmanTables.Count is < 2 or > 26 + 63)
+        if (model.HuffmanTables.Count is < 2 or > JpegBitstreamModel.MaxHuffmanTableCount)
             throw TooMuch("that number of Huffman tables");
 
         writer.WriteU32((uint)model.HuffmanTables.Count, 4, 0, 2, 3, 10, 4, 26, 6);
@@ -465,23 +487,23 @@ internal sealed class JpegXlJpegReconstructionData
 
         foreach (var scan in model.Scans)
         {
-            if (scan.ResetPoints.Count > 20 + ushort.MaxValue)
-                throw TooMuch("that number of runs of blocks an encoder would not write");
+            if (scan.ResetPoints.Count > JpegBitstreamScan.MaxListLength)
+                throw TooMuch(ResetPointsName);
 
             writer.WriteU32((uint)scan.ResetPoints.Count, 0, 0, 1, 2, 4, 4, 20, 16);
             var previous = -1;
-            foreach (var block in scan.ResetPoints)
+            foreach (var block in scan.ResetPoints.Span)
             {
                 writer.WriteU32((uint)(block - previous - 1), 0, 0, 1, 3, 9, 5, 41, 28);
                 previous = block;
             }
 
-            if (scan.ExtraZeroRuns.Count > 20 + ushort.MaxValue)
-                throw TooMuch("that number of blocks that end with runs of zeros");
+            if (scan.ExtraZeroRuns.Count > JpegBitstreamScan.MaxListLength)
+                throw TooMuch(ExtraZeroRunsName);
 
             writer.WriteU32((uint)scan.ExtraZeroRuns.Count, 0, 0, 1, 2, 4, 4, 20, 16);
             previous = -1;
-            foreach (var (block, count) in scan.ExtraZeroRuns)
+            foreach (var (block, count) in scan.ExtraZeroRuns.Span)
             {
                 if (count > 20 + 255)
                     throw TooMuch("that number of runs of zeros at the end of a block");
@@ -498,11 +520,11 @@ internal sealed class JpegXlJpegReconstructionData
         }
 
         writer.WriteU32((uint)model.TailData.Length, 0, 0, 1, 8, 257, 16, 65793, 22);
-        writer.WriteBool(model.PaddingBits is not null);
-        if (model.PaddingBits is { } bits)
+        writer.WriteBool(model.HasPaddingBits);
+        if (model.HasPaddingBits)
         {
-            writer.WriteBits((uint)bits.Length, 24);
-            foreach (var bit in bits)
+            writer.WriteBits((uint)model.PaddingBits.Count, 24);
+            foreach (var bit in model.PaddingBits.Span)
             {
                 writer.WriteBits(bit, 1);
             }
@@ -547,7 +569,9 @@ internal sealed class JpegXlJpegReconstructionData
         return result;
     }
 
-    private static UnsupportedImageFeatureException TooMuch(string what)
+    /// <summary>Creates the error of a JPEG file that has more of something than the reconstruction data can describe.</summary>
+    /// <param name="what">What the file has too many of.</param>
+    internal static UnsupportedImageFeatureException TooMuch(string what)
         => new($"The JPEG file cannot be recompressed: it has {what}, which the JPEG reconstruction data of a JPEG XL file cannot describe.", ImageFormat.Jpeg, "JPEG recompression: " + what);
 
     private static InvalidImageContentException Invalid(string message)

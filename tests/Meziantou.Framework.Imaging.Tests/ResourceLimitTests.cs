@@ -81,6 +81,78 @@ public sealed class ResourceLimitTests
     }
 
     [Fact]
+    public void RepeatedWorkIsBoundedByThePixelsOfTheInput()
+    {
+        var tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => tracker.Work.Charge(1));
+        Assert.Equal(ImageResourceLimitKind.Unknown, exception.Kind);
+
+        tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.ChargeFrame(new Size(5, 2));
+        tracker.ChargeFrame(new Size(5, 2), isPoster: true);
+        tracker.ChargeHiddenPixels(7);
+        tracker.ChargeScannedFrame();
+        tracker.Work.AddAllowance(3);
+        var allowance = WorkBudget.MinimumAllowance + (27 * WorkBudget.UnitsPerPixel) + 3;
+        Assert.Equal(allowance, tracker.Work.Allowance);
+        tracker.Work.Charge(allowance);
+        Assert.Throws<ImageResourceLimitException>(() => tracker.Work.Charge(1));
+    }
+
+    [Fact]
+    public void RepeatedWorkIsSharedWithTheEmbeddedDatastreamsAndSaturates()
+    {
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        var embedded = context.ForEmbeddedDatastream();
+        embedded.Tracker.ChargeFrame(new Size(4, 4));
+        Assert.Equal((0, 1), (context.Tracker.Frames, embedded.Tracker.Frames));
+        Assert.Equal(WorkBudget.MinimumAllowance + (16 * WorkBudget.UnitsPerPixel), context.Tracker.Work.Allowance);
+
+        embedded.Tracker.Work.Charge(context.Tracker.Work.Allowance);
+        Assert.Throws<ImageResourceLimitException>(() => context.Tracker.Work.Charge(1));
+        Assert.Throws<ImageResourceLimitException>(() => context.Tracker.Work.Charge(long.MaxValue));
+        Assert.Equal(long.MaxValue, embedded.Tracker.Work.Used);
+
+        context.Tracker.Work.AddPixels(long.MaxValue);
+        Assert.Equal(long.MaxValue, context.Tracker.Work.Allowance);
+    }
+
+    [Fact]
+    public void ThePartsOfTheWorkOfAnInputAreChargedInTheirTurn()
+    {
+        // Two parts that are processed at the same time have what is left when they start: the second one is rejected in its
+        // turn, when the first one left too little
+        var tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance - 100);
+        var first = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        var second = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        first.Work.Charge(60);
+        second.Work.Charge(60);
+        Assert.True(tracker.TryCommit(first));
+        Assert.Throws<ImageResourceLimitException>(() => tracker.TryCommit(second));
+        Assert.Equal(WorkBudget.MinimumAllowance - 40, tracker.Work.Used);
+
+        // The pixels of a part count once
+        var third = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        third.ChargeHiddenPixels(10);
+        third.Work.Charge(50);
+        Assert.True(tracker.TryCommit(third));
+        Assert.Equal(10, tracker.TotalPixels);
+        Assert.Equal(WorkBudget.MinimumAllowance + (10 * WorkBudget.UnitsPerPixel), tracker.Work.Allowance);
+        Assert.Equal(WorkBudget.MinimumAllowance + 10, tracker.Work.Used);
+
+        // A part that fails with less than what is left in its turn is processed again
+        tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance);
+        var fourth = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        Assert.Throws<ImageResourceLimitException>(() => fourth.Work.Charge(5));
+        tracker.Work.AddAllowance(10);
+        Assert.False(tracker.TryCommit(fourth));
+        Assert.Equal(WorkBudget.MinimumAllowance, tracker.Work.Used);
+    }
+
+    [Fact]
     public void AllLimitsAcceptTheirMaximumAndRejectNonPositiveValues()
     {
         var limits = new ImageResourceLimits

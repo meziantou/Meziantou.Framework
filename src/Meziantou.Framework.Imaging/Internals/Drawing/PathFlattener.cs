@@ -56,6 +56,18 @@ internal static class PathFlattener
     /// <summary>The deepest bisection of a quarter of an ellipse cut uniformly: <see cref="MaxUniformSegmentCount"/> chords for the ellipse.</summary>
     private const int MaxUniformArcDepth = 14;
 
+    /// <summary>
+    /// The most parts of a curve that are halved beyond <see cref="MaxUniformArcDepth"/> when the stroke of a pen is cut
+    /// for its <see cref="PathSink.LargeCurveView"/> (<see cref="PathSink.LimitsLargeCurveParts"/>). The few parts of a
+    /// large curve whose outline is on the canvas need some hundreds; only a pen whose outline is seen from all of the
+    /// curve (its width is the diameter of the circle it strokes, and the canvas is at the center) reaches it: the parts
+    /// that remain are then as long as those of a curve cut uniformly into the most chords.
+    /// </summary>
+    public const int MaxLargeCurveParts = 1 << 16;
+
+    /// <summary>The number of commands of a path, or of chords of a curve, between two checks of the cancellation token.</summary>
+    private const int ChecksInterval = 1024;
+
     /// <summary>The largest number of chords a part of a curve drawn through a projective transformation is cut into: a part that needs more is halved.</summary>
     private const int ProjectedSegmentCount = 8;
 
@@ -65,8 +77,14 @@ internal static class PathFlattener
         var points = path.Points;
         var index = 0;
         double currentX = 0, currentY = 0, startX = 0, startY = 0;
+        var commandCount = 0;
         foreach (var command in path.Commands)
         {
+            if (++commandCount % ChecksInterval == 0)
+            {
+                sink.CancellationToken.ThrowIfCancellationRequested();
+            }
+
             switch (command)
             {
                 case PathCommand.MoveTo:
@@ -142,7 +160,7 @@ internal static class PathFlattener
         var count = GetSegmentCount(Length(x0 - (2 * x1) + x2, y0 - (2 * y1) + y2) * sink.Scale / (4 * sink.Tolerance));
         if (count > MaxUniformSegmentCount && sink.LargeCurveView is { } view)
         {
-            sink.Projection = view;
+            BeginLargeCurve(sink, view);
             try
             {
                 var started = false;
@@ -150,7 +168,7 @@ internal static class PathFlattener
             }
             finally
             {
-                sink.Projection = null;
+                EndLargeCurve(sink);
             }
 
             return;
@@ -183,7 +201,7 @@ internal static class PathFlattener
         var count = GetSegmentCount(3 * deviation * sink.Scale / (4 * sink.Tolerance));
         if (count > MaxUniformSegmentCount && sink.LargeCurveView is { } view)
         {
-            sink.Projection = view;
+            BeginLargeCurve(sink, view);
             try
             {
                 var started = false;
@@ -191,7 +209,7 @@ internal static class PathFlattener
             }
             finally
             {
-                sink.Projection = null;
+                EndLargeCurve(sink);
             }
 
             return;
@@ -256,14 +274,14 @@ internal static class PathFlattener
         var depth = GetArcDepth(GetLargestRadius(ux, uy, vx, vy) * sink.Scale * (Tolerance / sink.Tolerance));
         if (depth > MaxUniformArcDepth && sink.LargeCurveView is { } view)
         {
-            sink.Projection = view;
+            BeginLargeCurve(sink, view);
             try
             {
                 ProjectedEllipse(sink, centerX, centerY, ux, uy, vx, vy);
             }
             finally
             {
-                sink.Projection = null;
+                EndLargeCurve(sink);
             }
 
             return;
@@ -299,14 +317,14 @@ internal static class PathFlattener
             var radius = GetLargestRadius(piece.Ux, piece.Uy, piece.Vx, piece.Vy) * sink.Scale;
             if (GetArcDepth(radius * (Tolerance / sink.Tolerance)) > MaxUniformArcDepth && sink.LargeCurveView is { } view)
             {
-                sink.Projection = view;
+                BeginLargeCurve(sink, view);
                 try
                 {
                     ProjectedArcInterior(sink, piece.CenterX, piece.CenterY, piece.Ux, piece.Uy, piece.Vx, piece.Vy, piece.Ax, piece.Ay, piece.Bx, piece.By, CurveEnds.Both, depth: 0, ref smooth);
                 }
                 finally
                 {
-                    sink.Projection = null;
+                    EndLargeCurve(sink);
                 }
             }
             else
@@ -327,7 +345,7 @@ internal static class PathFlattener
     {
         var scale = GetScale(sink, ends, Math.Min(x0, Math.Min(x1, x2)), Math.Min(y0, Math.Min(y1, y2)), Math.Max(x0, Math.Max(x1, x2)), Math.Max(y0, Math.Max(y1, y2)), x1 - x0, y1 - y0, x2 - x1, y2 - y1, 0, 0);
         var count = GetSegmentCount(Length(x0 - (2 * x1) + x2, y0 - (2 * y1) + y2) * scale / (4 * sink.Tolerance));
-        if (count > ProjectedSegmentCount && depth < MaxArcDepth)
+        if (IsHalved(sink, count > ProjectedSegmentCount, depth))
         {
             var ax = (x0 + x1) / 2;
             var ay = (y0 + y1) / 2;
@@ -340,8 +358,14 @@ internal static class PathFlattener
             return;
         }
 
+        count = TakeChords(sink, count);
         for (var i = 1; i <= count; i++)
         {
+            if (i % ChecksInterval == 0)
+            {
+                sink.CancellationToken.ThrowIfCancellationRequested();
+            }
+
             var t = i / (double)count;
             var s = 1 - t;
             var a = s * s;
@@ -358,7 +382,7 @@ internal static class PathFlattener
         var deviation = Math.Max(Length(x0 - (2 * x1) + x2, y0 - (2 * y1) + y2), Length(x1 - (2 * x2) + x3, y1 - (2 * y2) + y3));
         var scale = GetScale(sink, ends, Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)), Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)), Math.Max(Math.Max(y0, y1), Math.Max(y2, y3)), x1 - x0, y1 - y0, x2 - x1, y2 - y1, x3 - x2, y3 - y2);
         var count = GetSegmentCount(3 * deviation * scale / (4 * sink.Tolerance));
-        if (count > ProjectedSegmentCount && depth < MaxArcDepth)
+        if (IsHalved(sink, count > ProjectedSegmentCount, depth))
         {
             var ax = (x0 + x1) / 2;
             var ay = (y0 + y1) / 2;
@@ -377,8 +401,14 @@ internal static class PathFlattener
             return;
         }
 
+        count = TakeChords(sink, count);
         for (var i = 1; i <= count; i++)
         {
+            if (i % ChecksInterval == 0)
+            {
+                sink.CancellationToken.ThrowIfCancellationRequested();
+            }
+
             var t = i / (double)count;
             var s = 1 - t;
             var a = s * s * s;
@@ -422,9 +452,6 @@ internal static class PathFlattener
         var mx = ax + bx;
         var my = ay + by;
         var length = Length(mx, my);
-        if (depth >= MaxArcDepth)
-            return;
-
         // The ends of the arc, and where their tangents meet: (a + b) / (1 + a . b) on the unit circle
         var toTangents = 2 / (length * length);
         var x0 = centerX + ((ux * ax) + (vx * ay));
@@ -435,7 +462,7 @@ internal static class PathFlattener
         var ty = centerY + (((uy * mx) + (vy * my)) * toTangents);
         // The arc is a rational quadratic curve of control point t, whose tangents are in the cone of t - p0 and p1 - t
         var scale = GetScale(sink, ends, Math.Min(x0, Math.Min(x1, tx)), Math.Min(y0, Math.Min(y1, ty)), Math.Max(x0, Math.Max(x1, tx)), Math.Max(y0, Math.Max(y1, ty)), tx - x0, ty - y0, x1 - tx, y1 - ty, 0, 0);
-        if (!(GetLargestRadius(ux, uy, vx, vy) * scale * (1 - (length / 2)) > sink.Tolerance))
+        if (!IsHalved(sink, GetLargestRadius(ux, uy, vx, vy) * scale * (1 - (length / 2)) > sink.Tolerance, depth))
             return;
 
         mx /= length;
@@ -444,6 +471,59 @@ internal static class PathFlattener
         sink.LineTo(centerX + ((ux * mx) + (vx * my)), centerY + ((uy * mx) + (vy * my)), smooth);
         smooth = true;
         ProjectedArcInterior(sink, centerX, centerY, ux, uy, vx, vy, mx, my, bx, by, ends & CurveEnds.End, depth + 1, ref smooth);
+    }
+
+    /// <summary>Starts cutting a curve for what is seen of it, whatever its size: see <see cref="PathSink.LargeCurveView"/>.</summary>
+    private static void BeginLargeCurve(PathSink sink, in ProjectiveView view)
+    {
+        sink.CancellationToken.ThrowIfCancellationRequested();
+        sink.Projection = view;
+        sink.MinimumCurveDepth = sink.KeepsLargeCurveLengths ? MaxUniformArcDepth : 0;
+        sink.RemainingCurveParts = sink.LimitsLargeCurveParts ? MaxLargeCurveParts : long.MaxValue;
+    }
+
+    private static void EndLargeCurve(PathSink sink)
+    {
+        sink.Projection = null;
+        sink.MinimumCurveDepth = 0;
+        sink.RemainingCurveParts = long.MaxValue;
+    }
+
+    /// <summary>Gets a value indicating whether a part of a curve, itself halved from the curve a number of times, is halved.</summary>
+    /// <param name="sink">The sink.</param>
+    /// <param name="isCoarse">Whether the chords of the part are too far from it.</param>
+    /// <param name="depth">The number of times the curve was halved to give the part.</param>
+    private static bool IsHalved(PathSink sink, bool isCoarse, int depth)
+    {
+        if (depth < sink.MinimumCurveDepth)
+            return true;
+
+        if (!isCoarse || depth >= MaxArcDepth)
+            return false;
+
+        if (depth < MaxUniformArcDepth)
+            return true;
+
+        if (sink.RemainingCurveParts <= 0)
+            return false;
+
+        if (sink.RemainingCurveParts-- % ChecksInterval == 0)
+        {
+            sink.CancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the number of chords of a part of a curve that is not halved: a few, unless it is a part of the greatest depth.</summary>
+    private static int TakeChords(PathSink sink, int count)
+    {
+        if (count <= ProjectedSegmentCount)
+            return count;
+
+        count = (int)Math.Min(count, Math.Max(sink.RemainingCurveParts, ProjectedSegmentCount));
+        sink.RemainingCurveParts -= count;
+        return count;
     }
 
     /// <summary>

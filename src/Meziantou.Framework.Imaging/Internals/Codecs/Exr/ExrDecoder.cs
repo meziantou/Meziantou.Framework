@@ -40,6 +40,11 @@ internal sealed class ExrDecoder : IImageDecodeObserver
     private const int ChunksPerWorker = 2;
     private const int BatchBytesPerWorker = 1 << 20;
 
+    // The units of the work budget of an ignored channel in a line of a chunk, and those a pixel of the data window covers:
+    // the ignored channels of a layered file cost less than its pixels unless there are thousands of them in narrow chunks
+    private const int IgnoredChannelLineUnits = 8;
+    private const int IgnoredChannelUnitsPerPixel = 128;
+
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
     private int _workers = 1;
@@ -76,6 +81,8 @@ internal sealed class ExrDecoder : IImageDecodeObserver
         _structure = structure;
         _header = structure.Header;
         _planes = LinePlanes.Create(_header);
+        ChargeIgnoredChannels(_header);
+
         // The chunks are written to a staging image of RGBA samples: a luminance image has its level in the three colors
         var format = structure.DefaultPixelFormat;
         _sink = DecodedFrameSink.Create(_context, _request, ImageFormat.OpenExr, structure.Size, format, PixelFormatWidening.GetWidenedFormat(format), ExrColorDescription.GetProfile(_header, structure.Metadata, _request.PixelFormat));
@@ -94,6 +101,27 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
             BatchChunkCount = (int)count;
             BatchByteCount = (int)bytes;
+        }
+    }
+
+    /// <summary>
+    /// Charges the passes over the channels that a layer ignores to the work budget: every line of every chunk walks all the
+    /// channels of the file to find its samples, also those that are sub-sampled and have none there.
+    /// </summary>
+    private void ChargeIgnoredChannels(ExrHeader header)
+    {
+        long ignored = header.Roles.AsSpan().Count(ExrChannelRole.Ignored);
+        if (ignored == 0)
+            return;
+
+        // The chunks of a tiled image cover each line once per column of tiles
+        var data = header.DataWindow;
+        var chunksAcross = header.IsTiled ? header.GetTileCount(header.LevelX, horizontal: true) : 1;
+        var units = (Int128)ignored * IgnoredChannelLineUnits * data.Height * chunksAcross;
+        var excess = units - ((Int128)data.Width * data.Height * IgnoredChannelUnitsPerPixel);
+        if (excess > 0)
+        {
+            _context.Tracker.Work.Charge((long)Int128.Min(excess, long.MaxValue));
         }
     }
 

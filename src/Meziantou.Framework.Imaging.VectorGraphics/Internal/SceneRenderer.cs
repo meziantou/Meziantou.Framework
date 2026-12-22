@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.VectorGraphics;
 using Meziantou.Framework.Imaging.Drawing;
@@ -78,6 +79,9 @@ internal static class SceneRenderer
     // The effects apply in the order of SVG: the filter, the clips, the mask, then the opacity and the blend mode
     private static void DrawElement(DrawingCanvas canvas, SceneElement element, DrawContext context)
     {
+        // Each level of nested groups nests a few callbacks of the canvas: a scene nested too deep is an exception that the
+        // application can catch, not a stack overflow
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (element.Opacity <= 0)
             return;
 
@@ -155,6 +159,7 @@ internal static class SceneRenderer
     // clipping path of a shape or a text cuts it, in the coordinates of its parent.
     private static void DrawSilhouette(DrawingCanvas canvas, SceneElement element, DrawContext context)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             DrawClipped(canvas, clippingPath, (element, context), static (canvas, state) => DrawTransformedSilhouette(canvas, state.Element, state.Context), context);

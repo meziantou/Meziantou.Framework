@@ -33,7 +33,7 @@ internal sealed class IccMpeClut : IccMpeElement
     // The fractions, the cell origin and the order of the inputs
     public override int ScratchSize => 3 * InputCount;
 
-    public override long Cost => _simplex ? (long)(InputCount + 1) * OutputCount * 2 : (1L << InputCount) * OutputCount * 2;
+    public override long OperationCount => _simplex ? (long)(InputCount + 1) * OutputCount * 2 : (1L << InputCount) * OutputCount * 2;
 
     public static IccMpeClut Parse(ReadOnlyMemory<byte> element, int inputs, int outputs, IccMpeParseContext context)
     {

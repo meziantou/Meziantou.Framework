@@ -21,6 +21,9 @@ public static void RemovePrivateMetadata(string inputPath, string outputPath)
     image.Metadata.XmpProfile = null;
     image.Metadata.TextEntries.Clear();
 
+    // The unknown chunks of a PNG file hold the private data of applications
+    image.Metadata.PngChunks.Clear();
+
     // The ICC profile is kept: it describes the colors of the pixels, and holds nothing about the photographer
     image.Save(outputPath);
 }
@@ -30,6 +33,7 @@ public static void RemovePrivateMetadata(string inputPath, string outputPath)
 - **The orientation first.** The orientation of a photo is an EXIF tag. [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) turns the pixels and resets `Metadata.Orientation` to [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft), so the photo stays upright without its EXIF data.
 - **EXIF and XMP are removed whole.** [ExifProfile](cref:Meziantou.Framework.Imaging.Metadata.ExifProfile) and [XmpProfile](cref:Meziantou.Framework.Imaging.Metadata.XmpProfile) hold the raw bytes of the blocks: the library does not edit their tags one by one. Setting them to `null` removes the GPS position with the rest.
 - **Text entries** are the comments and the text chunks of the file, such as the `Comment` of a JPEG or GIF file and the text chunks of a PNG file.
+- **PNG chunks** are the chunks that the library does not know: an application can keep its own data in them, and the chunks marked as safe to copy are written back to a PNG file. [PngChunks](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.PngChunks) holds them.
 - **The ICC profile is kept.** It describes the colors of the pixels and nothing else: without it, a photo of a phone labeled Display P3 looks dull.
 
 The format of the output follows the extension of its path, with the default [MetadataHandling.Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict): what is left is written as it is, or [Save](cref:Meziantou.Framework.Imaging.Image.Save) throws when the format cannot store it.
@@ -93,7 +97,8 @@ public static void EditMetadata(string path)
 | [ExifProfile](cref:Meziantou.Framework.Imaging.Metadata.ExifProfile), [XmpProfile](cref:Meziantou.Framework.Imaging.Metadata.XmpProfile) | The raw EXIF and XMP blocks |
 
 - **Orientation.** Setting [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) changes how viewers display the image without moving a pixel; the EXIF orientation tag is rewritten from it when the file is saved. [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) does the opposite: it moves the pixels and resets the orientation.
-- **The library keeps the EXIF data consistent.** On save, the dimension tags of the EXIF block are updated to the size of the image, and an EXIF thumbnail that a crop, a resize, a color conversion or an edit of the pixels made stale is removed, so it can no longer show the original photo. The row and byte callbacks and the setter of the indexer count as edits, even when a callback only reads the pixels: copy them with [CopyPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame{TPixel}.CopyPixelDataTo) to keep the thumbnail.
+- **The library keeps the EXIF data consistent.** On save, the dimension tags of the EXIF block are updated to the size of the image, and an EXIF thumbnail that a crop, a resize, a color conversion or an edit of the pixels made stale is removed, so it can no longer show the original photo. [Decoding an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area) of an image counts as a crop. The row and byte callbacks and the setter of the indexer count as edits, even when a callback only reads the pixels: copy them with [CopyPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame{TPixel}.CopyPixelDataTo) to keep the thumbnail.
+- **Other previews are not updated.** The maker notes of a camera (inside the EXIF data), the XMP packet and the text chunks of a PNG file are kept as they are after a crop or an edit, and some cameras and applications store a preview of the original photo in them. Before publishing a cropped or retouched photo, [remove the private data](#remove-the-private-data-and-keep-the-colors).
 - **Each format stores different metadata.** JPEG, PNG, WebP, AVIF and HEIC store EXIF, XMP and ICC profiles; GIF stores comments, XMP and an RGB ICC profile; QOI, TGA and Netpbm store none. The full table is in [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
 - **Saving re-encodes the pixels.** The library writes a file from the image, so editing the metadata of a JPEG file and saving it as JPEG compresses its pixels again.
 - **Colors are never converted by a label change.** Setting [IccProfile](cref:Meziantou.Framework.Imaging.Metadata.IccProfile) relabels the pixels without changing them; to convert the colors to another profile, use [ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile) (see [Color management](../09-Color/03-ColorManagement.md)).

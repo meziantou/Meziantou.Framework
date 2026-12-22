@@ -94,7 +94,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         if (_data is not null)
             throw JpegXlFormat.Invalid("the container has two boxes of JPEG reconstruction data.");
 
-        _data = JpegXlJpegReconstructionData.Read(payload.ToArray(), payload.Length, _context.Tracker);
+        _data = JpegXlJpegReconstructionData.Read(payload.ToArray(), payload.Length, _context.Scope, _context.Tracker);
     }
 
     public override void OnMetadataBox(uint type, ReadOnlySpan<byte> payload)
@@ -139,7 +139,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
 
         _frameSeen = true;
         _frame = frame;
-        _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(header, frame, toc, sections.Data, out _quantization, _context.Scope, _context.CancellationToken);
+        _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(header, frame, toc, sections.Data, out _quantization, _context.Tracker.Work, _context.Scope, _context.CancellationToken);
         return true;
     }
 
@@ -157,7 +157,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         if (_pendingSections is { } pending)
         {
             // The frame that preceded the reconstruction data
-            _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(_pendingImage!, frame, _pendingToc!, pending.Data, out _quantization, _context.Scope, _context.CancellationToken);
+            _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(_pendingImage!, frame, _pendingToc!, pending.Data, out _quantization, _context.Tracker.Work, _context.Scope, _context.CancellationToken);
             ReleasePendingFrame();
         }
 
@@ -222,10 +222,11 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         }
 
         CompleteApplicationSegments(data, structure.IccProfileBytes);
-        _writer = new JpegBitstreamWriter(model, _coefficients!, channels, _context.Scope, _context.CancellationToken);
+        _writer = new JpegBitstreamWriter(model, _coefficients!, channels, _context.Scope, _context.Tracker.Work, _context.CancellationToken);
         _writer.Write();
         _coefficients!.Dispose();
         _coefficients = null;
+        data.Dispose();
     }
 
     public override Image GetResult() => throw new InvalidOperationException("The reconstruction of a JPEG file gives no image.");
@@ -236,6 +237,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         {
             _coefficients?.Dispose();
             _coefficients = null;
+            _data?.Dispose();
             _writer?.Dispose();
             _writer = null;
             ReleasePendingFrame();

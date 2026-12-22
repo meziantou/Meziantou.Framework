@@ -723,6 +723,47 @@ public sealed class DngDecoderTests
         Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => DngRawImage.Load(data)).Format);
     }
 
+    /// <summary>The tiles share the limits and the work budget of the file: thousands of small ones are within them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThousandsOfJpegXlTilesAreDecoded(bool lossy)
+    {
+        const int Tile = 16;
+        const int TilesPerSide = 64;
+        using var source = new Image<Rgb24>(Tile, Tile);
+        source.Frames[0].ProcessPixelRows(accessor =>
+        {
+            for (var y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    row[x] = new Rgb24((byte)(x * 15), (byte)(y * 15), (byte)((x * y) + 10));
+                }
+            }
+        });
+        using var stream = new MemoryStream();
+        source.Save(stream, new JpegXlEncoder { Compression = lossy ? JpegXlCompression.Lossy : JpegXlCompression.Lossless });
+        var data = new DngFileBuilder
+        {
+            Width = Tile * TilesPerSide,
+            Height = Tile * TilesPerSide,
+            Tile = (Tile, Tile),
+            Photometric = 34892,
+            SamplesPerPixel = 3,
+            BitsPerSample = 8,
+            Samples = new double[Tile * TilesPerSide * Tile * TilesPerSide * 3],
+            Compression = 52546,
+            EncodedBlocks = [.. Enumerable.Repeat(stream.ToArray(), TilesPerSide * TilesPerSide)],
+            WhiteLevel = [255, 255, 255],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+
+        using var image = Image.Load(data);
+        Assert.Equal((Tile * TilesPerSide, Tile * TilesPerSide), (image.Width, image.Height));
+    }
+
     [Fact]
     public void AJpegXlBlockLargerThanTheBlockIsNotDecoded()
     {
@@ -857,6 +898,83 @@ public sealed class DngDecoderTests
         static byte[] Polynomial() => [.. Area(), 0, 0, 0, 1, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0];
 
         static byte[] Vignette() => [0x3F, 0xE0, 0, 0, 0, 0, 0, 0, .. new byte[32], 0x3F, 0xE0, 0, 0, 0, 0, 0, 0, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0];
+    }
+
+    [Fact]
+    public void TheOpcodesOfACameraAreNotCharged()
+    {
+        // A gain map per color of the mosaic, one correction of the lens, of its shading and of the bad pixels
+        var context = new ImageCodecContext(ImageConfiguration.Default, "Test", TestContext.Current.CancellationToken);
+        using var mosaic = DngPlanes.Create(context, 64, 48, 1);
+        using var planes = DngPlanes.Create(context, 64, 48, 3);
+        mosaic.Samples.Fill(0.5f);
+        planes.Samples.Fill(0.5f);
+        double[] identity = [1, 0, 0, 0, 0, 0];
+        var writer = new DngOpcodeWriter().FixBadPixelsConstant(0, 0).FixBadPixelsList(0, [(4, 4)], [(0, 10, 48, 11)]);
+        foreach (var (row, column) in new[] { (0, 0), (0, 1), (1, 0), (1, 1) })
+        {
+            writer.GainMap(new DngOpcodeArea(row, column, 48, 64, RowPitch: 2, ColumnPitch: 2), 1, 1, 1, 1, 0, 0, 1, [1.5f]);
+        }
+
+        DngOpcodeList.Parse(writer.ToArray(), 2, isLenient: false).Apply(mosaic, DngSampleValues.Linear, context);
+        DngOpcodeList.Parse(new DngOpcodeWriter().WarpRectilinear([identity, identity, identity], 0.5, 0.5).FixVignetteRadial([0.1, 0, 0, 0, 0], 0.5, 0.5).ToArray(), 3, isLenient: false).Apply(planes, DngSampleValues.Linear, context);
+        Assert.Equal(0, context.Tracker.Work.Used);
+        Assert.All(mosaic.Samples.ToArray(), sample => Assert.Equal(0.75f, sample));
+    }
+
+    [Theory]
+    [InlineData("warp", 16 * 64 * 48)]
+    [InlineData("vignette", 3 * 64 * 48)]
+    [InlineData("table", 5 * 64 * 48)]
+    [InlineData("pitch", 4 * 8 * 48)]
+    [InlineData("rectangles", (48 * 1024) + (2 * 64 * 48) + 48 + (10 * 64 * 48))]
+    public void TheOpcodesThatProcessTheImageAgainAreCharged(string opcode, int units)
+    {
+        var writer = new DngOpcodeWriter();
+        const int Count = 100;
+        for (var i = 0; i < Count; i++)
+        {
+            _ = opcode switch
+            {
+                "warp" => writer.WarpRectilinear([[1, 0, 0, 0, 0, 0]], 0.5, 0.5),
+                "vignette" => writer.FixVignetteRadial([0, 0, 0, 0, 0], 0.5, 0.5),
+                "table" => writer.MapTable(new DngOpcodeArea(0, 0, 48, 64), [0]),
+                "pitch" => writer.PerLine(12, new DngOpcodeArea(0, 0, 48, 64, RowPitch: 1, ColumnPitch: 8), new float[48]),
+                _ => writer.FixBadPixelsList(0, [], [.. Enumerable.Repeat((0, 0, 48, 64), 1024)]),
+            };
+        }
+
+        var context = new ImageCodecContext(ImageConfiguration.Default, "Test", TestContext.Current.CancellationToken);
+        using var image = DngPlanes.Create(context, 64, 48, 1);
+        DngOpcodeList.Parse(writer.ToArray(), 2, isLenient: false).Apply(image, DngSampleValues.Linear, context);
+        var unitsPerSample = opcode switch { "warp" => 16, "vignette" => 3, "table" => 5, "pitch" => 4, _ => 12 };
+        Assert.Equal(((long)units * Count) - (2L * unitsPerSample * 64 * 48), context.Tracker.Work.Used);
+    }
+
+    [Fact]
+    public void AListThatWarpsTheImageManyTimesIsRejected()
+    {
+        var scene = DngScenes.Get("bayer-rggb");
+        var writer = new DngOpcodeWriter();
+        for (var i = 0; i < 1024; i++)
+        {
+            writer.WarpRectilinear([[1, 0, 0, 0, 0, 0]], 0.5, 0.5);
+        }
+
+        var data = new DngFileBuilder
+        {
+            Width = 200,
+            Height = 200,
+            Samples = new double[200 * 200],
+            BlackLevel = scene.BlackLevel,
+            WhiteLevel = scene.WhiteLevel,
+            ColorMatrix1 = scene.ColorMatrix1,
+            AsShotNeutral = scene.AsShotNeutral,
+            OpcodeList2 = writer.ToArray(),
+        }.Build();
+        Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, cancellationToken: TestContext.Current.CancellationToken).Dispose());
+        Assert.Throws<ImageResourceLimitException>(() => DngRawImage.Load(data).Dispose());
+        Assert.Equal(new Size(200, 200), Image.Identify(data).Size);
     }
 
     [Fact]

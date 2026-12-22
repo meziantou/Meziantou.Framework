@@ -673,6 +673,88 @@ public sealed class DrawingStrokeTests
         }
     }
 
+    [Theory]
+    [InlineData(1e9)]
+    [InlineData(1e12)]
+    [InlineData(1e20)]
+    public void TheStrokeOfACurveFarLargerThanTheCanvasIsCutFinelyOnlyWhereItIsSeen(double scale)
+    {
+        // Cut uniformly for the whole factor, each curve would get up to 16 million chords, each one a piece of the stroke:
+        // more time than the test allows. The token is checked between them.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+
+        // The outer side of the stroke, on the circle of radius 21, goes down the middle of the canvas
+        var circle = new VectorPathBuilder().AddEllipse(new PointD(-21, 0), 20, 20).Build();
+        var transform = AffineTransform.CreateScale(scale, scale).Then(AffineTransform.CreateTranslation(32, 32));
+        foreach (var pen in new Pen[]
+        {
+            new(White, 2),
+            new(White, 2) { LineCap = LineCap.Round, LineJoin = LineJoin.Round },
+            new(White, 1) { Alignment = PenAlignment.Outside },
+            new(White, 2) { DashPattern = [1000, 1], LineCap = LineCap.Square },
+        })
+        {
+            using var image = NewBlack(64, 64);
+            image.Draw(canvas => canvas.Transform(transform, enlarged => enlarged.Stroke(pen, circle)), timeout.Token);
+            for (var y = 0; y < 64; y++)
+            {
+                // The coordinates of the largest circles are rounded to a hundredth of a pixel
+                Assert.InRange(image.Frames[0][31, y].Value, 251, 255);
+                Assert.InRange(image.Frames[0][32, y].Value, 0, 4);
+            }
+        }
+
+        // The canvas is far from the stroke: inside the circle
+        foreach (var pen in new Pen[] { new(White, 2), new(White, 2) { DashPattern = [1, 1], LineCap = LineCap.Round }, new(White, 2) { ScalesWithTransform = false } })
+        {
+            using var image = NewBlack(64, 64);
+            image.Draw(canvas => canvas.Transform(transform, enlarged => enlarged.Stroke(pen, new VectorPathBuilder().AddEllipse(new PointD(0, 0), 20, 20).Build())), timeout.Token);
+            Assert.All(DrawingTestSupport.ReadSamples(image.Frames[0]), sample => Assert.Equal(0, sample));
+        }
+    }
+
+    [Fact]
+    public void TheChordsOfACurveWhoseWholeStrokeIsSeenAreLimited()
+    {
+        // The canvas is at the center of a circle whose pen is as wide as its diameter: the inner side of the stroke goes
+        // through the canvas from every point of the circle.
+        var transform = AffineTransform.CreateScale(1e12, 1e12);
+        var sink = new CountingSink
+        {
+            Scale = 1e12,
+            LargeCurveView = new Internals.ProjectiveView(transform, -1, -1, 65, 65, reach: 20).WithoutMaxScale(),
+            LimitsLargeCurveParts = true,
+        };
+        Internals.PathFlattener.Flatten(new VectorPathBuilder().AddEllipse(new PointD(0, 0), 20, 20).Build(), sink);
+        Assert.InRange(sink.Count, Internals.PathFlattener.MaxUniformSegmentCount / 2, 4 * Internals.PathFlattener.MaxUniformSegmentCount);
+
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        sink.CancellationToken = canceled.Token;
+        Assert.Throws<OperationCanceledException>(() => Internals.PathFlattener.Flatten(new VectorPathBuilder().AddEllipse(new PointD(0, 0), 20, 20).Build(), sink));
+    }
+
+    /// <summary>Counts the chords of a path.</summary>
+    private sealed class CountingSink : Internals.PathSink
+    {
+        public int Count { get; private set; }
+
+        public override void MoveTo(double x, double y)
+        {
+        }
+
+        public override void LineTo(double x, double y, bool smooth) => Count++;
+
+        public override void Close(bool smooth)
+        {
+        }
+
+        public override void End()
+        {
+        }
+    }
+
     [Fact]
     public void AWidePenIsNotCutIntoTheDashesTheCanvasDoesNotShow()
     {

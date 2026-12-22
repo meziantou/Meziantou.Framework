@@ -1173,4 +1173,61 @@ public sealed class SceneRendererTests
         Assert.Equal(Colors.White, image.Frames[0][20, 21]);
         Assert.Equal(Colors.White, image.Frames[0][20, 10]);
     }
+
+    [Theory]
+    [InlineData("plain")]
+    [InlineData("opacity")]
+    [InlineData("transform")]
+    [InlineData("filter")]
+    [InlineData("clip")]
+    [InlineData("filtered clip")]
+    public void GroupsNestedTooDeepAreAnException(string kind)
+    {
+        using (var image = CreateScene(100).ToImage())
+        {
+            Assert.InRange(image.Frames[0][5, 5].A, (byte)(kind is "opacity" ? 200 : 255), (byte)255);
+        }
+
+        Assert.Throws<InsufficientExecutionStackException>(() => CreateScene(100_000).ToImage());
+
+        // The state of the thread is the one before the exception
+        using var other = CreateScene(100).ToImage();
+        Assert.NotEqual(0, other.Frames[0][5, 5].A);
+
+        Scene CreateScene(int depth)
+        {
+            var scene = new Scene(10, 10, "sans-serif");
+            var root = scene.Root;
+            if (kind is "clip" or "filtered clip")
+            {
+                var path = new SceneClipPath();
+                scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black, ClippingPath = path, Filter = kind is "clip" ? null : new SceneBlurFilter(0.1) });
+                root = path.Content;
+            }
+
+            var group = root;
+            for (var i = 0; i < depth; i++)
+            {
+                var child = new SceneGroup();
+                if (i == 0 && kind is "filter")
+                {
+                    child.Filter = new SceneBlurFilter(0.1);
+                }
+                else if (kind is "opacity")
+                {
+                    child.Opacity = 0.999;
+                }
+                else if (kind is "transform")
+                {
+                    child.Transform = SceneTransform.Rotate(360, 5, 5);
+                }
+
+                group.Add(child);
+                group = child;
+            }
+
+            group.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black });
+            return scene;
+        }
+    }
 }

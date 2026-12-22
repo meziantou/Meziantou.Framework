@@ -16,6 +16,8 @@ internal sealed class HeifTrack : IDisposable
     // The samples of the movie fragments are appended to the tables, which then only hold the samples that are still to
     // be read: the index of the first one, and the duration of each (the 'stts' runs describe the samples of the 'moov' box)
     private Av1PooledArray<uint>? _fragmentDurations;
+    private int _durationRun;
+    private long _durationRunFirst;
     private int _firstLocated;
     private int _locatedCount;
 
@@ -176,13 +178,21 @@ internal sealed class HeifTrack : IDisposable
         if (_fragmentDurations is { } durations)
             return durations.Span[index - _firstLocated];
 
-        long first = 0;
-        foreach (var (count, delta) in Durations)
+        // The samples are read in their order: the search goes on from the run of the previous one
+        if (index < _durationRunFirst)
         {
-            if (index < first + count)
+            _durationRun = 0;
+            _durationRunFirst = 0;
+        }
+
+        while (_durationRun < Durations.Count)
+        {
+            var (count, delta) = Durations[_durationRun];
+            if (index < _durationRunFirst + count)
                 return delta;
 
-            first += count;
+            _durationRunFirst += count;
+            _durationRun++;
         }
 
         return 0;

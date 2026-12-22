@@ -27,6 +27,14 @@ internal sealed class ColrTable
     /// <summary>The cost of a paint table in the complexity budget of a glyph: an operation of the display list is larger than a point.</summary>
     private const int PaintCost = 16;
 
+    // The surface a glyph paints when it is drawn: the boxes of the outlines it fills, and its whole box for each layer, each
+    // clip and each paint that fills a clip, which go over every pixel of the glyph, in squares of an em. The time to draw the
+    // glyph is in proportion to it, at every size. The emoji fonts paint up to 16 squares of an em: the first ones
+    // are free, so that they load under any budget, and each one after them costs an operation of the budget for every 1/8192
+    // of it (154 squares with the default budget).
+    private const int FreeEmSquares = 32;
+    private const int OperationsPerEmSquare = 8192;
+
     private const uint NoVariation = 0xFFFFFFFF;
 
     private readonly int _baseGlyphCount;
@@ -322,6 +330,10 @@ internal sealed class ColrTable
         private int _clipDepth;
         private int _maxClipDepth;
 
+        // What the operations paint: the boxes of the outlines, in square units, and the times the whole box of the glyph is
+        private double _paintedOutlines;
+        private long _paintedBoxes;
+
         public Builder(ColrTable colr, ReadOnlySpan<byte> table, FontFace face, int palette, GlyphScratch scratch, ref GlyphBudget budget)
         {
             _colr = colr;
@@ -354,6 +366,7 @@ internal sealed class ColrTable
 
             FontErrors.EnsureCoordinates(xMin, yMin);
             FontErrors.EnsureCoordinates(xMax, yMax);
+            ChargePaintedSurface((xMax - xMin) * (yMax - yMin));
             return new ColorGlyph([.. _ops], [.. _paints], [.. _stops], [.. _numbers])
             {
                 XMin = xMin,
@@ -363,6 +376,17 @@ internal sealed class ColrTable
                 LayerDepth = _maxLayerDepth + 1,
                 ClipDepth = _maxClipDepth,
             };
+        }
+
+        /// <summary>Charges the surface the operations paint, given the one of the box of the glyph, before they are drawn.</summary>
+        private readonly void ChargePaintedSurface(double box)
+        {
+            var emSquare = (double)_face.UnitsPerEm * _face.UnitsPerEm;
+            var painted = ((_paintedBoxes * box) + _paintedOutlines) / emSquare;
+            if (painted > FreeEmSquares)
+            {
+                _budget.Charge((long)Math.Min((painted - FreeEmSquares) * OperationsPerEmSquare, long.MaxValue / 4));
+            }
         }
 
         /// <summary>Writes the display list of a paint table and of what it refers to.</summary>
@@ -406,6 +430,7 @@ internal sealed class ColrTable
                         if (index >= 0)
                         {
                             _ops.Add(new ColorOp(ColorOpKind.FillClip, 0, -1, index));
+                            _paintedBoxes++;
                             _isUnbounded |= _clipDepth == 0;
                         }
 
@@ -505,9 +530,10 @@ internal sealed class ColrTable
 
         public void FillGlyph(int glyph, in Matrix transform, int paint)
         {
-            if (!IncludeOutline(glyph, transform))
+            if (!IncludeOutline(glyph, transform, out var surface))
                 return;
 
+            _paintedOutlines += surface;
             _ops.Add(new ColorOp(ColorOpKind.FillGlyph, glyph, AddMatrix(transform), paint));
         }
 
@@ -539,6 +565,7 @@ internal sealed class ColrTable
             var sides = _numbers.Count;
             _numbers.AddRange([xMin, yMin, xMax, yMax]);
             _ops.Add(new ColorOp(ColorOpKind.PushClipBox, 0, AddMatrix(transform), sides));
+            _paintedBoxes++;
             if (isRoot)
             {
                 // The box of the glyph itself contains everything it draws.
@@ -559,10 +586,11 @@ internal sealed class ColrTable
 
         private bool PushClipGlyph(int glyph, in Matrix transform)
         {
-            if (!IncludeOutline(glyph, transform))
+            if (!IncludeOutline(glyph, transform, out _))
                 return false;
 
             _ops.Add(new ColorOp(ColorOpKind.PushClipGlyph, glyph, AddMatrix(transform), 0));
+            _paintedBoxes++;
             _clipDepth++;
             _maxClipDepth = Math.Max(_maxClipDepth, _clipDepth);
             return true;
@@ -571,6 +599,7 @@ internal sealed class ColrTable
         private void PushLayer()
         {
             _ops.Add(new ColorOp(ColorOpKind.PushLayer, 0, -1, 0));
+            _paintedBoxes++;
             _layerDepth++;
             _maxLayerDepth = Math.Max(_maxLayerDepth, _layerDepth);
         }
@@ -584,9 +613,13 @@ internal sealed class ColrTable
         /// <summary>
         /// Decodes the outline of a glyph, which validates it, and adds its box to the box of the color glyph.
         /// </summary>
+        /// <param name="glyph">The glyph.</param>
+        /// <param name="transform">The transformation of the outline.</param>
+        /// <param name="surface">The surface of the box of the outline, in the box of the color glyph when it has one of its own.</param>
         /// <returns><see langword="false"/> when the glyph has no outline: there is nothing to fill or to clip with.</returns>
-        private bool IncludeOutline(int glyph, in Matrix transform)
+        private bool IncludeOutline(int glyph, in Matrix transform, out double surface)
         {
+            surface = 0;
             if ((uint)glyph >= (uint)_face.GlyphCount)
                 return false;
 
@@ -595,25 +628,34 @@ internal sealed class ColrTable
             if (_bounds.IsEmpty)
                 return false;
 
-            if (!_hasRootBox)
+            var xMin = double.PositiveInfinity;
+            var yMin = double.PositiveInfinity;
+            var xMax = double.NegativeInfinity;
+            var yMax = double.NegativeInfinity;
+            for (var corner = 0; corner < 4; corner++)
             {
-                Include(transform, _bounds.MinX, _bounds.MinY);
-                Include(transform, _bounds.MinX, _bounds.MaxY);
-                Include(transform, _bounds.MaxX, _bounds.MinY);
-                Include(transform, _bounds.MaxX, _bounds.MaxY);
+                var x = (corner & 2) == 0 ? _bounds.MinX : _bounds.MaxX;
+                var y = (corner & 1) == 0 ? _bounds.MinY : _bounds.MaxY;
+                var tx = (transform.XX * x) + (transform.XY * y) + transform.DX;
+                var ty = (transform.YX * x) + (transform.YY * y) + transform.DY;
+                xMin = Math.Min(xMin, tx);
+                yMin = Math.Min(yMin, ty);
+                xMax = Math.Max(xMax, tx);
+                yMax = Math.Max(yMax, ty);
             }
 
-            return true;
-        }
+            if (_hasRootBox)
+            {
+                surface = Math.Max(Math.Min(xMax, _xMax) - Math.Max(xMin, _xMin), 0) * Math.Max(Math.Min(yMax, _yMax) - Math.Max(yMin, _yMin), 0);
+                return true;
+            }
 
-        private void Include(in Matrix transform, double x, double y)
-        {
-            var tx = (transform.XX * x) + (transform.XY * y) + transform.DX;
-            var ty = (transform.YX * x) + (transform.YY * y) + transform.DY;
-            _xMin = Math.Min(_xMin, tx);
-            _yMin = Math.Min(_yMin, ty);
-            _xMax = Math.Max(_xMax, tx);
-            _yMax = Math.Max(_yMax, ty);
+            surface = (xMax - xMin) * (yMax - yMin);
+            _xMin = Math.Min(_xMin, xMin);
+            _yMin = Math.Min(_yMin, yMin);
+            _xMax = Math.Max(_xMax, xMax);
+            _yMax = Math.Max(_yMax, yMax);
+            return true;
         }
 
         private int AddMatrix(in Matrix matrix)

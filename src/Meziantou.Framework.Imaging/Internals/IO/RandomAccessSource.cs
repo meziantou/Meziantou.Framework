@@ -132,6 +132,9 @@ internal sealed class RandomAccessSource
         }
     }
 
+    /// <summary>Gets a value indicating whether <see cref="TryGetSpan"/> gives the bytes of the input.</summary>
+    public bool IsInMemory => _input.IsInMemory;
+
     /// <summary>
     /// Gets a range of an input held in memory without copying it, with the checks of <see cref="ReadToBuffer"/>; the bytes
     /// of an input read from a stream are not available this way.
@@ -166,7 +169,10 @@ internal sealed class RandomAccessSource
         return true;
     }
 
-    private void ChargeRead(long count)
+    /// <summary>Charges bytes as <see cref="Read"/> does, for a reader that reads ahead without a charge.</summary>
+    /// <param name="count">The number of bytes (non-negative).</param>
+    /// <exception cref="ImageResourceLimitException">The cumulative number of bytes read exceeds <see cref="ImageResourceLimits.MaxEncodedBytes"/>.</exception>
+    public void ChargeRead(long count)
     {
         if (_rereads is null)
         {

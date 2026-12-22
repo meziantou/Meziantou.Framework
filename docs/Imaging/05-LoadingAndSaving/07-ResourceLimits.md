@@ -57,6 +57,7 @@ The constants [ImageResourceLimits.DefaultMaxDimension](cref:Meziantou.Framework
 - For forward-only parsing, [MaxEncodedBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxEncodedBytes) equal to the input length is enough; a header-only identification or `FrameLimit` may stop before that many bytes are examined.
 - TIFF, ICO, CUR and ANI loads from a synchronous path or seekable stream charge the cumulative bytes read, including repeated reads of the same range. They can succeed with a limit below the input length or require more than that length. Span, non-seekable and asynchronous loads instead parse the whole input in memory and charge its length once, so the input length is exactly enough for this limit. The bytes these loads read beyond the input length, such as icon entries that share a payload, are bounded by the same limit, counted separately.
 - Each text entry (a PNG text chunk, a GIF or JPEG comment, ...) and each unknown PNG chunk that the metadata keeps also costs 64 bytes of [MaxMetadataBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxMetadataBytes), even when it is empty, so a small file cannot keep millions of them.
+- **Repeated work is bounded too.** A few bytes of a file can ask to process the whole image again: another scan, another transform, another use of the same tile. The library bounds this work in proportion to the pixels and the bytes of the input, with an allowance for small images. No setting changes this bound, and the files that encoders write stay far below it. An input over it throws an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) whose [Kind](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Kind) is [Unknown](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.Unknown).
 
 ## When a limit is exceeded
 
@@ -64,7 +65,7 @@ The exception tells which limit failed:
 
 | Property | Value |
 | --- | --- |
-| [Kind](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Kind) | The limit, such as [ImageResourceLimitKind.Width](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.Width) or [ImageResourceLimitKind.EncodedBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.EncodedBytes) |
+| [Kind](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Kind) | The limit, such as [ImageResourceLimitKind.Width](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.Width) or [ImageResourceLimitKind.EncodedBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.EncodedBytes); [Unknown](cref:Meziantou.Framework.Imaging.ImageResourceLimitKind.Unknown) for a bound that no setting changes, such as the one of repeated work |
 | [Limit](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Limit) | The configured value |
 | [Requested](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Requested) | The value the input or the operation asked for, when it is known |
 

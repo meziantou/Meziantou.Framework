@@ -21,9 +21,12 @@ internal sealed class IccMpeCurveSet : IccMpeElement
         _curves = curves;
         foreach (var curve in curves)
         {
+            OperationCount += curve.OperationCount;
             Cost += curve.Cost;
         }
     }
+
+    public override long OperationCount { get; }
 
     public override long Cost { get; }
 
@@ -208,10 +211,10 @@ internal sealed class IccMpeCurveSet : IccMpeElement
         if (IccMpeParser.ParseElement(curve[24..], context) is not IccMpeCalculator calculator || calculator.InputCount != 1 || calculator.OutputCount != 1)
             throw context.Invalid("the calculator element of a sampled calculator curve must have one input and one output.");
 
-        // The calculator curves of the tag are sampled within a bounded number of operations
+        // The calculator curves of the tag are sampled within a bounded cost
         var samples = (int)Math.Min(count, MaxCalculatorSamples);
         context.SamplingCost += samples * calculator.Cost;
-        if (context.SamplingCost > IccMpeParseContext.MaxCost * 64)
+        if (context.SamplingCost > IccMpeParseContext.MaxSamplingCost)
             throw context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"sampling the calculator curves at {samples} points needs too many operations."), "ICC processing elements too costly to evaluate");
 
         context.Allocate(samples + calculator.ScratchSize);

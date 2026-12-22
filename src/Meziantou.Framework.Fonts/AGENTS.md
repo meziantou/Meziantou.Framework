@@ -85,7 +85,8 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   can expand (composite glyphs, subroutines, later paint graphs and lookups) charges `GlyphBudget` per elementary
   operation: recursion depth alone does not bound the work. So does a search or a read whose length the font gives
   and that can repeat: the index subtables of a bitmap strike, the regions of the item of a variation delta of a color
-  paint, the private DICT a CFF hinter reads again for each glyph. Font DICTs that share a private DICT read it once
+  paint, the private DICT a CFF hinter reads again for each glyph. So does what the caller draws from a graph of a few
+  bytes: the surface the paints of a color glyph cover, in squares of an em (`ChargePaintedSurface`). Font DICTs that share a private DICT read it once
   when the table is read, and those that overlap are charged against the length of the table (as `CffSubsetWriter`).
   Outline coordinates are bounded (`FontErrors.MaxCoordinate`)
   so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`fonts-outlines`, `imaging-font`).

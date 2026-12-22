@@ -6,6 +6,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal abstract class HeifDecodeObserver : IImageDecodeObserver
 {
+    // The coded items that were decoded
+    private readonly HashSet<HeifItem> _decodedItems = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The image is resolved: its size, its pixel format and its box-borne metadata are known.</summary>
     public abstract void OnHeaderComplete(HeifStructureParser structure);
 
@@ -80,6 +83,28 @@ internal abstract class HeifDecodeObserver : IImageDecodeObserver
             return HeifGridWindow.All(color);
 
         return HeifGridWindow.Create(color, area);
+    }
+
+    /// <summary>
+    /// Charges the decoding of a coded item that was already decoded to the work of the input: a tile that a grid uses again
+    /// and whose samples are not there any more, or an item that several images of the file use.
+    /// </summary>
+    /// <param name="context">The decoding context.</param>
+    /// <param name="structure">The walker.</param>
+    /// <param name="image">The coded image.</param>
+    /// <param name="index">The index of the coded item.</param>
+    /// <exception cref="ImageResourceLimitException">The file repeats far more work than its pixels and its bytes justify.</exception>
+    protected void ChargeDecoding(ImageCodecContext context, HeifStructureParser structure, HeifCodedImage image, int index)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(structure);
+        ArgumentNullException.ThrowIfNull(image);
+        if (_decodedItems.Add(image.Tiles[index]))
+            return;
+
+        // The buffers and the headers of a picture, whatever its size, then its bytes and its samples
+        structure.GetItemBuffer(image.Tiles[index], out _, out var length);
+        context.Tracker.Work.Charge(8192 + (32L * length) + (16L * image.TileSize.Width * image.TileSize.Height));
     }
 
     public void Dispose()

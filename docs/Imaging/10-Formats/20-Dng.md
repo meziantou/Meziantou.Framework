@@ -79,4 +79,4 @@ DNG raw images have no transparency: an image with a pixel that is not fully opa
 
 A file that needs a feature the decoder does not implement (a staggered sensor, non-square pixels, a required correction it does not know) throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), from `Identify` too. With lenient decoding ([DecodingStrictness.Lenient](cref:Meziantou.Framework.Imaging.DecodingStrictness.Lenient), see [Error handling](../05-LoadingAndSaving/08-ErrorHandling.md)), the corrections it does not know are skipped.
 
-An opcode list has at most 1,024 opcodes, and a list of bad pixels at most 1,024 rectangles: a file with more is invalid.
+An opcode list has at most 1,024 opcodes, and a list of bad pixels at most 1,024 rectangles: a file with more is invalid. Cameras write a few opcodes per list: a file whose opcodes process the whole image again and again is rejected with an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException).

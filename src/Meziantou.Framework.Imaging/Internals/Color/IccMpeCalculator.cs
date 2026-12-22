@@ -39,9 +39,8 @@ internal sealed class IccMpeCalculator : IccMpeElement
     private readonly int _subOutputs;
     private readonly int _subScratch;
     private readonly int _transposeSize;
-    private readonly long _cost;
 
-    private IccMpeCalculator(int inputs, int outputs, Instruction[] program, int[] caseBodies, IccMpeElement[] subElements, int stackSize, int tempCount, long cost, int transposeSize)
+    private IccMpeCalculator(int inputs, int outputs, Instruction[] program, int[] caseBodies, IccMpeElement[] subElements, int stackSize, int tempCount, Work work, int transposeSize)
         : base(inputs, outputs)
     {
         _program = program;
@@ -49,7 +48,8 @@ internal sealed class IccMpeCalculator : IccMpeElement
         _subElements = subElements;
         _stackSize = stackSize;
         _tempCount = tempCount;
-        _cost = cost;
+        OperationCount = work.Operations;
+        Cost = work.Cost;
         _transposeSize = transposeSize;
         foreach (var element in subElements)
         {
@@ -71,7 +71,9 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
     public override int ScratchSize => _stackSize + _tempCount + _subInputs + _subOutputs + _subScratch + _transposeSize;
 
-    public override long Cost => _cost;
+    public override long OperationCount { get; }
+
+    public override long Cost { get; }
 
     /// <summary>Reads and checks a calculator element (ICC.2:2023 Table 85).</summary>
     public static IccMpeCalculator Parse(ReadOnlyMemory<byte> element, int inputs, int outputs, IccMpeParseContext context)
@@ -136,16 +138,16 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
         // The values left on the stack at the end of the main function are not used
         var compiler = new Compiler(function.Slice(12, (int)(8 * operationCount)), inputs, outputs, subElements, context);
-        _ = compiler.CompileRange(0, (int)operationCount, depth: 0, nesting: 0, out var cost);
-        if ((maxStack != 0 && compiler.StackSize > maxStack) || (maxTemps != 0 && compiler.TempCount > maxTemps) || (maxOperations != 0 && cost > maxOperations))
+        _ = compiler.CompileRange(0, (int)operationCount, depth: 0, nesting: 0, out var work);
+        if ((maxStack != 0 && compiler.StackSize > maxStack) || (maxTemps != 0 && compiler.TempCount > maxTemps) || (maxOperations != 0 && work.Operations > maxOperations))
             throw context.Invalid("the main function of a calculator element exceeds the limits it declares ('clmt').");
 
         if (compiler.StackSize > IccMpeParseContext.MaxChannels || compiler.TempCount > IccMpeParseContext.MaxChannels)
             throw context.Invalid("the main function of a calculator element uses more than 65,535 stack values or temporary channels.");
 
         // The operations copy one value at a time, and each evaluation clears the temporary channels and the outputs
-        cost += compiler.TempCount + outputs;
-        return new IccMpeCalculator(inputs, outputs, compiler.Program, [.. compiler.CaseBodies], subElements, compiler.StackSize, compiler.TempCount, cost, compiler.TransposeSize);
+        work = work.Add(new Work(compiler.TempCount + outputs, compiler.TempCount + outputs));
+        return new IccMpeCalculator(inputs, outputs, compiler.Program, [.. compiler.CaseBodies], subElements, compiler.StackSize, compiler.TempCount, work, compiler.TransposeSize);
     }
 
     public override void Apply(ReadOnlySpan<double> input, Span<double> output, Span<double> scratch)
@@ -674,6 +676,15 @@ internal sealed class IccMpeCalculator : IccMpeElement
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Instruction(OpCode Code, int S, int T, double Value, int Start1, int End1, int End2);
 
+    /// <summary>The work of a sequence of operations: their number (<see cref="OperationCount"/>) and their cost (<see cref="Cost"/>).</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Work(long Operations, long Cost)
+    {
+        public Work Add(Work other) => new(Operations + other.Operations, Cost + other.Cost);
+
+        public static Work Max(Work left, Work right) => new(Math.Max(left.Operations, right.Operations), Math.Max(left.Cost, right.Cost));
+    }
+
     private sealed class Compiler
     {
         private readonly ReadOnlyMemory<byte> _operations;
@@ -708,12 +719,12 @@ internal sealed class IccMpeCalculator : IccMpeElement
         private uint Parameter(int index) => IccReader.ReadUInt32(_operations.Span[((8 * index) + 4)..]);
 
         /// <summary>Compiles the operations [start, end) entered with <paramref name="depth"/> values on the stack, and returns the number of values they leave.</summary>
-        public int CompileRange(int start, int end, int depth, int nesting, out long cost)
+        public int CompileRange(int start, int end, int depth, int nesting, out Work work)
         {
             if (nesting > MaxNesting)
                 throw _context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"the conditional operations of a calculator element are nested more than {MaxNesting} times."), "ICC processing elements too deeply nested");
 
-            cost = 0;
+            work = default;
             var i = start;
             while (i < end)
             {
@@ -730,8 +741,8 @@ internal sealed class IccMpeCalculator : IccMpeElement
                         if (elseEnd > end)
                             throw _context.Invalid("the operations of an 'if' or 'else' of a calculator element go beyond their function.");
 
-                        var thenDepth = CompileRange((int)thenStart, (int)thenEnd, depth, nesting + 1, out var thenCost);
-                        var elseDepth = CompileRange((int)thenEnd, (int)elseEnd, depth, nesting + 1, out var elseCost);
+                        var thenDepth = CompileRange((int)thenStart, (int)thenEnd, depth, nesting + 1, out var thenWork);
+                        var elseDepth = CompileRange((int)thenEnd, (int)elseEnd, depth, nesting + 1, out var elseWork);
                         if (thenDepth != elseDepth && hasElse)
                             throw _context.Invalid("the two streams of an 'if' of a calculator element leave different numbers of values on the stack.");
 
@@ -745,7 +756,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
                         Program[i] = new Instruction(OpCode.If, 0, 0, 0, (int)thenStart, (int)thenEnd, (int)elseEnd);
                         depth = thenDepth;
-                        cost += 1 + Math.Max(thenCost, elseCost);
+                        work = work.Add(new Work(1, 1)).Add(Work.Max(thenWork, elseWork));
                         i = (int)elseEnd;
                         continue;
                     }
@@ -775,19 +786,19 @@ internal sealed class IccMpeCalculator : IccMpeElement
                         }
 
                         int? bodyDepth = null;
-                        long bodiesCost = 0;
+                        var bodiesWork = default(Work);
                         for (var k = 0; k < headers; k++)
                         {
                             var bodyEnd = bodyStart + Parameter(i + 1 + k);
                             if (bodyEnd > end)
                                 throw _context.Invalid("the operations of a 'case' or 'dflt' of a calculator element go beyond their function.");
 
-                            var result = CompileRange((int)bodyStart, (int)bodyEnd, depth, nesting + 1, out var bodyCost);
+                            var result = CompileRange((int)bodyStart, (int)bodyEnd, depth, nesting + 1, out var bodyWork);
                             if (bodyDepth is { } expected && result != expected)
                                 throw _context.Invalid("the streams of a 'sel' of a calculator element leave different numbers of values on the stack.");
 
                             bodyDepth = result;
-                            bodiesCost = Math.Max(bodiesCost, bodyCost);
+                            bodiesWork = Work.Max(bodiesWork, bodyWork);
                             Program[i + 1 + k] = new Instruction(OpCode.Placeholder, 0, 0, 0, 0, 0, 0);
                             CaseBodies[tableIndex + 1 + k] = (int)bodyEnd;
                             bodyStart = bodyEnd;
@@ -799,7 +810,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
                         Program[i] = new Instruction(OpCode.Sel, cases, tableIndex, hasDefault ? 1 : 0, 0, 0, (int)bodyStart);
                         depth = bodyDepth!.Value;
-                        cost += 1 + bodiesCost;
+                        work = work.Add(new Work(1, 1)).Add(bodiesWork);
                         i = (int)bodyStart;
                         continue;
                     }
@@ -808,14 +819,14 @@ internal sealed class IccMpeCalculator : IccMpeElement
                         throw _context.Invalid($"a {IccReader.FormatSignature(signature)} operation of a calculator element does not follow an 'if' or a 'sel'.");
 
                     default:
-                        Program[i] = CompileOperation(i, signature, ref depth, out var operationCost);
-                        cost += operationCost;
+                        Program[i] = CompileOperation(i, signature, ref depth, out var operations);
+                        work = work.Add(new Work(operations, GetCost(Program[i], operations)));
                         break;
                 }
 
                 StackSize = Math.Max(StackSize, depth);
-                if (cost > IccMpeParseContext.MaxCost)
-                    throw _context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"a calculator element needs more than {IccMpeParseContext.MaxCost} operations per color."), "ICC processing elements too costly to evaluate");
+                if (work.Cost > IccMpeParseContext.MaxCost)
+                    throw _context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"the operations of a calculator element cost more than {IccMpeParseContext.MaxCost} additions per color."), "ICC processing elements too costly to evaluate");
 
                 i++;
             }
@@ -824,13 +835,42 @@ internal sealed class IccMpeCalculator : IccMpeElement
             return depth;
         }
 
-        private Instruction CompileOperation(int index, uint signature, ref int depth, out long cost)
+        /// <summary>Gets the cost of an operation: the values it computes, weighted by the time each one takes.</summary>
+        private long GetCost(in Instruction operation, long operations)
+        {
+            switch (operation.Code)
+            {
+                case OpCode.SubElement:
+                    var element = _subElements[operation.S];
+                    return operations - element.OperationCount + element.Cost;
+
+                case OpCode.Solv:
+                    // The values it reads and writes even when it does not solve the system, then the elimination
+                    long rows = operation.S + 1;
+                    long columns = operation.T + 1;
+                    return (rows * columns) + rows + columns + 1 + (rows == columns ? rows * rows * rows : 0);
+
+                case OpCode.Pow or OpCode.Gama or OpCode.Atn2 or OpCode.Ctop or OpCode.Cbrt or OpCode.Exp or OpCode.Log or OpCode.Ln or OpCode.Asin or OpCode.Acos or OpCode.Atan or OpCode.TLab:
+                    return operations * IccMpeParseContext.TranscendentalCost;
+
+                case OpCode.Sin or OpCode.Cos or OpCode.Tan:
+                    return operations * IccMpeParseContext.TrigonometricCost;
+
+                case OpCode.Ptoc:
+                    return operations * 2 * IccMpeParseContext.TrigonometricCost;
+
+                default:
+                    return operations;
+            }
+        }
+
+        private Instruction CompileOperation(int index, uint signature, ref int depth, out long operations)
         {
             var parameter = Parameter(index);
             var s = (int)(parameter >> 16);
             var t = (int)(parameter & 0xFFFF);
             var n = s + 1;
-            cost = 1;
+            operations = 1;
             switch (signature)
             {
                 case 0x64617461: // 'data'
@@ -845,7 +885,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
                         throw _context.Invalid(string.Create(CultureInfo.InvariantCulture, $"an 'in' operation of a calculator element reads the input channel {s + t}, but it has {_inputs}."));
 
                     Push(ref depth, t + 1);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.In, s, t);
 
                 case 0x6F757420: // 'out '
@@ -853,25 +893,25 @@ internal sealed class IccMpeCalculator : IccMpeElement
                         throw _context.Invalid(string.Create(CultureInfo.InvariantCulture, $"an 'out' operation of a calculator element writes the output channel {s + t}, but it has {_outputs}."));
 
                     Pop(ref depth, t + 1, signature);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.Out, s, t);
 
                 case 0x74676574: // 'tget'
                     TempCount = Math.Max(TempCount, s + t + 1);
                     Push(ref depth, t + 1);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.TGet, s, t);
 
                 case 0x74707574: // 'tput'
                     TempCount = Math.Max(TempCount, s + t + 1);
                     Pop(ref depth, t + 1, signature);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.TPut, s, t);
 
                 case 0x74736176: // 'tsav'
                     TempCount = Math.Max(TempCount, s + t + 1);
                     Need(depth, t + 1, signature);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.TSav, s, t);
 
                 case 0x656E7620: // 'env '
@@ -899,7 +939,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
                     Pop(ref depth, element.InputCount, signature);
                     Push(ref depth, element.OutputCount);
-                    cost = 1 + element.InputCount + element.OutputCount + element.Cost;
+                    operations = 1 + element.InputCount + element.OutputCount + element.OperationCount;
                     return Simple(OpCode.SubElement, s, 0);
                 }
 
@@ -909,23 +949,23 @@ internal sealed class IccMpeCalculator : IccMpeElement
                 case 0x636F7079: // 'copy'
                     Need(depth, n, signature);
                     Push(ref depth, (long)n * (t + 1));
-                    cost = (long)n * (t + 1);
+                    operations = (long)n * (t + 1);
                     return Simple(OpCode.Copy, s, t);
 
                 case 0x726F746C or 0x726F7472: // 'rotl', 'rotr'
                     Need(depth, n, signature);
-                    cost = n;
+                    operations = n;
                     return Simple(signature == 0x726F746C ? OpCode.Rotl : OpCode.Rotr, s, t);
 
                 case 0x706F7364: // 'posd'
                     Need(depth, n, signature);
                     Push(ref depth, t + 1);
-                    cost = t + 1;
+                    operations = t + 1;
                     return Simple(OpCode.Posd, s, t);
 
                 case 0x666C6970: // 'flip'
                     Need(depth, s + 2, signature);
-                    cost = s + 2;
+                    operations = s + 2;
                     return Simple(OpCode.Flip, s, 0);
 
                 case 0x706F7020: // 'pop '
@@ -941,7 +981,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
 
                     Pop(ref depth, ((long)rows * columns) + rows, signature);
                     Push(ref depth, columns + 1);
-                    cost = (long)rows * rows * rows;
+                    operations = (long)rows * rows * rows;
                     return Simple(OpCode.Solv, s, t);
                 }
 
@@ -951,14 +991,14 @@ internal sealed class IccMpeCalculator : IccMpeElement
                     var size = (long)n * (t + 1);
                     Need(depth, size, signature);
                     TransposeSize = Math.Max(TransposeSize, (int)size);
-                    cost = size;
+                    operations = size;
                     return Simple(OpCode.Tran, s, t);
                 }
 
                 case 0x73756D20 or 0x70726F64 or 0x6D696E20 or 0x6D617820 or 0x616E6420 or 0x6F722020: // 'sum ', 'prod', 'min ', 'max ', 'and ', 'or  '
                     Pop(ref depth, s + 2, signature);
                     Push(ref depth, 1);
-                    cost = s + 2;
+                    operations = s + 2;
                     return Simple(signature switch
                     {
                         0x73756D20 => OpCode.Sum,
@@ -998,7 +1038,7 @@ internal sealed class IccMpeCalculator : IccMpeElement
                     Pop(ref depth, n, signature);
                 }
 
-                cost = n;
+                operations = n;
                 return Simple(binary, s, 0);
             }
 
@@ -1006,21 +1046,21 @@ internal sealed class IccMpeCalculator : IccMpeElement
             {
                 Need(depth, n + 1, signature);
                 Pop(ref depth, 1, signature);
-                cost = n;
+                operations = n;
                 return Simple(scalar, s, 0);
             }
 
             if (GetUnary(signature) is { } unary)
             {
                 Need(depth, n, signature);
-                cost = n;
+                operations = n;
                 return Simple(unary, s, 0);
             }
 
             if (signature is 0x744C6162 or 0x7458595A) // 'tLab', 'tXYZ'
             {
                 Need(depth, 3 * n, signature);
-                cost = 3 * n;
+                operations = 3 * n;
                 return Simple(signature == 0x744C6162 ? OpCode.TLab : OpCode.TXyz, s, 0);
             }
 

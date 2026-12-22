@@ -26,6 +26,10 @@ internal static class HeifAuxiliaryScanner
             return result;
 
         var entries = new Dictionary<uint, AuxiliaryImage>();
+
+        // The auxiliary type of each 'auxC' property, by the position of the property: many items and references may share
+        // one, whose length is not bounded
+        var auxiliaryTypes = new Dictionary<int, (string? Type, bool IsAlpha, AuxiliaryImageKind Kind)>();
         foreach (var reference in meta.References)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -37,14 +41,20 @@ internal static class HeifAuxiliaryScanner
 
                 case HeifFormat.Auxl when reference.ToItemIds.AsSpan().Contains(primaryId):
                 {
-                    if (!meta.Items.TryGetValue(reference.FromItemId, out var item) || TryGetAuxiliaryType(meta, payload, binding, item) is not { } type)
+                    if (!meta.Items.TryGetValue(reference.FromItemId, out var item) || FindProperty(meta, item, HeifFormat.AuxC) is not var (offset, length))
                         break;
+
+                    if (!auxiliaryTypes.TryGetValue(offset, out var auxiliary))
+                    {
+                        auxiliary = ReadAuxiliaryType(payload.Slice(offset, length), binding);
+                        auxiliaryTypes.Add(offset, auxiliary);
+                    }
 
                     // The alpha plane is the transparency of the image, which every decode reads
-                    if (binding.IsAlphaAuxiliaryType(Encoding.ASCII.GetBytes(type)))
+                    if (auxiliary is not (Type: { } type, IsAlpha: false, Kind: var kind))
                         break;
 
-                    Add(collection, entries, result, meta, payload, binding, item.Id, Classify(type), type, cancellationToken);
+                    Add(collection, entries, result, meta, payload, binding, item.Id, kind, type, cancellationToken);
                     break;
                 }
 
@@ -159,20 +169,20 @@ internal static class HeifAuxiliaryScanner
         return AuxiliaryImageKind.Other;
     }
 
-    private static string? TryGetAuxiliaryType(HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifCodecBinding binding, HeifItem item)
+    // The type of an 'auxC' property, or null when the property is not valid
+    private static (string? Type, bool IsAlpha, AuxiliaryImageKind Kind) ReadAuxiliaryType(ReadOnlySpan<byte> property, HeifCodecBinding binding)
     {
-        if (FindProperty(meta, item, HeifFormat.AuxC) is not var (offset, length))
-            return null;
-
         try
         {
-            var reader = new HeifBoxReader(payload.Slice(offset, length), binding);
+            var reader = new HeifBoxReader(property, binding);
             reader.ReadFullBoxHeader();
-            return Encoding.ASCII.GetString(reader.ReadCString());
+            var bytes = reader.ReadCString();
+            var type = Encoding.ASCII.GetString(bytes);
+            return (type, binding.IsAlphaAuxiliaryType(bytes), Classify(type));
         }
         catch (InvalidImageContentException)
         {
-            return null;
+            return (null, false, AuxiliaryImageKind.Other);
         }
     }
 

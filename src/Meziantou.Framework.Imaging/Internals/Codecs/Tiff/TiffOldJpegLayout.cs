@@ -76,7 +76,7 @@ internal sealed class TiffOldJpegLayout
     public static TiffOldJpegLayout FromInterchangeFormat(TiffPage page, ReadOnlySpan<byte> interchange, ulong interchangeOffset, ulong? interchangeLength, bool hasBlocks)
     {
         var (headerLength, heightOffset, frameHeight) = ParseHeader(page, interchange);
-        var header = interchange[..headerLength].ToArray();
+        var header = page.Directory.Retain((long)interchangeOffset, interchange[..headerLength]);
         if (!hasBlocks)
         {
             // The scan follows the header in the interchange format
@@ -161,6 +161,7 @@ internal sealed class TiffOldJpegLayout
 
             scan.AddRange([0, 63, 0]);
             AddSegment(header, MarkerSos, [.. scan]);
+            page.Directory.ChargeRetained(header.Count);
             headers[plane] = [.. header];
         }
 

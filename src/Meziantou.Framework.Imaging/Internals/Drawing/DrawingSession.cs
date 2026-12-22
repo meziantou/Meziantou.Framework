@@ -906,6 +906,7 @@ internal sealed partial class DrawingSession : IDisposable
         else
         {
             stroker.SetOutput(_hasTransform, _transformMatrix, _transformScale, _originX, _originY, IsRangeChecked);
+            SetLargeCurves(stroker, GeometryView.Inflate(0, DrawingGuard.MaxCoordinate), keepsLengths: false);
         }
 
         stroker.Tolerance = _curveTolerance;
@@ -919,6 +920,7 @@ internal sealed partial class DrawingSession : IDisposable
 
         // The glyphs along the path can be seen where the path is not
         SetDrawingScale(measure, DrawingGuard.MaxCoordinate, DrawingGuard.MaxCoordinate);
+        SetLargeCurves(measure, GeometryView.Inflate(0, DrawingGuard.MaxCoordinate), keepsLengths: true);
         measure.Reset();
         PathFlattener.Flatten(path, measure);
         return measure;
@@ -1018,6 +1020,7 @@ internal sealed partial class DrawingSession : IDisposable
         var sink = _fillSink ??= new FillSink(edges);
         sink.Reset();
         sink.Tolerance = _curveTolerance;
+        sink.CancellationToken = _cancellationToken;
         return sink;
     }
 
@@ -1032,6 +1035,9 @@ internal sealed partial class DrawingSession : IDisposable
         var recorder = _strokeRecorder ??= new PathRecorder(_image.Owner.Scope);
         recorder.Reset();
         SetDrawingScale(recorder, pen.GetCurveReach(widthFactor: 2), pen.GetStrokeReach(widthFactor: 2));
+
+        // Both the side of the path the stroke is on, and the stroke, are cut from the chords that are recorded
+        SetLargeCurves(recorder, pen, widthFactor: 2, isCurveDrawn: true);
         return recorder;
     }
 
@@ -1111,8 +1117,16 @@ internal sealed partial class DrawingSession : IDisposable
             placed.Configure(sink, _transformMatrix, _transformScale, _originX, _originY, IsRangeChecked, stroker);
             placed.Tolerance = _curveTolerance;
             sink = placed;
+
+            // The path is seen as far from the canvas as the pen reaches on it
+            SetLargeCurves(sink, GeometryView.Inflate(pen.GetStrokeReach(widthFactor), 0), keepsLengths: pen.IsDashed || pen.HasMarkers);
+        }
+        else if (projection is null)
+        {
+            SetLargeCurves(sink, pen, widthFactor, isCurveDrawn: false);
         }
 
+        sink.CancellationToken = _cancellationToken;
         return sink;
     }
 

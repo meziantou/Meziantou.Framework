@@ -664,8 +664,7 @@ internal sealed class TiffPage
             if (field.Type is not (TiffFieldType.Undefined or TiffFieldType.Byte) || length > TiffFormat.MaxJpegTablesLength)
                 throw DngRawInvalid(string.Create(CultureInfo.InvariantCulture, $"declares a JPEGTables tag of {field.Count} values of {TiffFieldTypes.GetName(field.Type)}"));
 
-            using var buffer = Directory.ReadValues(field);
-            JpegTables = buffer.Span.ToArray();
+            JpegTables = Directory.ReadRetainedValues(field);
         }
     }
 
@@ -728,6 +727,7 @@ internal sealed class TiffPage
 
         // Three values per index, however many indexes the pixels use: all the red values, then the green and blue ones
         var values = Directory.ReadUnsignedArray(field, 3L << BitsPerSample);
+        Directory.ChargeRetained((long)values.Length * sizeof(ushort));
         var map = new ushort[values.Length];
         var isMultipleOf257 = true;
         var isMultipleOf256 = true;
@@ -939,8 +939,7 @@ internal sealed class TiffPage
             if (field.Type is not (TiffFieldType.Undefined or TiffFieldType.Byte) || length > TiffFormat.MaxJpegTablesLength)
                 throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEGTables tag of the TIFF page {Index} declares {field.Count} values of {TiffFieldTypes.GetName(field.Type)}; at most {TiffFormat.MaxJpegTablesLength} bytes are expected."));
 
-            using var buffer = Directory.ReadValues(field);
-            JpegTables = buffer.Span.ToArray();
+            JpegTables = Directory.ReadRetainedValues(field);
         }
     }
 

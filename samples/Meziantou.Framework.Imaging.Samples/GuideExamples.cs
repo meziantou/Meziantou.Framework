@@ -280,7 +280,7 @@ internal static class GuideExamples
     }
     #endregion
 
-    /// <summary>Removing the private metadata of a photo (EXIF with its GPS position, XMP, text) and keeping its colors.</summary>
+    /// <summary>Removing the private metadata of a photo (EXIF with its GPS position, XMP, text, application chunks) and keeping its colors.</summary>
     #region Imaging_RemovePrivateMetadata
     public static void RemovePrivateMetadata(string inputPath, string outputPath)
     {
@@ -293,6 +293,9 @@ internal static class GuideExamples
         image.Metadata.ExifProfile = null;
         image.Metadata.XmpProfile = null;
         image.Metadata.TextEntries.Clear();
+
+        // The unknown chunks of a PNG file hold the private data of applications
+        image.Metadata.PngChunks.Clear();
 
         // The ICC profile is kept: it describes the colors of the pixels, and holds nothing about the photographer
         image.Save(outputPath);

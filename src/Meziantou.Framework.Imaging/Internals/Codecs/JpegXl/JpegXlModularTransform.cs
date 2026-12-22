@@ -11,6 +11,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class JpegXlModularTransform
 {
+    // The units (WorkBudget) of a sample of a transform, about the nanoseconds it takes
+    private const int UnitsPerSample = 2;
+    private const int UnitsPerSqueezedSample = 4;
+    private const int UnitsPerPredictedSample = 8;
+    private const int UnitsPerWeightedSample = 24;
+
     private const int KindRct = 0;
     private const int KindPalette = 1;
     private const int KindSqueeze = 2;
@@ -164,22 +170,27 @@ internal sealed class JpegXlModularTransform
     }
 
     /// <summary>Undoes the transform on the decoded channels.</summary>
-    public void Undo(JpegXlModularImage image, AllocationScope scope)
+    /// <param name="image">The image.</param>
+    /// <param name="meter">Counts the work before it is done.</param>
+    /// <param name="scope">The scope of the samples and of the working memory.</param>
+    /// <param name="cancellationToken">The token checked between channels and rows.</param>
+    public void Undo(JpegXlModularImage image, JpegXlWorkMeter meter, AllocationScope scope, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         switch (_kind)
         {
             case KindRct:
-                UndoRct(image);
+                UndoRct(image, meter);
                 break;
 
             case KindPalette:
-                UndoPalette(image, scope);
+                UndoPalette(image, meter, scope, cancellationToken);
                 break;
 
             default:
                 for (var i = _squeezes.Count - 1; i >= 0; i--)
                 {
-                    UndoSqueeze(image, _squeezes[i], scope);
+                    UndoSqueeze(image, _squeezes[i], meter, scope, cancellationToken);
                 }
 
                 break;
@@ -268,7 +279,7 @@ internal sealed class JpegXlModularTransform
         }
     }
 
-    private void UndoRct(JpegXlModularImage image)
+    private void UndoRct(JpegXlModularImage image, JpegXlWorkMeter meter)
     {
         EnsureEqualChannels(image, _beginChannel, _beginChannel + 2);
         if (_rctType == 0)
@@ -284,6 +295,7 @@ internal sealed class JpegXlModularTransform
             var a = first.Samples;
             var b = second.Samples;
             var c = third.Samples;
+            meter.Charge(3L * a.Length * UnitsPerSample);
             if (type == 6)
             {
                 // YCgCo
@@ -338,7 +350,7 @@ internal sealed class JpegXlModularTransform
         }
     }
 
-    private void UndoPalette(JpegXlModularImage image, AllocationScope scope)
+    private void UndoPalette(JpegXlModularImage image, JpegXlWorkMeter meter, AllocationScope scope, CancellationToken cancellationToken)
     {
         if (image.MetaChannelCount < 1)
             throw Invalid();
@@ -352,6 +364,7 @@ internal sealed class JpegXlModularTransform
         var indexChannel = image.Channels[indexChannelPosition];
         var width = indexChannel.Width;
         var height = indexChannel.Height;
+        meter.Charge((long)count * width * height * (_predictor == 6 ? UnitsPerWeightedSample : _deltaCount != 0 || _predictor != 0 ? UnitsPerPredictedSample : UnitsPerSample));
         var channels = new JpegXlModularChannel[count - 1];
         for (var i = 0; i < channels.Length; i++)
         {
@@ -386,6 +399,7 @@ internal sealed class JpegXlModularTransform
                     var indexes = indexChannel.Samples;
                     for (var c = count - 1; c >= 0; c--)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var samples = image.Channels[indexChannelPosition + c].Samples;
                         for (var i = 0; i < samples.Length; i++)
                         {
@@ -409,6 +423,11 @@ internal sealed class JpegXlModularTransform
                     using var weighted = _predictor == 6 ? new JpegXlWeightedPredictor(image.WeightedPredictor, width, scope) : null;
                     for (var y = 0; y < height; y++)
                     {
+                        if ((y & 63) == 0)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                        }
+
                         var row = channel.GetRow(y);
                         var above = y > 0 ? channel.GetRow(y - 1) : default;
                         var twoAbove = y > 1 ? channel.GetRow(y - 2) : default;
@@ -719,7 +738,7 @@ internal sealed class JpegXlModularTransform
         image.InsertChannels(offset, residuals);
     }
 
-    private static void UndoSqueeze(JpegXlModularImage image, SqueezeStep step, AllocationScope scope)
+    private static void UndoSqueeze(JpegXlModularImage image, SqueezeStep step, JpegXlWorkMeter meter, AllocationScope scope, CancellationToken cancellationToken)
     {
         var begin = step.BeginChannel;
         var end = step.BeginChannel + step.ChannelCount - 1;
@@ -745,6 +764,8 @@ internal sealed class JpegXlModularTransform
             if (average.Width < residual.Width || average.Height < residual.Height)
                 throw Invalid();
 
+            cancellationToken.ThrowIfCancellationRequested();
+            meter.Charge((((long)average.Width * average.Height) + ((long)residual.Width * residual.Height)) * UnitsPerSqueezedSample);
             if (step.Horizontal)
             {
                 UndoHorizontalSqueeze(average, residual, scope);

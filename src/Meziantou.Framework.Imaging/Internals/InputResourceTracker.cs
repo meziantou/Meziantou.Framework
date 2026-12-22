@@ -11,12 +11,23 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class InputResourceTracker
 {
     public InputResourceTracker(ImageResourceLimits limits)
+        : this(limits, new WorkBudget())
+    {
+    }
+
+    /// <summary>Initializes a tracker that shares the work budget of another one: the tracker of a datastream embedded in an input, or of a worker.</summary>
+    public InputResourceTracker(ImageResourceLimits limits, WorkBudget work)
     {
         ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(work);
         Limits = limits;
+        Work = work;
     }
 
     public ImageResourceLimits Limits { get; }
+
+    /// <summary>Gets the budget of the work the input repeats. The pixels charged to this tracker add to its allowance.</summary>
+    public WorkBudget Work { get; }
 
     /// <summary>Gets the number of frames (displayed frames and poster) charged so far.</summary>
     public int Frames { get; private set; }
@@ -48,6 +59,7 @@ internal sealed class InputResourceTracker
 
         Frames = (int)frames;
         TotalPixels = totalPixels;
+        Work.AddPixels(canvas.Area);
     }
 
     /// <summary>
@@ -75,6 +87,27 @@ internal sealed class InputResourceTracker
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         TotalPixels = Charge(TotalPixels, count, Limits.MaxTotalPixels, ImageResourceLimitKind.TotalPixels);
+        Work.AddPixels(count);
+    }
+
+    /// <summary>
+    /// Charges the hidden pixels and the work of a part of the input that a worker processed with a tracker of its own, whose
+    /// budget is a part of the one of this tracker (<see cref="WorkBudget.CreatePart"/>), when its turn comes.
+    /// </summary>
+    /// <param name="part">The tracker of the part.</param>
+    /// <returns><see langword="false"/> when the part must be processed again with this tracker (<see cref="WorkBudget.TryCommit"/>); nothing is charged.</returns>
+    /// <exception cref="ImageResourceLimitException">A limit is exceeded; the counter is unchanged.</exception>
+    public bool TryCommit(InputResourceTracker part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+
+        // The pixels are already in the allowance of the part
+        var totalPixels = Charge(TotalPixels, part.TotalPixels, Limits.MaxTotalPixels, ImageResourceLimitKind.TotalPixels);
+        if (!Work.TryCommit(part.Work))
+            return false;
+
+        TotalPixels = totalPixels;
+        return true;
     }
 
     /// <summary>Charges encoded bytes before they are consumed.</summary>

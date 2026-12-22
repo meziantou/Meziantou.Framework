@@ -729,6 +729,60 @@ internal sealed class JpegTestImage
         return [.. output];
     }
 
+    /// <summary>
+    /// Encodes a gray arithmetic-coded progressive frame whose coefficients are all zero, in many scans of a few bytes: a
+    /// DC scan, then one coefficient per scan from bit 13 down (883 scans at most).
+    /// </summary>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="scanCount">The number of scans.</param>
+    /// <param name="frameCount">The number of frames: the ones after the first are differential frames of a hierarchical image.</param>
+    public static byte[] EncodeEmptyProgression(int width, int height, int scanCount, int frameCount = 1)
+    {
+        var blocks = ((width + 7) / 8) * ((height + 7) / 8);
+        byte[] header = [8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 1, 1, 0x11, 0];
+        var output = new List<byte> { 0xFF, 0xD8 };
+        output.AddRange(Segment(0xDB, [0, .. Enumerable.Repeat((byte)1, 64)]));
+        if (frameCount > 1)
+        {
+            output.AddRange(Segment(0xDE, header));
+        }
+
+        var dc = EncodeDecisions(blocks, 0);
+        var ac = EncodeDecisions(blocks, 1);
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            output.AddRange(Segment(frame == 0 ? (byte)0xCA : (byte)0xCE, header));
+            output.AddRange(Segment(0xDA, [1, 1, 0, 0, 0, 0]));
+            output.AddRange(dc);
+            for (var scan = 0; scan < scanCount - 1; scan++)
+            {
+                var bit = 13 - (scan / 63);
+                var k = (byte)(1 + (scan % 63));
+                output.AddRange(Segment(0xDA, [1, 1, 0, k, k, (byte)(((bit == 13 ? 0 : bit + 1) << 4) | bit)]));
+                output.AddRange(ac);
+            }
+        }
+
+        output.AddRange([0xFF, 0xD9]);
+        return [.. output];
+
+        // The same decision for every block: no difference (0), or the end of the band (1)
+        static List<byte> EncodeDecisions(int count, int decision)
+        {
+            var data = new List<byte>();
+            var coder = new JpegTestArithmeticCoder(data);
+            (int State, int Mps) bin = (0, 0);
+            for (var i = 0; i < count; i++)
+            {
+                coder.Code(ref bin, decision);
+            }
+
+            coder.Flush(discardFinalZeros: true);
+            return data;
+        }
+    }
+
     public static byte[] Segment(byte marker, ReadOnlySpan<byte> payload)
     {
         var result = new byte[payload.Length + 4];

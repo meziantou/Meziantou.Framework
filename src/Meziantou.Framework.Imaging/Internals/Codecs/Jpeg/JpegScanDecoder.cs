@@ -54,17 +54,28 @@ internal abstract class JpegScanDecoder
     // bits each, 60 bytes
     private const int MaxBytesPerArithmeticLosslessSample = 64;
 
+    /// <summary>
+    /// The units of the <see cref="WorkBudget"/> of a block that a progressive scan visits, after the first scan of its
+    /// component: 1.5 per coefficient. A block without data costs about ten nanoseconds only, but a frame may have up to
+    /// 896 scans per component (64 coefficients of 14 bits), each of about ten bytes. With 256 units per pixel, the scans of
+    /// a file may visit each block of 64 pixels about 170 times: 8 times what a color file of 20 scans without subsampling
+    /// needs.
+    /// </summary>
+    public const long WorkUnitsPerBlock = 96;
+
     private readonly ScanComponent[] _components;
     private readonly JpegEntropyReader _reader;
     private readonly bool _interleaved;
     private readonly int _mcusPerLine;
-    private int _totalMcus;
+
+    // The MCUs of a scan: a lossless frame of 65,535x65,535 samples has more than an int counts
+    private long _totalMcus;
     private readonly int _restartInterval;
     private readonly int _safeBytes;
     private readonly int _uncheckedBytes;
     private readonly Action<int>? _mcuRowDecoded;
     private readonly CancellationToken _cancellationToken;
-    private int _mcu;
+    private long _mcu;
 
     // The position of _mcu in the MCU grid of the scan
     private int _mcuX;
@@ -90,14 +101,14 @@ internal abstract class JpegScanDecoder
         if (_interleaved)
         {
             _mcusPerLine = mcusPerLine;
-            _totalMcus = mcusPerLine * mcuRows;
+            _totalMcus = (long)mcusPerLine * mcuRows;
         }
         else
         {
             // Non-interleaved: one block per MCU over the component's own block grid (T.81 A.2.2)
             var component = components[0].Component;
             _mcusPerLine = component.BlocksPerLine;
-            _totalMcus = component.BlocksPerLine * component.BlocksPerColumn;
+            _totalMcus = (long)component.BlocksPerLine * component.BlocksPerColumn;
         }
 
         var blocksPerMcu = 0;
@@ -140,7 +151,7 @@ internal abstract class JpegScanDecoder
         if (_mcu != 0)
             throw new InvalidOperationException("The scan already started.");
 
-        _totalMcus = (int)Math.Min(_totalMcus, (long)rows * _mcusPerLine);
+        _totalMcus = Math.Min(_totalMcus, (long)rows * _mcusPerLine);
     }
 
     /// <summary>Gets a value indicating whether every MCU of the scan was decoded.</summary>

@@ -420,9 +420,10 @@ internal sealed class HevcDecoder : IDisposable
         var state = _state!;
         if (!header.DependentSliceSegmentFlag)
         {
-            _references = header.SliceType is HevcConstants.SliceI ? null : ConstructReferencePictureLists(header);
-            state.Slices.Add(header);
-            state.SliceReferences.Add(_references);
+            // The slices of a picture that have the same lists share them
+            var references = header.SliceType is HevcConstants.SliceI ? null : ConstructReferencePictureLists(header);
+            _references = references is not null && _references is not null && references.HasSameEntries(_references) ? _references : references;
+            state.AddSlice(header, _references);
             if (state.Slices.Count > 1)
             {
                 state.Tools |= HevcTools.MultipleSlices;
@@ -467,7 +468,7 @@ internal sealed class HevcDecoder : IDisposable
     {
         var current = _current!;
         var state = _state!;
-        var lists = new HevcReferencePictureLists();
+        var lists = new HevcReferencePictureLists(header.NumRefIdxL0ActiveMinus1 + 1, header.SliceType is HevcConstants.SliceB ? header.NumRefIdxL1ActiveMinus1 + 1 : 0);
         var before = _dpb.StCurrBefore;
         var after = _dpb.StCurrAfter;
         var longTerm = _dpb.LtCurr;
@@ -511,7 +512,7 @@ internal sealed class HevcDecoder : IDisposable
                 if (!ReferenceEquals(picture.Sps, current.Sps))
                     throw HevcErrors.Invalid("a slice refers to a picture of another coded video sequence.");
 
-                lists.Add(list, picture, isLongTerm);
+                lists.Add(picture, isLongTerm);
                 state.Tools |= isLongTerm ? HevcTools.LongTermReferences : HevcTools.None;
             }
 
@@ -711,6 +712,7 @@ internal sealed class HevcDecoder : IDisposable
             state.StoreCollocatedMotion(picture, layout.Sps);
         }
 
+        state.ReleaseSlices();
         _current = null;
         _references = null;
         _dpb.AfterPicture(picture, layout.Sps);

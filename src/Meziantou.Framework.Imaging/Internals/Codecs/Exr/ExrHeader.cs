@@ -15,6 +15,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class ExrHeader
 {
+    /// <summary>The largest number of layers or parts an error message names.</summary>
+    internal const int MaxNamesInMessage = 16;
+
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private ExrChannel[]? _channels;
     private ExrCompressionMethod? _compression;
@@ -156,14 +159,15 @@ internal sealed class ExrHeader
     /// <param name="name">The attribute name.</param>
     /// <param name="type">The attribute type name.</param>
     /// <param name="value">The value, or an empty span when <see cref="IsRead"/> is <see langword="false"/> for the name.</param>
-    public void ReadAttribute(string name, string type, ReadOnlySpan<byte> value)
+    /// <param name="metadata">What the channels are charged to, each one before it is created.</param>
+    public void ReadAttribute(string name, string type, ReadOnlySpan<byte> value, DecodedMetadataBuilder metadata)
     {
         AddName(name);
         switch (name)
         {
             case "channels":
                 ExpectType(name, type, "chlist");
-                _channels = ReadChannels(value);
+                _channels = ReadChannels(value, metadata);
                 break;
 
             case "compression":
@@ -479,13 +483,17 @@ internal sealed class ExrHeader
 
     private static void EnsureWithinLimits(ImageResourceLimits limits, ExrBox window)
     {
+        EnsureRepresentable(limits, window);
+        limits.EnsureCanvasWithinLimits(window.Width, window.Height);
+    }
+
+    private static void EnsureRepresentable(ImageResourceLimits limits, ExrBox window)
+    {
         if (window.Width > int.MaxValue)
             throw new ImageResourceLimitException(ImageResourceLimitKind.Width, limits.MaxWidth, window.Width);
 
         if (window.Height > int.MaxValue)
             throw new ImageResourceLimitException(ImageResourceLimitKind.Height, limits.MaxHeight, window.Height);
-
-        limits.EnsureCanvasWithinLimits(window.Width, window.Height);
     }
 
     /// <summary>Splits a channel name into its layer (up to its last dot, empty for the default layer) and its base name.</summary>
@@ -511,10 +519,11 @@ internal sealed class ExrHeader
     private string DescribeColorLayers()
     {
         var layers = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var channel in _channels!)
         {
             var (layer, baseName) = SplitName(channel.Name);
-            if (baseName is "R" or "G" or "B" or "Y" && !layers.Contains(layer, StringComparer.Ordinal))
+            if (baseName is "R" or "G" or "B" or "Y" && seen.Add(layer) && layers.Count < MaxNamesInMessage)
             {
                 layers.Add(layer);
             }
@@ -522,7 +531,16 @@ internal sealed class ExrHeader
 
         return layers.Count == 0
             ? "no layer of the file has one"
-            : "the layers with color channels are " + string.Join(", ", layers.Select(DescribeLayer));
+            : "the layers with color channels are " + JoinNames(layers.Select(DescribeLayer), seen.Count);
+    }
+
+    /// <summary>Joins the first names of a list for a message, which does not grow with the file.</summary>
+    /// <param name="names">The names; the first <see cref="MaxNamesInMessage"/> are written.</param>
+    /// <param name="count">The number of names of the file.</param>
+    internal static string JoinNames(IEnumerable<string> names, int count)
+    {
+        var list = string.Join(", ", names.Take(MaxNamesInMessage));
+        return count <= MaxNamesInMessage ? list : string.Create(CultureInfo.InvariantCulture, $"{list} and {count - MaxNamesInMessage} more");
     }
 
     /// <summary>
@@ -613,6 +631,12 @@ internal sealed class ExrHeader
             ExrLevelMode.RipmapLevels => IsTiled,
             _ => false,
         };
+
+        if (IsTiled)
+        {
+            // The limits apply to the level, not to the full resolution; the sizes of the levels and of the tiles are integers
+            EnsureRepresentable(limits, FileDataWindow);
+        }
 
         ComputeChunks();
         if (!exists || levelX >= XLevelCount || levelY >= YLevelCount)
@@ -709,13 +733,19 @@ internal sealed class ExrHeader
         long count = 0;
         if (LevelMode == ExrLevelMode.RipmapLevels)
         {
+            long columns = 0;
+            for (var lx = 0; lx < XLevelCount; lx++)
+            {
+                columns += GetTileCount(lx, horizontal: true);
+            }
+
+            long rows = 0;
             for (var ly = 0; ly < YLevelCount; ly++)
             {
-                for (var lx = 0; lx < XLevelCount; lx++)
-                {
-                    count += (long)GetTileCount(lx, horizontal: true) * GetTileCount(ly, horizontal: false);
-                }
+                rows += GetTileCount(ly, horizontal: false);
             }
+
+            count = MultiplySaturating(columns, rows);
         }
         else
         {
@@ -733,8 +763,11 @@ internal sealed class ExrHeader
             bytesPerPixel += channel.BytesPerSample;
         }
 
-        MaxChunkDataLength = Math.Min(TileWidth, data.Width) * Math.Min(TileHeight, data.Height) * bytesPerPixel;
+        MaxChunkDataLength = MultiplySaturating(Math.Min(TileWidth, data.Width) * Math.Min(TileHeight, data.Height), bytesPerPixel);
     }
+
+    // A saturated count or length is larger than any buffer: it is rejected where the buffer is sized
+    private static long MultiplySaturating(long left, long right) => (long)Int128.Min((Int128)left * right, long.MaxValue);
 
     private int GetLevelCount(long size)
     {
@@ -765,7 +798,7 @@ internal sealed class ExrHeader
         _hasTiles = true;
     }
 
-    private ExrChannel[] ReadChannels(ReadOnlySpan<byte> value)
+    private ExrChannel[] ReadChannels(ReadOnlySpan<byte> value, DecodedMetadataBuilder metadata)
     {
         var channels = new List<ExrChannel>();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -790,6 +823,8 @@ internal sealed class ExrHeader
             if (end > MaxNameLength)
                 throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"a channel name has {end} bytes; at most {MaxNameLength} are allowed."));
 
+            // Each channel is kept as an object with its name
+            metadata.Charge(DecodedMetadataBuilder.EntryOverheadBytes);
             var name = Encoding.UTF8.GetString(value.Slice(offset, end));
             offset += end + 1;
             if (value.Length - offset < 16)

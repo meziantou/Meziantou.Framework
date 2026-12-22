@@ -166,7 +166,7 @@ internal sealed class AvifBinding : HeifCodecBinding
         return null;
     }
 
-    public override HeifBitstreamFormat ReadBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
+    public override HeifBitstreamFormat ReadBitstreamFormatOfData(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
         => ToBitstreamFormat(ReadSequenceHeader(data, operatingPoint));
 
     public override HeifDecodeObserver CreateDecodeObserver(ImageDecodeRequest request, ImageCodecContext context) => new AvifDecoder(request, context);

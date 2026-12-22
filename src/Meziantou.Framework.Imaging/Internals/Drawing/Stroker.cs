@@ -237,6 +237,7 @@ internal sealed class Stroker : PathSink
         _outputTransform = transform;
         _isProjectiveOutput = false;
         Projection = null;
+        LargeCurveView = null;
         Scale = hasTransform ? scale : 1;
 
         // A transformation that mirrors gives the pieces the opposite orientation: the inner side of their edges is then
@@ -254,6 +255,7 @@ internal sealed class Stroker : PathSink
         _hasOutputTransform = false;
         _isProjectiveOutput = true;
         Projection = view;
+        LargeCurveView = null;
         _pieceView = view.WithoutReach();
         Scale = 1;
         _frameOrientation = 1;

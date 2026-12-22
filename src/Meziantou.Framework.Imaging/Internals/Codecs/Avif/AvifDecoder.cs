@@ -170,6 +170,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
             _colorDecoder = null;
             _alphaDecoder?.Dispose();
             _alphaDecoder = null;
+            ReleaseKeptImages();
         }
 
         base.Dispose(disposing);
@@ -188,6 +189,7 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
         {
             if (!image.IsGrid)
             {
+                ChargeDecoding(_context, structure, image, 0);
                 var frame = DecodePreparedTile(image, PrepareTile(structure, image, 0), _context.Tracker, _context.Configuration.MaxDegreeOfParallelism, decodeWindow);
                 if (frame.Header.FilmGrain is null)
                 {
@@ -208,13 +210,21 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
                 // The tiles decoded at once filter their frames on their own worker: the threads would multiply otherwise
                 var selection = window.IsAll(image) ? null : window.GetTiles(image);
                 var filterWorkers = HeifGridTiles.GetWorkerCount(_context, image, selection?.Length ?? image.Tiles.Length) is 1 ? _context.Configuration.MaxDegreeOfParallelism : 1;
+                var canCopyTiles = HeifPlanarImage.CanCopyTiles(image);
                 HeifGridTiles.Decode(
                     _context,
                     image,
+                    index => ChargeDecoding(_context, structure, image, index),
                     index => PrepareTile(structure, image, index),
                     (tile, tracker) => DecodePreparedTile(image, tile, tracker, filterWorkers),
                     static frame => frame.Release(),
                     ConsumeTile,
+                    canCopy: (_, _) => canCopyTiles,
+                    copy: (from, to) =>
+                    {
+                        var (source, target) = (GetPosition(from), GetPosition(to));
+                        result!.CopyTile(source.X, source.Y, target.X, target.Y, image.TileSize);
+                    },
                     selection: selection);
             }
 
@@ -227,6 +237,10 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
             result?.Dispose();
         }
 
+        // The position of a tile in the planes
+        (int X, int Y) GetPosition(int index)
+            => (((index % image.Columns) - window.FirstColumn) * image.TileSize.Width, ((index / image.Columns) - window.FirstRow) * image.TileSize.Height);
+
         // Copies a tile to the planes, and releases it
         void ConsumeTile(int index, Av1FrameBuffer frame)
         {
@@ -238,7 +252,8 @@ internal sealed partial class AvifDecoder : HeifDecodeObserver
                 // The planes hold whole tiles: the tiles of the last row and column may exceed the image. An image that is not a
                 // grid holds the rows of its frame, which a decode window may limit
                 result ??= AvifPlanarImage.Create(_context.Scope, frame.Sequence, window.Columns * image.TileSize.Width, image.IsGrid ? window.Rows * image.TileSize.Height : frame.DecodedHeight);
-                CopyTile(frame, frame.Header.FilmGrain, result, ((index % image.Columns) - window.FirstColumn) * image.TileSize.Width, ((index / image.Columns) - window.FirstRow) * image.TileSize.Height);
+                var (x, y) = GetPosition(index);
+                CopyTile(frame, frame.Header.FilmGrain, result, x, y);
             }
             finally
             {

@@ -31,6 +31,9 @@ internal sealed class JpegXlModularImage : IDisposable
     /// <summary>Gets the channels.</summary>
     public List<JpegXlModularChannel> Channels { get; } = [];
 
+    /// <summary>Gets the number of samples of the channels before any transform (<see cref="SetSampleCount"/>).</summary>
+    public long SampleCount { get; private set; }
+
     /// <summary>Gets or sets the number of leading channels that are meta-channels.</summary>
     public int MetaChannelCount { get; set; }
 
@@ -39,6 +42,16 @@ internal sealed class JpegXlModularImage : IDisposable
 
     /// <summary>Gets or sets the parameters of the weighted predictor of the sub-bitstream, which the palette transform may use.</summary>
     public JpegXlWeightedPredictorHeader WeightedPredictor { get; set; } = JpegXlWeightedPredictorHeader.Default;
+
+    /// <summary>Counts the samples of the channels, before the transforms change them: the work of the transforms is compared with them.</summary>
+    public void SetSampleCount()
+    {
+        SampleCount = 0;
+        foreach (var channel in Channels)
+        {
+            SampleCount += (long)channel.Width * channel.Height;
+        }
+    }
 
     /// <summary>Adds a channel at the end of the list; the image owns it.</summary>
     public void AddChannel(int width, int height, int horizontalShift, int verticalShift)

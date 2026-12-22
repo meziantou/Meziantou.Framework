@@ -64,13 +64,26 @@ internal ref struct HeifBoxReader
     /// <summary>Reads the bytes of a null-terminated string, without its terminator.</summary>
     public ReadOnlySpan<byte> ReadCString()
     {
+        if (!TryReadCString(out var value))
+            throw Binding.Invalid("a string is not terminated.");
+
+        return value;
+    }
+
+    /// <summary>Reads the bytes of a null-terminated string, without its terminator, when the box has the terminator.</summary>
+    public bool TryReadCString(out ReadOnlySpan<byte> value)
+    {
         var remaining = _data[_position..];
         var length = remaining.IndexOf((byte)0);
         if (length < 0)
-            throw Binding.Invalid("a string is not terminated.");
+        {
+            value = default;
+            return false;
+        }
 
         _position += length + 1;
-        return remaining[..length];
+        value = remaining[..length];
+        return true;
     }
 
     /// <summary>Reads the version and the flags of a full box.</summary>

@@ -87,6 +87,11 @@ internal sealed class CmykColorConversion
         }
     }
 
+    /// <summary>Checks the work of the conversion before its first row (<see cref="IccPipeline.EnsureWithinBudget"/>).</summary>
+    /// <param name="colors">The number of pixels to convert.</param>
+    /// <exception cref="ImageResourceLimitException">The conversion is too costly.</exception>
+    public void EnsureWithinBudget(long colors) => _pipeline?.EnsureWithinBudget(colors);
+
     /// <summary>Converts a row of raw native-endian pixels.</summary>
     /// <param name="source">The source bytes.</param>
     /// <param name="destination">The destination bytes, for as many pixels.</param>

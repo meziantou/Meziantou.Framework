@@ -15,9 +15,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// unread tag never costs anything.
 /// </para>
 /// <para>
-/// The entries, and the tables of the strips or tiles read with <see cref="ReadTable"/> or <see cref="ReadLeadingTable"/>,
-/// are charged to the allocation scope of the source until the directory is disposed: the owner of the directory disposes
-/// it when it stops retaining it and the page resolved from it. The other arrays have a small bounded length.
+/// The entries, the tables of the strips or tiles read with <see cref="ReadTable"/> or <see cref="ReadLeadingTable"/>, and
+/// what else the page retains (<see cref="Retain"/>, <see cref="ChargeRetained"/>: color map, JPEG headers and tables) are
+/// charged to the allocation scope of the source until the directory is disposed: the owner of the directory disposes
+/// it when it stops retaining it and the page resolved from it. The other arrays have a few values.
 /// </para>
 /// <para>The chain of directories is walked by <see cref="TiffDirectoryChain"/>, which rejects cycles and bounds the page count.</para>
 /// </remarks>
@@ -71,6 +72,12 @@ internal sealed class TiffDirectory : IDisposable
     /// EXIF profile). A value read again is read again, into a buffer of the scope; no copy of it is kept.
     /// </summary>
     public bool CachesValues { get; set; }
+
+    /// <summary>
+    /// Gets or sets the copies that the pages of a document share, or <see langword="null"/> when the directory is retained
+    /// on its own. Its owner disposes it with the directories.
+    /// </summary>
+    public TiffSharedValues? SharedValues { get; set; }
 
     private HashSet<ushort>? _readTags;
 
@@ -351,7 +358,42 @@ internal sealed class TiffDirectory : IDisposable
         }
     }
 
-    private void ChargeTable(long count) => _charges.Add(_source.Scope.Charge(count * sizeof(ulong), AllocationKind.DecoderState));
+    private void ChargeTable(long count) => ChargeRetained(count * sizeof(ulong));
+
+    /// <summary>Charges bytes that the page resolved from the directory retains, until the directory is disposed.</summary>
+    /// <param name="bytes">The number of bytes.</param>
+    /// <exception cref="ImageResourceLimitException">The bytes exceed the live-allocation limit.</exception>
+    public void ChargeRetained(long bytes) => _charges.Add(_source.Scope.Charge(bytes, AllocationKind.DecoderState));
+
+    /// <summary>
+    /// Gets a copy of bytes of the file that the page retains, charged to the allocation scope until the directory is
+    /// disposed, or shared with the other pages that retain the same bytes (<see cref="SharedValues"/>).
+    /// </summary>
+    /// <param name="offset">The offset the bytes were read from.</param>
+    /// <param name="value">The bytes.</param>
+    /// <returns>The copy, which must not be modified.</returns>
+    /// <exception cref="ImageResourceLimitException">The copy exceeds the live-allocation limit.</exception>
+    public byte[] Retain(long offset, ReadOnlySpan<byte> value)
+    {
+        if (SharedValues is { } shared)
+            return shared.GetOrAdd(offset, value);
+
+        ChargeRetained(value.Length);
+        return value.ToArray();
+    }
+
+    /// <summary>Reads the values of an entry that the page retains, as <see cref="Retain"/> does.</summary>
+    /// <param name="field">The entry.</param>
+    /// <returns>The raw value bytes, in file byte order, which must not be modified.</returns>
+    /// <exception cref="InvalidImageContentException">The values do not fit in the input.</exception>
+    /// <exception cref="ImageResourceLimitException">The copy exceeds the live-allocation limit.</exception>
+    public byte[] ReadRetainedValues(in TiffField field)
+    {
+        using var buffer = ReadValues(field);
+
+        // Values of a few bytes are in the entry itself
+        return buffer.Length <= _header.OffsetSize ? buffer.Span.ToArray() : Retain(GetValueOffset(field), buffer.Span);
+    }
 
     /// <summary>Reads an array of unsigned integers of a bounded, unknown length.</summary>
     /// <param name="tag">The tag.</param>

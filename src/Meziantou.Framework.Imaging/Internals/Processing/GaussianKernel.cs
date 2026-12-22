@@ -6,7 +6,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <b>Contract.</b> The blur of a standard deviation <c>s</c> has the radius <c>r = ceil(3 s)</c> and the
 /// <c>2 r + 1</c> weights <c>exp(-i^2 / (2 s^2))</c> for <c>i</c> from <c>-r</c> to <c>r</c>, divided by their sum
 /// (added from the first one to the last one): what is beyond three standard deviations, 0.3% of the bell, is left
-/// out, and the weights add up to 1. Without deviation, the only weight is 1.
+/// out, and the weights add up to 1. Without deviation, the only weight is 1; with a deviation far below a pixel, the
+/// weights of the neighbors are 0.
 /// </para>
 /// <para>
 /// The exponential is computed with additions, multiplications and divisions only (its argument is halved until its
@@ -70,6 +71,10 @@ internal static class GaussianKernel
     /// <summary>Gets the exponential of the opposite of a number that is not negative.</summary>
     private static double ExpNegative(double value)
     {
+        // Below the smallest double from 746. The square of a tiny deviation underflows, and the argument is then infinite
+        if (value > 750)
+            return 0;
+
         // exp(-x) = exp(-x / 2^k)^(2^k): the series of an argument under 1/8 is exact to the last place in 12 terms
         var squarings = 0;
         while (value > 0.125)

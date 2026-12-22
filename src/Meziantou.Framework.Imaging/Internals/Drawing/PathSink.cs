@@ -31,6 +31,29 @@ internal abstract class PathSink
     public ProjectiveView? LargeCurveView { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the parts of a curve cut for its <see cref="LargeCurveView"/> that are
+    /// not seen are still cut into about as many chords as a curve cut uniformly gets at most: what is seen then depends
+    /// on the length of the rest of the curve (the dashes of a pen, the insets of its markers).
+    /// </summary>
+    public bool KeepsLargeCurveLengths { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether what is drawn around a curve can be seen from all of it, as the stroke of a
+    /// pen as wide as the curve: the parts cut for its <see cref="LargeCurveView"/> are then limited
+    /// (<see cref="PathFlattener.MaxLargeCurveParts"/>).
+    /// </summary>
+    public bool LimitsLargeCurveParts { get; set; }
+
+    /// <summary>Gets or sets the token that is checked while curves are cut into chords.</summary>
+    public CancellationToken CancellationToken { get; set; }
+
+    /// <summary>Gets or sets the number of times every part of the curve being cut is halved at least: 0 unless the curve is cut for its <see cref="LargeCurveView"/>.</summary>
+    internal int MinimumCurveDepth { get; set; }
+
+    /// <summary>Gets or sets how many parts of the curve being cut can still be halved, or cut into more than a few chords, beyond the depth of a curve cut uniformly.</summary>
+    internal long RemainingCurveParts { get; set; } = long.MaxValue;
+
+    /// <summary>
     /// Gets the factor by which what is drawn in a rectangle is enlarged at most before it is drawn: <see cref="Scale"/>,
     /// unless there is a <see cref="Projection"/>.
     /// </summary>

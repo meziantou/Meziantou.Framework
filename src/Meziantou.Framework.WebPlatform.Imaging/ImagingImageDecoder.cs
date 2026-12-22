@@ -75,6 +75,24 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         },
     };
 
+    /// <summary>
+    /// The limits of the reading of the structure of an animation, whose cost does not depend on its pixels: more frames than
+    /// an animation plays, and the memory that describes them. A few bytes may declare any number of frames.
+    /// </summary>
+    private static ImageConfiguration StructureConfiguration { get; } = new()
+    {
+        DecodingStrictness = DecodingStrictness.Lenient,
+        Limits = new ImageResourceLimits
+        {
+            MaxWidth = MaxPixelCount,
+            MaxHeight = MaxPixelCount,
+            MaxFramePixels = MaxPixelCount,
+            MaxFrames = 1_000_000,
+            MaxEncodedBytes = long.MaxValue,
+            MaxLiveAllocationBytes = 256L * 1024 * 1024,
+        },
+    };
+
     // The pixels are decoded as RGBA: the color profile of a grayscale image, which cannot label them, is applied by the decoder.
     // The floating-point samples outside of [0, 1] are clipped
     private static readonly PixelConversionOptions Conversion = new() { DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
@@ -266,9 +284,9 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
             if ((format == ImageFormat.Avif && info.FrameCount > 1) || (format == ImageFormat.JpegXl && info.IsAnimated is true))
             {
                 // An AVIF image sequence or a JPEG XL animation (whose frames the header does not count): the durations of its
-                // frames are read from the frames (the container of an AVIF image gives them per sample, the header of each
+                // frames are read from its structure (the container of an AVIF image gives them per sample, the header of each
                 // JPEG XL frame has its own); its loop count is the number of plays of the codec
-                durations = ReadFrameDurations(bytes);
+                durations = ReadFrameDurations(bytes.Span, format);
                 var plays = info.Animation?.TotalPlays ?? 0;
                 repetitionCount = durations.Length <= 1 ? 0 : plays == 0 ? -1 : plays - 1;
             }
@@ -1242,22 +1260,11 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         return orientation.SwapsAxes() ? new ImagingRenderingImage(height, width, oriented) : new ImagingRenderingImage(width, height, oriented);
     }
 
-    /// <summary>The durations of the frames of an animation read by the codec (each frame is decoded), in milliseconds.</summary>
-    private static double[] ReadFrameDurations(ReadOnlyMemory<byte> bytes)
+    /// <summary>The durations of the first frames of an AVIF or JPEG XL animation in milliseconds, read from its structure: no frame is decoded.</summary>
+    private static double[] ReadFrameDurations(ReadOnlySpan<byte> bytes, ImageFormat format)
     {
         const int MaxFrameCount = 10_000;
-        var durations = new List<double>();
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        using var reader = Image.OpenReader<Rgba32>(stream, ReaderOptions);
-        while (durations.Count < MaxFrameCount && reader.ReadFrame() is { } frame)
-        {
-            using (frame)
-            {
-                durations.Add(frame.Frames[0].Metadata.Duration.TotalMilliseconds);
-            }
-        }
-
-        return [.. durations];
+        return [.. ImageIO.ReadFrameDurations(bytes, format, StructureConfiguration).Take(MaxFrameCount).Select(duration => duration.TotalMilliseconds)];
     }
 
     /// <summary>

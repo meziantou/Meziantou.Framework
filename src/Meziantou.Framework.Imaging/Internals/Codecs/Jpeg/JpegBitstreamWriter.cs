@@ -21,6 +21,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The file is written to memory, rented from the scope: nothing is given to the caller before the whole file is known to
 /// be writable.
 /// </description></item>
+/// <item><description>
+/// A file may have hundreds of scans of AC coefficients, most of them of blocks that have none in the band of the scan:
+/// these blocks are found from a mask per block, without reading their coefficients, and the blocks that the scans visit
+/// again are charged to the <see cref="WorkBudget"/> of the input.
+/// </description></item>
 /// </list>
 /// </remarks>
 internal sealed class JpegBitstreamWriter : IDisposable
@@ -34,10 +39,15 @@ internal sealed class JpegBitstreamWriter : IDisposable
     private readonly JpegCoefficientStore _coefficients;
     private readonly int[] _componentChannels;
     private readonly AllocationScope _scope;
+    private readonly WorkBudget? _work;
     private readonly CancellationToken _cancellationToken;
     private readonly JpegHuffmanEncoder?[] _dcTables = new JpegHuffmanEncoder?[4];
     private readonly JpegHuffmanEncoder?[] _acTables = new JpegHuffmanEncoder?[4];
     private readonly int[] _predictions = new int[4];
+
+    // For each channel, the mask of the nonzero coefficients of each block in zig-zag order: computed at its first scan of AC
+    // coefficients
+    private readonly Av1PooledArray<ulong>?[] _nonzeroMasks;
     private readonly List<byte> _correctionBits = [];
     private readonly List<byte> _blockCorrectionBits = [];
     private PooledBuffer? _buffer;
@@ -51,8 +61,9 @@ internal sealed class JpegBitstreamWriter : IDisposable
     /// <param name="coefficients">The quantized coefficients.</param>
     /// <param name="componentChannels">For each component of the frame, the index of its coefficients in <paramref name="coefficients"/>.</param>
     /// <param name="scope">The scope of the file and of the working memory.</param>
+    /// <param name="work">The budget that the blocks the scans visit again are charged to, with the allowance of the pixels of the frame; <see langword="null"/> for a file that does not come from an input.</param>
     /// <param name="cancellationToken">The token checked between rows of minimum coded units.</param>
-    public JpegBitstreamWriter(JpegBitstreamModel model, JpegCoefficientStore coefficients, ReadOnlySpan<int> componentChannels, AllocationScope scope, CancellationToken cancellationToken)
+    public JpegBitstreamWriter(JpegBitstreamModel model, JpegCoefficientStore coefficients, ReadOnlySpan<int> componentChannels, AllocationScope scope, WorkBudget? work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(coefficients);
@@ -61,6 +72,8 @@ internal sealed class JpegBitstreamWriter : IDisposable
         _componentChannels = componentChannels.ToArray();
         _coefficients = coefficients;
         _scope = scope;
+        _work = work;
+        _nonzeroMasks = new Av1PooledArray<ulong>?[coefficients.ComponentCount];
         _cancellationToken = cancellationToken;
     }
 
@@ -68,6 +81,7 @@ internal sealed class JpegBitstreamWriter : IDisposable
     public ReadOnlyMemory<byte> WrittenMemory => _buffer is null ? default : _buffer.RawBuffer.AsMemory(0, _length);
 
     /// <summary>Writes the file.</summary>
+    /// <exception cref="ImageResourceLimitException">The scans repeat far more work than the pixels of the file justify, or the file exceeds the live-allocation limit.</exception>
     /// <exception cref="InvalidImageContentException">The description is not the one of a JPEG file, or the coefficients cannot be coded with its tables.</exception>
     public void Write()
     {
@@ -109,6 +123,11 @@ internal sealed class JpegBitstreamWriter : IDisposable
                     if (!hasFrame || scanIndex >= model.Scans.Count)
                         throw Invalid("a scan has no frame header or no description.");
 
+                    if (scanIndex == 0)
+                    {
+                        ChargeScans();
+                    }
+
                     WriteScan(model.Scans[scanIndex++]);
                     break;
 
@@ -138,6 +157,7 @@ internal sealed class JpegBitstreamWriter : IDisposable
                 case 0xD9:
                     Append([0xFF, 0xD9]);
                     Append(model.TailData);
+                    ReleaseMasks();
                     return;
 
                 default:
@@ -152,6 +172,37 @@ internal sealed class JpegBitstreamWriter : IDisposable
     {
         _buffer?.Dispose();
         _buffer = null;
+        ReleaseMasks();
+    }
+
+    private void ReleaseMasks()
+    {
+        for (var channel = 0; channel < _nonzeroMasks.Length; channel++)
+        {
+            _nonzeroMasks[channel]?.Dispose();
+            _nonzeroMasks[channel] = null;
+        }
+    }
+
+    /// <summary>Charges the work of every scan at once, so that a file with too many of them ends before its first one is written.</summary>
+    private void ChargeScans()
+    {
+        if (_work is null)
+            return;
+
+        var model = _model;
+        Span<bool> isCoded = stackalloc bool[4];
+        var units = 0L;
+        foreach (var scan in model.Scans)
+        {
+            if (scan.Components.Exists(component => (uint)component.Component >= (uint)model.Components.Count))
+                throw Invalid("a scan codes a component that does not exist.");
+
+            units += model.GetRepeatedWork(scan, isCoded);
+        }
+
+        _work.AddPixels((long)model.Width * model.Height);
+        _work.Charge(units);
     }
 
     private static InvalidImageContentException Invalid(string message)
@@ -319,11 +370,21 @@ internal sealed class JpegBitstreamWriter : IDisposable
         _endOfBandRun = 0;
         _endOfBandTable = null;
         _correctionBits.Clear();
+        if (isProgressive && scan.SpectralStart != 0)
+        {
+            WriteProgressiveAcScan(scan, unitsWide, unitsHigh);
+            WriteEndOfBandRun();
+            PadToByte();
+            return;
+        }
+
         var restartsToGo = model.RestartInterval;
         var nextRestart = 0;
         var blockIndex = 0;
         var resetIndex = 0;
         var zeroRunIndex = 0;
+        var resetPoints = scan.ResetPoints.Span;
+        var zeroRuns = scan.ExtraZeroRuns.Span;
         for (var unitY = 0; unitY < unitsHigh; unitY++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -331,12 +392,7 @@ internal sealed class JpegBitstreamWriter : IDisposable
             {
                 if (model.RestartInterval > 0 && restartsToGo == 0)
                 {
-                    // A restart marker: the entropy coder starts again
-                    WriteEndOfBandRun();
-                    PadToByte();
-                    Append([0xFF, (byte)(0xD0 + nextRestart)]);
-                    nextRestart = (nextRestart + 1) & 7;
-                    _predictions.AsSpan().Clear();
+                    WriteRestart(ref nextRestart);
                     restartsToGo = model.RestartInterval;
                 }
 
@@ -355,16 +411,16 @@ internal sealed class JpegBitstreamWriter : IDisposable
                             if (x >= _coefficients.GetBlocksWide(channel) || y >= _coefficients.GetBlocksHigh(channel))
                                 throw Invalid("a scan codes a block the image does not have.");
 
-                            if (resetIndex < scan.ResetPoints.Count && scan.ResetPoints[resetIndex] == blockIndex)
+                            if (resetIndex < resetPoints.Length && resetPoints[resetIndex] == blockIndex)
                             {
                                 WriteEndOfBandRun();
                                 resetIndex++;
                             }
 
                             var extraZeroRuns = 0;
-                            if (zeroRunIndex < scan.ExtraZeroRuns.Count && scan.ExtraZeroRuns[zeroRunIndex].Block == blockIndex)
+                            if (zeroRunIndex < zeroRuns.Length && zeroRuns[zeroRunIndex].Block == blockIndex)
                             {
-                                extraZeroRuns = scan.ExtraZeroRuns[zeroRunIndex++].Count;
+                                extraZeroRuns = zeroRuns[zeroRunIndex++].Count;
                             }
 
                             var block = _coefficients.GetBlock(channel, x, y);
@@ -372,17 +428,9 @@ internal sealed class JpegBitstreamWriter : IDisposable
                             {
                                 WriteSequentialBlock(block, scanComponent, extraZeroRuns);
                             }
-                            else if (scan.SpectralStart == 0)
-                            {
-                                WriteProgressiveDc(block, scanComponent, scan);
-                            }
-                            else if (scan.SuccessiveHigh == 0)
-                            {
-                                WriteProgressiveAcFirst(block, scanComponent, scan, extraZeroRuns);
-                            }
                             else
                             {
-                                WriteProgressiveAcRefinement(block, scanComponent, scan, extraZeroRuns);
+                                WriteProgressiveDc(block, scanComponent, scan);
                             }
 
                             blockIndex++;
@@ -394,11 +442,144 @@ internal sealed class JpegBitstreamWriter : IDisposable
             }
         }
 
-        if (resetIndex != scan.ResetPoints.Count || zeroRunIndex != scan.ExtraZeroRuns.Count)
+        if (resetIndex != resetPoints.Length || zeroRunIndex != zeroRuns.Length)
             throw Invalid("a scan describes blocks it does not have.");
 
         WriteEndOfBandRun();
         PadToByte();
+    }
+
+    /// <summary>Ends an interval of the scan and writes its restart marker: the entropy coder starts again.</summary>
+    private void WriteRestart(ref int nextRestart)
+    {
+        WriteEndOfBandRun();
+        PadToByte();
+        Append([0xFF, (byte)(0xD0 + nextRestart)]);
+        nextRestart = (nextRestart + 1) & 7;
+        _predictions.AsSpan().Clear();
+    }
+
+    /// <summary>
+    /// Writes the blocks of a progressive scan of AC coefficients, which has one component. A block whose coefficients are
+    /// all zero at the precision of the scan only extends the run of blocks that end their band.
+    /// </summary>
+    private void WriteProgressiveAcScan(JpegBitstreamScan scan, int unitsWide, int unitsHigh)
+    {
+        var scanComponent = scan.Components[0];
+        var channel = _componentChannels[scanComponent.Component];
+        var blocksWide = _coefficients.GetBlocksWide(channel);
+        if (unitsWide > blocksWide || unitsHigh > _coefficients.GetBlocksHigh(channel))
+            throw Invalid("a scan codes a block the image does not have.");
+
+        var ac = GetTable(_acTables, scanComponent.AcTable);
+        var masks = GetNonzeroMasks(channel);
+        var band = JpegProgressiveScanDecoder.GetBandMask(scan.SpectralStart, scan.SpectralEnd);
+        var resetPoints = scan.ResetPoints.Span;
+        var zeroRuns = scan.ExtraZeroRuns.Span;
+        var restartInterval = _model.RestartInterval;
+        var restartsToGo = restartInterval;
+        var nextRestart = 0;
+        var blockIndex = 0;
+        for (var y = 0; y < unitsHigh; y++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var row = masks.Slice(y * blocksWide, unitsWide);
+            for (var x = 0; x < row.Length; x++)
+            {
+                if (restartInterval > 0)
+                {
+                    if (restartsToGo == 0)
+                    {
+                        WriteRestart(ref nextRestart);
+                        restartsToGo = restartInterval;
+                    }
+
+                    restartsToGo--;
+                }
+
+                if (!resetPoints.IsEmpty && resetPoints[0] == blockIndex)
+                {
+                    WriteEndOfBandRun();
+                    resetPoints = resetPoints[1..];
+                }
+
+                var extraZeroRuns = 0;
+                if (!zeroRuns.IsEmpty && zeroRuns[0].Block == blockIndex)
+                {
+                    extraZeroRuns = zeroRuns[0].Count;
+                    zeroRuns = zeroRuns[1..];
+                }
+
+                blockIndex++;
+                if ((row[x] & band) != 0)
+                {
+                    var block = _coefficients.GetBlock(channel, x, y);
+                    if (scan.SuccessiveHigh == 0)
+                    {
+                        var significant = JpegProgressiveScanDecoder.ToZigZagMask(JpegProgressiveScanEncoder.GetSignificantMask(block, scan.SuccessiveLow)) & band;
+                        WriteProgressiveAcFirst(block, significant, ac, scan, extraZeroRuns);
+                    }
+                    else
+                    {
+                        var (significant, known) = JpegProgressiveScanEncoder.GetSignificantMasks(block, scan.SuccessiveLow);
+                        WriteProgressiveAcRefinement(block, JpegProgressiveScanDecoder.ToZigZagMask(significant) & band, JpegProgressiveScanDecoder.ToZigZagMask(known), ac, scan, extraZeroRuns);
+                    }
+                }
+                else if (extraZeroRuns != 0)
+                {
+                    if (scan.SuccessiveHigh == 0)
+                    {
+                        WriteProgressiveAcFirst([], significant: 0, ac, scan, extraZeroRuns);
+                    }
+                    else
+                    {
+                        WriteProgressiveAcRefinement([], significant: 0, known: 0, ac, scan, extraZeroRuns);
+                    }
+                }
+                else
+                {
+                    ExtendEndOfBandRun(ac);
+                }
+            }
+        }
+
+        if (!resetPoints.IsEmpty || !zeroRuns.IsEmpty)
+            throw Invalid("a scan describes blocks it does not have.");
+    }
+
+    /// <summary>Gets the masks of the nonzero coefficients of the blocks of a channel, in zig-zag order.</summary>
+    private ReadOnlySpan<ulong> GetNonzeroMasks(int channel)
+    {
+        if (_nonzeroMasks[channel] is { } existing)
+            return existing.Span;
+
+        var blocksWide = _coefficients.GetBlocksWide(channel);
+        var blocksHigh = _coefficients.GetBlocksHigh(channel);
+        var masks = Av1PooledArray<ulong>.Rent(_scope, (long)blocksWide * blocksHigh, clear: false, AllocationKind.Temporary);
+        _nonzeroMasks[channel] = masks;
+        var span = masks.Span;
+        for (var y = 0; y < blocksHigh; y++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var row = span.Slice(y * blocksWide, blocksWide);
+            for (var x = 0; x < row.Length; x++)
+            {
+                row[x] = JpegProgressiveScanDecoder.ToZigZagMask(JpegIdct.GetNonzeroMask(_coefficients.GetBlock(channel, x, y)));
+            }
+        }
+
+        return span;
+    }
+
+    /// <summary>Adds a block to the run of the blocks that end their band.</summary>
+    private void ExtendEndOfBandRun(JpegHuffmanEncoder ac)
+    {
+        _endOfBandTable = ac;
+        _endOfBandRun++;
+        if (_endOfBandRun == MaxEndOfBandRun)
+        {
+            WriteEndOfBandRun();
+        }
     }
 
     private static JpegHuffmanEncoder GetTable(JpegHuffmanEncoder?[] tables, int slot)
@@ -484,28 +665,25 @@ internal sealed class JpegBitstreamWriter : IDisposable
     }
 
     /// <summary>The first scan of a band of AC coefficients of a block (section G.1.2.2): the high bits of the coefficients, and runs of blocks that have none.</summary>
-    private void WriteProgressiveAcFirst(ReadOnlySpan<short> block, JpegBitstreamScanComponent component, JpegBitstreamScan scan, int extraZeroRuns)
+    /// <param name="block">The coefficients.</param>
+    /// <param name="significant">The mask of the coefficients of the band that the scan codes, in zig-zag order.</param>
+    /// <param name="ac">The Huffman table of the scan.</param>
+    /// <param name="scan">The scan.</param>
+    /// <param name="extraZeroRuns">The number of runs of 16 zeros that end the block.</param>
+    private void WriteProgressiveAcFirst(ReadOnlySpan<short> block, ulong significant, JpegHuffmanEncoder ac, JpegBitstreamScan scan, int extraZeroRuns)
     {
-        var ac = GetTable(_acTables, component.AcTable);
         var zigZag = JpegIdct.ZigZag;
-        var run = 0;
-        for (var k = scan.SpectralStart; k <= scan.SpectralEnd; k++)
+        var next = scan.SpectralStart;
+        int run;
+        for (; significant != 0; significant &= significant - 1)
         {
-            int value = block[zigZag[k]];
-            if (value == 0)
-            {
-                run++;
-                continue;
-            }
+            var k = BitOperations.TrailingZeroCount(significant);
+            run = k - next;
+            next = k + 1;
 
             // The magnitude is shifted; a negative value is coded as the complement of its magnitude
+            int value = block[zigZag[k]];
             var magnitude = Math.Abs(value) >> scan.SuccessiveLow;
-            if (magnitude == 0)
-            {
-                run++;
-                continue;
-            }
-
             WriteEndOfBandRun();
             var span = GetSpan(64);
             var position = 0;
@@ -527,9 +705,9 @@ internal sealed class JpegBitstreamWriter : IDisposable
             }
 
             _length += position;
-            run = 0;
         }
 
+        run = scan.SpectralEnd + 1 - next;
         if (extraZeroRuns > 0)
         {
             WriteEndOfBandRun();
@@ -553,12 +731,7 @@ internal sealed class JpegBitstreamWriter : IDisposable
 
         if (run > 0)
         {
-            _endOfBandTable = ac;
-            _endOfBandRun++;
-            if (_endOfBandRun == MaxEndOfBandRun)
-            {
-                WriteEndOfBandRun();
-            }
+            ExtendEndOfBandRun(ac);
         }
     }
 
@@ -566,33 +739,28 @@ internal sealed class JpegBitstreamWriter : IDisposable
     /// A later scan of a band of AC coefficients of a block (section G.1.2.3): the coefficients that become non-zero, each
     /// after the run of the zeros that precede it, and one more bit of the coefficients that already are.
     /// </summary>
-    private void WriteProgressiveAcRefinement(ReadOnlySpan<short> block, JpegBitstreamScanComponent component, JpegBitstreamScan scan, int extraZeroRuns)
+    /// <param name="block">The coefficients.</param>
+    /// <param name="significant">The mask of the coefficients of the band that are not zero after the scan, in zig-zag order.</param>
+    /// <param name="known">The mask of the coefficients that were not zero before the scan.</param>
+    /// <param name="ac">The Huffman table of the scan.</param>
+    /// <param name="scan">The scan.</param>
+    /// <param name="extraZeroRuns">The number of runs of 16 zeros that end the block.</param>
+    private void WriteProgressiveAcRefinement(ReadOnlySpan<short> block, ulong significant, ulong known, JpegHuffmanEncoder ac, JpegBitstreamScan scan, int extraZeroRuns)
     {
-        var ac = GetTable(_acTables, component.AcTable);
         var zigZag = JpegIdct.ZigZag;
-        Span<int> magnitudes = stackalloc int[64];
-        var last = -1;
-        for (var k = scan.SpectralStart; k <= scan.SpectralEnd; k++)
-        {
-            magnitudes[k] = Math.Abs((int)block[zigZag[k]]) >> scan.SuccessiveLow;
-            if (magnitudes[k] == 1)
-            {
-                last = k;
-            }
-        }
 
+        // The last coefficient that becomes non-zero
+        var last = 63 - BitOperations.LeadingZeroCount(significant & ~known);
+        var next = scan.SpectralStart;
         var run = 0;
         _blockCorrectionBits.Clear();
         try
         {
-            for (var k = scan.SpectralStart; k <= scan.SpectralEnd; k++)
+            for (; significant != 0; significant &= significant - 1)
             {
-                var magnitude = magnitudes[k];
-                if (magnitude == 0)
-                {
-                    run++;
-                    continue;
-                }
+                var k = BitOperations.TrailingZeroCount(significant);
+                run += k - next;
+                next = k + 1;
 
                 // A run of 16 zeros is only needed before a coefficient that becomes non-zero
                 while (run > 15 && k <= last)
@@ -602,18 +770,20 @@ internal sealed class JpegBitstreamWriter : IDisposable
                     run -= 16;
                 }
 
-                if (magnitude > 1)
+                int value = block[zigZag[k]];
+                if ((known & (1UL << k)) != 0)
                 {
                     // The coefficient is already non-zero: one more bit of it
-                    _blockCorrectionBits.Add((byte)(magnitude & 1));
+                    _blockCorrectionBits.Add((byte)((Math.Abs(value) >> scan.SuccessiveLow) & 1));
                     continue;
                 }
 
                 WriteEndOfBandRun();
-                WriteSymbolWithCorrectionBits(ac, (run << 4) | 1, signBit: block[zigZag[k]] < 0 ? 0 : 1);
+                WriteSymbolWithCorrectionBits(ac, (run << 4) | 1, signBit: value < 0 ? 0 : 1);
                 run = 0;
             }
 
+            run += scan.SpectralEnd + 1 - next;
             for (var i = 0; i < extraZeroRuns; i++)
             {
                 WriteEndOfBandRun();
@@ -702,8 +872,9 @@ internal sealed class JpegBitstreamWriter : IDisposable
             return;
 
         var padding = (1u << count) - 1;
-        if (_model.PaddingBits is { } bits)
+        if (_model.HasPaddingBits)
         {
+            var bits = _model.PaddingBits.Span;
             if (_paddingBitIndex + count > bits.Length)
                 throw Invalid("the padding bits of the scans are missing.");
 

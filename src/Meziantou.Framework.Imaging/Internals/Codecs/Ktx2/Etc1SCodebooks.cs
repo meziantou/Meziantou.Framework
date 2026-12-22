@@ -78,6 +78,37 @@ internal sealed class Etc1SCodebooks : IDisposable
         }
     }
 
+    /// <summary>Gets the bytes that <see cref="CopyTo"/> charges.</summary>
+    public long GetChargedSize(AllocationScope scope) => scope.GetChargedSize(_endpoints!.Length) + scope.GetChargedSize(_selectors!.Length);
+
+    /// <summary>Copies the codebooks into buffers of another scope; the Huffman tables, which never change, are shared.</summary>
+    public Etc1SCodebooks CopyTo(AllocationScope scope)
+    {
+        var copy = new Etc1SCodebooks
+        {
+            EndpointCount = EndpointCount,
+            SelectorCount = SelectorCount,
+            EndpointPredModel = EndpointPredModel,
+            EndpointDeltaModel = EndpointDeltaModel,
+            SelectorModel = SelectorModel,
+            SelectorHistoryRleModel = SelectorHistoryRleModel,
+            SelectorHistorySize = SelectorHistorySize,
+        };
+        try
+        {
+            copy._endpoints = scope.Rent(_endpoints!.Length, AllocationKind.DecoderState, clear: false);
+            copy._selectors = scope.Rent(_selectors!.Length, AllocationKind.DecoderState, clear: false);
+            _endpoints.Span.CopyTo(copy._endpoints.Span);
+            _selectors.Span.CopyTo(copy._selectors.Span);
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+    }
+
     public void Dispose()
     {
         _endpoints?.Dispose();

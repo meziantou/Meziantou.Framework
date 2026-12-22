@@ -587,4 +587,25 @@ public sealed class RegExpBuiltinsTests
         using var engine = new JsEngine();
         Assert.True(engine.CreateRealm().Execute($"'x'.replace(/{pattern}/, {template}) === {expected}").AsBoolean());
     }
+
+    // The matcher reads the characters of a slice in the original string: it must not see the characters around them
+    [Theory]
+    [InlineData("/^b/.exec(s).index", "0")]
+    [InlineData("/b$/.exec(s).index", "599")]
+    [InlineData("/(?<=a)b/.exec(s).index", "599")]
+    [InlineData("/(?<!a)b/.exec(s).index", "0")]
+    [InlineData("/b(?!a)(?!c)/.exec(s).index", "599")]
+    [InlineData("/b(?=c)/.exec(s)", "null")]
+    [InlineData("[...s.matchAll(/\\b/g)].map(m => m.index).join()", "0,600")]
+    [InlineData("/(b)a+\\1/.exec(s)[0] === s", "true")]
+    [InlineData("var re = /b/y; re.lastIndex = 600; re.test(s)", "false")]
+    [InlineData("var re = /b/g; re.lastIndex = 1; re.exec(s).index", "599")]
+    [InlineData("/a+/.exec(s); [RegExp.leftContext, RegExp.rightContext, RegExp.lastMatch.length, RegExp.input === s].join()", "b,b,598,true")]
+    [InlineData("s.match(/a+/g).join('') + s.replace(/a+/, '-') + s.split(/a+/).join()", null)]
+    public void SlicedString_IsMatchedAlone(string code, string? expected)
+    {
+        using var context = new BuiltinsTestContext();
+        context.Realm.Execute("var s = ('ab' + 'a'.repeat(598) + 'bc').slice(1, -1)");
+        Assert.Equal(expected ?? new string('a', 598) + "b-bb,b", JsOperations.ToString(context.Realm.Execute(code)));
+    }
 }

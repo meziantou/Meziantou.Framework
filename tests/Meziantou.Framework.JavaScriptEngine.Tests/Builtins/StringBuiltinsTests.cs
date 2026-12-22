@@ -534,6 +534,20 @@ public sealed class StringBuiltinsTests
         Assert.HasCount(isShared ? length : sliceLength, segment);
     }
 
+    // Each step copied the rest of the string: 10 GB for these 200,000 characters (#7084)
+    [Theory]
+    [InlineData("while (s) { if (/^\\w{4}/.exec(s)[0] !== 'abcd') throw 0; s = s.slice(4); n++; }")]
+    [InlineData("while (s) { if (!/^\\w{4}/.test(s)) throw 0; s = s.substring(4); n++; }")]
+    [InlineData("while (s) { if (s.search(/abcd/) !== 0 || s.match(/^\\w{4}/).input !== s) throw 0; s = s.substr(4); n++; }")]
+    [InlineData("while (s) { if (!s.startsWith('abcd') || s.indexOf('b') !== 1 || s.charAt(3) !== 'd' || s[2] !== 'c') throw 0; s = s.slice(4).trimStart(); n++; }")]
+    [InlineData("while (s) { if (!s.endsWith('abcd') || !s.includes('b')) throw 0; s = s.slice(0, -4).trimEnd(); n++; }")]
+    public void ConsumingALongString_DoesNotCopyTheRestEachTime(string code)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 256 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        Assert.Equal(50_000, realm.Execute("var s = 'abcd'.repeat(50000), n = 0; " + code + " n").AsNumber());
+    }
+
     [Fact]
     public void FlatteningASlice_ChecksTheMemoryLimit()
     {

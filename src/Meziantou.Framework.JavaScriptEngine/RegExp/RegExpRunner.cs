@@ -51,7 +51,11 @@ internal sealed class RegExpRunner
     private JsEngine? _engine;
     private long _matchStart;
     private RegExpProgram _program = null!;
-    private string _input = "";
+
+    // The input is a part of this string: a sliced string is matched without copying it
+    private string _inputText = "";
+    private int _inputOffset;
+    private int _inputLength;
 
     public static RegExpRunner Rent()
     {
@@ -82,15 +86,23 @@ internal sealed class RegExpRunner
         }
 
         runner._program = null!;
-        runner._input = "";
+        runner._inputText = "";
+        runner._inputOffset = 0;
+        runner._inputLength = 0;
         runner._engine = null;
         s_cached = runner;
     }
 
-    public int[]? Exec(RegExpProgram program, string input, int lastIndex, bool sticky, JsEngine? engine, int[]? destination)
+    private ReadOnlySpan<char> Input => _inputText.AsSpan(_inputOffset, _inputLength);
+
+    /// <summary>Matches the <paramref name="inputLength"/> characters at <paramref name="inputOffset"/> of a string: the indices are relative to this offset, and the characters around them are not visible.</summary>
+    public int[]? Exec(RegExpProgram program, string inputText, int inputOffset, int inputLength, int lastIndex, bool sticky, JsEngine? engine, int[]? destination)
     {
         _program = program;
-        _input = input;
+        _inputText = inputText;
+        _inputOffset = inputOffset;
+        _inputLength = inputLength;
+        var input = Input;
         _engine = engine;
         _matchStart = engine?.Options.RegExpTimeout is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         var slotCount = (program.GroupCount + 1) * 2;
@@ -185,7 +197,7 @@ internal sealed class RegExpRunner
     /// <summary>Gets the index of the first occurrence of the prefix at or after <paramref name="start"/>, or -1.</summary>
     private int FindPrefix(string prefix, StringComparison comparison, int start)
     {
-        var input = _input;
+        var input = Input;
         var pos = start;
 
         // The search can compare a long prefix with the input at each position: the chunks have fewer positions, and count
@@ -206,7 +218,7 @@ internal sealed class RegExpRunner
 
             // Consecutive chunks overlap so that an occurrence across two chunks is found
             var length = (int)Math.Min(remaining, (long)chunkLength + prefix.Length - 1);
-            var found = input.AsSpan(pos, length).IndexOf(prefix, comparison);
+            var found = input.Slice(pos, length).IndexOf(prefix, comparison);
             if (found >= 0)
             {
                 ChargeScan(found);
@@ -225,7 +237,7 @@ internal sealed class RegExpRunner
     /// </summary>
     private int FindFirstCharacter(RegExpCharClass characters, int start, bool unicode)
     {
-        var input = _input;
+        var input = Input;
         var scalarEnd = Math.Min(input.Length, start + ScalarScanLength);
         for (var i = start; i < scalarEnd; i++)
         {
@@ -241,7 +253,7 @@ internal sealed class RegExpRunner
         while (pos < input.Length)
         {
             var length = Math.Min(input.Length - pos, ScanChunkLength);
-            var found = characters.IndexOfAny(input.AsSpan(pos, length));
+            var found = characters.IndexOfAny(input.Slice(pos, length));
             if (found < 0)
             {
                 pos += length;
@@ -275,7 +287,7 @@ internal sealed class RegExpRunner
 
     /// <summary>AdvanceStringIndex</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Advance(string input, int index, bool unicode)
+    private static int Advance(ReadOnlySpan<char> input, int index, bool unicode)
     {
         if (unicode && index + 1 < input.Length && char.IsHighSurrogate(input[index]) && char.IsLowSurrogate(input[index + 1]))
             return index + 2;
@@ -287,7 +299,7 @@ internal sealed class RegExpRunner
     {
         var program = _program;
         var code = program.Code;
-        var input = _input;
+        var input = Input;
         var captures = _captures;
         var registers = _registers;
         var slotCount = (program.GroupCount + 1) * 2;
@@ -343,7 +355,7 @@ internal sealed class RegExpRunner
                     {
                         var value = program.Strings[code[pc + 1]];
                         _budget -= value.Length / VectorizedStepLength;
-                        if (pos <= input.Length - value.Length && input.AsSpan(pos, value.Length).SequenceEqual(value))
+                        if (pos <= input.Length - value.Length && input.Slice(pos, value.Length).SequenceEqual(value))
                         {
                             pos += value.Length;
                             pc += 2;
@@ -357,7 +369,7 @@ internal sealed class RegExpRunner
                     {
                         var value = program.Strings[code[pc + 1]];
                         _budget -= value.Length / VectorizedStepLength;
-                        if (pos >= value.Length && input.AsSpan(pos - value.Length, value.Length).SequenceEqual(value))
+                        if (pos >= value.Length && input.Slice(pos - value.Length, value.Length).SequenceEqual(value))
                         {
                             pos -= value.Length;
                             pc += 2;
@@ -714,7 +726,7 @@ internal sealed class RegExpRunner
                         var minPos = stack[sp - 3];
                         var current = stack[sp - 2];
                         current--;
-                        if (_program.IsUnicode && current > minPos && char.IsLowSurrogate(_input[current]) && char.IsHighSurrogate(_input[current - 1]))
+                        if (_program.IsUnicode && current > minPos && char.IsLowSurrogate(Input[current]) && char.IsHighSurrogate(Input[current - 1]))
                         {
                             current--;
                         }
@@ -738,7 +750,7 @@ internal sealed class RegExpRunner
                         var minPos = stack[sp - 3];
                         var current = stack[sp - 2];
                         current++;
-                        if (_program.IsUnicode && current < minPos && char.IsHighSurrogate(_input[current - 1]) && char.IsLowSurrogate(_input[current]))
+                        if (_program.IsUnicode && current < minPos && char.IsHighSurrogate(Input[current - 1]) && char.IsLowSurrogate(Input[current]))
                         {
                             current++;
                         }
@@ -819,7 +831,7 @@ internal sealed class RegExpRunner
     /// <returns>The number of characters matched.</returns>
     private int ConsumeGreedy(int[] code, int pc, ref int pos, int max, int min, out int minPos)
     {
-        var input = _input;
+        var input = Input;
         var start = pos;
         var available = input.Length - pos;
         int count;
@@ -830,7 +842,7 @@ internal sealed class RegExpRunner
                 {
                     var c = (char)code[pc + 1];
                     var limit = (int)Math.Min((uint)max, (uint)available);
-                    var span = input.AsSpan(pos, limit);
+                    var span = input.Slice(pos, limit);
                     count = span.IndexOfAnyExcept(c);
                     if (count < 0)
                     {
@@ -854,7 +866,7 @@ internal sealed class RegExpRunner
 
                     if (count == ScalarScanLength && limit > ScalarScanLength)
                     {
-                        var rest = characterClass.IndexOfAnyExcept(input.AsSpan(pos + ScalarScanLength, limit - ScalarScanLength));
+                        var rest = characterClass.IndexOfAnyExcept(input.Slice(pos + ScalarScanLength, limit - ScalarScanLength));
                         count = rest < 0 ? limit : ScalarScanLength + rest;
                     }
 
@@ -864,7 +876,7 @@ internal sealed class RegExpRunner
             case RegExpOpCode.Dot:
                 {
                     var limit = (int)Math.Min((uint)max, (uint)available);
-                    count = input.AsSpan(pos, limit).IndexOfAny("\n\r\u2028\u2029");
+                    count = input.Slice(pos, limit).IndexOfAny("\n\r\u2028\u2029");
                     if (count < 0)
                     {
                         count = limit;
@@ -903,7 +915,7 @@ internal sealed class RegExpRunner
     /// <summary>Matches a single-character instruction at <paramref name="pc"/>.</summary>
     private bool TryStep(int[] code, int pc, ref int pos)
     {
-        var input = _input;
+        var input = Input;
         switch (code[pc])
         {
             case RegExpOpCode.Char:
@@ -1134,7 +1146,7 @@ internal sealed class RegExpRunner
         if (start < 0 || end <= start)
             return true;
 
-        var input = _input;
+        var input = Input;
         var length = end - start;
         var target = info.Backward ? pos - length : pos;
         if (target < 0 || target + length > input.Length)
@@ -1151,8 +1163,8 @@ internal sealed class RegExpRunner
                 return false;
         }
 
-        var captured = input.AsSpan(start, length);
-        var candidate = input.AsSpan(target, length);
+        var captured = input.Slice(start, length);
+        var candidate = input.Slice(target, length);
         if (!info.IgnoreCase)
         {
             _budget -= length / VectorizedStepLength;

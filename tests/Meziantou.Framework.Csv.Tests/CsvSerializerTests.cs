@@ -463,13 +463,9 @@ public class CsvSerializerTests
             {
                 var csv = $"{name}\n\"{value}\"\n";
                 var bytes = Encoding.UTF8.GetBytes(csv);
-                foreach (var allowUndefinedEnumValues in (bool[])[false, true])
-                {
-                    var options = new CsvSerializerOptions { AllowUndefinedEnumValues = allowUndefinedEnumValues };
-                    var throwOptions = new CsvSerializerOptions(options) { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw };
-                    Check(() => CsvSerializer.Deserialize<AllTypes>(csv, options), () => CsvSerializer.Deserialize<AllTypes>(csv, throwOptions));
-                    Check(() => CsvSerializer.Deserialize<AllTypes>(bytes, options), () => CsvSerializer.Deserialize<AllTypes>(bytes, throwOptions));
-                }
+                var throwOptions = new CsvSerializerOptions { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw };
+                Check(() => CsvSerializer.Deserialize<AllTypes>(csv), () => CsvSerializer.Deserialize<AllTypes>(csv, throwOptions));
+                Check(() => CsvSerializer.Deserialize<AllTypes>(bytes), () => CsvSerializer.Deserialize<AllTypes>(bytes, throwOptions));
 
                 void Check(Func<List<AllTypes>> withoutHandler, Func<List<AllTypes>> withHandler)
                 {
@@ -628,20 +624,25 @@ public class CsvSerializerTests
     }
 
     [Fact]
-    public void AllowUndefinedEnumValues()
+    public void EnumValues()
     {
         var headerless = new CsvSerializerOptions { HasHeaderRow = false };
-        var allowed = new CsvSerializerOptions(headerless) { AllowUndefinedEnumValues = true };
-        foreach (var (value, expected) in ((string, Color)[])[("42", (Color)42), ("\"Red, Green\"", Color.Green), ("-1", (Color)(-1))])
+        foreach (var (value, expected) in ((string, Color)[])[("2", Color.Blue), ("blue", Color.Blue), ("42", (Color)42), ("-1", (Color)(-1))])
+        {
+            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(value, headerless)[0].Color);
+            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(Encoding.UTF8.GetBytes(value), headerless)[0].Color);
+
+            // The values that no member has are written as numbers, which read back
+            var csv = CsvSerializer.Serialize([new EnumModel { Color = expected }], headerless);
+            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(csv, headerless)[0].Color);
+        }
+
+        // Without [Flags], a list of names is not combined into another member
+        foreach (var value in (string[])["\"Red, Green\"", "\"Green,Green\"", "\"Green,\""])
         {
             Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<EnumModel>(value, headerless));
             Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<EnumModel>(Encoding.UTF8.GetBytes(value), headerless));
-            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(value, allowed)[0].Color);
-            Assert.Equal(expected, CsvSerializer.Deserialize<EnumModel>(Encoding.UTF8.GetBytes(value), allowed)[0].Color);
         }
-
-        Assert.Equal(Color.Blue, CsvSerializer.Deserialize<EnumModel>("2", headerless)[0].Color);
-        Assert.Equal(Color.Blue, CsvSerializer.Deserialize<EnumModel>("blue", headerless)[0].Color);
 
         // The values of an enumeration with [Flags] are combined
         Assert.Equal(Permissions.Read | Permissions.Write, CsvSerializer.Deserialize<EnumModel>("Red,\"Read, Write\"", headerless)[0].Permissions);
@@ -2194,7 +2195,6 @@ public class CsvSerializerTests
             IncludeFields = true,
             Converters = [new PointConverter()],
             TypeInfoResolver = new NullTypeInfoResolver(),
-            AllowUndefinedEnumValues = true,
             MissingColumnHandling = CsvMissingColumnHandling.Throw,
             UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw,
             BufferSize = 100,

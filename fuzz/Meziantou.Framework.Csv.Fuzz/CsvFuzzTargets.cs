@@ -1650,11 +1650,11 @@ public static partial class CsvFuzzTargets
     }
 
     /// <summary>
-    /// <c>flags, text</c>: <c>flags</c> sets <see cref="CsvSerializerOptions.ValidateColumnCount"/> (bit 0), <see cref="CsvSerializerOptions.AllowUndefinedEnumValues"/>
-    /// (bit 1), <see cref="CsvSerializerOptions.MissingColumnHandling"/> (bit 2), <see cref="CsvSerializerOptions.UnmappedColumnHandling"/> (bit 3), a small
-    /// maximum column count (bit 4) and the trimming of the values (bit 5). The generated metadata, the reflection, the UTF-8 path and the parallel conversion
-    /// read the same records. A record is read only when the checks of the options accept it: the reader gives the number of columns and the names, and an
-    /// enumeration value is defined unless the options allow the other values.
+    /// <c>flags, text</c>: <c>flags</c> sets <see cref="CsvSerializerOptions.ValidateColumnCount"/> (bit 0), <see cref="CsvSerializerOptions.MissingColumnHandling"/>
+    /// (bit 2), <see cref="CsvSerializerOptions.UnmappedColumnHandling"/> (bit 3), a small maximum column count (bit 4) and the trimming of the values
+    /// (bit 5). The generated metadata, the reflection, the UTF-8 path and the parallel conversion read the same records. A record is read only when the
+    /// checks of the options accept it: the reader gives the number of columns and the names. A list of names is never the value of the enumeration, which
+    /// does not have the <see cref="FlagsAttribute"/>.
     /// </summary>
     [FuzzTarget("csv-deserialize-options")]
     [FuzzSeedSource(nameof(GetDeserializeOptionsSeeds))]
@@ -1672,7 +1672,6 @@ public static partial class CsvFuzzTargets
         {
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
             ValidateColumnCount = (flags & 0x01) != 0,
-            AllowUndefinedEnumValues = (flags & 0x02) != 0,
             MissingColumnHandling = (flags & 0x04) != 0 ? CsvMissingColumnHandling.Throw : CsvMissingColumnHandling.Ignore,
             UnmappedColumnHandling = (flags & 0x08) != 0 ? CsvUnmappedColumnHandling.Throw : CsvUnmappedColumnHandling.Ignore,
             MaxColumnCount = (flags & 0x10) != 0 ? 7 : CsvReaderOptions.DefaultMaxColumnCount,
@@ -1688,13 +1687,19 @@ public static partial class CsvFuzzTargets
         if (records is null)
             return;
 
-        FuzzAssert.True(options.AllowUndefinedEnumValues || records.TrueForAll(record => Enum.IsDefined(record.Kind)), "A value of the enumeration is not defined");
         using var reader = CsvReader.CreateFromString(text, new CsvReaderOptions { Trim = options.Trim, SkipEmptyLines = true });
         var count = 0;
         while (reader.Read())
         {
             FuzzAssert.True(!options.ValidateColumnCount || reader.Current.ColumnCount == reader.Header!.ColumnNames.Count, "The number of columns of a record is not checked");
             FuzzAssert.True(reader.Current.ColumnCount <= options.MaxColumnCount, "The maximum number of columns is not checked");
+
+            // The serializer can read any of the columns when several ones have this name
+            if (reader.Header!.ColumnNames.Count(name => name is "Kind") is 1 && reader.Current.TryGetField("Kind", out var kind))
+            {
+                FuzzAssert.True(!kind.Span.Contains(','), "A list of names is read as a value of the enumeration");
+            }
+
             count++;
         }
 

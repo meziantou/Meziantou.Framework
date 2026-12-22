@@ -350,7 +350,7 @@ public sealed class CsvSerializerContextGenerator : IIncrementalGenerator
                         case "Quote" or "CommentCharacter" when value is char character:
                             optionAssignments.Add(argument.Key + " = " + (character == '\0' ? "null" : SymbolDisplay.FormatLiteral(character, quote: true)));
                             break;
-                        case "HasHeaderRow" or "ValidateColumnCount" or "EscapeFormulas" or "Strict" or "PropertyNameCaseInsensitive" or "AllowUndefinedEnumValues" or "PoolStrings" when value is bool boolean:
+                        case "HasHeaderRow" or "ValidateColumnCount" or "EscapeFormulas" or "Strict" or "PropertyNameCaseInsensitive" or "PoolStrings" when value is bool boolean:
                             optionAssignments.Add(argument.Key + " = " + (boolean ? "true" : "false"));
                             break;
                         case "BufferSize" or "MaxRowLength" or "MaxColumnCount" or "MaxPooledStringLength" or "MaxDegreeOfParallelism" when value is int number:

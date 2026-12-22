@@ -80,7 +80,7 @@ public readonly ref struct CsvField
     }
 
     /// <summary>Parses the value as the name or the number of a member of an enumeration.</summary>
-    /// <remarks>When the enumeration does not have the <see cref="FlagsAttribute"/>, a list of names and the number of no member are not valid.</remarks>
+    /// <remarks>A number is valid even when no member has it. A list of names, such as <c>A,B</c>, is only valid when the enumeration has the <see cref="FlagsAttribute"/>.</remarks>
     /// <typeparam name="TEnum">The type of the enumeration.</typeparam>
     /// <param name="ignoreCase"><see langword="true"/> to ignore the case of the name.</param>
     /// <returns>The parsed value.</returns>
@@ -88,7 +88,7 @@ public readonly ref struct CsvField
     public TEnum ParseEnum<TEnum>(bool ignoreCase = true)
         where TEnum : struct, Enum
     {
-        if (CsvEnum.TryParse<TEnum>(Span, ignoreCase, allowUndefinedValues: false, out var result))
+        if (CsvEnum.TryParse<TEnum>(Span, ignoreCase, out var result))
             return result;
 
         throw CreateParseException(_parser, Span, _columnIndexAndIsQuoted, typeof(TEnum));

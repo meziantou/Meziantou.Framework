@@ -53,9 +53,6 @@ public sealed class CsvSourceGenerationOptionsAttribute : CsvAttribute
     /// <remarks>Each type must derive from <see cref="CsvConverter{T}"/> or <see cref="CsvConverterFactory"/>, and have a public constructor without parameters.</remarks>
     public Type[] Converters { get; set; } = [];
 
-    /// <summary>Gets or sets a value indicating whether the enumerations without the <see cref="FlagsAttribute"/> accept the numbers that no member has, and the lists of names. Default is <see langword="false"/>.</summary>
-    public bool AllowUndefinedEnumValues { get; set; }
-
     /// <summary>Gets or sets how a member without a column is handled. Default is <see cref="CsvMissingColumnHandling.Ignore"/>.</summary>
     public CsvMissingColumnHandling MissingColumnHandling { get; set; }
 

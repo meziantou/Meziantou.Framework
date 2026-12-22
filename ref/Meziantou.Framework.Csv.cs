@@ -522,7 +522,6 @@ namespace Meziantou.Framework.Csv.Serialization
 
     public sealed class CsvSerializerOptions
     {
-        public bool AllowUndefinedEnumValues { get => throw null; init { } }
         public Meziantou.Framework.Csv.CsvBadDataHandler? BadDataHandler { get => throw null; init { } }
         public int BufferSize { get => throw null; init { } }
         public char? CommentCharacter { get => throw null; init { } }
@@ -562,7 +561,6 @@ namespace Meziantou.Framework.Csv.Serialization
     [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false)]
     public sealed class CsvSourceGenerationOptionsAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
-        public bool AllowUndefinedEnumValues { get => throw null; set { } }
         public int BufferSize { get => throw null; set { } }
         public char CommentCharacter { get => throw null; set { } }
         public System.Type[] Converters { get => throw null; set { } }

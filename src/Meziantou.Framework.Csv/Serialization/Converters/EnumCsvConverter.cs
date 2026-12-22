@@ -14,7 +14,7 @@ internal sealed class EnumCsvConverter<TEnum> : BuiltInCsvConverter<TEnum>
     }
 
     public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out TEnum result)
-        => CsvEnum.TryParse(value, ignoreCase: true, context.Options.AllowUndefinedEnumValues, out result);
+        => CsvEnum.TryParse(value, ignoreCase: true, out result);
 
     public override bool TryFormat(TEnum value, Span<char> destination, out int charsWritten, CsvConverterContext context)
         => Enum.TryFormat(value, destination, out charsWritten, context.Format);

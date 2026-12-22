@@ -400,7 +400,7 @@ public class CsvReaderTests
         Assert.True(reader.Read());
         Assert.Equal(1, reader.Current["Id"].Parse<int>());
         Assert.Equal(9.99m, reader.Current["Price"].Parse<decimal>()); // Parsed with the invariant culture
-        Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case, and the value must exist
+        Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case
 
         Assert.True(reader.Read());
         Assert.False(reader.Current["Id"].TryParse<int>(out _));
@@ -414,8 +414,9 @@ public class CsvReaderTests
     [InlineData("Monday", DayOfWeek.Monday)]
     [InlineData("1", DayOfWeek.Monday)]
     [InlineData(" monday ", DayOfWeek.Monday)]
-    [InlineData("999", null)]
-    [InlineData("-1", null)]
+    [InlineData("999", (DayOfWeek)999)]
+    [InlineData("-1", (DayOfWeek)(-1))]
+    [InlineData("Unknown", null)]
     [InlineData("Monday, Tuesday", null)]
     [InlineData("Monday,Monday", null)]
     [InlineData("", null)]

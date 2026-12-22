@@ -17,7 +17,7 @@ A converter turns the text of a value into a .NET value, and back. The serialize
 | `TimeSpan` | The constant format (`c`). |
 | `Guid`, `Uri`, `Version` | Their usual text. |
 | `byte[]` | Base64. An empty value is an empty array, so a `null` array is read back as an empty array. A value whose last character before the padding has bits that are not in the bytes, such as `AQ5=` instead of `AQ4=`, is not valid. |
-| Enumerations | The names of the members; names, ignoring case, and numbers when reading. A number that no member has and a list of names are not valid, unless the enumeration has a `FlagsAttribute` or [AllowUndefinedEnumValues](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.AllowUndefinedEnumValues) is `true`. |
+| Enumerations | The names of the members; names, ignoring case, and numbers when reading. A value that no member has is written and read as a number. A list of names is only valid when the enumeration has a `FlagsAttribute`. |
 | `Nullable<T>` | An empty value is `null`. The other values are converted by the converter of `T`. |
 | Other types that implement `ISpanParsable<T>` and `ISpanFormattable` | Their own format. |
 

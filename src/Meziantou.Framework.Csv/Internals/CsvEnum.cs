@@ -5,23 +5,21 @@ namespace Meziantou.Framework.Csv.Internals;
 /// <summary>Parses the members of an enumeration.</summary>
 internal static class CsvEnum
 {
-    /// <summary>Parses the name or the number of a member. Without <see cref="FlagsAttribute"/>, a list of names and a value that is not defined are not valid.</summary>
-    public static bool TryParse<TEnum>(ReadOnlySpan<char> value, bool ignoreCase, bool allowUndefinedValues, out TEnum result)
+    /// <summary>Parses a name or a number. Without <see cref="FlagsAttribute"/>, a list of names is not valid.</summary>
+    /// <remarks>
+    /// <see cref="Enum.TryParse{TEnum}(ReadOnlySpan{char}, bool, out TEnum)"/> combines the names of a list with a bitwise OR, whatever the enumeration:
+    /// <c>Monday,Tuesday</c> would be <c>Wednesday</c>. A number that no member has is valid, as it is the number that is written for such a value.
+    /// </remarks>
+    public static bool TryParse<TEnum>(ReadOnlySpan<char> value, bool ignoreCase, out TEnum result)
         where TEnum : struct, Enum
     {
-        if (!Enum.TryParse(value, ignoreCase, out result))
+        if (!Metadata<TEnum>.IsFlags && value.Contains(','))
+        {
+            result = default;
             return false;
+        }
 
-        if (allowUndefinedValues || Metadata<TEnum>.IsFlags)
-            return true;
-
-        // The names are combined with a bitwise OR: the result can be another member, which is defined. A single name is the name of a member: only a
-        // number, which starts with a digit or a sign after the spaces, can be a value that is not defined.
-        if (!value.Contains(',') && (value.TrimStart() is not [(>= '0' and <= '9') or '-' or '+', ..] || Enum.IsDefined(result)))
-            return true;
-
-        result = default;
-        return false;
+        return Enum.TryParse(value, ignoreCase, out result);
     }
 
     private static class Metadata<TEnum>

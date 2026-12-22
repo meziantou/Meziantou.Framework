@@ -80,7 +80,7 @@ using var reader = CsvReader.CreateFromString("Id,Price,Day\n1,9.99,monday\nx,1,
 Assert.True(reader.Read());
 Assert.Equal(1, reader.Current["Id"].Parse<int>());
 Assert.Equal(9.99m, reader.Current["Price"].Parse<decimal>()); // Parsed with the invariant culture
-Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case, and the value must exist
+Assert.Equal(DayOfWeek.Monday, reader.Current["Day"].ParseEnum<DayOfWeek>()); // Names are matched ignoring case
 
 Assert.True(reader.Read());
 Assert.False(reader.Current["Id"].TryParse<int>(out _));
@@ -92,7 +92,7 @@ Assert.Equal("Id", exception.ColumnName);
 
 An invalid value throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException) that gives the line, the record and the column of the value. Its message only has the start of a long value.
 
-A number that no member of the enumeration has, such as `42` for a `DayOfWeek`, is not valid, and neither is a list of names, such as `Monday,Tuesday`. The enumerations with a `FlagsAttribute` accept both.
+A list of names, such as `Monday,Tuesday`, is only valid for an enumeration with a `FlagsAttribute`. A number is valid even when no member has it, such as `42` for a `DayOfWeek`: check the result with `Enum.IsDefined` to reject it.
 
 ## Rows with a header
 

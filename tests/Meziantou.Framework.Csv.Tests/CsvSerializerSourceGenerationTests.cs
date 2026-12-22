@@ -1258,7 +1258,6 @@ public class CsvSerializerSourceGenerationTests
     PropertyNameCaseInsensitive = true,
     IncludeFields = true,
     Converters = [typeof(PointConverter), typeof(UpperCaseConverter)],
-    AllowUndefinedEnumValues = true,
     MissingColumnHandling = CsvMissingColumnHandling.Throw,
     UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw,
     BufferSize = 100,

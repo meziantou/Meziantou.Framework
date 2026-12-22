@@ -48,7 +48,6 @@ public sealed class CsvSerializerOptions
         IncludeFields = options.IncludeFields;
         Converters = options.Converters;
         TypeInfoResolver = options.TypeInfoResolver;
-        AllowUndefinedEnumValues = options.AllowUndefinedEnumValues;
         MissingColumnHandling = options.MissingColumnHandling;
         UnmappedColumnHandling = options.UnmappedColumnHandling;
         BufferSize = options.BufferSize;
@@ -171,13 +170,6 @@ public sealed class CsvSerializerOptions
 
     /// <summary>Gets the resolver of the metadata of the types, such as a generated <see cref="CsvSerializerContext"/>. Default is <see langword="null"/>: the metadata is created with reflection.</summary>
     public ICsvTypeInfoResolver? TypeInfoResolver { get; init; }
-
-    /// <summary>Gets a value indicating whether the enumerations without the <see cref="FlagsAttribute"/> accept the numbers that no member has, and the lists of names. Default is <see langword="false"/>.</summary>
-    /// <remarks>
-    /// When <see langword="false"/>, these values cannot be converted, as a name that does not exist. A number that no member has is written as this number,
-    /// whatever the option. The option does not apply to the converters of <see cref="Converters"/>.
-    /// </remarks>
-    public bool AllowUndefinedEnumValues { get; init; }
 
     /// <summary>Gets how a member without a column is handled when reading data with a header row. Default is <see cref="CsvMissingColumnHandling.Ignore"/>.</summary>
     public CsvMissingColumnHandling MissingColumnHandling { get; init; }

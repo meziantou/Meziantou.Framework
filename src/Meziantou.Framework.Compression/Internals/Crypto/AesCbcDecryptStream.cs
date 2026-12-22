@@ -41,44 +41,56 @@ internal sealed class AesCbcDecryptStream : ReadOnlyStreamBase
         if (buffer.IsEmpty)
             return 0;
 
-        while (_outputOffset == _outputLength)
+        while (_outputOffset == _outputLength && !_ended)
         {
-            if (_ended)
-                return 0;
-
-            Fill();
+            Decrypt(_inner.Read(_input.AsSpan(_pending)));
         }
 
+        return Copy(buffer);
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (buffer.IsEmpty)
+            return 0;
+
+        while (_outputOffset == _outputLength && !_ended)
+        {
+            Decrypt(await _inner.ReadAsync(_input.AsMemory(_pending), cancellationToken).ConfigureAwait(false));
+        }
+
+        return Copy(buffer.Span);
+    }
+
+    private int Copy(Span<byte> buffer)
+    {
         var count = Math.Min(buffer.Length, _outputLength - _outputOffset);
         _output.AsSpan(_outputOffset, count).CopyTo(buffer);
         _outputOffset += count;
         return count;
     }
 
-    private void Fill()
+    /// <summary>Decrypts the whole blocks of the input, after <paramref name="read"/> bytes were added to it (0 at its end).</summary>
+    private void Decrypt(int read)
     {
-        while (_pending < _input.Length)
+        _pending += read;
+        _outputOffset = 0;
+        _outputLength = 0;
+        if (read is 0)
         {
-            var read = _inner.Read(_input.AsSpan(_pending));
-            if (read is 0)
-            {
-                _ended = true;
-                break;
-            }
+            _ended = true;
+            if (_pending > 0)
+                throw new InvalidDataException("The encrypted data are not a whole number of AES blocks.");
 
-            _pending += read;
+            return;
         }
 
         var length = _pending - (_pending % BlockSize);
-        if (_ended && length != _pending)
-            throw new InvalidDataException("The encrypted data are not a whole number of AES blocks.");
-
-        _outputOffset = 0;
-        _outputLength = length;
         if (length is 0)
             return;
 
         _aes.DecryptCbc(_input.AsSpan(0, length), _iv, _output, PaddingMode.None);
+        _outputLength = length;
 
         // The IV of the next chunk is the last encrypted block of this one
         _input.AsSpan(length - BlockSize, BlockSize).CopyTo(_iv);

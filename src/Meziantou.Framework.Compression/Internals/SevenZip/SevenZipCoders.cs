@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 internal static class SevenZipCoders
 {
     /// <summary>Creates the decoder of a coder. The decoder owns its inputs.</summary>
-    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context)
+    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context, SevenZipPpmdModelCache? modelCache)
     {
         var id = coder.MethodId;
         var expectedInputs = id == SevenZipMethodId.Bcj2 ? 4 : 1;
@@ -35,8 +35,10 @@ internal static class SevenZipCoders
             SevenZipMethodId.BZip2 => new BZip2Stream(input, CompressionMode.Decompress, leaveOpen: false),
             SevenZipMethodId.Lzma => CreateLzmaDecoder(input, properties, unpackSize, context),
             SevenZipMethodId.Lzma2 => CreateLzma2Decoder(input, properties, unpackSize, context),
-            SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context),
+            SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context, modelCache),
             SevenZipMethodId.Delta => new DeltaDecoderStream(input, properties.Length > 0 ? properties[0] + 1 : 1, leaveOpen: false),
+            SevenZipMethodId.Swap2 => new SwapDecoderStream(input, unitSize: 2, leaveOpen: false),
+            SevenZipMethodId.Swap4 => new SwapDecoderStream(input, unitSize: 4, leaveOpen: false),
             SevenZipMethodId.Bcj2 => new Bcj2DecoderStream(inputs[0], inputs[1], inputs[2], inputs[3], unpackSize, leaveOpen: false),
             SevenZipMethodId.Aes => CreateAesDecoder(input, properties, context),
             _ when GetBranchFilterKind(id) is { } kind => new BranchFilterDecoderStream(input, kind, GetFilterStartOffset(properties), leaveOpen: false),
@@ -44,12 +46,53 @@ internal static class SevenZipCoders
         };
     }
 
+    /// <summary>
+    /// Gets the memory that the decoder of a coder allocates: its dictionary or its model, which the archive chooses, and its
+    /// buffers. The invalid coders use nothing: creating their decoder fails.
+    /// </summary>
+    public static (long Dictionary, long Buffers) GetMemoryUsage(SevenZipCoder coder, long unpackSize)
+    {
+        var properties = coder.Properties;
+        switch (coder.MethodId)
+        {
+            case SevenZipMethodId.Lzma when properties.Length >= 5 && LzmaDecoder.TryDecodeProperties(properties[0], out var lc, out var lp, out _):
+                return (Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize), 2L * (0x300 << (lc + lp)));
+            case SevenZipMethodId.Lzma2 when properties.Length >= 1 && properties[0] <= 40:
+                return (Math.Min(LzmaConstants.GetLzma2DictionarySize(properties[0]), unpackSize), 0);
+            case SevenZipMethodId.Ppmd when properties.Length >= 5:
+                return (unpackSize is 0 ? 0 : BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), 0);
+            case SevenZipMethodId.BZip2:
+                return (0, 4 * 900_000);
+            case SevenZipMethodId.Deflate64 or SevenZipMethodId.Aes:
+                return (0, 2 * 64 * 1024);
+            default:
+                return (0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of bytes that a synchronous read of the decoder of a coder can take from its inputs, or
+    /// <see langword="null"/> when the decoder reads its inputs asynchronously in an asynchronous read.
+    /// </summary>
+    public static SevenZipInputProfile? GetInputProfile(ulong id) => id switch
+    {
+        // A symbol is searched in at most 65 contexts (the maximum order is 64), and each one takes at most 4 bytes
+        SevenZipMethodId.Ppmd => new(32 * 1024, InputPerOutputByte: 4 * 66),
+
+        // A read decodes at most 64 KiB in advance: at most 48 bits for 3 bytes, and the headers of the blocks
+        SevenZipMethodId.Deflate64 => new(256 * 1024, MaxOutput: 64 * 1024),
+
+        // A read decodes at most the next block: 900,000 codes of 20 bits, and its header
+        SevenZipMethodId.BZip2 => new((900_000 * 20 / 8) + (64 * 1024), MaxOutput: 4 * 1024),
+
+        _ => null,
+    };
+
     private static LzmaDecoderStream CreateLzmaDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
     {
         if (properties.Length < 5)
             throw new InvalidDataException("The LZMA properties of the 7z archive are truncated.");
 
-        CheckDictionarySize(BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context);
         return new LzmaDecoderStream(input, properties, unpackSize, leaveOpen: false, context.MaxMemoryUsage);
     }
 
@@ -62,27 +105,15 @@ internal static class SevenZipCoders
         if (property > 40)
             throw new InvalidDataException("The LZMA2 dictionary size of the 7z archive is invalid.");
 
-        var dictionarySize = property is 40 ? uint.MaxValue : (2u | (property & 1u)) << ((property / 2) + 11);
-        CheckDictionarySize(dictionarySize, unpackSize, context);
         return new Lzma2DecoderStream(input, property, leaveOpen: false, unpackSize, context.MaxMemoryUsage);
     }
 
-    private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
+    private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context, SevenZipPpmdModelCache? modelCache)
     {
         if (properties.Length < 5)
             throw new InvalidDataException("The PPMd properties of the 7z archive are truncated.");
 
-        return new Ppmd7DecoderStream(input, properties[0], BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context.MaxMemoryUsage, leaveOpen: false);
-    }
-
-    /// <summary>
-    /// Rejects a dictionary larger than <see cref="ArchiveReaderOptions.MaxMemoryUsage"/>. The decoders allocate the dictionary
-    /// as the output grows, so a dictionary larger than the output only uses the size of the output.
-    /// </summary>
-    private static void CheckDictionarySize(uint dictionarySize, long unpackSize, SevenZipDecoderContext context)
-    {
-        if (Math.Min(dictionarySize, unpackSize) > context.MaxMemoryUsage)
-            throw new InvalidDataException($"The 7z archive needs a dictionary of {dictionarySize} bytes, more than the {context.MaxMemoryUsage} bytes allowed by MaxMemoryUsage.");
+        return new Ppmd7DecoderStream(input, properties[0], BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context.MaxMemoryUsage, leaveOpen: false, modelCache);
     }
 
     private static AesCbcDecryptStream CreateAesDecoder(Stream input, byte[] properties, SevenZipDecoderContext context)
@@ -224,7 +255,8 @@ internal static class SevenZipCoders
     }
 
     private static bool IsKnown(ulong id) => id is SevenZipMethodId.Copy or SevenZipMethodId.Delta or SevenZipMethodId.Lzma or SevenZipMethodId.Lzma2 or SevenZipMethodId.Ppmd
-        or SevenZipMethodId.BZip2 or SevenZipMethodId.Deflate or SevenZipMethodId.Deflate64 or SevenZipMethodId.Bcj2 or SevenZipMethodId.Aes || GetBranchFilterKind(id) is not null;
+        or SevenZipMethodId.BZip2 or SevenZipMethodId.Deflate or SevenZipMethodId.Deflate64 or SevenZipMethodId.Bcj2 or SevenZipMethodId.Aes
+        or SevenZipMethodId.Swap2 or SevenZipMethodId.Swap4 || GetBranchFilterKind(id) is not null;
 
     private static NotSupportedException Unsupported(ulong id) => new($"The 7z archive uses the method {SevenZipMethodId.Format(id)} ({SevenZipMethodId.GetName(id)}), which is not supported.");
 }

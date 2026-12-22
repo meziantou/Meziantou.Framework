@@ -48,6 +48,19 @@ internal static class SevenZipAes
         return result;
     }
 
+    /// <summary>Gets the number of SHA-256 iterations of a key derivation.</summary>
+    /// <exception cref="NotSupportedException">The number is larger than the one 7-Zip supports.</exception>
+    public static long GetIterationCount(int cyclesPower)
+    {
+        if (cyclesPower == SevenZipConstants.RawAesKeyCyclesPower)
+            return 0;
+
+        if (cyclesPower > SevenZipConstants.MaxAesCyclesPower)
+            throw new NotSupportedException($"The AES key of the 7z archive is derived with 2^{cyclesPower} rounds, more than the 2^{SevenZipConstants.MaxAesCyclesPower} that are supported.");
+
+        return 1L << cyclesPower;
+    }
+
     public static byte[] DeriveKey(string password, int cyclesPower, ReadOnlySpan<byte> salt)
     {
         var passwordBytes = Encoding.Unicode.GetBytes(password);
@@ -60,12 +73,9 @@ internal static class SevenZipAes
             return raw;
         }
 
-        if (cyclesPower > SevenZipConstants.MaxAesCyclesPower)
-            throw new NotSupportedException($"The AES key of the 7z archive is derived with 2^{cyclesPower} rounds, more than the 2^{SevenZipConstants.MaxAesCyclesPower} that are supported.");
-
         // Hash the rounds in batches: one block is salt + password + counter, and the counters are written in place
         var blockLength = salt.Length + passwordBytes.Length + 8;
-        var rounds = 1L << cyclesPower;
+        var rounds = GetIterationCount(cyclesPower);
         var batch = (int)Math.Min(rounds, Math.Max(1, 64 * 1024 / blockLength));
         var buffer = new byte[batch * blockLength];
         for (var i = 0; i < batch; i++)

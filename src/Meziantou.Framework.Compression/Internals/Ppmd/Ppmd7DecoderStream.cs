@@ -1,4 +1,5 @@
 using Meziantou.Framework.Compression.Internals.IO;
+using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression.Internals.Ppmd;
 
@@ -15,6 +16,7 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
     private readonly bool _leaveOpen;
     private readonly int _order;
     private readonly uint _memorySize;
+    private readonly SevenZipPpmdModelCache? _modelCache;
     private Ppmd7Model? _model;
     private Ppmd7zRangeDecoder _rangeDecoder;
     private long _remaining;
@@ -28,8 +30,9 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
     /// <param name="outputLength">The number of bytes to decode, or -1 to decode up to the end marker.</param>
     /// <param name="maxMemoryUsage">The maximum memory size the decoder accepts.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="input"/> open when the stream is disposed.</param>
+    /// <param name="modelCache">Provides the model, and receives it when the stream is disposed.</param>
     /// <exception cref="InvalidDataException">The order or the memory size is not valid, or the memory size exceeds <paramref name="maxMemoryUsage"/>.</exception>
-    public Ppmd7DecoderStream(Stream input, int order, uint memorySize, long outputLength, long maxMemoryUsage, bool leaveOpen)
+    public Ppmd7DecoderStream(Stream input, int order, uint memorySize, long outputLength, long maxMemoryUsage, bool leaveOpen, SevenZipPpmdModelCache? modelCache = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfLessThan(outputLength, -1);
@@ -39,6 +42,7 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
         _leaveOpen = leaveOpen;
         _order = order;
         _memorySize = memorySize;
+        _modelCache = modelCache;
         _remaining = outputLength;
         _finished = outputLength == 0;
     }
@@ -60,7 +64,7 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
                 throw new InvalidDataException("The PPMd data is not valid.");
             }
 
-            _model = new Ppmd7Model(_memorySize);
+            _model = _modelCache?.Rent(_memorySize) ?? new Ppmd7Model(_memorySize);
             _model.Init(_order);
         }
 
@@ -114,6 +118,12 @@ internal sealed class Ppmd7DecoderStream : ReadOnlyStreamBase
         if (disposing && !_disposed)
         {
             _disposed = true;
+            if (_model is not null)
+            {
+                _modelCache?.Return(_model, _memorySize);
+                _model = null;
+            }
+
             if (!_leaveOpen)
             {
                 _input.Dispose();

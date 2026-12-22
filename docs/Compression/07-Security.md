@@ -42,6 +42,14 @@ The size of the dictionary of LZMA, the model of PPMd and the window of RAR come
 
 The streams that decompress XZ, LZMA and lzip data have the same limit, 2 GiB by default: set `MaxMemoryUsage` of [XzDecompressionOptions](cref:Meziantou.Framework.Compression.XzDecompressionOptions.MaxMemoryUsage), [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions.MaxMemoryUsage) or [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions.MaxMemoryUsage) to a smaller value for untrusted data. With several threads, the limit of XZ applies to the total of the blocks in memory.
 
+In a 7z archive, the limit applies to:
+
+- all the decoders of a solid block together: the block can chain several ones, each with its own dictionary. The buffers whose size does not depend on the archive are not counted below 8 MiB;
+- all the threads together, when the archive is extracted on several threads;
+- the headers, and the objects created for the entries: a few hundred bytes for each entry, while a file of 1 MB can declare millions of entries. [MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxEntryCount) also limits their number.
+
+Each entry of a 7z archive that is open at the same time as another one has its own decoders, so the limit applies to each of them.
+
 Before .NET 11, which has a streaming Zstandard decoder, the Zstandard data (zip entries and `.tar.zst` archives) are decoded whole in memory: the compressed data and the decoded data are both limited by `MaxMemoryUsage`.
 
 ## Size of the content
@@ -57,6 +65,12 @@ An entry can decompress to much more than its compressed size. [Length](cref:Mez
 
 An archive that exceeds a limit throws an `InvalidDataException`. The entries extracted before stay on the disk: extract an untrusted archive to a new directory, and delete the directory when the extraction fails. There is no limit by default.
 
+The coders of a 7z solid block can be chained, and an inner coder could decode gigabytes of data for an entry of 1 byte. The library rejects a block whose inner coders decode much more than the size of its content.
+
 ## Passwords
 
 The key derivation of 7z and RAR5 is slow on purpose, and its number of iterations comes from the archive. The library rejects the archives that ask for more than 2<sup>24</sup> iterations, so that a malicious archive cannot make the derivation run for hours.
+
+An archive can also ask for many derivations, one for each salt. [ArchiveReaderOptions.MaxKeyDerivationIterations](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxKeyDerivationIterations) limits the iterations of all the derivations of an archive. The keys of a 7z archive are kept, so each one is counted once. The default, 2<sup>30</sup>, is about 20 seconds of computation. 7-Zip uses a single key of 2<sup>19</sup> iterations for a whole archive: set a lower limit when a server opens the archives.
+
+A wrong password throws an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException). The 7z format cannot tell a wrong password from corrupted data, so corrupted encrypted content also throws this exception. An archive that exceeds a limit throws an `InvalidDataException`, even with a password.

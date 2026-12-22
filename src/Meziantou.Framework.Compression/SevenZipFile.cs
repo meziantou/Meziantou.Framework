@@ -230,6 +230,10 @@ public static class SevenZipFile
             result.EntryNameEncoding = options.EntryNameEncoding;
             result.VolumeResolver = options.VolumeResolver;
             result.MaxMemoryUsage = options.MaxMemoryUsage;
+            result.MaxEntryCount = options.MaxEntryCount;
+            result.MaxTemporaryFileSize = options.MaxTemporaryFileSize;
+            result.MaxKeyDerivationIterations = options.MaxKeyDerivationIterations;
+            result.ZipCryptoPasswordEncoding = options.ZipCryptoPasswordEncoding;
         }
 
         return result;

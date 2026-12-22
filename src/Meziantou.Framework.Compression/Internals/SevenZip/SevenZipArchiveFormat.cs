@@ -10,16 +10,28 @@ internal static class SevenZipArchiveFormat
 
     public static bool IsSignature(ReadOnlySpan<byte> data) => data.StartsWith(SevenZipConstants.Signature);
 
-    public static SevenZipDatabase ReadDatabase(Stream stream, SevenZipDecoderContext context)
+    /// <summary>Reads the headers of an archive.</summary>
+    /// <param name="stream">The archive.</param>
+    /// <param name="context">The password and the limits.</param>
+    /// <param name="allowStub">Whether the archive can be after an executable stub (a self-extracting archive).</param>
+    public static SevenZipDatabase ReadDatabase(Stream stream, SevenZipDecoderContext context, bool allowStub)
     {
         var streamLength = stream.Length;
+        long start = 0;
         Span<byte> signatureHeader = stackalloc byte[SevenZipConstants.SignatureHeaderSize];
         stream.Position = 0;
         if (stream.ReadAtLeast(signatureHeader, signatureHeader.Length, throwOnEndOfStream: false) != signatureHeader.Length)
             throw new InvalidDataException("The data are not a 7z archive: they are too short.");
 
         if (!IsSignature(signatureHeader))
-            throw new InvalidDataException("The data are not a 7z archive: the signature does not match.");
+        {
+            start = allowStub ? SevenZipSignatureScanner.Find(stream, start: 0) : -1;
+            if (start < 0)
+                throw new InvalidDataException("The data are not a 7z archive: the signature does not match.");
+
+            stream.Position = start;
+            stream.ReadExactlyOrThrow(signatureHeader);
+        }
 
         if (signatureHeader[6] is not 0)
             throw new NotSupportedException($"The version {signatureHeader[6]}.{signatureHeader[7]} of the 7z format is not supported.");
@@ -34,7 +46,7 @@ internal static class SevenZipArchiveFormat
         if (nextHeaderSize is 0)
             return new SevenZipDatabase();
 
-        var dataOffset = (long)SevenZipConstants.SignatureHeaderSize;
+        var dataOffset = start + SevenZipConstants.SignatureHeaderSize;
         var available = (ulong)(streamLength - dataOffset);
         if (nextHeaderOffset > available || nextHeaderSize > available - nextHeaderOffset)
             throw new InvalidDataException("The 7z archive is truncated: its headers end after its end.");
@@ -48,12 +60,14 @@ internal static class SevenZipArchiveFormat
         if (System.IO.Hashing.Crc32.HashToUInt32(header) != nextHeaderCrc)
             throw new InvalidDataException("The CRC-32 of the headers of the 7z archive does not match.");
 
-        var encrypted = false;
+        // Whether the headers are decrypted with a password that no CRC has verified
+        var unverified = false;
         for (var depth = 0; ; depth++)
         {
+            SevenZipFolder folder;
             try
             {
-                var reader = new SevenZipHeaderReader(header);
+                var reader = new SevenZipHeaderReader(header, context.MaxMemoryUsage, context.MaxEntryCount);
                 var kind = reader.ReadHeaderKind();
                 if (kind == SevenZipPropertyId.Header)
                     return reader.ReadHeader(dataOffset, streamLength);
@@ -69,14 +83,15 @@ internal static class SevenZipArchiveFormat
                 if (streams.Folders.Count is 0)
                     throw new InvalidDataException("The encoded headers of the 7z archive have no folder.");
 
-                var folder = streams.Folders[0];
-                encrypted |= folder.IsEncrypted;
-                header = DecodeHeader(stream, folder, context);
+                folder = streams.Folders[0];
             }
-            catch (InvalidDataException ex) when (encrypted)
+            catch (InvalidDataException ex) when (unverified)
             {
-                throw new ArchivePasswordException("The encrypted headers of the 7z archive are invalid. The password may be wrong.", ex);
+                throw CreateInvalidHeadersException(ex);
             }
+
+            header = DecodeHeader(stream, folder, context);
+            unverified = folder.UnpackCrc is null && (unverified || folder.IsEncrypted);
         }
     }
 
@@ -86,19 +101,37 @@ internal static class SevenZipArchiveFormat
         if (size > Array.MaxLength || size > context.MaxMemoryUsage)
             throw new InvalidDataException("The headers of the 7z archive are too large.");
 
-        // The size is not trusted for the allocation: the buffer grows with the decoded data
         using var decoder = SevenZipFolderDecoder.Open(stream, folder, context);
-        using var output = new MemoryStream((int)Math.Min(size, 1024 * 1024));
-        decoder.CopyTo(output);
-        if (output.Length != size)
-            throw new InvalidDataException("The encoded headers of the 7z archive are truncated.");
+        try
+        {
+            // The size is not trusted for the allocation: the buffer grows with the decoded data
+            var header = new byte[(int)Math.Min(size, 1024 * 1024)];
+            var length = 0;
+            while (true)
+            {
+                length += decoder.ReadAtLeast(header.AsSpan(length), header.Length - length, throwOnEndOfStream: false);
+                if (length != header.Length)
+                    throw new InvalidDataException("The encoded headers of the 7z archive are truncated.");
 
-        var header = output.ToArray();
-        if (folder.UnpackCrc is { } crc && System.IO.Hashing.Crc32.HashToUInt32(header) != crc)
-            throw new InvalidDataException("The CRC-32 of the encoded headers of the 7z archive does not match.");
+                if (length == size)
+                    break;
 
-        return header;
+                Array.Resize(ref header, (int)Math.Min(size, 2L * length));
+            }
+
+            if (folder.UnpackCrc is { } crc && System.IO.Hashing.Crc32.HashToUInt32(header) != crc)
+                throw new InvalidDataException("The CRC-32 of the encoded headers of the 7z archive does not match.");
+
+            return header;
+        }
+        catch (InvalidDataException ex) when (folder.IsEncrypted)
+        {
+            throw CreateInvalidHeadersException(ex);
+        }
     }
+
+    private static ArchivePasswordException CreateInvalidHeadersException(InvalidDataException innerException)
+        => new("The encrypted headers of the 7z archive are invalid. The password may be wrong.", innerException);
 
     /// <summary>Writes the zeros of the signature header, which <see cref="WriteHeaders"/> overwrites.</summary>
     public static void WriteSignaturePlaceholder(Stream output)

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.IO;
+using Meziantou.Framework.Compression.Internals.SevenZip;
 using Meziantou.Framework.Compression.Internals.Zstandard;
 
 namespace Meziantou.Framework.Compression.Internals;
@@ -171,7 +172,20 @@ internal static class FormatDetector
         }
     }
 
-    /// <summary>Searches a seekable stream for an archive behind an executable stub (self-extracting archives): the RAR signature in the first MiB, or the end of central directory of zip.</summary>
+    /// <summary>Gets whether data are the start of an executable that can precede an archive: a Windows, a Linux or a macOS one.</summary>
+    public static bool IsExecutable(ReadOnlySpan<byte> header)
+    {
+        return header.StartsWith("MZ"u8)
+            || header.StartsWith("\u007FELF"u8)
+            || header.StartsWith((ReadOnlySpan<byte>)[0xCF, 0xFA, 0xED, 0xFE])
+            || header.StartsWith((ReadOnlySpan<byte>)[0xCA, 0xFE, 0xBA, 0xBE]);
+    }
+
+    /// <summary>
+    /// Searches a seekable stream for an archive behind an executable stub (self-extracting archives): the RAR signature in
+    /// the first MiB, the end of central directory of zip, or the start of a 7z archive. An archive can contain other
+    /// archives, so the first one is returned.
+    /// </summary>
     public static ArchiveFormat DetectSelfExtracting(Stream stream)
     {
         var position = stream.Position;
@@ -179,10 +193,8 @@ internal static class FormatDetector
         {
             var buffer = new byte[(int)Math.Min(1024 * 1024, stream.Length - position)];
             var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            if (buffer.AsSpan(0, read).IndexOf("Rar!\u001A\u0007"u8) >= 0)
-                return ArchiveFormat.Rar;
-
-            if (stream.Length - position >= 22)
+            var rarOffset = buffer.AsSpan(0, read).IndexOf("Rar!\u001A\u0007"u8);
+            if (rarOffset < 0 && stream.Length - position >= 22)
             {
                 var tailLength = (int)Math.Min(65535 + 22, stream.Length - position);
                 var tail = new byte[tailLength];
@@ -192,7 +204,11 @@ internal static class FormatDetector
                     return ArchiveFormat.Zip;
             }
 
-            return ArchiveFormat.Unknown;
+            var sevenZipPosition = SevenZipSignatureScanner.Find(stream, position);
+            if (sevenZipPosition >= 0 && (rarOffset < 0 || sevenZipPosition < position + rarOffset))
+                return ArchiveFormat.SevenZip;
+
+            return rarOffset >= 0 ? ArchiveFormat.Rar : ArchiveFormat.Unknown;
         }
         finally
         {

@@ -52,7 +52,7 @@ public static class ArchiveFile
             if (compression is not CompressionFormat.None)
                 return new(FormatDetector.IsCompressedTar(compression, stream) ? ArchiveFormat.Tar : ArchiveFormat.Unknown, compression);
 
-            if (format is ArchiveFormat.Unknown && read >= 2 && header[0] == 'M' && header[1] == 'Z')
+            if (format is ArchiveFormat.Unknown && FormatDetector.IsExecutable(header.AsSpan(0, read)))
                 return new(FormatDetector.DetectSelfExtracting(stream), CompressionFormat.None);
 
             return new(format, CompressionFormat.None);

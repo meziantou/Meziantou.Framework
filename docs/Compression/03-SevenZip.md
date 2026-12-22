@@ -32,6 +32,32 @@ Assert.True(File.Exists(Path.Combine(destinationDirectory, "hello.txt")));
 
 [SevenZipFile.OpenRead](cref:Meziantou.Framework.Compression.SevenZipFile.OpenRead) opens the volumes of a multi-volume archive when the path ends with `.001`.
 
+The reader supports the methods and the filters of 7-Zip: LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ, BCJ2, Delta, Swap2, Swap4, the branch filters of the other processors, and AES-256.
+
+[OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync), the asynchronous methods of the stream it returns, and [ExtractToDirectoryAsync](cref:Meziantou.Framework.Compression.Archive.ExtractToDirectoryAsync) read the archive asynchronously only. The headers are read synchronously when the archive is opened.
+
+### Names and links
+
+[FullName](cref:Meziantou.Framework.Compression.ArchiveEntry.FullName) is the name as the archive stores it, with `/` separators. A `\` is a character of the name: 7-Zip writes it only for a file of Linux or macOS whose name contains one. The name is empty when the archive stores no name, such as an archive that `7z a -si` creates from the standard input.
+
+[LinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.LinkTarget) is the target of the symbolic links archived on Linux and macOS, and of the symbolic links and the junctions that `7z a -snl` archives on Windows. The separators of a Windows target are replaced with `/`.
+
+### Self-extracting archives
+
+[SevenZipArchive](cref:Meziantou.Framework.Compression.SevenZipArchive) and [ArchiveFile](cref:Meziantou.Framework.Compression.ArchiveFile) also open a self-extracting archive: an executable followed by the archive. As in 7-Zip, the archive must start in the first 8 MiB of the file. Such a file can only be read, because writing it would lose the executable.
+
+### Extract on several threads
+
+The solid blocks of an archive are independent. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxDegreeOfParallelism) to extract several of them at the same time with `ExtractToDirectory`. The threads share the archive stream, so only the decompression runs in parallel, and [MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits the memory of all the threads together.
+
+The entries are extracted one after the other when:
+
+- the archive has a single solid block, which is common for a small archive;
+- two entries have the same path, ignoring the case, or a path contains `.`, `..` or an empty name: the last entry must be the one that stays;
+- [EntryPathSelector](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.EntryPathSelector) is set;
+- the method is `ExtractToDirectoryAsync`;
+- the platform has no threads (the browser and WASI).
+
 ## Create an archive
 
 In [SevenZipArchiveMode.Create](cref:Meziantou.Framework.Compression.SevenZipArchiveMode.Create), each entry is compressed as it is written, and the headers are written when the archive is disposed. The stream must be seekable, and one entry can be written at a time:

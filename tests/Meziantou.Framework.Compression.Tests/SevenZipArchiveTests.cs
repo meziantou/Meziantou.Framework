@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using Meziantou.Framework.Compression.Internals;
+using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -106,6 +108,8 @@ public sealed class SevenZipArchiveTests
     [InlineData("filter-sparc.7z")]
     [InlineData("filter-arm64.7z")]
     [InlineData("filter-riscv.7z")]
+    [InlineData("swap2.7z")]
+    [InlineData("swap4.7z")]
     [InlineData("bcj2.7z")]
     public void Read_Filters(string name)
     {
@@ -115,6 +119,37 @@ public sealed class SevenZipArchiveTests
         {
             Assert.Equal(HelloContent, ReadAll(hello));
         }
+    }
+
+    [Fact]
+    public void Read_FileWithoutName()
+    {
+        // 7-Zip does not store the names of an archive created from the standard input
+        using var archive = OpenFixture("no-name.7z");
+        var entry = Assert.Single(archive.Entries);
+        Assert.Equal("", entry.FullName);
+        Assert.Equal(HelloContent, ReadAll(entry));
+    }
+
+    [Fact]
+    public void Read_NameWithBackslash()
+    {
+        // 7-Zip writes '/' separators: a backslash is a character of the name on Linux and macOS
+        using var archive = OpenFixture("backslash.7z");
+        Assert.Equal(@"dir\file.txt", Assert.Single(archive.Entries).FullName);
+    }
+
+    [Theory]
+    [InlineData(0x61, 0xD800, 0x62)]
+    [InlineData(0xDC00)]
+    [InlineData(0x61, 0xDC00, 0xD800)]
+    public void Read_NameWithLoneSurrogate(params int[] codeUnits)
+    {
+        // Such names are valid on NTFS. The arguments of an attribute cannot contain them, as they are stored in UTF-8.
+        var name = string.Concat(codeUnits.Select(codeUnit => (char)codeUnit));
+        Assert.DoesNotContain('\uFFFD', name);
+        using var archive = OpenRaw(CreateRawArchive([], CreateEmptyFilesHeader([name, "other"])));
+        Assert.Equal([name, "other"], archive.Entries.Select(entry => entry.FullName).ToArray());
     }
 
     [Fact]
@@ -173,6 +208,235 @@ public sealed class SevenZipArchiveTests
         Assert.Equal(DataContent, dataBuffer.ToArray());
     }
 
+    [Theory]
+    [InlineData("copy.7z")]
+    [InlineData("lzma.7z")]
+    [InlineData("lzma2.7z")]
+    [InlineData("ppmd.7z")]
+    [InlineData("bzip2.7z")]
+    [InlineData("deflate.7z")]
+    [InlineData("deflate64.7z")]
+    [InlineData("delta.7z")]
+    [InlineData("nonsolid.7z")]
+    [InlineData("encrypted.7z")]
+    [InlineData("filter-bcj.7z")]
+    [InlineData("filter-ia64.7z")]
+    [InlineData("filter-riscv.7z")]
+    [InlineData("swap2.7z")]
+    [InlineData("swap4.7z")]
+    [InlineData("bcj2.7z")]
+    [InlineData("bcj2-encrypted.7z")]
+    [InlineData("symlink.7z")]
+    public async Task ReadAsync_Fixtures(string name)
+    {
+        await AssertAsyncReads(File.ReadAllBytes(GetPath(name)));
+    }
+
+    [Theory]
+    [InlineData(SevenZipCompressionMethod.Copy)]
+    [InlineData(SevenZipCompressionMethod.Lzma)]
+    [InlineData(SevenZipCompressionMethod.Lzma2)]
+    [InlineData(SevenZipCompressionMethod.Ppmd)]
+    [InlineData(SevenZipCompressionMethod.BZip2)]
+    [InlineData(SevenZipCompressionMethod.Deflate)]
+    public async Task ReadAsync_LargeEntries(SevenZipCompressionMethod method)
+    {
+        // Parts that do not compress, that compress a bit, and that compress a lot
+        var random = Ppmd7Tests.CreateRandomData(100_000, seed: 42);
+        var text = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5_000).Select(i => $"line {i * 7919 % 10007} of the file\n")));
+        byte[] content = [.. random, .. text, .. new byte[200_000], .. random.AsSpan(0, 1000)];
+        var options = new SevenZipCompressionOptions { Method = method, Level = 1, Filter = SevenZipFilter.X86, Password = Password };
+        await AssertAsyncReads(CreateArchive(options, ("a.txt", text), ("b.bin", content), ("c.txt", HelloContent)));
+    }
+
+    /// <summary>Checks that the asynchronous reads of each entry never read the archive synchronously, and give the same content.</summary>
+    private static async Task AssertAsyncReads(byte[] data)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var options = new ArchiveReaderOptions { Password = Password };
+        using var expected = OpenRaw(data, options);
+        foreach (var maxRead in new[] { 0, 1000 })
+        {
+            // The last entry is opened first: the content before it is skipped. Then the folder is decoded in order.
+            var stream = new AsyncOnlyStream(new MemoryStream(data), maxRead);
+            await using var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null);
+            stream.IsAsyncOnly = true;
+            foreach (var entry in archive.Entries.Reverse().Take(1).Concat(archive.Entries).Where(entry => !entry.IsDirectory))
+            {
+                var expectedEntry = expected.GetEntry(entry.FullName)!;
+                Assert.Equal(expectedEntry.LinkTarget, await entry.GetLinkTargetAsync(cancellationToken));
+                await using var content = await entry.OpenAsync(cancellationToken);
+                using var actual = new MemoryStream();
+                await content.CopyToAsync(actual, cancellationToken);
+                Assert.Equal(ReadAll(expectedEntry), actual.ToArray());
+            }
+
+            Assert.Equal(archive.Entries.Any(entry => entry.Length > 0), stream.AsyncReadCount > 0);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractToDirectoryAsync_ReadsTheArchiveAsynchronously()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var stream = new AsyncOnlyStream(new MemoryStream(File.ReadAllBytes(GetPath("lzma2.7z"))), maxRead: 1000);
+        await using var archive = new SevenZipArchive(stream);
+        stream.IsAsyncOnly = true;
+        using var directory = new ExtractionDirectory();
+        await archive.ExtractToDirectoryAsync(directory.FullPath, overwriteFiles: false, cancellationToken);
+        Assert.Equal(HelloContent, await File.ReadAllBytesAsync(Path.Combine(directory.FullPath, "hello.txt"), cancellationToken));
+    }
+
+    [Theory]
+    [InlineData(SevenZipCompressionMethod.Copy)]
+    [InlineData(SevenZipCompressionMethod.Lzma)]
+    [InlineData(SevenZipCompressionMethod.Lzma2)]
+    [InlineData(SevenZipCompressionMethod.Ppmd)]
+    [InlineData(SevenZipCompressionMethod.BZip2)]
+    [InlineData(SevenZipCompressionMethod.Deflate)]
+    public async Task ReadAsync_CanBeCanceledDuringARead(SevenZipCompressionMethod method)
+    {
+        var content = Ppmd7Tests.CreateRandomData(100_000, seed: 42);
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = method, Level = 1 }, ("a.bin", content), ("b.txt", HelloContent));
+        var stream = new AsyncOnlyStream(new MemoryStream(data), maxRead: 0);
+        using var archive = new SevenZipArchive(stream);
+        stream.IsAsyncOnly = true;
+
+        // A read of the archive that never completes, to read an entry, then to skip it
+        stream.IsBlocked = true;
+        using (var entryStream = await archive.Entries[0].OpenAsync(TestContext.Current.CancellationToken))
+        {
+            using var cancellationTokenSource = new CancellationTokenSource();
+            var read = entryStream.ReadAsync(new byte[100], cancellationTokenSource.Token).AsTask();
+            Assert.False(read.IsCompleted);
+            await cancellationTokenSource.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        }
+
+        using (var cancellationTokenSource = new CancellationTokenSource())
+        {
+            var open = archive.Entries[1].OpenAsync(cancellationTokenSource.Token);
+            Assert.False(open.IsCompleted);
+            await cancellationTokenSource.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => open);
+        }
+
+        stream.IsBlocked = false;
+        await using var result = await archive.Entries[1].OpenAsync(TestContext.Current.CancellationToken);
+        using var actual = new MemoryStream();
+        await result.CopyToAsync(actual, TestContext.Current.CancellationToken);
+        Assert.Equal(HelloContent, actual.ToArray());
+    }
+
+    [Fact]
+    public async Task ReadAsync_WrongPassword()
+    {
+        using var archive = OpenFixture("encrypted.7z", "wrong");
+        await Assert.ThrowsAsync<ArchivePasswordException>(async () =>
+        {
+            // The first entry can fail when it is read, the others when the content before them is skipped
+            foreach (var entry in archive.Entries.Where(entry => entry.Length > 0).Reverse())
+            {
+                await using var stream = await entry.OpenAsync(TestContext.Current.CancellationToken);
+                await stream.CopyToAsync(Stream.Null, TestContext.Current.CancellationToken);
+            }
+        });
+    }
+
+    /// <summary>A stream that can refuse the synchronous reads, and block the asynchronous ones.</summary>
+    private sealed class AsyncOnlyStream(MemoryStream stream, int maxRead) : Stream
+    {
+        public bool IsAsyncOnly { get; set; }
+
+        public bool IsBlocked { get; set; }
+
+        public int AsyncReadCount { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => stream.Length;
+
+        public override long Position { get => stream.Position; set => stream.Position = value; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (IsAsyncOnly)
+                throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+            return stream.Read(buffer);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            AsyncReadCount++;
+            await Task.Yield();
+            if (IsBlocked)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return await stream.ReadAsync(maxRead > 0 && buffer.Length > maxRead ? buffer[..maxRead] : buffer, cancellationToken);
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => stream.Seek(offset, origin);
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void Read_DoesNotAllocateForEachRead()
+    {
+        var content = Ppmd7Tests.CreateRandomData(1024 * 1024, seed: 42);
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, Solid = true }, ("a.bin", content), ("b.bin", HelloContent));
+        using var archive = new SevenZipArchive(new MemoryStream(data));
+        using var stream = archive.Entries[0].Open();
+        var buffer = new byte[100];
+        Assert.Equal(100, stream.Read(buffer, 0, buffer.Length));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            _ = stream.ReadByte();
+            _ = stream.Read(buffer, 0, buffer.Length);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1000);
+    }
+
+    [Fact]
+    public void Read_PpmdModelIsReused()
+    {
+        const int ModelSize = 8 * 1024 * 1024;
+        var entries = Enumerable.Range(0, 10).Select(i => ($"{i}.txt", (byte[]?)Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat($"Content of the file {i}\n", 100 + i))))).ToArray();
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, Solid = false, DictionarySize = ModelSize }, entries);
+        using var archive = new SevenZipArchive(new MemoryStream(data));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var (name, content) in entries)
+        {
+            Assert.Equal(content, ReadAll(archive.GetEntry(name)!));
+        }
+
+        // A decoder that is disposed before its end also gives its model back
+        using (var stream = archive.Entries[3].Open())
+        {
+            _ = stream.ReadByte();
+        }
+
+        Assert.Equal(entries[5].Item2, ReadAll(archive.Entries[5]));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, ModelSize, 2 * ModelSize);
+    }
+
     [Fact]
     public void Read_Times()
     {
@@ -190,6 +454,75 @@ public sealed class SevenZipArchiveTests
         var link = archive.GetEntry("link")!;
         Assert.Equal("hello.txt", link.LinkTarget);
         Assert.Null(archive.GetEntry("hello.txt")!.LinkTarget);
+    }
+
+    public static TheoryData<string, uint, byte[], string?> ReparseData()
+    {
+        static byte[] CreateWindows(uint tag, string substituteName, string printName)
+        {
+            var substitute = Encoding.Unicode.GetBytes(substituteName);
+            var print = Encoding.Unicode.GetBytes(printName);
+            byte[] offsets = [0, 0, (byte)substitute.Length, 0, (byte)substitute.Length, 0, (byte)print.Length, 0];
+            byte[] flags = tag is 0xA000000C ? [1, 0, 0, 0] : [];
+            return Create(tag, [.. offsets, .. flags, .. substitute, .. print]);
+        }
+
+        static byte[] Create(uint tag, byte[] body)
+        {
+            var result = new byte[8 + body.Length];
+            BinaryPrimitives.WriteUInt32LittleEndian(result, tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(4), (ushort)body.Length);
+            body.CopyTo(result, 8);
+            return result;
+        }
+
+        const uint SymbolicLink = 0xA000000C;
+        const uint MountPoint = 0xA0000003;
+        const uint LinuxSymbolicLink = 0xA000001D;
+        var file = CreateWindows(SymbolicLink, @"sub\target.txt", @"sub\target.txt");
+        return new TheoryData<string, uint, byte[], string?>
+        {
+            { "file", 0x420, file, "sub/target.txt" },
+            { "directory", 0x410, CreateWindows(SymbolicLink, "sub", "sub"), "sub" },
+            { "absolute", 0x420, CreateWindows(SymbolicLink, @"\??\C:\dir\a.txt", @"C:\dir\a.txt"), "C:/dir/a.txt" },
+            { "without-print-name", 0x420, CreateWindows(SymbolicLink, @"\??\C:\dir\a.txt", ""), "C:/dir/a.txt" },
+            { "junction", 0x410, CreateWindows(MountPoint, @"\??\C:\dir", @"C:\dir"), "C:/dir" },
+            { "linux", 0x420, Create(LinuxSymbolicLink, [2, 0, 0, 0, .. "sub/target.txt"u8]), "sub/target.txt" },
+
+            // Not the data of a link
+            { "without-attribute", 0x20, file, null },
+            { "other-tag", 0x420, CreateWindows(0x80000013, "a", "a"), null },
+            { "text", 0x420, HelloContent, null },
+            { "no-name", 0x420, CreateWindows(SymbolicLink, "", ""), null },
+            { "null-character", 0x420, CreateWindows(SymbolicLink, "a\0b", "a\0b"), null },
+            { "truncated", 0x420, file[..^2], null },
+            { "without-names", 0x420, Create(SymbolicLink, [0, 0, 2]), null },
+            { "print-name-after-the-end", 0x420, Create(SymbolicLink, [0, 0, 2, 0, 2, 0, 4, 0, 1, 0, 0, 0, (byte)'a', 0, (byte)'b', 0]), "a" },
+            { "names-after-the-end", 0x420, Create(SymbolicLink, [0xFF, 0xFF, 2, 0, 0xFE, 0xFF, 0xFE, 0xFF, 1, 0, 0, 0, (byte)'a', 0]), null },
+            { "odd-offset", 0x420, Create(SymbolicLink, [0, 0, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, (byte)'a', 0, (byte)'b', 0]), null },
+            { "linux-version", 0x420, Create(LinuxSymbolicLink, [3, 0, 0, 0, .. "sub"u8]), null },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(ReparseData))]
+    public async Task Read_WindowsLink(string name, uint attributes, byte[] content, string? expected)
+    {
+        var data = CreateRawArchive(content, [0x01, .. CreateCopyStreams(content), .. CreateFilesInfo([name], attributes), 0x00]);
+        using (var archive = OpenRaw(data))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.False(entry.IsDirectory);
+            Assert.Equal(expected, entry.LinkTarget);
+
+            // The content is still available
+            Assert.Equal(content, ReadAll(entry));
+        }
+
+        using (var archive = OpenRaw(data))
+        {
+            Assert.Equal(expected, await archive.Entries[0].GetLinkTargetAsync(TestContext.Current.CancellationToken));
+        }
     }
 
     [Fact]
@@ -224,6 +557,126 @@ public sealed class SevenZipArchiveTests
 
         Assert.Throws<ArchivePasswordException>(() => OpenFixture("encrypted-headers.7z"));
         Assert.Throws<ArchivePasswordException>(() => OpenFixture("encrypted-headers.7z", "wrong"));
+    }
+
+    [Fact]
+    public void Read_EncryptedBcj2()
+    {
+        // 7-Zip encrypts each of the 4 packed streams of BCJ2 with its own AES coder, with the same key
+        var options = new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 1 << SevenZipConstants.DefaultAesCyclesPower };
+        using var archive = OpenRaw(File.ReadAllBytes(GetPath("bcj2-encrypted.7z")), options);
+        var entry = Assert.Single(archive.Entries);
+        Assert.HasCount(4, entry.Item.Folder!.Coders.Where(coder => coder.MethodId is SevenZipMethodId.Aes));
+        Assert.Equal(ExecutableContent, ReadAll(entry));
+    }
+
+    [Fact]
+    public void Read_MaxKeyDerivationIterations()
+    {
+        const int Iterations = 1 << SevenZipConstants.DefaultAesCyclesPower;
+        foreach (var name in new[] { "encrypted.7z", "encrypted-headers.7z" })
+        {
+            var data = File.ReadAllBytes(GetPath(name));
+
+            // The headers and the content have the same key, which is derived once
+            using (var archive = OpenRaw(data, new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = Iterations }))
+            {
+                AssertStandardContent(archive);
+            }
+
+            Assert.Throws<InvalidDataException>(() =>
+            {
+                using var archive = OpenRaw(data, new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = Iterations - 1 });
+                ReadAll(archive.GetEntry("hello.txt")!);
+            });
+        }
+    }
+
+    [Fact]
+    public void Read_MaxKeyDerivationIterations_IsSharedByTheSalts()
+    {
+        // 3 AES coders, whose keys are derived with different salts and 2^10 iterations
+        static byte[] CreateAesCoder(byte salt) => [0x24, 0x06, 0xF1, 0x07, 0x01, 0x03, 0x80 | 10, 0x00, salt];
+        byte[] folder = [3, .. CreateAesCoder(1), .. CreateAesCoder(2), .. CreateAesCoder(3), 0, 1, 1, 2];
+        var content = new byte[16];
+        var data = CreateRawArchive(content, [0x01, .. CreateStreams(16, folder, [16, 16, 16]), .. CreateFilesInfo(["a.bin"]), 0x00]);
+        using (var archive = OpenRaw(data, new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 3 * 1024 }))
+        {
+            Assert.HasCount(16, ReadAll(archive.Entries[0]));
+            Assert.HasCount(16, ReadAll(archive.Entries[0]));
+        }
+
+        using (var archive = OpenRaw(data, new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = (3 * 1024) - 1 }))
+        {
+            Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+        }
+    }
+
+    [Fact]
+    public void Read_LimitsAreNotReportedAsAWrongPassword()
+    {
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, DictionarySize = 64 * 1024 * 1024, Password = Password }, ("a.txt", HelloContent));
+        using (var archive = OpenRaw(data, new ArchiveReaderOptions { Password = Password, MaxMemoryUsage = 16 * 1024 * 1024 }))
+        {
+            Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+        }
+
+        var encryptedHeaders = File.ReadAllBytes(GetPath("encrypted-headers.7z"));
+        Assert.Throws<InvalidDataException>(() => OpenRaw(encryptedHeaders, new ArchiveReaderOptions { Password = Password, MaxEntryCount = 5 }));
+        Assert.Throws<InvalidDataException>(() => OpenRaw(encryptedHeaders, new ArchiveReaderOptions { Password = Password, MaxMemoryUsage = 16 }));
+        Assert.Throws<ArchivePasswordException>(() => OpenRaw(encryptedHeaders, new ArchiveReaderOptions { Password = "wrong" }));
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(1000)]
+    [InlineData((64 * 1024) - 31)]
+    [InlineData((64 * 1024) - 3)]
+    [InlineData(64 * 1024)]
+    [InlineData(200_001)]
+    [InlineData(SevenZipSignatureScanner.MaxOffset)]
+    public void Read_SelfExtractingArchive(int stubLength)
+    {
+        var data = CreateSelfExtractingArchive(stubLength, "lzma2.7z");
+        using (var archive = OpenRaw(data))
+        {
+            AssertStandardContent(archive);
+        }
+
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.SevenZip, CompressionFormat.None), ArchiveFile.DetectFormat(new MemoryStream(data)));
+        using (var archive = ArchiveFile.Open(new MemoryStream(data)))
+        {
+            Assert.Equal(HelloContent, ReadAll(archive.GetEntry("hello.txt")!));
+        }
+    }
+
+    [Fact]
+    public void Read_SelfExtractingArchive_IsSearchedInTheFirst8MiB()
+    {
+        // 7-Zip has the same limit
+        var data = CreateSelfExtractingArchive(SevenZipSignatureScanner.MaxOffset + 1, "lzma2.7z");
+        Assert.Throws<InvalidDataException>(() => OpenRaw(data));
+        Assert.Equal(ArchiveFormat.Unknown, ArchiveFile.DetectFormat(new MemoryStream(data)).Format);
+    }
+
+    [Fact]
+    public void Update_SelfExtractingArchive_Throws()
+    {
+        // The updated archive would replace the stub
+        using var stream = new MemoryStream();
+        stream.Write(CreateSelfExtractingArchive(1000, "lzma2.7z"));
+        Assert.Throws<InvalidDataException>(() => new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true));
+        Assert.True(stream.CanRead);
+    }
+
+    /// <summary>Creates an executable stub, which contains the signature of 7z in its code, before an archive.</summary>
+    private static byte[] CreateSelfExtractingArchive(int stubLength, string name)
+    {
+        var stub = new byte[stubLength];
+        "MZ"u8.CopyTo(stub);
+        SevenZipConstants.Signature.CopyTo(stub.AsSpan(10));
+        SevenZipConstants.Signature.CopyTo(stub.AsSpan(stubLength - 7));
+        return [.. stub, .. File.ReadAllBytes(GetPath(name))];
     }
 
     [Fact]
@@ -351,6 +804,132 @@ public sealed class SevenZipArchiveTests
         Assert.Contains("0x7F", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Read_RepeatedProperty(int property)
+    {
+        // The packed streams, the folders (with a CRC), and the files of the folders
+        byte[] packInfo = [0x06, 0x00, 0x01, 0x09, 0x05, .. property is 0 ? (byte[])[0x09, 0x05] : [], 0x00];
+        byte[] crc = [0x0A, 0x01, .. BitConverter.GetBytes(System.IO.Hashing.Crc32.HashToUInt32("Hello"u8))];
+        byte[] unpackInfo = [0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, 0x05, .. crc, .. property is 1 ? crc : [], 0x00];
+        byte[] subStreamsInfo = [0x08, 0x0A, 0x01, .. property is 2 ? (byte[])[0x0A, 0x01] : [], 0x00];
+        var data = CreateRawArchive("Hello"u8, [0x01, 0x04, .. packInfo, .. unpackInfo, .. subStreamsInfo, 0x00, .. CreateFilesInfo(["a.txt"]), 0x00]);
+        if (property >= 0)
+        {
+            Assert.Throws<InvalidDataException>(() => OpenRaw(data));
+            return;
+        }
+
+        using var archive = OpenRaw(data);
+        Assert.Equal("Hello"u8.ToArray(), ReadAll(archive.Entries[0]));
+    }
+
+    [Theory]
+    [InlineData("0E0180", true)]
+    [InlineData("0E0180 0F0180", true)]
+    [InlineData("0E0180 0F0180 1901FF 190100", true)]
+    [InlineData("0F00 0E0180", false)]
+    [InlineData("1000 0E0180", false)]
+    [InlineData("0F0180 0E0180", false)]
+    [InlineData("0E0100 0F00 0E0180", false)]
+    [InlineData("0E0180 0F0180 0F0180", false)]
+    [InlineData("0E0180 1101 00 1101 00", false)]
+    public void Read_EmptyFileProperties(string properties, bool valid)
+    {
+        var data = CreateRawArchive([], [0x01, 0x05, 0x01, .. Convert.FromHexString(properties.Replace(" ", "", StringComparison.Ordinal)), 0x00, 0x00]);
+        if (!valid)
+        {
+            Assert.Throws<InvalidDataException>(() => OpenRaw(data));
+            return;
+        }
+
+        using var archive = OpenRaw(data);
+        Assert.Equal(!properties.Contains("0F", StringComparison.Ordinal), Assert.Single(archive.Entries).IsDirectory);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(100)]
+    public void Read_CoderPropertiesAfterTheEndOfTheHeaders(byte size)
+    {
+        // The headers end after 1 byte of the properties of the coder
+        var data = CreateRawArchive([], [0x01, 0x04, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x21, 0x03, size, .. size is 1 ? (byte[])[] : [0x00]]);
+        Assert.Throws<InvalidDataException>(() => OpenRaw(data));
+    }
+
+    [Fact]
+    public void Read_MaxEntryCount()
+    {
+        var data = File.ReadAllBytes(GetPath("lzma2.7z"));
+        using (var archive = OpenRaw(data, new ArchiveReaderOptions { MaxEntryCount = 6 }))
+        {
+            Assert.HasCount(6, archive.Entries);
+        }
+
+        var exception = Assert.Throws<InvalidDataException>(() => OpenRaw(data, new ArchiveReaderOptions { MaxEntryCount = 5 }));
+        Assert.Contains("MaxEntryCount", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_MaxMemoryUsage_CountsTheEntries()
+    {
+        // A bit declares an empty file
+        const int Count = 1_000_000;
+        var data = CreateRawArchive([], [0x01, 0x05, .. CreateNumber(Count), 0x0E, .. CreateNumber(Count / 8), .. Enumerable.Repeat((byte)0xFF, Count / 8), 0x00, 0x00]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => OpenRaw(data, new ArchiveReaderOptions { MaxMemoryUsage = 16 * 1024 * 1024 }));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
+
+        before = GC.GetAllocatedBytesForCurrentThread();
+        using var archive = OpenRaw(data, new ArchiveReaderOptions { MaxMemoryUsage = 256L * Count });
+        Assert.HasCount(Count, archive.Entries);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 256L * Count);
+    }
+
+    [Fact]
+    public void Read_MaxMemoryUsage_IsSharedByTheCodersOfAFolder()
+    {
+        // PPMd coders that read each other, with a model of 40 MiB
+        const uint ModelSize = 40 * 1024 * 1024;
+        byte[] coder = [0x23, 0x03, 0x04, 0x01, 0x05, 0x06, .. BitConverter.GetBytes(ModelSize)];
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 64 * 1024 * 1024 };
+        using (var archive = OpenRaw(CreateRawArchive(new byte[16], [0x01, .. CreateStreams(16, [1, .. coder], [16]), .. CreateFilesInfo(["a"]), 0x00]), options))
+        {
+            using var stream = archive.Entries[0].Open();
+            Assert.NotNull(stream);
+        }
+
+        using (var archive = OpenRaw(CreateRawArchive(new byte[16], [0x01, .. CreateStreams(16, [2, .. coder, .. coder, 0, 1], [16, 16]), .. CreateFilesInfo(["a"]), 0x00]), options))
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+            Assert.Contains("MaxMemoryUsage", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(1024 * 1024, true)]
+    [InlineData(300 * 1024 * 1024, false)]
+    public void Read_InnerCoderLargerThanTheContent(int innerSize, bool valid)
+    {
+        // An entry of 1 byte, whose coder reads the output of an LZMA coder
+        byte[] folder = [2, 0x01, 0x00, 0x23, 0x03, 0x01, 0x01, 0x05, 0x5D, 0x00, 0x10, 0x00, 0x00, 0, 1];
+        var data = CreateRawArchive(new byte[100], [0x01, .. CreateStreams(100, folder, [0x01, .. CreateNumber(innerSize)]), .. CreateFilesInfo(["a"]), 0x00]);
+        using var archive = OpenRaw(data);
+        Assert.Equal(1L, archive.Entries[0].Length);
+        if (valid)
+        {
+            archive.Entries[0].Open().Dispose();
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+        }
+    }
+
     [Fact]
     public void Read_MaxMemoryUsage()
     {
@@ -384,6 +963,219 @@ public sealed class SevenZipArchiveTests
                 Directory.Delete(directory, recursive: true);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(null, 4)]
+    [InlineData(null, 1000)]
+    [InlineData(1024 * 1024, 4)] // Only one decoder fits
+    public void ExtractInParallel(int? maxMemoryUsage, int maxDegreeOfParallelism)
+    {
+        var entries = new List<(string Name, byte[]? Content)> { ("dir/", null), ("dir/sub/", null), ("empty.txt", null) };
+        for (var i = 0; i < 40; i++)
+        {
+            entries.Add(($"{(i % 3 is 0 ? "dir/sub/" : i % 3 is 1 ? "dir/" : "")}{i}.txt", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat($"Content of the file {i}\n", (i + 1) * 100)))));
+        }
+
+        // Folders of 3 files, encrypted with a key that the threads derive once
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, DictionarySize = 1024 * 1024, SolidFileCount = 3, Password = Password }, [.. entries]);
+        var options = new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 1 << SevenZipConstants.DefaultAesCyclesPower };
+        if (maxMemoryUsage is { } value)
+        {
+            options.MaxMemoryUsage = value;
+        }
+
+        using var directory = new ExtractionDirectory();
+        using var archive = OpenRaw(data, options);
+        Assert.True(TryExtractInParallel(archive, directory, maxDegreeOfParallelism, TestContext.Current.CancellationToken));
+        Assert.HasCount(41, Directory.GetFiles(directory.FullPath, "*", SearchOption.AllDirectories));
+        foreach (var (name, content) in entries)
+        {
+            if (content is not null)
+            {
+                Assert.Equal(content, File.ReadAllBytes(Path.Combine(directory.FullPath, name)));
+            }
+        }
+
+        // The archive can still be read
+        Assert.Equal(entries[5].Content, ReadAll(archive.GetEntry(entries[5].Name)!));
+    }
+
+    [Fact]
+    public void ExtractInParallel_CreatesTheLinksAfterTheFiles()
+    {
+        // Creating a link needs a privilege on Windows
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "The test process may not have the privilege");
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Solid = false }))
+        {
+            // The target of a link goes up from a directory that a later file creates
+            archive.CreateEntry("link").SetLinkTarget("dir/../a.txt");
+            foreach (var name in new[] { "dir/b.txt", "a.txt" })
+            {
+                using var content = archive.CreateEntry(name).Open();
+                content.Write(HelloContent);
+            }
+        }
+
+        using var directory = new ExtractionDirectory();
+        using (var archive = OpenRaw(stream.ToArray()))
+        {
+            Assert.True(TryExtractInParallel(archive, directory, 2, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal("dir/../a.txt", new FileInfo(Path.Combine(directory.FullPath, "link")).LinkTarget);
+        Assert.Equal(HelloContent, File.ReadAllBytes(Path.Combine(directory.FullPath, "link")));
+    }
+
+    [Fact]
+    public void ExtractInParallel_InvalidContent()
+    {
+        var entries = Enumerable.Range(0, 20).Select(i => ($"{i}.bin", (byte[]?)Ppmd7Tests.CreateRandomData(10_000, seed: i))).ToArray();
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, Solid = false }, entries);
+        data[32 + (10_000 * 7) + 5000] ^= 1;
+        using var directory = new ExtractionDirectory();
+        using var archive = OpenRaw(data);
+        Assert.Throws<InvalidDataException>(() => TryExtractInParallel(archive, directory, 4, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void ExtractInParallel_Canceled()
+    {
+        var entries = Enumerable.Range(0, 20).Select(i => ($"{i}.txt", (byte[]?)HelloContent)).ToArray();
+        using var archive = OpenRaw(CreateArchive(new SevenZipCompressionOptions { Solid = false }, entries));
+        using var directory = new ExtractionDirectory();
+        Assert.ThrowsAny<OperationCanceledException>(() => TryExtractInParallel(archive, directory, 4, new CancellationToken(canceled: true)));
+        Assert.Empty(Directory.GetFiles(directory.FullPath));
+    }
+
+    [Theory]
+    [InlineData(true, 4, "a.txt", "b.txt")]
+    [InlineData(false, 1, "a.txt", "b.txt")]
+    [InlineData(false, 4, "a.txt")]
+    [InlineData(false, 4, "a.txt", "b.txt", "A.txt")]
+    [InlineData(false, 4, "a.txt", "./a.txt")]
+    [InlineData(false, 4, "a.txt", "dir/../a.txt")]
+    [InlineData(false, 4, "a.txt", "dir//a.txt")]
+    public void ExtractInParallel_WhenThePathsAreDifferent(bool expected, int maxDegreeOfParallelism, params string[] names)
+    {
+        var data = CreateArchive(new SevenZipCompressionOptions { Solid = false }, [.. names.Select(name => (name, (byte[]?)HelloContent))]);
+        using var directory = new ExtractionDirectory();
+        using var archive = OpenRaw(data);
+        Assert.Equal(expected, TryExtractInParallel(archive, directory, maxDegreeOfParallelism, TestContext.Current.CancellationToken));
+
+        // Nothing is written when the caller must extract the entries
+        Assert.HasCount(expected ? names.Length : 0, Directory.GetFileSystemEntries(directory.FullPath));
+    }
+
+    [Fact]
+    public void ExtractToDirectory_MaxDegreeOfParallelism()
+    {
+        var time = new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Solid = false }))
+        {
+            archive.CreateEntry("dir/").SetLastWriteTime(time);
+            for (var i = 0; i < 20; i++)
+            {
+                using var content = archive.CreateEntry($"dir/{i}.txt").Open();
+                content.Write(HelloContent);
+            }
+        }
+
+        using (var archive = OpenRaw(stream.ToArray()))
+        using (var directory = new ExtractionDirectory())
+        {
+            archive.ExtractToDirectory(directory.FullPath, new ArchiveExtractionOptions { MaxDegreeOfParallelism = 4, MaxEntryCount = 21, MaxTotalSize = 20 * HelloContent.Length });
+            for (var i = 0; i < 20; i++)
+            {
+                Assert.Equal(HelloContent, File.ReadAllBytes(Path.Combine(directory.FullPath, "dir", $"{i}.txt")));
+            }
+
+            Assert.Equal(time.UtcDateTime, Directory.GetLastWriteTimeUtc(Path.Combine(directory.FullPath, "dir")));
+        }
+
+        // The limits apply to all the threads together
+        foreach (var options in new[]
+        {
+            new ArchiveExtractionOptions { MaxDegreeOfParallelism = 4, MaxTotalSize = (20 * HelloContent.Length) - 1 },
+            new ArchiveExtractionOptions { MaxDegreeOfParallelism = 4, MaxEntryCount = 20 },
+        })
+        {
+            using var archive = OpenRaw(stream.ToArray());
+            using var directory = new ExtractionDirectory();
+            Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.FullPath, options));
+        }
+    }
+
+    [Fact]
+    public void ExtractToDirectory_EntryPathSelector_IgnoresTheDegreeOfParallelism()
+    {
+        // The two entries write the same file: the last one stays
+        var data = CreateArchive(new SevenZipCompressionOptions { Solid = false }, ("a.txt", HelloContent), ("b.txt", DataContent));
+        using var archive = OpenRaw(data);
+        using var directory = new ExtractionDirectory();
+        archive.ExtractToDirectory(directory.FullPath, new ArchiveExtractionOptions { MaxDegreeOfParallelism = 4, OverwriteFiles = true, EntryPathSelector = _ => "same.txt" });
+        Assert.Equal(DataContent, File.ReadAllBytes(Path.Combine(directory.FullPath, "same.txt")));
+    }
+
+    private static bool TryExtractInParallel(SevenZipArchive archive, ExtractionDirectory directory, int maxDegreeOfParallelism, CancellationToken cancellationToken)
+    {
+        var extractor = new ArchiveExtractor(directory.FullPath, new ArchiveExtractionOptions(), archive.Format);
+        return archive.TryExtractInParallel(extractor, maxDegreeOfParallelism, cancellationToken);
+    }
+
+    private sealed class ExtractionDirectory : IDisposable
+    {
+        public string FullPath { get; } = Directory.CreateTempSubdirectory("mfc-7z-").FullName;
+
+        public void Dispose() => Directory.Delete(FullPath, recursive: true);
+    }
+
+    private static SevenZipArchive OpenRaw(byte[] data, ArchiveReaderOptions? options = null) => new(new MemoryStream(data), SevenZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null);
+
+    /// <summary>Creates an archive from its packed streams and its headers, with valid CRCs in the signature header.</summary>
+    private static byte[] CreateRawArchive(ReadOnlySpan<byte> packedStreams, byte[] header)
+    {
+        var result = new byte[SevenZipConstants.SignatureHeaderSize + packedStreams.Length + header.Length];
+        SevenZipConstants.Signature.CopyTo(result);
+        result[7] = 4;
+        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(12), packedStreams.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(20), header.Length);
+        packedStreams.CopyTo(result.AsSpan(SevenZipConstants.SignatureHeaderSize));
+        SetNextHeader(result, header);
+        return result;
+    }
+
+    /// <summary>Writes a number of the headers in 5 bytes.</summary>
+    private static byte[] CreateNumber(int value) => [0xF0, .. BitConverter.GetBytes(value)];
+
+    /// <summary>Creates the MainStreamsInfo property of an archive that has one folder and one packed stream (of less than 128 bytes).</summary>
+    private static byte[] CreateStreams(byte packedLength, byte[] folder, byte[] unpackSizes)
+    {
+        return [0x04, 0x06, 0x00, 0x01, 0x09, packedLength, 0x00, 0x07, 0x0B, 0x01, 0x00, .. folder, 0x0C, .. unpackSizes, 0x00, 0x00];
+    }
+
+    private static byte[] CreateCopyStreams(byte[] content)
+    {
+        var size = CreateNumber(content.Length);
+        return [0x04, 0x06, 0x00, 0x01, 0x09, .. size, 0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C, .. size, 0x00, 0x00];
+    }
+
+    /// <summary>Creates the FilesInfo property of files that have content.</summary>
+    private static byte[] CreateFilesInfo(string[] names, uint? attributes = null)
+    {
+        byte[] attributesProperty = attributes is { } value ? [0x15, 0x06, 0x01, 0x00, .. BitConverter.GetBytes(value)] : [];
+        return [0x05, (byte)names.Length, .. CreateNames(names), .. attributesProperty, 0x00];
+    }
+
+    private static byte[] CreateEmptyFilesHeader(string[] names) => [0x01, 0x05, (byte)names.Length, 0x0E, 0x01, 0xFF, 0x0F, 0x01, 0xFF, .. CreateNames(names), 0x00, 0x00];
+
+    private static byte[] CreateNames(string[] names)
+    {
+        // Encoding.Unicode would replace the lone surrogates
+        var bytes = string.Concat(names.Select(name => name + "\0")).SelectMany(c => new[] { (byte)c, (byte)(c >> 8) }).ToArray();
+        return [0x11, (byte)(bytes.Length + 1), 0x00, .. bytes];
     }
 
     internal static byte[] GetNextHeader(byte[] archive)

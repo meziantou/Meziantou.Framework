@@ -346,6 +346,7 @@ public sealed class CssSyntaxTreeTests
         "&.a {}",
         "a { color: red !important }",
         ":is() :where() {}",
+        "@layer reset, default, components.default; @import url(x.css) layer(default); @layer default {}",
     ];
 
     [Theory]
@@ -423,6 +424,10 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@supports (display) {}", "CSS0045@10:9")]
     [InlineData("@supports display: grid {}", "CSS0044@10:7")]
     [InlineData("@layer a b;", "CSS0046@9:1")]
+    [InlineData("@layer initial;", "CSS0046@7:7")]
+    [InlineData("@layer a.initial;", "CSS0046@9:7")]
+    [InlineData("@layer a.b.REVERT-rule {}", "CSS0046@11:11")]
+    [InlineData("@import 'a' layer(a.unset);", "CSS0046@20:5")]
     [InlineData("@layer a, b {}", "CSS0040@8:1")]
     [InlineData("@layer;", "CSS0040@6:0")]
     [InlineData("@import \"a.css\"; @namespace svg url(x); a{} @import \"b.css\";", "CSS0017@44:7")]
@@ -432,6 +437,10 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@media screen { @import 'a'; }", "CSS0014@16:7")]
     [InlineData("@keyframes x { a: b }", "CSS0013@15:4")]
     [InlineData("@keyframes none {}", "CSS0050@11:4")]
+    [InlineData("@keyframes default {}", "CSS0050@11:7")]
+    [InlineData("@counter-style Default {}", "CSS0050@15:7")]
+    [InlineData("@container default (width > 1px) {}", "CSS0050@11:7")]
+    [InlineData("@container revert-rule (width > 1px) {}", "CSS0050@11:11")]
     [InlineData("@keyframes x { 120% {} }", "CSS0047@15:4")]
     [InlineData("@property color {}", "CSS0050@10:5")]
     [InlineData("@counter-style decimal {}", "CSS0050@15:7")]
@@ -1123,6 +1132,18 @@ public sealed class CssSyntaxTreeTests
         Assert.Throws<ArgumentException>(() => SyntaxFactory.Comment("a */ b"));
         Assert.Equal("/* note */", SyntaxFactory.Comment("note").ToFullString());
     }
+
+    [Theory]
+    [InlineData("inherit", true)]
+    [InlineData("INITIAL", true)]
+    [InlineData("unset", true)]
+    [InlineData("revert", true)]
+    [InlineData("revert-layer", true)]
+    [InlineData("revert-rule", true)]
+    [InlineData("default", false)]
+    [InlineData("none", false)]
+    public void SyntaxFacts_IsCssWideKeyword(string name, bool expected)
+        => Assert.Equal(expected, SyntaxFacts.IsCssWideKeyword(name));
 
     [Fact]
     public void Walker_VisitsEveryNode()

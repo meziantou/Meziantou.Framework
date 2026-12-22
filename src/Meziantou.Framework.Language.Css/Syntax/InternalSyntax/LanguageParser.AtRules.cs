@@ -259,13 +259,13 @@ internal sealed partial class LanguageParser
             SyntaxKind.KeyframesRule => tokenKind switch
             {
                 SyntaxKind.StringToken => null,
-                SyntaxKind.IdentToken when SyntaxFacts.IsCssWideKeyword(value) || CssIdentifier.EqualsIgnoreAsciiCase(value, "none") => "it is a reserved keyword",
+                SyntaxKind.IdentToken when SyntaxFacts.IsReservedCustomIdentifier(value) || CssIdentifier.EqualsIgnoreAsciiCase(value, "none") => "it is a reserved keyword",
                 SyntaxKind.IdentToken => null,
                 _ => "expected an identifier or a string",
             },
             SyntaxKind.CounterStyleRule => tokenKind switch
             {
-                SyntaxKind.IdentToken when SyntaxFacts.IsCssWideKeyword(value) || CssIdentifier.ToAsciiLowerCase(value) is "none" or "decimal" or "disc" or "square" or "circle" or "disclosure-open" or "disclosure-closed" => "it is a reserved keyword",
+                SyntaxKind.IdentToken when SyntaxFacts.IsReservedCustomIdentifier(value) || CssIdentifier.ToAsciiLowerCase(value) is "none" or "decimal" or "disc" or "square" or "circle" or "disclosure-open" or "disclosure-closed" => "it is a reserved keyword",
                 SyntaxKind.IdentToken => null,
                 _ => "expected an identifier",
             },
@@ -421,7 +421,7 @@ internal sealed partial class LanguageParser
             if (CurrentKind == SyntaxKind.IdentToken && !IsKeyword(_index, "not"))
             {
                 var value = Current.ValueText;
-                if (SyntaxFacts.IsCssWideKeyword(value) || CssIdentifier.ToAsciiLowerCase(value) is "none" or "and" or "or")
+                if (SyntaxFacts.IsReservedCustomIdentifier(value) || CssIdentifier.ToAsciiLowerCase(value) is "none" or "and" or "or")
                     return Fail<CssContainerPreludeSyntax>(_index, CssDiagnosticDescriptors.InvalidName, Current.Text, "container", "it is a reserved keyword");
 
                 name = EatToken();
@@ -482,21 +482,22 @@ internal sealed partial class LanguageParser
         if (CurrentKind != SyntaxKind.IdentToken)
             return Fail<CssLayerNameSyntax>(_index, CssDiagnosticDescriptors.InvalidLayerName, AtEnd ? "expected a name" : "unexpected '" + Current.Text + "'");
 
-        if (SyntaxFacts.IsCssWideKeyword(Current.ValueText))
-            return Fail<CssLayerNameSyntax>(_index, CssDiagnosticDescriptors.InvalidLayerName, "'" + Current.Text + "' is a reserved keyword");
-
         var tokens = RentList();
-        tokens.Add(EatToken());
-        while (CurrentKind == SyntaxKind.DotToken && !HasWhitespaceBefore(_index))
+        while (true)
         {
+            // The CSS-wide keywords are reserved in every part of the name. "default" is not one of them.
+            if (SyntaxFacts.IsCssWideKeyword(Current.ValueText))
+                return Fail<CssLayerNameSyntax>(_index, CssDiagnosticDescriptors.InvalidLayerName, "'" + Current.Text + "' is a reserved keyword");
+
+            tokens.Add(EatToken());
+            if (CurrentKind != SyntaxKind.DotToken || HasWhitespaceBefore(_index))
+                return new CssLayerNameSyntax(PooledTokenList(tokens));
+
             if (KindAt(_index + 1) != SyntaxKind.IdentToken || HasWhitespaceBefore(_index + 1))
                 return Fail<CssLayerNameSyntax>(_index + 1, CssDiagnosticDescriptors.InvalidLayerName, "expected a name after '.'");
 
             tokens.Add(EatToken());
-            tokens.Add(EatToken());
         }
-
-        return new CssLayerNameSyntax(PooledTokenList(tokens));
     }
 
     private CssScopePreludeSyntax? ParseScopePrelude()

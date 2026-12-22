@@ -32,7 +32,7 @@ internal sealed partial class ShellStatementListSyntax
             if (EndsLine(statement, lastToken))
                 return SyntaxFactory.MissingToken(kind);
 
-            return separator is null || TakesTheRestOfTheLine(statement, lastToken) || (isCmd && HasOpenQuote(statement)) ? LineBreak(kind, isCmd) : separator;
+            return separator is null || TakesTheRestOfTheLine(statement, lastToken) || EndsInRawText(statement, isCmd) ? LineBreak(kind, isCmd) : separator;
         };
     }
 
@@ -52,14 +52,19 @@ internal sealed partial class ShellStatementListSyntax
         return text is [.., '\r' or '\n'] && (statement is PosixHereDocumentSyntax || text.AsSpan().TrimEnd("\r\n") is not [.., '\\' or '`' or '^']);
     }
 
-    /// <summary>Whether <paramref name="statement"/> may end inside a quote, which <c>cmd</c> closes at the end of the line only.</summary>
-    /// <remarks>An escaped quote opens one or not depending on what is before it, so a line break is written for it too.</remarks>
-    private static bool HasOpenQuote(GreenNode? statement)
+    /// <summary>Whether <paramref name="statement"/> may end in text that only the end of the line ends.</summary>
+    /// <remarks>
+    /// That is a quote left open in <c>cmd</c>, and what follows <c>--%</c> in PowerShell. An escaped quote opens one or not
+    /// depending on what is before it, so a line break is written for it too.
+    /// </remarks>
+    private static bool EndsInRawText(GreenNode? statement, bool isCmd)
     {
         var text = statement is null ? "" : statement.ToFullString();
         var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny('\r', '\n') + 1)..];
 
-        return lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal);
+        return isCmd
+            ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal)
+            : lastLine.Contains("--%", StringComparison.Ordinal);
     }
 
     /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>

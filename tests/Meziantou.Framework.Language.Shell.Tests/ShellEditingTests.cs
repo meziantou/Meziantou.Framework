@@ -414,6 +414,13 @@ public sealed class ShellEditingTests
     public void InsertingACmdStatementUsesAnAmpersandOrALine(string text, int index, string expected)
         => AssertInsertAfter(text, index, expected, ShellDialect.Cmd);
 
+    [Theory]
+    [InlineData("a; b", 1, "a; b;c")]
+    [InlineData("a --% b", 0, "a --% b\nc")]
+    [InlineData("a --% b\nd", 0, "a --% b\nc\nd")]
+    public void InsertingAPowerShellStatementSeparatesItOnly(string text, int index, string expected)
+        => AssertInsertAfter(text, index, expected, ShellDialect.PowerShell);
+
     [Fact]
     public void AddingToADetachedStatementListDoesNotCopyAnAmpersand()
     {

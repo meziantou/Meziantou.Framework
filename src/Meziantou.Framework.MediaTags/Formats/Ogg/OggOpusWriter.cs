@@ -25,7 +25,7 @@ internal sealed class OggOpusWriter : IMediaTagWriter
             // An OpusTags packet has no framing bit, unlike a Vorbis comment header.
             var outputPages = OggPacketUtilities.ReplacePacket(pages, OpusTagsPrefix, packet =>
             {
-                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(OpusTagsPrefix.Length)));
+                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(OpusTagsPrefix.Length)), isOpus: true);
                 var newCommentPacket = new byte[OpusTagsPrefix.Length + commentData.Length];
                 OpusTagsPrefix.CopyTo(newCommentPacket, 0);
                 commentData.CopyTo(newCommentPacket, OpusTagsPrefix.Length);

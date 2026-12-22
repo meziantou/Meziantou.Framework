@@ -162,6 +162,23 @@ public sealed class OggOpusTests
     }
 
     [Fact]
+    public void WriteTags_ReplayGain_IsStoredAsR128Gains()
+    {
+        var file = File.ReadAllBytes(GetTestFilePath("basic.opus"));
+        using var output = new MemoryStream();
+        var gain = new ReplayGainInfo { TrackGain = -6.5, TrackPeak = 0.98, AlbumGain = -7.25, AlbumPeak = 1 };
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, new MediaTagInfo { ReplayGain = gain }, MediaFormat.OggOpus).IsSuccess);
+
+        var packet = Encoding.UTF8.GetString(OggPageInspector.FindPacket(output.ToArray(), "OpusTags"u8)!);
+        Assert.Contains("R128_TRACK_GAIN=-2944", packet);
+        Assert.Contains("R128_ALBUM_GAIN=-3136", packet);
+        Assert.DoesNotContain("REPLAYGAIN_TRACK_GAIN", packet);
+        Assert.DoesNotContain("REPLAYGAIN_ALBUM_GAIN", packet);
+        output.Position = 0;
+        Assert.Equal(gain, MediaFile.ReadTags(output, MediaFormat.OggOpus).Value.ReplayGain);
+    }
+
+    [Fact]
     public void WriteTags_EveryOutputPageHasTheChecksumItDeclares()
     {
         var tempFile = Path.GetTempFileName() + ".opus";

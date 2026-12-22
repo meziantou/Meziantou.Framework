@@ -12,6 +12,7 @@ description: Parse robots.txt files following RFC 9309 and check whether a crawl
 - **Match paths** with `Allow` and `Disallow` rules, `*` wildcards and `$` anchors: the longest matching rule wins. See [Path rules](04-PathRules.md).
 - **Read the crawl delay and the sitemaps** declared by the file.
 - **Audit a file**: invalid lines never throw; they are reported with their line number. See [Parse errors](05-ParseErrors.md).
+- **Read files from sites you do not trust**: the parser limits what it reads and keeps. See [Limits](06-Limits.md).
 
 ## Supported directives
 
@@ -27,7 +28,7 @@ Directive names are case-insensitive, and `#` starts a comment that runs to the 
 
 ## Namespace
 
-Every type is in the [Meziantou.Framework.RobotsTxt](cref:Meziantou.Framework.RobotsTxt) namespace: [RobotsFile](cref:Meziantou.Framework.RobotsTxt.RobotsFile), [RobotsGroup](cref:Meziantou.Framework.RobotsTxt.RobotsGroup), [RobotsRule](cref:Meziantou.Framework.RobotsTxt.RobotsRule), [RobotsRuleKind](cref:Meziantou.Framework.RobotsTxt.RobotsRuleKind), [RobotsParseError](cref:Meziantou.Framework.RobotsTxt.RobotsParseError) and [RobotsParseErrorKind](cref:Meziantou.Framework.RobotsTxt.RobotsParseErrorKind).
+Every type is in the [Meziantou.Framework.RobotsTxt](cref:Meziantou.Framework.RobotsTxt) namespace: [RobotsFile](cref:Meziantou.Framework.RobotsTxt.RobotsFile), [RobotsGroup](cref:Meziantou.Framework.RobotsTxt.RobotsGroup), [RobotsRule](cref:Meziantou.Framework.RobotsTxt.RobotsRule), [RobotsRuleKind](cref:Meziantou.Framework.RobotsTxt.RobotsRuleKind), [RobotsParseOptions](cref:Meziantou.Framework.RobotsTxt.RobotsParseOptions), [RobotsParseError](cref:Meziantou.Framework.RobotsTxt.RobotsParseError) and [RobotsParseErrorKind](cref:Meziantou.Framework.RobotsTxt.RobotsParseErrorKind).
 
 ## Next steps
 

@@ -4,6 +4,10 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <!-- The tests use the assertions of xUnit.net -->
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- One hardware session at a time: the host of a macOS virtual machine does not answer in time when the tests, which the
+         SDK runs all at once by default, or the target frameworks use its video decoder together -->
+    <XunitParallelizationMode>None</XunitParallelizationMode>
+    <TestTfmsInParallel>false</TestTfmsInParallel>
     <!-- Test method names describe behavior with underscores -->
     <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
   </PropertyGroup>

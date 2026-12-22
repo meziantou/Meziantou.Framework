@@ -39,7 +39,7 @@ internal static class Id3v2Reader
             ApplyFrames(frames, header.MajorVersion, tags);
 
             // The frames reference the rented buffer, so the native fields copy their data before it is returned.
-            tags.NativeFields = Id3v2Writer.FilterTranslations([.. tags.NativeFields ?? [], .. Id3v2Writer.SelectNativeFields(frames, header)], tags);
+            tags.NativeFields = Id3v2Writer.FilterConflicts([.. tags.NativeFields ?? [], .. Id3v2Writer.SelectNativeFields(frames, header)], tags);
         }
         finally
         {
@@ -203,7 +203,8 @@ internal static class Id3v2Reader
         };
     }
 
-    private static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised)
+    /// <summary>Gets the content of an ID3v2.4 frame, without what its format flags add, or <see langword="null"/> when it cannot be decoded.</summary>
+    internal static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised)
     {
         if ((flags & V24EncryptionFlag) != 0)
             return null;
@@ -288,6 +289,9 @@ internal static class Id3v2Reader
         var commentIndex = SelectDescribedTextFrame(frames, majorVersion, Id3v2FrameId.Comment);
         var lyricsIndex = SelectDescribedTextFrame(frames, majorVersion, Id3v2FrameId.Lyrics);
 
+        // The UFID frame is the one other applications use, so it wins over a TXXX frame, wherever they are in the tag.
+        tags.MusicBrainzTrackId ??= ReadMusicBrainzTrackId(frames, majorVersion);
+
         for (var i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
@@ -311,6 +315,21 @@ internal static class Id3v2Reader
 
         if (majorVersion is 2 or 3)
             ApplyDateFrames(frames, majorVersion, tags);
+    }
+
+    private static string? ReadMusicBrainzTrackId(List<Id3v2Frame> frames, byte majorVersion)
+    {
+        foreach (var frame in frames)
+        {
+            if (frame.Payload is { } payload
+                && NormalizeFrameId(frame.Id, majorVersion) == Id3v2FrameId.UniqueFileIdentifier
+                && Id3v2UniqueFileIdentifier.TryReadMusicBrainzId(payload.Span, out var id))
+            {
+                return id;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -778,6 +797,7 @@ internal static class Id3v2Reader
         Id3v2FrameId.LyricsV22 => Id3v2FrameId.Lyrics,
         Id3v2FrameId.PictureV22 => Id3v2FrameId.Picture,
         Id3v2FrameId.UserDefinedTextV22 => Id3v2FrameId.UserDefinedText,
+        Id3v2FrameId.UniqueFileIdentifierV22 => Id3v2FrameId.UniqueFileIdentifier,
         _ => v22Id,
     };
 

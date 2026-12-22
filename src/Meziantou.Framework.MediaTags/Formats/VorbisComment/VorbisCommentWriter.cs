@@ -43,7 +43,7 @@ internal static class VorbisCommentWriter
         return length <= (uint)(data.Length - 4) ? data.Slice(4, (int)length).ToArray() : null;
     }
 
-    public static byte[] Build(MediaTagInfo tags, bool includePictures = true, byte[]? vendor = null)
+    public static byte[] Build(MediaTagInfo tags, bool includePictures = true, byte[]? vendor = null, bool isOpus = false)
     {
         var comments = new List<string>();
 
@@ -79,7 +79,10 @@ internal static class VorbisCommentWriter
         // ReplayGain and MusicBrainz use the names and formats shared with the other key/value formats.
         foreach (var (key, value) in TagFieldMapping.EnumerateReplayGainFields(tags))
         {
-            AddField(comments, key, value);
+            if (isOpus && TryGetR128Field(key, tags, out var r128Name, out var r128Value))
+                AddField(comments, r128Name, r128Value);
+            else
+                AddField(comments, key, value);
         }
 
         foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzFields(tags, useVorbisNames: true))
@@ -90,13 +93,17 @@ internal static class VorbisCommentWriter
         // Custom fields
         foreach (var (key, value) in tags.CustomFields)
         {
-            AddField(comments, key, value);
+            if (!isOpus || !IsGainOfProperty(key, tags))
+                AddField(comments, key, value);
         }
 
         // The reader keeps the first value of a field, so the repeated ones must come after it. A field the caller changed or
         // removed replaces all of its values.
         foreach (var comment in tags.RepeatedVorbisComments ?? [])
         {
+            if (isOpus && IsGainOfProperty(comment.Name, tags))
+                continue;
+
             if (comment.FieldValue is not null && comment.FieldValue == VorbisCommentFields.GetValue(tags, comment.Field))
                 AddField(comments, comment.Name, comment.Value);
         }
@@ -113,6 +120,31 @@ internal static class VorbisCommentWriter
 
         return Serialize(comments, vendor ?? Encoding.UTF8.GetBytes(VendorString));
     }
+
+    /// <summary>
+    /// Gets the R128 comment that stores a gain in an Opus file, which should not have the ReplayGain ones (RFC 7845, section 5.2.1).
+    /// There is none for the peaks, nor for a gain out of the range of the comment: they keep their ReplayGain comment.
+    /// </summary>
+    private static bool TryGetR128Field(string replayGainName, MediaTagInfo tags, [NotNullWhen(true)] out string? name, [NotNullWhen(true)] out string? value)
+    {
+        (name, var gain) = replayGainName switch
+        {
+            VorbisCommentFieldNames.ReplayGainTrackGain => (VorbisCommentFieldNames.R128TrackGain, tags.ReplayGain?.TrackGain),
+            VorbisCommentFieldNames.ReplayGainAlbumGain => (VorbisCommentFieldNames.R128AlbumGain, tags.ReplayGain?.AlbumGain),
+            _ => (null, null),
+        };
+
+        value = null;
+        return name is not null && gain is not null && R128Gain.TryFormat(gain.Value, out value);
+    }
+
+    /// <summary>Gets whether a comment is a gain that a property already sets. An Opus file has at most one of each.</summary>
+    private static bool IsGainOfProperty(string name, MediaTagInfo tags) => name.ToUpperInvariant() switch
+    {
+        VorbisCommentFieldNames.R128TrackGain or VorbisCommentFieldNames.ReplayGainTrackGain => tags.ReplayGain?.TrackGain is not null,
+        VorbisCommentFieldNames.R128AlbumGain or VorbisCommentFieldNames.ReplayGainAlbumGain => tags.ReplayGain?.AlbumGain is not null,
+        _ => false,
+    };
 
     private static byte[] Serialize(List<string> comments, byte[] vendorBytes)
     {

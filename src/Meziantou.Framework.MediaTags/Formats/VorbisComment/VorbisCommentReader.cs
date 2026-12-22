@@ -11,7 +11,10 @@ internal static class VorbisCommentReader
     /// Format: vendor string length (LE uint32) + vendor string + comment count (LE uint32) + comments
     /// Each comment: length (LE uint32) + "FIELD=value" UTF-8 string
     /// </summary>
-    public static bool TryParse(ReadOnlySpan<byte> data, MediaTagInfo tags)
+    /// <param name="data">The comments.</param>
+    /// <param name="tags">The tags to fill.</param>
+    /// <param name="isOpus">Whether they are the comments of an Opus file, whose gains are the R128 ones.</param>
+    public static bool TryParse(ReadOnlySpan<byte> data, MediaTagInfo tags, bool isOpus = false)
     {
         if (data.Length < 4)
             return false;
@@ -32,6 +35,7 @@ internal static class VorbisCommentReader
         var commentCount = BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
         offset += 4;
 
+        List<(string FieldName, string CanonicalName, string Value)>? fallbackComments = null;
         for (var i = 0u; i < commentCount; i++)
         {
             if (offset + 4 > data.Length)
@@ -59,10 +63,21 @@ internal static class VorbisCommentReader
                 // A picture can be large, so its value is not decoded to a string.
                 TryParseMetadataBlockPicture(value, tags);
             }
+            else if (VorbisCommentFields.IsFallbackName(fieldName) || (isOpus && canonicalName is VorbisCommentFieldNames.ReplayGainTrackGain or VorbisCommentFieldNames.ReplayGainAlbumGain))
+            {
+                fallbackComments ??= [];
+                fallbackComments.Add((fieldName, canonicalName, Encoding.UTF8.GetString(value)));
+            }
             else
             {
-                ProcessField(fieldName, canonicalName, Encoding.UTF8.GetString(value), tags);
+                ProcessField(fieldName, canonicalName, Encoding.UTF8.GetString(value), isOpus, tags);
             }
+        }
+
+        // The main names win, even when they come later in the file.
+        foreach (var (fieldName, canonicalName, value) in fallbackComments ?? [])
+        {
+            ProcessField(fieldName, canonicalName, value, isOpus, tags);
         }
 
         // A later comment can complete a field, so the values the fields have are only known now.
@@ -77,7 +92,7 @@ internal static class VorbisCommentReader
         return true;
     }
 
-    private static void ProcessField(string fieldName, string name, string value, MediaTagInfo tags)
+    private static void ProcessField(string fieldName, string name, string value, bool isOpus, MediaTagInfo tags)
     {
         // The first value of a field wins. The next ones are kept aside for the writer.
         switch (name)
@@ -208,6 +223,14 @@ internal static class VorbisCommentReader
 
                 break;
 
+            case VorbisCommentFieldNames.R128TrackGain or VorbisCommentFieldNames.R128AlbumGain when isOpus:
+                ProcessOpusGain(fieldName, value, isAlbum: name is VorbisCommentFieldNames.R128AlbumGain, R128Gain.TryParse(value, out var r128Gain) ? r128Gain : null, tags);
+                break;
+
+            case VorbisCommentFieldNames.ReplayGainTrackGain or VorbisCommentFieldNames.ReplayGainAlbumGain when isOpus:
+                ProcessOpusGain(fieldName, value, isAlbum: name is VorbisCommentFieldNames.ReplayGainAlbumGain, TagFieldMapping.TryParseGain(value, out var replayGain) ? replayGain : null, tags);
+                break;
+
             case VorbisCommentFieldNames.ReplayGainTrackGain:
             case VorbisCommentFieldNames.ReplayGainAlbumGain:
                 ProcessReplayGain(fieldName, name, value, TagFieldMapping.TryParseGain(value, out _), tags);
@@ -236,6 +259,21 @@ internal static class VorbisCommentReader
             _ = TagFieldMapping.TryApplySharedField(name, value, tags);
         else
             AddRepeatedComment(fieldName, value, name, tags);
+    }
+
+    private static void ProcessOpusGain(string fieldName, string value, bool isAlbum, double? gain, MediaTagInfo tags)
+    {
+        if (gain is null)
+        {
+            AddCustomField(fieldName, value, tags);
+            return;
+        }
+
+        // The writer writes one comment per gain, so the other ones are not kept.
+        var replayGain = tags.ReplayGain ?? default;
+        tags.ReplayGain = isAlbum
+            ? replayGain with { AlbumGain = replayGain.AlbumGain ?? gain }
+            : replayGain with { TrackGain = replayGain.TrackGain ?? gain };
     }
 
     private static bool TryParseNumbers(string value, bool isTotal, out int? number, out int? total)

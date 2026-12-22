@@ -88,6 +88,41 @@ public sealed class RobotsFileTests
         Assert.False(robots.IsAllowed("MyCrawler", "/admin/users"));
         #endregion
     }
+
+    [Fact]
+    public async Task Documentation_ParseOptions()
+    {
+        #region RobotsParseOptions_Limits
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""
+            User-agent: *
+            Disallow: /admin/
+            Disallow: /private/
+            """));
+
+        var options = new RobotsParseOptions
+        {
+            MaxContentLength = 40,
+            MaxParseErrors = 10,
+        };
+        var robots = await RobotsFile.ParseAsync(stream, encoding: null, options);
+
+        // The third line crosses the limit, so it is ignored
+        Assert.True(robots.IsTruncated);
+        Assert.False(robots.IsAllowed("MyCrawler", "/admin/users"));
+        Assert.True(robots.IsAllowed("MyCrawler", "/private/data"));
+        #endregion
+    }
+
+    [Fact]
+    public async Task ParseAsync_DefaultLiteralArguments_AreNotAmbiguous()
+    {
+        // 'default' could be a CancellationToken or a RobotsParseOptions: these calls must keep compiling
+        using var reader = new StringReader("User-agent: *");
+        using var stream = new MemoryStream("User-agent: *"u8.ToArray());
+
+        Assert.Single((await RobotsFile.ParseAsync(reader, default)).Groups);
+        Assert.Single((await RobotsFile.ParseAsync(stream, null, default)).Groups);
+    }
 #pragma warning restore xUnit1051
 
     [Fact]
@@ -272,8 +307,11 @@ public sealed class RobotsFileTests
             Disallow: /ignored/
 
             User-agent: MyCrawler
-            # A comment line does not end the group
+
+            # Blank lines and comments do not end the group
             Disallow: /private/
+
+            Disallow: /drafts/
             User-agent: OtherCrawler
             Disallow: /tmp/
             """);
@@ -284,6 +322,7 @@ public sealed class RobotsFileTests
         // A User-agent line after rules starts a new group
         Assert.HasCount(2, robots.Groups);
         Assert.False(robots.IsAllowed("MyCrawler", "/private/page"));
+        Assert.False(robots.IsAllowed("MyCrawler", "/drafts/page"));
         Assert.True(robots.IsAllowed("MyCrawler", "/tmp/page"));
         #endregion
     }
@@ -510,33 +549,37 @@ public sealed class RobotsFileTests
     [InlineData("\n")]
     [InlineData("\r\n")]
     [InlineData("\r")]
-    public void Parse_BlankLineSeparatesGroups_ForEveryLineEnding(string newLine)
+    public void Parse_BlankLine_DoesNotEndTheGroup(string newLine)
     {
-        // Group A has no body directive, so only the blank line can end it.
-        var content = string.Join(newLine, "User-agent: A", "", "User-agent: B", "Crawl-delay: 5", "Disallow: /");
+        // RFC 9309 section 2.2: only a User-agent line that follows a rule starts a new group.
+        var content = string.Join(newLine, "User-agent: A", "", "User-agent: B", " \t", "Disallow: /a", "", "", "Disallow: /b", "", "Crawl-delay: 5");
 
         var robots = RobotsFile.Parse(content);
 
-        Assert.Equal(2, robots.Groups.Count);
-        Assert.Equal(["A"], robots.Groups[0].UserAgents);
-        Assert.Equal(["B"], robots.Groups[1].UserAgents);
-        Assert.Null(robots.GetCrawlDelay("A"));
-        Assert.Equal(TimeSpan.FromSeconds(5), robots.GetCrawlDelay("B"));
+        var group = Assert.Single(robots.Groups);
+        Assert.Equal(["A", "B"], group.UserAgents);
+        Assert.Equal(["/a", "/b"], group.Rules.Select(rule => rule.Value));
+        Assert.Equal(TimeSpan.FromSeconds(5), group.CrawlDelay);
+        Assert.Empty(robots.ParseErrors);
     }
 
     [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    [InlineData("\r")]
-    public void Parse_GroupWithoutRules_IsNotMergedIntoTheNextGroup(string newLine)
+    [InlineData("User-agent: *\n\nDisallow: /", "bot", "/private")]
+    [InlineData("User-agent: *\nDisallow: /a\n\nDisallow: /b", "bot", "/b")]
+    [InlineData("User-agent: a\n\nUser-agent: b\nDisallow: /", "a", "/")]
+    public void IsAllowed_RuleAfterABlankLine_IsApplied(string content, string userAgent, string path)
     {
-        var content = string.Join(newLine, "User-agent: A", "", "User-agent: B", "Disallow: /");
+        Assert.False(RobotsFile.Parse(content).IsAllowed(userAgent, path));
+    }
 
-        var robots = RobotsFile.Parse(content);
+    [Fact]
+    public void Parse_RulesBeforeTheFirstUserAgent_AreNotPartOfTheNextGroup()
+    {
+        var robots = RobotsFile.Parse("Disallow: /ignored\nCrawl-delay: 5\n\nUser-agent: *\nDisallow: /private");
 
-        Assert.Equal(2, robots.Groups.Count);
-        Assert.True(robots.IsAllowed("A", "/x"));
-        Assert.False(robots.IsAllowed("B", "/x"));
+        var group = Assert.Single(robots.Groups);
+        Assert.Equal("/private", Assert.Single(group.Rules).Value);
+        Assert.Null(group.CrawlDelay);
     }
 
     [Theory]
@@ -827,6 +870,37 @@ public sealed class RobotsFileTests
     }
 
     [Fact]
+    public void GetGroup_DuplicateGroups_AreMergedOnce()
+    {
+        var robots = RobotsFile.Parse("User-agent: A\nDisallow: /a\nUser-agent: a\nUser-agent: *\nDisallow: /b\nUser-agent: *\nDisallow: /c");
+
+        Assert.NotNull(robots.GetGroup("A"));
+        Assert.Same(robots.GetGroup("A"), robots.GetGroup("a"));
+        Assert.Same(robots.GetGroup("Bot"), robots.GetGroup("OtherBot"));
+        Assert.NotSame(robots.GetGroup("A"), robots.GetGroup("Bot"));
+    }
+
+    [Fact]
+    public void GetGroup_AgentsOfTheSameGroups_ShareTheMergedGroup()
+    {
+        var robots = RobotsFile.Parse("User-agent: A\nUser-agent: B\nUser-agent: C\nDisallow: /a\nUser-agent: B\nUser-agent: A\nDisallow: /b\nUser-agent: C\nDisallow: /c");
+
+        Assert.NotNull(robots.GetGroup("A"));
+        Assert.Same(robots.GetGroup("A"), robots.GetGroup("B"));
+        Assert.NotSame(robots.GetGroup("A"), robots.GetGroup("C"));
+        Assert.False(robots.IsAllowed("C", "/c"));
+        Assert.True(robots.IsAllowed("A", "/c"));
+    }
+
+    [Fact]
+    public void GetGroup_AgentRepeatedInOneGroup_ReturnsTheParsedGroupInstance()
+    {
+        var robots = RobotsFile.Parse("User-agent: A\nUser-agent: B\nUser-agent: a\nDisallow: /");
+
+        Assert.Same(robots.Groups[0], robots.GetGroup("A"));
+    }
+
+    [Fact]
     public void GetGroup_ExactMatchWinsOverADuplicatedCatchAll()
     {
         var robots = RobotsFile.Parse("""
@@ -920,6 +994,35 @@ public sealed class RobotsFileTests
 
         Assert.False(robots.IsAllowed("Bot", new Uri("https://example.com/private/secret")));
         Assert.True(robots.IsAllowed("Bot", new Uri("https://example.com/public/page")));
+    }
+
+    [Theory]
+    [InlineData("/private$", "/private#top", false)]
+    [InlineData("/private$", "/private?a=1#top", true)]
+    [InlineData("/private$", "/private", false)]
+    [InlineData("/*top", "/private#top", true)]
+    public void IsAllowed_Uri_IgnoresTheFragment(string pattern, string uri, bool expected)
+    {
+        var robots = RobotsFile.Parse($"User-agent: *\nDisallow: {pattern}");
+
+        Assert.Equal(expected, robots.IsAllowed("Bot", new Uri(uri, UriKind.Relative)));
+        Assert.Equal(expected, robots.IsAllowed("Bot", new Uri("https://example.com" + uri)));
+    }
+
+    [Fact]
+    public void IsAllowed_RobotsTxt_IsAlwaysAllowed()
+    {
+        var robots = RobotsFile.Parse("User-agent: *\nDisallow: /\nDisallow: /robots.txt");
+
+        Assert.True(robots.IsAllowed("Bot", "/robots.txt"));
+        Assert.True(robots.IsAllowed("Bot", "/robots%2Etxt"));
+        Assert.True(robots.IsAllowed("Bot", new Uri("https://example.com/robots.txt")));
+        Assert.True(robots.IsAllowed("Bot", new Uri("/robots.txt#top", UriKind.Relative)));
+
+        Assert.False(robots.IsAllowed("Bot", "/robots.txt.bak"));
+        Assert.False(robots.IsAllowed("Bot", "/robots.txt?a=1"));
+        Assert.False(robots.IsAllowed("Bot", "/Robots.txt"));
+        Assert.False(robots.IsAllowed("Bot", "/dir/robots.txt"));
     }
 
     // -------------------------------------------------------------------------
@@ -1137,6 +1240,11 @@ public sealed class RobotsFileTests
     [InlineData("/*.php", "/index.aspx", false)]
     [InlineData("/private*page", "/private-some-page", true)]
     [InlineData("/private*page", "/private-other", false)]
+    [InlineData("*", "", true)]
+    [InlineData("**a**b", "/a/b", true)]
+    [InlineData("/a*a", "/a", false)]
+    [InlineData("/*ab*ab", "/ab", false)]
+    [InlineData("/*ab*ab", "/aabab", true)]
     public void RobotsRule_Matches_WildcardStar(string pattern, string path, bool expected)
     {
         var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
@@ -1149,6 +1257,13 @@ public sealed class RobotsFileTests
     [InlineData("/fish$", "/fish/", false)]
     [InlineData("/*.php$", "/index.php", true)]
     [InlineData("/*.php$", "/index.php?q=1", false)] // query string breaks $ anchor
+    [InlineData("/a*$", "/a/b", true)]
+    [InlineData("/ab*b$", "/ab", false)]           // the texts do not overlap
+    [InlineData("/*a*a$", "/a", false)]
+    [InlineData("/*a*b$", "/ab/a", false)]
+    [InlineData("/*a*b$", "/ab/ab", true)]
+    [InlineData("$", "", true)]
+    [InlineData("$", "/", false)]
     public void RobotsRule_Matches_EndAnchor(string pattern, string path, bool expected)
     {
         var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
@@ -1183,6 +1298,17 @@ public sealed class RobotsFileTests
     [InlineData("/*https://", "/redirect?url=https%3A%2F%2Fexample.com", true)]
     [InlineData("/*https://", "/redirect?url=https://example.com", true)]
     [InlineData("/a?b?c", "/a?b%3Fc", true)]
+    // A text after a wildcard that is before, at, and after the start of the query
+    [InlineData("/*a%2Fb", "/xa%2Fb?c", true)]
+    [InlineData("/*a%2Fb", "/xa/b?c", false)]
+    [InlineData("/*a%2Fb", "/xa/b?a/b", true)]
+    [InlineData("/*a%2Fb?c%2Fd", "/xa%2Fb?c/d", true)]
+    [InlineData("/*a%2Fb?c%2Fd", "/xa/b?c/d", false)]
+    [InlineData("/*?c%2Fd", "/a?b?c/d", true)]
+    [InlineData("/*?c%2Fd", "/a?c", false)]
+    [InlineData("/*%3Fc$", "/a?b%3Fc", true)]
+    [InlineData("/*%3Fc$", "/a?c", false)]
+    [InlineData("/*%2F*b$", "/a?b", false)]
     // Spaces, invalid escapes, and text that must be decoded only once
     [InlineData("/a b", "/a%20b", true)]
     [InlineData("/100%", "/100%25", true)]
@@ -1264,5 +1390,117 @@ public sealed class RobotsFileTests
 
         Assert.False(robots.IsAllowed("Bot", "/secret/page"));
         Assert.True(robots.IsAllowed("Bot", "/public/page"));
+    }
+
+    // -------------------------------------------------------------------------
+    // Limits
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(13, 0, true)]
+    [InlineData(25, 0, true)] // In the middle of the first rule: "Disallow: /" is not applied
+    [InlineData(27, 1, true)] // The first rule is complete, without its line break
+    [InlineData(28, 1, true)]
+    [InlineData(40, 1, true)]
+    [InlineData(41, 2, false)]
+    [InlineData(int.MaxValue, 2, false)]
+    public async Task Parse_MaxContentLength_IgnoresTheIncompleteLine(int maxContentLength, int expectedRuleCount, bool expectedIsTruncated)
+    {
+        const string Content = "User-agent: *\nDisallow: /ab\nDisallow: /cd";
+        var options = new RobotsParseOptions { MaxContentLength = maxContentLength };
+        using var reader = new StringReader(Content);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Content));
+
+        Check(RobotsFile.Parse(Content, options));
+        Check(RobotsFile.Parse(Content.AsSpan(), options));
+        Check(await RobotsFile.ParseAsync(reader, options, XunitCancellationToken));
+        Check(await RobotsFile.ParseAsync(stream, encoding: null, options, XunitCancellationToken));
+
+        void Check(RobotsFile robots)
+        {
+            Assert.Equal(expectedRuleCount, robots.Groups.Sum(group => group.Rules.Count));
+            Assert.Equal(expectedIsTruncated, robots.IsTruncated);
+        }
+    }
+
+    [Theory]
+    [InlineData("a\n")]
+    [InlineData("a")]
+    public async Task ParseAsync_EndlessStream_StopsAtTheDefaultLimits(string repeatedText)
+    {
+        using var stream = new EndlessStream(Encoding.UTF8.GetBytes(repeatedText));
+
+        var robots = await RobotsFile.ParseAsync(stream, cancellationToken: XunitCancellationToken);
+
+        Assert.True(robots.IsTruncated);
+        Assert.True(robots.ParseErrors.Count <= new RobotsParseOptions().MaxParseErrors);
+        Assert.InRange(stream.ReadCount, 500 * 1024, 600 * 1024);
+    }
+
+    [Fact]
+    public void Parse_DefaultLimit_Reads500KiB()
+    {
+        // RFC 9309 section 2.5: the parsing limit is at least 500 KiB
+        const string Rule = "\nDisallow: /last";
+        var content = "User-agent: *".PadRight((500 * 1024) - Rule.Length) + Rule;
+
+        var robots = RobotsFile.Parse(content);
+        Assert.False(robots.IsTruncated);
+        Assert.False(robots.IsAllowed("Bot", "/last"));
+
+        Assert.True(RobotsFile.Parse(content + "\n").IsTruncated);
+    }
+
+    [Fact]
+    public void Parse_MaxParseErrors_KeepsTheFirstErrors()
+    {
+        var robots = RobotsFile.Parse("a\nb\nc\nUser-agent: *\nDisallow: /", new RobotsParseOptions { MaxParseErrors = 2 });
+
+        Assert.Equal(["a", "b"], robots.ParseErrors.Select(error => error.Line));
+        Assert.False(robots.IsTruncated);
+        Assert.False(robots.IsAllowed("Bot", "/"));
+
+        Assert.Empty(RobotsFile.Parse("a", new RobotsParseOptions { MaxParseErrors = 0 }).ParseErrors);
+    }
+
+    [Fact]
+    public void RobotsParseOptions_NegativeValues_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RobotsParseOptions { MaxContentLength = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RobotsParseOptions { MaxParseErrors = -1 });
+    }
+
+    private sealed class EndlessStream(byte[] content) : Stream
+    {
+        public long ReadCount { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                buffer[offset + i] = content[ReadCount++ % content.Length];
+            }
+
+            return count;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

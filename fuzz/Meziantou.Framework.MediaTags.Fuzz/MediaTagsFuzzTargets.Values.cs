@@ -16,7 +16,7 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// null characters, and an empty value is not written (an empty text is the same as a missing one).</item>
 /// <item>ID3v2 stores the track and disc numbers as "number/total", where "0/total" is a total without a number. MP4 stores
 /// them, the BPM included, as 16-bit values where 0 is a missing value; a larger value is refused.</item>
-/// <item>ReplayGain values are stored with the decimals needed to read back the same value.</item>
+/// <item>ReplayGain values are stored with the decimals needed to read back the same value, except the gains of an Opus file: they are rounded to 1/256 dB.</item>
 /// <item>A picture MIME type is ASCII. MP4 stores neither the picture type nor the description, and only stores the PNG, GIF,
 /// BMP and JPEG types: it refuses the others, and infers a missing type from the image. ID3v2 drops a picture without data. APE stores no MIME type: it is read from the image. APE stores one
 /// picture per type, and a type it has no key for as "Other"; JPEG is assumed for an image of another format. ASF stores the
@@ -48,8 +48,8 @@ public static partial class MediaTagsFuzzTargets
 
     private static readonly string[] ReservedVorbisNames =
     [
-        "TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "DATE", "TRACKNUMBER", "TRACKTOTAL", "DISCNUMBER", "DISCTOTAL", "COMMENT", "DESCRIPTION", "LYRICS", "UNSYNCEDLYRICS",
-        "ISRC", "COMPOSER", "CONDUCTOR", "COPYRIGHT", "BPM", "COMPILATION", "METADATA_BLOCK_PICTURE", .. SharedFieldNames(),
+        "TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "DATE", "YEAR", "TRACKNUMBER", "TRACKTOTAL", "TOTALTRACKS", "DISCNUMBER", "DISCTOTAL", "TOTALDISCS", "COMMENT", "DESCRIPTION", "LYRICS", "UNSYNCEDLYRICS",
+        "ISRC", "COMPOSER", "CONDUCTOR", "COPYRIGHT", "BPM", "COMPILATION", "METADATA_BLOCK_PICTURE", "R128_TRACK_GAIN", "R128_ALBUM_GAIN", .. SharedFieldNames(),
     ];
 
     private static readonly string[] ReservedMp4Names = ["ISRC", .. SharedFieldNames()];
@@ -453,6 +453,7 @@ public static partial class MediaTagsFuzzTargets
                 AlbumGain = replayGain.AlbumGain,
                 AlbumPeak = replayGain.AlbumPeak,
             };
+            RoundOpusGains(result, format);
         }
 
         foreach (var picture in tags.Pictures)

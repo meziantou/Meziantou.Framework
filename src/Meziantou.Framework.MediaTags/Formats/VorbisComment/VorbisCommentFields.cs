@@ -12,6 +12,9 @@ internal static class VorbisCommentFields
         {
             VorbisCommentFieldNames.Description => VorbisCommentFieldNames.Comment,
             VorbisCommentFieldNames.UnsyncedLyrics => VorbisCommentFieldNames.Lyrics,
+            VorbisCommentFieldNames.Year => VorbisCommentFieldNames.Date,
+            VorbisCommentFieldNames.TotalTracks => VorbisCommentFieldNames.TrackTotal,
+            VorbisCommentFieldNames.TotalDiscs => VorbisCommentFieldNames.DiscTotal,
             "MUSICBRAINZ TRACK ID" => VorbisCommentFieldNames.MusicBrainzTrackId,
             "MUSICBRAINZ ARTIST ID" => VorbisCommentFieldNames.MusicBrainzArtistId,
             "MUSICBRAINZ ALBUM ID" => VorbisCommentFieldNames.MusicBrainzAlbumId,
@@ -19,6 +22,12 @@ internal static class VorbisCommentFields
             _ => upperName,
         };
     }
+
+    /// <summary>Gets whether a comment is only read into its property when no comment with the main name sets it, wherever they are in the file.</summary>
+    public static bool IsFallbackName(string name)
+        => string.Equals(name, VorbisCommentFieldNames.Year, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, VorbisCommentFieldNames.TotalTracks, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, VorbisCommentFieldNames.TotalDiscs, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets the value of the field, which tells whether the caller changed it since it was read.</summary>
     public static string? GetValue(MediaTagInfo tags, VorbisField field)

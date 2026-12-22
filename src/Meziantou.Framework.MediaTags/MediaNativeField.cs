@@ -10,7 +10,7 @@ namespace Meziantou.Framework.MediaTags;
 /// <item>
 /// <term><see cref="MediaTagType.Id3v2"/></term>
 /// <description>
-/// The four-character ID3v2.4 frame identifier, such as <c>PRIV</c> or <c>UFID</c>, the content of the frame, and the ID3v2.4
+/// The four-character ID3v2.4 frame identifier, such as <c>PRIV</c> or <c>POPM</c>, the content of the frame, and the ID3v2.4
 /// frame flags. When the flags mark the frame as encrypted, the data is the content as stored.
 /// </description>
 /// </item>

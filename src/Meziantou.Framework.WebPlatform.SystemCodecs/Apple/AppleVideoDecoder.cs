@@ -18,8 +18,10 @@ namespace Meziantou.Framework.WebPlatform.SystemCodecs.Apple;
 /// software decoder, which decodes the samples from the last key frame again, as browsers fall back to software decoding.
 /// VP9 and AV1 have a hardware decoder only: the session is created again with the hardware decoder, which decodes the
 /// samples from the last key frame again, and the chunk fails when the new session reports an error too. The frames that
-/// the previous session already output are not output twice. A group of pictures of more than 32 MiB is not kept: an
-/// error of the hardware decoder in it fails the chunk.
+/// the previous session already output are not output twice. A virtual machine whose host does not answer in time reports
+/// a timeout, which says nothing about the stream: a session that cannot be created or that fails on a frame for this
+/// reason is created again, up to <see cref="MaxTimeoutsPerChunk"/> timeouts for a chunk. A group of pictures of more
+/// than 32 MiB is not kept: an error of the hardware decoder in it fails the chunk.
 /// </remarks>
 [SupportedOSPlatform("macos")]
 internal sealed class AppleVideoDecoder : MediaVideoDecoder
@@ -37,7 +39,14 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private const int MaxSamplesSinceKeyFrameSize = 32 * 1024 * 1024;
 
     // The status that a session reports for a frame it cannot decode
-    private const int KVTVideoDecoderBadDataErr = -12909;
+    internal const int KVTVideoDecoderBadDataErr = -12909;
+
+    // The status, missing from the headers of VideoToolbox, that the paravirtualized decoder of a virtual machine reports
+    // when the host does not answer in time (about 2 seconds): for a frame, or for the creation of a session
+    internal const int KVTParavirtualizationTimeoutErr = -19092;
+
+    // The timeouts of the host after which a chunk fails: each one takes about 2 seconds
+    internal const int MaxTimeoutsPerChunk = 4;
 
     // The samples since the last key frame, and the indexes in the list of the ones whose frame was output: what the
     // software decoder decodes again when the hardware decoder fails. The index of a sample is its sourceFrameRefCon
@@ -52,6 +61,8 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private nint _formatDescription;
     private nint _session;
     private Exception? _callbackException;
+    private int _callbackStatus;
+    private int _timeouts;
 
     public AppleVideoDecoder(Constants symbols, MediaCodecString codec, VideoDecoderConfig config, byte[]? description, SystemMediaCodecOptions options)
     {
@@ -74,8 +85,14 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         _handle = GCHandle.Alloc(this, GCHandleType.Weak);
     }
 
-    /// <summary>Gets or sets the number of the next frames that fail, as on a hardware decoder that fails on a valid stream: for the tests.</summary>
+    /// <summary>Gets or sets the number of the next frames of the hardware decoder that fail, as on a hardware decoder that fails on a valid stream: for the tests.</summary>
     internal int SimulatedFrameErrors { get; set; }
+
+    /// <summary>Gets or sets the status of the frames that fail because of <see cref="SimulatedFrameErrors"/>: for the tests.</summary>
+    internal int SimulatedFrameStatus { get; set; } = KVTVideoDecoderBadDataErr;
+
+    /// <summary>Gets or sets the number of the next hardware sessions whose creation fails because the host does not answer in time: for the tests.</summary>
+    internal int SimulatedSessionTimeouts { get; set; }
 
     /// <summary>
     /// Returns whether VideoToolbox creates a session for a codec that it may decode in hardware only (VP9, AV1): a virtual
@@ -106,6 +123,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
 
     public override IReadOnlyList<VideoFrame> Decode(EncodedVideoChunk chunk)
     {
+        _timeouts = 0;
         var sample = PrepareSample(chunk);
         if (sample is null)
             return [];
@@ -145,7 +163,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         var status = DecodeSample(sample, timing, sampleIndex);
         if (canDecodeAgain && (status != 0 || _callbackException is not null))
         {
-            status = DecodeAgainInNewSession();
+            status = DecodeAgainInNewSessions(status);
         }
 
         if (status != 0)
@@ -164,6 +182,9 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         MediaCodec.Avc or MediaCodec.Hevc => !_hardwareDecoderFailed && !PreferSoftware && _config.HardwareAcceleration != HardwareAcceleration.PreferHardware,
         _ => true,
     };
+
+    /// <summary>Gets whether the sessions may use the hardware decoder. VP9 and AV1 have no other decoder.</summary>
+    private bool UsesHardwareDecoder => _codec.Codec is not (MediaCodec.Avc or MediaCodec.Hevc) || (!_hardwareDecoderFailed && !PreferSoftware);
 
     private bool PreferSoftware => _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
 
@@ -210,8 +231,43 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     }
 
     /// <summary>
+    /// Decodes the samples since the last key frame in new sessions, until one decodes them all: a session that fails on a
+    /// frame gets one new session, and the timeouts of the host up to <see cref="MaxTimeoutsPerChunk"/>.
+    /// </summary>
+    /// <param name="status">The status of the sample that the current session cannot decode.</param>
+    /// <returns>The status of the first sample that the last session cannot decode, or 0; the errors of the frames are in <see cref="_callbackException"/>.</returns>
+    private int DecodeAgainInNewSessions(int status)
+    {
+        var succeeded = false;
+        var frameErrors = 0;
+        try
+        {
+            while (status != 0 || _callbackException is not null)
+            {
+                var error = status != 0 ? status : _callbackStatus;
+                var canRetry = error == KVTParavirtualizationTimeoutErr ? ++_timeouts < MaxTimeoutsPerChunk : ++frameErrors == 1;
+                if (!canRetry || !CanDecodeAgain)
+                    return status;
+
+                status = DecodeAgainInNewSession();
+            }
+
+            succeeded = true;
+            return 0;
+        }
+        finally
+        {
+            // The new hardware session of VP9 and AV1 can fail too: the samples are kept to be decoded again
+            if (!succeeded || !CanDecodeAgain)
+            {
+                ClearSamplesSinceKeyFrame();
+            }
+        }
+    }
+
+    /// <summary>
     /// Creates the session again, with the software decoder for AVC and HEVC, and decodes the samples since the last key
-    /// frame again: the frames that the previous session output before its error are skipped.
+    /// frame again: the frames that the previous sessions output before their error are skipped.
     /// </summary>
     /// <returns>The status of the first sample that the new session cannot decode, or 0.</returns>
     private int DecodeAgainInNewSession()
@@ -226,7 +282,6 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         CreateSession();
 
         _redecoding = true;
-        var succeeded = false;
         try
         {
             for (var i = 0; i < _samplesSinceKeyFrame.Count; i++)
@@ -237,18 +292,11 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                     return status;
             }
 
-            succeeded = true;
             return 0;
         }
         finally
         {
             _redecoding = false;
-
-            // The new hardware session of VP9 and AV1 can fail too: the samples are kept to be decoded again
-            if (!succeeded || !CanDecodeAgain)
-            {
-                ClearSamplesSinceKeyFrame();
-            }
         }
     }
 
@@ -502,8 +550,37 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         }
     }
 
+    /// <summary>
+    /// Creates the session. The creation is tried again when the host of a virtual machine does not answer in time, with the
+    /// software decoder for AVC and HEVC.
+    /// </summary>
     private void CreateSession()
     {
+        var status = TryCreateSession();
+        while (status == KVTParavirtualizationTimeoutErr && ++_timeouts < MaxTimeoutsPerChunk)
+        {
+            if (_codec.Codec is MediaCodec.Avc or MediaCodec.Hevc && CanDecodeAgain)
+            {
+                _hardwareDecoderFailed = true;
+            }
+
+            status = TryCreateSession();
+        }
+
+        if (status != 0)
+            throw new InvalidDataException($"VideoToolbox cannot decode the stream ({FourCharCode(status)})");
+    }
+
+    /// <summary>Creates the session.</summary>
+    /// <returns>The status of <c>VTDecompressionSessionCreate</c>.</returns>
+    private int TryCreateSession()
+    {
+        if (UsesHardwareDecoder && SimulatedSessionTimeouts > 0)
+        {
+            SimulatedSessionTimeouts--;
+            return KVTParavirtualizationTimeoutErr;
+        }
+
         unsafe
         {
             var destination = CreateMutableDictionary(_symbols);
@@ -512,25 +589,24 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             {
                 var pixelFormat = _options.VideoPixelFormat == VideoPixelFormat.BGRA ? KCVPixelFormatType32Bgra : KCVPixelFormatType420YpCbCr8BiPlanarVideoRange;
                 SetAndRelease(destination, _symbols.PixelFormatTypeKey, CreateNumber((int)pixelFormat));
-                if ((PreferSoftware || _hardwareDecoderFailed) && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc)
+                if (!UsesHardwareDecoder)
                 {
                     CFDictionarySetValue(specification, _symbols.EnableHardwareAcceleratedVideoDecoder, _symbols.BooleanFalse);
                 }
 
-                unsafe
+                var callback = new VTDecompressionOutputCallbackRecord
                 {
-                    var callback = new VTDecompressionOutputCallbackRecord
-                    {
-                        DecompressionOutputCallback = &OnFrameDecoded,
-                        DecompressionOutputRefCon = GCHandle.ToIntPtr(_handle),
-                    };
-                    nint session;
-                    var status = VTDecompressionSessionCreate(0, _formatDescription, specification, destination, &callback, &session);
-                    if (status != 0)
-                        throw new InvalidDataException($"VideoToolbox cannot decode the stream ({FourCharCode(status)})");
-
+                    DecompressionOutputCallback = &OnFrameDecoded,
+                    DecompressionOutputRefCon = GCHandle.ToIntPtr(_handle),
+                };
+                nint session;
+                var status = VTDecompressionSessionCreate(0, _formatDescription, specification, destination, &callback, &session);
+                if (status == 0)
+                {
                     _session = session;
                 }
+
+                return status;
             }
             finally
             {
@@ -578,15 +654,15 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             try
             {
                 const uint FrameDropped = 2;
-                if (status == 0 && decoder.SimulatedFrameErrors > 0)
+                if (status == 0 && decoder.SimulatedFrameErrors > 0 && decoder.UsesHardwareDecoder)
                 {
                     decoder.SimulatedFrameErrors--;
-                    status = KVTVideoDecoderBadDataErr;
+                    status = decoder.SimulatedFrameStatus;
                 }
 
                 if (status != 0)
                 {
-                    decoder._callbackException ??= new InvalidDataException($"VideoToolbox cannot decode a frame ({FourCharCode(status)})");
+                    decoder.SetCallbackException(new InvalidDataException($"VideoToolbox cannot decode a frame ({FourCharCode(status)})"), status);
                     return;
                 }
 
@@ -606,8 +682,18 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             }
             catch (Exception exception)
             {
-                decoder._callbackException ??= exception;
+                decoder.SetCallbackException(exception, status: 0);
             }
+        }
+    }
+
+    /// <summary>Keeps the first error of the frames, and its status when VideoToolbox reports one.</summary>
+    private void SetCallbackException(Exception exception, int status)
+    {
+        if (_callbackException is null)
+        {
+            _callbackException = exception;
+            _callbackStatus = status;
         }
     }
 

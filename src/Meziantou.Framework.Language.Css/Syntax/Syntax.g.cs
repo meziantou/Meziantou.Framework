@@ -2335,20 +2335,20 @@ internal sealed partial class CssBooleanFeatureSyntax : CssConditionSyntax
 
 internal sealed partial class CssRangeFeatureSyntax : CssConditionSyntax
 {
-    private readonly GreenNode _openParenToken;
+    private readonly GreenNode? _openParenToken;
     private readonly GreenNode _left;
     private readonly GreenNode _leftComparison;
     private readonly GreenNode _middle;
     private readonly GreenNode? _rightComparison;
     private readonly GreenNode? _right;
-    private readonly GreenNode _closeParenToken;
+    private readonly GreenNode? _closeParenToken;
 
-    public CssRangeFeatureSyntax(GreenNode openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode closeParenToken)
+    public CssRangeFeatureSyntax(GreenNode? openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode? closeParenToken)
         : this(openParenToken, left, leftComparison, middle, rightComparison, right, closeParenToken, diagnostics: null, annotations: null)
     {
     }
 
-    private CssRangeFeatureSyntax(GreenNode openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private CssRangeFeatureSyntax(GreenNode? openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode? closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.RangeFeature, diagnostics, annotations)
     {
         SlotCount = 7;
@@ -2380,7 +2380,7 @@ internal sealed partial class CssRangeFeatureSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssRangeFeatureSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], slots[5], RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssRangeFeatureSyntax(slots[0], RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], slots[5], slots[6], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssRangeFeatureSyntax(_openParenToken, _left, _leftComparison, _middle, _rightComparison, _right, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -7197,7 +7197,7 @@ public static partial class SyntaxFactory
 
     /// <summary>Builds a <see cref="CssRangeFeatureSyntax"/> from its parts.</summary>
     public static CssRangeFeatureSyntax CssRangeFeature(SyntaxToken openParenToken, CssFeatureValueSyntax left, CssComparisonSyntax leftComparison, CssFeatureValueSyntax middle, CssComparisonSyntax? rightComparison, CssFeatureValueSyntax? right, SyntaxToken closeParenToken)
-        => (CssRangeFeatureSyntax)new Syntax.InternalSyntax.CssRangeFeatureSyntax(Required(openParenToken), left.Green, leftComparison.Green, middle.Green, rightComparison?.Green, right?.Green, Required(closeParenToken)).CreateRed();
+        => (CssRangeFeatureSyntax)new Syntax.InternalSyntax.CssRangeFeatureSyntax(openParenToken.Node, left.Green, leftComparison.Green, middle.Green, rightComparison?.Green, right?.Green, closeParenToken.Node).CreateRed();
 
     /// <summary>Builds a <see cref="CssComparisonSyntax"/> from its parts.</summary>
     public static CssComparisonSyntax CssComparison(SyntaxKind kind, SyntaxToken operatorToken, SyntaxToken equalsToken)

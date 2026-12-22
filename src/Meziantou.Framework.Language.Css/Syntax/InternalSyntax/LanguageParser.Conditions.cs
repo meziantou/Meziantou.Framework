@@ -329,6 +329,9 @@ internal sealed partial class LanguageParser
         if (AtEnd)
             return Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a feature or a condition");
 
+        if (flavor == ConditionFlavor.Style && HasComparison())
+            return ParseRangeFeature(flavor, open: null, _limit);
+
         return ParseCondition(flavor, allowOr: true);
     }
 
@@ -357,6 +360,9 @@ internal sealed partial class LanguageParser
                 return new CssBooleanFeatureSyntax(open, name, EatToken());
             }
 
+            if (flavor == ConditionFlavor.Style && HasComparison())
+                return ParseRangeFeature(flavor, open, savedLimit);
+
             return Fail<GreenNode>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a declaration");
         }
 
@@ -379,16 +385,30 @@ internal sealed partial class LanguageParser
             return new CssBooleanFeatureSyntax(open, name, EatToken());
         }
 
-        return ParseRangeFeature(open, savedLimit);
+        return ParseRangeFeature(flavor, open, savedLimit);
+    }
+
+    /// <summary>Determines whether what remains of the range has a comparison outside its functions and blocks.</summary>
+    private bool HasComparison()
+    {
+        for (var i = _index; i < _limit; i = SkipComponentValue(i))
+        {
+            if (KindAt(i) is SyntaxKind.LessThanToken or SyntaxKind.GreaterThanToken or SyntaxKind.EqualsToken)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Parses a range feature, such as <c>(width &gt;= 600px)</c> or <c>(400px &lt;= width &lt; 800px)</c>, whose opening parenthesis is <paramref name="open"/>.</summary>
-    /// <param name="open">The opening parenthesis.</param>
+    /// <param name="flavor">Which grammar the feature follows. A <c>style()</c> range compares any two values, neither of which has to be a name.</param>
+    /// <param name="open">The opening parenthesis, or <see langword="null"/> for a range that is the whole argument of <c>style()</c>.</param>
     /// <param name="outerLimit">The end of the range outside the parentheses, which the closing parenthesis is read with.</param>
-    private CssRangeFeatureSyntax? ParseRangeFeature(GreenToken open, int outerLimit)
+    private CssRangeFeatureSyntax? ParseRangeFeature(ConditionFlavor flavor, GreenToken? open, int outerLimit)
     {
+        var isStyle = flavor == ConditionFlavor.Style;
         var leftIndex = _index;
-        var left = ParseFeatureValue();
+        var left = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
         if (left is null)
             return null;
 
@@ -397,7 +417,7 @@ internal sealed partial class LanguageParser
             return null;
 
         var middleIndex = _index;
-        var middle = ParseFeatureValue();
+        var middle = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
         if (middle is null)
             return null;
 
@@ -409,7 +429,7 @@ internal sealed partial class LanguageParser
             if (rightComparison is null)
                 return null;
 
-            right = ParseFeatureValue();
+            right = isStyle ? ParseStyleRangeValue() : ParseFeatureValue();
             if (right is null)
                 return null;
 
@@ -417,7 +437,7 @@ internal sealed partial class LanguageParser
                 return Fail<CssRangeFeatureSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
 
             // "a < name < b" and "a > name > b" are the only ranges with two comparisons.
-            if (!IsSingleIdent(middleIndex, middle))
+            if (!isStyle && !IsSingleIdent(middleIndex, middle))
                 return Fail<CssRangeFeatureSyntax>(middleIndex, CssDiagnosticDescriptors.InvalidRange, "expected a feature name between the two comparisons");
 
             var first = leftComparison.Kind;
@@ -427,13 +447,13 @@ internal sealed partial class LanguageParser
             if (!bothLess && !bothGreater)
                 return Fail<CssRangeFeatureSyntax>(middleIndex, CssDiagnosticDescriptors.InvalidRange, "both comparisons must point the same way, and neither can be '='");
         }
-        else if (!IsSingleIdent(leftIndex, left) && !IsSingleIdent(middleIndex, middle))
+        else if (!isStyle && !IsSingleIdent(leftIndex, left) && !IsSingleIdent(middleIndex, middle))
         {
             return Fail<CssRangeFeatureSyntax>(leftIndex, CssDiagnosticDescriptors.InvalidRange, "expected a feature name");
         }
 
         _limit = outerLimit;
-        return new CssRangeFeatureSyntax(open, left, leftComparison, middle, rightComparison, right, EatToken());
+        return new CssRangeFeatureSyntax(open, left, leftComparison, middle, rightComparison, right, open is null ? null : EatToken());
     }
 
     private bool IsSingleIdent(int index, CssFeatureValueSyntax value) => KindAt(index) == SyntaxKind.IdentToken && value.FullWidth == _tokens[index].FullWidth;
@@ -457,6 +477,24 @@ internal sealed partial class LanguageParser
 
         if (!AtEnd && !IsComparisonStart())
             return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
+
+        return new CssFeatureValueSyntax(PooledList(values));
+    }
+
+    /// <summary>Parses a side of a <c>style()</c> range: a custom property name, or any value a declaration can hold without a comparison.</summary>
+    private CssFeatureValueSyntax? ParseStyleRangeValue()
+    {
+        if (AtEnd || IsComparisonStart())
+            return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.InvalidCondition, "expected a value");
+
+        var values = RentList();
+        while (!AtEnd && !IsComparisonStart())
+        {
+            if (CurrentKind is SyntaxKind.SemicolonToken or SyntaxKind.ExclamationToken or SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken)
+                return Fail<CssFeatureValueSyntax>(_index, CssDiagnosticDescriptors.UnexpectedToken, Current.Text);
+
+            values.Add(ParseComponentValue());
+        }
 
         return new CssFeatureValueSyntax(PooledList(values));
     }

@@ -334,6 +334,10 @@ public sealed class CssSyntaxTreeTests
         "@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {}",
         "@layer x; @import 'a.css'; @import url(b.css) layer; @layer y;",
         "@layer x; @namespace a 'b'; a|c {}",
+        "@container style(--x > 10px) and (width > 1px) {}",
+        "@container style((--x >= 10px) and (not (--y = a b))) {}",
+        "@container style(10px < --x <= 20px), style(calc(1px + 2px) < var(--x)), style((calc(1px) > --x)), style((--x) = 1) {}",
+        "@container style(10px < 20px <= 30px) or style(--x > 16 / 9) or style(--x > --y) or style(--x: a) {}",
         "a { unicode-range: u+0-7F, U+4??, U+1????? ; }",
         "a{b:c}/**/d{e:f}",
         "@supports (--x: { a }) {}",
@@ -433,6 +437,13 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@media screen, {}", "CSS0041@14:0")]
     [InlineData("@media (width >= ) {}", "CSS0045@7:11")]
     [InlineData("@media (400px < width > 800px) {}", "CSS0045@7:23")]
+    [InlineData("@container style(--x > ) {}", "CSS0045@11:13")]
+    [InlineData("@container style(--x > = 1) {}", "CSS0045@11:16")]
+    [InlineData("@container style(1 < --x > 2) {}", "CSS0045@11:18")]
+    [InlineData("@container style(1 = --x = 2) {}", "CSS0045@11:18")]
+    [InlineData("@container style(1 < --x < 2 < 3) {}", "CSS0045@11:22")]
+    [InlineData("@container style((--x > a ! b)) {}", "CSS0045@17:13")]
+    [InlineData("@container style(--x 1) {}", "CSS0045@11:12")]
     [InlineData("@supports (display) {}", "CSS0045@10:9")]
     [InlineData("@supports display: grid {}", "CSS0044@10:7")]
     [InlineData("@layer a b;", "CSS0046@9:1")]
@@ -574,6 +585,9 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal(
             "ConditionPrelude[OrCondition[SelectorFunction[selector( ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: has( SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[TypeSelector[a]]]]] )]]]] )] or FontTechFunction[font-tech( NameList[color-COLRv1] )] or AtRuleFunction[at-rule( NameList[@starting-style] )]]]",
             DumpPrelude("@supports selector(:has(a)) or font-tech(color-COLRv1) or at-rule(@starting-style) {}"));
+        Assert.Equal(
+            "ContainerPrelude[ContainerCondition[OrCondition[StyleQuery[style( RangeFeature[FeatureValue[TokenValue[1px]] LessThanComparison[<] FeatureValue[TokenValue[--x]] LessThanOrEqualComparison[< =] FeatureValue[Function[f( )] TokenValue[a]]] )] or StyleQuery[style( RangeFeature[( FeatureValue[TokenValue[--x]] EqualComparison[=] FeatureValue[TokenValue[1px]] )] )]]]]",
+            DumpPrelude("@container style(1px < --x <= f() a) or style((--x = 1px)) {}"));
         Assert.Equal("PageSelectorList[PageSelector[wide PseudoPage[: left]] , PageSelector[PseudoPage[: first]]]", DumpPrelude("@page wide:left, :first {}"));
         Assert.Equal("NameList[Font One , \"Two\"]", DumpPrelude("@font-feature-values Font One, \"Two\" { @swash { fancy: 1 } }"));
         Assert.Equal("CustomMediaPrelude[--narrow MediaQueryList[MediaConditionQuery[RangeFeature[( FeatureValue[TokenValue[width]] LessThanComparison[<] FeatureValue[TokenValue[30em]] )]]]]", DumpPrelude("@custom-media --narrow (width < 30em);"));
@@ -880,6 +894,20 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("MEDIA", rules[2].Name);
         Assert.Equal(SyntaxKind.MediaRule, rules[2].Kind());
         Assert.Equal("width", root.DescendantNodes().OfType<CssRangeFeatureSyntax>().Single().Name);
+    }
+
+    [Theory]
+    [InlineData("(1px < width)", "width")]
+    [InlineData("(1px < width < 2px)", "width")]
+    [InlineData("style(--x > a)", "--x")]
+    [InlineData("style(a < --x)", "--x")]
+    [InlineData("style(1 < 2 < --x)", "--x")]
+    [InlineData("style(1 < 2)", "")]
+    public void RangeFeature_Name(string condition, string expected)
+    {
+        var root = CssSyntaxAssert.TextIsFaithful("@container " + condition + " {}").GetRoot();
+
+        Assert.Equal(expected, root.DescendantNodes().OfType<CssRangeFeatureSyntax>().Single().Name);
     }
 
     [Fact]

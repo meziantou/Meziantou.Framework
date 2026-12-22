@@ -87,7 +87,7 @@
         Node("CssGeneralEnclosedSyntax", "CssConditionSyntax", "GeneralEnclosed", "GeneralEnclosed", "n:Value:CssComponentValueSyntax"),
         Node("CssPlainFeatureSyntax", "CssConditionSyntax", "PlainFeature", "PlainFeature", "t?:OpenParenToken", "t:NameToken", "t:ColonToken", "n:Value:CssFeatureValueSyntax", "t?:CloseParenToken"),
         Node("CssBooleanFeatureSyntax", "CssConditionSyntax", "BooleanFeature", "BooleanFeature", "t?:OpenParenToken", "t:NameToken", "t?:CloseParenToken"),
-        Node("CssRangeFeatureSyntax", "CssConditionSyntax", "RangeFeature", "RangeFeature", "t:OpenParenToken", "n:Left:CssFeatureValueSyntax", "n:LeftComparison:CssComparisonSyntax", "n:Middle:CssFeatureValueSyntax", "n?:RightComparison:CssComparisonSyntax", "n?:Right:CssFeatureValueSyntax", "t:CloseParenToken"),
+        Node("CssRangeFeatureSyntax", "CssConditionSyntax", "RangeFeature", "RangeFeature", "t?:OpenParenToken", "n:Left:CssFeatureValueSyntax", "n:LeftComparison:CssComparisonSyntax", "n:Middle:CssFeatureValueSyntax", "n?:RightComparison:CssComparisonSyntax", "n?:Right:CssFeatureValueSyntax", "t?:CloseParenToken"),
         MultiKind("CssComparisonSyntax", "CssSyntaxNode", "Comparison", "t:OperatorToken", "t?:EqualsToken"),
         Node("CssFeatureValueSyntax", "CssSyntaxNode", "FeatureValue", "FeatureValue", "l:Values:CssComponentValueSyntax"),
         Node("CssDeclarationConditionSyntax", "CssConditionSyntax", "DeclarationCondition", "DeclarationCondition", "t?:OpenParenToken", "n:Declaration:CssDeclarationSyntax", "t?:CloseParenToken"),

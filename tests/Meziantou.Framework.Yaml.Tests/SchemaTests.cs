@@ -204,6 +204,54 @@ public class SchemaTests
         TryParse(new CoreSchema(), text, expectedTag, expected);
     }
 
+    [Fact]
+    public void RulesAreCreatedOnce_WhenTheSchemaIsFirstUsedByManyThreads()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var schema = new CountingSchema();
+            Parallel.For(0, 16, _ =>
+            {
+                Assert.True(schema.TryParse(new Scalar("on"), decodeValue: true, out var tag, out var value));
+                Assert.Equal("!!bool", tag);
+                Assert.Equal(true, value);
+                Assert.True(schema.TryParse(new Scalar("12"), typeof(int), out value));
+                Assert.Equal(12, value);
+            });
+
+            Assert.Equal(1, schema.PrepareCount);
+        }
+    }
+
+    [Fact]
+    public void RuleAddedAfterTheFirstUse_IsApplied()
+    {
+        var schema = new CountingSchema();
+        Assert.False(schema.TryParse(new Scalar("maybe"), typeof(bool), out _));
+
+        schema.AddMaybe();
+
+        Assert.True(schema.TryParse(new Scalar("maybe"), typeof(bool), out var value));
+        Assert.Equal(false, value);
+        Assert.Equal(1, schema.PrepareCount);
+    }
+
+    private sealed class CountingSchema : CoreSchema
+    {
+        private int _prepareCount;
+
+        public int PrepareCount => _prepareCount;
+
+        public void AddMaybe() => AddScalarRule("!!bool", "maybe", _ => false, null);
+
+        protected override void PrepareScalarRules()
+        {
+            Interlocked.Increment(ref _prepareCount);
+            base.PrepareScalarRules();
+            AddScalarRule("!!bool", "on", _ => true, null);
+        }
+    }
+
     // The underscores of https://yaml.org/type/int.html and https://yaml.org/type/float.html, with their examples
     [Theory]
     [InlineData("685_230", JsonSchema.IntShortTag, 685230)]

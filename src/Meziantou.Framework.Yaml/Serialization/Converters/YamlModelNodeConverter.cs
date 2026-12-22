@@ -26,7 +26,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         var start = reader.Start;
         var end = reader.End;
 
-        var node = ReadNode(reader, YamlStreamDocument.CreateContext(reader.Options));
+        var node = ReadNode(reader, YamlStreamDocument.CreateContext(reader.Options, reader.AliasExpansionBudget));
         if (node is null)
         {
             return null;
@@ -92,6 +92,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
     private static YamlMapping ReadMapping(YamlReader reader, MappingStart mappingStart, YamlModelLoadContext context)
     {
         var declaration = context.DeclareAnchor(mappingStart.Anchor);
+        context.EnterCollection();
         reader.Read();
 
         var keys = new List<YamlNode>();
@@ -120,6 +121,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         reader.Read();
 
         var mapping = new YamlMapping(mappingStart, mappingEnd, keys, values);
+        context.ExitCollection();
         context.CompleteAnchor(declaration, mapping);
         return mapping;
     }
@@ -127,6 +129,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
     private static YamlSequence ReadSequence(YamlReader reader, SequenceStart sequenceStart, YamlModelLoadContext context)
     {
         var declaration = context.DeclareAnchor(sequenceStart.Anchor);
+        context.EnterCollection();
         reader.Read();
 
         var contents = new List<YamlNode>();
@@ -149,6 +152,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         reader.Read();
 
         var sequence = new YamlSequence(sequenceStart, sequenceEnd, contents);
+        context.ExitCollection();
         context.CompleteAnchor(declaration, sequence);
         return sequence;
     }

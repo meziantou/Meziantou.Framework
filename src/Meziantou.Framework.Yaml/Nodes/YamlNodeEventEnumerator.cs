@@ -21,10 +21,10 @@ public sealed class YamlNodeEventEnumerator : IEnumerable<ParsingEvent>, IEnumer
         _currentIndex = -1;
     }
 
-    /// <summary>Gets enumerator.</summary>
+    /// <summary>Gets an enumerator that starts at the first event, whether or not the events were already enumerated.</summary>
     public IEnumerator<ParsingEvent> GetEnumerator()
     {
-        return this;
+        return new YamlNodeEventEnumerator(_root);
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -171,6 +171,11 @@ public sealed class YamlNodeEventEnumerator : IEnumerable<ParsingEvent>, IEnumer
 
         Debug.Assert(_currentNode is not null);
         Debug.Assert(_indexPath is not null);
+        if (_nodePath.Count == YamlModelText.CycleCheckDepth)
+        {
+            YamlModelText.ThrowIfCyclic(_root);
+        }
+
         _nodePath.Push(_currentNode);
         _indexPath.Push(_currentIndex);
         _currentNode = nextNode;

@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Yaml.Events;
+using Meziantou.Framework.Yaml.Nodes;
 using Meziantou.Framework.Yaml.Serialization.References;
 
 namespace Meziantou.Framework.Yaml.Serialization;
@@ -27,6 +28,10 @@ public sealed class YamlReader : YamlReaderWriterBase
 
     // The node a reader created by BufferCurrentNodeAndRemoveDiscriminator reads
     private RecordedNode? _recordedNode;
+
+    // The nodes that the aliases of the document created in the values read as YamlNode, shared with the readers of its
+    // buffered nodes: created with the first of them
+    private YamlModelLoadContext.AliasExpansionBudget? _aliasExpansionBudget;
 
     // The number of events of the node buffered last by BufferCurrentNodeAndRemoveDiscriminator: the values of one type
     // tend to have as many events as each other
@@ -78,7 +83,9 @@ public sealed class YamlReader : YamlReaderWriterBase
     public YamlReader CreateReader(string yaml)
     {
         ArgumentNullException.ThrowIfNull(yaml);
-        return Create(yaml, _state.ReferenceReader, _state.SourceName, Options);
+        var reader = Create(yaml, _state.ReferenceReader, _state.SourceName, Options);
+        reader._aliasExpansionBudget = AliasExpansionBudget;
+        return reader;
     }
 
     /// <remarks>
@@ -230,6 +237,9 @@ public sealed class YamlReader : YamlReaderWriterBase
     internal ParsingEvent? CurrentEvent => _state.CurrentEvent;
 
     internal YamlReferenceReader? ReferenceReader => _state.ReferenceReader;
+
+    /// <summary>Gets the nodes that the aliases created in the values of the document read as <see cref="YamlNode"/>, which <see cref="YamlSerializerOptions.MaxAliasExpansionNodeCount"/> limits together.</summary>
+    internal YamlModelLoadContext.AliasExpansionBudget AliasExpansionBudget => _aliasExpansionBudget ??= new();
 
     /// <summary>
     /// Gets a value indicating whether the derived type of the current node was already selected by its type
@@ -517,7 +527,7 @@ public sealed class YamlReader : YamlReaderWriterBase
     private YamlReader CreateRecordedNodeReader(RecordedNode node)
     {
         var state = new YamlReaderState(node, _state.ReferenceReader, _state.SourceName, Options.AllowAnchors, Options.AllowAliases, IsJsonSchemaStrict(Options));
-        return new YamlReader(state, Options) { _recordedNode = node };
+        return new YamlReader(state, Options) { _recordedNode = node, _aliasExpansionBudget = AliasExpansionBudget };
     }
 
     /// <summary>

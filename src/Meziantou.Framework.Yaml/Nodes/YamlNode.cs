@@ -97,7 +97,9 @@ public abstract class YamlNode : IYamlModelNode
         if (eventReader.Peek<MappingStart>() is { } mappingStart)
         {
             var declaration = DeclareAnchor(mappingStart, context);
+            context?.EnterCollection();
             var mapping = YamlMapping.Load(eventReader, context);
+            context?.ExitCollection();
             CompleteNode(mapping, context, declaration);
             return mapping;
         }
@@ -105,7 +107,9 @@ public abstract class YamlNode : IYamlModelNode
         if (eventReader.Peek<SequenceStart>() is { } sequenceStart)
         {
             var declaration = DeclareAnchor(sequenceStart, context);
+            context?.EnterCollection();
             var sequence = YamlSequence.Load(eventReader, context);
+            context?.ExitCollection();
             CompleteNode(sequence, context, declaration);
             return sequence;
         }
@@ -216,7 +220,7 @@ public abstract class YamlNode : IYamlModelNode
         var yaml = expectedType is null
             ? YamlSerializer.Serialize(value, effectiveOptions)
             : YamlSerializer.Serialize(value, expectedType, effectiveOptions);
-        var stream = YamlStream.Load(new EventReader(Parser.CreateParser(new StringReader(yaml), effectiveOptions.EffectiveMaxDepth)));
+        var stream = YamlStream.Load(new EventReader(Parser.CreateParser(new StringReader(yaml), effectiveOptions.EffectiveMaxDepth)), new YamlSerializerOptions { MaxDepth = effectiveOptions.MaxDepth });
         var contents = stream.Count == 0 ? null : stream[0].Contents;
         if (contents is null)
         {
@@ -227,5 +231,6 @@ public abstract class YamlNode : IYamlModelNode
     }
 
     /// <summary>Creates a deep clone of the current node.</summary>
+    /// <exception cref="YamlException">The node contains itself, or is nested too deeply to be copied on the current thread.</exception>
     public abstract YamlNode DeepClone();
 }

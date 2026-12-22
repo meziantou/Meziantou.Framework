@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Meziantou.Framework.Yaml.Events;
 using Meziantou.Framework.Yaml.Nodes;
 using Meziantou.Framework.Yaml.Serialization.References;
 using Meziantou.Framework.Yaml.Tokens;
@@ -263,7 +264,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
     }
 
     /// <summary>Writes a YAML tag for the next node, which is a mapping key when <see cref="WritePropertyName(string)"/> is called next.</summary>
-    /// <param name="tag">The YAML tag, such as <c>!dog</c>.</param>
+    /// <param name="tag">The YAML tag, as it is written in the document: <c>!</c>, <c>!dog</c>, <c>!!str</c> or <c>!&lt;tag:example.com,2000:dog&gt;</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> is not a valid YAML tag. A character that a tag cannot contain is written as a URI escape, such as <c>%20</c>.</exception>
     public void WriteTag(string tag)
     {
         ArgumentNullException.ThrowIfNull(tag);
@@ -272,7 +274,77 @@ public sealed class YamlWriter : YamlReaderWriterBase
             throw new ArgumentException("Tag cannot be empty.", nameof(tag));
         }
 
+        // The tag is written as it is: another text could add content to the document
+        if (!IsValidTagText(tag))
+        {
+            throw new ArgumentException("The tag must be '!', a shorthand such as '!dog' or '!!str', or a verbatim tag such as '!<tag:example.com,2000:dog>', without a space or another character that a tag cannot contain.", nameof(tag));
+        }
+
         _pendingTag = tag;
+    }
+
+    // ns-uri-char, and ns-tag-char, which has no flow indicator and no '!'. A '%' starts an escape of two hexadecimal digits.
+    private static readonly SearchValues<char> VerbatimTagCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_#;/?:@&=+$.~*'()%,![]");
+    private static readonly SearchValues<char> TagCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_#;/?:@&=+$.~*'()%");
+
+    /// <summary>Determines whether the text is a tag as a document contains it (<c>c-ns-tag-property</c>).</summary>
+    private static bool IsValidTagText(ReadOnlySpan<char> tag)
+    {
+        if (tag is not ['!', ..])
+            return false;
+
+        if (tag is ['!', '<', ..])
+        {
+            // A local tag or a URI, like the reader requires
+            if (tag is not ['!', '<', .. var uri, '>'] || uri is [] or ['!'] || uri.ContainsAnyExcept(VerbatimTagCharacters) || !HasValidEscapes(uri))
+                return false;
+
+            var decoded = Uri.UnescapeDataString(uri.ToString());
+            return Emitter.HasVerbatimForm(decoded);
+        }
+
+        // The handle: '!', '!!' or '!word!'
+        var suffix = tag[1..];
+        var handleEnd = suffix.IndexOf('!');
+        if (handleEnd >= 0)
+        {
+            foreach (var c in suffix[..handleEnd])
+            {
+                if (!char.IsAsciiLetterOrDigit(c) && c is not '-')
+                    return false;
+            }
+
+            suffix = suffix[(handleEnd + 1)..];
+            if (suffix.IsEmpty)
+                return false;
+        }
+
+        return !suffix.ContainsAnyExcept(TagCharacters) && HasValidEscapes(suffix);
+
+        // The escaped bytes are UTF-8
+        static bool HasValidEscapes(ReadOnlySpan<char> value)
+        {
+            if (!value.Contains('%'))
+                return true;
+
+            var bytes = new List<byte>(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] != '%')
+                {
+                    bytes.Add((byte)value[i]);
+                    continue;
+                }
+
+                if (i + 2 >= value.Length || !char.IsAsciiHexDigit(value[i + 1]) || !char.IsAsciiHexDigit(value[i + 2]))
+                    return false;
+
+                bytes.Add(byte.Parse(value.Slice(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+                i += 2;
+            }
+
+            return System.Text.Unicode.Utf8.IsValid(CollectionsMarshal.AsSpan(bytes));
+        }
     }
 
     /// <summary>Writes a tag, as the parser resolves it, for the next value.</summary>
@@ -413,6 +485,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
            (allowFlowIndicators && c is ',' or '!' or '[' or ']');
 
     /// <summary>Writes a YAML anchor for the next node, which is a mapping key when <see cref="WritePropertyName(string)"/> is called next.</summary>
+    /// <param name="anchor">The name of the anchor, without the <c>&amp;</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="anchor"/> is not a valid anchor name: it is empty, or contains a space, a line break, a flow indicator or a control character.</exception>
     public void WriteAnchor(string anchor)
     {
         ArgumentNullException.ThrowIfNull(anchor);
@@ -421,16 +495,28 @@ public sealed class YamlWriter : YamlReaderWriterBase
             throw new ArgumentException("Anchor cannot be empty.", nameof(anchor));
         }
 
+        if (!NodeEvent.IsValidAnchorName(anchor))
+        {
+            throw new ArgumentException("The anchor contains a character that is not allowed: a space, a line break, a flow indicator or a control character.", nameof(anchor));
+        }
+
         _pendingAnchor = anchor;
     }
 
     /// <summary>Writes a YAML alias value (a reference to an anchor).</summary>
+    /// <param name="alias">The name of the anchor, without the <c>*</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="alias"/> is not a valid anchor name: it is empty, or contains a space, a line break, a flow indicator or a control character.</exception>
     public void WriteAlias(string alias)
     {
         ArgumentNullException.ThrowIfNull(alias);
         if (alias.Length == 0)
         {
             throw new ArgumentException("Alias cannot be empty.", nameof(alias));
+        }
+
+        if (!NodeEvent.IsValidAnchorName(alias))
+        {
+            throw new ArgumentException("The alias contains a character that is not allowed: a space, a line break, a flow indicator or a control character.", nameof(alias));
         }
 
         WriteValuePrefixForAlias();
@@ -2485,7 +2571,12 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
             // Any other line break is normalized to a line feed when the block scalar is read back, and a
             // control character can only be represented by a double-quoted escape.
-            if (IsLineBreak(c) || c == '\uFEFF' || (c != '\t' && !Emitter.IsPrintable(c)))
+            if (char.IsHighSurrogate(c) && i + 1 < body.Length && char.IsLowSurrogate(body[i + 1]))
+            {
+                // A character outside of the Basic Multilingual Plane is printable
+                i++;
+            }
+            else if (IsLineBreak(c) || c == '\uFEFF' || (c != '\t' && !Emitter.IsPrintable(c)))
             {
                 return false;
             }

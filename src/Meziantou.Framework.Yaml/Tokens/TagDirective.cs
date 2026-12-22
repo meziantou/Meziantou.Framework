@@ -23,7 +23,7 @@ public partial class TagDirective : Token
     {
     }
 
-    [GeneratedRegex(@"^!([0-9A-Za-z\-]*!)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
+    [GeneratedRegex(@"\A!([0-9A-Za-z\-]*!)?\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
     private static partial Regex TagHandleValidator { get; }
 
     /// <summary>

@@ -13,7 +13,7 @@ namespace Meziantou.Framework.CompressionFuzz;
 /// The XZ, .lzma and lzip readers, the raw LZMA and LZMA2 decoders and the BCJ2 decoder reject invalid data with an
 /// <see cref="InvalidDataException"/> (a <see cref="NotSupportedException"/> for an XZ filter or option they do not support),
 /// and return the same data whether they are read 1 byte at a time from an input read 1 byte at a time, or in large reads.
-/// The XZ, .lzma and lzip encoders produce data that the decoders read back unchanged.
+/// The XZ, .lzma and lzip encoders produce data that the decoders read back unchanged, with or without flushes.
 /// </summary>
 public static partial class CompressionFuzzTargets
 {
@@ -347,6 +347,152 @@ public static partial class CompressionFuzzTargets
         CheckRoundTrip(data.ToArray(), stream => new LZipStream(stream, compressionOptions, leaveOpen: true), stream => new LZipStream(stream, CompressionMode.Decompress), "LZipStream");
     }
 
+    /// <summary>
+    /// <c>format, preset, options, operations</c>: XZ (with filters or several threads from <c>options</c>), .lzma or lzip
+    /// compression of low-entropy data, with flushes (see <see cref="ReadOperations"/>). The data written before the last flush
+    /// of an XZ stream can be decompressed.
+    /// </summary>
+    [FuzzTarget("compressor-flush")]
+    [FuzzSeedSource(nameof(GetCompressorFlushSeeds))]
+    internal static void CompressorFlushTarget(byte format, byte presetByte, byte options, ReadOnlySpan<byte> data)
+    {
+        var preset = presetByte % 10;
+        var (input, flushPositions) = ReadOperations(data);
+        int? dictionarySize = (options & 1) != 0 ? 4096 : null;
+        switch (format % 3)
+        {
+            case 0:
+                var xzOptions = new XzCompressionOptions
+                {
+                    Preset = preset,
+                    Extreme = (options & 2) != 0,
+                    DictionarySize = dictionarySize,
+                    MaxDegreeOfParallelism = (options & 4) != 0 ? 3 : 1,
+                    BlockSize = (options & 8) != 0 ? 1000 : 0,
+                    Filters = (options >> 4) switch
+                    {
+                        0 => [XzFilter.X86],
+                        1 => [XzFilter.Arm],
+                        2 => [XzFilter.ArmThumb],
+                        3 => [XzFilter.Arm64],
+                        4 => [XzFilter.PowerPC],
+                        5 => [XzFilter.IA64],
+                        6 => [XzFilter.Sparc],
+                        7 => [XzFilter.RiscV],
+                        8 => [XzFilter.Delta(1 + presetByte)],
+                        9 => [XzFilter.Delta(2), XzFilter.Arm64, XzFilter.X86],
+                        _ => [],
+                    },
+                };
+                CheckFlushes(input, flushPositions, stream => new XzStream(stream, xzOptions, leaveOpen: true), stream => stream.Flush(), stream => new XzStream(stream, CompressionMode.Decompress), canDecodeFlushedData: true, "XzStream");
+                break;
+
+            case 1:
+                var lzmaOptions = new LzmaCompressionOptions { Preset = preset, Extreme = (options & 2) != 0, DictionarySize = dictionarySize };
+                CheckFlushes(input, flushPositions, stream => new LzmaStream(stream, lzmaOptions, leaveOpen: true), stream => stream.Flush(), stream => new LzmaStream(stream, CompressionMode.Decompress), canDecodeFlushedData: false, "LzmaStream");
+                break;
+
+            default:
+                var lzipOptions = new LZipCompressionOptions { Preset = preset, DictionarySize = dictionarySize, MemberSize = (options >> 4) * 300 };
+                CheckFlushes(input, flushPositions, stream => new LZipStream(stream, lzipOptions, leaveOpen: true), stream => stream.Flush(), stream => new LZipStream(stream, CompressionMode.Decompress), canDecodeFlushedData: false, "LZipStream");
+                break;
+        }
+    }
+
+    /// <summary><c>options, nice length, depth, operations</c>: LZMA2 compression of low-entropy data with flushes (see <see cref="ReadOperations"/>), with each parser and match finder.</summary>
+    [FuzzTarget("lzma2-flush")]
+    [FuzzSeedSource(nameof(GetLzma2FlushSeeds))]
+    internal static void Lzma2FlushTarget(byte options, byte niceLength, byte depth, ReadOnlySpan<byte> data)
+    {
+        var (input, flushPositions) = ReadOperations(data);
+        var settings = new LzmaEncoderSettings
+        {
+            DictionarySize = (options & 8) != 0 ? 1 << 20 : LzmaConstants.MinDictionarySize,
+            Mode = (options & 1) != 0 ? LzmaEncoderMode.Normal : LzmaEncoderMode.Fast,
+            MatchFinder = (LzmaMatchFinderKind)((options >> 1) % 3),
+            NiceLength = 5 + niceLength,
+            Depth = depth,
+        };
+        var dictionaryProperty = LzmaConstants.GetLzma2DictionaryProperty((uint)settings.DictionarySize);
+        CheckFlushes(input, flushPositions, stream => new Lzma2EncoderStream(stream, settings, leaveOpen: true), stream => ((Lzma2EncoderStream)stream).FlushChunk(), stream => new Lzma2DecoderStream(stream, dictionaryProperty, leaveOpen: true), canDecodeFlushedData: true, "Lzma2EncoderStream");
+    }
+
+    /// <summary>
+    /// Reads operations that write data. The first byte of an operation has its length (6 bits), whether to flush after it
+    /// (0x40), and its kind: a copy of previous data, whose distance is the next byte (0x80), or bytes that each give 8 values
+    /// among 2. The data have many repetitions, so the match finders have many candidates with long common prefixes.
+    /// </summary>
+    private static (byte[] Data, List<int> FlushPositions) ReadOperations(ReadOnlySpan<byte> data)
+    {
+        const int MaxDataLength = 1 << 16;
+        var result = new List<byte>();
+        var flushPositions = new List<int>();
+        while (!data.IsEmpty && result.Count < MaxDataLength)
+        {
+            var operation = FuzzReader.ReadByte(ref data);
+            var length = 1 + (operation & 0x3F);
+            if ((operation & 0x80) != 0)
+            {
+                var distance = 1 + FuzzReader.ReadByte(ref data);
+                for (var i = 0; i < length * 4; i++)
+                {
+                    result.Add(distance <= result.Count ? result[^distance] : (byte)'a');
+                }
+            }
+            else
+            {
+                for (var i = 0; i < Math.Min(length, 8) && !data.IsEmpty; i++)
+                {
+                    var bits = FuzzReader.ReadByte(ref data);
+                    for (var bit = 7; bit >= 0; bit--)
+                    {
+                        result.Add((byte)('a' + ((bits >> bit) & 1)));
+                    }
+                }
+            }
+
+            if ((operation & 0x40) != 0)
+            {
+                flushPositions.Add(result.Count);
+            }
+        }
+
+        return ([.. result], flushPositions);
+    }
+
+    private static void CheckFlushes(byte[] input, List<int> flushPositions, Func<Stream, Stream> createEncoder, Action<Stream> flush, Func<Stream, Stream> createDecoder, bool canDecodeFlushedData, string name)
+    {
+        using var output = new MemoryStream();
+        byte[] flushed = [];
+        using (var encoder = createEncoder(output))
+        {
+            var position = 0;
+            foreach (var flushPosition in flushPositions)
+            {
+                encoder.Write(input, position, flushPosition - position);
+                flush(encoder);
+                position = flushPosition;
+            }
+
+            flushed = output.ToArray();
+            encoder.Write(input, position, input.Length - position);
+        }
+
+        if (canDecodeFlushedData && flushPositions.Count > 0)
+        {
+            using var partialDecoder = createDecoder(new MemoryStream(flushed));
+            var partial = new byte[flushPositions[^1]];
+            partialDecoder.ReadExactly(partial);
+            FuzzAssert.True(input.AsSpan(0, partial.Length).SequenceEqual(partial), $"{name} does not decompress the data written before a flush");
+        }
+
+        output.Position = 0;
+        using var decoder = createDecoder(output);
+        using var result = new MemoryStream();
+        decoder.CopyTo(result);
+        FuzzAssert.True(input.AsSpan().SequenceEqual(result.ToArray()), $"{name} does not decompress the data it compressed with flushes");
+    }
+
     /// <summary>Repeats the data. Each copy differs from the previous one, so that the matches are not all at the same distance.</summary>
     private static byte[] Repeat(ReadOnlySpan<byte> data, int repeat)
     {
@@ -499,6 +645,54 @@ public static partial class CompressionFuzzTargets
             yield return ("binary-" + options.ToString(CultureInfo.InvariantCulture), [options, 27, 0, 15, .. binary]);
             yield return ("text-" + options.ToString(CultureInfo.InvariantCulture), [options, 255, 16, 9, .. "LZMA2 splits the data in chunks. "u8]);
             yield return ("zeros-" + options.ToString(CultureInfo.InvariantCulture), [options, 0, 1, 3, .. new byte[3000]]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Operations)> GetFlushOperations()
+    {
+        // abbbbbabaabbbbbb, a flush, then abbbbabbababbbbb
+        yield return ("not-sorted", [0x41, 0x7D, 0x3F, 0x01, 0x7B, 0x5F]);
+        yield return ("one-flush", [0x07, 0x55, 0x12, 0xFF, 0x00, 0x7F, 0x80, 0x33, 0x01, 0xC3, 0x07, 0x02, 0x55, 0x12, 0xFE]);
+        yield return ("only-flushes", [0x40, 0x40, 0x40]);
+        yield return ("empty", []);
+
+        var random = new byte[600];
+        var state = 1u;
+        for (var i = 0; i < random.Length; i++)
+        {
+            state = (state * 1103515245) + 12345;
+            random[i] = (byte)(state >> 16);
+        }
+
+        yield return ("random", random);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLzma2FlushSeeds()
+    {
+        foreach (var (name, operations) in GetFlushOperations())
+        {
+            for (byte options = 0; options < 6; options++)
+            {
+                yield return (name + "-" + options.ToString(CultureInfo.InvariantCulture), [options, 59, 0, .. operations]);
+            }
+
+            yield return (name + "-large-dictionary", [13, 255, 16, .. operations]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCompressorFlushSeeds()
+    {
+        foreach (var (name, operations) in GetFlushOperations())
+        {
+            yield return (name + "-xz-1", [0, 1, 0xF1, .. operations]);
+            yield return (name + "-xz-4-blocks", [0, 4, 0xF8, .. operations]);
+            yield return (name + "-xz-6", [0, 6, 0xF1, .. operations]);
+            yield return (name + "-xz-6-parallel", [0, 6, 0xFD, .. operations]);
+            yield return (name + "-xz-6-arm64", [0, 6, 0x31, .. operations]);
+            yield return (name + "-xz-3-delta", [0, 3, 0x81, .. operations]);
+            yield return (name + "-xz-9-filters", [0, 9, 0x9F, .. operations]);
+            yield return (name + "-lzma", [1, 6, 0x01, .. operations]);
+            yield return (name + "-lzip", [2, 6, 0x21, .. operations]);
         }
     }
 

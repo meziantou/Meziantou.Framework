@@ -7,6 +7,10 @@ public abstract class Archive : IDisposable, IAsyncDisposable
 {
     private bool _disposed;
 
+    // The first entry of each name, created by the first call to GetEntry
+    private Dictionary<string, ArchiveEntry>? _entriesByName;
+    private HashSet<string>? _duplicateNames;
+
     private protected Archive()
     {
     }
@@ -25,13 +29,9 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     public ArchiveEntry? GetEntry(string entryName)
     {
         ArgumentNullException.ThrowIfNull(entryName);
-        foreach (var entry in Entries)
-        {
-            if (string.Equals(entry.FullName, entryName, StringComparison.Ordinal))
-                return entry;
-        }
-
-        return null;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var entries = _entriesByName ?? IndexEntries();
+        return entries.GetValueOrDefault(entryName);
     }
 
     /// <summary>
@@ -112,4 +112,48 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     }
 
     private protected abstract IReadOnlyList<ArchiveEntry> GetEntries();
+
+    /// <summary>Updates the index of the names after an entry is added at the end of the archive.</summary>
+    private protected void OnEntryAdded(ArchiveEntry entry)
+    {
+        if (_entriesByName is not null && !_entriesByName.TryAdd(entry.FullName, entry))
+        {
+            _duplicateNames ??= new(StringComparer.Ordinal);
+            _duplicateNames.Add(entry.FullName);
+        }
+    }
+
+    /// <summary>Updates the index of the names after an entry is removed from the archive.</summary>
+    private protected void OnEntryRemoved(ArchiveEntry entry)
+    {
+        var name = entry.FullName;
+        if (_entriesByName is null || !_entriesByName.TryGetValue(name, out var indexed) || indexed != entry)
+            return;
+
+        _entriesByName.Remove(name);
+        if (_duplicateNames is not null && _duplicateNames.Contains(name) && GetEntries().FirstOrDefault(other => string.Equals(other.FullName, name, StringComparison.Ordinal)) is { } next)
+        {
+            _entriesByName.Add(name, next);
+        }
+    }
+
+    private Dictionary<string, ArchiveEntry> IndexEntries()
+    {
+        var entries = GetEntries();
+        var result = new Dictionary<string, ArchiveEntry>(entries.Count, StringComparer.Ordinal);
+        HashSet<string>? duplicateNames = null;
+        foreach (var entry in entries)
+        {
+            if (!result.TryAdd(entry.FullName, entry))
+            {
+                duplicateNames ??= new(StringComparer.Ordinal);
+                duplicateNames.Add(entry.FullName);
+            }
+        }
+
+        // Several threads can look for entries at the same time: the index is complete when it is published
+        _duplicateNames = duplicateNames;
+        Volatile.Write(ref _entriesByName, result);
+        return result;
+    }
 }

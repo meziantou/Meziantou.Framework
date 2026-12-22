@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Text;
+using Meziantou.Framework.Compression.Internals;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Zip;
 
@@ -70,7 +71,7 @@ public sealed class ZipArchive : Archive
     private readonly bool _ownsStream;
     private readonly ArchiveReaderOptions _options;
     private readonly ZipCompressionOptions _compressionOptions;
-    private readonly List<ZipArchiveEntry> _entries = [];
+    private readonly ArchiveEntryList<ZipArchiveEntry> _entries = new();
     private readonly List<ZipArchiveEntry> _originalEntries = [];
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "It is _stream, which is disposed")]
     private readonly ConcatenatedStream? _volumes;
@@ -370,6 +371,7 @@ public sealed class ZipArchive : Archive
     internal void Remove(ZipArchiveEntry entry)
     {
         _entries.Remove(entry);
+        OnEntryRemoved(entry);
         _modified = true;
     }
 
@@ -467,6 +469,7 @@ public sealed class ZipArchive : Archive
         }
 
         _entries.Add(entry);
+        OnEntryAdded(entry);
         _modified = true;
         return entry;
     }

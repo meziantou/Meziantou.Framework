@@ -1,3 +1,4 @@
+using Meziantou.Framework.Compression.Internals;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -47,7 +48,7 @@ public sealed class SevenZipArchive : Archive
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly long _baseOffset;
-    private readonly List<SevenZipArchiveEntry> _entries = [];
+    private readonly ArchiveEntryList<SevenZipArchiveEntry> _entries = new();
     private readonly SevenZipDecoderContext _decoderContext;
     private readonly SevenZipWriterSettings? _writerSettings;
     private readonly SevenZipDatabase? _database;
@@ -211,6 +212,7 @@ public sealed class SevenZipArchive : Archive
 
         var entry = new SevenZipArchiveEntry(this, item, isNew: true);
         _entries.Add(entry);
+        OnEntryAdded(entry);
         _modified = true;
         return entry;
     }
@@ -284,6 +286,7 @@ public sealed class SevenZipArchive : Archive
     internal void Remove(SevenZipArchiveEntry entry)
     {
         _entries.Remove(entry);
+        OnEntryRemoved(entry);
         _modified = true;
     }
 

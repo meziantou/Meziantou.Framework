@@ -717,6 +717,52 @@ public sealed class SevenZipArchiveTests
     }
 
     [Fact]
+    public void GetEntry_AfterEntriesAreAddedAndDeleted()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var name in new[] { "a.txt", "b.txt", "a.txt", "dir/" })
+            {
+                archive.CreateEntry(name);
+            }
+
+            Assert.Same(archive.Entries[0], archive.GetEntry("a.txt"));
+            var added = archive.CreateEntry("c.txt");
+            Assert.Same(added, archive.GetEntry("c.txt"));
+        }
+
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entries = archive.Entries;
+            var (first, second, third, directory) = (entries[0], entries[1], entries[2], entries[3]);
+            Assert.Same(first, archive.GetEntry("a.txt"));
+            Assert.Same(directory, archive.GetEntry("dir/"));
+            Assert.Null(archive.GetEntry("dir"));
+            Assert.Null(archive.GetEntry("A.txt"));
+
+            first.Delete();
+            Assert.Same(third, archive.GetEntry("a.txt"));
+            Assert.Equal(["b.txt", "a.txt", "dir/", "c.txt"], entries.Select(entry => entry.FullName));
+            var added = archive.CreateEntry("a.txt");
+            Assert.Same(third, archive.GetEntry("a.txt"));
+            third.Delete();
+            Assert.Same(added, archive.GetEntry("a.txt"));
+            added.Delete();
+            Assert.Null(archive.GetEntry("a.txt"));
+            Assert.HasCount(3, entries);
+            second.Delete();
+            Assert.Same(directory, entries[0]);
+            Assert.Same(archive.CreateEntry("b.txt"), archive.GetEntry("b.txt"));
+        }
+
+        var closed = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen: true);
+        Assert.Equal(["dir/", "c.txt", "b.txt"], closed.Entries.Select(entry => entry.FullName));
+        closed.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => closed.GetEntry("c.txt"));
+    }
+
+    [Fact]
     public void Update_SolidFolderIsRecompressed()
     {
         var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Deflate };

@@ -13,6 +13,7 @@ internal sealed class RegExpCodeGenerator
     private readonly List<RegExpBackreferenceInfo> _backreferences = [];
     private readonly bool _unicode;
     private readonly bool _optimize;
+    private readonly List<int> _skippableRepeatsWithGroups = [];
     private int _registerCount;
 
     private RegExpCodeGenerator(bool unicode, bool optimize)
@@ -37,6 +38,13 @@ internal sealed class RegExpCodeGenerator
         var generator = new RegExpCodeGenerator(unicode, optimize);
         generator.Emit(parsed.Root, backward: false);
         generator._code.Add(RegExpOpCode.Match);
+        if (generator._backreferences.Count == 0)
+        {
+            foreach (var position in generator._skippableRepeatsWithGroups)
+            {
+                generator._code[position] = RegExpEmptyCheck.SkipMandatoryIterations;
+            }
+        }
 
         var search = optimize ? RegExpSearchInfo.Create(parsed.Root, unicode) : new RegExpSearchInfo(prefix: null, firstCharacters: null, anchoredAtStart: false);
         var leadingLoop = optimize ? generator.FindLeadingLoop() : -1;
@@ -486,10 +494,53 @@ internal sealed class RegExpCodeGenerator
         _code.Add(RegExpOpCode.RepeatEnd);
         _code.Add(register);
         _code.Add(min);
-        _code.Add(body.MinLength == 0 ? 1 : 0);
+        if (_optimize && min >= 2 && (body.AlwaysMatchesEmpty || body.IsZeroWidth))
+        {
+            if (quantifier.GroupCount == 0)
+            {
+                _code.Add(RegExpEmptyCheck.SkipMandatoryIterations);
+            }
+            else
+            {
+                // The backreferences of the whole pattern are known at the end
+                _skippableRepeatsWithGroups.Add(Position);
+                _code.Add(RegExpEmptyCheck.RejectOptionalIteration);
+            }
+        }
+        else
+        {
+            _code.Add(body.MinLength == 0 ? RegExpEmptyCheck.RejectOptionalIteration : RegExpEmptyCheck.None);
+        }
+
         _code.Add(branch);
         _code[exitPatch] = Position;
     }
+}
+
+/// <summary>What the end of an iteration of a RepeatMatcher does when the iteration matched the empty string.</summary>
+internal static class RegExpEmptyCheck
+{
+    /// <summary>The iterations always consume a character.</summary>
+    public const int None = 0;
+
+    /// <summary>An iteration after the minimum fails: "If min = 0 and y's endIndex = x's endIndex, return failure".</summary>
+    public const int RejectOptionalIteration = 1;
+
+    /// <summary>
+    /// The same, and an iteration below the minimum can be the last mandatory one: the next iterations start in the same
+    /// state (each one clears the captures of the loop), and match the empty string again, so <c>(?:a?){1000000000}</c>
+    /// does not run them. This is right only when:
+    /// <list type="bullet">
+    /// <item>The iteration has no choice point left: another way to match it would also be tried for the next ones.</item>
+    /// <item>
+    /// The ways to match the iteration that were tried before this one, and failed after the loop, would also fail when the
+    /// next iterations try them. <c>(empty, x)</c> consumes the same characters as <c>(x, empty)</c>, which was tried
+    /// before when the body can match the empty string everywhere, and all the orders are the same when the body
+    /// is zero-width. The captures can differ, so no backreference may read the ones of the loop.
+    /// </item>
+    /// </list>
+    /// </summary>
+    public const int SkipMandatoryIterations = 2;
 }
 
 /// <summary>A lookaround of a program: its polarity, the register that holds its marker, the capture slots it contains, and the instruction after it.</summary>

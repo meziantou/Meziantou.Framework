@@ -482,11 +482,22 @@ internal sealed class RegExpRunner
                     {
                         var register = code[pc + 1];
                         var count = registers[register];
-                        if (code[pc + 3] != 0 && count >= code[pc + 2] && pos == registers[register + 1])
-                            break; // an optional iteration that matched the empty string
+                        var min = code[pc + 2];
+                        var next = count + 1;
+                        if (code[pc + 3] != RegExpEmptyCheck.None && pos == registers[register + 1])
+                        {
+                            if (count >= min)
+                                break; // an optional iteration that matched the empty string
 
+                            if (next < min && code[pc + 3] == RegExpEmptyCheck.SkipMandatoryIterations && !HasChoicePointInIteration(register + 1))
+                            {
+                                next = min;
+                            }
+                        }
+
+                        // The minimum can be int.MaxValue, and optional iterations can follow the skipped ones
                         Push(register, count, TagRestoreRegister);
-                        registers[register] = count + 1;
+                        registers[register] = next < 0 ? int.MaxValue : next;
                         pc = code[pc + 4];
                         continue;
                     }
@@ -613,6 +624,41 @@ internal sealed class RegExpRunner
             // Backtrack: undo the records until a choice point
             if (!Backtrack(code, ref pc, ref pos))
                 return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the current iteration of a loop can match in another way: whether a choice point is above the record that
+    /// restores the start of the previous iteration. The iteration pushed all the records read here, so this costs less than
+    /// running it.
+    /// </summary>
+    private bool HasChoicePointInIteration(int startRegister)
+    {
+        var stack = _stack;
+        var sp = _sp;
+        while (true)
+        {
+            _budget--;
+            switch (stack[sp - 1])
+            {
+                case TagRestoreRegister:
+                    if (stack[sp - 3] == startRegister)
+                        return false;
+
+                    sp -= 3;
+                    break;
+
+                case TagRestoreCapture:
+                    sp -= 3;
+                    break;
+
+                case TagLookDone:
+                    sp -= 3 + _program.Lookarounds[stack[sp - 2]].SlotCount;
+                    break;
+
+                default:
+                    return true;
+            }
         }
     }
 

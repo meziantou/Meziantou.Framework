@@ -827,6 +827,79 @@ public sealed class RegExpMatcherTests
         Assert.Equal("", Exec("a{0,4294967295}?", "", "aaa")?[0]);
     }
 
+    // The mandatory iterations that match the empty string are not run one by one: the backtracking stack of these patterns exceeded its limit
+    [Theory]
+    [InlineData("(?:){2147483647}", "ab", new[] { "" })]
+    [InlineData("(?:a?){2147483647}", "aab", new[] { "aa" })]
+    [InlineData("(?:a?){2147483647,}b", "aab", new[] { "aab" })]
+    [InlineData("(a?){2000000000}", "aab", new[] { "aa", "" })]
+    [InlineData("(a?){2000000000}?b", "aab", new[] { "aab", "" })]
+    [InlineData("(?:(a)|b|){2000000000}$", "ab", new[] { "ab", null })]
+    [InlineData("(?:\\b){2000000000}a", "-a", new[] { "a" })]
+    [InlineData("(?:(?=(a))){2000000000}", "-a", new[] { "", "a" })]
+    [InlineData("(?:(?:a?){50000}b?){50000}", "aabab", new[] { "aabab" })]
+    [InlineData("(?<=(a?){2000000000})b", "aab", new[] { "b", "" })]
+    [InlineData("(?:x*){2000000000}y", "xxz", null)]
+    [InlineData("(b)(?:\\1|){2000000000}c", "abbbc", new[] { "bbbc", "b" })]
+    public void Exec_LargeQuantifiers_EmptyIterations(string pattern, string input, string?[]? expected)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(20) });
+        foreach (var flags in new[] { "", "u" })
+        {
+            var captures = Compile(pattern, flags).Exec(input, 0, sticky: false, engine);
+            Assert.Equal(expected, captures?.Chunk(2).Select(range => range[0] < 0 ? null : input[range[0]..range[1]]).ToArray());
+        }
+    }
+
+    // The expected results are the ones of V8
+    [Theory]
+    [InlineData("^(?:|a|aab){2}(?=$|b)", "aab", new[] { "aab" })]
+    [InlineData("^(?:|(a)){3}$", "a", new[] { "a", "a" })]
+    [InlineData("^(?:(a)|){3}$", "a", new[] { "a", null })]
+    [InlineData("^(?:a|()){3}\\1$", "a", new[] { "a", "" })]
+    [InlineData("^(?:(a)|){2}\\1b", "aab", new[] { "aab", "a" })]
+    public void Exec_EmptyIterationsBelowTheMinimum(string pattern, string input, string?[]? expected)
+    {
+        Assert.Equal(expected, Exec(pattern, "", input));
+    }
+
+    // The programs without the shortcuts run every iteration
+    [Fact]
+    public void Exec_EmptyIterationsBelowTheMinimum_MatchUnoptimizedPrograms()
+    {
+        string[] bodies =
+        [
+            "", "a?", "a??", "a*", "|a", "a|", "a||b", "(a)|", "|(a)", "(a?)", "(a??)", "(a)?", "(a)?(b)?", "(|a)(b|)", "a|(b)|", "a|b?", "ab|a|", "ab|b|a|", "|ab|b", "(ab|a|)b?",
+            "\\b", "\\b|a", "a|\\b", "^", "^|a", "(?=a)", "(?=(a))", "(?=(a)|)", "(?!a)", "(?!a)|a", "(?:(?=(a))|b)?", "(?<=a)|a", "(?<=(a)|)a?", "(?:a?){2}", "(?:(a)?){2,3}", "(?:a|){2}b?", "(?:(a)|b|){3}",
+            "\\1", "\\1|", "\\1|a", "(a?)\\1", "(a|)\\2?", "(?:\\1|(a))?", "()", "()|a", "a|()",
+        ];
+        string[] quantifiers = ["{2}", "{3}", "{4}", "{2}?", "{3,}", "{3,}?", "{2,3}", "{3,5}", "{3,5}?"];
+        string[] contexts = ["%", "^%$", "^%b", "%(?=$|b)", "(b|)%\\1$", "^%\\1b", "(?<=%)b", "(?<=^%)b", "(?:%b|a)*$", "(?=%b)a", "^(?:%|.)c"];
+        string[] inputs = ["", "a", "b", "aab", "abab", "baac", "aaaaab", "abbaab"];
+        var comparisons = 0;
+        foreach (var body in bodies)
+        {
+            foreach (var quantifier in quantifiers)
+            {
+                foreach (var context in contexts)
+                {
+                    var pattern = context.Replace("%", $"(?:{body}){quantifier}", StringComparison.Ordinal);
+                    var optimized = RegExpProgram.Compile(pattern, RegExpFlags.None, out _)!;
+                    var unoptimized = RegExpProgram.CompileUnoptimized(pattern, RegExpFlags.None, out _)!;
+                    foreach (var input in inputs)
+                    {
+                        comparisons++;
+                        var expected = unoptimized.Exec(input, 0, sticky: false, engine: null);
+                        var actual = optimized.Exec(input, 0, sticky: false, engine: null);
+                        Assert.True(expected is null ? actual is null : actual is not null && expected.AsSpan().SequenceEqual(actual), $"/{pattern}/ on \"{input}\"");
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(bodies.Length * quantifiers.Length * contexts.Length * inputs.Length, comparisons);
+    }
+
     /// <summary>
     /// Replays random patterns and subjects whose results were recorded with V8 (node 24): see <c>Corpus/RegExpV8.md</c>.
     /// The engine runs <c>Corpus/RegExpV8.run.js</c>, the script that recorded them, and compares the results: the

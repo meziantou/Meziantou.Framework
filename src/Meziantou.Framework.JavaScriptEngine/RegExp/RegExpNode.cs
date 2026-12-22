@@ -6,20 +6,29 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// (the modifiers groups change them for a subpattern). The properties of a node are computed from the ones of its children
 /// when it is created: they need no recursion, whatever the depth of the tree.
 /// </summary>
-internal abstract class RegExpNode(int minLength)
+internal abstract class RegExpNode(int minLength, bool alwaysMatchesEmpty = false, bool isZeroWidth = false)
 {
     /// <summary>Gets the smallest number of code units the node consumes.</summary>
     public int MinLength { get; } = minLength;
+
+    /// <summary>
+    /// Gets whether one of the ways to match the node is the empty string, at every position of every input. It is
+    /// <see langword="false"/> when it is not known.
+    /// </summary>
+    public bool AlwaysMatchesEmpty { get; } = alwaysMatchesEmpty;
+
+    /// <summary>Gets whether the node never consumes a character.</summary>
+    public bool IsZeroWidth { get; } = isZeroWidth;
 }
 
 /// <summary>EmptyMatcher</summary>
-internal sealed class RegExpEmptyNode() : RegExpNode(minLength: 0)
+internal sealed class RegExpEmptyNode() : RegExpNode(minLength: 0, alwaysMatchesEmpty: true, isZeroWidth: true)
 {
     public static RegExpEmptyNode Instance { get; } = new();
 }
 
 /// <summary>MatchSequence: the items in order (reversed when matching backward).</summary>
-internal sealed class RegExpSequenceNode(RegExpNode[] items) : RegExpNode(GetMinLength(items))
+internal sealed class RegExpSequenceNode(RegExpNode[] items) : RegExpNode(GetMinLength(items), Array.TrueForAll(items, item => item.AlwaysMatchesEmpty), Array.TrueForAll(items, item => item.IsZeroWidth))
 {
     public RegExpNode[] Items { get; } = items;
 
@@ -36,7 +45,7 @@ internal sealed class RegExpSequenceNode(RegExpNode[] items) : RegExpNode(GetMin
 }
 
 /// <summary>MatchTwoAlternatives, for each alternative in order.</summary>
-internal sealed class RegExpAlternationNode(RegExpNode[] alternatives) : RegExpNode(GetMinLength(alternatives))
+internal sealed class RegExpAlternationNode(RegExpNode[] alternatives) : RegExpNode(GetMinLength(alternatives), Array.Exists(alternatives, alternative => alternative.AlwaysMatchesEmpty), Array.TrueForAll(alternatives, alternative => alternative.IsZeroWidth))
 {
     public RegExpNode[] Alternatives { get; } = alternatives;
 
@@ -85,7 +94,7 @@ internal enum RegExpAssertionKind
 }
 
 /// <summary><c>^</c>, <c>$</c>, <c>\b</c>, <c>\B</c></summary>
-internal sealed class RegExpAssertionNode(RegExpAssertionKind kind, bool multiline, bool ignoreCase) : RegExpNode(minLength: 0)
+internal sealed class RegExpAssertionNode(RegExpAssertionKind kind, bool multiline, bool ignoreCase) : RegExpNode(minLength: 0, isZeroWidth: true)
 {
     public RegExpAssertionKind Kind { get; } = kind;
 
@@ -95,7 +104,7 @@ internal sealed class RegExpAssertionNode(RegExpAssertionKind kind, bool multili
 }
 
 /// <summary>A capturing group.</summary>
-internal sealed class RegExpGroupNode(int index, RegExpNode body) : RegExpNode(body.MinLength)
+internal sealed class RegExpGroupNode(int index, RegExpNode body) : RegExpNode(body.MinLength, body.AlwaysMatchesEmpty, body.IsZeroWidth)
 {
     public int Index { get; } = index;
 
@@ -103,7 +112,7 @@ internal sealed class RegExpGroupNode(int index, RegExpNode body) : RegExpNode(b
 }
 
 /// <summary>A lookahead or a lookbehind. <see cref="FirstGroup"/> and <see cref="GroupCount"/> are the groups it contains.</summary>
-internal sealed class RegExpLookaroundNode(bool behind, bool negative, RegExpNode body, int firstGroup, int groupCount) : RegExpNode(minLength: 0)
+internal sealed class RegExpLookaroundNode(bool behind, bool negative, RegExpNode body, int firstGroup, int groupCount) : RegExpNode(minLength: 0, isZeroWidth: true)
 {
     public bool Behind { get; } = behind;
 
@@ -125,7 +134,7 @@ internal sealed class RegExpBackreferenceNode(int[] groups, bool ignoreCase) : R
 }
 
 /// <summary>RepeatMatcher. <see cref="FirstGroup"/> and <see cref="GroupCount"/> are the groups the atom contains (parenIndex + 1, parenCount).</summary>
-internal sealed class RegExpQuantifierNode(RegExpNode body, int min, int max, bool greedy, int firstGroup, int groupCount) : RegExpNode((int)Math.Min((long)body.MinLength * min, int.MaxValue))
+internal sealed class RegExpQuantifierNode(RegExpNode body, int min, int max, bool greedy, int firstGroup, int groupCount) : RegExpNode((int)Math.Min((long)body.MinLength * min, int.MaxValue), min == 0 || body.AlwaysMatchesEmpty, max == 0 || body.IsZeroWidth)
 {
     /// <summary>The value of <see cref="Max"/> for an unbounded quantifier.</summary>
     public const int Infinite = int.MaxValue;

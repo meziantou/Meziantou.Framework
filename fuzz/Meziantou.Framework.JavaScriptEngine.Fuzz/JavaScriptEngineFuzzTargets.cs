@@ -798,7 +798,29 @@ public static partial class JavaScriptEngineFuzzTargets
                 yield return ($"{name}-{index}", [.. FuzzText.Encode(pattern), Separator, EncodeRegExpFlags(flags), .. FuzzText.Encode(subject)]);
             }
         }
+
+        // The shortcuts of the matcher that the corpora do not cover: the mandatory iterations that match the empty string,
+        // and the loops at the start of the pattern
+        foreach (var (pattern, flags, subject) in RegExpShortcutSeeds)
+        {
+            yield return ("shortcut-" + pattern, [.. FuzzText.Encode(pattern), Separator, EncodeRegExpFlags(flags), .. FuzzText.Encode(subject)]);
+        }
     }
+
+    private static readonly (string Pattern, string Flags, string Subject)[] RegExpShortcutSeeds =
+    [
+        ("^(?:|a|aab){2}(?=$|b)", "", "aab"),
+        ("^(?:|(a)){3}$", "", "a"),
+        ("^(?:(a)|){2}\\1b", "", "aab"),
+        ("(?:(a)|b|){20}$", "", "abab"),
+        ("(?:(?=(a)|)a?){5}b", "", "aab"),
+        ("(?<=(a?){9})b", "", "aab"),
+        ("(?:\\b|a){4}", "", "aab"),
+        ("(\\s+)$", "", "a  b  "),
+        ("((a+?)(b*))c", "", "aabaabc"),
+        ("(?<x>a+)\\k<x>b", "", "aaab"),
+        ("(\\u{1F600}+)$", "u", "\U0001F600\U0001F600x\U0001F600"),
+    ];
 
     // In the corpus, %XXXX is a UTF-16 code unit: the JSON readers reject the lone surrogates
     private static string DecodeUnits(string value)

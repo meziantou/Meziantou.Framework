@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -104,8 +103,6 @@ internal static class SevenZipFolderDecoder
     {
         var coder = folder.Coders[coderIndex];
         var inputs = new Stream[coder.InStreamCount];
-        var lengths = new long[inputs.Length];
-        PrefetchingReadStream[] buffers = [];
         try
         {
             var first = folder.GetFirstInStream(coderIndex);
@@ -117,33 +114,21 @@ internal static class SevenZipFolderDecoder
                 {
                     var innerIndex = folder.BindPairs[pairIndex].OutIndex;
                     inputs[i] = OpenCoder(archive, folder, innerIndex, context, sourceLock, memoryPool);
-                    lengths[i] = folder.UnpackSizes[innerIndex];
                 }
                 else
                 {
                     var packIndex = Array.IndexOf(folder.PackedStreams, inIndex);
                     inputs[i] = new BufferedStream(new SevenZipPackedStream(archive, folder.PackOffsets[packIndex], folder.PackSizes[packIndex], sourceLock), PackBufferSize);
-                    lengths[i] = folder.PackSizes[packIndex];
                 }
             }
 
             var unpackSize = folder.UnpackSizes[coderIndex];
-            Stream decoder;
-            if (SevenZipCoders.GetInputProfile(coder.MethodId) is { } profile)
-            {
-                buffers = Array.ConvertAll(inputs, input => new PrefetchingReadStream(input));
-                decoder = new SevenZipPrefetchingDecoderStream(SevenZipCoders.CreateDecoder(coder, buffers, unpackSize, context, memoryPool), inputs, buffers, lengths, profile);
-            }
-            else
-            {
-                decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, memoryPool);
-            }
-
+            var decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, memoryPool);
             return new SevenZipLimitedStream(decoder, unpackSize);
         }
         catch
         {
-            foreach (var stream in buffers.Concat(inputs))
+            foreach (var stream in inputs)
             {
                 stream?.Dispose();
             }

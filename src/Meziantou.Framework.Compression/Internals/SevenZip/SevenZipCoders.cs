@@ -70,24 +70,6 @@ internal static class SevenZipCoders
         }
     }
 
-    /// <summary>
-    /// Gets the number of bytes that a synchronous read of the decoder of a coder can take from its inputs, or
-    /// <see langword="null"/> when the decoder reads its inputs asynchronously in an asynchronous read.
-    /// </summary>
-    public static SevenZipInputProfile? GetInputProfile(ulong id) => id switch
-    {
-        // A symbol is searched in at most 65 contexts (the maximum order is 64), and each one takes at most 4 bytes
-        SevenZipMethodId.Ppmd => new(32 * 1024, InputPerOutputByte: 4 * 66),
-
-        // A read decodes at most 64 KiB in advance: at most 48 bits for 3 bytes, and the headers of the blocks
-        SevenZipMethodId.Deflate64 => new(256 * 1024, MaxOutput: 64 * 1024),
-
-        // A read decodes at most the next block: 900,000 codes of 20 bits, and its header
-        SevenZipMethodId.BZip2 => new((900_000 * 20 / 8) + (64 * 1024), MaxOutput: 4 * 1024),
-
-        _ => null,
-    };
-
     private static LzmaDecoderStream CreateLzmaDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context)
     {
         if (properties.Length < 5)

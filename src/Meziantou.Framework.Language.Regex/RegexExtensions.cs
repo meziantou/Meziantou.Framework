@@ -18,12 +18,16 @@ public static class RegexExtensions
     /// <summary>Gets a value indicating whether the trivia is a comment.</summary>
     public static bool IsComment(this SyntaxTrivia trivia) => trivia.Kind() is SyntaxKind.PatternCommentTrivia or SyntaxKind.InlineCommentTrivia;
 
-    /// <summary>Carries the annotations of <paramref name="original"/> onto a node built to replace it.</summary>
+    /// <summary>Carries the annotations and the diagnostics of <paramref name="original"/> onto a node built to replace it.</summary>
+    /// <remarks>
+    /// This is what makes them survive an edit: every <c>Update</c> builds a fresh node and then copies what the old one
+    /// carried. A diagnostic moves with the text it is about, and goes away when that text was changed.
+    /// </remarks>
     internal static TNode WithAnnotationsFrom<TNode>(this TNode node, RegexSyntaxNode original)
         where TNode : RegexSyntaxNode
     {
-        var annotations = original.GetAnnotations().ToArray();
+        var green = node.Green.WithStateOf(original.Green);
 
-        return annotations.Length == 0 ? node : node.WithAdditionalAnnotations(annotations);
+        return ReferenceEquals(green, node.Green) ? node : (TNode)green.CreateRed();
     }
 }

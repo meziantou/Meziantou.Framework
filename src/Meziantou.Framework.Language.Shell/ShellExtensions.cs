@@ -30,16 +30,16 @@ public static class ShellExtensions
     /// <summary>Determines whether <paramref name="trivia"/> is a comment in any of the dialects.</summary>
     public static bool IsComment(this SyntaxTrivia trivia) => SyntaxFacts.IsComment(trivia.Kind());
 
-    /// <summary>Carries the annotations of <paramref name="original"/> onto a node built to replace it.</summary>
+    /// <summary>Carries the annotations and the diagnostics of <paramref name="original"/> onto a node built to replace it.</summary>
     /// <remarks>
-    /// This is what makes an annotation survive an edit: every <c>Update</c> builds a fresh node and then copies the
-    /// marks the old one carried.
+    /// This is what makes them survive an edit: every <c>Update</c> builds a fresh node and then copies what the old one
+    /// carried. A diagnostic moves with the text it is about, and goes away when that text was changed.
     /// </remarks>
     internal static TNode WithAnnotationsFrom<TNode>(this TNode node, ShellSyntaxNode original)
         where TNode : ShellSyntaxNode
     {
-        var annotations = original.GetAnnotations().ToArray();
+        var green = node.Green.WithStateOf(original.Green);
 
-        return annotations.Length == 0 ? node : node.WithAdditionalAnnotations(annotations);
+        return ReferenceEquals(green, node.Green) ? node : (TNode)green.CreateRed();
     }
 }

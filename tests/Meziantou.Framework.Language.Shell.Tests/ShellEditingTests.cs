@@ -396,6 +396,7 @@ public sealed class ShellEditingTests
     [InlineData("a # comment\nb", 0, "a;c # comment\nb")]
     [InlineData("cat <<E\nx\nE\n", 1, "cat <<E\nx\nE\nc")]
     [InlineData("cat <<E\nx\nE", 1, "cat <<E\nx\nE\nc")]
+    [InlineData("a\\\n", 0, "a\\\n;c")]
     [InlineData("cat <<E\nx\nE\nb", 1, "cat <<E\nx\nE\nc;b")]
     [InlineData("cat <<E\nx\nE\n", 0, "cat <<E;c\nx\nE\n")]
     public void InsertingAPosixStatementSeparatesItOnly(string text, int index, string expected)

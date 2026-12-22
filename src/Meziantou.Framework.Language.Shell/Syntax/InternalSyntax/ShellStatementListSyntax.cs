@@ -29,7 +29,7 @@ internal sealed partial class ShellStatementListSyntax
         return statement =>
         {
             var lastToken = statement?.GetLastTerminal() as GreenToken;
-            if (EndsLine(lastToken))
+            if (EndsLine(statement, lastToken))
                 return SyntaxFactory.MissingToken(kind);
 
             return separator is null || TakesTheRestOfTheLine(statement, lastToken) || (isCmd && HasOpenQuote(statement)) ? LineBreak(kind, isCmd) : separator;
@@ -40,7 +40,7 @@ internal sealed partial class ShellStatementListSyntax
     private static GreenToken LineBreak(SyntaxKind kind, bool isCmd)
         => SyntaxFactory.MissingToken(SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, isCmd ? "\r\n" : "\n"), kind);
 
-    private static bool EndsLine(GreenToken? token)
+    private static bool EndsLine(GreenNode? statement, GreenToken? token)
     {
         if (token is null)
             return false;
@@ -48,7 +48,8 @@ internal sealed partial class ShellStatementListSyntax
         // The closing delimiter of a here-document holds its line break
         var text = token.TrailingTrivia is { FullWidth: > 0 } trivia ? trivia.ToFullString() : token.Text;
 
-        return text is [.., '\r' or '\n'];
+        // An escaped line break continues the line. The body of a here-document has no such thing after its delimiter
+        return text is [.., '\r' or '\n'] && (statement is PosixHereDocumentSyntax || text.AsSpan().TrimEnd("\r\n") is not [.., '\\' or '`' or '^']);
     }
 
     /// <summary>Whether <paramref name="statement"/> may end inside a quote, which <c>cmd</c> closes at the end of the line only.</summary>

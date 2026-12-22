@@ -15,12 +15,16 @@ public static class IniExtensions
     public static bool IsKind(this SyntaxTrivia trivia, SyntaxKind kind) => trivia.RawKind == (int)kind;
     public static bool IsKind(this SyntaxNodeOrToken nodeOrToken, SyntaxKind kind) => nodeOrToken.RawKind == (int)kind;
 
-    /// <summary>Carries the annotations of <paramref name="original"/> onto a node built to replace it.</summary>
+    /// <summary>Carries the annotations and the diagnostics of <paramref name="original"/> onto a node built to replace it.</summary>
+    /// <remarks>
+    /// This is what makes them survive an edit: every <c>Update</c> builds a fresh node and then copies what the old one
+    /// carried. A diagnostic moves with the text it is about, and goes away when that text was changed.
+    /// </remarks>
     internal static TNode WithAnnotationsFrom<TNode>(this TNode node, IniSyntaxNode original)
         where TNode : IniSyntaxNode
     {
-        var annotations = original.GetAnnotations().ToArray();
+        var green = node.Green.WithStateOf(original.Green);
 
-        return annotations.Length == 0 ? node : node.WithAdditionalAnnotations(annotations);
+        return ReferenceEquals(green, node.Green) ? node : (TNode)green.CreateRed();
     }
 }

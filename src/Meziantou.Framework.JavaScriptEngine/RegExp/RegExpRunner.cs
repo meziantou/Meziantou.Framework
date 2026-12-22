@@ -152,10 +152,10 @@ internal sealed class RegExpRunner
             if (sticky)
                 return null;
 
-            if (search.SkipLeadingRun)
+            if (search.LeadingLoop >= 0)
             {
                 var end = start;
-                _budget -= ConsumeGreedy(program.Code, 4, ref end, int.MaxValue, 0, out _);
+                _budget -= ConsumeGreedy(program.Code, search.LeadingLoop + 4, ref end, int.MaxValue, 0, out _);
                 if (end > index)
                 {
                     index = end;

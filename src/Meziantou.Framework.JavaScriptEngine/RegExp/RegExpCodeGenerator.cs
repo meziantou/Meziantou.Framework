@@ -38,13 +38,10 @@ internal sealed class RegExpCodeGenerator
         generator._code.Add(RegExpOpCode.Match);
 
         var search = optimize ? RegExpSearchInfo.Create(parsed.Root, unicode) : new RegExpSearchInfo(prefix: null, firstCharacters: null, anchoredAtStart: false);
-        var code = generator._code;
-        // A leading greedy loop gives characters back, but the positions where it gives them back from a later start in
-        // the run are a subset of the positions tried from the first start: without backreferences, what follows the
-        // loop sees the same state at these positions, so it fails there too (/\s+$/ is linear instead of quadratic)
-        if (optimize && code[0] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy && code[2] == RegExpQuantifierNode.Infinite && (code[4] & 1) == 0 && generator._backreferences.Count == 0)
+        var leadingLoop = optimize ? generator.FindLeadingLoop() : -1;
+        if (leadingLoop >= 0)
         {
-            search = new RegExpSearchInfo(search.Prefix, search.FirstCharacters, search.AnchoredAtStart, search.PrefixIgnoreCase) { SkipLeadingRun = true };
+            search = new RegExpSearchInfo(search.Prefix, search.FirstCharacters, search.AnchoredAtStart, search.PrefixIgnoreCase) { LeadingLoop = leadingLoop };
         }
 
         return new RegExpProgram(
@@ -59,6 +56,33 @@ internal sealed class RegExpCodeGenerator
             parsed.GroupCount,
             parsed.GroupNames,
             search);
+    }
+
+    /// <summary>
+    /// Gets the index of the instruction of the unbounded loop of one character the program starts with, or -1. The loop
+    /// gives characters back (or takes them one at a time when it is lazy), but the positions where it stops from a later
+    /// start in the run are a subset of the positions tried from the first start. What follows the loop sees the same
+    /// state at these positions, except the captures: the groups opened before the loop start at another position. Only a
+    /// backreference reads the captures (an assertion does not, and a lookbehind reads the input, not the start of the
+    /// match), so without backreferences it fails there too: <c>/\s+$/</c> and <c>/(\s+)$/</c> are linear instead of
+    /// quadratic.
+    /// </summary>
+    private int FindLeadingLoop()
+    {
+        if (_backreferences.Count > 0)
+            return -1;
+
+        var pc = 0;
+        while (_code[pc] == RegExpOpCode.Save)
+        {
+            pc += 2;
+        }
+
+        // The single-character matcher of the loop is after its 4 values; the odd ones match backward
+        if (_code[pc] is RegExpOpCode.StarPossessive or RegExpOpCode.StarGreedy or RegExpOpCode.StarLazy && _code[pc + 2] == RegExpQuantifierNode.Infinite && (_code[pc + 4] & 1) == 0)
+            return pc;
+
+        return -1;
     }
 
     private int Position => _code.Count;

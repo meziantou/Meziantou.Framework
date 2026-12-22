@@ -366,6 +366,18 @@ public sealed class RegExpMatcherTests
     [InlineData("k+$", "iu", "kKKx", 0, null)]
     [InlineData("k+$", "iu", "xkKK", 0, "kKK")]
     [InlineData("\\d+(?:px|em)", "", "12 34pt 56em", 0, "56em")]
+    [InlineData("\\s+?$", "", "   x  ", 0, "  ")]
+    [InlineData("\\s*?$", "", "  x", 0, "")]
+    [InlineData("a{2,}?b", "", "abaab", 0, "aab")]
+    [InlineData("a+?(?<=ba+)c", "", "aaabaac", 0, "aac")]
+    [InlineData("(a+)(?<=ba+)c", "", "aaabaac", 0, "aac")]
+    [InlineData("(a+)(?<!^a+)$", "", "aaxaa", 0, "aa")]
+    [InlineData("(a+)(?<!^a+)$", "", "aa", 0, null)]
+    [InlineData("(a+)b|(a+)c", "", "aaac", 0, "aaac")]
+    [InlineData("(\\s+)$", "y", "  x", 1, null)]
+    [InlineData("(\\s+)$", "gy", "x  ", 1, "  ")]
+    [InlineData("(\\u{1F600}+)$", "u", "\U0001F600\U0001F600x\U0001F600", 0, "\U0001F600")]
+    [InlineData("(?<x>a+)\\k<x>b", "", "aaab", 0, "aab")]
     public void Exec_LeadingGreedyLoop(string pattern, string flags, string input, int lastIndex, string? expected)
     {
         var captures = Exec(pattern, flags, input, lastIndex);
@@ -375,9 +387,36 @@ public sealed class RegExpMatcherTests
     [Theory]
     [InlineData("(\\s+)$", "", "  x  ", new[] { "  ", "  " })]
     [InlineData("(a+)b", "", "aaac aab", new[] { "aab", "aa" })]
+    [InlineData("((a+))b", "", "aaac aab", new[] { "aab", "aa", "aa" })]
+    [InlineData("((a+?)(a*))b", "d", "aaac aab", new[] { "aab", "aa", "a", "a" })]
+    [InlineData("((a+)c)+b", "", "aac aacacb", new[] { "aacacb", "ac", "a" })]
+    [InlineData("(a+)\\1b", "", "caaab", new[] { "aab", "a" })]
+    [InlineData("(a+)(?=\\1b)", "", "caaab", new[] { "a", "a" })]
+    [InlineData("(a+)(?<!^\\1)b", "", "aaab", new[] { "aab", "aa" })]
     public void Exec_LeadingGreedyLoopCaptures(string pattern, string flags, string input, string[] expected)
     {
         Assert.Equal(expected, Exec(pattern, flags, input));
+    }
+
+    // A loop at the start of the pattern, in groups or not, is tried once per run: the match took a time quadratic in the
+    // length of the run
+    [Theory]
+    [InlineData("\\s+$")]
+    [InlineData("\\s+?$")]
+    [InlineData("(\\s+)$")]
+    [InlineData("(\\s+?)$")]
+    [InlineData("((\\s{2,}))$")]
+    [InlineData("(?<a>(?<b>\\s*))c")]
+    [InlineData("(\\s+)(?<!x)$")]
+    public void Exec_LeadingLoopIsLinear(string pattern)
+    {
+        const int Length = 400_000;
+        var input = "a" + new string(' ', Length) + "b";
+        using var engine = new JsEngine(new JsEngineOptions { RegExpTimeout = TimeSpan.FromSeconds(20) });
+        foreach (var flags in new[] { "", "u" })
+        {
+            Assert.Null(Compile(pattern, flags).Exec(input, 0, sticky: false, engine));
+        }
     }
 
     // The searches of a prefix or of the first characters scan the input in chunks of 16384 code units

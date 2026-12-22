@@ -33,12 +33,13 @@ internal sealed class RegExpSearchInfo
     public bool AnchoredAtStart { get; }
 
     /// <summary>
-    /// Gets whether the program starts with an unbounded greedy loop of one character, and has no backreference: when the
-    /// match fails at a position, it fails at every position of the run of characters the loop consumed, and at the end
-    /// of that run. From a later start in the run, the loop ends at the same position, and gives characters back down to
-    /// a later position, so what follows the loop is tried at a subset of the positions already tried, in the same state.
+    /// Gets the index of the instruction of the unbounded loop of one character the program starts with (after the starts of
+    /// the groups that contain it), when the program has no backreference, or -1: when the match fails at a position, it
+    /// fails at every position of the run of characters the loop can consume, and at the end of that run. From a later
+    /// start in the run, the loop stops at a subset of the positions already tried, and what follows the loop fails in the
+    /// same state (only the captures, which nothing reads, are different).
     /// </summary>
-    public bool SkipLeadingRun { get; init; }
+    public int LeadingLoop { get; init; } = -1;
 
     public static RegExpSearchInfo Create(RegExpNode root, bool unicode)
     {

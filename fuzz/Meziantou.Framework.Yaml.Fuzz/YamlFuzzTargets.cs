@@ -1861,6 +1861,9 @@ public static class YamlFuzzTargets
             // A stream that returns a few bytes per read makes the reader continue in a new buffer at every position
             AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(bytes), options)), "A stream read by a few bytes gives another result");
 
+            // The asynchronous overload reads the stream to its end, then reads the same value
+            AssertSameResult(fromStream, Capture(() => YamlSerializer.DeserializeAsync<object>(new MemoryStream(bytes), options).AsTask().GetAwaiter().GetResult()), "The Stream and asynchronous overloads disagree");
+
             // The bytes after a UTF-16 or UTF-32 byte order mark are decoded strictly: an invalid sequence, such as an
             // unpaired surrogate, is reported instead of being replaced with U+FFFD
             foreach (var (preamble, encoding) in (ReadOnlySpan<(byte[], Encoding)>)[([0xFF, 0xFE], Utf16Strict), ([0xFE, 0xFF], Utf16BigEndianStrict), ([0xFF, 0xFE, 0, 0], Utf32Strict)])
@@ -1901,6 +1904,12 @@ public static class YamlFuzzTargets
             YamlSerializer.Serialize(stream, fromString.Value, options);
             return stream.ToArray();
         }, "The Stream overload");
+        AssertSameUtf8(serialized, () =>
+        {
+            using var stream = new MemoryStream();
+            YamlSerializer.SerializeAsync(stream, fromString.Value, options).GetAwaiter().GetResult();
+            return stream.ToArray();
+        }, "The asynchronous Stream overload");
 
         var reloadOptions = options with { AllowAnchors = true, AllowAliases = true };
 

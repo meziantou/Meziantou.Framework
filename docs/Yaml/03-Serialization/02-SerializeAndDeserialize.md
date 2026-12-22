@@ -61,7 +61,7 @@ private static Product? LoadProduct(string path)
 | --- | --- |
 | `string` | `string` (the return value) |
 | `ReadOnlySpan<byte>` holding UTF-8 text, read as is | `byte[]` holding UTF-8 text (the return value of [SerializeToUtf8Bytes](cref:Meziantou.Framework.Yaml.YamlSerializer.SerializeToUtf8Bytes)) |
-| `TextReader`, read as the parser needs it (a `StreamReader` by blocks of characters) | `TextWriter` |
+| `TextReader`, read as the parser needs it (a `StreamReader` by blocks of characters, a `StringReader` at once, another reader line by line) | `TextWriter` |
 | `Stream`: UTF-8 as is, in one read for a seekable stream up to 1 MB and by blocks otherwise; UTF-16 or UTF-32 when it starts with their byte order mark, where an invalid sequence, such as an unpaired surrogate, throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) like invalid UTF-8 | `Stream`, written as UTF-8 |
 | | `IBufferWriter<char>` |
 
@@ -99,7 +99,22 @@ Assert.Equal("Café", product!.DisplayName);
 ```
 <!-- endref -->
 
-The methods are synchronous. Each one has a generic form ([Deserialize\<T\>](cref:Meziantou.Framework.Yaml.YamlSerializer.Deserialize)) and a form that takes a `Type`, for a type known at run time only.
+Each method has a generic form ([Deserialize\<T\>](cref:Meziantou.Framework.Yaml.YamlSerializer.Deserialize)) and a form that takes a `Type`, for a type known at run time only.
+
+Use [SerializeAsync](cref:Meziantou.Framework.Yaml.YamlSerializer.SerializeAsync) and [DeserializeAsync](cref:Meziantou.Framework.Yaml.YamlSerializer.DeserializeAsync) with a stream that must not block a thread, such as a network connection or the body of a request:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerStreamTests.cs;region=YamlSerializer_Async;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var stream = new MemoryStream();
+await YamlSerializer.SerializeAsync(stream, new Dictionary<string, int> { ["http"] = 80, ["https"] = 443 });
+
+stream.Position = 0;
+var ports = await YamlSerializer.DeserializeAsync<Dictionary<string, int>>(stream);
+Assert.Equal(443, ports!["https"]);
+```
+<!-- endref -->
+
+Only the access to the stream is asynchronous: the YAML text is held in memory, and the conversion of the objects is synchronous. [DeserializeAsync](cref:Meziantou.Framework.Yaml.YamlSerializer.DeserializeAsync) reads the stream to its end before it creates the value. Limit the memory it uses with [MaxInputLength](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxInputLength).
 
 A stream can hold several documents separated by `---`. [Deserialize](cref:Meziantou.Framework.Yaml.YamlSerializer.Deserialize) binds the first one; to read all of them, load the stream with [`YamlStream`](../05-DocumentObjectModel.md#read-several-documents) and convert each document with [ToObject\<T\>](cref:Meziantou.Framework.Yaml.Nodes.YamlNode.ToObject).
 
@@ -133,7 +148,7 @@ The options are described on the page of the feature they control:
 - [Anchors, aliases and merge keys](10-AnchorsAliasesAndMergeKeys.md): [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling).
 - [Schemas](11-Schemas.md): [Schema](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Schema), [UseSchema](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UseSchema).
 - [Handling errors](../08-ErrorHandling.md): [SourceName](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.SourceName).
-- [Reading untrusted YAML](../09-UntrustedInput.md): [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth), [AllowAnchors](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.AllowAnchors), [AllowAliases](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.AllowAliases), [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount), [UnsafeAllowDeserializeFromTagTypeName](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnsafeAllowDeserializeFromTagTypeName).
+- [Reading untrusted YAML](../09-UntrustedInput.md): [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth), [MaxInputLength](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxInputLength), [MaxNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxNodeCount), [MaxTagLength](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxTagLength), [AllowAnchors](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.AllowAnchors), [AllowAliases](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.AllowAliases), [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount), [UnsafeAllowDeserializeFromTagTypeName](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnsafeAllowDeserializeFromTagTypeName).
 
 ## Read without exceptions
 

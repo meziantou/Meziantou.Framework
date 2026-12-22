@@ -84,6 +84,24 @@ using (var xz = new XzStream(compressed, options, leaveOpen: true))
 The index at the end of the XZ data gives the position of the blocks. With `EnableSeeking`, the stream supports `Length`, `Position` and `Seek`, and a read decompresses the block that contains the position, from the start of the block:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/LzmaDecompressionTests.cs;region=XzStream_Seek;format=md-fenced-code-block;dedent=true -->
+```csharp
+var data = new byte[5_000_000];
+Random.Shared.NextBytes(data);
+
+using var compressed = new MemoryStream();
+using (var xz = new XzStream(compressed, new XzCompressionOptions { Preset = 1, BlockSize = 1024 * 1024 }, leaveOpen: true))
+{
+    xz.Write(data);
+}
+
+compressed.Position = 0;
+using var decompress = new XzStream(compressed, new XzDecompressionOptions { EnableSeeking = true });
+Assert.Equal(data.Length, decompress.Length);
+
+// Only the block of 1 MiB that contains the position is decompressed
+decompress.Position = 4_000_000;
+Assert.Equal(data[4_000_000], decompress.ReadByte());
+```
 <!-- endref -->
 
 Write blocks that are small enough with [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize): data of a single block, which is the default, is decompressed from the start each time the position moves backward. The integrity check of a block is verified only when the block is read to its end. `MaxDegreeOfParallelism` is ignored when the stream is seekable.

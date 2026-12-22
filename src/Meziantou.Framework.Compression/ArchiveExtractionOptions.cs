@@ -3,6 +3,19 @@ namespace Meziantou.Framework.Compression;
 /// <summary>Options to extract the entries of an archive to a directory.</summary>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs" ref:region="ArchiveExtractionOptions_Limits" ref:dedent="true">
+/// var options = new ArchiveExtractionOptions
+/// {
+///     OverwriteFiles = true,
+///
+///     // An archive that has more entries, or more content, throws an InvalidDataException
+///     MaxEntryCount = 10_000,
+///     MaxTotalSize = 1024 * 1024 * 1024,
+///
+///     // Extracts the text files only
+///     EntryPathSelector = entry =&gt; entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,
+/// };
+///
+/// ArchiveFile.ExtractToDirectory(path, destination, options);
 /// </code>
 /// </example>
 public sealed class ArchiveExtractionOptions

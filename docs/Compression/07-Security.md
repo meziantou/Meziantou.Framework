@@ -57,6 +57,21 @@ The limit also applies to the data that are decompressed to detect the format of
 An entry can decompress to much more than its compressed size. [Length](cref:Meziantou.Framework.Compression.ArchiveEntry.Length) is the size the archive declares, and the content stream stops there and checks it. The size is not always known before the content is read, so set limits with [ArchiveExtractionOptions](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions) to extract an archive from an untrusted source:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveExtractionOptions_Limits;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new ArchiveExtractionOptions
+{
+    OverwriteFiles = true,
+
+    // An archive that has more entries, or more content, throws an InvalidDataException
+    MaxEntryCount = 10_000,
+    MaxTotalSize = 1024 * 1024 * 1024,
+
+    // Extracts the text files only
+    EntryPathSelector = entry => entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,
+};
+
+ArchiveFile.ExtractToDirectory(path, destination, options);
+```
 <!-- endref -->
 
 - [MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxEntryCount) limits the number of files, directories and links to extract.

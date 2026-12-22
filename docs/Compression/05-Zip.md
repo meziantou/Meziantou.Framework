@@ -195,6 +195,21 @@ using (var archive = ZipFile.OpenRead(path))
 [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync), [ZipFile.OpenReadAsync](cref:Meziantou.Framework.Compression.ZipFile.OpenReadAsync) and [ZipFile.OpenAsync](cref:Meziantou.Framework.Compression.ZipFile.OpenAsync) open an archive without a synchronous read of its stream. Dispose the archive and the streams of its entries with `await using`:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ZipArchiveWriteTests.cs;region=ZipArchive_CreateAsync;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var stream = new MemoryStream();
+await using (var archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Create, leaveOpen: true, cancellationToken: cancellationToken))
+{
+    await using var content = await archive.CreateEntry("readme.txt").OpenAsync(cancellationToken);
+    await content.WriteAsync("Hello from zip"u8.ToArray(), cancellationToken);
+}
+
+await using (var archive = await ZipArchive.CreateAsync(stream, cancellationToken: cancellationToken))
+{
+    await using var content = await archive.GetEntry("readme.txt")!.OpenAsync(cancellationToken);
+    using var reader = new StreamReader(content);
+    Assert.Equal("Hello from zip", await reader.ReadToEndAsync(cancellationToken));
+}
+```
 <!-- endref -->
 
 - The constructors of `ZipArchive`, [Open](cref:Meziantou.Framework.Compression.ZipArchiveEntry.Open), [LinkTarget](cref:Meziantou.Framework.Compression.ZipArchiveEntry.LinkTarget) and [CreateSymbolicLinkEntry](cref:Meziantou.Framework.Compression.ZipArchive.CreateSymbolicLinkEntry) use the stream synchronously. `CreateEntryFromFileAsync` stores a symbolic link asynchronously.

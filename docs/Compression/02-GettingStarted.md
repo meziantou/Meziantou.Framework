@@ -80,6 +80,21 @@ After the last entry of a compressed tar archive, the reader reads the compresse
 [ArchiveReader.CreateAsync](cref:Meziantou.Framework.Compression.ArchiveReader.CreateAsync) reads the start of the stream asynchronously, and [MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync) and the asynchronous reads of the content read the rest. Use them for the streams that refuse synchronous reads, such as the body of an ASP.NET Core request:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_Async;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The stream may refuse synchronous reads, as the body of an ASP.NET Core request does
+await using var reader = await ArchiveReader.CreateAsync(stream, cancellationToken: cancellationToken);
+while (await reader.MoveToNextEntryAsync(cancellationToken))
+{
+    var entry = reader.Entry!;
+    if (entry.IsDirectory)
+        continue;
+
+    await using var content = reader.OpenEntryStream();
+    using var copy = new MemoryStream();
+    await content.CopyToAsync(copy, cancellationToken);
+    names.Add(entry.FullName);
+}
+```
 <!-- endref -->
 
 There is no asynchronous version of [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open): the archives opened for random access read their index synchronously, from a seekable stream. Only zip has one: [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync).

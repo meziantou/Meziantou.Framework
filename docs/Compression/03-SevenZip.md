@@ -117,6 +117,19 @@ The Deflate64 method and the BCJ2, Swap2 and Swap4 filters are read-only: the li
 After a failed write, the archive cannot be completed: creating other entries throws an `IOException`, disposing the archive throws the original exception, and the destination is not replaced. Call [Abort](cref:Meziantou.Framework.Compression.SevenZipArchive.Abort) to abandon an archive for another reason, such as a missing source file. Otherwise, disposing it completes it with the entries it has:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipFileTests.cs;region=SevenZipArchive_Abort;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var archive = SevenZipFile.Open(archivePath, SevenZipArchiveMode.Create);
+try
+{
+    archive.CreateEntryFromFile(sourcePath, "file.txt");
+}
+catch
+{
+    // Do not replace the previous archive by an incomplete one
+    archive.Abort();
+    throw;
+}
+```
 <!-- endref -->
 
 An archive written to a stream has no temporary file. The stream is truncated after the archive, and an archive that is aborted or not completed is left without its headers, so it cannot be opened.

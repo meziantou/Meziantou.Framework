@@ -268,6 +268,17 @@ public sealed partial class SevenZipArchive
     /// </summary>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/SevenZipFileTests.cs" ref:region="SevenZipArchive_Abort" ref:dedent="true">
+    /// using var archive = SevenZipFile.Open(archivePath, SevenZipArchiveMode.Create);
+    /// try
+    /// {
+    ///     archive.CreateEntryFromFile(sourcePath, "file.txt");
+    /// }
+    /// catch
+    /// {
+    ///     // Do not replace the previous archive by an incomplete one
+    ///     archive.Abort();
+    ///     throw;
+    /// }
     /// </code>
     /// </example>
     /// <exception cref="NotSupportedException">The archive is in <see cref="SevenZipArchiveMode.Read"/> mode.</exception>

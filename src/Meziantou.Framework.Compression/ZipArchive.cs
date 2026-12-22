@@ -205,6 +205,19 @@ public sealed class ZipArchive : Archive
     /// <exception cref="NotSupportedException">The central directory of the archive is encrypted.</exception>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/ZipArchiveWriteTests.cs" ref:region="ZipArchive_CreateAsync" ref:dedent="true">
+    /// using var stream = new MemoryStream();
+    /// await using (var archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Create, leaveOpen: true, cancellationToken: cancellationToken))
+    /// {
+    ///     await using var content = await archive.CreateEntry("readme.txt").OpenAsync(cancellationToken);
+    ///     await content.WriteAsync("Hello from zip"u8.ToArray(), cancellationToken);
+    /// }
+    ///
+    /// await using (var archive = await ZipArchive.CreateAsync(stream, cancellationToken: cancellationToken))
+    /// {
+    ///     await using var content = await archive.GetEntry("readme.txt")!.OpenAsync(cancellationToken);
+    ///     using var reader = new StreamReader(content);
+    ///     Assert.Equal("Hello from zip", await reader.ReadToEndAsync(cancellationToken));
+    /// }
     /// </code>
     /// </example>
     public static Task<ZipArchive> CreateAsync(Stream stream, ZipArchiveMode mode = ZipArchiveMode.Read, bool leaveOpen = false, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)

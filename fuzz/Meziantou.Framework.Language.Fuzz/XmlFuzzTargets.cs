@@ -31,7 +31,7 @@ public static class XmlFuzzTargets
     private static readonly string[] Tokens =
     [
         "<", ">", "</", "/>", "<a>", "</a>", "<a/>", "<?xml version=\"1.0\"?>", "<?xml version='1.1' encoding='UTF-8' standalone='yes'?>", "<?xml", "?>", "<?pi data?>", "<!--", "-->", "--",
-        "<![CDATA[", "]]>", "<!DOCTYPE a [", "<!DOCTYPE a SYSTEM \"a.dtd\">", "<!ENTITY e \"x\">", "<!ENTITY % p \"y\">", "%p;", "<!ELEMENT a ANY>", "<!ATTLIST a b CDATA #IMPLIED>", "]>",
+        "<![CDATA[", "]]>", "<!DOCTYPE a [", "<!DOCTYPE a SYSTEM \"a.dtd\">", "<!ENTITY e \"x\">", "<!ENTITY % p \"y\">", "%p;", "<!ELEMENT a ANY>", "<!ATTLIST a b CDATA #IMPLIED>", "<!NOTATION n PUBLIC 'n'>", " [", "]", "]>", "SYSTEM", "PUBLIC",
         "&e;", "&amp;", "&lt;", "&gt;", "&quot;", "&apos;", "&#x41;", "&#65;", "&#x10FFFF;", "&#0;", "&#xD800;", "&",
         "xmlns=\"urn:a\"", "xmlns:p=\"urn:p\"", "xmlns:p=\"\"", "p:", "xml:lang=\"en\"", "xmlns:xml=", "xmlns:", "=", "\"", "'", " a=\"1\"", " b='2'",
         "\n", "\t", "\r\n", "\r", " ", "\uFEFF", "\u0001", "\uFFFE",
@@ -43,7 +43,7 @@ public static class XmlFuzzTargets
     internal static void Parse(string text)
     {
         var tree = XmlSyntaxTree.ParseText(text);
-        var shape = SyntaxTreeInvariants.Check(tree, text, "XML", diagnosticsOnNodes: false, diagnosticsInSourceOrder: true);
+        var shape = SyntaxTreeInvariants.Check(tree, text, "XML", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
         var root = tree.GetRoot();
         FuzzAssert.Equal(text, root.Nodes.ToFullString() + root.EndOfFileToken.ToFullString(), "The nodes and the end of the file do not reproduce the text");
 
@@ -98,7 +98,7 @@ public static class XmlFuzzTargets
         // The formatted document is the parse of what XmlWriter wrote, which System.Xml can read
         var formattedText = formatted.ToFullString();
         var formattedTree = (XmlSyntaxTree)formatted.SyntaxTree!;
-        SyntaxTreeInvariants.Check(formattedTree, formattedText, "XML", diagnosticsOnNodes: false, diagnosticsInSourceOrder: true);
+        SyntaxTreeInvariants.Check(formattedTree, formattedText, "XML", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
         var diagnostics = formattedTree.GetDiagnostics().Where(diagnostic => !IsKnownDivergence(diagnostic)).ToList();
         FuzzAssert.True(diagnostics.Count == 0, $"The formatted document {FuzzAssert.Format(formattedText)} has diagnostics: {Describe(diagnostics)}");
 
@@ -176,8 +176,8 @@ public static class XmlFuzzTargets
         if (diagnostics.Length > 0)
             return;
 
-        // The parser reads the document type declaration just far enough to find its end and the names of its entities, so
-        // the errors inside it are System.Xml's alone
+        // The parser does not check the content of the markup declarations of the internal subset, nor the replacement text
+        // of the entities, so the errors inside them are System.Xml's alone
         if (tree.GetRoot().DescendantNodes().Any(node => node is XmlDocumentTypeSyntax))
             return;
 
@@ -327,6 +327,12 @@ public static class XmlFuzzTargets
             "<?xml version=\"1.0\"?><?xml version=\"1.0\"?><a/>",
             "\uFEFF<a>\r\n\t<b attr=\"line\nbreak\">&#x10FFFF;</b>\r</a>",
             "<a><b><c><d><e><f><g><h><i><j>deep</j></i></h></g></f></e></d></c></b></a>",
+            "<a><b c=1/><d></a>",
+            "<!DOCTYPE a SYSTEM \"x><root b=\"1\">1</root>",
+            "<!DOCTYPE a [ <!ENTITY e 'x'> ><root>1</root>",
+            "<!DOCTYPE a [garbage<!FOO><!-- a -- b --><?p:q d?>%p;] foo><a/>",
+            "<!DOCTYPE a:b:c PUBLIC '{' 'y' 'z'><a/>",
+            "<a xmlns:p='u'><p:a xmlns:q='u'><b xmlns:p='v' p:x='1' q:x='2'/></b></p:a><p:c/></a>",
 
             // Deeper than a recursive walk of a small stack can go, with a namespace declared at the top and used at the bottom
             "<a xmlns:p='urn:p'>" + string.Concat(Enumerable.Repeat("<a>", 999)) + "<p:b>deep</p:b>" + string.Concat(Enumerable.Repeat("</a>", 1_000)),

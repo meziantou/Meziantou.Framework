@@ -82,9 +82,37 @@ internal static class CharacterData
         _ => false,
     };
 
-    /// <summary>Returns the index of the first UTF-16 unit that is not part of an XML character, or -1.</summary>
-    /// <remarks>A surrogate is only invalid when it is not half of a pair, which the caller confirms.</remarks>
-    public static int IndexOfPossiblyInvalidCharacter(ReadOnlySpan<char> text) => text.IndexOfAny(InvalidCharacters);
+    /// <summary>Returns the index of the first UTF-16 unit from <paramref name="start"/> that is not part of an XML character, or -1.</summary>
+    public static int IndexOfInvalidCharacter(string text, int start)
+    {
+        var index = start;
+        while (true)
+        {
+            var offset = text.AsSpan(index).IndexOfAny(InvalidCharacters);
+            if (offset < 0)
+                return -1;
+
+            index += offset;
+            if (IsInvalidUnit(text, index))
+                return index;
+
+            // Half of a well-formed surrogate pair, which is a character outside the basic plane.
+            index += 2;
+        }
+    }
+
+    /// <summary>Determines whether the UTF-16 unit at <paramref name="index"/> is not part of an XML character.</summary>
+    public static bool IsInvalidUnit(string text, int index)
+    {
+        var value = text[index];
+        if (char.IsHighSurrogate(value))
+            return index + 1 >= text.Length || !char.IsLowSurrogate(text[index + 1]);
+
+        if (char.IsLowSurrogate(value))
+            return index == 0 || !char.IsHighSurrogate(text[index - 1]);
+
+        return !IsXmlCharacter(value);
+    }
 
     /// <summary>Reads the reference starting at the ampersand at <paramref name="index"/>, and returns where reading resumes.</summary>
     private static int ReadReference(string text, int index, int end, StringBuilder builder, ICharacterDataReporter? reporter)

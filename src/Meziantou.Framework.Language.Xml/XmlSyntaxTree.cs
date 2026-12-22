@@ -15,12 +15,11 @@ public sealed class XmlSyntaxTree : SyntaxTree
 {
     private readonly SourceText _text;
     private readonly XmlDocumentSyntax _root;
-    private readonly ImmutableArray<Diagnostic> _diagnostics;
+    private ImmutableArray<Diagnostic> _diagnostics;
 
-    private XmlSyntaxTree(SourceText text, Green.XmlDocumentSyntax green, ImmutableArray<Diagnostic> diagnostics)
+    private XmlSyntaxTree(SourceText text, Green.XmlDocumentSyntax green)
     {
         _text = text;
-        _diagnostics = diagnostics;
         _root = (XmlDocumentSyntax)green.CreateRed();
         _root.AttachToTree(this);
     }
@@ -33,7 +32,15 @@ public sealed class XmlSyntaxTree : SyntaxTree
     public new XmlDocumentSyntax GetRoot() => _root;
 
     /// <summary>Gets everything wrong with the document, in the order it appears in the text.</summary>
-    public override ImmutableArray<Diagnostic> GetDiagnostics() => _diagnostics;
+    public override ImmutableArray<Diagnostic> GetDiagnostics()
+    {
+        if (_diagnostics.IsDefault)
+        {
+            _diagnostics = base.GetDiagnostics();
+        }
+
+        return _diagnostics;
+    }
 
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static XmlSyntaxTree ParseText([StringSyntax(StringSyntaxAttribute.Xml)] string text) => ParseText(SourceText.From(text));
@@ -43,11 +50,11 @@ public sealed class XmlSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var parser = new Green.LanguageParser(text);
-        var root = parser.ParseDocument();
-
-        return new XmlSyntaxTree(text, root, parser.Diagnostics);
+        return new XmlSyntaxTree(text, new Green.LanguageParser(text).ParseDocument());
     }
+
+    /// <summary>Creates a tree over <paramref name="root"/>, which must be what parsing its text gives.</summary>
+    internal static XmlSyntaxTree Create(Green.XmlDocumentSyntax root) => new(SourceText.From(root.ToFullString()), root);
 
     /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
     public XmlSyntaxTree WithChanges(params TextChange[] changes) => WithChanges((IEnumerable<TextChange>)changes);

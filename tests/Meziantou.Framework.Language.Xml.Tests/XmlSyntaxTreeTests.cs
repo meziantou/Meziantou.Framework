@@ -2333,4 +2333,141 @@ public sealed class XmlSyntaxTreeTests
 
         Assert.Same(document, Formatter.Format(document));
     }
+
+    [Fact]
+    public void Diagnostics_AreAttachedToTheNodes()
+    {
+        var tree = XmlSyntaxTree.ParseText("<a><b c=1/><d></a>");
+        var root = tree.GetRoot();
+
+        Assert.HasCount(2, tree.GetDiagnostics());
+        Assert.True(root.ContainsDiagnostics);
+        Assert.Equal(tree.GetDiagnostics(), root.GetDiagnostics());
+        Assert.Equal(tree.GetDiagnostics(), tree.GetDiagnostics(root));
+
+        var attribute = Assert.IsType<XmlAttributeSyntax>(root.SelectSingleSyntaxNode("//@c"));
+        Assert.True(attribute.ContainsDiagnostics);
+        var diagnostic = Assert.Single(attribute.GetDiagnostics());
+        Assert.Equal("XML0010", diagnostic.Id);
+        Assert.Equal(new TextSpan(8, 1), diagnostic.Location.SourceSpan);
+
+        var unclosed = Assert.IsType<XmlElementSyntax>(root.SelectSingleSyntaxNode("//d"));
+        Assert.Equal("XML0001", Assert.Single(unclosed.GetDiagnostics()).Id);
+    }
+
+    [Fact]
+    public void Diagnostics_NodesWithoutErrorsHaveNone()
+    {
+        var root = XmlSyntaxTree.ParseText("<a><ok/><b c=1/></a>").GetRoot();
+
+        var node = root.SelectSingleSyntaxNode("//ok")!;
+        Assert.False(node.ContainsDiagnostics);
+        Assert.Empty(node.GetDiagnostics());
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedDocuments))]
+    public void Diagnostics_OfTheTreeAreThoseOfItsNodes(string text, string expectedId)
+    {
+        var tree = XmlSyntaxTree.ParseText(text);
+
+        Assert.True(tree.GetRoot().ContainsDiagnostics);
+        Assert.Contains(tree.GetRoot().GetDiagnostics(), diagnostic => diagnostic.Id == expectedId);
+        Assert.Equal(tree.GetDiagnostics(), tree.GetRoot().GetDiagnostics());
+        foreach (var diagnostic in tree.GetDiagnostics())
+        {
+            Assert.InRange(diagnostic.Location.SourceSpan.Start, 0, text.Length);
+            Assert.InRange(diagnostic.Location.SourceSpan.End, 0, text.Length);
+        }
+    }
+
+    [Fact]
+    public void ParseText_ManyMismatchedEndTagsAndDeepElements()
+    {
+        // Looking for the open element of each end tag, or for the binding of each prefix, by walking the open elements
+        // takes minutes with this many of them.
+        const int Count = 200_000;
+        var text = string.Concat(Enumerable.Repeat("<a>", Count)) + string.Concat(Enumerable.Repeat("</b>", Count));
+
+        var tree = XmlSyntaxTree.ParseText(text);
+
+        Assert.Equal(text.Length, tree.GetRoot().FullSpan.Length);
+        Assert.HasCount(2 * Count, tree.GetDiagnostics());
+    }
+
+    [Fact]
+    public void ParseText_ManyNestedNamespaceDeclarations()
+    {
+        const int Count = 200_000;
+        var text = "<a xmlns:p='u'>" + string.Concat(Enumerable.Repeat("<p:a xmlns:q='u'>", Count)) + string.Concat(Enumerable.Repeat("</p:a>", Count)) + "</a>";
+
+        Assert.Empty(XmlSyntaxTree.ParseText(text).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("<p:a xmlns:p='u'><b xmlns:p='v'><p:c/></b><p:d/></p:a>")]
+    [InlineData("<a xmlns:p='u'><b xmlns:p='v'/><p:c/><b xmlns:q='w'><q:d/></b></a>")]
+    public void Namespaces_ABindingIsRestoredAfterTheElementThatHidesIt(string text)
+    {
+        Assert.Null(ReadWithXmlReader(text));
+        Assert.Empty(XmlSyntaxTree.ParseText(text).GetDiagnostics());
+    }
+
+    [Theory]
+    [InlineData("<a xmlns:p='u' xmlns:q='v'><b xmlns:p='v' p:x='1' q:x='2'/></a>", "XML0006")]
+    [InlineData("<a><b xmlns:p='u'><c></b><p:d/></a>", "XML0017")]
+    public void Namespaces_TheInnermostBindingIsUsed(string text, string expectedId)
+    {
+        Assert.Contains(XmlSyntaxTree.ParseText(text).GetDiagnostics(), diagnostic => diagnostic.Id == expectedId);
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE a SYSTEM \"x><root>1</root>")]
+    [InlineData("<!DOCTYPE a SYSTEM \"x><root b=\"1\">1</root>")]
+    [InlineData("<!DOCTYPE a [ <!ENTITY e 'x'> ><root>1</root>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x> ]><root>1</root>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'> <root>1</root>")]
+    public void Recovery_AMalformedDocumentTypeKeepsTheRootElement(string text)
+    {
+        Assert.NotNull(ReadWithXmlReader(text));
+
+        var tree = XmlSyntaxTree.ParseText(text);
+
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+        Assert.NotEmpty(tree.GetDiagnostics());
+        Assert.DoesNotContain(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "XML0014");
+        Assert.Equal("root", Assert.IsType<XmlElementSyntax>(tree.GetRoot().Nodes[1]).Name);
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE a [garbage]><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a foo><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE 1a><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a:b:c><a/>", "XML0017")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'>] foo><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!-- a -- b -->]><a/>", "XML0015")]
+    [InlineData("<!DOCTYPE a [<?p:q d?>]><a/>", "XML0017")]
+    [InlineData("<!DOCTYPE a SYSTEM><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a SYSTEM 'x' 'y'><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a SYSTEM'x'><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a PUBLIC 'x'><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a PUBLIC '{' 'y'><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!FOO x>]><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!ENTITYe 'x'>]><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x']><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x> ]><a/>", "XML0018")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e 'x'> ><a/>", "XML0011")]
+    public void DocumentType_MalformedDeclarationsReportTheirDiagnostic(string text, string expectedId)
+    {
+        MalformedDocumentsReportTheirDiagnostic(text, expectedId);
+        ParseText_ReproducesEveryPrefixAndEverySingleCharacterDeletion(text);
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE a[]><a/>")]
+    [InlineData("<!DOCTYPE a SYSTEM 'x\"y' [ ] ><a/>")]
+    [InlineData("<!DOCTYPE a PUBLIC '-//X//DTD Y 1.0//EN' 'z'[<!ELEMENT a ANY>]><a/>")]
+    [InlineData("<!DOCTYPE a [<!ENTITY e '<b/>'><!ENTITY % p \"]>\"><!ATTLIST a b CDATA 'x>y'><!NOTATION n PUBLIC 'n'><!-- ' ] --><?p ' ]?>]><a>&e;</a>")]
+    [InlineData("<!DOCTYPE p:a><p:a xmlns:p='u'/>")]
+    public void DocumentType_WellFormedDeclarationsHaveNoDiagnostics(string text) => WellFormedDocumentsHaveNoDiagnostics(text);
 }

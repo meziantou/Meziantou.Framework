@@ -471,4 +471,16 @@ public sealed class StringBuiltinsTests
         var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("cancel(); text.indexOf('b')"));
         Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
     }
+
+    // The strings are the most common objects of many scripts: a new field must not make them larger
+    [Fact]
+    public void ObjectSize()
+    {
+        var value = "value";
+        _ = JsString.Create(value);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var str = JsString.Create(value);
+        Assert.Equal(IntPtr.Size == 8 ? 56 : 32, GC.GetAllocatedBytesForCurrentThread() - start);
+        GC.KeepAlive(str);
+    }
 }

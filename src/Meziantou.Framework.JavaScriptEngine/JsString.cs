@@ -19,16 +19,25 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     // Concatenations shorter than this are flattened immediately
     private const int MinRopeLength = 64;
 
+    // Hashing or comparing a string of this length or more counts work
+    private const int LongLength = 1 << 12;
+
     private static readonly JsString[] SingleCharacters = CreateSingleCharacters();
 
     public static readonly JsString Empty = new(string.Empty);
 
+    // The fields are packed: a string is the most common value of a script, with the numbers
     private string? _value;
-    private JsString? _left;
+
+    // The JsString on the left of a concatenation that is not flattened, or the StringBuffer whose first Length characters
+    // are the characters of the string (when _value is set too, the buffer is kept for the concatenations that extend it)
+    private object? _source;
+
+    // The string on the right of a concatenation that is not flattened
     private JsString? _right;
 
-    // The characters of the string are the first Length characters of the buffer
-    private StringBuffer? _buffer;
+    // The hash code, or 0 when it is not computed yet
+    private int _hashCode;
 
     private JsString(string value)
         : base(JsValueKind.String)
@@ -40,7 +49,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     private JsString(JsString left, JsString right)
         : base(JsValueKind.String)
     {
-        _left = left;
+        _source = left;
         _right = right;
         Length = left.Length + right.Length;
     }
@@ -57,7 +66,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
                 return value[index];
 
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Length, nameof(index));
-            var buffer = _buffer ?? FlattenToBuffer();
+            var buffer = _source as StringBuffer ?? FlattenToBuffer();
             return buffer.Chars[index];
         }
     }
@@ -146,21 +155,21 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     {
         // A concatenation allocates nothing: the memory limit of the script is checked when the string is built
         JsEngine.EnsureCurrentCanAllocate((long)Length * sizeof(char));
-        if (_buffer is { } buffer)
+        if (_source is StringBuffer buffer)
         {
             _value = new string(buffer.Chars, 0, Length);
 
             // The buffer is kept while a concatenation can extend it
             if (buffer.Length != Length)
             {
-                _buffer = null;
+                _source = null;
             }
 
             return;
         }
 
         _value = string.Create(Length, this, static (span, root) => root.CopyTo(span, start: 0));
-        _left = null;
+        _source = null;
         _right = null;
     }
 
@@ -168,14 +177,14 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     private StringBuffer FlattenToBuffer()
     {
         var leftmost = this;
-        while (leftmost._left is { } left)
+        while (leftmost._source is JsString left)
         {
             leftmost = left;
         }
 
         StringBuffer buffer;
         int start;
-        if (leftmost._buffer is { } leftmostBuffer && leftmostBuffer.Chars.Length >= Length && Interlocked.CompareExchange(ref leftmostBuffer.Length, Length, leftmost.Length) == leftmost.Length)
+        if (leftmost._source is StringBuffer leftmostBuffer && leftmostBuffer.Chars.Length >= Length && Interlocked.CompareExchange(ref leftmostBuffer.Length, Length, leftmost.Length) == leftmost.Length)
         {
             // The characters of the leftmost part are already in the buffer, and no other string uses the characters after them
             buffer = leftmostBuffer;
@@ -191,8 +200,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         }
 
         CopyTo(buffer.Chars.AsSpan(0, Length), start);
-        _buffer = buffer;
-        _left = null;
+        _source = buffer;
         _right = null;
         return buffer;
     }
@@ -216,7 +224,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
                 }
                 else
                 {
-                    var left = node._left!;
+                    var left = (JsString)node._source!;
                     var right = node._right!;
                     var rightPosition = position + left.Length;
                     if (left.TryGetFlatChars(out var leftChars))
@@ -271,7 +279,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             return true;
         }
 
-        if (_buffer is { } buffer)
+        if (_source is StringBuffer buffer)
         {
             chars = buffer.Chars.AsSpan(0, Length);
             return true;
@@ -289,12 +297,35 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         if (ReferenceEquals(this, other))
             return true;
 
-        return Length == other.Length && string.Equals(ToString(), other.ToString(), StringComparison.Ordinal);
+        if (Length != other.Length)
+            return false;
+
+        if (Length >= LongLength)
+        {
+            if (_hashCode != 0 && other._hashCode != 0 && _hashCode != other._hashCode)
+                return false;
+
+            JsEngine.CountCurrentWork(Length);
+        }
+
+        return string.Equals(ToString(), other.ToString(), StringComparison.Ordinal);
     }
 
     public override bool Equals([NotNullWhen(true)] object? obj) => obj is JsString other && Equals(other);
 
-    public override int GetHashCode() => string.GetHashCode(ToString(), StringComparison.Ordinal);
+    public override int GetHashCode() => _hashCode is not 0 and var hashCode ? hashCode : ComputeHashCode();
+
+    private int ComputeHashCode()
+    {
+        if (Length >= LongLength)
+        {
+            JsEngine.CountCurrentWork(Length);
+        }
+
+        var hashCode = string.GetHashCode(ToString(), StringComparison.Ordinal);
+        _hashCode = hashCode == 0 ? 1 : hashCode;
+        return _hashCode;
+    }
 
     /// <summary>The characters of strings: each string uses the first characters (its length); a concatenation can append characters after the last ones in use.</summary>
     private sealed class StringBuffer(char[] chars, int length)

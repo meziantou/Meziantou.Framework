@@ -612,4 +612,35 @@ public sealed class KeyedCollectionTests
         // A Set is a valid set-like object
         Assert.True(Invoke(set, "isSubsetOf", NewSet(test, 1, 2)).AsBoolean());
     }
+
+    // Hashing a long string for each lookup made these scripts take minutes, and they could not be stopped (#7087)
+    [Theory]
+    [InlineData("var map = new Map([[s, 1]]), sum = 0; for (var i = 0; i < 100000; i++) sum += map.get(s); sum", 100_000)]
+    [InlineData("new Set(new Array(200000).fill(s)).size", 1)]
+    [InlineData("var set = new Set([s]), count = 0; for (var i = 0; i < 100000; i++) if (set.has(s)) count++; count", 100_000)]
+    public void LongString_IsHashedOnce(string code, double expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var s = 'abcde'.repeat(1000000)");
+        var start = engine.WorkCounter;
+        Assert.Equal(expected, realm.Execute(code).AsNumber());
+        var work = engine.WorkCounter - start;
+        Assert.True(work is >= 5_000_000 and < 10_000_000, $"Work: {work}");
+    }
+
+    [Fact]
+    public void LongStrings_ComparisonsCountWork()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var strings = Array.from({ length: 4 }, () => 'abcde'.repeat(100000)), other = 'x' + 'abcde'.repeat(99999) + 'abcd'");
+        var start = engine.WorkCounter;
+        Assert.Equal(1, realm.Execute("new Set(strings).size").AsNumber());
+
+        // 4 hashes and 3 comparisons
+        var work = engine.WorkCounter - start;
+        Assert.True(work >= 7 * 500_000, $"Work: {work}");
+        Assert.True(realm.Execute("strings[0] === strings[1] && strings[0] !== other && new Set([...strings, other]).size === 2 && strings[0] !== other").AsBoolean());
+    }
 }

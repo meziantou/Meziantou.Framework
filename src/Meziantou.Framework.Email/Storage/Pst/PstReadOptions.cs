@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Email.Storage;
 
-/// <summary>The options of <see cref="PstFile"/>. The limits protect the reader from files crafted to make it use too much memory or time.</summary>
+/// <summary>The options of <see cref="PstFile"/>, <see cref="MsgFile"/> and <see cref="TnefFile"/>. The limits protect the reader from files crafted to make it use too much memory or time.</summary>
 public sealed class PstReadOptions
 {
     internal static PstReadOptions Default { get; } = new();
@@ -19,4 +19,7 @@ public sealed class PstReadOptions
 
     /// <summary>Gets or sets the maximum number of pages and blocks kept in memory. The default is 256.</summary>
     public int CacheSize { get; set; } = 256;
+
+    /// <summary>Gets or sets the code page of the 8-bit strings of the objects that do not give theirs: the folders and the store of an ANSI file, and the messages without <c>PidTagMessageCodepage</c>. The default is 1252 (Western European).</summary>
+    public int DefaultCodePage { get; set; } = 1252;
 }

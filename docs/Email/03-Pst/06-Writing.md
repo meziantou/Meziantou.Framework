@@ -101,7 +101,7 @@ The large attachments are read from the source when the item is written, so the 
 
 ## Options
 
-[PstWriterOptions](cref:Meziantou.Framework.Email.Storage.PstWriterOptions) sets the format and the encryption of the file, the display name of the store, and the code page of the strings of an ANSI file. Set [StoreId](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.StoreId) and [Now](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.Now) to write the same bytes from the same content.
+[PstWriterOptions](cref:Meziantou.Framework.Email.Storage.PstWriterOptions) sets the format and the encryption of the file, the display name of the store, and the code page of the strings of an ANSI file. All the strings of an ANSI file are written in [CodePage](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.CodePage), and each message has it as its code page (`PidTagMessageCodepage`), whatever the code page of the item it was copied from; the HTML body of a copied item keeps its bytes and its own code page (`PidTagInternetCodepage`). The file does not store the code page of the names of its folders: set [PstReadOptions.DefaultCodePage](cref:Meziantou.Framework.Email.Storage.PstReadOptions.DefaultCodePage) to read them when it is not 1252. Set [StoreId](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.StoreId) and [Now](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.Now) to write the same bytes from the same content.
 
 ## Compatibility
 

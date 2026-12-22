@@ -7,11 +7,16 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Where the values of properties of an Outlook data file are: the heap of a property context or a table, and the subnodes of a node.</summary>
 internal sealed class PstPropertySource : PropertySource
 {
-    public PstPropertySource(PstContext context, HeapOnNode heap, NdbNode node)
+    /// <param name="context">The context of the file.</param>
+    /// <param name="heap">The heap of the property context or of the table.</param>
+    /// <param name="node">The node of the object.</param>
+    /// <param name="defaultEncoding">The encoding of the 8-bit strings when the object does not give its code page: the encoding of the message of a recipient, an attachment or an embedded message, or <see langword="null"/> for the default of the file.</param>
+    public PstPropertySource(PstContext context, HeapOnNode heap, NdbNode node, Encoding? defaultEncoding = null)
     {
         Context = context;
         Heap = heap;
         Node = node;
+        DefaultEncoding = defaultEncoding ?? context.DefaultEncoding;
     }
 
     public PstContext Context { get; }
@@ -20,7 +25,7 @@ internal sealed class PstPropertySource : PropertySource
 
     public NdbNode Node { get; }
 
-    public override Encoding DefaultEncoding => Context.DefaultEncoding;
+    public override Encoding DefaultEncoding { get; }
 
     public override MapiNamedProperty? GetName(ushort id) => Context.NameToIdMap.GetName(id);
 

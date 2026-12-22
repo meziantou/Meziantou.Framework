@@ -21,7 +21,7 @@ internal static class TnefParser
             throw new InvalidEmailDataException("The TNEF stream is truncated.");
         }
 
-        var item = new TnefItemData();
+        var item = new TnefItemData(context.Options.DefaultCodePage);
         var legacy = new List<TnefProperty>();
         var attachmentLegacy = new List<List<TnefProperty>>();
         var position = 6; // The signature, then the legacy key

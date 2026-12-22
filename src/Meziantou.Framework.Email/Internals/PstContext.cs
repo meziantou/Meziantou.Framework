@@ -13,6 +13,7 @@ internal sealed class PstContext
     public PstContext(NdbReader reader)
     {
         Reader = reader;
+        DefaultEncoding = GetEncoding(reader.Options.DefaultCodePage);
     }
 
     public NdbReader Reader { get; }
@@ -22,7 +23,7 @@ internal sealed class PstContext
     public NameToIdMap NameToIdMap => _nameToIdMap ??= NameToIdMap.Read(Reader);
 
     /// <summary>The code page of the 8-bit strings of the objects that do not specify one.</summary>
-    public Encoding DefaultEncoding { get; set; } = GetEncoding(1252);
+    public Encoding DefaultEncoding { get; }
 
     public static Encoding GetEncoding(int codePage)
     {

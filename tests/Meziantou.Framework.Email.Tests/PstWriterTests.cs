@@ -495,6 +495,74 @@ public sealed class PstWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(1251, "\u041F\u0440\u0438\u0432\u0435\u0442")]
+    [InlineData(932, "\u3053\u3093\u306B\u3061\u306F")]
+    public void Ansi_TextInTheCodePageOfTheFile(int codePage, string text)
+    {
+        var embedded = new MapiMessageBuilder { Subject = text, Body = text };
+        embedded.Recipients.Add(new MapiRecipientBuilder(text, "inner@example.com"));
+        embedded.Attachments.Add(MapiAttachmentBuilder.FromContent(text + ".bin", [1]));
+        var message = new MapiMessageBuilder { Subject = text, Body = text };
+        message.Recipients.Add(new MapiRecipientBuilder(text, "bob@example.com"));
+        message.Attachments.Add(MapiAttachmentBuilder.FromContent(text + ".txt", [1]));
+        message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
+        var bytes = Write(new PstWriterOptions { Format = PstFormat.Ansi, CodePage = codePage, DisplayName = text }, writer => writer.RootFolder.CreateFolder(text).AddItem(message));
+
+        using var file = PstFile.Open(bytes, new PstReadOptions { DefaultCodePage = codePage });
+        Assert.Equal(text, file.Store.DisplayName);
+        AssertItem(file.GetFolder(text)!.EnumerateItems().Single());
+
+        // Without the option, only the names of the folders and of the store are in another code page
+        using var file1252 = PstFile.Open(bytes);
+        Assert.NotEqual(text, file1252.Store.DisplayName);
+        AssertItem(file1252.Store.IpmSubtree!.Folders.Single(folder => folder.ContentCount == 1).EnumerateItems().Single());
+
+        void AssertItem(MapiMessage item)
+        {
+            Assert.Equal(text, item.Subject);
+            Assert.Equal(text, item.Body);
+            Assert.Equal(text, item.Recipients.Single().DisplayName);
+            Assert.Equal(text + ".txt", item.Attachments[0].Name);
+            Assert.Equal(text, item.Attachments[1].DisplayName);
+            var embeddedItem = item.Attachments[1].GetEmbeddedMessage()!;
+            Assert.Equal(text, embeddedItem.Subject);
+            Assert.Equal(text, embeddedItem.Body);
+            Assert.Equal(text, embeddedItem.Recipients.Single().DisplayName);
+            Assert.Equal(text + ".bin", embeddedItem.Attachments.Single().Name);
+        }
+    }
+
+    /// <summary>The strings of a copy are in the code page of the file it is in, and the HTML body, which is copied as bytes, stays in its own.</summary>
+    [Theory]
+    [InlineData(1252, "caf\u00E9")]
+    [InlineData(1251, "\u041F\u0440\u0438\u0432\u0435\u0442")]
+    [InlineData(65001, "\u041F\u0440\u0438\u0432\u0435\u0442 \u3053")]
+    public void Ansi_CopyOfItemInAnotherCodePage(int sourceCodePage, string html)
+    {
+        const string Text = "\u041F\u0440\u0438\u0432\u0435\u0442";
+        var encoding = Internals.PstContext.GetEncoding(sourceCodePage);
+        var embedded = new MapiMessageBuilder { Subject = Text };
+        embedded.Properties.Set(new MapiPropertyTag(0x3FFD, MapiPropertyType.Integer32), sourceCodePage);
+        var message = new MapiMessageBuilder { Subject = Text, Body = Text };
+        message.Properties.Set(new MapiPropertyTag(0x3FFD, MapiPropertyType.Integer32), sourceCodePage);
+        message.Properties.Set(new MapiPropertyTag(0x3FDE, MapiPropertyType.Integer32), sourceCodePage);
+        message.Properties.Set(new MapiPropertyTag(0x1013, MapiPropertyType.Binary), encoding.GetBytes(html));
+        message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
+        using var source = PstFile.Open(Write(new PstWriterOptions(), writer => writer.RootFolder.AddItem(message)));
+        var sourceItem = source.Store.IpmSubtree!.EnumerateItems().Single();
+        Assert.Equal(sourceCodePage, sourceItem.Properties.GetValueOrDefault<int>(0x3FFD));
+
+        using var copy = PstFile.Open(Write(new PstWriterOptions { Format = PstFormat.Ansi, CodePage = 1251 }, writer => writer.RootFolder.AddItem(MapiMessageBuilder.FromMessage(sourceItem))));
+        var item = copy.Store.IpmSubtree!.EnumerateItems().Single();
+        Assert.Equal(Text, item.Subject);
+        Assert.Equal(Text, item.Body);
+        Assert.Equal(html, item.BodyHtml);
+        Assert.Equal(1251, item.Properties.GetValueOrDefault<int>(0x3FFD));
+        Assert.Equal(sourceCodePage, item.Properties.GetValueOrDefault<int>(0x3FDE));
+        Assert.Equal(Text, item.Attachments.Single().GetEmbeddedMessage()!.Subject);
+    }
+
     private static byte[] Write(PstWriterOptions options, Action<PstWriter> write)
     {
         using var stream = new MemoryStream();

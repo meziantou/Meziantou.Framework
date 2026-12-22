@@ -374,7 +374,8 @@ public sealed class PstWriter : IDisposable
         SetDefault(properties, PropertyIds.Sensitivity, MapiPropertyType.Integer32, (int)MapiSensitivity.Normal);
         if (_ansi)
         {
-            SetDefault(properties, PropertyIds.MessageCodepage, MapiPropertyType.Integer32, _string8Encoding.CodePage);
+            // A copied item has the code page of its source, but the strings are written with the code page of the file
+            Set(properties, PropertyIds.MessageCodepage, MapiPropertyType.Integer32, _string8Encoding.CodePage);
         }
 
         if (item.Recipients.Count > 0)

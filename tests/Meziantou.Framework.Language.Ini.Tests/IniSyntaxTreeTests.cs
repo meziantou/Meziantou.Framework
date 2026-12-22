@@ -1007,6 +1007,17 @@ key without separator
     }
 
     [Fact]
+    public void RemoveProperties_KeepsALineWithoutAKeyOutOfTheValueAboveIt()
+    {
+        var root = IniSyntaxTree.ParseText("S = d\n\n; head\n\n; b\nb\n   \n  :x\n", new IniParseOptions { AllowMultilineValues = true }).GetRoot();
+
+        var updated = root.RemoveProperties(section: null, "b");
+
+        Assert.Equal("S = d\n\n; head\n\n:x\n", updated.ToFullString());
+        Assert.Equal("d", IniSyntaxTree.ParseText(updated.ToFullString(), root.Options).GetRoot().GetValue(section: null, "S"));
+    }
+
+    [Fact]
     public void ReplaceToken_EndsTheLinesOfAMultilineValue()
     {
         var root = IniSyntaxTree.ParseText("[s]\nk=a\n  b\nx=1\n", new IniParseOptions { AllowMultilineValues = true }).GetRoot();

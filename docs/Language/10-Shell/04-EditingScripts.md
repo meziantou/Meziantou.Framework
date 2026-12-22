@@ -49,10 +49,12 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 | Family | Quoting |
 | --- | --- |
 | POSIX | Single quotes. A value that holds a `'` is double-quoted instead, with `$`, `` ` ``, `"` and `\` escaped. A NUL character is quoted, but no POSIX shell runs a script that holds one |
-| PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@` and the values `--` and `--%` |
+| PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@`, the values `--` and `--%`, and the parameters that PowerShell would split, such as `-a.b` |
 | Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself. A value that holds a line break or a Ctrl-Z (U+001A) throws an `ArgumentException`: cmd would run the text after the line break as a command, and stops reading the script at the Ctrl-Z |
 
 Cmd also replaces the variables between double quotes, and nothing prevents it both in a batch file and on the command line. A value such as `%PATH%`, or `!x!` when the delayed expansion is enabled, is written as it is and can reach the command as another value. Reject the values that hold `%` or `!` when they come from someone else.
+
+In PowerShell, a value that looks like a parameter, such as `-Force`, is written without quotes, so the command reads it as a parameter. One that ends with a colon, such as `-Path:`, takes the next argument as its value. Reject the values that start with a dash when they come from someone else.
 
 [Command](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Command) also quotes a name that the shell would not read as the name of a command:
 

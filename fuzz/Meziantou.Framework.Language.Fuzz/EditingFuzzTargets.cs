@@ -165,7 +165,8 @@ public static class EditingFuzzTargets
 
         // The escape character of the dialect at the end of a statement applies to what is written after it, a line break included
         index %= statements.Count;
-        if (statements[index].ToFullString() is [.., '\\' or '^' or '`'])
+        var statementText = statements[index].ToFullString();
+        if (statementText is [.., '\\' or '^' or '`'] || (dialect.Family == ShellDialectFamily.Cmd && statementText.AsSpan().TrimEnd("\r\n") is [.., '^']))
             return;
 
         // A line continuation that ends the script is not in the statement, and touches what is written in front of it
@@ -182,10 +183,10 @@ public static class EditingFuzzTargets
         // The delimiter that ends a here-document gets a line break when the command after it needs one
         string Describe(ShellStatementSyntax statement)
         {
-            var statementText = statement.ToString().Trim();
+            var description = statement.ToString().Trim();
 
             // The delimiters that end a cmd command hold nothing, and go with the command in front of them
-            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? statementText.TrimEnd(',', ';', '=') : statementText)}";
+            return $"{statement.Kind()} {(dialect.Family == ShellDialectFamily.Cmd ? description.TrimEnd(',', ';', '=') : description)}";
         }
     }
 

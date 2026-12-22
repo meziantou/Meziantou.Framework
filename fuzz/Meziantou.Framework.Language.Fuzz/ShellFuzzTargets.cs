@@ -127,6 +127,10 @@ public static class ShellFuzzTargets
         var words = text.Split('\u001f');
         var arguments = words[1..];
 
+        // Documented: a PowerShell parameter that ends with a colon takes the next argument as its value
+        if (dialect.Family == ShellDialectFamily.PowerShell && Array.Exists(arguments, argument => argument is [_, _, .., ':']))
+            return;
+
         // cmd gives a meaning to the names of its built-in commands, and a quoted name is not a command in PowerShell
         var name = dialect.Family == ShellDialectFamily.Posix ? words[0] : "program";
 

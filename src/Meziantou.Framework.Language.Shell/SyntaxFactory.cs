@@ -253,6 +253,10 @@ public static partial class SyntaxFactory
     public static ShellRawExpressionSyntax RawExpression(string text) => ShellRawExpression(Token(SyntaxKind.BareTextToken, text));
 
     /// <summary>Returns whether <paramref name="text"/> would change meaning if written unquoted.</summary>
+    /// <remarks>
+    /// The name of a PowerShell parameter does not need quotes, which would make it a string. One that ends with a colon, such
+    /// as <c>-Path:</c>, takes the next argument as its value.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
     public static bool RequiresQuoting(string text, ShellDialect dialect)
     {
@@ -268,7 +272,7 @@ public static partial class SyntaxFactory
             return true;
 
         // PowerShell splits what looks like a parameter at a dot, and at the second colon of two parameters: `-a.b` is the
-        // two arguments `-a` and `.b`, and `-a:-b:c` is `-a:-b:` and `c`.
+        // two arguments `-a` and `.b`, `-a:-b:c` is `-a:-b:` and `c`, and `-a:--` is `-a:` and `--`.
         if (dialect.Family == ShellDialectFamily.PowerShell
             && text.Length > 1
             && Green.PowerShellLexer.IsDash(text[0])
@@ -323,7 +327,7 @@ public static partial class SyntaxFactory
     /// <summary>The Ctrl-Z that ends a cmd script, whatever comes after it.</summary>
     private const char CmdEndOfFile = '\x1A';
 
-    /// <summary>Returns whether the value after the first colon of a PowerShell parameter looks like a parameter with a value.</summary>
+    /// <summary>Returns whether the value after the first colon of a PowerShell parameter is <c>--</c>, or looks like a parameter with a value.</summary>
     private static bool HoldsTwoParameters(string text)
     {
         var colon = text.IndexOf(':', StringComparison.Ordinal);
@@ -331,7 +335,7 @@ public static partial class SyntaxFactory
         return colon >= 0
             && colon + 1 < text.Length
             && Green.PowerShellLexer.IsDash(text[colon + 1])
-            && text.IndexOf(':', colon + 1) >= 0;
+            && (text.IndexOf(':', colon + 1) >= 0 || (text.Length == colon + 3 && Green.PowerShellLexer.IsDash(text[colon + 2])));
     }
 
     private static bool HasLineBreak(string text) => text.AsSpan().IndexOfAny('\r', '\n') >= 0;

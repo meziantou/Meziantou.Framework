@@ -563,7 +563,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
             {
                 if (!removed.Contains(i - 1))
                 {
-                    var head = SplitHead(entry.GetLeadingTrivia()).Head;
+                    var head = SplitHead(GetLineStart(entry).LeadingTrivia).Head;
                     if (i == 0 || head.Any(trivia => trivia.IsKind(SyntaxKind.CommentTrivia)))
                     {
                         (carried ??= []).AddRange(head);
@@ -575,7 +575,8 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
 
             if (carried is not null)
             {
-                entry = entry.WithLeadingTrivia([.. carried, .. SkipBlankLines(entry.GetLeadingTrivia(), carried)]);
+                var lineStart = GetLineStart(entry);
+                entry = entry.ReplaceToken(lineStart, lineStart.WithLeadingTrivia([.. carried, .. SkipBlankLines(lineStart.LeadingTrivia, carried)]));
                 carried = null;
             }
 
@@ -589,6 +590,18 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
         }
 
         return Update(SyntaxFactory.List(kept), endOfFile);
+
+        // The key of a line that starts with a separator is missing, and the trivia of the line is on the separator
+        static SyntaxToken GetLineStart(IniEntrySyntax entry)
+        {
+            foreach (var token in entry.DescendantTokens())
+            {
+                if (token.FullSpan.Length > 0)
+                    return token;
+            }
+
+            return entry.GetFirstToken();
+        }
 
         // What is carried ends with a blank line when it has one, so the blank lines after it would double it.
         static IEnumerable<SyntaxTrivia> SkipBlankLines(SyntaxTriviaList trivia, List<SyntaxTrivia> head)

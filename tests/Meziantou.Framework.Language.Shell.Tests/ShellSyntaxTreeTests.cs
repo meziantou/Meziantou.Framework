@@ -56,6 +56,32 @@ public sealed class ShellSyntaxTreeTests
     }
 
     [Fact]
+    public void DocumentationExample_NestedCommands()
+    {
+        #region ShellSyntaxTree_NestedCommands
+        const string Script = """
+            echo "${version:-$(git describe)}"
+            cat <<EOF
+            built by $(whoami)
+            EOF
+            """;
+
+        var tree = ShellSyntaxTree.ParseText(Script, ShellDialect.Bash);
+
+        var names = new List<string?>();
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            if (node is ShellCommandSyntax command)
+            {
+                names.Add(command.NameValue);
+            }
+        }
+
+        Assert.Equal(["echo", "git", "cat", "whoami"], names);
+        #endregion
+    }
+
+    [Fact]
     public void ReadmeExample_Comments()
     {
         #region ShellSyntaxTree_Comments

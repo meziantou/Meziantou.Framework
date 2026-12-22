@@ -359,12 +359,12 @@ public static partial class SyntaxFactory
     public static CmdSetStatementSyntax CmdSetStatement(SyntaxToken setKeyword, SyntaxToken switchToken, SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
         => CmdSetStatement(setKeyword, switchToken, nameToken, equalsToken, value, redirections: default);
 
-    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
+    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
         => PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken: default, inKeyword, clauses, esacKeyword);
 
-    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
+    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
         => PosixForStatement(kind, keyword, variableToken, additionalVariableTokens: default, inKeyword, items, listTerminatorToken, doKeyword, body, doneKeyword);
@@ -373,6 +373,58 @@ public static partial class SyntaxFactory
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PowerShellSwitchClauseSyntax PowerShellSwitchClause(ShellSyntaxNode pattern, PowerShellScriptBlockSyntax body)
         => PowerShellSwitchClause(pattern, body, separatorToken: default);
+
+    // ---- The signatures from before a slot for nested commands, here-documents or options was added to these nodes ----
+
+    /// <inheritdoc cref="PosixArrayAssignment(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixArrayAssignmentSyntax PosixArrayAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
+        => PosixArrayAssignment(nameToken, nameParts: default, equalsToken, openParenToken, elements, closeParenToken);
+
+    /// <inheritdoc cref="PosixCaseClause(SyntaxToken, SeparatedSyntaxList{ShellWordSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken, SyntaxList{PosixHereDocumentSyntax})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixCaseClauseSyntax PosixCaseClause(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken)
+        => PosixCaseClause(openParenToken, patterns, closeParenToken, body, terminatorToken, hereDocuments: default);
+
+    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
+        => PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken, inKeyword, hereDocuments: default, clauses, esacKeyword);
+
+    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
+        => PosixForStatement(kind, keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, hereDocuments: default, doKeyword, body, doneKeyword);
+
+    /// <inheritdoc cref="PosixFunctionDefinition(SyntaxToken, SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, ShellStatementSyntax)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixFunctionDefinitionSyntax PosixFunctionDefinition(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxToken openParenToken, SyntaxToken closeParenToken, ShellStatementSyntax body)
+        => PosixFunctionDefinition(functionKeyword, nameToken, nameParts: default, openParenToken, closeParenToken, hereDocuments: default, body);
+
+    /// <inheritdoc cref="PosixHereDocument(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixHereDocumentSyntax PosixHereDocument(SyntaxToken bodyToken, SyntaxToken delimiterToken)
+        => PosixHereDocument(bodyToken, bodyParts: default, delimiterToken);
+
+    /// <inheritdoc cref="PosixPrefixedStatement(SyntaxKind, SyntaxToken, SyntaxTokenList, SyntaxToken, ShellStatementSyntax)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixPrefixedStatementSyntax PosixPrefixedStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken nameToken, ShellStatementSyntax statement)
+        => PosixPrefixedStatement(kind, keyword, optionTokens: default, nameToken, statement);
+
+    /// <inheritdoc cref="ShellAssignment(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, ShellWordSyntax?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellAssignmentSyntax ShellAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
+        => ShellAssignment(nameToken, nameParts: default, equalsToken, value);
+
+    /// <inheritdoc cref="ShellRawExpression(SyntaxToken, SyntaxList{ShellWordPartSyntax})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellRawExpressionSyntax ShellRawExpression(SyntaxToken textToken)
+        => ShellRawExpression(textToken, textParts: default);
+
+    /// <inheritdoc cref="ShellVariableReference(SyntaxToken, SyntaxToken, SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellVariableReferenceSyntax ShellVariableReference(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxToken closeBraceToken)
+        => ShellVariableReference(introducerToken, openBraceToken, nameToken, nameParts: default, closeBraceToken);
 
     /// <summary>Unwraps a token that a node requires, rejecting the default one no factory should produce.</summary>
     private static Meziantou.Framework.Language.InternalSyntax.GreenNode Required(SyntaxToken token)

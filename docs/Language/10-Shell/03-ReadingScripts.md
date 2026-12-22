@@ -34,7 +34,7 @@ A [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSynta
 | [Assignments](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.Assignments) | The `NAME=value` in front of the command |
 | [Redirections](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.Redirections) | The `>file`, `2>&1`, `<<EOF` of the command |
 
-A [ShellWordSyntax](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax) is made of parts: literal text, quoted strings, variable references, command substitutions, globs. Its [Value](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.Value) is the word with its quotes and escapes resolved, or `null` when it depends on an expansion, such as a variable:
+A [ShellWordSyntax](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax) is made of parts: literal text, quoted strings, variable references, command substitutions, globs. Its [Value](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.Value) is the word with its quotes and escapes resolved, or `null` when it depends on a variable, a command or an arithmetic expansion:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_ParseCommand;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -44,6 +44,8 @@ Assert.Equal("git", command.NameValue);
 Assert.Equal("wip", command.Arguments[2].Value);
 ```
 <!-- endref -->
+
+The value keeps the patterns that a POSIX shell replaces: `{rm,x}` has the value `{rm,x}`, but the shell runs `rm x`. [HasUnquotedPattern](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.HasUnquotedPattern) is `true` for the words that hold an unquoted glob, braces such as `{a,b}`, or a tilde such as `~/bin`. A tool that allows or refuses commands by name must check it, along with a `null` value.
 
 To find every command, filter the descendants by type or by kind:
 
@@ -65,6 +67,60 @@ Assert.Equal(3, commandCount);
 ```
 <!-- endref -->
 
+## Commands inside words
+
+A shell runs the commands that it finds inside the words of another one. They are in the tree wherever a POSIX shell looks for them: in double quotes, in `${name:-…}` and the other parameter expansions, in the subscript of an array, in an arithmetic expression, in a pattern, in nested backquotes, and in the body of a here-document whose delimiter is not quoted. `DescendantNodes()` returns them with the others:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_NestedCommands;format=md-fenced-code-block;dedent=true -->
+```csharp
+const string Script = """
+    echo "${version:-$(git describe)}"
+    cat <<EOF
+    built by $(whoami)
+    EOF
+    """;
+
+var tree = ShellSyntaxTree.ParseText(Script, ShellDialect.Bash);
+
+var names = new List<string?>();
+foreach (var node in tree.GetRoot().DescendantNodes())
+{
+    if (node is ShellCommandSyntax command)
+    {
+        names.Add(command.NameValue);
+    }
+}
+
+Assert.Equal(["echo", "git", "cat", "whoami"], names);
+```
+<!-- endref -->
+
+The text around these commands is split in parts, like the parts of a word:
+
+| Text | Property that holds the parts |
+| --- | --- |
+| The content of `${ }` | [ShellVariableReferenceSyntax.NameParts](cref:Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax.NameParts) |
+| The `name[subscript]` of an assignment | [ShellAssignmentSyntax.NameParts](cref:Meziantou.Framework.Language.Shell.ShellAssignmentSyntax.NameParts), [PosixArrayAssignmentSyntax.NameParts](cref:Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax.NameParts) |
+| The body of a here-document | [PosixHereDocumentSyntax.BodyParts](cref:Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax.BodyParts) |
+| A text that is not a valid expression | [ShellRawExpressionSyntax.TextParts](cref:Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax.TextParts) |
+
+These lists are empty when the text holds nothing to run, and the token in front of them, such as `NameToken`, then holds all of it. Otherwise, the token only holds the text in front of the first part. To read the whole text, use [ShellVariableReferenceSyntax.Name](cref:Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax.Name), [ShellAssignmentSyntax.Name](cref:Meziantou.Framework.Language.Shell.ShellAssignmentSyntax.Name), [PosixHereDocumentSyntax.BodyText](cref:Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax.BodyText) or [ShellRawExpressionSyntax.Text](cref:Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax.Text).
+
+The parser cannot see what a script only builds when it runs: the argument of `eval`, `bash -c`, `source` or `trap`, the value of a variable used as a command, or the subscript that an arithmetic expression reads from a variable. A script with an error can also run in part: a shell reads it line by line, and runs the commands in front of the error. Before you allow a script, refuse the ones whose diagnostics hold an error.
+
+## Line breaks of a POSIX script
+
+A script saved with CRLF line breaks does not run the same way everywhere. The bash of Git for Windows ignores the carriage returns, but on Linux they belong to the text. The parser reads a CRLF as one line break, like Git Bash, and reports `SHELL0017` in the two places where the difference changes which commands run:
+
+- after a `\` at the end of a line: on Linux, the backslash escapes the carriage return, so the next line is a command of its own;
+- after the closing delimiter of a here-document, when the line of the `<<` does not end with a carriage return too: on Linux, this line does not close the here-document.
+
+## Differences with bash
+
+- In `[[ a =~ ( ]] ) ]]`, the parser ends the condition at the first `]]`, and reports an error. bash accepts a `]]` between the parentheses of a regular expression. Quote it.
+- A reserved word right after `))` or `]]`, as in `if (( 1 )) then`, is reported. Recent versions of bash accept it.
+- The groups of the extended globs, such as `@(a|b)`, are always read in bash, as if `extglob` were enabled.
+
 ## Expressions
 
 What an expression is differs between shells, so there is no entry point to parse one. Reach them through the nodes that contain them:
@@ -72,6 +128,8 @@ What an expression is differs between shells, so there is no entry point to pars
 - [PosixArithmeticExpansionSyntax.Expression](cref:Meziantou.Framework.Language.Shell.PosixArithmeticExpansionSyntax.Expression) for `$(( ))`;
 - [PosixDelimitedExpressionStatementSyntax.Expression](cref:Meziantou.Framework.Language.Shell.PosixDelimitedExpressionStatementSyntax.Expression) for `(( ))` and `[[ ]]`;
 - [PowerShellExpressionStatementSyntax.Expression](cref:Meziantou.Framework.Language.Shell.PowerShellExpressionStatementSyntax.Expression) for a PowerShell expression statement.
+
+A text that is not a valid expression is a [ShellRawExpressionSyntax](cref:Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax), and `SHELL0016` reports it, except when it holds an expansion that could produce what is missing, as in `$(( a $operator b ))`.
 
 Precedence is in the tree: a binary expression holds its operands, which can be binary expressions themselves.
 

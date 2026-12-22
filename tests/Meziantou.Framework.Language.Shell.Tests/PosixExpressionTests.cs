@@ -242,4 +242,49 @@ public sealed class PosixExpressionTests
         Assert.DoesNotContain(tree.GetRoot().DescendantNodes(), node => node.Kind() == SyntaxKind.PosixArithmeticCommand);
         Assert.Contains(ShellSyntaxTree.ParseText("((1 + 2))", ShellDialect.Bash).GetRoot().DescendantNodes(), node => node.Kind() == SyntaxKind.PosixArithmeticCommand);
     }
+
+    [Theory]
+    [InlineData("a[i+1]+2", "(a[i+1] + 2)")]
+    [InlineData("a[ i + 1 ] * 2", "(a[ i + 1 ] * 2)")]
+    [InlineData("a[b[i]] = 1", "(a[b[i]] = 1)")]
+    [InlineData("$(case x in a) echo 1;; esac) + 1", "($(case x in a) echo 1;; esac) + 1)")]
+    [InlineData("16#ff + 1", "(16#ff + 1)")]
+    public void Arithmetic_SubscriptsAndSubstitutionsAreOneOperand(string text, string expected)
+    {
+        Assert.Equal(expected, Shape(Arithmetic(text)));
+    }
+
+    [Theory]
+    [InlineData("for ((i=0;i<$(x);i++)); do :; done", "(((i = 0) ; (i < $(x))) ; (i++))")]
+    [InlineData("for ((i=0,j=1;i<3;i++)); do :; done", "((((i = 0) , (j = 1)) ; (i < 3)) ; (i++))")]
+    public void LoopHeader_IsSplitInItsThreeExpressions(string text, string expected)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.Bash);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(expected, Shape(tree.GetRoot().DescendantNodes().OfType<PosixDelimitedExpressionStatementSyntax>().First().Expression));
+    }
+
+    [Theory]
+    [InlineData("!x == y", "(!x == y)")]
+    [InlineData("! x == y", "(! (x == y))")]
+    [InlineData("a =~ (a;b)", "(a =~ (a;b))")]
+    [InlineData("a =~ (a&&b) && c", "((a =~ (a&&b)) && c)")]
+    [InlineData("a =~ (a b)", "(a =~ (a b))")]
+    public void Conditional_WordsAreTheOnesOfBash(string text, string expected)
+    {
+        Assert.Equal(expected, Shape(Conditional(text)));
+    }
+
+    [Theory]
+    [InlineData("$[1 > 2]", "(1 > 2)")]
+    [InlineData("$[ 1 | evil ]", "(1 | evil)")]
+    [InlineData("$[a[1]+2]", "(a[1] + 2)")]
+    public void Arithmetic_OldSyntaxUsesTheSameGrammar(string text, string expected)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful("echo " + text, ShellDialect.Bash);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(expected, Shape(Assert.Single(tree.GetRoot().DescendantNodes().OfType<PosixArithmeticExpansionSyntax>()).Expression));
+    }
 }

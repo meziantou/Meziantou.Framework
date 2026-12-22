@@ -245,4 +245,10 @@ public enum SyntaxKind
 
     /// <summary>The zsh <c>;|</c> case terminator, which tests the following patterns too.</summary>
     SemicolonPipeToken,
+
+    /// <summary>The <c>$[</c> of the deprecated bash and zsh arithmetic expansion, as in <c>$[1 + 2]</c>.</summary>
+    DollarOpenBracketToken,
+
+    /// <summary>The <c>${|</c> of the bash and zsh command substitution that expands to the value of <c>REPLY</c>.</summary>
+    DollarOpenBracePipeToken,
 }

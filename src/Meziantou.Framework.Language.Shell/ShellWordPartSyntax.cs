@@ -9,4 +9,11 @@ public abstract class ShellWordPartSyntax : ShellSyntaxNode
         : base(green, parent, position)
     {
     }
+
+    /// <summary>
+    /// Returns the text of a token whose construct goes on with <paramref name="followingParts"/>, which are the
+    /// commands nested in this text and what follows them.
+    /// </summary>
+    internal static string GetText(SyntaxToken token, SyntaxList<ShellWordPartSyntax> followingParts)
+        => followingParts.Count == 0 ? token.ValueText : token.ValueText + followingParts.ToFullString();
 }

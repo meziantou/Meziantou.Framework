@@ -11,6 +11,9 @@ namespace Meziantou.Framework.RobotsTxt;
 /// </remarks>
 public sealed class RobotsGroup
 {
+    // The rules in the order they are tested, created by the first check: most groups of a file are for other agents
+    private RobotsRule[]? _rulesByPrecedence;
+
     internal RobotsGroup(IReadOnlyList<string> userAgents, IReadOnlyList<RobotsRule> rules, TimeSpan? crawlDelay)
     {
         UserAgents = userAgents;
@@ -62,6 +65,13 @@ public sealed class RobotsGroup
     /// An empty <c>Disallow</c> path is treated as "allow all" and only matches when no other rule matches.
     /// If no rule matches the path, access is allowed.
     /// </para>
+    /// <para>
+    /// The cost grows with the length of the rules multiplied by the length of the path. When both come from a site that is
+    /// not trusted, reject the paths that are longer than what the crawler needs.
+    /// </para>
+    /// <para>
+    /// Only the rules are evaluated: <see cref="RobotsFile.IsAllowed(string, string)"/> also allows <c>/robots.txt</c>.
+    /// </para>
     /// </remarks>
     /// <param name="path">The URL path (and optional query string) to check.</param>
     /// <returns><see langword="true"/> if access is allowed; <see langword="false"/> if it is disallowed.</returns>
@@ -99,28 +109,30 @@ public sealed class RobotsGroup
 
     private bool IsAllowedNormalized(ReadOnlySpan<ushort> normalizedPath)
     {
-        RobotsRule? bestMatch = null;
-        var bestLength = -1;
-
-        foreach (var rule in Rules)
+        // Concurrent calls can create the array several times, with the same content
+        var rules = _rulesByPrecedence ??= GetRulesByPrecedence();
+        var queryIndex = RobotsRule.GetQueryIndex(normalizedPath);
+        foreach (var rule in rules)
         {
-            // An empty Disallow is the special "allow everything" sentinel — skip it in matching.
-            if (rule.Kind == RobotsRuleKind.Disallow && rule.Value.Length == 0)
-                continue;
-
-            if (!rule.MatchesNormalized(normalizedPath))
-                continue;
-
-            var len = rule.Specificity;
-            if (len > bestLength || (len == bestLength && rule.Kind == RobotsRuleKind.Allow))
-            {
-                bestMatch = rule;
-                bestLength = len;
-            }
+            if (rule.MatchesNormalized(normalizedPath, queryIndex))
+                return rule.Kind == RobotsRuleKind.Allow;
         }
 
-        // No matching rule → allowed. Empty Disallow → allowed.
-        return bestMatch is null || bestMatch.Kind == RobotsRuleKind.Allow;
+        return true;
+    }
+
+    /// <summary>Gets the rules from the most specific to the least specific, so the first one that matches wins.</summary>
+    private RobotsRule[] GetRulesByPrecedence()
+    {
+        // An empty Disallow is the special "allow everything" sentinel, so it is not a rule to match
+        var rules = Rules.Where(rule => rule.Kind != RobotsRuleKind.Disallow || rule.Value.Length > 0).ToArray();
+        Array.Sort(rules, static (x, y) =>
+        {
+            var result = y.Specificity.CompareTo(x.Specificity);
+            return result != 0 ? result : (x.Kind == RobotsRuleKind.Allow ? 0 : 1).CompareTo(y.Kind == RobotsRuleKind.Allow ? 0 : 1);
+        });
+
+        return rules;
     }
 
     /// <inheritdoc/>

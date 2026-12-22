@@ -54,7 +54,7 @@ Assert.False(robots.IsAllowed("MyCrawler", "/admin/users"));
 ```
 <!-- endref -->
 
-A stream is read as UTF-8 unless you pass another `Encoding`; a byte order mark selects the encoding it denotes. The stream is left open. Lines end at `\r`, `\n` or `\r\n`.
+A stream is read as UTF-8 unless you pass another `Encoding`; a byte order mark selects the encoding it denotes. The stream is left open. Lines end at `\r`, `\n` or `\r\n`. By default, the reading stops after 512,000 characters: see [Limits](06-Limits.md).
 
 The library parses the content only. Downloading the file, and deciding what to do when the server answers with an error or does not answer at all, is up to you; RFC 9309 describes what a crawler should do in each case.
 
@@ -63,3 +63,4 @@ The library parses the content only. Downloading the file, and deciding what to 
 - [User-agent groups](03-UserAgentGroups.md): which group of directives applies to your crawler.
 - [Path rules](04-PathRules.md): how `Allow` and `Disallow` rules match a path.
 - [Parse errors](05-ParseErrors.md): find the lines the parser skipped.
+- [Limits](06-Limits.md): limit what the parser reads and keeps.

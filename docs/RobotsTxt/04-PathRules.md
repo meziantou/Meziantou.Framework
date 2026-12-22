@@ -59,7 +59,7 @@ Assert.True(robots.IsAllowed("MyCrawler", new Uri("https://example.com/products"
 
 - `Disallow: /search` blocks `/search-results` too. End the pattern with `/` or `$` to block less.
 - The comparison is case-sensitive. [Percent-encoding](#percent-encoding) is normalized first.
-- The query string is part of the path. With a `Uri`, [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) checks its path and query; with a relative `Uri`, it checks the original string.
+- The query string is part of the path. With a `Uri`, [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) checks its path and query, and ignores its fragment, whether the `Uri` is absolute or relative.
 
 ## Percent-encoding
 
@@ -129,7 +129,7 @@ Assert.True(robots.IsAllowed("MyCrawler", "/any/page"));
 ```
 <!-- endref -->
 
-To block everything, write `Disallow: /`.
+To block everything, write `Disallow: /`. [RobotsFile.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) still allows `/robots.txt`, whatever the rules, as [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.2) requires: a crawler must be able to see that the file changed.
 
 ## Read the rules
 
@@ -151,4 +151,4 @@ Assert.True(rule.Matches("/private/data"));
 ```
 <!-- endref -->
 
-[RobotsGroup.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) applies the precedence above to the rules of one group, and [RobotsFile.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) selects the group of the user agent first.
+[RobotsGroup.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) applies the precedence above to the rules of one group, and [RobotsFile.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) selects the group of the user agent first, and always allows `/robots.txt`.

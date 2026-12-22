@@ -89,7 +89,7 @@ Assert.False(robots.IsAllowed("MyCrawler", "/b/page"));
 ```
 <!-- endref -->
 
-[Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups) still holds the groups as they appear in the file. The merged group that [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns is a new instance: it lists the agents of every merged group, their rules in file order, and the first `Crawl-delay` of the merged groups. When a single group matches, [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns that instance of [Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups). The `*` groups are merged the same way.
+[Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups) still holds the groups as they appear in the file. The merged group that [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns is not one of them: it lists the agents of every merged group, their rules in file order, and the first `Crawl-delay` of the merged groups. The groups are merged once, and the next calls return the same instance. When a single group matches, [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns that instance of [Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups). The `*` groups are merged the same way.
 
 ## Where a group starts and ends
 
@@ -99,8 +99,11 @@ var robots = RobotsFile.Parse("""
     Disallow: /ignored/
 
     User-agent: MyCrawler
-    # A comment line does not end the group
+
+    # Blank lines and comments do not end the group
     Disallow: /private/
+
+    Disallow: /drafts/
     User-agent: OtherCrawler
     Disallow: /tmp/
     """);
@@ -111,12 +114,13 @@ Assert.True(robots.IsAllowed("MyCrawler", "/ignored/page"));
 // A User-agent line after rules starts a new group
 Assert.HasCount(2, robots.Groups);
 Assert.False(robots.IsAllowed("MyCrawler", "/private/page"));
+Assert.False(robots.IsAllowed("MyCrawler", "/drafts/page"));
 Assert.True(robots.IsAllowed("MyCrawler", "/tmp/page"));
 ```
 <!-- endref -->
 
 - Consecutive `User-agent` lines share one group.
 - A `User-agent` line that follows an `Allow`, `Disallow` or `Crawl-delay` line starts a new group.
-- A blank line ends the group. A line that holds only a comment does not, so a comment between a `User-agent` line and its rules keeps them together.
+- Only such a `User-agent` line starts a new group: blank lines and comments do not end a group, wherever they are. Two `User-agent` lines separated by a blank line share the rules that follow them, as [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2) requires. To allow everything to an agent, give its group an empty `Disallow`.
 - Rules before the first `User-agent` line belong to no group and are ignored.
 - `Sitemap` lines and unknown directives do not end a group.

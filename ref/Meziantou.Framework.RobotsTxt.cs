@@ -7,6 +7,7 @@ namespace Meziantou.Framework.RobotsTxt
     public sealed class RobotsFile
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.RobotsTxt.RobotsGroup> Groups { get => throw null; }
+        public bool IsTruncated { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.RobotsTxt.RobotsParseError> ParseErrors { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Sitemaps { get => throw null; }
         public System.TimeSpan? GetCrawlDelay(string userAgent) => throw null;
@@ -15,8 +16,12 @@ namespace Meziantou.Framework.RobotsTxt
         public bool IsAllowed(string userAgent, string path) => throw null;
         public static Meziantou.Framework.RobotsTxt.RobotsFile Parse(System.ReadOnlySpan<char> content) => throw null;
         public static Meziantou.Framework.RobotsTxt.RobotsFile Parse(string content) => throw null;
+        public static Meziantou.Framework.RobotsTxt.RobotsFile Parse(System.ReadOnlySpan<char> content, Meziantou.Framework.RobotsTxt.RobotsParseOptions? options) => throw null;
+        public static Meziantou.Framework.RobotsTxt.RobotsFile Parse(string content, Meziantou.Framework.RobotsTxt.RobotsParseOptions? options) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.RobotsTxt.RobotsFile> ParseAsync(System.IO.TextReader reader, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.RobotsTxt.RobotsFile> ParseAsync(System.IO.Stream stream, System.Text.Encoding? encoding = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.RobotsTxt.RobotsFile> ParseAsync(System.IO.TextReader reader, Meziantou.Framework.RobotsTxt.RobotsParseOptions? options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.RobotsTxt.RobotsFile> ParseAsync(System.IO.Stream stream, System.Text.Encoding? encoding, Meziantou.Framework.RobotsTxt.RobotsParseOptions? options, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public sealed class RobotsGroup
@@ -44,6 +49,12 @@ namespace Meziantou.Framework.RobotsTxt
         MalformedLine = 0,
         UnknownDirective = 1,
         InvalidCrawlDelay = 2,
+    }
+
+    public sealed class RobotsParseOptions
+    {
+        public int MaxContentLength { get => throw null; init { } }
+        public int MaxParseErrors { get => throw null; init { } }
     }
 
     public sealed class RobotsRule

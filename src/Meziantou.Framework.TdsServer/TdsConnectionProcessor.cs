@@ -608,6 +608,17 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// Counts a session that the client closed as an abandoned request until it completes. The session abandons its request
+    /// a little after it is closed, or waits for it when the client already sent another one, so the client could
+    /// otherwise open the next session before the request is counted.
+    /// </summary>
+    private void TrackClosedSession(Task sessionTask)
+    {
+        _abandonedRequests.Add(sessionTask);
+        _ = sessionTask.ContinueWith(_abandonedRequests.Remove, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     private static void ObserveExceptions(Task? task)
     {
         if (task is null)
@@ -662,7 +673,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         return sslStream;
     }
 
-    /// <summary>The canceled requests of the connection that did not complete yet. Its MARS sessions share it.</summary>
+    /// <summary>The canceled requests of the connection, and its closed MARS sessions, that did not complete yet. The MARS sessions share it.</summary>
     private sealed class AbandonedRequests
     {
         private readonly Lock _lock = new();

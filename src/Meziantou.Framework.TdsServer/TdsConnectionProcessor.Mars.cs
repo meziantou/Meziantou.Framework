@@ -18,6 +18,7 @@ internal sealed partial class TdsConnectionProcessor
             _logger,
             _options.MaxMarsSessions,
             sessionCancellationToken => _abandonedRequests.WaitUntilFewerThanAsync(MaxAbandonedRequests, sessionCancellationToken),
+            TrackClosedSession,
             (sessionStream, sessionCancellationToken) => ProcessRequestsAsync(sessionStream, new TdsPacketWriter(sessionStream, packetSize), remoteEndPoint, authenticationResult, transactions, sessionCancellationToken));
 
         await connection.RunAsync(cancellationToken).ConfigureAwait(false);

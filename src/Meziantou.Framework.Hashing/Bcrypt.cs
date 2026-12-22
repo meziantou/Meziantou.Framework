@@ -10,7 +10,8 @@ namespace Meziantou.Framework.Hashing;
 /// <c>4</c> to <c>31</c>.
 /// </para>
 /// <para>
-/// Per the BCrypt specification, input is processed as UTF-8 and only the first 72 bytes are used.
+/// Per the BCrypt specification, input is processed as UTF-8 and only the first 72 bytes are used. Use
+/// <see cref="IsPasswordTruncated(string)"/> to find the passwords whose end is ignored.
 /// </para>
 /// </remarks>
 public static partial class Bcrypt
@@ -44,7 +45,7 @@ public static partial class Bcrypt
     /// <param name="workFactor">The BCrypt work factor. Must be between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>.</param>
     /// <param name="version">The BCrypt revision to generate.</param>
     /// <returns>The BCrypt hash string.</returns>
-    /// <exception cref="ArgumentException"><paramref name="password"/> cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
     public static string HashPassword(string password, int workFactor = DefaultWorkFactor, BcryptVersion version = BcryptVersion.Revision2B)
     {
         ArgumentNullException.ThrowIfNull(password);
@@ -56,18 +57,50 @@ public static partial class Bcrypt
     /// <param name="workFactor">The BCrypt work factor. Must be between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>.</param>
     /// <param name="version">The BCrypt revision to generate.</param>
     /// <returns>The BCrypt hash string.</returns>
-    /// <exception cref="ArgumentException"><paramref name="password"/> cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
     public static string HashPassword(ReadOnlySpan<char> password, int workFactor = DefaultWorkFactor, BcryptVersion version = BcryptVersion.Revision2B)
     {
-        return HashPassword(password, GenerateSalt(workFactor, version));
+        return HashPassword(password, workFactor, version, CancellationToken.None);
+    }
+
+    /// <summary>Hashes a password using BCrypt and a generated salt.</summary>
+    /// <param name="password">The password to hash.</param>
+    /// <param name="workFactor">The BCrypt work factor. Must be between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>.</param>
+    /// <param name="version">The BCrypt revision to generate.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns>The BCrypt hash string.</returns>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="workFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="version"/> is <see cref="BcryptVersion.Revision2"/> or <see cref="BcryptVersion.Revision2X"/>, neither of which can be generated.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static string HashPassword(string password, int workFactor, BcryptVersion version, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        return HashPassword(password.AsSpan(), workFactor, version, cancellationToken);
+    }
+
+    /// <summary>Hashes a password using BCrypt and a generated salt.</summary>
+    /// <param name="password">The password to hash.</param>
+    /// <param name="workFactor">The BCrypt work factor. Must be between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>.</param>
+    /// <param name="version">The BCrypt revision to generate.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns>The BCrypt hash string.</returns>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="workFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="version"/> is <see cref="BcryptVersion.Revision2"/> or <see cref="BcryptVersion.Revision2X"/>, neither of which can be generated.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static string HashPassword(ReadOnlySpan<char> password, int workFactor, BcryptVersion version, CancellationToken cancellationToken)
+    {
+        return HashPassword(password, GenerateSalt(workFactor, version), cancellationToken);
     }
 
     /// <summary>Hashes a password using a specific BCrypt salt.</summary>
     /// <param name="password">The password to hash.</param>
     /// <param name="salt">The BCrypt salt string.</param>
     /// <returns>The BCrypt hash string.</returns>
-    /// <exception cref="ArgumentException"><paramref name="password"/> cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
     /// <exception cref="FormatException"><paramref name="salt"/> is not a valid BCrypt salt: bad revision, a work factor outside <see cref="MinWorkFactor"/>..<see cref="MaxWorkFactor"/>, or a malformed payload.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="salt"/> uses the <c>$2x$</c> revision, which is not supported.</exception>
     public static string HashPassword(string password, string salt)
     {
         ArgumentNullException.ThrowIfNull(password);
@@ -80,11 +113,74 @@ public static partial class Bcrypt
     /// <param name="password">The password to hash.</param>
     /// <param name="salt">The BCrypt salt string.</param>
     /// <returns>The BCrypt hash string.</returns>
-    /// <exception cref="ArgumentException"><paramref name="password"/> cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
     /// <exception cref="FormatException"><paramref name="salt"/> is not a valid BCrypt salt: bad revision, a work factor outside <see cref="MinWorkFactor"/>..<see cref="MaxWorkFactor"/>, or a malformed payload.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="salt"/> uses the <c>$2x$</c> revision, which is not supported.</exception>
     public static string HashPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> salt)
     {
-        return BcryptImplementation.HashPassword(password, salt);
+        return HashPassword(password, salt, CancellationToken.None);
+    }
+
+    /// <summary>Hashes a password using a specific BCrypt salt.</summary>
+    /// <param name="password">The password to hash.</param>
+    /// <param name="salt">The BCrypt salt string.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns>The BCrypt hash string.</returns>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="FormatException"><paramref name="salt"/> is not a valid BCrypt salt: bad revision, a work factor outside <see cref="MinWorkFactor"/>..<see cref="MaxWorkFactor"/>, or a malformed payload.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="salt"/> uses the <c>$2x$</c> revision, which is not supported.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static string HashPassword(string password, string salt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentNullException.ThrowIfNull(salt);
+
+        return HashPassword(password.AsSpan(), salt.AsSpan(), cancellationToken);
+    }
+
+    /// <summary>Hashes a password using a specific BCrypt salt.</summary>
+    /// <param name="password">The password to hash.</param>
+    /// <param name="salt">The BCrypt salt string.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns>The BCrypt hash string.</returns>
+    /// <exception cref="ArgumentException"><paramref name="password"/> contains a NUL character, or cannot be encoded as UTF-8 because it contains an unpaired surrogate.</exception>
+    /// <exception cref="FormatException"><paramref name="salt"/> is not a valid BCrypt salt: bad revision, a work factor outside <see cref="MinWorkFactor"/>..<see cref="MaxWorkFactor"/>, or a malformed payload.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="salt"/> uses the <c>$2x$</c> revision, which is not supported.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public static string HashPassword(ReadOnlySpan<char> password, ReadOnlySpan<char> salt, CancellationToken cancellationToken)
+    {
+        return BcryptImplementation.HashPassword(password, salt, cancellationToken);
+    }
+
+    /// <summary>Determines whether BCrypt ignores the end of a password, because it is longer than <see cref="MaxPasswordLengthInBytes"/> bytes in UTF-8.</summary>
+    /// <param name="password">The password.</param>
+    /// <returns><see langword="true"/> if BCrypt ignores a part of the password; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Every password that starts with the same <see cref="MaxPasswordLengthInBytes"/> bytes verifies against the same hash.
+    /// Check the value given to <see cref="HashPassword(string, int, BcryptVersion)"/> when a user chooses a password, in
+    /// particular when the application puts something before it, such as a user name or a pepper: once this prefix reaches the
+    /// limit, every password is accepted. Do not reject a long password when verifying it: its hash may already exist.
+    /// </remarks>
+    public static bool IsPasswordTruncated(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        return IsPasswordTruncated(password.AsSpan());
+    }
+
+    /// <summary>Determines whether BCrypt ignores the end of a password, because it is longer than <see cref="MaxPasswordLengthInBytes"/> bytes in UTF-8.</summary>
+    /// <param name="password">The password.</param>
+    /// <returns><see langword="true"/> if BCrypt ignores a part of the password; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Every password that starts with the same <see cref="MaxPasswordLengthInBytes"/> bytes verifies against the same hash.
+    /// Check the value given to <see cref="HashPassword(ReadOnlySpan{char}, int, BcryptVersion)"/> when a user chooses a
+    /// password, in particular when the application puts something before it, such as a user name or a pepper: once this prefix
+    /// reaches the limit, every password is accepted. Do not reject a long password when verifying it: its hash may already
+    /// exist.
+    /// </remarks>
+    public static bool IsPasswordTruncated(ReadOnlySpan<char> password)
+    {
+        // A UTF-16 code unit is at least one byte in UTF-8
+        return password.Length > MaxPasswordLengthInBytes || Encoding.UTF8.GetByteCount(password) > MaxPasswordLengthInBytes;
     }
 
     /// <summary>Verifies that a password matches a BCrypt hash.</summary>
@@ -152,13 +248,60 @@ public static partial class Bcrypt
     /// </remarks>
     public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash, int maxWorkFactor)
     {
+        return Verify(password, hash, maxWorkFactor, CancellationToken.None);
+    }
+
+    /// <summary>Verifies that a password matches a BCrypt hash whose work factor does not exceed a limit.</summary>
+    /// <param name="password">The plaintext password.</param>
+    /// <param name="hash">The BCrypt hash string.</param>
+    /// <param name="maxWorkFactor">The highest work factor to compute, between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>. A hash with a higher work factor is rejected without being computed.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns><see langword="true"/> if the password matches; otherwise, <see langword="false"/>, including when the work factor of <paramref name="hash"/> exceeds <paramref name="maxWorkFactor"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxWorkFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="hash"/> uses the <c>$2x$</c> revision, which cannot be verified correctly.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    /// <remarks>
+    /// <para>
+    /// Each increment of the work factor doubles the time a verification takes, and the work factor is read from the hash:
+    /// a hash with a work factor of 31 takes hours to verify. Use this overload when the hash comes from a source you do not
+    /// control, such as imported user records.
+    /// </para>
+    /// <para>A <paramref name="password"/> that cannot be encoded as UTF-8 reports a mismatch rather than throwing.</para>
+    /// </remarks>
+    public static bool Verify(string password, string hash, int maxWorkFactor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentNullException.ThrowIfNull(hash);
+
+        return Verify(password.AsSpan(), hash.AsSpan(), maxWorkFactor, cancellationToken);
+    }
+
+    /// <summary>Verifies that a password matches a BCrypt hash whose work factor does not exceed a limit.</summary>
+    /// <param name="password">The plaintext password.</param>
+    /// <param name="hash">The BCrypt hash string.</param>
+    /// <param name="maxWorkFactor">The highest work factor to compute, between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>. A hash with a higher work factor is rejected without being computed.</param>
+    /// <param name="cancellationToken">A token to stop the computation, whose time doubles with each increment of the work factor.</param>
+    /// <returns><see langword="true"/> if the password matches; otherwise, <see langword="false"/>, including when the work factor of <paramref name="hash"/> exceeds <paramref name="maxWorkFactor"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxWorkFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="hash"/> uses the <c>$2x$</c> revision, which cannot be verified correctly.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    /// <remarks>
+    /// <para>
+    /// Each increment of the work factor doubles the time a verification takes, and the work factor is read from the hash:
+    /// a hash with a work factor of 31 takes hours to verify. Use this overload when the hash comes from a source you do not
+    /// control, such as imported user records.
+    /// </para>
+    /// <para>A <paramref name="password"/> that cannot be encoded as UTF-8 reports a mismatch rather than throwing.</para>
+    /// </remarks>
+    public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash, int maxWorkFactor, CancellationToken cancellationToken)
+    {
         if (maxWorkFactor is < MinWorkFactor or > MaxWorkFactor)
             throw new ArgumentOutOfRangeException(nameof(maxWorkFactor), maxWorkFactor, $"The work factor must be between {MinWorkFactor} and {MaxWorkFactor} (inclusive)");
 
         if (!TryParseHash(hash, out var info) || info.WorkFactor > maxWorkFactor)
             return false;
 
-        return BcryptImplementation.Verify(password, hash);
+        return BcryptImplementation.Verify(password, hash, cancellationToken);
     }
 
     /// <summary>Parses a BCrypt hash and returns its revision and work factor.</summary>
@@ -279,6 +422,14 @@ public static partial class Bcrypt
     /// <param name="version">The desired BCrypt revision.</param>
     /// <returns><see langword="true"/> if the hash should be replaced; otherwise, <see langword="false"/>.</returns>
     /// <exception cref="FormatException">The hash is not a valid BCrypt hash format.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="workFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="version"/> is <see cref="BcryptVersion.Revision2"/> or <see cref="BcryptVersion.Revision2X"/>, neither of which can be generated.</exception>
+    /// <remarks>
+    /// A hash whose work factor is higher than <paramref name="workFactor"/> is never replaced, whatever its revision, because
+    /// the new hash would be easier to attack. The exception is <c>$2x$</c>, which this library cannot verify. A hash whose
+    /// work factor is lower is always replaced. When the work factors are the same, the hash is replaced if its revision is not
+    /// <paramref name="version"/>; <c>$2b$</c> and <c>$2y$</c> are the same revision.
+    /// </remarks>
     public static bool NeedsRehash(string hash, int workFactor = DefaultWorkFactor, BcryptVersion version = BcryptVersion.Revision2B)
     {
         ArgumentNullException.ThrowIfNull(hash);
@@ -291,14 +442,34 @@ public static partial class Bcrypt
     /// <param name="version">The desired BCrypt revision.</param>
     /// <returns><see langword="true"/> if the hash should be replaced; otherwise, <see langword="false"/>.</returns>
     /// <exception cref="FormatException">The hash is not a valid BCrypt hash format.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="workFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="version"/> is <see cref="BcryptVersion.Revision2"/> or <see cref="BcryptVersion.Revision2X"/>, neither of which can be generated.</exception>
+    /// <remarks>
+    /// A hash whose work factor is higher than <paramref name="workFactor"/> is never replaced, whatever its revision, because
+    /// the new hash would be easier to attack. The exception is <c>$2x$</c>, which this library cannot verify. A hash whose
+    /// work factor is lower is always replaced. When the work factors are the same, the hash is replaced if its revision is not
+    /// <paramref name="version"/>; <c>$2b$</c> and <c>$2y$</c> are the same revision.
+    /// </remarks>
     public static bool NeedsRehash(ReadOnlySpan<char> hash, int workFactor = DefaultWorkFactor, BcryptVersion version = BcryptVersion.Revision2B)
     {
         if (workFactor is < MinWorkFactor or > MaxWorkFactor)
             throw new ArgumentOutOfRangeException(nameof(workFactor), workFactor, $"The work factor must be between {MinWorkFactor} and {MaxWorkFactor} (inclusive)");
 
+        // The new hash is created with this version: reject the ones that GenerateSalt rejects
+        _ = ToMinorRevision(version);
+
         var hashInfo = ParseHash(hash);
-        return hashInfo.WorkFactor != workFactor || hashInfo.Version != version;
+        if (hashInfo.Version is BcryptVersion.Revision2X)
+            return true;
+
+        if (hashInfo.WorkFactor != workFactor)
+            return hashInfo.WorkFactor < workFactor;
+
+        return GetEquivalentVersion(hashInfo.Version) != GetEquivalentVersion(version);
     }
+
+    /// <summary>The revisions <c>$2b$</c> and <c>$2y$</c> are the same algorithm, named by two implementations.</summary>
+    private static BcryptVersion GetEquivalentVersion(BcryptVersion version) => version is BcryptVersion.Revision2Y ? BcryptVersion.Revision2B : version;
 
     internal const string Revision2XNotSupportedMessage =
         "The '$2x$' revision is not supported. It exists to reproduce the crypt_blowfish sign-extension bug, " +

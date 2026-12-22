@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Meziantou.Framework.Hashing.Tests;
 
 // BLAKE2b (RFC 7693)
@@ -30,7 +32,7 @@ public sealed class Blake2bTests
         Assert.Equal(expected, Convert.ToHexStringLower(Blake2b.HashData(data, hashSize)));
 
         // The same digest when the data is appended in parts that are smaller than a block, of a block or larger
-        var blake2b = new Blake2b(hashSize);
+        using var blake2b = new Blake2b(hashSize);
         foreach (var partLength in (int[])[1, 7, 127, 128, 129, 300])
         {
             for (var i = 0; i < length; i += partLength)
@@ -60,17 +62,98 @@ public sealed class Blake2bTests
         var digest = Blake2b.HashData("abc"u8, hashSize: 32);
 
         // The same digest, with the data appended in several parts
-        var blake2b = new Blake2b(hashSize: 32);
+        using var blake2b = new Blake2b(hashSize: 32);
         blake2b.AppendData("a"u8);
         blake2b.AppendData("bc"u8);
         Assert.Equal(digest, blake2b.GetHashAndReset());
         #endregion
     }
 
+    // The key is 00 01 02 .., the salt 80 81 .. and the personalization string 40 41 ..: the first rows are test vectors of the
+    // BLAKE2 project (blake2b-kat.txt), and all the values are computed by hashlib.blake2b of Python
+    [Theory]
+    [InlineData(0, 64, 64, 0, 0, "10ebb67700b1868efb4417987acf4690ae9d972fb7a590c2f02871799aaa4786b5e996e8f0f4eb981fc214b005f42d2ff4233499391653df7aefcbc13fc51568")]
+    [InlineData(1, 64, 64, 0, 0, "961f6dd1e4dd30f63901690c512e78e4b45e4742ed197c3c5e45c549fd25f2e4187b0bc9fe30492b16b0d0bc4ef9b0f34c7003fac09a5ef1532e69430234cebd")]
+    [InlineData(3, 32, 16, 0, 0, "d9ee8ce577dcfe6b083fd02d89e5140c944d9dbc8be3eb1cb695fd67d6e67aa2")]
+    [InlineData(128, 64, 1, 16, 16, "32b0ba59598ac7be3de827ca0be4f12c5c6e912cc7d641a351303d338890bc15a2f44879a2f8b5de3e0daadfa4b17f473a9df744427b51969c3a6c373a60b406")]
+    [InlineData(129, 20, 0, 8, 5, "56d536179765427c70f98b406c96507c2efd5d96")]
+    [InlineData(0, 16, 0, 0, 16, "9a64f729b1a948c08f50d629afabd801")]
+    [InlineData(1000, 48, 33, 16, 3, "0fd00888bfec90f08759e9655553dca703fdf07605010c3144094ed599a1b4db5f8c10d0f4e7debb3cfd2bc430f01b2f")]
+    public async Task Hash_KeySaltAndPersonalization(int length, int hashSize, int keyLength, int saltLength, int personalizationLength, string expected)
+    {
+        var data = Enumerable.Range(0, length).Select(i => (byte)(i % 251)).ToArray();
+        var key = Enumerable.Range(0, keyLength).Select(i => (byte)i).ToArray();
+        var salt = Enumerable.Range(0x80, saltLength).Select(i => (byte)i).ToArray();
+        var personalization = Enumerable.Range(0x40, personalizationLength).Select(i => (byte)i).ToArray();
+        Assert.Equal(expected, Convert.ToHexStringLower(Blake2b.HashData(data, hashSize, key, salt, personalization)));
+
+        var destination = new byte[hashSize];
+        Blake2b.HashData(data, destination, key, salt, personalization);
+        Assert.Equal(expected, Convert.ToHexStringLower(destination));
+
+        Assert.Equal(expected, Convert.ToHexStringLower(Blake2b.HashData(new MemoryStream(data), hashSize, key, salt, personalization)));
+        Assert.Equal(expected, Convert.ToHexStringLower(await Blake2b.HashDataAsync(new MemoryStream(data), hashSize, key, salt, personalization, global::Xunit.TestContext.Current.CancellationToken)));
+
+        // The reset restores the key: the second digest is the same
+        using var blake2b = new Blake2b(hashSize, key, salt, personalization);
+        for (var iteration = 0; iteration < 2; iteration++)
+        {
+            for (var i = 0; i < length; i += 7)
+            {
+                blake2b.AppendData(data.AsSpan(i, Math.Min(7, length - i)));
+            }
+
+            Assert.Equal(expected, Convert.ToHexStringLower(blake2b.GetHashAndReset()));
+        }
+    }
+
+    [Fact]
+    public void Blake2b_Keyed()
+    {
+        #region Blake2b_Keyed
+        var key = RandomNumberGenerator.GetBytes(32);
+        var message = "the message to authenticate"u8;
+
+        // A code of 32 bytes. The personalization string separates the uses of the same key (at most 16 bytes).
+        var code = Blake2b.HashData(message, hashSize: 32, key, personalization: "My Application"u8);
+
+        // To verify a message, compute the code again and compare in constant time
+        var expected = Blake2b.HashData(message, hashSize: 32, key, personalization: "My Application"u8);
+        Assert.True(CryptographicOperations.FixedTimeEquals(code, expected));
+        #endregion
+
+        Assert.NotEqual(code, Blake2b.HashData(message, hashSize: 32, key));
+        Assert.NotEqual(code, Blake2b.HashData(message, hashSize: 32));
+    }
+
+    [Fact]
+    public void KeySaltAndPersonalization_TooLong_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("key", () => new Blake2b(32, new byte[65]));
+        Assert.Throws<ArgumentOutOfRangeException>("salt", () => new Blake2b(32, [], new byte[17]));
+        Assert.Throws<ArgumentOutOfRangeException>("personalization", () => new Blake2b(32, [], [], new byte[17]));
+        Assert.Throws<ArgumentOutOfRangeException>("key", () => Blake2b.HashData([], 32, new byte[65]));
+        Assert.Throws<ArgumentOutOfRangeException>("key", () => Blake2b.HashData([], new byte[32], new byte[65]));
+        Assert.Throws<ArgumentOutOfRangeException>("key", () => Blake2b.HashData(Stream.Null, 32, new byte[65]));
+        Assert.Throws<ArgumentOutOfRangeException>("hashSize", () => new Blake2b(65, [1]));
+        Assert.Throws<ArgumentOutOfRangeException>("destination", () => Blake2b.HashData([], new byte[65], [1]));
+    }
+
+    [Fact]
+    public void Dispose_ClearsTheKeyAndPreventsTheUseOfTheInstance()
+    {
+        var blake2b = new Blake2b(32, [1, 2, 3]);
+        blake2b.Dispose();
+        blake2b.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => blake2b.AppendData([1]));
+        Assert.Throws<ObjectDisposedException>(() => blake2b.GetHashAndReset());
+        Assert.Throws<ObjectDisposedException>(() => blake2b.GetHashAndReset(new byte[32]));
+    }
+
     [Fact]
     public void GetHashAndReset_StartsANewDigestOfTheSameSize()
     {
-        var blake2b = new Blake2b(48);
+        using var blake2b = new Blake2b(48);
         Assert.Equal(48, blake2b.HashSize);
         blake2b.AppendData([1, 2, 3]);
         Assert.Equal(Blake2b.HashData([1, 2, 3], 48), blake2b.GetHashAndReset());
@@ -83,7 +166,8 @@ public sealed class Blake2bTests
     [Fact]
     public void DefaultHashSize_Is64()
     {
-        Assert.Equal(64, new Blake2b().HashSize);
+        using var blake2b = new Blake2b();
+        Assert.Equal(64, blake2b.HashSize);
         Assert.HasCount(64, Blake2b.HashData("abc"u8));
     }
 
@@ -100,7 +184,7 @@ public sealed class Blake2bTests
     [Fact]
     public void GetHashAndReset_DestinationOfAnotherLength_Throws()
     {
-        var blake2b = new Blake2b(32);
+        using var blake2b = new Blake2b(32);
         Assert.Throws<ArgumentException>("destination", () => blake2b.GetHashAndReset(new byte[31]));
     }
 }

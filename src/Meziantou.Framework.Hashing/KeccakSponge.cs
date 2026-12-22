@@ -39,8 +39,6 @@ internal struct KeccakSponge
     private KeccakLanes _lanes;
     private readonly int _rate;
     private readonly int _rounds;
-    private readonly byte _domainSeparation;
-
     // The position of the next byte in the current block; while squeezing, _rate means that the block is consumed
     private int _position;
     private bool _squeezing;
@@ -55,9 +53,12 @@ internal struct KeccakSponge
         Debug.Assert(rounds is > 0 and <= 24);
         Debug.Assert(domainSeparation != 0);
         _rate = rate;
-        _domainSeparation = domainSeparation;
+        DomainSeparation = domainSeparation;
         _rounds = rounds;
     }
+
+    /// <summary>Gets or sets the domain separation byte, which contains the first bit of the padding: it is used by the first call to <see cref="Squeeze"/>.</summary>
+    public byte DomainSeparation { get; set; }
 
     /// <summary>Gets a value indicating whether the output is being squeezed: no more data can be absorbed.</summary>
     public readonly bool IsSqueezing => _squeezing;
@@ -90,15 +91,30 @@ internal struct KeccakSponge
                 continue;
             }
 
-            var count = Math.Min(rate - position, data.Length);
-            for (var i = 0; i < count; i++)
+            var part = data[..Math.Min(rate - position, data.Length)];
+            data = data[part.Length..];
+
+            // The bytes up to the next lane, the whole lanes, then the remaining bytes
+            while (!part.IsEmpty && (position & 7) != 0)
             {
-                var index = position + i;
-                lanes[index >> 3] ^= (ulong)data[i] << ((index & 7) << 3);
+                lanes[position >> 3] ^= (ulong)part[0] << ((position & 7) << 3);
+                position++;
+                part = part[1..];
             }
 
-            position += count;
-            data = data[count..];
+            while (part.Length >= 8)
+            {
+                lanes[position >> 3] ^= BinaryPrimitives.ReadUInt64LittleEndian(part);
+                position += 8;
+                part = part[8..];
+            }
+
+            foreach (var value in part)
+            {
+                lanes[position >> 3] ^= (ulong)value << ((position & 7) << 3);
+                position++;
+            }
+
             if (position == rate)
             {
                 Permute(lanes, _rounds);
@@ -132,7 +148,7 @@ internal struct KeccakSponge
         if (!_squeezing)
         {
             // FIPS 202 §5.1 pad10*1, with the domain separation bits before it (the last bit is in the last byte of the block)
-            lanes[position >> 3] ^= (ulong)_domainSeparation << ((position & 7) << 3);
+            lanes[position >> 3] ^= (ulong)DomainSeparation << ((position & 7) << 3);
             lanes[(rate - 1) >> 3] ^= 0x80UL << (((rate - 1) & 7) << 3);
             Permute(lanes, _rounds);
             position = 0;
@@ -160,15 +176,29 @@ internal struct KeccakSponge
                 continue;
             }
 
-            var count = Math.Min(rate - position, output.Length);
-            for (var i = 0; i < count; i++)
+            var part = output[..Math.Min(rate - position, output.Length)];
+            output = output[part.Length..];
+
+            // The bytes up to the next lane, the whole lanes, then the remaining bytes
+            while (!part.IsEmpty && (position & 7) != 0)
             {
-                var index = position + i;
-                output[i] = (byte)(lanes[index >> 3] >> ((index & 7) << 3));
+                part[0] = (byte)(lanes[position >> 3] >> ((position & 7) << 3));
+                position++;
+                part = part[1..];
             }
 
-            position += count;
-            output = output[count..];
+            while (part.Length >= 8)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(part, lanes[position >> 3]);
+                position += 8;
+                part = part[8..];
+            }
+
+            foreach (ref var value in part)
+            {
+                value = (byte)(lanes[position >> 3] >> ((position & 7) << 3));
+                position++;
+            }
         }
 
         _position = position;
@@ -182,11 +212,36 @@ internal struct KeccakSponge
         _squeezing = false;
     }
 
+    /// <summary>Gets the round constants of ι for the last <paramref name="rounds"/> rounds of Keccak-f[1600].</summary>
+    internal static ReadOnlySpan<ulong> GetRoundConstants(int rounds) => RoundConstants.AsSpan(24 - rounds);
+
+    /// <summary>Keccak-p[1600, n<sub>r</sub>] with the fastest implementation for the processor.</summary>
+    private static void Permute(Span<ulong> state, int rounds)
+    {
+#if NET11_0_OR_GREATER
+        if (KeccakArmSha3Operations.IsSupported)
+        {
+            PermuteArmSha3(state, rounds);
+            return;
+        }
+#endif
+
+        PermuteScalar(state, rounds);
+    }
+
+#if NET11_0_OR_GREATER
+    /// <summary><see cref="PermuteScalar"/> with the SHA-3 instructions of Arm64: the state is in the low half of the vectors.</summary>
+    internal static void PermuteArmSha3(Span<ulong> state, int rounds)
+    {
+        KeccakVectorPermutation.PermuteSingle<KeccakArmSha3Operations>(state, rounds);
+    }
+#endif
+
     /// <summary>
     /// Keccak-p[1600, n<sub>r</sub>] (FIPS 202 §3.3): the last <paramref name="rounds"/> rounds of Keccak-f[1600] (rounds
     /// 24 - n<sub>r</sub> to 23), each round being ι ∘ χ ∘ π ∘ ρ ∘ θ. The lane A[x, y] is at index x + 5y.
     /// </summary>
-    internal static void Permute(Span<ulong> state, int rounds)
+    internal static void PermuteScalar(Span<ulong> state, int rounds)
     {
         Debug.Assert(state.Length == 25);
         var a00 = state[0];

@@ -13,15 +13,15 @@ For instance, the SHA-3 types of `System.Security.Cryptography` use the cryptogr
 | --- | --- | --- | --- |
 | Store passwords | BCrypt | [Bcrypt](cref:Meziantou.Framework.Hashing.Bcrypt) | [BCrypt](03-Bcrypt.md) |
 | Store passwords, derive keys from passwords | Argon2d, Argon2i, Argon2id (RFC 9106) | [Argon2](cref:Meziantou.Framework.Hashing.Argon2) | [Argon2](04-Argon2.md) |
-| Hash data, authenticate messages | SHA3-224/256/384/512, SHAKE128/256, cSHAKE128/256, KMAC128/256, TurboSHAKE128/256, KT128/KT256, BLAKE2b | [Sha3](cref:Meziantou.Framework.Hashing.Sha3), [Shake](cref:Meziantou.Framework.Hashing.Shake), [Kmac](cref:Meziantou.Framework.Hashing.Kmac), [TurboShake](cref:Meziantou.Framework.Hashing.TurboShake), [KangarooTwelve](cref:Meziantou.Framework.Hashing.KangarooTwelve), [Blake2b](cref:Meziantou.Framework.Hashing.Blake2b) | [Cryptographic hashes](05-CryptographicHashes.md) |
-| Detect accidental changes | CRC-32 (zlib, gzip, ZIP, PNG), Adler-32 (zlib) | [Crc32](cref:Meziantou.Framework.Hashing.Crc32), [Adler32](cref:Meziantou.Framework.Hashing.Adler32) | [Checksums](06-Checksums.md) |
+| Hash data, authenticate messages | SHA3-224/256/384/512, SHAKE128/256, cSHAKE128/256, KMAC128/256, KMACXOF128/256, TurboSHAKE128/256, KT128/KT256, BLAKE2b | [Sha3](cref:Meziantou.Framework.Hashing.Sha3), [Shake](cref:Meziantou.Framework.Hashing.Shake), [Kmac](cref:Meziantou.Framework.Hashing.Kmac), [KmacXof](cref:Meziantou.Framework.Hashing.KmacXof), [TurboShake](cref:Meziantou.Framework.Hashing.TurboShake), [KangarooTwelve](cref:Meziantou.Framework.Hashing.KangarooTwelve), [Blake2b](cref:Meziantou.Framework.Hashing.Blake2b) | [Cryptographic hashes](05-CryptographicHashes.md) |
+| Detect accidental changes | CRC-32 (zlib, gzip, ZIP, PNG), CRC-32C (iSCSI, SCTP, Snappy), Adler-32 (zlib) | [Crc32](cref:Meziantou.Framework.Hashing.Crc32), [Crc32C](cref:Meziantou.Framework.Hashing.Crc32C), [Adler32](cref:Meziantou.Framework.Hashing.Adler32) | [Checksums](06-Checksums.md) |
 
 ## Things to know
 
 - The implementations are tested against the test vectors of their specifications, but they have not been audited.
 - The package replaces `Meziantou.Framework.Bcrypt`: the BCrypt types keep their names, in the [Meziantou.Framework.Hashing](cref:Meziantou.Framework.Hashing) namespace.
-- [Crc32](cref:Meziantou.Framework.Hashing.Crc32) and [Adler32](cref:Meziantou.Framework.Hashing.Adler32) use the vector and CRC instructions of the processor when they are available.
-- [Argon2](cref:Meziantou.Framework.Hashing.Argon2) uses the 128-bit vector instructions of the processor (AdvSimd on Arm64, SSE2 on x64) when they are available.
+- The checksums, [Argon2](cref:Meziantou.Framework.Hashing.Argon2), [KangarooTwelve](cref:Meziantou.Framework.Hashing.KangarooTwelve) and, on Arm64 processors with the SHA-3 instructions, the other functions based on Keccak use the vector instructions of the processor when they are available. The result is the same without them.
+- The keys, the passwords and the intermediate states that depend on them are cleared from the memory after each computation. The copies that the application or the runtime makes, such as the `string` of a password, are not.
 
 ## Namespace
 

@@ -5,8 +5,8 @@
     <RootNamespace>Meziantou.Framework.Hashing</RootNamespace>
     <Version>1.0.6</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>Fully managed hash algorithms: password hashing and key derivation (BCrypt, Argon2), cryptographic hashes (SHA-3, SHAKE, cSHAKE, KMAC, TurboSHAKE, KangarooTwelve, BLAKE2b) and checksums (CRC-32, Adler-32).</Description>
-    <PackageTags>hash;hashing;password;bcrypt;argon2;sha3;shake;cshake;kmac;turboshake;kangarootwelve;blake2b;crc32;adler32;checksum;cryptography</PackageTags>
+    <Description>Fully managed hash algorithms: password hashing and key derivation (BCrypt, Argon2), cryptographic hashes (SHA-3, SHAKE, cSHAKE, KMAC, TurboSHAKE, KangarooTwelve, BLAKE2b) and checksums (CRC-32, CRC-32C, Adler-32).</Description>
+    <PackageTags>hash;hashing;password;bcrypt;argon2;sha3;shake;cshake;kmac;turboshake;kangarootwelve;blake2b;crc32;crc32c;adler32;checksum;cryptography</PackageTags>
 
     <!-- Every public member must be documented -->
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>

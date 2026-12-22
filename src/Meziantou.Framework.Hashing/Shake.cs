@@ -16,7 +16,7 @@ namespace Meziantou.Framework.Hashing;
 /// </para>
 /// <para>Instances are not thread-safe.</para>
 /// </remarks>
-public sealed class Shake
+public sealed class Shake : IIncrementalHash
 {
     private readonly KeccakSponge _initialState;
     private KeccakSponge _sponge;
@@ -78,6 +78,30 @@ public sealed class Shake
         _sponge = _initialState;
     }
 
+    /// <summary>Computes the output for the appended data, then resets the instance so that it can hash new data.</summary>
+    /// <param name="outputLength">The length of the output, in bytes.</param>
+    /// <returns>The output, of <paramref name="outputLength"/> bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="outputLength"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The start of the output was read: call <see cref="Read"/> to read the rest, or <see cref="Reset"/> to hash new data.</exception>
+    public byte[] GetHashAndReset(int outputLength)
+    {
+        var destination = Keccak.AllocateOutput(outputLength);
+        GetHashAndReset(destination);
+        return destination;
+    }
+
+    /// <summary>Computes the output for the appended data into a buffer, then resets the instance so that it can hash new data.</summary>
+    /// <param name="destination">The buffer to fill with the output.</param>
+    /// <exception cref="InvalidOperationException">The start of the output was read: call <see cref="Read"/> to read the rest, or <see cref="Reset"/> to hash new data.</exception>
+    public void GetHashAndReset(Span<byte> destination)
+    {
+        if (_sponge.IsSqueezing)
+            throw new InvalidOperationException("The start of the output has been read. Call Reset to hash new data.");
+
+        Read(destination);
+        Reset();
+    }
+
     /// <summary>Computes the output of SHAKE or cSHAKE for data.</summary>
     /// <param name="securityStrength">The security strength, in bits: 128 (SHAKE128, cSHAKE128) or 256 (SHAKE256, cSHAKE256).</param>
     /// <param name="source">The data to hash.</param>
@@ -103,5 +127,44 @@ public sealed class Shake
     public static void HashData(int securityStrength, ReadOnlySpan<byte> source, Span<byte> destination, ReadOnlySpan<byte> functionName = default, ReadOnlySpan<byte> customization = default)
     {
         Keccak.CShake(securityStrength, source, destination, functionName, customization);
+    }
+
+    /// <summary>Computes the output of SHAKE or cSHAKE of the content of a stream.</summary>
+    /// <param name="securityStrength">The security strength, in bits: 128 (SHAKE128, cSHAKE128) or 256 (SHAKE256, cSHAKE256).</param>
+    /// <param name="source">The stream to hash, read from its current position to its end.</param>
+    /// <param name="outputLength">The length of the output, in bytes.</param>
+    /// <param name="functionName">The function name N of cSHAKE, reserved for the functions defined by NIST; usually empty.</param>
+    /// <param name="customization">The customization string S of cSHAKE.</param>
+    /// <returns>The output, of <paramref name="outputLength"/> bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="securityStrength"/> is not 128 or 256, or <paramref name="outputLength"/> is negative.</exception>
+    public static byte[] HashData(int securityStrength, Stream source, int outputLength, ReadOnlySpan<byte> functionName = default, ReadOnlySpan<byte> customization = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfNegative(outputLength);
+        var hash = new Shake(securityStrength, functionName, customization);
+        StreamHashing.AppendStream(hash, source);
+        return hash.GetHashAndReset(outputLength);
+    }
+
+    /// <summary>Computes the output of SHAKE or cSHAKE of the content of a stream.</summary>
+    /// <param name="securityStrength">The security strength, in bits: 128 (SHAKE128, cSHAKE128) or 256 (SHAKE256, cSHAKE256).</param>
+    /// <param name="source">The stream to hash, read from its current position to its end.</param>
+    /// <param name="outputLength">The length of the output, in bytes.</param>
+    /// <param name="functionName">The function name N of cSHAKE, reserved for the functions defined by NIST; usually empty.</param>
+    /// <param name="customization">The customization string S of cSHAKE.</param>
+    /// <param name="cancellationToken">A token to stop reading the stream.</param>
+    /// <returns>The output, of <paramref name="outputLength"/> bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="securityStrength"/> is not 128 or 256, or <paramref name="outputLength"/> is negative.</exception>
+    public static ValueTask<byte[]> HashDataAsync(int securityStrength, Stream source, int outputLength, ReadOnlySpan<byte> functionName = default, ReadOnlySpan<byte> customization = default, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfNegative(outputLength);
+        return HashStreamAsync(new Shake(securityStrength, functionName, customization), source, outputLength, cancellationToken);
+    }
+
+    private static async ValueTask<byte[]> HashStreamAsync(Shake hash, Stream source, int outputLength, CancellationToken cancellationToken)
+    {
+        await StreamHashing.AppendStreamAsync(hash, source, cancellationToken).ConfigureAwait(false);
+        return hash.GetHashAndReset(outputLength);
     }
 }

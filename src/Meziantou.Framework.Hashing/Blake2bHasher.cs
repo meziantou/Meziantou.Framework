@@ -38,9 +38,40 @@ internal struct Blake2bHasher
         Reset(hashSize);
     }
 
+    /// <summary>
+    /// Starts the computation of a digest of <paramref name="hashSize"/> bytes with a key, a salt and a personalization string,
+    /// which can be empty. A salt or a personalization string shorter than its field is padded with zeros.
+    /// </summary>
+    public Blake2bHasher(int hashSize, ReadOnlySpan<byte> key, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> personalization)
+    {
+        Reset(hashSize);
+
+        // The parameter block (RFC 7693 section 2.5 and BLAKE2 section 2.5): the key length is its byte 1, the salt its bytes
+        // 32 to 47, and the personalization string its bytes 48 to 63
+        _state[0] ^= (ulong)key.Length << 8;
+        Span<byte> field = stackalloc byte[Blake2b.MaxSaltSize];
+        salt.CopyTo(field);
+        _state[4] ^= BinaryPrimitives.ReadUInt64LittleEndian(field);
+        _state[5] ^= BinaryPrimitives.ReadUInt64LittleEndian(field[8..]);
+        field.Clear();
+        personalization.CopyTo(field);
+        _state[6] ^= BinaryPrimitives.ReadUInt64LittleEndian(field);
+        _state[7] ^= BinaryPrimitives.ReadUInt64LittleEndian(field[8..]);
+
+        // RFC 7693 section 3.3: the key, padded with zeros, is the first block of the message. It stays in the buffer until
+        // more data is appended, because it is the last block when the message is empty.
+        if (!key.IsEmpty)
+        {
+            Span<byte> buffer = _buffer;
+            buffer.Clear();
+            key.CopyTo(buffer);
+            _bufferLength = BlockSize;
+        }
+    }
+
     public readonly int HashSize => _hashSize;
 
-    /// <summary>Restarts the computation of a digest of <paramref name="hashSize"/> bytes (RFC 7693 section 3.3, the parameter block).</summary>
+    /// <summary>Restarts the computation of a digest of <paramref name="hashSize"/> bytes, without a key (RFC 7693 section 3.3, the parameter block).</summary>
     public void Reset(int hashSize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(hashSize, 1);
@@ -107,7 +138,7 @@ internal struct Blake2bHasher
         AppendData(bytes);
     }
 
-    /// <summary>Computes the digest into <paramref name="destination"/>, whose length must be <see cref="HashSize"/>, and restarts the computation of a new digest of the same size.</summary>
+    /// <summary>Computes the digest into <paramref name="destination"/>, whose length must be <see cref="HashSize"/>, and restarts the computation of a new digest of the same size, without a key.</summary>
     public void GetHashAndReset(Span<byte> destination)
     {
         if (destination.Length != _hashSize)
@@ -127,7 +158,19 @@ internal struct Blake2bHasher
         }
 
         digest[..destination.Length].CopyTo(destination);
+
+        // The digest can be shorter than the state, and the buffer contains the end of the message
+        digest.Clear();
+        buffer.Clear();
         Reset(_hashSize);
+    }
+
+    /// <summary>Clears the state and the buffer, which may depend on secret data. The hasher cannot be used anymore.</summary>
+    public void Clear()
+    {
+        ((Span<ulong>)_state).Clear();
+        ((Span<byte>)_buffer).Clear();
+        _bufferLength = 0;
     }
 
     private void IncrementCounter(int length)

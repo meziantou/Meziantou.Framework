@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.Collections;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -164,15 +165,50 @@ public readonly struct YamlElement : IEquatable<YamlElement>
         return ValueEquals(text.AsSpan());
     }
 
-    /// <summary>Parses the plain scalar as a 64-bit integer, in the decimal notation.</summary>
+    /// <summary>
+    /// Parses the plain scalar as a 64-bit integer of the core schema: decimal, such as <c>-12</c>, hexadecimal, such as
+    /// <c>0x1F</c>, or octal, such as <c>0o17</c>.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when the scalar is another value, does not fit in 64 bits, or has another tag than <c>!!int</c>.
+    /// </returns>
     public bool TryGetInt64(out long value)
     {
         ref readonly var row = ref Row;
         value = 0;
-        return IsPlainRaw(in row, out var raw) && Utf8Parser.TryParse(raw, out value, out var consumed) && consumed == raw.Length;
+        if (!IsPlainRaw(in row, out var raw) || Tag is not (null or IntTag))
+            return false;
+
+        if (TryGetBitsPerDigit(raw, out var bitsPerDigit))
+        {
+            var magnitude = 0UL;
+            foreach (var c in raw[2..])
+            {
+                if (magnitude > (ulong)long.MaxValue >> bitsPerDigit)
+                    return false;
+
+                magnitude = (magnitude << bitsPerDigit) | (uint)GetDigit(c);
+            }
+
+            value = (long)magnitude;
+            return true;
+        }
+
+        if (!Utf8Parser.TryParse(raw, out long result, out var consumed) || consumed != raw.Length)
+            return false;
+
+        value = result;
+        return true;
     }
 
-    /// <summary>Parses the plain scalar as a floating-point number, including <c>.inf</c>, <c>-.inf</c> and <c>.nan</c>.</summary>
+    /// <summary>
+    /// Parses the plain scalar as a number of the core schema: a floating-point number, including <c>.inf</c>, <c>-.inf</c>
+    /// and <c>.nan</c>, or an integer in one of the notations of <see cref="TryGetInt64"/>.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when the scalar is another value, or has another tag than <c>!!float</c> and, for an
+    /// integer, <c>!!int</c>.
+    /// </returns>
     public bool TryGetDouble(out double value)
     {
         ref readonly var row = ref Row;
@@ -180,33 +216,55 @@ public readonly struct YamlElement : IEquatable<YamlElement>
         if (!IsPlainRaw(in row, out var raw))
             return false;
 
-        if (raw.SequenceEqual(".inf"u8) || raw.SequenceEqual("+.inf"u8) || raw.SequenceEqual(".Inf"u8) || raw.SequenceEqual("+.Inf"u8) || raw.SequenceEqual(".INF"u8) || raw.SequenceEqual("+.INF"u8))
+        var tag = Tag;
+        if (tag is not (null or FloatTag or IntTag))
+            return false;
+
+        if (TryGetBitsPerDigit(raw, out var bitsPerDigit))
         {
-            value = double.PositiveInfinity;
+            value = ReadDouble(raw[2..], bitsPerDigit);
             return true;
         }
 
-        if (raw.SequenceEqual("-.inf"u8) || raw.SequenceEqual("-.Inf"u8) || raw.SequenceEqual("-.INF"u8))
+        if (!IsDecimalNumber(raw, out var isInteger))
         {
-            value = double.NegativeInfinity;
-            return true;
+            if (tag is IntTag)
+                return false;
+
+            if (raw.SequenceEqual(".inf"u8) || raw.SequenceEqual("+.inf"u8) || raw.SequenceEqual(".Inf"u8) || raw.SequenceEqual("+.Inf"u8) || raw.SequenceEqual(".INF"u8) || raw.SequenceEqual("+.INF"u8))
+            {
+                value = double.PositiveInfinity;
+                return true;
+            }
+
+            if (raw.SequenceEqual("-.inf"u8) || raw.SequenceEqual("-.Inf"u8) || raw.SequenceEqual("-.INF"u8))
+            {
+                value = double.NegativeInfinity;
+                return true;
+            }
+
+            if (raw.SequenceEqual(".nan"u8) || raw.SequenceEqual(".NaN"u8) || raw.SequenceEqual(".NAN"u8))
+            {
+                value = double.NaN;
+                return true;
+            }
+
+            return false;
         }
 
-        if (raw.SequenceEqual(".nan"u8) || raw.SequenceEqual(".NaN"u8) || raw.SequenceEqual(".NAN"u8))
-        {
-            value = double.NaN;
-            return true;
-        }
+        if (tag is IntTag && !isInteger)
+            return false;
 
-        return Utf8Parser.TryParse(raw, out value, out var consumed) && consumed == raw.Length;
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>Parses the plain scalar as a boolean of the core schema: <c>true</c>, <c>True</c>, <c>TRUE</c>, <c>false</c>, <c>False</c>, <c>FALSE</c>.</summary>
+    /// <returns><see langword="false"/> when the scalar is another value, or has another tag than <c>!!bool</c>.</returns>
     public bool TryGetBoolean(out bool value)
     {
         ref readonly var row = ref Row;
         value = false;
-        if (!IsPlainRaw(in row, out var raw))
+        if (!IsPlainRaw(in row, out var raw) || Tag is not (null or BoolTag))
             return false;
 
         if (raw.SequenceEqual("true"u8) || raw.SequenceEqual("True"u8) || raw.SequenceEqual("TRUE"u8))
@@ -216,6 +274,101 @@ public readonly struct YamlElement : IEquatable<YamlElement>
         }
 
         return raw.SequenceEqual("false"u8) || raw.SequenceEqual("False"u8) || raw.SequenceEqual("FALSE"u8);
+    }
+
+    private const string IntTag = "tag:yaml.org,2002:int";
+    private const string FloatTag = "tag:yaml.org,2002:float";
+    private const string BoolTag = "tag:yaml.org,2002:bool";
+
+    // The hexadecimal and octal integers of the core schema, which have no sign: 0x[0-9a-fA-F]+ and 0o[0-7]+
+    private static bool TryGetBitsPerDigit(ReadOnlySpan<byte> raw, out int bitsPerDigit)
+    {
+        bitsPerDigit = 0;
+        if (raw.Length < 3 || raw[0] != '0')
+            return false;
+
+        if (raw[1] == 'x' && !raw[2..].ContainsAnyExcept(HexDigits))
+        {
+            bitsPerDigit = 4;
+        }
+        else if (raw[1] == 'o' && !raw[2..].ContainsAnyExceptInRange((byte)'0', (byte)'7'))
+        {
+            bitsPerDigit = 3;
+        }
+
+        return bitsPerDigit > 0;
+    }
+
+    private static readonly SearchValues<byte> HexDigits = SearchValues.Create("0123456789abcdefABCDEF"u8);
+
+    private static int GetDigit(byte c) => c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+
+    // Reads digits of 3 or 4 bits. The first 60 bits or more are kept, and the lowest bit tells whether one of the others is
+    // set, which is enough to round the number correctly: a double has 53 bits.
+    private static double ReadDouble(ReadOnlySpan<byte> digits, int bitsPerDigit)
+    {
+        var mantissa = 0UL;
+        var exponent = 0;
+        foreach (var c in digits)
+        {
+            var digit = (uint)GetDigit(c);
+            if (mantissa < 1UL << 60)
+            {
+                mantissa = (mantissa << bitsPerDigit) | digit;
+            }
+            else
+            {
+                mantissa |= digit == 0 ? 0u : 1u;
+
+                // An exponent of this size is an infinity already
+                exponent = Math.Min(exponent + bitsPerDigit, 1 << 20);
+            }
+        }
+
+        return Math.ScaleB(mantissa, exponent);
+    }
+
+    // The decimal numbers of the core schema: [-+]? ( \. [0-9]+ | [0-9]+ ( \. [0-9]* )? ) ( [eE] [-+]? [0-9]+ )?
+    private static bool IsDecimalNumber(ReadOnlySpan<byte> raw, out bool isInteger)
+    {
+        isInteger = false;
+        var position = SkipSign(raw, 0);
+        var integerEnd = SkipDigits(raw, position);
+        var digitCount = integerEnd - position;
+        position = integerEnd;
+        if (position < raw.Length && raw[position] == '.')
+        {
+            position++;
+            var fractionEnd = SkipDigits(raw, position);
+            digitCount += fractionEnd - position;
+            position = fractionEnd;
+        }
+
+        if (digitCount == 0)
+            return false;
+
+        if (position < raw.Length && raw[position] is (byte)'e' or (byte)'E')
+        {
+            var exponentStart = SkipSign(raw, position + 1);
+            position = SkipDigits(raw, exponentStart);
+            if (position == exponentStart)
+                return false;
+        }
+
+        isInteger = position == integerEnd;
+        return position == raw.Length;
+
+        static int SkipSign(ReadOnlySpan<byte> raw, int position) => position < raw.Length && raw[position] is (byte)'+' or (byte)'-' ? position + 1 : position;
+
+        static int SkipDigits(ReadOnlySpan<byte> raw, int position)
+        {
+            while (position < raw.Length && char.IsAsciiDigit((char)raw[position]))
+            {
+                position++;
+            }
+
+            return position;
+        }
     }
 
     /// <summary>Gets a value indicating whether the node is a null of the core schema: an empty plain scalar, <c>~</c> or <c>null</c>, without tag.</summary>

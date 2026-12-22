@@ -1,26 +1,30 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Zip;
 
 /// <summary>
-/// The deflate or Deflate64 decoder of a streamed entry of the forward-only reader: when the data end, the bytes the decoder
-/// read after them go back to the input, which is then at the data descriptor. Disposing the stream of the entry does not
-/// release the decoder: the reader decodes the rest of the data to find the descriptor, then calls <see cref="Release"/>.
+/// The deflate or Deflate64 data of a streamed entry of the forward-only reader: when the data end, the bytes the decoder
+/// read after them go back to the input, which is then at the data descriptor. The reader owns the decoder, which it uses for
+/// several entries: disposing the stream of an entry does not dispose it, as the reader decodes the rest of the data to find
+/// the descriptor.
 /// </summary>
 internal sealed class ZipDeflateEndStream : ReadOnlyStreamBase
 {
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the input")]
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the input")]
     private readonly PushbackStream _input;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Released by Release, once the reader found the end of the data")]
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the decoder")]
     private readonly Deflate64DecoderStream _decoder;
     private bool _ended;
 
-    public ZipDeflateEndStream(PushbackStream input, bool deflate64)
+    /// <param name="input">The input of the decoder, at the start of the data.</param>
+    /// <param name="decoder">The decoder.</param>
+    public ZipDeflateEndStream(PushbackStream input, Deflate64DecoderStream decoder)
     {
         _input = input;
-        _decoder = new Deflate64DecoderStream(new NonClosingStream(input), deflate64, leaveOpen: false);
+        _decoder = decoder;
     }
 
     protected override int ReadCore(Span<byte> buffer)
@@ -31,25 +35,32 @@ internal sealed class ZipDeflateEndStream : ReadOnlyStreamBase
         var read = _decoder.Read(buffer);
         if (read is 0)
         {
-            if (!_decoder.IsCompleted)
-                throw new InvalidDataException("The deflate data of the zip entry are truncated.");
-
-            _ended = true;
-            _input.Unread(_decoder.GetUnconsumedInput().Span);
+            End();
         }
 
         return read;
     }
 
-    /// <summary>Decodes and discards the rest of the data.</summary>
-    public void SkipToEnd()
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        var buffer = new byte[16 * 1024];
-        while (Read(buffer) > 0)
+        if (_ended || buffer.IsEmpty)
+            return 0;
+
+        var read = await _decoder.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        if (read is 0)
         {
+            End();
         }
+
+        return read;
     }
 
-    /// <summary>Releases the decoder (called by the reader, not by the stream of the entry).</summary>
-    public void Release() => _decoder.Dispose();
+    private void End()
+    {
+        if (!_decoder.IsCompleted)
+            throw new InvalidDataException("The deflate data of the zip entry are truncated.");
+
+        _ended = true;
+        _input.Unread(_decoder.GetUnconsumedInput().Span);
+    }
 }

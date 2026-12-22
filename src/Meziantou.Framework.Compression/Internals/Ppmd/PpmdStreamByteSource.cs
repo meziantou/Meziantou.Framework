@@ -25,6 +25,29 @@ internal sealed class PpmdStreamByteSource : PpmdByteSource
         return ReadByteSlow();
     }
 
+    /// <summary>Gets a value indicating whether <paramref name="count"/> bytes can be read without reading the stream, because they are in the buffer or because the stream ended.</summary>
+    public bool HasInput(int count) => _length - _position >= count || _endOfStream;
+
+    /// <summary>Reads the stream asynchronously until <see cref="HasInput"/> returns <see langword="true"/> for <paramref name="count"/> bytes (at most the size of the buffer).</summary>
+    public async ValueTask FillAsync(int count, CancellationToken cancellationToken)
+    {
+        while (!HasInput(count))
+        {
+            _buffer.AsSpan(_position, _length - _position).CopyTo(_buffer);
+            _length -= _position;
+            _position = 0;
+            var read = await _stream.ReadAsync(_buffer.AsMemory(_length), cancellationToken).ConfigureAwait(false);
+            if (read <= 0)
+            {
+                _endOfStream = true;
+            }
+            else
+            {
+                _length += read;
+            }
+        }
+    }
+
     private int ReadByteSlow()
     {
         if (_endOfStream)

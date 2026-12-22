@@ -9,22 +9,17 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// of bytes before it (and, for a stored entry that is not encrypted, its CRC-32 and its uncompressed size are the ones of
 /// these bytes), and it is followed by the signature of a header. Content that contains such a descriptor is read
 /// incorrectly; it is very unlikely by chance (the size must match), as SharpCompress and Info-ZIP assume too.
-/// The bytes read past the descriptor go back to the input.
+/// The content is read from the buffer of the input, which is then at the byte that follows the descriptor.
 /// </summary>
 internal sealed class ZipDescriptorScanStream : ReadOnlyStreamBase
 {
-    private const int BufferLength = 64 * 1024;
-
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The reader owns the input")]
     private readonly PushbackStream _input;
-    private readonly bool _stored;
     private readonly bool _zip64;
-    private readonly byte[] _buffer = new byte[BufferLength];
-    private int _offset;
-    private int _count;
-    private bool _endOfInput;
+
+    // The CRC-32 of the content read so far, for a stored entry
+    private readonly System.IO.Hashing.Crc32? _crc;
     private long _position;
-    private uint _crc = uint.MaxValue;
 
     /// <param name="input">The input, at the start of the content.</param>
     /// <param name="stored">Whether the entry is stored and not encrypted: the descriptor must have the CRC-32 and the length of the bytes before it.</param>
@@ -32,7 +27,7 @@ internal sealed class ZipDescriptorScanStream : ReadOnlyStreamBase
     public ZipDescriptorScanStream(PushbackStream input, bool stored, bool zip64)
     {
         _input = input;
-        _stored = stored;
+        _crc = stored ? new() : null;
         _zip64 = zip64;
     }
 
@@ -44,67 +39,89 @@ internal sealed class ZipDescriptorScanStream : ReadOnlyStreamBase
         if (Descriptor is not null || buffer.IsEmpty)
             return 0;
 
-        while (true)
+        int read;
+        while (!TryReadBuffered(buffer, out read))
         {
-            Fill();
-
-            // A position is checked once the bytes of the longest descriptor and of the next signature are known
-            var limit = Math.Min(buffer.Length, _endOfInput ? _count : _count - ZipDataDescriptor.MaxLookahead + 1);
-            var emitted = 0;
-            while (emitted < limit)
-            {
-                var window = _buffer.AsSpan(_offset + emitted, _count - emitted);
-                var position = _position + emitted;
-                if (ZipDataDescriptor.MayStartAt(window, position)
-                    && ZipDataDescriptor.TryMatch(window, position, _stored ? ~_crc : null, _stored, _zip64, requireNextSignature: true, out var descriptor, out var length))
-                {
-                    Descriptor = descriptor;
-                    _buffer.AsSpan(_offset, emitted).CopyTo(buffer);
-                    _input.Unread(window[length..]);
-                    _position += emitted;
-                    _count = 0;
-                    return emitted;
-                }
-
-                if (_stored)
-                {
-                    _crc = ZipCrc32.Update(_crc, window[0]);
-                }
-
-                emitted++;
-            }
-
-            if (emitted > 0)
-            {
-                _buffer.AsSpan(_offset, emitted).CopyTo(buffer);
-                _offset += emitted;
-                _count -= emitted;
-                _position += emitted;
-                return emitted;
-            }
-
-            if (_endOfInput)
-                throw new InvalidDataException("The data descriptor of a zip entry is not found: the archive is truncated or corrupted.");
+            _input.Fill(ZipDataDescriptor.MaxLookahead);
         }
+
+        return read;
     }
 
-    private void Fill()
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        while (!_endOfInput && _count < ZipDataDescriptor.MaxLookahead)
+        if (Descriptor is not null || buffer.IsEmpty)
+            return 0;
+
+        int read;
+        while (!TryReadBuffered(buffer.Span, out read))
         {
-            if (_offset > 0)
-            {
-                _buffer.AsSpan(_offset, _count).CopyTo(_buffer);
-                _offset = 0;
-            }
-
-            var read = _input.Read(_buffer.AsSpan(_count));
-            if (read is 0)
-            {
-                _endOfInput = true;
-            }
-
-            _count += read;
+            await _input.FillAsync(async: true, ZipDataDescriptor.MaxLookahead, cancellationToken).ConfigureAwait(false);
         }
+
+        return read;
+    }
+
+    /// <summary>Reads the content that is in the buffer of the input, or returns <see langword="false"/> when the input must be read to know whether the next byte is in the content.</summary>
+    private bool TryReadBuffered(Span<byte> buffer, out int read)
+    {
+        // A position is checked once the bytes of the longest descriptor and of the next signature are known
+        var data = _input.Buffered;
+        var length = Math.Min(buffer.Length, _input.IsEndOfInput ? data.Length : data.Length - ZipDataDescriptor.MaxLookahead + 1);
+        if (length <= 0)
+        {
+            if (_input.IsEndOfInput)
+                throw new InvalidDataException("The data descriptor of a zip entry is not found: the archive is truncated or corrupted.");
+
+            read = 0;
+            return false;
+        }
+
+        var descriptorLength = FindDescriptor(data, ref length);
+        data[..length].CopyTo(buffer);
+        _position += length;
+        _input.Advance(length + descriptorLength);
+        read = length;
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the first descriptor that starts in the first <paramref name="length"/> bytes, and sets <paramref name="length"/>
+    /// to its offset. The positions to check are the ones followed by the letters <c>PK</c> of the next signature, at the
+    /// distance of one of the forms of a descriptor.
+    /// </summary>
+    /// <returns>The length of the descriptor, or 0 when there is none.</returns>
+    private int FindDescriptor(ReadOnlySpan<byte> data, ref int length)
+    {
+        var hashed = 0;
+        var position = 0;
+        var searched = data[..Math.Min(data.Length, length + ZipDataDescriptor.MaxLength + 1)];
+        while (position < length && position + ZipDataDescriptor.MinLength < searched.Length)
+        {
+            var signature = searched[(position + ZipDataDescriptor.MinLength)..].IndexOf("PK"u8);
+            if (signature < 0)
+                break;
+
+            signature += position + ZipDataDescriptor.MinLength;
+            position = Math.Max(position, signature - ZipDataDescriptor.MaxLength);
+            for (; position < length && position <= signature - ZipDataDescriptor.MinLength; position++)
+            {
+                var candidate = data[position..];
+                if (!ZipDataDescriptor.MayStartAt(candidate, _position + position))
+                    continue;
+
+                _crc?.Append(data[hashed..position]);
+                hashed = position;
+                if (ZipDataDescriptor.TryMatch(candidate, _position + position, _crc?.GetCurrentHashAsUInt32(), stored: _crc is not null, _zip64, requireNextSignature: true, out var descriptor, out var descriptorLength))
+                {
+                    Descriptor = descriptor;
+                    length = position;
+                    return descriptorLength;
+                }
+            }
+        }
+
+        _crc?.Append(data[hashed..length]);
+        return 0;
     }
 }

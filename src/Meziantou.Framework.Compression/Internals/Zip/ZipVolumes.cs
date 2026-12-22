@@ -13,12 +13,12 @@ internal static class ZipVolumes
     {
         var extension = Path.GetExtension(path);
 
-        // 7-Zip parts: archive.zip.001, archive.zip.002, ...
+        // 7-Zip parts: archive.zip.001, archive.zip.002, ..., archive.zip.999, archive.zip.1000, ...
         if (string.Equals(extension, ".001", StringComparison.Ordinal))
         {
             var basePath = path[..^extension.Length];
             var parts = new List<string> { path };
-            for (var i = 2; i <= 999; i++)
+            for (var i = 2; ; i++)
             {
                 var part = basePath + "." + i.ToString("000", CultureInfo.InvariantCulture);
                 if (!File.Exists(part))
@@ -30,13 +30,14 @@ internal static class ZipVolumes
             return parts;
         }
 
-        // Info-ZIP volumes: archive.z01, archive.z02, ..., archive.zip (the last volume, which has the central directory)
+        // Info-ZIP volumes: archive.z01, archive.z02, ..., archive.z99, archive.z100, ..., archive.zip (the last volume, which
+        // has the central directory)
         string zipPath;
         if (string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
         {
             zipPath = path;
         }
-        else if (extension.Length is 4 && extension[1] is 'z' or 'Z' && char.IsAsciiDigit(extension[2]) && char.IsAsciiDigit(extension[3]))
+        else if (extension.Length >= 4 && extension[1] is 'z' or 'Z' && !extension.AsSpan(2).ContainsAnyExceptInRange('0', '9'))
         {
             zipPath = Path.ChangeExtension(path, extension[1] is 'Z' ? ".ZIP" : ".zip");
             if (!File.Exists(zipPath))
@@ -49,7 +50,7 @@ internal static class ZipVolumes
 
         var volumes = new List<string>();
         var prefix = zipPath[..^4] + (zipPath[^3] is 'Z' ? ".Z" : ".z");
-        for (var i = 1; i <= 99; i++)
+        for (var i = 1; ; i++)
         {
             var volume = prefix + i.ToString("00", CultureInfo.InvariantCulture);
             if (!File.Exists(volume))

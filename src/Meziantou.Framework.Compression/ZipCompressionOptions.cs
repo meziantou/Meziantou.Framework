@@ -31,7 +31,9 @@ public sealed class ZipCompressionOptions
 
     /// <summary>
     /// Gets or sets the password that encrypts the content of the entries (encoded as UTF-8), or <see langword="null"/> to
-    /// not encrypt them. The names, the sizes and the times of the entries are not encrypted.
+    /// not encrypt them. The names, the sizes and the times of the entries are not encrypted. An empty password is rejected
+    /// with an <see cref="ArgumentException"/> when the archive is opened, unless <see cref="Encryption"/> is
+    /// <see cref="ZipEncryption.None"/>.
     /// </summary>
     public string? Password { get; set; }
 
@@ -44,6 +46,13 @@ public sealed class ZipCompressionOptions
 
     /// <summary>Gets or sets when the zip64 extensions are written. The default is <see cref="Zip64Mode.Auto"/>.</summary>
     public Zip64Mode Zip64 { get; set; }
+
+    /// <exception cref="ArgumentException">The password is empty: the entries would not be encrypted.</exception>
+    internal static void Validate(ZipCompressionOptions? compressionOptions)
+    {
+        if (compressionOptions is { Password: "", Encryption: not ZipEncryption.None })
+            throw new ArgumentException("The password of the zip archive is empty: set it to null, or set the encryption to None, to write entries that are not encrypted.", nameof(compressionOptions));
+    }
 
     internal ZipCompressionOptions Clone() => (ZipCompressionOptions)MemberwiseClone();
 }

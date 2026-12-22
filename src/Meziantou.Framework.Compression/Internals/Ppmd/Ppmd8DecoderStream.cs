@@ -11,7 +11,12 @@ internal sealed class Ppmd8DecoderStream : ReadOnlyStreamBase
     // A valid stream never needs more bytes than the encoder wrote; a few zeros past the end tolerate a short flush
     private const int MaxExtraBytes = 4;
 
+    // The bytes that a step needs in the buffer of the source: the start of the data, or a symbol, which is coded by at most
+    // 17 contexts (an escape for each order), each one consuming at most 4 bytes
+    private const int StepInput = 128;
+
     private readonly Stream _input;
+    private readonly PpmdStreamByteSource _source;
     private readonly bool _leaveOpen;
     private readonly int _order;
     private readonly uint _memorySize;
@@ -39,6 +44,7 @@ internal sealed class Ppmd8DecoderStream : ReadOnlyStreamBase
         Ppmd8Model.ValidateParameters(order, memorySize, restoreMethod, maxMemoryUsage);
 
         _input = input;
+        _source = new PpmdStreamByteSource(input);
         _leaveOpen = leaveOpen;
         _order = order;
         _memorySize = memorySize;
@@ -47,7 +53,22 @@ internal sealed class Ppmd8DecoderStream : ReadOnlyStreamBase
         _finished = outputLength == 0;
     }
 
-    protected override int ReadCore(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer) => ReadCore(buffer, asynchronous: false);
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var read = ReadCore(buffer.Span, asynchronous: true);
+            if (read > 0 || buffer.IsEmpty || _finished)
+                return read;
+
+            await _source.FillAsync(StepInput, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the source.</summary>
+    private int ReadCore(Span<byte> buffer, bool asynchronous)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_failed)
@@ -58,8 +79,11 @@ internal sealed class Ppmd8DecoderStream : ReadOnlyStreamBase
 
         if (_model is null)
         {
+            if (asynchronous && !_source.HasInput(StepInput))
+                return 0;
+
             var model = new Ppmd8Model(_memorySize);
-            if (!model.InitRangeDecoder(new PpmdStreamByteSource(_input)))
+            if (!model.InitRangeDecoder(_source))
             {
                 _failed = true;
                 throw new InvalidDataException("The PPMd data is not valid.");
@@ -78,6 +102,9 @@ internal sealed class Ppmd8DecoderStream : ReadOnlyStreamBase
         var read = 0;
         while (read < count)
         {
+            if (asynchronous && !_source.HasInput(StepInput))
+                break;
+
             var symbol = _model.DecodeSymbol();
             if (symbol < 0)
             {

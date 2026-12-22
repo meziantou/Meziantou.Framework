@@ -19,46 +19,86 @@ public static class ZipFile
     /// <exception cref="InvalidDataException">The file is not a zip archive, or the archive is corrupted.</exception>
     public static ZipArchive OpenRead(string archiveFileName, ArchiveReaderOptions? options = null)
     {
+        return OpenReadAsync(async: false, archiveFileName, options, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>Opens an archive to read it, as <see cref="OpenRead"/> does, and reads its central directory asynchronously.</summary>
+    /// <param name="archiveFileName">The path of the archive.</param>
+    /// <param name="options">The options to read the archive, such as its password.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="InvalidDataException">The file is not a zip archive, or the archive is corrupted.</exception>
+    public static Task<ZipArchive> OpenReadAsync(string archiveFileName, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        return OpenReadAsync(async: true, archiveFileName, options, cancellationToken).AsTask();
+    }
+
+    private static ValueTask<ZipArchive> OpenReadAsync(bool async, string archiveFileName, ArchiveReaderOptions? options, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(archiveFileName);
-        if (options?.VolumeResolver is not null)
-            return new ZipArchive(File.OpenRead(archiveFileName), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (options?.VolumeResolver is { } volumeResolver)
+            return ZipArchive.CreateAsync(async, OpenVolume(archiveFileName), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, volumeResolver, archivePath: null, cancellationToken);
 
         var volumes = ZipVolumes.Find(Path.GetFullPath(archiveFileName));
-        var first = File.OpenRead(volumes[0]);
-        Func<int, Stream?>? resolver = volumes.Count > 1 ? index => index < volumes.Count ? File.OpenRead(volumes[index]) : null : null;
-        return new ZipArchive(first, ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, resolver);
+        Func<int, Stream?>? resolver = volumes.Count > 1 ? index => index < volumes.Count ? OpenVolume(volumes[index]) : null : null;
+        return ZipArchive.CreateAsync(async, OpenVolume(volumes[0]), ZipArchiveMode.Read, leaveOpen: false, options, compressionOptions: null, resolver, archivePath: null, cancellationToken);
+
+        FileStream OpenVolume(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: async);
     }
 
     /// <summary>Opens an archive in a mode.</summary>
     /// <param name="archiveFileName">The path of the archive.</param>
     /// <param name="mode">
     /// The mode: <see cref="ZipArchiveMode.Read"/> opens an existing file (as <see cref="OpenRead"/>), <see cref="ZipArchiveMode.Create"/>
-    /// creates or replaces it, and <see cref="ZipArchiveMode.Update"/> opens it, or creates it when it does not exist.
+    /// creates or replaces it, and <see cref="ZipArchiveMode.Update"/> opens it, or creates it when it does not exist. The
+    /// updated archive is written next to the file, then replaces it when it is complete: a failure keeps the previous archive.
     /// </param>
     /// <param name="readerOptions">The options to read the archive, such as its password.</param>
     /// <param name="compressionOptions">The options of the new entries.</param>
     /// <returns>The archive.</returns>
     public static ZipArchive Open(string archiveFileName, ZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null)
     {
-        ArgumentNullException.ThrowIfNull(archiveFileName);
-        if (mode is ZipArchiveMode.Read)
-            return OpenRead(archiveFileName, readerOptions);
+        return OpenAsync(async: false, archiveFileName, mode, readerOptions, compressionOptions, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+    }
 
-        var (fileMode, access) = mode switch
+    /// <summary>Opens an archive in a mode, as <see cref="Open"/> does, and reads its central directory asynchronously.</summary>
+    /// <param name="archiveFileName">The path of the archive.</param>
+    /// <param name="mode">The mode of the archive.</param>
+    /// <param name="readerOptions">The options to read the archive, such as its password.</param>
+    /// <param name="compressionOptions">The options of the new entries.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive. Dispose it with <see cref="Archive.DisposeAsync"/> to write it asynchronously.</returns>
+    public static Task<ZipArchive> OpenAsync(string archiveFileName, ZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
+    {
+        return OpenAsync(async: true, archiveFileName, mode, readerOptions, compressionOptions, cancellationToken).AsTask();
+    }
+
+    private static async ValueTask<ZipArchive> OpenAsync(bool async, string archiveFileName, ZipArchiveMode mode, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(archiveFileName);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (mode is ZipArchiveMode.Read)
+            return await OpenReadAsync(async, archiveFileName, readerOptions, cancellationToken).ConfigureAwait(false);
+
+        var fileMode = mode switch
         {
-            ZipArchiveMode.Create => (FileMode.Create, FileAccess.ReadWrite),
-            ZipArchiveMode.Update => (FileMode.OpenOrCreate, FileAccess.ReadWrite),
+            ZipArchiveMode.Create => FileMode.Create,
+            ZipArchiveMode.Update => FileMode.OpenOrCreate,
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
 
-        var stream = new FileStream(archiveFileName, fileMode, access, FileShare.None);
+        // Before the existing file is truncated
+        ZipCompressionOptions.Validate(compressionOptions);
+        var stream = new FileStream(archiveFileName, fileMode, FileAccess.ReadWrite, FileShare.None, bufferSize: 4096, useAsync: async);
         try
         {
-            return new ZipArchive(stream, mode, leaveOpen: false, readerOptions, compressionOptions);
+            var archivePath = mode is ZipArchiveMode.Update ? Path.GetFullPath(archiveFileName) : null;
+            return await ZipArchive.CreateAsync(async, stream, mode, leaveOpen: false, readerOptions, compressionOptions, volumeResolver: null, archivePath, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            stream.Dispose();
+            await stream.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
@@ -121,7 +161,7 @@ public static class ZipFile
         ArgumentNullException.ThrowIfNull(sourceDirectoryName);
         ArgumentNullException.ThrowIfNull(destinationArchiveFileName);
         var entries = SevenZipFile.EnumerateDirectory(sourceDirectoryName, includeBaseDirectory);
-        var archive = Open(destinationArchiveFileName, ZipArchiveMode.Create, readerOptions: null, options);
+        var archive = await OpenAsync(destinationArchiveFileName, ZipArchiveMode.Create, readerOptions: null, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             foreach (var (info, entryName) in entries)
@@ -187,7 +227,7 @@ public static class ZipFile
     {
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
@@ -210,7 +250,7 @@ public static class ZipFile
         ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(extractionOptions);
-        var archive = OpenRead(sourceArchiveFileName, options);
+        var archive = await OpenReadAsync(sourceArchiveFileName, options, cancellationToken).ConfigureAwait(false);
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);

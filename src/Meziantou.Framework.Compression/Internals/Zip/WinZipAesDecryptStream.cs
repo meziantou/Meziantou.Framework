@@ -21,24 +21,36 @@ internal sealed class WinZipAesDecryptStream : ReadOnlyStreamBase
     private bool _endOfInput;
     private bool _verified;
 
-    public WinZipAesDecryptStream(Stream input, string password, ZipEncryption encryption)
+    private WinZipAesDecryptStream(Stream input, WinZipAesCipher cipher)
     {
-        var keyLength = WinZipAesCipher.GetKeyLength(encryption);
-        Span<byte> salt = stackalloc byte[keyLength / 2];
-        Span<byte> verifier = stackalloc byte[WinZipAesCipher.VerifierLength];
-        input.ReadExactlyOrThrow(salt);
-        input.ReadExactlyOrThrow(verifier);
+        _input = input;
+        _cipher = cipher;
+    }
+
+    /// <summary>Reads the salt and the password verifier, and creates the stream that decrypts the content that follows them.</summary>
+    /// <exception cref="ArchivePasswordException">The password is wrong.</exception>
+    public static async ValueTask<WinZipAesDecryptStream> CreateAsync(bool async, Stream input, string password, ZipEncryption encryption, CancellationToken cancellationToken)
+    {
+        var saltLength = WinZipAesCipher.GetKeyLength(encryption) / 2;
+        var header = new byte[saltLength + WinZipAesCipher.VerifierLength];
+        if (async)
+        {
+            await input.ReadExactlyOrThrowAsync(header, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            input.ReadExactlyOrThrow(header);
+        }
 
         Span<byte> expectedVerifier = stackalloc byte[WinZipAesCipher.VerifierLength];
-        var cipher = WinZipAesCipher.Create(password, salt, encryption, expectedVerifier);
-        if (!expectedVerifier.SequenceEqual(verifier))
+        var cipher = WinZipAesCipher.Create(password, header.AsSpan(0, saltLength), encryption, expectedVerifier);
+        if (!expectedVerifier.SequenceEqual(header.AsSpan(saltLength)))
         {
             cipher.Dispose();
             throw new ArchivePasswordException("The password of the zip entry is wrong.");
         }
 
-        _input = input;
-        _cipher = cipher;
+        return new WinZipAesDecryptStream(input, cipher);
     }
 
     protected override int ReadCore(Span<byte> buffer)
@@ -46,7 +58,29 @@ internal sealed class WinZipAesDecryptStream : ReadOnlyStreamBase
         if (buffer.IsEmpty)
             return 0;
 
-        Fill();
+        while (NeedsInput)
+        {
+            AddRead(_input.Read(GetFreeSpace().Span));
+        }
+
+        return Decrypt(buffer);
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (buffer.IsEmpty)
+            return 0;
+
+        while (NeedsInput)
+        {
+            AddRead(await _input.ReadAsync(GetFreeSpace(), cancellationToken).ConfigureAwait(false));
+        }
+
+        return Decrypt(buffer.Span);
+    }
+
+    private int Decrypt(Span<byte> buffer)
+    {
         var available = _count - AuthenticationCodeLength;
         if (available <= 0)
         {
@@ -66,35 +100,41 @@ internal sealed class WinZipAesDecryptStream : ReadOnlyStreamBase
 
     /// <summary>Reads the rest of the content and checks the authentication code.</summary>
     /// <exception cref="InvalidDataException">The authentication code does not match: the entry is corrupted.</exception>
-    public void VerifyAuthenticationCode()
+    public async ValueTask VerifyAuthenticationCodeAsync(bool async, CancellationToken cancellationToken)
     {
+        if (_verified)
+            return;
+
         var buffer = new byte[4096];
-        while (Read(buffer) > 0)
+        while ((async ? await ReadAsync(buffer, cancellationToken).ConfigureAwait(false) : Read(buffer)) > 0)
         {
         }
 
         Verify();
     }
 
-    private void Fill()
+    // Keeps more than the authentication code in the buffer, unless the input ends
+    private bool NeedsInput => !_endOfInput && _count <= AuthenticationCodeLength;
+
+    private Memory<byte> GetFreeSpace()
     {
-        // Keeps more than the authentication code in the buffer, unless the input ends
-        while (!_endOfInput && _count <= AuthenticationCodeLength)
+        if (_offset > 0)
         {
-            if (_offset > 0)
-            {
-                _buffer.AsSpan(_offset, _count).CopyTo(_buffer);
-                _offset = 0;
-            }
-
-            var read = _input.Read(_buffer.AsSpan(_count));
-            if (read is 0)
-            {
-                _endOfInput = true;
-            }
-
-            _count += read;
+            _buffer.AsSpan(_offset, _count).CopyTo(_buffer);
+            _offset = 0;
         }
+
+        return _buffer.AsMemory(_count);
+    }
+
+    private void AddRead(int read)
+    {
+        if (read is 0)
+        {
+            _endOfInput = true;
+        }
+
+        _count += read;
     }
 
     private void Verify()

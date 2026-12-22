@@ -27,7 +27,15 @@ namespace Meziantou.Framework.Compression;
 /// header of an entry is rewritten with its sizes once its content is written; otherwise, a data descriptor follows the
 /// content. The central directory is written when the archive is disposed. In <see cref="ZipArchiveMode.Update"/> mode, the
 /// archive is rewritten when it is disposed, if it is modified: the existing entries are copied without being decoded (their
-/// password is not needed), and the new entries are written to a temporary file until then.
+/// password is not needed), and the new entries are written to a temporary file until then. An archive opened with
+/// <see cref="ZipFile"/> is replaced at once by the new one; on a stream, the new archive is copied over the previous one.
+/// </para>
+/// <para>
+/// When a write fails, the next ones throw the same exception, and the archive is not completed: it has no central
+/// directory, and disposing it does not throw. In <see cref="ZipArchiveMode.Update"/> mode, the archive is not modified.
+/// </para>
+/// <para>
+/// An archive whose entries overlap in the file is rejected with an <see cref="InvalidDataException"/> when it is opened.
 /// </para>
 /// <para>
 /// The names that are not marked as UTF-8 (general purpose flag bit 11) nor have an Info-ZIP Unicode path extra field are
@@ -78,6 +86,12 @@ public sealed class ZipArchive : Archive
     private ZipWriter? _writer;
     private Stream? _stagingStream;
     private string? _comment = "";
+
+    // The bytes of the comment of the archive, until it is changed
+    private byte[]? _originalComment;
+
+    // The path of an archive opened in Update mode by ZipFile: the updated archive replaces the file
+    private readonly string? _archivePath;
     private bool _modified;
     private bool _closed;
 
@@ -120,11 +134,13 @@ public sealed class ZipArchive : Archive
     /// <exception cref="InvalidDataException">The stream is not a zip archive, or the archive is corrupted.</exception>
     /// <exception cref="NotSupportedException">The central directory of the archive is encrypted.</exception>
     public ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions)
-        : this(stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null)
+        : this(stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, archivePath: null)
     {
+        InitializeAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
     }
 
-    internal ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver)
+    /// <summary>Sets the fields of the archive, without reading it (<see cref="InitializeAsync"/>).</summary>
+    private ZipArchive(Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, string? archivePath)
     {
         ArgumentNullException.ThrowIfNull(stream);
         switch (mode)
@@ -151,7 +167,13 @@ public sealed class ZipArchive : Archive
                 throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
+        if (mode is not ZipArchiveMode.Read)
+        {
+            ZipCompressionOptions.Validate(compressionOptions);
+        }
+
         Mode = mode;
+        _archivePath = archivePath;
         _options = readerOptions ?? new ArchiveReaderOptions();
         _compressionOptions = compressionOptions?.Clone() ?? new ZipCompressionOptions();
         if (volumeResolver is not null)
@@ -165,16 +187,50 @@ public sealed class ZipArchive : Archive
             _stream = stream;
             _ownsStream = !leaveOpen;
         }
+    }
 
+    /// <summary>Opens an archive, and reads its central directory asynchronously: the synchronous methods of the stream that read it are not used.</summary>
+    /// <param name="stream">
+    /// The archive: readable and seekable to read it, writable to create it, and readable, writable and seekable to update it.
+    /// See <see cref="ZipArchive(Stream, ZipArchiveMode, bool, ArchiveReaderOptions, ZipCompressionOptions)"/> for the split archives.
+    /// </param>
+    /// <param name="mode">The mode of the archive.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the archive is disposed.</param>
+    /// <param name="readerOptions">The options to read the archive, or <see langword="null"/> for the default options.</param>
+    /// <param name="compressionOptions">The options of the new entries, or <see langword="null"/> for the default options.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The archive. Dispose it with <see cref="Archive.DisposeAsync"/> to write it asynchronously.</returns>
+    /// <exception cref="ArgumentException">The stream does not support the operations of the mode, or the password of the new entries is empty.</exception>
+    /// <exception cref="InvalidDataException">The stream is not a zip archive, or the archive is corrupted.</exception>
+    /// <exception cref="NotSupportedException">The central directory of the archive is encrypted.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/ZipArchiveWriteTests.cs" ref:region="ZipArchive_CreateAsync" ref:dedent="true">
+    /// </code>
+    /// </example>
+    public static Task<ZipArchive> CreateAsync(Stream stream, ZipArchiveMode mode = ZipArchiveMode.Read, bool leaveOpen = false, ArchiveReaderOptions? readerOptions = null, ZipCompressionOptions? compressionOptions = null, CancellationToken cancellationToken = default)
+    {
+        return CreateAsync(async: true, stream, mode, leaveOpen, readerOptions, compressionOptions, mode is ZipArchiveMode.Read ? readerOptions?.VolumeResolver : null, archivePath: null, cancellationToken).AsTask();
+    }
+
+    internal static async ValueTask<ZipArchive> CreateAsync(bool async, Stream stream, ZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, ZipCompressionOptions? compressionOptions, Func<int, Stream?>? volumeResolver, string? archivePath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var archive = new ZipArchive(stream, mode, leaveOpen, readerOptions, compressionOptions, volumeResolver, archivePath);
+        await archive.InitializeAsync(async, cancellationToken).ConfigureAwait(false);
+        return archive;
+    }
+
+    private async ValueTask InitializeAsync(bool async, CancellationToken cancellationToken)
+    {
         try
         {
-            if (mode is ZipArchiveMode.Create)
+            if (Mode is ZipArchiveMode.Create)
             {
                 _writer = new ZipWriter(_stream, _compressionOptions.Zip64);
             }
-            else if (mode is ZipArchiveMode.Read || _stream.Length > 0)
+            else if (Mode is ZipArchiveMode.Read || _stream.Length > 0)
             {
-                ReadCentralDirectory();
+                await ReadCentralDirectoryAsync(async, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -186,7 +242,14 @@ public sealed class ZipArchive : Archive
         {
             if (_ownsStream)
             {
-                _stream.Dispose();
+                if (async)
+                {
+                    await _stream.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    _stream.Dispose();
+                }
             }
 
             throw;
@@ -213,7 +276,9 @@ public sealed class ZipArchive : Archive
     /// Gets or sets the comment of the archive. It can be set in <see cref="ZipArchiveMode.Create"/> and
     /// <see cref="ZipArchiveMode.Update"/> modes, until the archive is disposed. The comment of the end of central directory
     /// record has no encoding flag: it is written in the code page 437, the encoding the readers assume, or in UTF-8 when it
-    /// has a character that code page 437 does not have.
+    /// has a character that code page 437 does not have. A comment that is read is decoded with
+    /// <see cref="ArchiveReaderOptions.EntryNameEncoding"/> when it is set; otherwise as UTF-8 when its bytes are valid UTF-8,
+    /// and with the code page 437 when they are not.
     /// </summary>
     /// <exception cref="NotSupportedException">The archive is in <see cref="ZipArchiveMode.Read"/> mode.</exception>
     /// <exception cref="ArgumentException">The comment is longer than 65535 bytes.</exception>
@@ -230,6 +295,7 @@ public sealed class ZipArchive : Archive
                 throw new ArgumentException("The comment is longer than 65535 bytes.", nameof(value));
 
             _comment = value;
+            _originalComment = null;
             _modified = true;
         }
     }
@@ -240,7 +306,7 @@ public sealed class ZipArchive : Archive
     public new ZipArchiveEntry? GetEntry(string entryName) => (ZipArchiveEntry?)base.GetEntry(entryName);
 
     /// <summary>
-    /// Creates an entry. A name that ends with <c>/</c> creates a directory, written at once. Write the content of a file with
+    /// Creates an entry. A name that ends with <c>/</c> creates a directory, whose header is written with the next data. Write the content of a file with
     /// <see cref="ZipArchiveEntry.Open"/>; an entry that is not opened is an empty file. The options of the entry are
     /// resolved when it is created: changing <paramref name="options"/> afterwards has no effect.
     /// </summary>
@@ -253,6 +319,7 @@ public sealed class ZipArchive : Archive
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The compression method is Zstandard and the code runs on the browser (WebAssembly).</exception>
     /// <exception cref="InvalidOperationException">The content of another entry is being written.</exception>
+    /// <exception cref="IOException">A previous write failed: the archive cannot be completed.</exception>
     public ZipArchiveEntry CreateEntry(string entryName, ZipEntryOptions? options = null)
     {
         return CreateEntryCore(entryName, options, knownLength: -1, isSymbolicLink: false);
@@ -281,7 +348,9 @@ public sealed class ZipArchive : Archive
 
     /// <summary>
     /// Creates an entry from a file: its content, its last write time and, on Unix, its permissions (on Windows, its
-    /// attributes). A symbolic link is stored as a link (its target). The options override the metadata of the file.
+    /// attributes). A symbolic link is stored as a link (its target). The options override the metadata of the file. When the
+    /// file cannot be read to its end, the entry is removed from the archive; on a stream that is not seekable, the bytes
+    /// written already cannot be removed, and the archive cannot be completed.
     /// </summary>
     /// <param name="sourceFileName">The path of the file.</param>
     /// <param name="entryName">The path of the entry in the archive, with <c>/</c> separators.</param>
@@ -297,14 +366,25 @@ public sealed class ZipArchive : Archive
 
         using var source = new FileStream(sourceFileName, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
         var entry = CreateEntryCore(entryName, entryOptions, source.Length, isSymbolicLink: false);
-        using var destination = entry.Open();
-        source.CopyTo(destination);
+        using var destination = OpenWriteCore(entry);
+        try
+        {
+            source.CopyTo(destination);
+        }
+        catch (Exception ex)
+        {
+            Abort(entry, destination, ex);
+            throw;
+        }
+
         return entry;
     }
 
     /// <summary>
     /// Creates an entry from a file: its content, its last write time and, on Unix, its permissions (on Windows, its
-    /// attributes). A symbolic link is stored as a link (its target). The options override the metadata of the file.
+    /// attributes). A symbolic link is stored as a link (its target). The options override the metadata of the file. When the
+    /// file cannot be read to its end, the entry is removed from the archive; on a stream that is not seekable, the bytes
+    /// written already cannot be removed, and the archive cannot be completed.
     /// </summary>
     /// <param name="sourceFileName">The path of the file.</param>
     /// <param name="entryName">The path of the entry in the archive, with <c>/</c> separators.</param>
@@ -319,10 +399,18 @@ public sealed class ZipArchive : Archive
         if (info.LinkTarget is { } linkTarget)
         {
             var link = CreateEntryCore(entryName, entryOptions, knownLength: -1, isSymbolicLink: true);
-            var linkStream = link.Open();
+            var linkStream = OpenWriteCore(link);
             await using (linkStream.ConfigureAwait(false))
             {
-                await linkStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(linkTarget), cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await linkStream.WriteAsync(Encoding.UTF8.GetBytes(linkTarget), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Abort(link, linkStream, ex);
+                    throw;
+                }
             }
 
             link.SetLinkTarget(linkTarget);
@@ -333,13 +421,31 @@ public sealed class ZipArchive : Archive
         await using (source.ConfigureAwait(false))
         {
             var entry = CreateEntryCore(entryName, entryOptions, source.Length, isSymbolicLink: false);
-            var destination = entry.Open();
+            var destination = OpenWriteCore(entry);
             await using (destination.ConfigureAwait(false))
             {
-                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Abort(entry, destination, ex);
+                    throw;
+                }
             }
 
             return entry;
+        }
+    }
+
+    /// <summary>Removes a new entry whose source cannot be read.</summary>
+    private void Abort(ZipArchiveEntry entry, ZipWriter.EntryWriteStream stream, Exception exception)
+    {
+        if (stream.Abort(exception))
+        {
+            _entries.Remove(entry);
+            OnEntryRemoved(entry);
         }
     }
 
@@ -376,7 +482,7 @@ public sealed class ZipArchive : Archive
     }
 
     /// <summary>Opens the stream that writes the content of a new entry.</summary>
-    internal Stream OpenWrite(ZipArchiveEntry entry)
+    internal ZipWriter.EntryWriteStream OpenWrite(ZipArchiveEntry entry)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         return OpenWriteCore(entry);
@@ -404,6 +510,7 @@ public sealed class ZipArchive : Archive
         if (entryName.Contains('\0', StringComparison.Ordinal))
             throw new ArgumentException("The name of an entry cannot contain a null character.", nameof(entryName));
 
+        _writer?.ThrowIfFailed();
         if (_writer?.OpenStream is not null)
             throw new InvalidOperationException("Another entry of the archive is being written: dispose its stream before creating another entry.");
 
@@ -462,10 +569,7 @@ public sealed class ZipArchive : Archive
         var entry = new ZipArchiveEntry(this, info, settings);
         if (isDirectory)
         {
-            var writer = GetWriter();
-            var stream = writer.OpenEntry(settings);
-            stream.Completed = entry.MarkWritten;
-            stream.Dispose();
+            entry.MarkWritten(GetWriter().AddDirectory(settings));
         }
 
         _entries.Add(entry);
@@ -494,7 +598,6 @@ public sealed class ZipArchive : Archive
 
         return _writer;
     }
-
 
     private protected override IReadOnlyList<ArchiveEntry> GetEntries() => Entries;
 
@@ -563,6 +666,11 @@ public sealed class ZipArchive : Archive
             }
         }
 
+        // The exception of the failed write is already thrown: the data in the archive are incomplete, and a central directory
+        // would make them look valid
+        if (_writer is { HasFailed: true })
+            return;
+
         foreach (var entry in _entries)
         {
             if (entry.IsNew && entry.State is ZipArchiveEntry.NewEntryState.Created)
@@ -579,25 +687,25 @@ public sealed class ZipArchive : Archive
             }
         }
 
-        var comment = ZipWriter.EncodeArchiveComment(_comment);
+        var comment = _originalComment ?? ZipWriter.EncodeArchiveComment(_comment);
         if (Mode is ZipArchiveMode.Create)
         {
             var records = _entries.ConvertAll(GetRecord);
-            if (async)
-            {
-                await _writer!.WriteCentralDirectoryAsync(records, comment, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                _writer!.WriteCentralDirectory(records, comment);
-            }
-
+            await _writer!.WriteCentralDirectoryAsync(async, records, comment, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (_modified)
         {
-            Rewrite(comment);
+            if (_writer is not null)
+            {
+                await _writer.FlushAsync(async, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (_archivePath is null || !await TryReplaceFileAsync(async, _archivePath, comment, cancellationToken).ConfigureAwait(false))
+            {
+                await RewriteStreamAsync(async, comment, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -669,11 +777,135 @@ public sealed class ZipArchive : Archive
         };
     }
 
-    /// <summary>Writes the updated archive to a temporary file, then copies it over the archive.</summary>
-    private void Rewrite(byte[] comment)
+    /// <summary>Writes the updated archive to a file next to the archive, which then replaces the archive: the archive is never partly written.</summary>
+    /// <returns><see langword="false"/> when a file cannot be created in the directory of the archive: nothing is done.</returns>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The file is disposed")]
+    private async ValueTask<bool> TryReplaceFileAsync(bool async, string archivePath, byte[] comment, CancellationToken cancellationToken)
     {
-        using var temporary = TemporaryFileStream.Create();
+        FileStream temporary;
+        try
+        {
+            temporary = AtomicFile.CreateTemporary(archivePath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
 
+        var temporaryPath = temporary.Name;
+        try
+        {
+            await using (temporary.ConfigureAwait(false))
+            {
+                await WriteUpdatedArchiveAsync(async, temporary, comment, cancellationToken).ConfigureAwait(false);
+
+                // The data must be on the disk before the file takes the name of the archive
+                temporary.Flush(flushToDisk: true);
+            }
+
+            if (async)
+            {
+                await _stream.DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                _stream.Dispose();
+            }
+
+            AtomicFile.Replace(temporaryPath, archivePath);
+        }
+        catch
+        {
+            File.Delete(temporaryPath);
+            throw;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the updated archive to a temporary file, then copies it over the archive. The size of the archive is set first,
+    /// so that a full disk is found before the archive is modified; when the copy fails, the temporary file, which is then
+    /// the only valid archive, is kept.
+    /// </summary>
+    private async ValueTask RewriteStreamAsync(bool async, byte[] comment, CancellationToken cancellationToken)
+    {
+        var temporaryPath = Path.Combine(Path.GetTempPath(), "Meziantou.Framework.Compression-" + Guid.NewGuid().ToString("N") + ".zip");
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None, BufferSize = 81920 };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        var keepTemporary = false;
+        var temporary = new FileStream(temporaryPath, options);
+        try
+        {
+            await using (temporary.ConfigureAwait(false))
+            {
+                await WriteUpdatedArchiveAsync(async, temporary, comment, cancellationToken).ConfigureAwait(false);
+                temporary.Position = 0;
+                Reserve(temporary.Length);
+                keepTemporary = true;
+                try
+                {
+                    _stream.Position = 0;
+                    await ZipWriter.CopyAsync(async, temporary, _stream, temporary.Length, cancellationToken).ConfigureAwait(false);
+                    if (_stream.Length != temporary.Length)
+                    {
+                        _stream.SetLength(temporary.Length);
+                    }
+
+                    if (async)
+                    {
+                        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _stream.Flush();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    throw new IOException($"The updated zip archive cannot be copied over the archive, which may be damaged. The updated archive is in the file '{temporaryPath}'.", ex);
+                }
+
+                keepTemporary = false;
+            }
+        }
+        finally
+        {
+            if (!keepTemporary)
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+    }
+
+    /// <summary>Extends the archive to a length. The archive is not modified when it fails.</summary>
+    private void Reserve(long length)
+    {
+        var originalLength = _stream.Length;
+        if (length <= originalLength)
+            return;
+
+        try
+        {
+            _stream.SetLength(length);
+        }
+        catch
+        {
+            if (_stream.Length != originalLength)
+            {
+                _stream.SetLength(originalLength);
+            }
+
+            throw;
+        }
+    }
+
+    private async ValueTask WriteUpdatedArchiveAsync(bool async, Stream destination, byte[] comment, CancellationToken cancellationToken)
+    {
         // The data before the first entry (the stub of a self-extracting archive) are kept
         var prefix = long.MaxValue;
         foreach (var entry in _originalEntries)
@@ -684,10 +916,10 @@ public sealed class ZipArchive : Archive
         if (prefix is > 0 and < long.MaxValue)
         {
             _stream.Position = 0;
-            CopyBytes(_stream, temporary, prefix);
+            await ZipWriter.CopyAsync(async, _stream, destination, prefix, cancellationToken).ConfigureAwait(false);
         }
 
-        var writer = new ZipWriter(temporary, _compressionOptions.Zip64);
+        var writer = new ZipWriter(destination, _compressionOptions.Zip64);
         var records = new List<ZipWriterRecord>(_entries.Count);
         foreach (var entry in _entries)
         {
@@ -695,41 +927,21 @@ public sealed class ZipArchive : Archive
             if (entry.IsNew)
             {
                 record = GetRecord(entry);
-                writer.CopyEntry(_stagingStream!, record);
+                await writer.CopyEntryAsync(async, _stagingStream!, record, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 record = GetExistingRecord(entry);
-                writer.CopyExistingEntry(_stream, entry.Info, record);
+                await writer.CopyExistingEntryAsync(async, _stream, entry.Info, record, cancellationToken).ConfigureAwait(false);
             }
 
             records.Add(record);
         }
 
-        writer.WriteCentralDirectory(records, comment);
-
-        temporary.Position = 0;
-        _stream.Position = 0;
-        temporary.CopyTo(_stream);
-        _stream.SetLength(temporary.Length);
-        _stream.Flush();
+        await writer.WriteCentralDirectoryAsync(async, records, comment, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void CopyBytes(Stream source, Stream destination, long length)
-    {
-        var buffer = new byte[81920];
-        while (length > 0)
-        {
-            var read = source.Read(buffer, 0, (int)Math.Min(buffer.Length, length));
-            if (read is 0)
-                throw new InvalidDataException("The zip archive is truncated.");
-
-            destination.Write(buffer, 0, read);
-            length -= read;
-        }
-    }
-
-    private void ReadCentralDirectory()
+    private async ValueTask ReadCentralDirectoryAsync(bool async, CancellationToken cancellationToken)
     {
         var length = _stream.Length;
         if (length < EndOfCentralDirectoryLength)
@@ -738,30 +950,31 @@ public sealed class ZipArchive : Archive
         // The end of central directory record is followed by a comment of at most 65535 bytes
         var tailLength = (int)Math.Min(length, EndOfCentralDirectoryLength + ushort.MaxValue);
         var tailStart = length - tailLength;
-        var tail = ReadAt(tailStart, tailLength);
+        var tail = await ReadAtAsync(async, tailStart, tailLength, cancellationToken).ConfigureAwait(false);
         var eocdIndex = FindEndOfCentralDirectory(tail, tailStart, length);
-        var eocd = tail.AsSpan(eocdIndex);
+        var eocd = tail.AsMemory(eocdIndex);
         var eocdPosition = tailStart + eocdIndex;
 
-        uint diskNumber = BinaryPrimitives.ReadUInt16LittleEndian(eocd[4..]);
-        uint centralDirectoryDisk = BinaryPrimitives.ReadUInt16LittleEndian(eocd[6..]);
-        long entryCount = BinaryPrimitives.ReadUInt16LittleEndian(eocd[10..]);
-        long centralDirectorySize = BinaryPrimitives.ReadUInt32LittleEndian(eocd[12..]);
-        long centralDirectoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]);
-        var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(eocd[20..]);
+        uint diskNumber = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[4..]);
+        uint centralDirectoryDisk = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[6..]);
+        long entryCount = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[10..]);
+        long centralDirectorySize = BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[12..]);
+        long centralDirectoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(eocd.Span[16..]);
+        var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(eocd.Span[20..]);
         var comment = eocd[EndOfCentralDirectoryLength..];
-        _comment = DecodeComment(comment[..Math.Min(commentLength, comment.Length)]);
+        _originalComment = comment[..Math.Min(commentLength, comment.Length)].ToArray();
+        _comment = _options.EntryNameEncoding?.GetString(_originalComment) ?? ZipWriter.DecodeArchiveComment(_originalComment);
 
         // The central directory ends where the zip64 end of central directory record, or the end of central directory record, starts
         var centralDirectoryEnd = eocdPosition;
         if (eocdPosition >= Zip64LocatorLength)
         {
-            var locator = ReadAt(eocdPosition - Zip64LocatorLength, Zip64LocatorLength);
+            var locator = await ReadAtAsync(async, eocdPosition - Zip64LocatorLength, Zip64LocatorLength, cancellationToken).ConfigureAwait(false);
             if (BinaryPrimitives.ReadUInt32LittleEndian(locator) == Zip64LocatorSignature)
             {
                 var zip64Disk = BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(4));
                 var zip64Offset = BinaryPrimitives.ReadUInt64LittleEndian(locator.AsSpan(8));
-                if (TryFindZip64EndOfCentralDirectory(zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, diskNumber, out var record, out var recordPosition))
+                if (await FindZip64EndOfCentralDirectoryAsync(async, zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, diskNumber, cancellationToken).ConfigureAwait(false) is var (record, recordPosition))
                 {
                     diskNumber = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(16));
                     centralDirectoryDisk = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(20));
@@ -770,7 +983,7 @@ public sealed class ZipArchive : Archive
                     centralDirectoryOffset = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(48)));
                     centralDirectoryEnd = recordPosition;
                 }
-                else if (NeedsZip64EndOfCentralDirectory(eocd))
+                else if (NeedsZip64EndOfCentralDirectory(eocd.Span))
                 {
                     throw new InvalidDataException("The zip64 end of central directory record of the zip archive is not found.");
                 }
@@ -789,7 +1002,7 @@ public sealed class ZipArchive : Archive
         var expectedPosition = GetVolumeStart(centralDirectoryDisk, multiVolume) + centralDirectoryOffset;
         var actualPosition = centralDirectoryEnd - centralDirectorySize;
         var delta = 0L;
-        if (expectedPosition != actualPosition && !multiVolume && !HasCentralHeaderAt(expectedPosition, centralDirectorySize, centralDirectoryEnd))
+        if (expectedPosition != actualPosition && !multiVolume && !await HasCentralHeaderAtAsync(async, expectedPosition, centralDirectorySize, centralDirectoryEnd, cancellationToken).ConfigureAwait(false))
         {
             delta = actualPosition - expectedPosition;
             expectedPosition = actualPosition;
@@ -805,14 +1018,25 @@ public sealed class ZipArchive : Archive
         if (entryCount > centralDirectorySize / ZipEntryInfo.CentralHeaderLength)
             throw new InvalidDataException("The number of entries of the zip archive is larger than its central directory.");
 
-        var centralDirectory = ReadAt(expectedPosition, (int)centralDirectorySize);
+        ThrowIfTooManyEntries(entryCount);
+        var centralDirectory = await ReadAtAsync(async, expectedPosition, (int)centralDirectorySize, cancellationToken).ConfigureAwait(false);
         if (centralDirectory.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(centralDirectory) == ArchiveExtraDataSignature)
             throw new NotSupportedException("The central directory of the zip archive is encrypted, which is not supported.");
 
-        _entries.Capacity = (int)entryCount;
-        var data = centralDirectory.AsSpan();
+        ParseEntries(centralDirectory, (int)entryCount, multiVolume, delta, length);
+        if (_entries.Count < entryCount)
+            throw new InvalidDataException("The central directory of the zip archive has fewer entries than its end record says.");
+
+        ThrowIfOverlappingEntries();
+    }
+
+    private void ParseEntries(ReadOnlySpan<byte> data, int entryCount, bool multiVolume, long delta, long length)
+    {
+        _entries.Capacity = entryCount;
         while (data.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(data) == ZipEntryInfo.CentralHeaderSignature)
         {
+            // The number of entries of the end record may be smaller
+            ThrowIfTooManyEntries(_entries.Count + 1L);
             var info = ZipEntryInfo.ParseCentral(data, _options, out var recordLength);
             data = data[recordLength..];
 
@@ -821,13 +1045,42 @@ public sealed class ZipArchive : Archive
                 throw new InvalidDataException($"The offset of the local header of the zip entry '{info.FullName}' is invalid.");
 
             info.LocalHeaderOffset = offset;
-            var entry = new ZipArchiveEntry(this, info, OpenEntry, fromCentralDirectory: true, sizesKnown: true);
+            var entry = new ZipArchiveEntry(this, info, OpenEntryAsync, fromCentralDirectory: true, sizesKnown: true);
             _entries.Add(entry);
             _originalEntries.Add(entry);
         }
+    }
 
-        if (_entries.Count < entryCount)
-            throw new InvalidDataException("The central directory of the zip archive has fewer entries than its end record says.");
+    private void ThrowIfTooManyEntries(long count)
+    {
+        if (count > _options.MaxEntryCount)
+            throw new InvalidDataException($"The zip archive has more than {_options.MaxEntryCount} entries, the maximum number of entries.");
+    }
+
+    /// <summary>
+    /// Rejects the archives whose entries share data: a small archive could have a very large content. An entry has at least
+    /// a local header without a name and its compressed data. The entries can be in any order, and can have data between them.
+    /// </summary>
+    private void ThrowIfOverlappingEntries()
+    {
+        var entries = _originalEntries;
+        for (var i = 1; i < entries.Count; i++)
+        {
+            if (entries[i].Info.LocalHeaderOffset < entries[i - 1].Info.LocalHeaderOffset)
+            {
+                entries = [.. entries];
+                entries.Sort(static (x, y) => x.Info.LocalHeaderOffset.CompareTo(y.Info.LocalHeaderOffset));
+                break;
+            }
+        }
+
+        for (var i = 1; i < entries.Count; i++)
+        {
+            var previous = entries[i - 1].Info;
+            var current = entries[i].Info;
+            if (current.LocalHeaderOffset - previous.LocalHeaderOffset - ZipEntryInfo.LocalHeaderLength < previous.CompressedSize)
+                throw new InvalidDataException($"The zip entries '{previous.FullName}' and '{current.FullName}' overlap: the archive is corrupted or malicious.");
+        }
     }
 
     private static int FindEndOfCentralDirectory(byte[] tail, long tailStart, long length)
@@ -861,7 +1114,7 @@ public sealed class ZipArchive : Archive
         return BinaryPrimitives.ReadUInt32LittleEndian(eocd[12..]) is uint.MaxValue || BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]) is uint.MaxValue;
     }
 
-    private bool TryFindZip64EndOfCentralDirectory(uint disk, ulong offset, long locatorPosition, uint lastDisk, [NotNullWhen(true)] out byte[]? record, out long position)
+    private async ValueTask<(byte[] Record, long Position)?> FindZip64EndOfCentralDirectoryAsync(bool async, uint disk, ulong offset, long locatorPosition, uint lastDisk, CancellationToken cancellationToken)
     {
         // At the offset of the locator; otherwise right before the locator (data prepended to the archive)
         var multiVolume = lastDisk > 0 && _volumes is not null;
@@ -870,26 +1123,21 @@ public sealed class ZipArchive : Archive
             var candidate = (multiVolume ? _volumes!.GetVolumeStart((int)disk) : 0) + (long)offset;
             if (candidate >= 0 && candidate <= locatorPosition - Zip64EndOfCentralDirectoryLength)
             {
-                record = ReadAt(candidate, Zip64EndOfCentralDirectoryLength);
+                var record = await ReadAtAsync(async, candidate, Zip64EndOfCentralDirectoryLength, cancellationToken).ConfigureAwait(false);
                 if (BinaryPrimitives.ReadUInt32LittleEndian(record) == Zip64EndOfCentralDirectorySignature)
-                {
-                    position = candidate;
-                    return true;
-                }
+                    return (record, candidate);
             }
         }
 
         if (locatorPosition >= Zip64EndOfCentralDirectoryLength)
         {
-            position = locatorPosition - Zip64EndOfCentralDirectoryLength;
-            record = ReadAt(position, Zip64EndOfCentralDirectoryLength);
+            var position = locatorPosition - Zip64EndOfCentralDirectoryLength;
+            var record = await ReadAtAsync(async, position, Zip64EndOfCentralDirectoryLength, cancellationToken).ConfigureAwait(false);
             if (BinaryPrimitives.ReadUInt32LittleEndian(record) == Zip64EndOfCentralDirectorySignature)
-                return true;
+                return (record, position);
         }
 
-        record = null;
-        position = 0;
-        return false;
+        return null;
     }
 
     private bool CheckVolumes(uint lastDisk)
@@ -918,27 +1166,27 @@ public sealed class ZipArchive : Archive
         return _volumes.GetVolumeStart((int)disk);
     }
 
-    private bool HasCentralHeaderAt(long position, long centralDirectorySize, long centralDirectoryEnd)
+    private async ValueTask<bool> HasCentralHeaderAtAsync(bool async, long position, long centralDirectorySize, long centralDirectoryEnd, CancellationToken cancellationToken)
     {
         if (centralDirectorySize is 0 || position < 0 || position > centralDirectoryEnd - 4)
             return false;
 
-        return BinaryPrimitives.ReadUInt32LittleEndian(ReadAt(position, 4)) == ZipEntryInfo.CentralHeaderSignature;
+        return BinaryPrimitives.ReadUInt32LittleEndian(await ReadAtAsync(async, position, 4, cancellationToken).ConfigureAwait(false)) == ZipEntryInfo.CentralHeaderSignature;
     }
 
-    private string DecodeComment(ReadOnlySpan<byte> comment)
-    {
-        if (comment.IsEmpty)
-            return "";
-
-        return _options.EntryNameEncoding is { } encoding ? encoding.GetString(comment) : Cp437.GetString(comment);
-    }
-
-    private byte[] ReadAt(long position, int count)
+    private async ValueTask<byte[]> ReadAtAsync(bool async, long position, int count, CancellationToken cancellationToken)
     {
         var buffer = new byte[count];
         _stream.Position = position;
-        _stream.ReadExactlyOrThrow(buffer);
+        if (async)
+        {
+            await _stream.ReadExactlyOrThrowAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _stream.ReadExactlyOrThrow(buffer);
+        }
+
         return buffer;
     }
 
@@ -950,13 +1198,14 @@ public sealed class ZipArchive : Archive
         return (long)value;
     }
 
-    private Stream OpenEntry(ZipArchiveEntry entry)
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned stream owns the stream of the data")]
+    private async ValueTask<Stream> OpenEntryAsync(ZipArchiveEntry entry, bool async, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         var info = entry.Info;
         ZipEntryOpener.ThrowIfNotSupported(info);
 
-        var header = ReadAt(info.LocalHeaderOffset, ZipEntryInfo.LocalHeaderLength);
+        var header = await ReadAtAsync(async, info.LocalHeaderOffset, ZipEntryInfo.LocalHeaderLength, cancellationToken).ConfigureAwait(false);
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ZipEntryInfo.LocalHeaderSignature)
             throw new InvalidDataException($"The local header of the zip entry '{info.FullName}' is not found.");
 
@@ -965,6 +1214,6 @@ public sealed class ZipArchive : Archive
             throw new InvalidDataException($"The content of the zip entry '{info.FullName}' is truncated.");
 
         var raw = new BoundedReadStream(_stream, dataStart, info.CompressedSize);
-        return ZipEntryOpener.Open(info, raw, info.UncompressedSize, _options, onEnd: null, isValid: null);
+        return await ZipEntryOpener.OpenAsync(async, info, raw, info.UncompressedSize, _options, onEnd: null, isValid: null, createDecoder: null, cancellationToken).ConfigureAwait(false);
     }
 }

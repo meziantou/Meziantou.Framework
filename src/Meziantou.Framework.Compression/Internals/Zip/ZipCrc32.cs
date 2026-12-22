@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Compression.Internals.Zip;
 
-/// <summary>The CRC-32 of zip, one byte at a time: the keys of ZipCrypto, and the CRC of the bytes before each position a data descriptor may start at.</summary>
+/// <summary>The CRC-32 of zip, one byte at a time, for the keys of ZipCrypto.</summary>
 internal static class ZipCrc32
 {
     private static readonly uint[] Table = CreateTable();

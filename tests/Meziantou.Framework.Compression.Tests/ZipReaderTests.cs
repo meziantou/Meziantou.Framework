@@ -119,6 +119,162 @@ public sealed class ZipReaderTests
         Assert.Equal(["hello.txt", "lorem.txt", "random.bin", "empty.txt", "dir/nested.txt"], names);
     }
 
+    [Theory]
+    [MemberData(nameof(ZipTestData.Fixtures), MemberType = typeof(ZipTestData))]
+    public async Task ReadEntriesAsync_AsynchronousStream(string fileName, string? password, string[] expectedFiles)
+    {
+        foreach (var maxRead in new[] { 1, 0 })
+        {
+            var stream = ZipTestData.OpenReadAsyncOnly(fileName, seekable: false, maxRead);
+            await using var reader = ZipArchive.CreateForwardReader(stream, new ArchiveReaderOptions { Password = password }, leaveOpen: false);
+            var names = new List<string>();
+            while (await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+            {
+                var entry = reader.Entry!;
+                if (entry.IsDirectory)
+                    continue;
+
+                names.Add(entry.FullName);
+                if (ZipTestData.IsAsynchronous(fileName))
+                {
+                    var content = await ZipTestData.ReadAllAsync(await entry.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+                    Assert.Equal(ZipTestData.GetExpectedHash(entry.FullName), ZipTestData.Hash(content));
+                }
+            }
+
+            Assert.Equal(expectedFiles.Order(StringComparer.Ordinal), names.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("descriptor-python.zip")]
+    [InlineData("descriptor-stored.zip")]
+    [InlineData("aes256.zip")]
+    [InlineData("zipcrypto-infozip.zip")]
+    public async Task MoveToNextEntryAsync_CanceledRead_CanBeDoneAgain(string fileName)
+    {
+        // Every other read is canceled while it is pending: the reader has the same entries
+        var canceled = 0;
+        var reads = 0;
+        var stream = ZipTestData.OpenReadAsyncOnly(fileName, seekable: false, maxRead: 50);
+        stream.Reading = _ => reads++ % 2 is 0 ? Task.FromCanceled(new CancellationToken(canceled: true)) : Task.CompletedTask;
+
+        await using var reader = ZipArchive.CreateForwardReader(stream, new ArchiveReaderOptions { Password = "password" }, leaveOpen: false);
+        var names = new List<string>();
+        while (true)
+        {
+            try
+            {
+                if (!await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+                    break;
+
+                names.Add(reader.Entry!.FullName);
+            }
+            catch (OperationCanceledException)
+            {
+                canceled++;
+            }
+        }
+
+        Assert.NotEqual(0, canceled);
+        using var archive = new ZipArchive(ZipTestData.OpenRead(fileName));
+        Assert.Equal(archive.Entries.Select(entry => entry.FullName), names);
+    }
+
+    [Fact]
+    public async Task ReadAsync_CancelsThePendingRead()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var stream = ZipTestData.OpenReadAsyncOnly("descriptor-stored.zip", seekable: false, maxRead: 60);
+        await using var reader = ZipArchive.CreateForwardReader(stream, options: null, leaveOpen: false);
+        Assert.True(await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+        await using var content = await reader.Entry!.OpenAsync(TestContext.Current.CancellationToken);
+        stream.Reading = async token =>
+        {
+            await cancellation.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ZipTestData.ReadAllAsync(content, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 1000)]
+    [InlineData(true, 0)]
+    [InlineData(false, 1000)]
+    public void StoredDescriptor_ContentWithSignatures(bool zeroSizes, int maxRead)
+    {
+        // The content is made of the letters and the bytes of the signatures, and its length puts the descriptor around the
+        // end of the buffers
+        var random = Ppmd7Tests.CreateRandomData(1000, seed: 3);
+        byte[] alphabet = zeroSizes ? [(byte)'P', (byte)'K', 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0] : [(byte)'P', (byte)'K'];
+        foreach (var length in new[] { 0, 1, 11, 12, 28, 1000, 65_490, 65_507, 65_508, 65_536, 65_600, 200_000 })
+        {
+            var content = new byte[length];
+            for (var i = 0; i < content.Length; i++)
+            {
+                content[i] = alphabet[(random[i % random.Length] + random[i / 1000]) % alphabet.Length];
+            }
+
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a"] = content, ["b"] = [1] };
+            var data = ZipArchiveWriteTests.Write(files, new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.Stored }, seekable: false);
+            using var reader = ZipArchive.CreateForwardReader(ZipTestData.CreateForwardOnlyStream(data, maxRead), options: null, leaveOpen: false);
+            foreach (var (name, expected) in files)
+            {
+                Assert.True(reader.MoveToNextEntry());
+                Assert.Equal(name, reader.Entry!.FullName);
+                Assert.Equal(expected, ZipTestData.ReadAll(reader.OpenEntryStream()));
+                Assert.Equal(expected.LongLength, reader.Entry.Length);
+            }
+
+            Assert.False(reader.MoveToNextEntry());
+        }
+    }
+
+    [Theory]
+    [InlineData(ZipCompressionMethod.Stored)]
+    [InlineData(ZipCompressionMethod.Deflate)]
+    public void StreamedEntries_ShareTheirBuffers(ZipCompressionMethod method)
+    {
+        const int Count = 1000;
+        var files = Enumerable.Range(0, Count).ToDictionary(i => "file" + i, i => new byte[100], StringComparer.Ordinal);
+        var data = ZipArchiveWriteTests.Write(files, new ZipCompressionOptions { CompressionMethod = method }, seekable: false);
+        using var reader = ZipArchive.CreateForwardReader(ZipTestData.CreateForwardOnlyStream(data, 0), options: null, leaveOpen: false);
+        var buffer = new byte[1000];
+        var count = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        while (reader.MoveToNextEntry())
+        {
+            using var stream = reader.OpenEntryStream();
+            Assert.Equal(100, stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+            count++;
+        }
+
+        // A buffer of 32 KiB per entry would allocate 32 MB
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(Count, count);
+        Assert.InRange(allocated, 0, 5_000_000);
+    }
+
+    [Fact]
+    public void MaxEntryCount()
+    {
+        using (var reader = ZipArchive.CreateForwardReader(ZipTestData.OpenRead("deflate.zip"), new ArchiveReaderOptions { MaxEntryCount = 6 }, leaveOpen: false))
+        {
+            while (reader.MoveToNextEntry())
+            {
+            }
+        }
+
+        using (var reader = ZipArchive.CreateForwardReader(ZipTestData.OpenRead("deflate.zip"), new ArchiveReaderOptions { MaxEntryCount = 2 }, leaveOpen: false))
+        {
+            Assert.True(reader.MoveToNextEntry());
+            Assert.True(reader.MoveToNextEntry());
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+    }
+
     [Fact]
     public void StreamedEntry_SizesKnownAfterReading()
     {

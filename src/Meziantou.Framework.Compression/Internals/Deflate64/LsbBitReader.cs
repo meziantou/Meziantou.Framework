@@ -8,6 +8,11 @@ namespace Meziantou.Framework.Compression.Internals.Deflate64;
 /// The bits after the end of the stream read as zeros, so that a code can be looked up, but consuming them throws an
 /// <see cref="InvalidDataException"/>.
 /// </summary>
+/// <remarks>
+/// The bits are read from the stream synchronously when the buffer is empty. A decoder that reads asynchronously calls
+/// <see cref="FillAsync"/>, then decodes while <see cref="HasInput"/> says that the buffer has the bytes that the next step
+/// needs. A step that consumes <c>n</c> bits needs <c>(n + 64) / 8</c> bytes, as the reader keeps up to 64 bits in advance.
+/// </remarks>
 internal sealed class LsbBitReader
 {
     private readonly Stream _stream;
@@ -28,6 +33,12 @@ internal sealed class LsbBitReader
 
     /// <summary>Gets the number of bits available before the next read from the stream.</summary>
     public int BitCount => _count;
+
+    /// <summary>Gets the number of bytes read from the stream, after the bits of <see cref="BitCount"/>.</summary>
+    public int BufferedBytes => _length - _position;
+
+    /// <summary>Gets a value indicating whether the end of the stream is reached: only the bits read already remain.</summary>
+    public bool IsEndOfStream => _ended;
 
     /// <summary>Gets a value indicating whether every bit of the stream is consumed.</summary>
     public bool IsAtEnd
@@ -84,6 +95,42 @@ internal sealed class LsbBitReader
         return true;
     }
 
+    /// <summary>Gets a value indicating whether <paramref name="count"/> bytes can be read without reading the stream, because they are in the buffer or because the stream ended.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool HasInput(int count) => _length - _position >= count || _ended;
+
+    /// <summary>Reads the stream asynchronously until <see cref="HasInput"/> returns <see langword="true"/> for <paramref name="count"/> bytes (at most the size of the buffer).</summary>
+    public async ValueTask FillAsync(int count, CancellationToken cancellationToken)
+    {
+        while (!HasInput(count))
+        {
+            if (_position > 0)
+            {
+                _buffer.AsSpan(_position, _length - _position).CopyTo(_buffer);
+                _length -= _position;
+                _position = 0;
+            }
+
+            var read = await _stream.ReadAsync(_buffer.AsMemory(_length), cancellationToken).ConfigureAwait(false);
+            if (read is 0)
+            {
+                _ended = true;
+            }
+
+            _length += read;
+        }
+    }
+
+    /// <summary>Forgets the bits read, to read other data from the stream.</summary>
+    public void Reset()
+    {
+        _position = 0;
+        _length = 0;
+        _ended = false;
+        _bits = 0;
+        _count = 0;
+    }
+
     /// <summary>Discards the bits up to the next byte boundary.</summary>
     public void AlignToByte() => Consume(_count & 7);
 
@@ -122,20 +169,35 @@ internal sealed class LsbBitReader
         return read;
     }
 
-    /// <summary>Returns the bytes read from the stream and not consumed yet, from the next byte boundary.</summary>
-    public byte[] GetUnconsumedBytes()
+    /// <summary>
+    /// Returns the bytes read from the stream and not consumed yet, from the next byte boundary. They are valid until the
+    /// next use of the reader, which must not read bits anymore.
+    /// </summary>
+    public ReadOnlyMemory<byte> GetUnconsumedBytes()
     {
         var bitBytes = _count >> 3;
-        var result = new byte[bitBytes + (_length - _position)];
         var bits = _bits >> (_count & 7);
-        for (var i = 0; i < bitBytes; i++)
+        var start = _position - bitBytes;
+        if (start < 0)
         {
-            result[i] = (byte)bits;
-            bits >>= 8;
+            // The bits come from the previous content of the buffer
+            var result = new byte[bitBytes + (_length - _position)];
+            _buffer.AsSpan(_position, _length - _position).CopyTo(result.AsSpan(bitBytes));
+            WriteBits(result, bitBytes, bits);
+            return result;
         }
 
-        _buffer.AsSpan(_position, _length - _position).CopyTo(result.AsSpan(bitBytes));
-        return result;
+        WriteBits(_buffer.AsSpan(start), bitBytes, bits);
+        return _buffer.AsMemory(start, _length - start);
+
+        static void WriteBits(Span<byte> destination, int count, ulong bits)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                destination[i] = (byte)bits;
+                bits >>= 8;
+            }
+        }
     }
 
     private void Refill()

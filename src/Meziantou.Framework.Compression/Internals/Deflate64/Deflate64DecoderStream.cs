@@ -13,6 +13,11 @@ namespace Meziantou.Framework.Compression.Internals.Deflate64;
 /// </remarks>
 internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
 {
+    // The bytes that a step of the decoder needs in the buffer of the reader. The longest one is the header of a dynamic block
+    // without its code lengths (74 bits); a length code of 15 bits, 16 extra bits, a distance code of 15 bits and 14 extra
+    // bits take 60 bits.
+    private const int StepInput = 24;
+
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.5
     private static readonly ushort[] LengthBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
     private static readonly byte[] LengthExtraBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
@@ -43,7 +48,10 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
     private int _storedRemaining;
     private int _matchLength;
     private int _matchDistance;
-    private byte[]? _unconsumedInput;
+    private int _literalLengthCount;
+    private int _codeLengthCount;
+    private int _codeLengthIndex;
+    private ReadOnlyMemory<byte>? _unconsumedInput;
     private bool _disposed;
 
     public Deflate64DecoderStream(Stream input, bool deflate64, bool leaveOpen)
@@ -61,6 +69,7 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
     private enum State
     {
         BlockHeader,
+        CodeLengths,
         StoredBlock,
         HuffmanBlock,
         Completed,
@@ -81,7 +90,38 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         return _unconsumedInput ??= _reader.GetUnconsumedBytes();
     }
 
-    protected override int ReadCore(Span<byte> buffer)
+    /// <summary>Decodes other data from the input, once the previous ones are decoded to their end.</summary>
+    public void Reset()
+    {
+        if (_state is not State.Completed)
+            throw new InvalidOperationException("The deflate data are not decoded to their end.");
+
+        _reader.Reset();
+        _written = 0;
+        _delivered = 0;
+        _unconsumedInput = null;
+        _state = State.BlockHeader;
+    }
+
+    protected override int ReadCore(Span<byte> buffer) => ReadCore(buffer, asynchronous: false);
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var read = ReadCore(buffer.Span, asynchronous: true);
+            if (read > 0 || buffer.IsEmpty || _state is State.Completed)
+                return read;
+
+            await _reader.FillAsync(_state is State.StoredBlock ? 1 : StepInput, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the next step of the decoder can run without reading the input.</summary>
+    private bool CanDecodeStep() => _state is State.StoredBlock ? _storedRemaining is 0 || _reader.BitCount >= 8 || _reader.HasInput(1) : _reader.HasInput(StepInput);
+
+    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the reader.</summary>
+    private int ReadCore(Span<byte> buffer, bool asynchronous)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -99,32 +139,39 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
                 continue;
             }
 
-            if (_state is State.Completed)
+            if (_state is State.Completed || (asynchronous && !CanDecodeStep()))
                 break;
 
-            Decode();
+            Decode(asynchronous);
         }
 
         return read;
     }
 
-    /// <summary>Decodes until a window of output is pending, or the end of the data.</summary>
-    private void Decode()
+    /// <summary>Decodes until a window of output is pending, or the end of the data, or until an asynchronous read needs input.</summary>
+    private void Decode(bool asynchronous)
     {
         while (_written - _delivered < _windowSize)
         {
+            if (asynchronous && !CanDecodeStep())
+                return;
+
             switch (_state)
             {
                 case State.BlockHeader:
                     ReadBlockHeader();
                     break;
 
+                case State.CodeLengths:
+                    ReadCodeLengths(asynchronous);
+                    break;
+
                 case State.StoredBlock:
-                    CopyStoredBlock();
+                    CopyStoredBlock(asynchronous);
                     break;
 
                 case State.HuffmanBlock:
-                    DecodeHuffmanBlock();
+                    DecodeHuffmanBlock(asynchronous);
                     break;
 
                 default:
@@ -162,8 +209,8 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
                 break;
 
             case 2:
-                ReadDynamicCodes();
-                _state = State.HuffmanBlock;
+                ReadDynamicHeader();
+                _state = State.CodeLengths;
                 break;
 
             default:
@@ -172,7 +219,7 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
     }
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.7
-    private void ReadDynamicCodes()
+    private void ReadDynamicHeader()
     {
         var literalLengthCount = (int)_reader.Read(5) + 257;
         var distanceCount = (int)_reader.Read(5) + 1;
@@ -190,10 +237,24 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         if (!_codeLengthCode.Build(lengths[..19]))
             throw new InvalidDataException("The deflate data have an empty code length code.");
 
-        var count = literalLengthCount + distanceCount;
-        var index = 0;
+        _literalLengthCount = literalLengthCount;
+        _codeLengthCount = literalLengthCount + distanceCount;
+        _codeLengthIndex = 0;
+    }
+
+    private void ReadCodeLengths(bool asynchronous)
+    {
+        Span<byte> lengths = _lengths;
+        var count = _codeLengthCount;
+        var index = _codeLengthIndex;
         while (index < count)
         {
+            if (asynchronous && !_reader.HasInput(StepInput))
+            {
+                _codeLengthIndex = index;
+                return;
+            }
+
             var symbol = _codeLengthCode.Decode(_reader);
             if (symbol < 16)
             {
@@ -232,11 +293,12 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         if (lengths[256] is 0)
             throw new InvalidDataException("The deflate data have no end-of-block code.");
 
-        _literalLengthCode.Build(lengths[..literalLengthCount]);
-        _distanceCode.Build(lengths.Slice(literalLengthCount, distanceCount));
+        _literalLengthCode.Build(lengths[.._literalLengthCount]);
+        _distanceCode.Build(lengths[_literalLengthCount..count]);
+        _state = State.HuffmanBlock;
     }
 
-    private void CopyStoredBlock()
+    private void CopyStoredBlock(bool asynchronous)
     {
         while (_storedRemaining > 0)
         {
@@ -246,6 +308,13 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
 
             var position = (int)(_written & _ringMask);
             var count = Math.Min(Math.Min(_storedRemaining, space), _ring.Length - position);
+            if (asynchronous && !_reader.IsEndOfStream)
+            {
+                count = Math.Min(count, (_reader.BitCount >> 3) + _reader.BufferedBytes);
+                if (count is 0)
+                    return;
+            }
+
             var read = _reader.ReadBytes(_ring.AsSpan(position, count));
             if (read is 0)
                 throw new InvalidDataException("The compressed data are truncated.");
@@ -257,7 +326,7 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         EndBlock();
     }
 
-    private void DecodeHuffmanBlock()
+    private void DecodeHuffmanBlock(bool asynchronous)
     {
         var ring = _ring;
         var mask = _ringMask;
@@ -266,6 +335,12 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         var distanceCode = _distanceCode;
         var written = _written;
         var limit = _delivered + _windowSize;
+        if (asynchronous && !reader.IsEndOfStream)
+        {
+            // Each symbol produces at least 1 byte, and consumes at most 60 bits (and the reader keeps up to 64 bits in advance)
+            limit = Math.Min(limit, written + ((reader.BufferedBytes - 8) / 8));
+        }
+
         try
         {
             while (true)

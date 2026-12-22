@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using System.Text;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Zip;
@@ -24,7 +25,7 @@ internal sealed class ZipCryptoEncryptStream : WriteOnlyStreamBase
     public ZipCryptoEncryptStream(Stream output, string password, byte checkByte)
     {
         _output = output;
-        _keys = ZipCryptoKeys.Create(password);
+        _keys = ZipCryptoKeys.Create(password, Encoding.UTF8);
 
         Span<byte> header = stackalloc byte[ZipCryptoKeys.HeaderLength];
         RandomNumberGenerator.Fill(header[..^1]);

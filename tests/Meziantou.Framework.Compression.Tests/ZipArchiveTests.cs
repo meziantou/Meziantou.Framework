@@ -49,6 +49,23 @@ public sealed class ZipArchiveTests
     }
 
     [Theory]
+    [MemberData(nameof(ZipTestData.Fixtures), MemberType = typeof(ZipTestData))]
+    public async Task ReadEntriesAsync_AsynchronousStream(string fileName, string? password, string[] expectedFiles)
+    {
+        var stream = ZipTestData.OpenReadAsyncOnly(fileName, seekable: true, maxRead: 100);
+        await using var archive = await ZipArchive.CreateAsync(stream, readerOptions: new ArchiveReaderOptions { Password = password }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(expectedFiles.Order(StringComparer.Ordinal), archive.Entries.Where(entry => !entry.IsDirectory).Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+        if (ZipTestData.IsAsynchronous(fileName))
+        {
+            foreach (var name in expectedFiles)
+            {
+                var content = await ZipTestData.ReadAllAsync(await archive.GetEntry(name)!.OpenAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+                Assert.Equal(ZipTestData.GetExpectedHash(name), ZipTestData.Hash(content));
+            }
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(ZipTestData.BclFixtures), MemberType = typeof(ZipTestData))]
     public void MatchesZipArchive(string fileName, string? password)
     {
@@ -193,6 +210,30 @@ public sealed class ZipArchiveTests
     }
 
     [Fact]
+    public void ZipCryptoPasswordEncoding()
+    {
+        // The UTF-8 bytes of "é" are the bytes of "Ã©" in Latin-1
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new ZipCompressionOptions { Password = "é", Encryption = ZipEncryption.ZipCrypto }))
+        {
+            using var entry = archive.CreateEntry("a").Open();
+            entry.Write("content"u8);
+        }
+
+        var options = new ArchiveReaderOptions { Password = "Ã©", ZipCryptoPasswordEncoding = System.Text.Encoding.Latin1 };
+        stream.Position = 0;
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true, options, compressionOptions: null))
+        {
+            Assert.Equal("content"u8.ToArray(), ZipTestData.ReadAll(archive.Entries[0].Open()));
+        }
+
+        stream.Position = 0;
+        using var reader = ZipArchive.CreateForwardReader(stream, options, leaveOpen: true);
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Equal("content"u8.ToArray(), ZipTestData.ReadAll(reader.OpenEntryStream()));
+    }
+
+    [Fact]
     public void Aes_Versions()
     {
         // bsdtar writes AE-2 (no CRC) for the files of less than 20 bytes, and AE-1 for the others
@@ -232,6 +273,12 @@ public sealed class ZipArchiveTests
         using var corrupted = new ZipArchive(new MemoryStream(data));
         var exception = Assert.Throws<InvalidDataException>(() => ZipTestData.ReadAll(corrupted.GetEntry("lorem.txt")!.Open()));
         Assert.Contains("CRC-32", exception.Message);
+
+        // The next reads fail too, instead of returning the end of the content
+        using var stream = corrupted.GetEntry("lorem.txt")!.Open();
+        var buffer = new byte[100_000];
+        exception = Assert.Throws<InvalidDataException>(() => stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+        Assert.Same(exception, Assert.Throws<InvalidDataException>(() => stream.ReadByte()));
     }
 
     [Fact]
@@ -337,6 +384,96 @@ public sealed class ZipArchiveTests
         BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(eocd + 8), 60000);
         BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(eocd + 10), 60000);
         Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data)));
+    }
+
+    [Theory]
+    [InlineData(2)] // The two entries have the same local header
+    [InlineData(30)] // The local header of the second entry is in the content of the first one
+    public void OverlappingEntries(int distance)
+    {
+        // The content of the first entry is the second entry: the entries are valid on their own
+        var inner = new MemoryStream();
+        using (var archive = new ZipArchive(inner, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var stream = archive.CreateEntry("inner", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open();
+            stream.Write("content"u8);
+        }
+
+        var outer = new MemoryStream();
+        using (var archive = new ZipArchive(outer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var stream = archive.CreateEntry("outer", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open())
+            {
+                stream.Write(inner.ToArray());
+            }
+
+            archive.CreateEntry("other", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored });
+        }
+
+        var data = outer.ToArray();
+        int outerStart;
+        using (var archive = new ZipArchive(new MemoryStream(data)))
+        {
+            Assert.HasCount(2, archive.Entries);
+            outerStart = FindDataStart(data, archive.Entries[0]);
+        }
+
+        var record = data.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(record + 42), (uint)(distance is 30 ? outerStart : 0));
+        var exception = Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data)));
+        Assert.Contains("overlap", exception.Message);
+    }
+
+    [Fact]
+    public void EntriesInAnotherOrder_WithDataBetweenThem()
+    {
+        // The entries of the central directory are not in the order of the local headers, and a deleted entry leaves its data
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var name in new[] { "a", "b", "c" })
+            {
+                using var entry = archive.CreateEntry(name).Open();
+                entry.Write("content"u8);
+            }
+        }
+
+        var data = stream.ToArray();
+        var start = data.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        var end = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        var length = (end - start) / 3;
+        var directory = data.AsSpan(start, end - start).ToArray();
+        directory.AsSpan(length * 2, length).CopyTo(data.AsSpan(start));
+        directory.AsSpan(0, length).CopyTo(data.AsSpan(start + length));
+        var eocd = data.AsSpan(end).ToArray();
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd.AsSpan(8), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd.AsSpan(10), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(eocd.AsSpan(12), (uint)length * 2);
+        data = [.. data.AsSpan(0, start + (length * 2)), .. eocd];
+
+        using var result = new ZipArchive(new MemoryStream(data));
+        Assert.Equal(["c", "a"], result.Entries.Select(entry => entry.FullName));
+        Assert.Equal("content"u8.ToArray(), ZipTestData.ReadAll(result.Entries[0].Open()));
+    }
+
+    [Fact]
+    public void MaxEntryCount()
+    {
+        var data = ZipTestData.ReadBytes("stored.zip");
+        using (var archive = Open(data, 6))
+        {
+            Assert.HasCount(6, archive.Entries);
+        }
+
+        Assert.Throws<InvalidDataException>(() => Open(data, 5));
+
+        // The end record says that there are fewer entries
+        var eocd = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(eocd + 8), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(eocd + 10), 1);
+        Assert.Throws<InvalidDataException>(() => Open(data, 5));
+
+        static ZipArchive Open(byte[] data, int maxEntryCount) => new(new MemoryStream(data), ZipArchiveMode.Read, leaveOpen: false, new ArchiveReaderOptions { MaxEntryCount = maxEntryCount }, compressionOptions: null);
     }
 
     [Fact]
@@ -477,6 +614,75 @@ public sealed class ZipArchiveTests
         Assert.NotEmpty(archive.Entries);
     }
 
+    [Theory]
+    [InlineData("archive.zip")]
+    [InlineData("archive.z01")]
+    [InlineData("archive.z100")]
+    public void SplitArchive_MoreThan99Volumes(string fileName)
+    {
+        var content = Ppmd7Tests.CreateRandomData(1050, seed: 5);
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("a", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open();
+            entry.Write(content);
+        }
+
+        // Info-ZIP names the volume 100 ".z100". The last volume, ".zip", has the central directory.
+        const int VolumeLength = 10;
+        var data = stream.ToArray();
+        var directoryStart = data.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        var volumeCount = (directoryStart + VolumeLength - 1) / VolumeLength;
+        Assert.InRange(volumeCount, 101, 200);
+        var eocd = data.AsSpan(data.AsSpan().LastIndexOf("PK\u0005\u0006"u8));
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd[4..], (ushort)volumeCount);
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd[6..], (ushort)volumeCount);
+        BinaryPrimitives.WriteUInt32LittleEndian(eocd[16..], 0);
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            for (var i = 0; i < volumeCount; i++)
+            {
+                var volume = data.AsSpan((i * VolumeLength)..Math.Min((i + 1) * VolumeLength, directoryStart));
+                File.WriteAllBytes(Path.Combine(directory.FullName, FormattableString.Invariant($"archive.z{i + 1:00}")), volume.ToArray());
+            }
+
+            File.WriteAllBytes(Path.Combine(directory.FullName, "archive.zip"), data.AsSpan(directoryStart).ToArray());
+            using var archive = ZipFile.OpenRead(Path.Combine(directory.FullName, fileName));
+            Assert.Equal(content, ZipTestData.ReadAll(Assert.Single(archive.Entries).Open()));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SplitArchive_MoreThan999Parts()
+    {
+        // The part 1000 of 7-Zip is ".1000"
+        var data = ZipTestData.ReadBytes("symlink.zip");
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            const int Parts = 1002;
+            data = [.. new byte[Math.Max(0, Parts - data.Length)], .. data];
+            for (var i = 0; i < Parts; i++)
+            {
+                var part = i == Parts - 1 ? data.AsSpan(i) : data.AsSpan(i, 1);
+                File.WriteAllBytes(Path.Combine(directory.FullName, FormattableString.Invariant($"archive.zip.{i + 1:000}")), part.ToArray());
+            }
+
+            using var archive = ZipFile.OpenRead(Path.Combine(directory.FullName, "archive.zip.001"));
+            Assert.Equal("hello.txt", archive.GetEntry("link")!.LinkTarget);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void SplitArchive_VolumeResolver()
     {
@@ -507,6 +713,37 @@ public sealed class ZipArchiveTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task ExtractToDirectoryAsync_AsynchronousStream()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var stream = ZipTestData.OpenReadAsyncOnly("symlink.zip", seekable: true);
+            await using var archive = await ZipArchive.CreateAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+            await archive.ExtractToDirectoryAsync(directory.FullName, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(ZipTestData.GetExpectedHash("hello.txt"), ZipTestData.Hash(await File.ReadAllBytesAsync(Path.Combine(directory.FullName, "hello.txt"), TestContext.Current.CancellationToken)));
+            Assert.Equal("hello.txt", new FileInfo(Path.Combine(directory.FullName, "link")).LinkTarget);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_Canceled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await using var stream = ZipTestData.OpenReadAsyncOnly("deflate.zip", seekable: true);
+        stream.Reading = async token =>
+        {
+            await cancellation.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ZipArchive.CreateAsync(stream, cancellationToken: cancellation.Token));
     }
 
     [Fact]

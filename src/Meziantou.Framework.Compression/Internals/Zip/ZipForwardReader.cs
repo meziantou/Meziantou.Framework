@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Zip;
@@ -9,6 +11,10 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// streamed entry, with a data descriptor) ends where its decoder ends for deflate and Deflate64, and otherwise at the
 /// first data descriptor that matches the bytes before it (see <see cref="ZipDescriptorScanStream"/>).
 /// </summary>
+/// <remarks>
+/// The bytes are consumed from the input once a whole record is read: a read that is canceled can be done again. A record is
+/// always followed by at least the end of central directory record, so the reader never waits for bytes after the archive.
+/// </remarks>
 internal sealed class ZipForwardReader : ArchiveReader
 {
     private const uint SplitMarkerSignature = 0x08074B50;
@@ -21,8 +27,14 @@ internal sealed class ZipForwardReader : ArchiveReader
     private readonly PushbackStream _input;
     private readonly ArchiveReaderOptions _options;
     private EntryState? _current;
+
+    // The decoder of the previous entry with the same method, whose buffers are used again
+    private Deflate64DecoderStream? _deflateDecoder;
+    private Deflate64DecoderStream? _deflate64Decoder;
     private bool _started;
+    private bool _sourceDisposed;
     private int _generation;
+    private int _entryCount;
 
     public ZipForwardReader(Stream stream, ArchiveReaderOptions? options, bool leaveOpen)
     {
@@ -44,29 +56,45 @@ internal sealed class ZipForwardReader : ArchiveReader
 
     public override ArchiveFormat Format => ArchiveFormat.Zip;
 
-    private protected override ArchiveEntry? ReadNextEntry()
+    private protected override ArchiveEntry? ReadNextEntry() => ReadNextEntryAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+    private protected override ValueTask<ArchiveEntry?> ReadNextEntryAsync(CancellationToken cancellationToken)
     {
-        _current?.Finish();
-        _current = null;
+        cancellationToken.ThrowIfCancellationRequested();
+        return ReadNextEntryAsync(async: true, cancellationToken);
+    }
+
+    private async ValueTask<ArchiveEntry?> ReadNextEntryAsync(bool async, CancellationToken cancellationToken)
+    {
+        if (_current is not null)
+        {
+            await _current.FinishAsync(async, cancellationToken).ConfigureAwait(false);
+            _current = null;
+        }
+
         _generation++;
 
-        Span<byte> buffer = stackalloc byte[4];
-        var signature = ReadSignature(buffer);
-        if (!_started && signature is SplitMarkerSignature or TemporarySplitMarkerSignature)
+        var signature = await PeekSignatureAsync(async, cancellationToken).ConfigureAwait(false);
+        if (!_started)
         {
-            signature = ReadSignature(buffer);
-        }
-        else if (!_started && signature is not (ZipEntryInfo.LocalHeaderSignature or EndOfCentralDirectorySignature or Zip64EndOfCentralDirectorySignature))
-        {
-            // Data prepended to the archive (the stub of a self-extracting archive): the archive starts at the first header
-            _input.Unread(buffer);
-            signature = SkipToFirstHeader();
+            if (signature is SplitMarkerSignature or TemporarySplitMarkerSignature)
+            {
+                _input.Advance(4);
+                _started = true;
+                signature = await PeekSignatureAsync(async, cancellationToken).ConfigureAwait(false);
+            }
+            else if (signature is not (ZipEntryInfo.LocalHeaderSignature or EndOfCentralDirectorySignature or Zip64EndOfCentralDirectorySignature))
+            {
+                // Data prepended to the archive (the stub of a self-extracting archive): the archive starts at the first header
+                signature = await SkipToFirstHeaderAsync(async, cancellationToken).ConfigureAwait(false);
+            }
+
+            _started = true;
         }
 
-        _started = true;
         return signature switch
         {
-            ZipEntryInfo.LocalHeaderSignature => ReadLocalHeader(),
+            ZipEntryInfo.LocalHeaderSignature => await ReadLocalHeaderAsync(async, cancellationToken).ConfigureAwait(false),
 
             // The central directory, the end of central directory records, a digital signature, or the archive extra data record of an encrypted central directory
             ZipEntryInfo.CentralHeaderSignature or EndOfCentralDirectorySignature or Zip64EndOfCentralDirectorySignature or 0x05054B50 or 0x08064B50 => null,
@@ -74,48 +102,66 @@ internal sealed class ZipForwardReader : ArchiveReader
         };
     }
 
-    private uint ReadSignature(Span<byte> buffer)
+    private async ValueTask<uint> PeekSignatureAsync(bool async, CancellationToken cancellationToken)
     {
-        var read = _input.ReadAtMost(buffer);
-        if (read < 4)
+        if (await _input.FillAsync(async, 4, cancellationToken).ConfigureAwait(false) < 4)
             throw new InvalidDataException(_started ? "The zip archive is truncated: its central directory is missing." : "The stream is not a zip archive.");
 
-        return BinaryPrimitives.ReadUInt32LittleEndian(buffer);
+        return BinaryPrimitives.ReadUInt32LittleEndian(_input.Buffered);
     }
 
-    private uint SkipToFirstHeader()
+    private async ValueTask<uint> SkipToFirstHeaderAsync(bool async, CancellationToken cancellationToken)
     {
-        var buffer = new byte[64 * 1024];
-        while (true)
+        while (await _input.FillAsync(async, 4, cancellationToken).ConfigureAwait(false) >= 4)
         {
-            var read = _input.ReadAtMost(buffer);
-            if (read < 4)
-                throw new InvalidDataException("The stream is not a zip archive.");
+            _input.Advance(FindHeader(_input.Buffered, out var signature));
+            if (signature is not 0)
+                return signature;
+        }
 
-            var data = buffer.AsSpan(0, read);
-            for (var i = 0; i + 4 <= data.Length; i++)
+        throw new InvalidDataException("The stream is not a zip archive.");
+
+        // Finds the signature of a local header or of the end of central directory record, or the end of the data that cannot
+        // be the start of a signature
+        static int FindHeader(ReadOnlySpan<byte> data, out uint signature)
+        {
+            var position = 0;
+            while (true)
             {
-                if (data[i] is (byte)'P' && data[i + 1] is (byte)'K' && ((data[i + 2] is 3 && data[i + 3] is 4) || (data[i + 2] is 5 && data[i + 3] is 6)))
+                var index = data[position..].IndexOf("PK"u8);
+                if (index < 0 || position + index + 4 > data.Length)
                 {
-                    _input.Unread(data[(i + 4)..]);
-                    return BinaryPrimitives.ReadUInt32LittleEndian(data[i..]);
+                    signature = 0;
+                    return data.Length - 3;
                 }
-            }
 
-            // A signature may straddle two reads
-            _input.Unread(data[^3..]);
+                position += index;
+                signature = BinaryPrimitives.ReadUInt32LittleEndian(data[position..]);
+                if (signature is ZipEntryInfo.LocalHeaderSignature or EndOfCentralDirectorySignature)
+                    return position;
+
+                position++;
+            }
         }
     }
 
-    private ZipArchiveEntry ReadLocalHeader()
+    private async ValueTask<ZipArchiveEntry> ReadLocalHeaderAsync(bool async, CancellationToken cancellationToken)
     {
-        var header = new byte[ZipEntryInfo.LocalHeaderLength - 4];
-        _input.ReadExactlyOrThrow(header);
-        var name = new byte[BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(22))];
-        var extra = new byte[BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(24))];
-        _input.ReadExactlyOrThrow(name);
-        _input.ReadExactlyOrThrow(extra);
-        var info = ZipEntryInfo.ParseLocal(header, name, extra, _options);
+        if (_entryCount >= _options.MaxEntryCount)
+            throw new InvalidDataException($"The zip archive has more than {_options.MaxEntryCount} entries, the maximum number of entries.");
+
+        var length = ZipEntryInfo.LocalHeaderLength;
+        if (await _input.FillAsync(async, length, cancellationToken).ConfigureAwait(false) >= length)
+        {
+            length += BinaryPrimitives.ReadUInt16LittleEndian(_input.Buffered[26..]) + BinaryPrimitives.ReadUInt16LittleEndian(_input.Buffered[28..]);
+        }
+
+        if (await _input.FillAsync(async, length, cancellationToken).ConfigureAwait(false) < length)
+            throw new InvalidDataException("Unexpected end of data.");
+
+        var info = ParseLocalHeader(_input.Buffered[..length], _options);
+        _input.Advance(length);
+        _entryCount++;
 
         DataMode mode;
         if (!info.HasDataDescriptor)
@@ -138,24 +184,61 @@ internal sealed class ZipForwardReader : ArchiveReader
         }
 
         var state = new EntryState(this, info, mode, _generation, _input.Position);
-        var entry = new ZipArchiveEntry(archive: null, info, _ => state.Open(), fromCentralDirectory: false, sizesKnown: !info.HasDataDescriptor);
+        var entry = new ZipArchiveEntry(archive: null, info, (_, async, cancellationToken) => state.OpenAsync(async, cancellationToken), fromCentralDirectory: false, sizesKnown: !info.HasDataDescriptor);
         state.Entry = entry;
         _current = state;
         return entry;
+    }
+
+    private static ZipEntryInfo ParseLocalHeader(ReadOnlySpan<byte> data, ArchiveReaderOptions options)
+    {
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(data[26..]);
+        var variable = data[ZipEntryInfo.LocalHeaderLength..];
+        return ZipEntryInfo.ParseLocal(data[4..ZipEntryInfo.LocalHeaderLength], variable[..nameLength], variable[nameLength..], options);
+    }
+
+    private Deflate64DecoderStream RentDecoder(bool deflate64)
+    {
+        ref var cache = ref deflate64 ? ref _deflate64Decoder : ref _deflateDecoder;
+        var decoder = cache ?? new Deflate64DecoderStream(_input, deflate64, leaveOpen: true);
+        cache = null;
+        return decoder;
+    }
+
+    /// <summary>Keeps a decoder that decoded its data to their end for the next entries.</summary>
+    private void ReturnDecoder(Deflate64DecoderStream decoder, bool deflate64)
+    {
+        ref var cache = ref deflate64 ? ref _deflate64Decoder : ref _deflateDecoder;
+        decoder.Reset();
+        cache = decoder;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            _deflateDecoder?.Dispose();
+            _deflate64Decoder?.Dispose();
             _input.Dispose();
-            if (_ownsSource)
+            if (_ownsSource && !_sourceDisposed)
             {
+                _sourceDisposed = true;
                 _source.Dispose();
             }
         }
 
         base.Dispose(disposing);
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        if (_ownsSource && !_sourceDisposed)
+        {
+            _sourceDisposed = true;
+            await _source.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
     private enum DataMode
@@ -177,11 +260,10 @@ internal sealed class ZipForwardReader : ArchiveReader
         private readonly DataMode _mode;
         private readonly int _generation;
         private readonly long _dataStart;
-        private Stream? _raw;
-        private ZipDeflateEndStream? _decoder;
+        private Deflate64DecoderStream? _decoder;
+        private Stream? _data;
         private bool _opened;
         private bool _finished;
-        private ZipDataDescriptor? _descriptor;
 
         public EntryState(ZipForwardReader reader, ZipEntryInfo info, DataMode mode, int generation, long dataStart)
         {
@@ -196,7 +278,10 @@ internal sealed class ZipForwardReader : ArchiveReader
 
         private bool IsCurrent => !_reader.IsDisposed && _reader._generation == _generation;
 
-        public Stream Open()
+        private bool IsDeflate64 => (ZipCompressionMethod)_info.Method is ZipCompressionMethod.Deflate64;
+
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned stream owns the stream of the data")]
+        public ValueTask<Stream> OpenAsync(bool async, CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(_reader.IsDisposed, _reader);
             if (!IsCurrent)
@@ -209,94 +294,83 @@ internal sealed class ZipForwardReader : ArchiveReader
             _opened = true;
             var uncompressedSize = _info.HasDataDescriptor ? -1 : _info.UncompressedSize;
             if (_mode is DataMode.Decoder)
-                return ZipEntryOpener.Open(_info, Stream.Null, uncompressedSize, _reader._options, OnEnd, () => IsCurrent, _ => GetDecoder());
+                return ZipEntryOpener.OpenAsync(async, _info, Stream.Null, uncompressedSize, _reader._options, OnEndAsync, () => IsCurrent, GetData, cancellationToken);
 
-            var raw = GetRawStream();
-            return ZipEntryOpener.Open(_info, new NonClosingStream(raw), uncompressedSize, _reader._options, OnEnd, () => IsCurrent);
+            return ZipEntryOpener.OpenAsync(async, _info, new NonClosingStream(GetData()), uncompressedSize, _reader._options, OnEndAsync, () => IsCurrent, createDecoder: null, cancellationToken);
         }
 
-        private (long Length, uint? Crc)? OnEnd()
+        private async ValueTask<(long Length, uint? Crc)?> OnEndAsync(bool async, CancellationToken cancellationToken)
         {
-            Finish();
-            if (_descriptor is not { } descriptor)
+            await FinishAsync(async, cancellationToken).ConfigureAwait(false);
+            if (!_info.HasDataDescriptor)
                 return null;
 
-            return (descriptor.UncompressedSize, _info.ExpectedCrc is null ? null : descriptor.Crc);
+            return (_info.UncompressedSize, _info.ExpectedCrc);
         }
 
-        private ZipDeflateEndStream GetDecoder()
+        /// <summary>Gets the stream that finds the end of the data: the decoded data of <see cref="DataMode.Decoder"/>, or the raw data.</summary>
+        private Stream GetData()
         {
-            return _decoder ??= new ZipDeflateEndStream(_reader._input, (ZipCompressionMethod)_info.Method is ZipCompressionMethod.Deflate64);
-        }
-
-        private Stream GetRawStream()
-        {
-            return _raw ??= _mode switch
+            return _data ??= _mode switch
             {
                 DataMode.Known => new BoundedReadStream(_reader._input, _info.CompressedSize),
-                _ => new ZipDescriptorScanStream(_reader._input, stored: _info.Method is 0 && _info.Encryption is ZipEncryption.None, zip64: _info.HasZip64Extra),
+                DataMode.Scan => new ZipDescriptorScanStream(_reader._input, stored: _info.Method is 0 && _info.Encryption is ZipEncryption.None, zip64: _info.HasZip64Extra),
+                _ => new ZipDeflateEndStream(_reader._input, _decoder = _reader.RentDecoder(IsDeflate64)),
             };
         }
 
         /// <summary>Skips the rest of the content, and reads the data descriptor.</summary>
-        public void Finish()
+        public async ValueTask FinishAsync(bool async, CancellationToken cancellationToken)
         {
             if (_finished)
                 return;
 
-            _finished = true;
-            if (_mode is DataMode.Decoder)
+            var data = GetData();
+            if (data is BoundedReadStream { Remaining: 0 })
             {
-                var decoder = GetDecoder();
-                try
-                {
-                    decoder.SkipToEnd();
-                }
-                finally
-                {
-                    decoder.Release();
-                }
+                // Nothing to skip
+            }
+            else if (async)
+            {
+                await data.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                data.CopyTo(Stream.Null);
             }
 
-            var raw = _mode is DataMode.Decoder ? null : GetRawStream();
-            switch (raw)
-            {
-                case BoundedReadStream bounded:
-                    bounded.SkipToEnd();
-                    if (bounded.Remaining > 0)
-                        throw new InvalidDataException($"The content of the zip entry '{_info.FullName}' is truncated.");
-
-                    break;
-
-                case ZipDescriptorScanStream scan:
-                    scan.CopyTo(Stream.Null);
-                    _descriptor = scan.Descriptor;
-                    break;
-            }
+            if (data is BoundedReadStream { Remaining: > 0 })
+                throw new InvalidDataException($"The content of the zip entry '{_info.FullName}' is truncated.");
 
             if (_info.HasDataDescriptor)
             {
-                _descriptor ??= ReadDescriptor(_reader._input.Position - _dataStart);
-                _info.CompressedSize = _descriptor.Value.CompressedSize;
-                _info.UncompressedSize = _descriptor.Value.UncompressedSize;
-                _info.Crc = _descriptor.Value.Crc;
+                var descriptor = data is ZipDescriptorScanStream { Descriptor: { } found } ? found : await ReadDescriptorAsync(async, _reader._input.Position - _dataStart, cancellationToken).ConfigureAwait(false);
+                _info.CompressedSize = descriptor.CompressedSize;
+                _info.UncompressedSize = descriptor.UncompressedSize;
+                _info.Crc = descriptor.Crc;
                 Entry?.SetSizesKnown();
+            }
+
+            _finished = true;
+            if (_decoder is not null)
+            {
+                _reader.ReturnDecoder(_decoder, IsDeflate64);
+                _decoder = null;
             }
         }
 
-        private ZipDataDescriptor ReadDescriptor(long compressedSize)
+        private async ValueTask<ZipDataDescriptor> ReadDescriptorAsync(bool async, long compressedSize, CancellationToken cancellationToken)
         {
             var input = _reader._input;
-            Span<byte> buffer = stackalloc byte[ZipDataDescriptor.MaxLookahead];
-            var read = input.ReadAtMost(buffer);
-            var data = buffer[..read];
+            await input.FillAsync(async, ZipDataDescriptor.MaxLookahead, cancellationToken).ConfigureAwait(false);
+            var data = input.Buffered[..Math.Min(input.Buffered.Length, ZipDataDescriptor.MaxLookahead)];
             if (!ZipDataDescriptor.TryMatch(data, compressedSize, crc: null, stored: false, _info.HasZip64Extra, requireNextSignature: true, out var descriptor, out var length)
                 && !ZipDataDescriptor.TryMatch(data, compressedSize, crc: null, stored: false, _info.HasZip64Extra, requireNextSignature: false, out descriptor, out length))
             {
                 throw new InvalidDataException($"The data descriptor of the zip entry '{_info.FullName}' is invalid.");
             }
 
-            input.Unread(data[length..]);
+            input.Advance(length);
             return descriptor;
         }
     }

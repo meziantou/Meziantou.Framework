@@ -109,6 +109,8 @@ internal static class ZipTestData
 
     public static Stream OpenRead(string fileName) => File.OpenRead(GetPath(fileName));
 
+    public static AsyncOnlyStream OpenReadAsyncOnly(string fileName, bool seekable, int maxRead = 0) => new(new MemoryStream(ReadBytes(fileName)), seekable, maxRead);
+
     public static byte[] ReadBytes(string fileName) => File.ReadAllBytes(GetPath(fileName));
 
     public static string GetExpectedHash(string name) => Hashes.TryGetValue(name, out var hash) ? hash : throw new InvalidOperationException("Unexpected entry: " + name);
@@ -153,6 +155,29 @@ internal static class ZipTestData
             AllowAsynchronousCalls = true,
         });
     }
+
+    /// <summary>Reads a stream to its end asynchronously, and disposes it.</summary>
+    public static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        await using (stream)
+        {
+            using var copy = new MemoryStream();
+            var buffer = new byte[5000];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                copy.Write(buffer, 0, read);
+            }
+
+            return copy.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the content of a fixture is decoded without reading its input synchronously. The
+    /// decoders of the other methods are not specific to zip.
+    /// </summary>
+    public static bool IsAsynchronous(string fileName) => fileName is not ("bzip2.zip" or "zstd.zip");
 
     /// <summary>The content of the large entries is this chunk, repeated <see cref="LargeEntryChunkCount"/> times (64 MiB).</summary>
     public const int LargeEntryChunkLength = 1024 * 1024;
@@ -204,5 +229,72 @@ internal static class ZipTestData
         }
 
         return (length, crc.GetCurrentHashAsUInt32());
+    }
+
+    /// <summary>A stream that refuses the synchronous reads and writes, as the bodies of the requests and responses of ASP.NET Core.</summary>
+    public sealed class AsyncOnlyStream(Stream inner, bool seekable, int maxRead = 0) : Stream
+    {
+        /// <summary>Gets or sets an action run before each read.</summary>
+        public Func<CancellationToken, Task>? Reading { get; set; }
+
+        /// <summary>Gets or sets an action run after each write.</summary>
+        public Action? Written { get; set; }
+
+        public override bool CanRead => inner.CanRead;
+
+        public override bool CanSeek => seekable;
+
+        public override bool CanWrite => inner.CanWrite;
+
+        public override long Length => seekable ? inner.Length : throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => seekable ? inner.Position : throw new NotSupportedException();
+            set => inner.Position = seekable ? value : throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Reading is not null)
+            {
+                await Reading(cancellationToken);
+            }
+
+            // The caller must not rely on a read that completes synchronously
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.Read(buffer.Span[..(maxRead > 0 ? Math.Min(maxRead, buffer.Length) : buffer.Length)]);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            inner.Write(buffer.Span);
+            Written?.Invoke();
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override void Flush() => throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+        public override long Seek(long offset, SeekOrigin origin) => seekable ? inner.Seek(offset, origin) : throw new NotSupportedException();
+
+        public override void SetLength(long value)
+        {
+            if (!seekable)
+                throw new NotSupportedException();
+
+            inner.SetLength(value);
+        }
     }
 }

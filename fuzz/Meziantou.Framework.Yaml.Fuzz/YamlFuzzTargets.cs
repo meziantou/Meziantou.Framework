@@ -2303,16 +2303,20 @@ public static class YamlFuzzTargets
         }
     }
 
-    // The floating-point types read the same scalars, whose value is rounded once, and the integers that the schema resolves
+    // The floating-point types read the same scalars, whose value is rounded once, and every integer whatever its base
     private static void CheckFloatingPoint(string yaml, bool hasBigInteger, System.Numerics.BigInteger bigInteger, YamlSerializerOptions options)
     {
         var hasDouble = YamlSerializer.TryDeserialize<double>(yaml, out var number, options);
         FuzzAssert.Equal(hasDouble, YamlSerializer.TryDeserialize<float>(yaml, out var single, options), "A float and a double do not read the same numbers");
         FuzzAssert.Equal(hasDouble, YamlSerializer.TryDeserialize<Half>(yaml, out var half, options), "A Half and a double do not read the same numbers");
         FuzzAssert.True(hasDouble || !YamlSerializer.TryDeserialize<decimal>(yaml, out _, options), "A decimal reads a text that a double does not read");
-        FuzzAssert.True(!options.UseSchema || !hasBigInteger || hasDouble, "A double does not read an integer of the schema");
-        if (hasDouble && hasBigInteger)
+        FuzzAssert.True(!hasBigInteger || hasDouble, "A double does not read an integer");
+        if (hasBigInteger)
         {
+            var isDecimal = bigInteger >= new System.Numerics.BigInteger(decimal.MinValue) && bigInteger <= new System.Numerics.BigInteger(decimal.MaxValue);
+            FuzzAssert.Equal(isDecimal, YamlSerializer.TryDeserialize<decimal>(yaml, out var decimalNumber, options), "A decimal does not read the integers of its range");
+            FuzzAssert.True(!isDecimal || bigInteger == new System.Numerics.BigInteger(decimalNumber), "A decimal and a BigInteger read different values");
+
             // A negative zero is an integer without sign
             var text = bigInteger.ToString(CultureInfo.InvariantCulture);
             FuzzAssert.True(number == double.Parse(text, CultureInfo.InvariantCulture), "A double and a BigInteger read different values");

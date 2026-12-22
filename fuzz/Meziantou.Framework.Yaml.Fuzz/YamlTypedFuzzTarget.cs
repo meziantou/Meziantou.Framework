@@ -23,7 +23,7 @@ internal static class YamlTypedFuzzTarget
     public static readonly string[] Tokens =
     [
         "Name", "Count", "Total", "Price", "Ratio", "Enabled", "CreatedAt", "Optional", "Child", "Tags", "Children", "Metadata", "Sku", "Quantity", "UnitPrice",
-        "Scores", "Levels", "Stock", "Lines", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
+        "Scores", "Levels", "Stock", "Lines", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "TextRatio", "Flags", "FlagKeys", "can-read", "can-write", "Delete", "Tuple", "Item1", "Item2", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
         "2024-01-01T00:00:00.0000000Z", "2024-01-01T00:00:00.0000000", "2024-01-01T00:00:00.0000000+02:00", "2024-01-01", "9223372036854775808", "\"", "'", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ",
         "Shape", "Shapes", "Label", "Radius", "Side", "Inner", "Sides", "Animal", "Volume", "Tiny", "Vehicle", "Wheels", "Model", "Gears", "Plugin", "Id", "Channels", "Width", "Closed", "Extensible", "NodeExtensible", "Required", "Note",
         "Constructed", "Delay", "Guid", "Duration", "Date", "Time", "Offset", "Uri", "Version", "Char", "Rune", "ImmutableArray", "ImmutableList", "ImmutableSet", "FrozenSet", "FrozenDictionary", "FrozenIntDictionary", "Queue", "Stack", "Bag",
@@ -371,6 +371,19 @@ internal static class YamlTypedFuzzTarget
             "Pair: {Key: a, Value: 1, Value: nope}\n",
             "Pair: {Key: a, Typo: 1}\n",
             "Text: '123'\n",
+            "TextRatio: '.nan'\n",
+            "TextRatio: -.inf\n",
+            "TextRatio: 'NaN'\n",
+            "Flags: can-read\nFlagKeys: {'can-read, can-write': 1, Delete: 2}\n",
+            "Flags: can-read, can-write, Delete\n",
+            "Flags: CAN-READ,Write\n",
+            "Flags: can-read, 2\n",
+            "Flags: 9\nFlagKeys: {7: 1}\n",
+            "Tuple: {Item1: 1, Item2: a}\n",
+            "Tuple: {Item1: 1, First: 2, Item2: ~}\n",
+            "Tuple: ~\n",
+            "Pair: ~\n",
+            "Price: 0x10\nRatio: -0x1F\nSingle: 0b101\nHalf: 0o17\n",
             "Text: !!str 123\n",
             "Text: !!bool '123'\n",
             "Price: 79228162514264337593543950336\n",
@@ -501,6 +514,15 @@ internal static class YamlTypedFuzzTarget
 
         [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
         public int Text { get; set; }
+
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+        public double TextRatio { get; set; }
+
+        public TypedFlags Flags { get; set; }
+
+        public Dictionary<TypedFlags, int>? FlagKeys { get; set; }
+
+        public (int First, string? Second) Tuple { get; set; }
 
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public Dictionary<int, int> Levels { get; set; } = new() { [1] = 9 };
@@ -734,6 +756,20 @@ internal static class YamlTypedFuzzTarget
         Red,
         Green,
         Blue,
+    }
+
+    [Flags]
+    internal enum TypedFlags
+    {
+        None = 0,
+
+        [YamlEnumMemberName("can-read")]
+        Read = 1,
+
+        [YamlEnumMemberName("can-write")]
+        Write = 2,
+
+        Delete = 4,
     }
 
     internal enum TypedSmall : byte

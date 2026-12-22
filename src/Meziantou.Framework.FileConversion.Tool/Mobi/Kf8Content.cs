@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.FileConversionTool.Epub;
 using Meziantou.Framework.Imaging;
@@ -302,22 +303,28 @@ internal sealed partial class Kf8Content
         return true;
     }
 
-    [GeneratedRegex("""kindle:embed:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=[^"'()\s<>]*)?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""kindle:embed:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=[^"'()\s<>]*)?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex EmbedRegex();
 
-    [GeneratedRegex("""kindle:flow:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=(?<mime>[^"'()\s<>]*))?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""kindle:flow:(?<index>[0-9A-Va-v]{1,10})(?:\?mime=(?<mime>[^"'()\s<>]*))?""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex FlowRegex();
 
+    // Without NonBacktracking, a tag that is not closed takes a quadratic time: [^<>]* is tried again after each "kindle:flow:"
     [GeneratedRegex("""<img\b[^<>]*kindle:flow:(?<index>[0-9A-Va-v]{1,10})\?mime=image/svg\+xml[^<>]*>""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex SvgImageRegex();
 
-    [GeneratedRegex("""kindle:pos:fid:(?<fid>[0-9A-Va-v]{1,10}):off:(?<offset>[0-9A-Va-v]{1,10})""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""kindle:pos:fid:(?<fid>[0-9A-Va-v]{1,10}):off:(?<offset>[0-9A-Va-v]{1,10})""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex PositionRegex();
 
-    [GeneratedRegex("""<[A-Za-z][^<>]*\s(?:id|name)\s*=\s*["'](?<id>[^"'<>]*)["']""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""<[A-Za-z][^<>]*\s(?:id|name)\s*=\s*["'](?<id>[^"'<>]*)["']""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex IdRegex();
 
-    [GeneratedRegex("""<body\b""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""<body\b""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BodyRegex();
 
     /// <summary>A document of the book, and the positions of the text it comes from.</summary>

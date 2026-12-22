@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -124,15 +125,19 @@ public sealed partial class GoModuleDependencyScanner : DependencyScanner
 
     // Module versions are semantic versions, including pseudo-versions such as v0.0.0-20240101000000-abcdef123456, so
     // they start with "v" and a digit
-    [GeneratedRegex("""^(?<name>[^\s"`]+)\s+(?<version>v[0-9]\S*)\s*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<name>[^\s"`]+)\s+(?<version>v[0-9]\S*)\s*$""", RegexOptions.CultureInvariant)]
     private static partial Regex RequireRegex();
 
-    [GeneratedRegex("""^(?<old>[^\s"`]+)(?:\s+v\S+)?\s+=>\s+(?<name>[^\s"`]+)(?:\s+(?<version>v[0-9]\S*))?\s*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<old>[^\s"`]+)(?:\s+v\S+)?\s+=>\s+(?<name>[^\s"`]+)(?:\s+(?<version>v[0-9]\S*))?\s*$""", RegexOptions.CultureInvariant)]
     private static partial Regex ReplaceRegex();
 
-    [GeneratedRegex("""^(?<version>[0-9]\S*)\s*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<version>[0-9]\S*)\s*$""", RegexOptions.CultureInvariant)]
     private static partial Regex GoVersionRegex();
 
-    [GeneratedRegex("""^(?<version>go[0-9]\S*)\s*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^(?<version>go[0-9]\S*)\s*$""", RegexOptions.CultureInvariant)]
     private static partial Regex ToolchainRegex();
 }

@@ -50,6 +50,7 @@ public partial class UrlLogHighlighter : ILogHighlighter
         return c is '.' or ',' or ';' or ':' or ')' or ']' or '}' or '!';
     }
 
-    [GeneratedRegex(@"https?://[^\s""'<>]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 5000)]
+    // The regex matches in linear time. NonBacktracking would keep about 1 KB in memory for each character of the longest URL.
+    [GeneratedRegex(@"https?://[^\s""'<>]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 5000)]
     private static partial Regex UrlRegex();
 }

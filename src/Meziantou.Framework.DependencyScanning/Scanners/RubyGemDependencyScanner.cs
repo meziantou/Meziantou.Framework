@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.DependencyScanning.Internals;
 using Meziantou.Framework.DependencyScanning.Locations;
@@ -185,6 +186,7 @@ public sealed partial class RubyGemDependencyScanner : DependencyScanner
         return TextLocation.FromIndex(context.FileSystem, context.FullPath, lineMap, token.ContentStart, token.ContentEnd - token.ContentStart);
     }
 
-    [GeneratedRegex("""^[A-Za-z0-9][A-Za-z0-9_.-]*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [GeneratedRegex("""^[A-Za-z0-9][A-Za-z0-9_.-]*$""", RegexOptions.CultureInvariant)]
     private static partial Regex GemNameRegex();
 }

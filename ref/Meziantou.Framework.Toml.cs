@@ -969,7 +969,7 @@ namespace Meziantou.Framework.Toml.Serialization
         False = 2,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor /* 32 */, AllowMultiple = false)]
     public sealed class TomlConstructorAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
     }
@@ -981,12 +981,12 @@ namespace Meziantou.Framework.Toml.Serialization
         public abstract void Write(Meziantou.Framework.Toml.Serialization.TomlWriter writer, object? value);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface /* 1436 */, AllowMultiple = false)]
     public sealed class TomlConverterAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
-        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)]
         public System.Type ConverterType { get => throw null; }
-        public TomlConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] System.Type converterType) { }
+        public TomlConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)] System.Type converterType) { }
     }
 
     public abstract class TomlConverterFactory : Meziantou.Framework.Toml.Serialization.TomlConverter
@@ -1005,7 +1005,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public sealed override void Write(Meziantou.Framework.Toml.Serialization.TomlWriter writer, object? value) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface /* 1028 */, AllowMultiple = true, Inherited = false)]
     public sealed class TomlDerivedTypeAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public System.Type DerivedType { get => throw null; }
@@ -1015,7 +1015,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public TomlDerivedTypeAttribute(System.Type derivedType, string discriminator) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true, Inherited = false)]
     public sealed class TomlDerivedTypeMappingAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public System.Type BaseType { get => throw null; }
@@ -1026,37 +1026,37 @@ namespace Meziantou.Framework.Toml.Serialization
         public TomlDerivedTypeMappingAttribute(System.Type baseType, System.Type derivedType, string discriminator) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, AllowMultiple = false, Inherited = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct /* 12 */, AllowMultiple = false, Inherited = true)]
     public sealed class TomlDottedKeyHandlingAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlDottedKeyHandling Handling { get => throw null; }
         public TomlDottedKeyHandlingAttribute(Meziantou.Framework.Toml.TomlDottedKeyHandling handling) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlExtensionDataAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlIgnoreAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlIgnoreCondition Condition { get => throw null; set { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlIncludeAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlInlineTableAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlInlineTablePolicy Policy { get => throw null; }
         public TomlInlineTableAttribute(Meziantou.Framework.Toml.TomlInlineTablePolicy policy) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, AllowMultiple = false, Inherited = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct /* 12 */, AllowMultiple = false, Inherited = true)]
     public sealed class TomlMappingOrderAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlMappingOrderPolicy Policy { get => throw null; }
@@ -1069,14 +1069,14 @@ namespace Meziantou.Framework.Toml.Serialization
         public bool TryGetProperties(object instance, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field /* 396 */, AllowMultiple = false)]
     public sealed class TomlObjectCreationHandlingAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlObjectCreationHandling Handling { get => throw null; }
         public TomlObjectCreationHandlingAttribute(Meziantou.Framework.Toml.TomlObjectCreationHandling handling) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface /* 1028 */, AllowMultiple = false, Inherited = false)]
     public sealed class TomlPolymorphicAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public string? TypeDiscriminatorPropertyName { get => throw null; set { } }
@@ -1134,14 +1134,14 @@ namespace Meziantou.Framework.Toml.Serialization
         public System.Collections.Generic.List<Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata>? TrailingTriviaAfterEndOfLine { get => throw null; set { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlPropertyNameAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public string Name { get => throw null; }
         public TomlPropertyNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlPropertyOrderAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public int Order { get => throw null; }
@@ -1189,12 +1189,12 @@ namespace Meziantou.Framework.Toml.Serialization
         public static bool operator !=(Meziantou.Framework.Toml.Serialization.TomlReaderState left, Meziantou.Framework.Toml.Serialization.TomlReaderState right) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlRequiredAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true, Inherited = false)]
     public sealed class TomlSerializableAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public System.Type Type { get => throw null; }
@@ -1257,12 +1257,12 @@ namespace Meziantou.Framework.Toml.Serialization
         protected static void WriteValue<T>(Meziantou.Framework.Toml.TomlTypeInfo typeInfo, Meziantou.Framework.Toml.Serialization.TomlWriter writer, T value) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlSingleOrArrayAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false, Inherited = false)]
     public sealed class TomlSourceGenerationOptionsAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public System.Type[]? Converters { get => throw null; set { } }
@@ -1297,14 +1297,14 @@ namespace Meziantou.Framework.Toml.Serialization
         public override void Write(Meziantou.Framework.Toml.Serialization.TomlWriter writer, object? value) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Field /* 256 */, AllowMultiple = false)]
     public sealed class TomlStringEnumMemberNameAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public string Name { get => throw null; }
         public TomlStringEnumMemberNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlStringStyleAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.Serialization.TomlBooleanPreference AllowHexEscapes { get => throw null; set { } }
@@ -1313,7 +1313,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public TomlStringStyleAttribute(Meziantou.Framework.Toml.TomlStringStyle style) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class TomlTableArrayStyleAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlTableArrayStyle Style { get => throw null; }
@@ -1362,7 +1362,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public static bool operator !=(Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata left, Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata right) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct /* 12 */, AllowMultiple = false)]
     public sealed class TomlUnmappedMemberHandlingAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
         public Meziantou.Framework.Toml.TomlUnmappedMemberHandling Handling { get => throw null; }

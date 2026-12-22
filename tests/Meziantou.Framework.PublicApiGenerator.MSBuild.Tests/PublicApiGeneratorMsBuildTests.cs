@@ -197,7 +197,7 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
         await RunDotNetCommand(projectDirectory, ["build", "--no-restore", "--disable-build-servers", "-nologo"], expectedExitCode: 0);
 
         var content = await File.ReadAllTextAsync(projectDirectory / "PublicApi" / "PublicApi.g.cs", XunitCancellationToken);
-        Assert.Contains("[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]", content, StringComparison.Ordinal);
+        Assert.Contains("[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]", content, StringComparison.Ordinal);
     }
 
     [Theory]

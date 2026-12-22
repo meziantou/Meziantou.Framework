@@ -61,7 +61,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddDefault() => throw null;
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddDotnetRuntime() => throw null;
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddDrives() => throw null;
-        public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddEnvironmentVariables(System.EnvironmentVariableTarget target = System.EnvironmentVariableTarget.Process) => throw null;
+        public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddEnvironmentVariables(System.EnvironmentVariableTarget target = System.EnvironmentVariableTarget.Process /* 0 */) => throw null;
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddEnvironmentVariables(System.EnvironmentVariableTarget target, System.Func<string, bool> shouldRedact) => throw null;
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddGarbageCollector() => throw null;
         public Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder AddHypervisor() => throw null;

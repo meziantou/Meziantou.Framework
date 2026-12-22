@@ -69,7 +69,7 @@ namespace Meziantou.Framework.WebPlatform
         public string? Url { get => throw null; init { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Interface | System.AttributeTargets.Delegate, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Interface | System.AttributeTargets.Delegate /* 5148 */, AllowMultiple = false, Inherited = false)]
     [System.Diagnostics.Conditional("WEBPLATFORM_IDL_METADATA")]
     public sealed class IdlInterfaceAttribute : System.Attribute
     {
@@ -78,7 +78,7 @@ namespace Meziantou.Framework.WebPlatform
         public IdlInterfaceAttribute(string name, string specUrl) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event /* 992 */, AllowMultiple = true, Inherited = false)]
     [System.Diagnostics.Conditional("WEBPLATFORM_IDL_METADATA")]
     public sealed class IdlMemberAttribute : System.Attribute
     {
@@ -87,7 +87,7 @@ namespace Meziantou.Framework.WebPlatform
         public IdlMemberAttribute(string name, string specUrl) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event /* 992 */, AllowMultiple = false, Inherited = false)]
     [System.Diagnostics.Conditional("WEBPLATFORM_IDL_METADATA")]
     public sealed class NotInIdlAttribute : System.Attribute
     {

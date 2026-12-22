@@ -438,14 +438,14 @@ public sealed class PublicApiGeneratorTests
 
             namespace Demo
             {
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class StableAttribute : System.Attribute
                 {
                 }
 
                 public sealed class Thermometer
                 {
-                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]
                     public void Calibrate(double value) { }
                     [global::Demo.Stable]
                     public double Read() => throw null;
@@ -546,31 +546,31 @@ public sealed class PublicApiGeneratorTests
                     {
                         public int Order { get => throw null; set { } }
                     }
-                    [System.AttributeUsage(System.AttributeTargets.All)]
+                    [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                     public sealed class NestedMarkerAttribute : System.Attribute
                     {
                     }
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class GenericMarkerAttribute<T> : System.Attribute
                 {
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class InternalConstructorAttribute : System.Attribute
                 {
                     internal InternalConstructorAttribute() { }
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class ObjectValueAttribute : global::Demo.Container.BaseMarkerAttribute
                 {
                     public object? Value { get => throw null; }
                     public ObjectValueAttribute(object? value) { }
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class PublicMarkerAttribute : System.Attribute
                 {
                     public string Name { get => throw null; }
@@ -580,12 +580,12 @@ public sealed class PublicApiGeneratorTests
 
                 [global::Demo.ObjectValue(42, Order = 2)]
                 [global::Demo.PublicMarker("type", Order = 1)]
-                [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+                [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]
                 public class Sample
                 {
-                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Advanced)]
+                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Advanced /* 2 */)]
                     public string? Name { get => throw null; set { } }
-                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]
                     public Sample() { }
                     public void Generated() { }
                     [global::Demo.PublicMarker("method")]
@@ -595,7 +595,7 @@ public sealed class PublicApiGeneratorTests
 
                 public static class SampleExtensions
                 {
-                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]
                     public static int Count(this string value) => throw null;
                 }
             }
@@ -631,7 +631,7 @@ public sealed class PublicApiGeneratorTests
             {
                 public class Sample
                 {
-                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+                    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]
                     public void Hidden() { }
                 }
             }
@@ -665,7 +665,7 @@ public sealed class PublicApiGeneratorTests
 
             namespace Demo
             {
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class PublicMarkerAttribute : System.Attribute
                 {
                 }
@@ -2869,7 +2869,7 @@ public sealed class PublicApiGeneratorTests
             configure: null);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]", await File.ReadAllTextAsync(outputFilePath, XunitCancellationToken), StringComparison.Ordinal);
+        Assert.Contains("[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never /* 1 */)]", await File.ReadAllTextAsync(outputFilePath, XunitCancellationToken), StringComparison.Ordinal);
     }
 
     private const string HttpClientSource = """
@@ -3756,6 +3756,57 @@ public sealed class PublicApiGeneratorTests
                 public void C(string value) { }
                 #endif
                 public string D(string value) => throw null;
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task MultiTarget_EnumValueComments()
+    {
+        // The enum is not in the files, whether it is declared in the framework or is an internal copy of it, so the text is the same
+        const string Common = """
+            public class Sample
+            {
+                public void Trimmed([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields)] System.Type type) { }
+                public void ExternalFlags(System.IO.FileAccess value = System.IO.FileAccess.ReadWrite) { }
+                public void Declared(Level value = Level.High) { }
+            }
+
+            public enum Level { High = 3 }
+            """;
+        var files = await BuildFiles(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["netstandard2.0"] = Common + """
+
+                    namespace System.Diagnostics.CodeAnalysis
+                    {
+                        internal enum DynamicallyAccessedMemberTypes { PublicFields = 0x20 }
+
+                        internal sealed class DynamicallyAccessedMembersAttribute : System.Attribute
+                        {
+                            public DynamicallyAccessedMembersAttribute(DynamicallyAccessedMemberTypes memberTypes) { }
+                        }
+                    }
+                    """,
+                ["net10.0"] = Common,
+            },
+            new PublicApiOptions { FileLayout = PublicApiFileLayout.SingleFile, IncludeAutoGeneratedComment = false });
+
+        InlineSnapshot.Validate(Assert.Single(files).Content.TrimEnd('\r', '\n'), """
+            // Target Frameworks: net10.0, netstandard2.0
+            #nullable enable
+
+            public enum Level
+            {
+                High = 3,
+            }
+
+            public class Sample
+            {
+                public void Declared(Level value = Level.High) { }
+                public void ExternalFlags(System.IO.FileAccess value = System.IO.FileAccess.ReadWrite /* 3 */) { }
+                public void Trimmed([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields /* 32 */)] System.Type type) { }
             }
             """);
     }
@@ -5722,8 +5773,8 @@ public sealed class PublicApiGeneratorTests
                 public class Sample
                 {
                     public void DefaultMember(global::Demo.ByteEnum value = global::Demo.ByteEnum.A) { }
-                    public void External(System.StringComparison value = System.StringComparison.Ordinal) { }
-                    public void ExternalFlags(System.IO.FileAttributes value = System.IO.FileAttributes.ReadOnly | System.IO.FileAttributes.Hidden) { }
+                    public void External(System.StringComparison value = System.StringComparison.Ordinal /* 4 */) { }
+                    public void ExternalFlags(System.IO.FileAttributes value = System.IO.FileAttributes.ReadOnly | System.IO.FileAttributes.Hidden /* 3 */) { }
                     public void Flags(global::Demo.FlagsEnum value = global::Demo.FlagsEnum.A | global::Demo.FlagsEnum.C, global::Demo.FlagsEnum undefined = (global::Demo.FlagsEnum)64) { }
                     public void LongValue(global::Demo.LongEnum value = global::Demo.LongEnum.B) { }
                     public void Member(global::Demo.ByteEnum value = global::Demo.ByteEnum.B) { }
@@ -5778,7 +5829,7 @@ public sealed class PublicApiGeneratorTests
 
                 public class Sample
                 {
-                    public const System.StringComparison External = System.StringComparison.Ordinal;
+                    public const System.StringComparison External = System.StringComparison.Ordinal /* 4 */;
                     public const global::Demo.FlagsEnum Flags = global::Demo.FlagsEnum.A | global::Demo.FlagsEnum.C;
                     public const global::Demo.ByteEnum Member = global::Demo.ByteEnum.B;
                     public const int Number = 5;
@@ -6538,7 +6589,7 @@ public sealed class PublicApiGeneratorTests
         await Validate(Source, """
             #nullable enable
 
-            [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+            [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true, Inherited = false)]
             [System.ComponentModel.Description("type")]
             [System.Obsolete("type")]
             public sealed class SampleAttribute : System.Attribute
@@ -8259,7 +8310,7 @@ public sealed class PublicApiGeneratorTests
 
             namespace System.Diagnostics
             {
-                [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = false, Inherited = false)]
+                [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface /* 1028 */, AllowMultiple = false, Inherited = false)]
                 public sealed class SampleAttribute : System.Attribute
                 {
                     public SampleAttribute(System.Diagnostics.SampleFlags flags) { }
@@ -8324,7 +8375,7 @@ public sealed class PublicApiGeneratorTests
 
             namespace System.Diagnostics
             {
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public sealed class SampleAttribute : System.Attribute
                 {
                     public SampleAttribute(System.Diagnostics.SampleFlags flags) { }
@@ -9024,7 +9075,7 @@ public sealed class PublicApiGeneratorTests
 
             namespace System.Runtime.CompilerServices
             {
-                [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+                [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false, Inherited = false)]
                 public sealed class ClosedAttribute : System.Attribute
                 {
                 }
@@ -10448,8 +10499,8 @@ public sealed class PublicApiGeneratorTests
                 public void Method(System.DayOfWeek negative = (System.DayOfWeek)(-1), LongEnum longValue = (LongEnum)(-9223372036854775808), UnsignedEnum unsignedValue = (UnsignedEnum)18446744073709551615, SByteEnum? nullable = (SByteEnum)(-1)) { }
                 [Values((LongEnum)(-2), Items = new LongEnum[] { (LongEnum)(-3), LongEnum.A })]
                 public void WithAttribute() { }
-                [System.Diagnostics.Tracing.Event(1, Keywords = (System.Diagnostics.Tracing.EventKeywords)4294967297, Level = System.Diagnostics.Tracing.EventLevel.Error)]
-                public void WithEnumOfAnotherAssembly([System.Runtime.InteropServices.Optional] [System.Runtime.InteropServices.DefaultParameterValue(System.Diagnostics.Tracing.EventKeywords.All)] System.Diagnostics.Tracing.EventKeywords value, int other) { }
+                [System.Diagnostics.Tracing.Event(1, Keywords = (System.Diagnostics.Tracing.EventKeywords)4294967297, Level = System.Diagnostics.Tracing.EventLevel.Error /* 2 */)]
+                public void WithEnumOfAnotherAssembly([System.Runtime.InteropServices.Optional] [System.Runtime.InteropServices.DefaultParameterValue(System.Diagnostics.Tracing.EventKeywords.All /* -1 */)] System.Diagnostics.Tracing.EventKeywords value, int other) { }
                 [Values((System.DayOfWeek)(-1))]
                 public void WithObjectAttribute() { }
             }
@@ -10459,7 +10510,7 @@ public sealed class PublicApiGeneratorTests
                 A = 1UL,
             }
 
-            [System.AttributeUsage(System.AttributeTargets.All)]
+            [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
             public sealed class ValuesAttribute : System.Attribute
             {
                 public LongEnum[]? Items { get => throw null; set { } }
@@ -10529,7 +10580,7 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-            [System.AttributeUsage(System.AttributeTargets.All, AllowMultiple = true)]
+            [System.AttributeUsage(System.AttributeTargets.All /* 32767 */, AllowMultiple = true)]
             public sealed class MarkerAttribute : System.Attribute
             {
                 public System.Type? Type { get => throw null; set { } }
@@ -10594,7 +10645,7 @@ public sealed class PublicApiGeneratorTests
             {
             }
 
-            [System.AttributeUsage(System.AttributeTargets.All)]
+            [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
             public sealed class MarkerAttribute : System.Attribute
             {
                 public System.Type? Type { get => throw null; set { } }
@@ -10668,7 +10719,7 @@ public sealed class PublicApiGeneratorTests
             #nullable enable
 
             [return: System.Diagnostics.CodeAnalysis.MaybeNull]
-            public delegate T Factory<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)] T>([System.Diagnostics.CodeAnalysis.DisallowNull] T? value);
+            public delegate T Factory<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All /* -1 */)] T>([System.Diagnostics.CodeAnalysis.DisallowNull] T? value);
 
             public enum Kind
             {
@@ -10678,7 +10729,7 @@ public sealed class PublicApiGeneratorTests
                 B = 1,
             }
 
-            public abstract class Sample<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods)] T>
+            public abstract class Sample<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods /* 8 */)] T>
             {
                 public int this[int index] { [System.Obsolete("get")] get => throw null; }
                 public string Property { [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("get")] get => throw null; [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("set")] set { } }
@@ -10687,7 +10738,7 @@ public sealed class PublicApiGeneratorTests
                 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
                 public event System.EventHandler Changed { [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("add")] add { } [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("remove")] remove { } }
                 public event System.EventHandler? FieldLike { [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("event")] add { } [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("event")] remove { } }
-                public void Method<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)] U, V>() { }
+                public void Method<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All /* -1 */)] U, V>() { }
             }
             """);
     }
@@ -11842,7 +11893,7 @@ public sealed class PublicApiGeneratorTests
                 {
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All, AllowMultiple = true)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */, AllowMultiple = true)]
                 public class classAttribute : System.Attribute
                 {
                     public int @default;
@@ -11956,7 +12007,7 @@ public sealed class PublicApiGeneratorTests
                 public class Tool
                 {
                     public global::System.IO.Stream P { get => throw null; }
-                    public void M<T>(T value, global::System.DayOfWeek day = global::System.DayOfWeek.Monday) where T : global::System.IDisposable { }
+                    public void M<T>(T value, global::System.DayOfWeek day = global::System.DayOfWeek.Monday /* 1 */) where T : global::System.IDisposable { }
                 }
             }
             namespace Demo
@@ -12166,7 +12217,7 @@ public sealed class PublicApiGeneratorTests
                     void Valid();
                 }
 
-                [System.AttributeUsage(System.AttributeTargets.All)]
+                [System.AttributeUsage(System.AttributeTargets.All /* 32767 */)]
                 public class MarkerAttribute : System.Attribute
                 {
                 }

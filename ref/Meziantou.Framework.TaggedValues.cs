@@ -4,7 +4,7 @@
 
 namespace Meziantou.Framework.TaggedValues
 {
-    [System.AttributeUsage(System.AttributeTargets.Assembly | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Parameter | System.AttributeTargets.ReturnValue, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Assembly | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Parameter | System.AttributeTargets.ReturnValue /* 10625 */, AllowMultiple = true, Inherited = false)]
     public sealed class ValueTagAttribute : System.Attribute
     {
         public string? Key { get => throw null; set { } }

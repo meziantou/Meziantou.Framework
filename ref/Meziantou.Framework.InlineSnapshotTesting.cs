@@ -61,7 +61,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting
         public static Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder WithSettings(System.Action<Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings>? configure) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Method)]
+    [System.AttributeUsage(System.AttributeTargets.Method /* 64 */)]
     public sealed class InlineSnapshotAssertionAttribute : System.Attribute
     {
         public string ParameterName { get => throw null; }

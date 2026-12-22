@@ -448,7 +448,7 @@ namespace Meziantou.Framework.Language.Toml
     public class TomlSyntaxWalker : Meziantou.Framework.Language.Toml.TomlSyntaxVisitor
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
-        public TomlSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public TomlSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public override void DefaultVisit(Meziantou.Framework.Language.Toml.TomlSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
         public virtual void VisitTrivia(Meziantou.Framework.Language.SyntaxTrivia trivia) { }

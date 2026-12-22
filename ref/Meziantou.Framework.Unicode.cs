@@ -974,12 +974,12 @@ namespace Meziantou.Framework
     {
         public static int MaxCanonicalDecompositionLength { get => throw null; }
         public static int GetCanonicalDecomposition(int codePoint, System.Span<int> destination) => throw null;
-        public static int GetNormalizedLength(System.ReadOnlySpan<char> source, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
-        public static bool IsNormalized(System.ReadOnlySpan<char> value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
-        public static string Normalize(string value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
+        public static int GetNormalizedLength(System.ReadOnlySpan<char> source, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
+        public static bool IsNormalized(System.ReadOnlySpan<char> value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
+        public static string Normalize(string value, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
         public static bool TryComposeCanonical(int first, int second, out int composite) => throw null;
         public static bool TryDecomposeCanonical(int codePoint, out int first, out int second) => throw null;
-        public static bool TryNormalize(System.ReadOnlySpan<char> source, System.Span<char> destination, out int charsWritten, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC) => throw null;
+        public static bool TryNormalize(System.ReadOnlySpan<char> source, System.Span<char> destination, out int charsWritten, System.Text.NormalizationForm form = System.Text.NormalizationForm.FormC /* 1 */) => throw null;
     }
 
     public static class UnicodeProperties

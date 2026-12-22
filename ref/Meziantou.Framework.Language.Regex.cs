@@ -924,7 +924,7 @@ namespace Meziantou.Framework.Language.Regex
     public class RegexSyntaxWalker : Meziantou.Framework.Language.Regex.RegexSyntaxVisitor
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
-        public RegexSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public RegexSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public override void DefaultVisit(Meziantou.Framework.Language.Regex.RegexSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
         public virtual void VisitTrivia(Meziantou.Framework.Language.SyntaxTrivia trivia) { }

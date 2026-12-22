@@ -1019,7 +1019,7 @@ namespace Meziantou.Framework.Markdown
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
         protected bool VisitsGridTableCells { get => throw null; }
-        public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth, bool visitGridTableCells) { }
         public override void DefaultVisit(Meziantou.Framework.Markdown.MarkdownSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }

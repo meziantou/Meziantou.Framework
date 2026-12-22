@@ -1327,7 +1327,7 @@ namespace Meziantou.Framework.Collections
 }
 namespace Meziantou.Framework.DataAnnotations
 {
-    [System.AttributeUsage(System.AttributeTargets.Property)]
+    [System.AttributeUsage(System.AttributeTargets.Property /* 128 */)]
     public sealed class AbsoluteUriAttribute : System.ComponentModel.DataAnnotations.ValidationAttribute
     {
         public AbsoluteUriAttribute() { }
@@ -1342,7 +1342,7 @@ namespace Meziantou.Framework.DataAnnotations
         internal CollectionItemsValidationResult() : base(default(System.ComponentModel.DataAnnotations.ValidationResult)) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property)]
+    [System.AttributeUsage(System.AttributeTargets.Property /* 128 */)]
     [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The Type of instance cannot be statically discovered and the Type's properties can be trimmed.")]
     public sealed class ValidateCollectionItemsAttribute : System.ComponentModel.DataAnnotations.ValidationAttribute
     {

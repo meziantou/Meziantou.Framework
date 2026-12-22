@@ -1977,9 +1977,13 @@ internal sealed class CSharpCompilableFormatter
         if (_assembly is null || type is not PublicApiNamedTypeReference { IsPrimitive: false } named)
             return false;
 
+        return IsDeclaredInAssembly(named) && _assembly.FindType(named.FullName) is null;
+    }
+
+    private bool IsDeclaredInAssembly(PublicApiNamedTypeReference type)
+    {
         // The name of a type stored in an attribute has no assembly name when the type is declared in the assembly
-        var assemblyName = _assembly.IsModuleOnly ? _assembly.Module.Name : _assembly.Name;
-        return (named.AssemblyName is null || string.Equals(named.AssemblyName, assemblyName, StringComparison.Ordinal)) && _assembly.FindType(named.FullName) is null;
+        return type.AssemblyName is null || string.Equals(type.AssemblyName, _assembly!.IsModuleOnly ? _assembly.Module.Name : _assembly.Name, StringComparison.Ordinal);
     }
 
     private void WriteAttribute(DeclarationWriter writer, PublicApiAttribute attribute, string? target = null)
@@ -2164,6 +2168,7 @@ internal sealed class CSharpCompilableFormatter
                         writer.Write(PublicApiDeclarationSegmentKind.MemberName, CSharpIdentifierHelper.GetValidIdentifier(argument.EnumMemberNames[i]));
                     }
 
+                    WriteEnumValueComment(writer, argument.Type, argument.Value);
                     return;
                 }
 
@@ -2481,6 +2486,20 @@ internal sealed class CSharpCompilableFormatter
             writer.Punctuation(".");
             writer.Write(PublicApiDeclarationSegmentKind.MemberName, CSharpIdentifierHelper.GetValidIdentifier(enumMemberNames[i]));
         }
+
+        WriteEnumValueComment(writer, enumType, value!);
+    }
+
+    // The compiler copies the value of the enum, not its name. The file does not contain the values of an enum that is not one of its types, so the value is
+    // written after the name to show that it changes. An internal copy of an enum of the framework is written as the enum it replaces, so that the text is the
+    // same for all the target frameworks.
+    private void WriteEnumValueComment(DeclarationWriter writer, PublicApiTypeReference enumType, object value)
+    {
+        if (_assembly is null || enumType is not PublicApiNamedTypeReference named || IsDeclaredInAssembly(named) && _assembly.FindType(named.FullName) is not null)
+            return;
+
+        writer.Space();
+        writer.Text("/* " + Convert.ToString(value, CultureInfo.InvariantCulture) + " */");
     }
 
     // The value that follows a cast to an enum type. The compiler reads "(Type)-1" as a subtraction.

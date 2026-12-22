@@ -1114,7 +1114,7 @@ namespace Meziantou.Framework.Fonts
         public static void AddText(Meziantou.Framework.Fonts.GlyphBuffer buffer, System.ReadOnlySpan<char> text, int clusterOffset = 0) { }
         public static bool IsSynthesizedSpace(int codePoint) => throw null;
         public static void Shape(Meziantou.Framework.Fonts.GlyphBuffer buffer, Meziantou.Framework.Fonts.FontFace face, Meziantou.Framework.UnicodeScript script, System.ReadOnlySpan<uint> languages, bool isRightToLeft, System.ReadOnlySpan<Meziantou.Framework.Fonts.ShapingFeature> features, bool isVertical = false, Meziantou.Framework.Fonts.GlyphScratch? scratch = null, Meziantou.Framework.Fonts.ShapingCache? cache = null, bool areCharactersMirrored = false, double pointSize = 0d) { }
-        public static Meziantou.Framework.Fonts.ShapingRun[] SplitRuns(System.ReadOnlySpan<char> text, Meziantou.Framework.UnicodeBidiDirection direction = Meziantou.Framework.UnicodeBidiDirection.Auto) => throw null;
+        public static Meziantou.Framework.Fonts.ShapingRun[] SplitRuns(System.ReadOnlySpan<char> text, Meziantou.Framework.UnicodeBidiDirection direction = Meziantou.Framework.UnicodeBidiDirection.Auto /* 0 */) => throw null;
     }
 
     public sealed class TrueTypeGlyphOutlines

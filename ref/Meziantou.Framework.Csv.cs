@@ -280,14 +280,14 @@ namespace Meziantou.Framework.Csv.Serialization
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvColumnIndexAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public int Index { get => throw null; }
         public CsvColumnIndexAttribute(int index) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor /* 32 */, AllowMultiple = false)]
     public sealed class CsvConstructorAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
     }
@@ -299,12 +299,12 @@ namespace Meziantou.Framework.Csv.Serialization
         public abstract bool CanConvert(System.Type typeToConvert);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvConverterAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
-        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)]
         public System.Type ConverterType { get => throw null; }
-        public CsvConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] System.Type converterType) { }
+        public CsvConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)] System.Type converterType) { }
     }
 
     public sealed class CsvConverterContext
@@ -367,19 +367,19 @@ namespace Meziantou.Framework.Csv.Serialization
         UnmappedColumn = 3,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvFormatAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public string Format { get => throw null; }
         public CsvFormatAttribute(string format) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvIgnoreAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvIncludeAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
     }
@@ -412,26 +412,26 @@ namespace Meziantou.Framework.Csv.Serialization
         public abstract string ConvertName(string name);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvPropertyNameAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public string Name { get => throw null; }
         public CsvPropertyNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvPropertyOrderAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public int Order { get => throw null; }
         public CsvPropertyOrderAttribute(int order) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class CsvRequiredAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true)]
     public sealed class CsvSerializableAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public System.Type Type { get => throw null; }
@@ -568,7 +568,7 @@ namespace Meziantou.Framework.Csv.Serialization
         public Meziantou.Framework.Csv.Serialization.Metadata.CsvTypeInfo<T> GetTypeInfo<T>() => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false)]
     public sealed class CsvSourceGenerationOptionsAttribute : Meziantou.Framework.Csv.Serialization.CsvAttribute
     {
         public int BufferSize { get => throw null; set { } }

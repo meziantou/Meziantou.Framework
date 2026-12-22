@@ -106,7 +106,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         Function = 2,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor /* 32 */, AllowMultiple = false, Inherited = false)]
     public sealed class JsConstructorAttribute : System.Attribute
     {
     }
@@ -311,7 +311,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public void Dispose() { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false, Inherited = false)]
     public sealed class JsExportAttribute : System.Attribute
     {
         public string? Name { get => throw null; set { } }
@@ -410,7 +410,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         protected virtual bool TryGetIndexedValueCore(uint index, out Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field /* 480 */, AllowMultiple = false, Inherited = false)]
     public sealed class JsIgnoreAttribute : System.Attribute
     {
     }
@@ -510,7 +510,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         Evaluated = 6,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field /* 448 */, AllowMultiple = false, Inherited = false)]
     public sealed class JsNameAttribute : System.Attribute
     {
         public string Name { get => throw null; }

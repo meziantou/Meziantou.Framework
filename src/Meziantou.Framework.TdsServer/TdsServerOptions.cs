@@ -16,6 +16,9 @@ public sealed class TdsServerOptions
     /// <summary>The default value of <see cref="MaxMessageSize"/>.</summary>
     public const int DefaultMaxMessageSize = 16 * 1024 * 1024;
 
+    /// <summary>The default value of <see cref="MaxMarsSessions"/>.</summary>
+    public const int DefaultMaxMarsSessions = 100;
+
     /// <summary>The default value of <see cref="ProgramName"/>, the name SQL Server reports.</summary>
     public const string DefaultProgramName = "Microsoft SQL Server";
 
@@ -29,6 +32,9 @@ public sealed class TdsServerOptions
     private int _packetSize = 4096;
     private TimeSpan? _tcpKeepAliveTime = TimeSpan.FromSeconds(30);
     private int _maxMessageSize = DefaultMaxMessageSize;
+    private TimeSpan _loginTimeout = DefaultLoginTimeout;
+    private int? _maxConcurrentConnections;
+    private int _maxMarsSessions = DefaultMaxMarsSessions;
     private string _programName = DefaultProgramName;
     private Version _serverVersion = DefaultServerVersion;
     private X509Certificate2? _tlsCertificate;
@@ -38,6 +44,9 @@ public sealed class TdsServerOptions
 
     /// <summary>Gets the default value of <see cref="ServerVersion"/>, the version of SQL Server 2022 (16.0.1000.6).</summary>
     public static Version DefaultServerVersion { get; } = new(16, 0, 1000, 6);
+
+    /// <summary>Gets the default value of <see cref="LoginTimeout"/>, 30 seconds.</summary>
+    public static TimeSpan DefaultLoginTimeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Gets or sets the program name the server sends to the clients when they log in.</summary>
     /// <remarks>
@@ -125,6 +134,71 @@ public sealed class TdsServerOptions
             ArgumentOutOfRangeException.ThrowIfLessThan(value, MaximumPacketSize);
 
             _maxMessageSize = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how long a client has to log in, from the moment the server accepts its connection until the login
+    /// response is sent, or <see cref="Timeout.InfiniteTimeSpan"/> for no limit. The default value is 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// The time covers the PRELOGIN exchange, the TLS handshake, the LOGIN7 message, the authentication handler and the
+    /// SSPI exchange. When it elapses, the token of the authentication handler is canceled and the connection is closed,
+    /// so a client that connects and sends nothing cannot keep a connection open.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero, negative, or longer than about 24 days.</exception>
+    public TimeSpan LoginTimeout
+    {
+        get => _loginTimeout;
+        set
+        {
+            if (value != Timeout.InfiniteTimeSpan)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero, nameof(value));
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, TimeSpan.FromMilliseconds(int.MaxValue - 1), nameof(value));
+            }
+
+            _loginTimeout = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the number of connections the standalone <see cref="TdsServer"/> serves at once, or <see langword="null"/>
+    /// for no limit, the default value.
+    /// </summary>
+    /// <remarks>
+    /// The server closes at once the connections it accepts beyond the limit. In an ASP.NET Core application, Kestrel
+    /// accepts the connections: use <c>KestrelServerLimits.MaxConcurrentConnections</c> instead.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int? MaxConcurrentConnections
+    {
+        get => _maxConcurrentConnections;
+        set
+        {
+            if (value is { } count)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(count, 1, nameof(value));
+            }
+
+            _maxConcurrentConnections = value;
+        }
+    }
+
+    /// <summary>Gets or sets the number of MARS sessions a connection can have open at once. The default value is 100.</summary>
+    /// <remarks>
+    /// Each MARS session buffers its own requests, so the limit bounds the memory one connection can make the server
+    /// allocate. The server closes the connection of a client that opens more sessions.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int MaxMarsSessions
+    {
+        get => _maxMarsSessions;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+
+            _maxMarsSessions = value;
         }
     }
 

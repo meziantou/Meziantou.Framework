@@ -31,8 +31,7 @@ internal sealed partial class GridLayoutAlgorithm
     private bool _rowsFromParent;
 
     /// <summary>Returns the input of the subgrid from the state of its box, given by its parent in the current layout pass, or null.</summary>
-    private SubgridInput? GetSubgridInput()
-        => _box.LayoutState is GridContainerState { Subgrid: { } input } && input.Pass == _context.Pass ? input : null;
+    private SubgridInput? GetSubgridInput() => SubgridInput.Get(_context, _box);
 
     /// <summary>
     /// Returns whether an item may be a subgrid: a grid container whose track list is <c>subgrid</c> in an axis, unless "the grid
@@ -503,6 +502,18 @@ internal sealed partial class GridLayoutAlgorithm
             nested.ComputeTrackPositions(standaloneAxis, standaloneSize);
             nested.SetSized(standaloneAxis);
             nested.PrepareNestedSubgrids(standaloneAxis);
+        }
+    }
+
+    /// <summary>
+    /// Gives its input to an item that is a subgrid before it is measured or laid out: a layout of this grid by another instance of the
+    /// algorithm (its parent measures it, then lays it out) replaced it with its own one, whose tracks can have other sizes.
+    /// </summary>
+    private static void SetSubgridInput(GridItem item)
+    {
+        if (item.Subgrid?._input is { } input && item.Box.LayoutState is GridContainerState state)
+        {
+            state.Subgrid = input;
         }
     }
 

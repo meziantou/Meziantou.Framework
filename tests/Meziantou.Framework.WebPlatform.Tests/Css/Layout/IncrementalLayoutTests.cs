@@ -4,8 +4,8 @@ using Meziantou.Framework.WebPlatform.Dom;
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
 
 /// <summary>
-/// The incremental update of the box tree and of the layout after a change. The tests do not run in parallel with the other
-/// tests: <see cref="LayoutEngine.VerifyIncrementalLayout"/> is process-wide.
+/// The incremental update of the box tree and of the layout after a change. The tests set
+/// <see cref="LayoutEngine.VerifyIncrementalLayout"/>, which only changes the layouts of their thread.
 /// </summary>
 [Collection(nameof(IncrementalLayoutCollection))]
 public sealed class IncrementalLayoutTests : IDisposable

@@ -753,6 +753,80 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(Rect(0, 20, 100, 0), GetRect(document, "container"));
     }
 
+    // Each level measures the next one with a few inputs, whose measures are kept: without them, each level multiplies the layouts of
+    // the next one by 2 (grid lanes) or 3, so the allocations by at least 64 for 6 more levels
+    [Theory]
+    [InlineData("grid-template-columns: subgrid", "<div>")]
+    [InlineData("grid-template-rows: subgrid", "<div>")]
+    [InlineData("grid-template: subgrid / subgrid", "<div>")]
+    [InlineData("grid-template-columns: subgrid; align-items: baseline", "a<div>")]
+    [InlineData("grid-template-columns: subgrid; align-items: last baseline", "a<div>")]
+    [InlineData("grid-template-rows: subgrid; justify-items: baseline", "a<div>")]
+    [InlineData("grid-template-columns: subgrid; overflow: auto", "<div>")]
+    [InlineData("grid-template-columns: subgrid; padding: 1px; gap: 3px", "a<div>")]
+    [InlineData("grid-template-rows: subgrid", "<div><div style='writing-mode: vertical-rl'>")]
+    [InlineData("grid-template-columns: subgrid", "<div><div style='grid-template: subgrid / auto'>")]
+    [InlineData("display: grid-lanes; grid-template-columns: subgrid", "<div>")]
+    [InlineData("grid-template-columns: subgrid", "<div><div style='display: grid-lanes'>")]
+    [InlineData("align-items: last baseline", "<div>a b<div style='grid-template-columns: subgrid'>")]
+    [InlineData("justify-items: baseline", "<div>a b<div style='grid-template-rows: subgrid'>")]
+    [InlineData("align-items: baseline; justify-items: baseline", "<div>")]
+    public void NestedSubgrids_AreLaidOutInPolynomialTime(string style, string level)
+    {
+        Measure(6);
+        var allocated = Measure(6);
+        var allocatedDeeper = Measure(12);
+        Assert.True(allocatedDeeper < allocated * 24, $"Allocated {allocated} bytes for 6 levels and {allocatedDeeper} bytes for 12 levels");
+
+        long Measure(int depth)
+        {
+            var document = Parse($"<style>div {{ display: grid; {style} }}</style>" + string.Concat(Enumerable.Repeat(level, depth)) + "x");
+            var engine = document.GetLayoutEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            engine.EnsureLayout();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void GridLanes_ItemMeasuredForItsBaselineBesideASubgridIsLaidOutInItsGridArea()
+    {
+        // The baselines are measured with an indefinite block size, in which the percentage behaves as auto
+        var document = Parse("""
+            <div style='display: grid-lanes; grid-template-rows: 100px; grid-auto-flow: row; align-items: last baseline'>
+              <div id=a style='height: 50%'>X</div>
+              <div style='display: grid; grid-template-rows: subgrid'>X</div>
+            </div>
+            """);
+        Assert.Equal(new PhysicalSize(10, 50), GetRect(document, "a").Size);
+    }
+
+    [Fact]
+    public void NestedSubgrids_AreMeasuredWithTheTracksOfTheirLayout()
+    {
+        // The texts of the inner subgrid are measured in the width of its columns, not in the one of a previous measure (as Chromium)
+        var document = Parse("""
+            <style>div { display: grid } p { margin: 0 }</style>
+            <div style='grid-template-columns: auto auto'>
+              <div>
+                <div style='height: 30px'>
+                  t u
+                  <div style='grid-template-rows: subgrid; align-items: last baseline; justify-items: baseline'>
+                    <div style='grid-template-rows: subgrid; grid-row: 2'>
+                      <div id=subgrid style='grid-template: 1fr 2fr / subgrid; border: 1px solid; padding: 1px 2px 3px 4px'>
+                        <p id=a>bb cc</p>
+                        <p style='justify-self: center'>d<br>e</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            """);
+        Assert.Equal(new PhysicalSize(50, 10), GetRect(document, "a").Size);
+        Assert.Equal(36, GetRect(document, "subgrid").Height);
+    }
+
     // The space is distributed to the tracks that are not affected before it exceeds the limits of the affected tracks
     // (https://drafts.csswg.org/css-grid-2/#distribute-extra-space)
     [Theory]

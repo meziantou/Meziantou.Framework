@@ -253,6 +253,7 @@ internal static class HitTesting
                     if (fragment is BoxFragment boxFragment && CanvasDrawables.TryGetHitTestPoint(boxFragment, point, out var drawablePoint))
                     {
                         drawableContext.LocalPoints[boxFragment] = drawablePoint;
+                        drawableContext.UnclippedLocalPoints[boxFragment] = drawablePoint;
                         seeded = true;
                     }
                 }

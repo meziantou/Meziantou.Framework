@@ -52,12 +52,15 @@ internal sealed class ColumnSpannerIntrinsicSizes
     public double MaxContent { get; set; }
 }
 
-/// <summary>The cache of the intrinsic inline sizes of a box (<see cref="ContainerBox.IntrinsicSizesCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for the last two inputs (the most recent first).</summary>
+/// <summary>The cache of the intrinsic inline sizes of a box (<see cref="ContainerBox.IntrinsicSizesCache"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for the last two inputs, or more for a subgrid (the most recent first).</summary>
 internal sealed class IntrinsicSizesCache
 {
     public int Pass;
     public IntrinsicSizingInput Input;
     public IntrinsicSizes Sizes;
+
+    /// <summary>The input given by the parent grid when the box is a subgrid, or null.</summary>
+    public SubgridInput? Subgrid;
 
     /// <summary>The generation of the layout engine the sizes are valid for in the next passes, or -1 (see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>).</summary>
     public int Generation;
@@ -75,6 +78,9 @@ internal sealed class IntrinsicBlockSizeCache
     public ConstraintSpace Space;
     public double Size;
 
+    /// <summary>The input given by the parent grid when the box is a subgrid, or null.</summary>
+    public SubgridInput? Subgrid;
+
     /// <summary>The generation of the layout engine the size is valid for in the next passes, or -1 (see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>).</summary>
     public int Generation;
 
@@ -84,13 +90,18 @@ internal sealed class IntrinsicBlockSizeCache
     public PhysicalSize InitialContainingBlockSize;
 }
 
-/// <summary>The cache of the measure of the contribution of a box (<see cref="ContainerBox.ContributionCache"/>, <see cref="LayoutContext.MeasureContribution"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for one constraint space.</summary>
+/// <summary>The cache of the measure of the contribution of a box (<see cref="ContainerBox.ContributionCache"/>, <see cref="LayoutContext.MeasureContribution"/>): valid during one layout pass (and the next ones, see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>), for one constraint space, or several ones for a subgrid (the most recent first).</summary>
 internal sealed class ContributionCache
 {
     public int Pass;
     public ConstraintSpace Space;
-    public PhysicalSize Size;
-    public double IntrinsicBlockSize;
+    public BoxMeasure Measure;
+
+    /// <summary>The input given by the parent grid when the box is a subgrid, or null.</summary>
+    public SubgridInput? Subgrid;
+
+    /// <summary>The measure before this one, or null.</summary>
+    public ContributionCache? Previous;
 
     /// <summary>The generation of the layout engine the measure is valid for in the next passes, or -1 (see <see cref="LayoutContext.IsCacheOfPreviousPassValid"/>).</summary>
     public int Generation;
@@ -99,6 +110,20 @@ internal sealed class ContributionCache
     public int StripLayout;
 
     public PhysicalSize InitialContainingBlockSize;
+}
+
+/// <summary>What the callers that lay out a box to measure it read from its fragment.</summary>
+/// <param name="Size">The size of the fragment.</param>
+/// <param name="IntrinsicBlockSize">Its intrinsic block size (see <see cref="BoxFragment.IntrinsicBlockSize"/>).</param>
+/// <param name="FirstBaseline">Its first baseline (see <see cref="BoxFragment.FirstBaseline"/>): not set by a layout that only measures the contribution of the box.</param>
+/// <param name="LastBaseline">Its last baseline.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct BoxMeasure(PhysicalSize Size, double IntrinsicBlockSize, double? FirstBaseline, double? LastBaseline)
+{
+    public BoxMeasure(BoxFragment fragment)
+        : this(fragment.Size, fragment.IntrinsicBlockSize, fragment.FirstBaseline, fragment.LastBaseline)
+    {
+    }
 }
 
 /// <summary>The sizing properties (https://drafts.csswg.org/css-sizing-3/#sizing-properties).</summary>
@@ -196,11 +221,13 @@ internal static class IntrinsicSizing
         }
 
         // (the sizes of the last two inputs are kept: a grid computes the contributions of its items with and without a definite
-        // block size, see GridLayoutAlgorithm.DependsOnRows, and a nested grid does the same for its own items in both)
+        // block size, see GridLayoutAlgorithm.DependsOnRows, and a nested grid does the same for its own items in both; a subgrid is
+        // also measured before and after its parent sized its tracks)
+        var subgrid = SubgridInput.Get(context, box);
         var head = box.IntrinsicSizesCache;
         for (var entry = head; entry is not null; entry = entry.Previous)
         {
-            if (entry.Input == input && (entry.Pass == context.Pass || context.IsCacheOfPreviousPassValid(entry.Generation, entry.InitialContainingBlockSize)))
+            if (entry.Input == input && SubgridInput.HaveSameContent(entry.Subgrid, subgrid) && (entry.Pass == context.Pass || context.IsCacheOfPreviousPassValid(entry.Generation, entry.InitialContainingBlockSize)))
                 return entry.Sizes;
         }
 
@@ -209,26 +236,40 @@ internal static class IntrinsicSizing
         if (!StackGuard.HasSufficientStack)
             return GetIntrinsicInlineSizesOnNewStack(context, box, input);
 
+        subgrid = subgrid?.ToSnapshot();
         var preventionCount = context.LayoutCachingPreventionCount;
         var sizes = FormattingContext.For(box).ComputeIntrinsicInlineSizes(context, box, input);
         sizes = new IntrinsicSizes(Math.Max(0, sizes.MinContent), Math.Max(Math.Max(0, sizes.MinContent), sizes.MaxContent));
 
         // (the computation may have dropped the caches of the box: its box tree changed)
         head = box.IntrinsicSizesCache;
-        var cache = head?.Previous ?? new IntrinsicSizesCache();
-        if (head is not null && !ReferenceEquals(cache, head))
-        {
-            head.Previous = null;
-            cache.Previous = head;
-        }
-
+        var cache = TakeOldestIntrinsicSizes(head, subgrid is null ? 2 : SubgridInput.MaxCachedMeasures) ?? new IntrinsicSizesCache();
+        cache.Previous = head;
         box.IntrinsicSizesCache = cache;
         cache.Pass = context.Pass;
         cache.Input = input;
         cache.Sizes = sizes;
+        cache.Subgrid = subgrid;
         cache.Generation = context.GetCacheGeneration(preventionCount);
         cache.InitialContainingBlockSize = context.InitialContainingBlockSize;
         return sizes;
+    }
+
+    /// <summary>Removes the oldest sizes of a box, when it has as many of them as the maximum, and returns their entry to use it again.</summary>
+    private static IntrinsicSizesCache? TakeOldestIntrinsicSizes(IntrinsicSizesCache? head, int maxCount)
+    {
+        IntrinsicSizesCache? previous = null;
+        var count = 1;
+        for (var entry = head; entry is not null; previous = entry, entry = entry.Previous, count++)
+        {
+            if (count == maxCount && previous is not null)
+            {
+                previous.Previous = null;
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)

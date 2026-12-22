@@ -213,6 +213,32 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void ContentDrawable_HitTestClipsThePositionedDescendantsOutsideOfTheContainingBlockChain()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        // The containing block of the target is the drawable element: the clip-path of its parent is tested with the point mapped by
+        // the canvas transform
+        var document = context.Navigate("https://example.com/", _ => """
+            <body style="margin: 0">
+            <canvas id=c content=drawable style="position: absolute; left: 0; top: 0; width: 300px; height: 100px">
+              <div drawable id=child style="position: relative; width: 100px; height: 40px"><div style="width: 50px; height: 40px; clip-path: inset(0)"><div id=target style="position: absolute; left: 0; top: 0; width: 100px; height: 40px"></div></div></div>
+            </canvas>
+            <script>
+            c.updateElementGeometry(child, { canvasTransform: new DOMMatrix().translate(100, 0) });
+            document.title = [90, 110, 140, 160, 210].map(x => document.elementFromPoint(x, 20).id).join();
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Empty(_errors);
+        Assert.Equal("c,target,target,child,c", document.Title);
+    }
+
+    [Fact]
     public void ContentDrawable_DrawableElementEstablishesAnIndependentFormattingContext()
     {
         var context = _contexts.Create(new BrowsingContextOptions

@@ -509,6 +509,11 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   uses the result of its final layout. The measured sizes, unlike the fragments, are also valid in the pass that computed
   them, but only for the same initial containing block: a pass lays out the viewport again when its scrollbars change, and
   the orthogonal flows use the size of the initial containing block, which is not in the constraint space.
+  A grid container, and an item that contains a subgrid (its layouts are not kept), keep their last measures
+  (`SubgridInput.MaxCachedMeasures`), each one with a snapshot of the `SubgridInput` it was computed with: their parent measures
+  them with a few spaces and inputs that come back in turn (the axes sized before and after the other one, the baselines), so a
+  single measure would never be used again, and each level of nested grids would multiply the layouts of the next one
+  (`GridLayoutAlgorithm.MeasureItem`). The intrinsic sizes of a subgrid are kept in the same way (`IntrinsicSizesCache`).
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
@@ -2519,7 +2524,9 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   area), clamped by its minimum and maximum sizes. A subgrid is
   stretched in its subgridded axes (its alignment and its sizes are ignored) and its `justify-content`/`align-content` do not apply
   there. The resolved value of a subgridded track list is `subgrid` with the names of its lines. For the absolutely positioned
-  boxes of a subgrid, the lines at the edges of a subgridded axis are the edges of its content box.
+  boxes of a subgrid, the lines at the edges of a subgridded axis are the edges of its content box. Two instances of the algorithm
+  of the parent (its measure, then its layout) can give inputs to the same subgrid: each one gives its own again before it measures
+  or lays out the subgrid (`SetSubgridInput`).
 - **Fragments and painting**: the items are added in order-modified document order (the absolutely positioned children between
   them in document order) and painted atomically like inline blocks (`PaintOrder.PaintsChildrenAtomically`); `z-index` applies
   to the items (`StackingContexts`). The in-flow bounds of a grid scroll container are the margin boxes of its items in both axes
@@ -5090,7 +5097,8 @@ read the fragment tree (a forced layout):
   of the context, so a child translated behind the plane of its parent is hit through the parent only where the parent is
   not); a box showing its back face with
   `backface-visibility: hidden` is not hit (its descendants can be). `clip` and `clip-path` (basic shapes, geometry boxes,
-  `clipPath` elements) clip the hit area of a box and of its containing block chain (`Painter.IsClippedOut`).
+  `clipPath` elements) clip the hit area of a box and of its containing block chain (`Painter.IsClippedOut`), and of its other
+  ancestors, whose containing block chain does not contain it (a fixed positioned box in a box with a `clip`).
 - A box whose border is shaped by `border-shape` is hit in the outer edge of its border (`BorderShapeGeometry.OuterPath`:
   the shape and its stroke, or the first shape; also outside of its border box), and its contents are only hit in its
   overflow clip (the inner edge of the border) when it clips its overflow in both axes.

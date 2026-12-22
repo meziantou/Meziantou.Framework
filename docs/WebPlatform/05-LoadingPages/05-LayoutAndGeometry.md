@@ -74,6 +74,8 @@ Assert.True(second.Top >= first.Bottom);
 | [CheckVisibility()](cref:Meziantou.Framework.WebPlatform.Dom.Element.CheckVisibility) | Whether the element is rendered and visible |
 | [InnerText](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.InnerText) | The text as rendered, with the line breaks |
 
+The hit testing follows the painting: a point where an element is clipped does not hit it. The `clip` and `clip-path` properties of an ancestor clip all its descendants, including the absolutely and fixed positioned ones whose containing block is outside of this ancestor. `overflow` only clips the descendants whose containing block is the ancestor or is in it.
+
 The geometry is in CSS pixels. Changing the document, its styles or the viewport invalidates the layout, which runs again the next time a geometry API is called: read the geometry after a batch of changes, not between each change.
 
 An `iframe` keeps its default size (300x150) whatever its document contains, unless both documents opt into [responsive sizing](https://drafts.csswg.org/css-sizing-4/#responsive-iframes): the `iframe` has `frame-sizing: content-height` (or another `content-*` value), and the embedded document has `<meta name="responsive-embedded-sizing" content="allow-origins=*">` in its `head` (the list of the origins allowed to embed it). The `iframe` then takes the size of the contents of its document once the document is loaded, and again when its scripts call `window.requestResize()`.

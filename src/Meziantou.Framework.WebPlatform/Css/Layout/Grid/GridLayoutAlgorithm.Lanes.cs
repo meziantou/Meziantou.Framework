@@ -628,17 +628,18 @@ internal sealed partial class GridLayoutAlgorithm
 
         // The items of the subgrids share the baselines of the tracks of the grid axis: the subgrids, laid out by the placement
         // before the baselines were known, are laid out again with them (not in a fragmentation context, where the placement laid
-        // out their fragments)
+        // out their fragments). The other items are laid out in their grid area again when their baselines were measured in another space
         if (HasSubgrids() && GetLanesBreaks() is null)
         {
             ComputeItemBaselines(final: false);
             PropagateBaselinesToSubgrids();
             foreach (var item in _items)
             {
-                if (item.Subgrid is null)
-                    continue;
+                if (item.Subgrid is not null)
+                {
+                    item.Fragment = null;
+                }
 
-                item.Fragment = null;
                 LayoutItem(item, GetAreaSize(item, GridAxis.Columns), GetAreaSize(item, GridAxis.Rows));
             }
         }
@@ -1173,8 +1174,11 @@ internal sealed partial class GridLayoutAlgorithm
         }
 
         var inlineArea = GetAreaSize(item, GridAxis.Columns);
-        var fragment = LayoutItem(item, inlineArea, GetAreaSize(item, GridAxis.Rows));
-        var size = _writingDirection.ToLogical(fragment.Size);
+        var space = CreateItemSpace(item, inlineArea, GetAreaSize(item, GridAxis.Rows));
+
+        // (the subgrids are laid out again once the items are placed, see LayoutLanes; this is the layout of the other items)
+        var measure = item.Subgrid is not null && GetLanesBreaks() is null ? MeasureItem(item, space) : new BoxMeasure(LayoutItem(item, space));
+        var size = _writingDirection.ToLogical(measure.Size);
         var margins = GetMargins(item, inlineArea ?? 0);
         return _stackAxis == GridAxis.Columns ? size.Inline + margins.InlineSum() : size.Block + margins.BlockSum();
     }

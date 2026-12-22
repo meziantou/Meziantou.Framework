@@ -290,6 +290,7 @@ internal sealed partial class GridLayoutAlgorithm
             if (stretches || (preferred.IsLengthPercentage && preferred.Value.HasPercentage) || preferred.Kind == SizeKind.Stretch)
             {
                 const double Probe = 100_000;
+                SetSubgridInput(item);
                 var indefinite = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, containingBlockBlockSize: null);
                 var definite = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, Probe, stretches);
                 result = Math.Abs(indefinite.MinContent - definite.MinContent) > Epsilon || Math.Abs(indefinite.MaxContent - definite.MaxContent) > Epsilon;
@@ -1490,7 +1491,7 @@ internal sealed partial class GridLayoutAlgorithm
             {
                 var inTrack = group == GridBaselineGroup.Start ? item.RowStart == row : item.RowEnd - 1 == row;
                 if (item.RowBaselineGroup == group && inTrack && item.Fragment is { } fragment)
-                    return item.Offset.Block + GetItemBaseline(item, fragment, GridAxis.Rows, last: item.GetAlignment(GridAxis.Rows) == AxisAlignment.LastBaseline || item.RowContentBaseline == AxisAlignment.LastBaseline).Baseline;
+                    return item.Offset.Block + GetItemBaseline(item, new BoxMeasure(fragment), GridAxis.Rows, last: item.GetAlignment(GridAxis.Rows) == AxisAlignment.LastBaseline || item.RowContentBaseline == AxisAlignment.LastBaseline).Baseline;
             }
         }
 

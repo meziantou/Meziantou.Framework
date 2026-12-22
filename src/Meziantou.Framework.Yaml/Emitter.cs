@@ -1813,6 +1813,9 @@ public partial class Emitter : IEmitter
         }
     }
 
+    /// <summary>Gets the style of the last scalar that was written, which can be another one than the style of its event.</summary>
+    internal ScalarStyle LastScalarStyle => _scalarData.Style;
+
     /// <summary>Determine an acceptable scalar style.</summary>
     private void SelectScalarStyle(ParsingEvent evt)
     {

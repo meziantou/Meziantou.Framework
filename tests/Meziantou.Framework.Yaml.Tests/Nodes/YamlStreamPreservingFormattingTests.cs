@@ -156,6 +156,302 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.Equal(Source.Replace("LEVEL: info", "LEVEL: debug", StringComparison.Ordinal), stream.ToStringPreservingFormatting());
     }
 
+    // The items of a block sequence can be at the column of the key, but not the other nodes
+    [Theory]
+    [InlineData("scalar", "image: web\nports: none\nreplicas: 2\n")]
+    [InlineData("flow", "image: web\nports: [x]\nreplicas: 2\n")]
+    [InlineData("mapping", "image: web\nports:\n  http: 80\n  https: 443\nreplicas: 2\n")]
+    [InlineData("sequence", "image: web\nports:\n- x\nreplicas: 2\n")]
+    [InlineData("literal", "image: web\nports: |\n    a\n    b\nreplicas: 2\n")]
+    [InlineData("anchor", "image: web\nports:\n  &x\n  - 80\n  - 443\nreplicas: 2\n")]
+    [InlineData("clear", "image: web\nports: []\nreplicas: 2\n")]
+    [InlineData("flow style", "image: web\nports: [80, 443]\nreplicas: 2\n")]
+    public void UnindentedSequence_Replaced_IsIndentedAfterTheKey(string edit, string expected)
+    {
+        var stream = Load("image: web\nports:\n- 80\n- 443\nreplicas: 2\n");
+        var root = Root(stream);
+        var ports = (YamlSequence)root["ports"]!;
+        switch (edit)
+        {
+            case "scalar":
+                root["ports"] = new YamlValue("none");
+                break;
+            case "flow":
+                root["ports"] = new YamlSequence { Style = YamlStyle.Flow };
+                ((YamlSequence)root["ports"]!).Add(new YamlValue("x"));
+                break;
+            case "mapping":
+                root["ports"] = new YamlMapping { { new YamlValue("http"), new YamlValue(80) }, { new YamlValue("https"), new YamlValue(443) } };
+                break;
+            case "sequence":
+                root["ports"] = new YamlSequence { new YamlValue("x") };
+                break;
+            case "literal":
+                root["ports"] = new YamlValue("a\nb\n") { Style = ScalarStyle.Literal };
+                break;
+            case "anchor":
+                ports.Anchor = "x";
+                break;
+            case "clear":
+                ports.Clear();
+                break;
+            case "flow style":
+                ports.Style = YamlStyle.Flow;
+                break;
+        }
+
+        AssertPreserved(expected, stream);
+    }
+
+    [Fact]
+    public void UnindentedSequence_WithACommentAfterTheKey_KeepsTheComment()
+    {
+        var stream = Load("ports: # why\n- 80\nreplicas: 2\n");
+        Root(stream)["ports"] = new YamlValue("none");
+        AssertPreserved("ports: # why\n  none\nreplicas: 2\n", stream);
+    }
+
+    // An empty scalar is right after its indicator: a space separates them from the new value
+    [Theory]
+    [InlineData("image:\n", "image: nginx\n")]
+    [InlineData("image: \nb: 1\n", "image: nginx\nb: 1\n")]
+    [InlineData("image:   # why\nb: 1\n", "image: nginx   # why\nb: 1\n")]
+    [InlineData("image:\r\nb: 1\r\n", "image: nginx\nb: 1\n")]
+    [InlineData("? image\n:\nb: 1\n", "? image\n: nginx\nb: 1\n")]
+    [InlineData("{image:}\n", "{image: nginx}\n")]
+    [InlineData("{image:, b: 1}\n", "{image: nginx, b: 1}\n")]
+    public void EmptyValue_ChangedValue_IsSeparatedFromTheIndicator(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        ((YamlValue)Root(stream)["image"]!).Value = "nginx";
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("-\n- x\n", "- new\n- x\n")]
+    [InlineData("---\n", "--- new\n")]
+    [InlineData("---\n...\n", "--- new\n...\n")]
+    [InlineData("- - \n  - x\n", "- - new\n  - x\n")]
+    public void EmptyNode_ChangedValue_IsSeparatedFromTheIndicator(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        var node = stream[0].Contents!;
+        while (node is YamlSequence sequence)
+        {
+            node = sequence[0];
+        }
+
+        ((YamlValue)node).Value = "new";
+        AssertPreserved(expected, stream);
+    }
+
+    [Fact]
+    public void EmptyKey_ChangedValue_WritesTheKey()
+    {
+        var stream = Load(": 1\nb: 2\n");
+        ((YamlValue)Root(stream)[0].Key).Value = "a";
+        AssertPreserved("a: 1\nb: 2\n", stream);
+    }
+
+    // The style of the value is not specified: the emitter selects a block scalar, except for a text that starts with a space
+    [Theory]
+    [InlineData("msg: hello # greeting\nb: 1\n", "line 1\nline 2", "msg: >- # greeting\n       line 1\n\n       line 2\nb: 1\n")]
+    [InlineData("msg: hello\nb: 1\n", "  indented\nline 2", "msg: \"  indented\\nline 2\"\nb: 1\n")]
+    [InlineData("msg: hello # greeting\nb: 1\n", "  indented\nline 2", "msg: \"  indented\\nline 2\" # greeting\nb: 1\n")]
+    [InlineData("msg: hello\n\n  # c\nb: 1\n", "line 1\n\n", "msg: >+\n       line 1\n\n# c\nb: 1\n")]
+    [InlineData("{msg: hello}\n", "line 1\nline 2", "{msg: \"line 1\\nline 2\"}\n")]
+    [InlineData("{msg: hello}\n", "a, b]", "{msg: 'a, b]'}\n")]
+    public void MultiLineValueWithoutAStyle_KeepsItsValue(string yaml, string text, string expected)
+    {
+        var stream = Load(yaml);
+        ((YamlValue)Root(stream)["msg"]!).Value = text;
+        AssertSameData(stream, stream.ToStringPreservingFormatting());
+
+        stream = Load(yaml);
+        Root(stream)["msg"] = new YamlValue(text);
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("env:\n  A: 1\nx: 1\n", "env: {}\nx: 1\n")]
+    [InlineData("env: # why\n  A: 1\nx: 1\n", "env: # why\n  {}\nx: 1\n")]
+    [InlineData("env:\n  A: 1 # one\nx: 1\n", "env: {} # one\nx: 1\n")]
+    [InlineData("env:\n  - A\nx: 1\n", "env: []\nx: 1\n")]
+    [InlineData("env:\n- A\n", "env: []\n")]
+    [InlineData("env: &e\n  A: 1\nx: 1\n", "env: &e {}\nx: 1\n")]
+    [InlineData("env:\n  A: |+\n    a\n\nx: 1\n", "env: {}\nx: 1\n")]
+    [InlineData("env:\n  A: 1", "env: {}")]
+    public void RemovedLastEntry_WritesAnEmptyCollection(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        switch (Root(stream)["env"])
+        {
+            case YamlMapping mapping:
+                mapping.Remove("A");
+                break;
+            case YamlSequence sequence:
+                sequence.RemoveAt(0);
+                break;
+        }
+
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("a: 1\n", "{}\n")]
+    [InlineData("- a\n", "[]\n")]
+    [InlineData("- - a\n- b\n", "- []\n- b\n")]
+    [InlineData("-\n  - a\n- b\n", "- []\n- b\n")]
+    [InlineData("---\n# c\n- a\n", "---\n# c\n[]\n")]
+    public void RemovedLastNodeOfARootOrAnItem_WritesAnEmptyCollection(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        var node = stream[0].Contents!;
+        if (node is YamlSequence { Count: 2 } parent)
+        {
+            node = parent[0];
+        }
+
+        if (node is YamlMapping mapping)
+        {
+            mapping.Remove("a");
+        }
+        else
+        {
+            ((YamlSequence)node).Clear();
+        }
+
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("base: &base\n  a: 1\nother: 2\n", null, "base: \n  a: 1\nother: 2\n")]
+    [InlineData("base: &base\n  a: 1\nother: 2\n", "x", "base: &x\n  a: 1\nother: 2\n")]
+    [InlineData("base:\n  a: 1\nother: 2\n", "x", "base:\n  &x\n  a: 1\nother: 2\n")]
+    [InlineData("base: &base\n- 1\n- 2\nother: 2\n", null, "base: \n  - 1\n  - 2\nother: 2\n")]
+    public void ChangedAnchorOfABlockCollection_StartsItsEntriesOnANewLine(string yaml, string? anchor, string expected)
+    {
+        var stream = Load(yaml);
+        Root(stream)["base"]!.Anchor = anchor;
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("--- &x\na: 1\nb: 2\n", "--- \na: 1\nb: 2\n")]
+    [InlineData("--- &x\n- 1\n- 2\n", "--- \n- 1\n- 2\n")]
+    [InlineData("&x\na: 1\n", "a: 1\n")]
+    public void RemovedAnchorOfTheRoot_StartsItsEntriesOnANewLine(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        stream[0].Contents!.Anchor = null;
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("env: {A: 1, B: 2}\nx: 1\n", "env: \n  A: 1\n  B: 2\nx: 1\n")]
+    [InlineData("env: {A: 1, B: 2} # c\nx: 1\n", "env: \n  A: 1\n  B: 2 # c\nx: 1\n")]
+    [InlineData("env: &e {A: 1, B: 2}\nx: 1\n", "env: &e\n  A: 1\n  B: 2\nx: 1\n")]
+    [InlineData("env: !t {A: 1, B: 2}\nx: 1\n", "env: !t\n  A: 1\n  B: 2\nx: 1\n")]
+    [InlineData("env:\n  {A: 1, B: 2}\nx: 1\n", "env:\n  A: 1\n  B: 2\nx: 1\n")]
+    [InlineData("n:\n    env: {A: 1, B: 2}\n", "n:\n    env: \n      A: 1\n      B: 2\n")]
+    [InlineData("- env: {A: 1, B: 2}\n  c: 3\n", "- env: \n    A: 1\n    B: 2\n  c: 3\n")]
+    public void FlowMappingChangedToTheBlockStyle_StartsItsEntriesOnANewLine(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        var root = (YamlMapping)(stream[0].Contents is YamlSequence sequence ? sequence[0] : Root(stream));
+        ((YamlMapping)(root["env"] ?? ((YamlMapping)root["n"]!)["env"]!)).Style = YamlStyle.Block;
+        AssertPreserved(expected, stream);
+    }
+
+    [Fact]
+    public void BlockScalarOfAnotherStream_IsWrittenAsItsValue()
+    {
+        var source = Load("description: a text that is long enough\nk: |\n  x\n  y\nn:\n  - |+\n    z\n");
+        foreach (var yaml in (string[])["a: 1\n", "a: 1 # c\n", "a: 1 # c + d and a text that is long enough for the location\nb: 2\n"])
+        {
+            foreach (var key in (string[])["k", "n"])
+            {
+                var stream = Load(yaml);
+                Root(stream)["a"] = Root(source)[key];
+                AssertSameData(stream, stream.ToStringPreservingFormatting());
+
+                stream = Load("x: 0\ny: 0\nz: 0\n");
+                Root(stream)["x"] = Root(source)[key];
+                Root(stream).Remove("y");
+                AssertSameData(stream, stream.ToStringPreservingFormatting());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a: 1 # c\nb: 2\n", "x\ny", ScalarStyle.Any, "? >-\n    x\n\n    y\n: 1 # c\nb: 2\n")]
+    [InlineData("a: 1 # c\nb: 2\n", "x\n", ScalarStyle.Literal, "? |\n    x\n: 1 # c\nb: 2\n")]
+    [InlineData("a: 1 # c\nb: 2\n", "x\n\n", ScalarStyle.Literal, "? |+\n    x\n\n: 1 # c\nb: 2\n")]
+    [InlineData("a:\n  # c\n  k: v\nb: 2\n", "x\n", ScalarStyle.Literal, "? |\n    x\n:\n  # c\n  k: v\nb: 2\n")]
+    [InlineData("a:\n- 1\nb: 2\n", "x\n", ScalarStyle.Literal, "? |\n    x\n:\n- 1\nb: 2\n")]
+    [InlineData("a : 1\n", "x\n", ScalarStyle.Literal, "? |\n    x\n: 1\n")]
+    [InlineData("- a: 1\n  b: 2\n", "x\n", ScalarStyle.Literal, "- ? |\n      x\n  : 1\n  b: 2\n")]
+    [InlineData("? a\n: 1\n", "x\n", ScalarStyle.Literal, "? |\n    x\n: 1\n")]
+    [InlineData("a: 1 # c\n", "x y", ScalarStyle.DoubleQuoted, "\"x y\": 1 # c\n")]
+    [InlineData("{a: 1}\n", "x\ny", ScalarStyle.Any, "{\"x\\ny\": 1}\n")]
+    [InlineData("{\"a\":1}\n", "x", ScalarStyle.Plain, "{x: 1}\n")]
+    public void ChangedKey_IsAValidKey(string yaml, string text, ScalarStyle style, string expected)
+    {
+        var stream = Load(yaml);
+        var mapping = (YamlMapping)(stream[0].Contents is YamlSequence sequence ? sequence[0] : Root(stream));
+        var key = (YamlValue)mapping[0].Key;
+        key.Value = text;
+        key.Style = style;
+        key.IsPlainImplicit = true;
+        AssertPreserved(expected, stream);
+    }
+
+    [Theory]
+    [InlineData("a: 1 # c\nb: 2\n", 1024, false)]
+    [InlineData("a: 1 # c\nb: 2\n", 1025, true)]
+    [InlineData("a: 1 # c\nb: 2\n", 1100, true)]
+    [InlineData("{a: 1}\n", 1100, true)]
+    public void ChangedKey_LongerThanAnImplicitKey_IsExplicit(string yaml, int length, bool isExplicit)
+    {
+        var stream = Load(yaml);
+        ((YamlValue)Root(stream)[0].Key).Value = new string('k', length);
+        var text = stream.ToStringPreservingFormatting();
+        Assert.Equal(isExplicit, text.Contains('?', StringComparison.Ordinal));
+        AssertSameData(stream, text);
+    }
+
+    [Fact]
+    public void FlowCollectionKeyChangedToTheBlockStyle_IsAnExplicitKey()
+    {
+        var stream = Load("[a, b]: 1 # c\nd: 2\n");
+        ((YamlSequence)Root(stream)[0].Key).Style = YamlStyle.Block;
+        AssertPreserved("? - a\n  - b\n: 1 # c\nd: 2\n", stream);
+    }
+
+    // The comments that are more indented than the entries follow the last one: they are not a part of the added block scalar
+    [Theory]
+    [InlineData("args:\n  - a\n  # - b\n", "args:\n  - a\n  # - b\nscript: |\n  one\n  two\n")]
+    [InlineData("args:\n  - a\n  # - b", "args:\n  - a\n  # - b\nscript: |\n  one\n  two\n")]
+    [InlineData("args:\n  - a\n\n  # - b\n\n# end\n", "args:\n  - a\n\n  # - b\nscript: |\n  one\n  two\n\n# end\n")]
+    [InlineData("args: 1\n# end\n", "args: 1\nscript: |\n  one\n  two\n# end\n")]
+    [InlineData("args: 1\n   # c\n...\n", "args: 1\n   # c\nscript: |\n  one\n  two\n...\n")]
+    public void AddedLiteralBeforeAnIndentedComment_DoesNotContainTheComment(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        Root(stream).Add(new YamlValue("script"), new YamlValue("one\ntwo\n") { Style = ScalarStyle.Literal });
+        var text = stream.ToStringPreservingFormatting();
+        Assert.Equal(expected.TrimEnd('\n'), text.TrimEnd('\n'));
+        AssertSameData(stream, text);
+    }
+
+    [Fact]
+    public void AddedLiteralItemBeforeAnIndentedComment_DoesNotContainTheComment()
+    {
+        var stream = Load("- a\n    # c\n- b\n    # d\n");
+        ((YamlSequence)stream[0].Contents!).Add(new YamlValue("one\n") { Style = ScalarStyle.Literal });
+        AssertPreserved("- a\n    # c\n- b\n    # d\n- |\n    one\n", stream);
+    }
+
     [Fact]
     public void AddedEntry_IsWrittenAtTheEndOfTheMapping()
     {

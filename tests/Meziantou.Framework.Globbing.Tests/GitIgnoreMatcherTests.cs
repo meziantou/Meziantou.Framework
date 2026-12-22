@@ -235,7 +235,7 @@ public sealed class GitIgnoreMatcherTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath, new GitIgnoreMatcherOptions { GlobalExcludesFile = globalExcludesFile });
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath, new GitIgnoreMatcherOptions { GlobalExcludesFile = globalExcludesFile, IgnoreCase = false });
         Assert.Equal(gitFiles, GetRelativeFiles(matcher, rootDirectory.FullPath));
         Assert.Equal(ExpectedFiles, gitFiles);
 
@@ -284,7 +284,7 @@ public sealed class GitIgnoreMatcherTests
         return RunGit(workingDirectory, configFile, excludesFile, arguments, standardInput: null);
     }
 
-    private static string RunGit(string workingDirectory, string configFile, string excludesFile, string[] arguments, string? standardInput)
+    private static string RunGit(string workingDirectory, string configFile, string excludesFile, string[] arguments, string? standardInput, bool ignoreCase = false)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -305,7 +305,7 @@ public sealed class GitIgnoreMatcherTests
         }
 
         startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("core.ignoreCase=false");
+        startInfo.ArgumentList.Add(ignoreCase ? "core.ignoreCase=true" : "core.ignoreCase=false");
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -325,5 +325,351 @@ public sealed class GitIgnoreMatcherTests
         // check-ignore exits with 1 when no path is ignored
         Assert.True(process.ExitCode is 0 or 1, error.Result);
         return output;
+    }
+
+    [Fact]
+    public void MatchesGitWhenTheRepositoryIgnoresTheCase()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        var configFile = rootDirectory.CreateEmptyFile("gitconfig");
+        InitRepository(rootDirectory, configFile);
+        RunGit(rootDirectory.FullPath, configFile, excludesFile: "", ["config", "core.ignorecase", "true"], standardInput: null, ignoreCase: true);
+
+        rootDirectory.CreateTextFile(".gitignore", "bin/\n*.log\n[a-c]y\n!Keep.log\n/docs/*.MD\n");
+        rootDirectory.CreateTextFile("src/.gitignore", "/local.txt\nTe[Ss]t\n");
+        string[] paths = ["BIN/a.txt", "Bin/a.txt", "trace.LOG", "KEEP.LOG", "Ay", "DOCS/readme.md", "docs/a/readme.md", "SRC/LOCAL.txt", "src/local.TXT", "local.txt", "src/TEST", "a.txt"];
+
+        var gitIgnored = RunGit(rootDirectory.FullPath, configFile, excludesFile: "", ["check-ignore", "--stdin", "-z", "--no-index"], string.Join('\0', paths) + '\0', ignoreCase: true)
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("BIN/a.txt", gitIgnored);
+
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        foreach (var path in paths)
+        {
+            // On a file system that compares the case, 'SRC' is not the directory that holds the second file
+            if (OperatingSystem.IsWindows() || !path.StartsWith("SRC", StringComparison.Ordinal))
+            {
+                Assert.Equal(gitIgnored.Contains(path, StringComparer.Ordinal), matcher.IsIgnored(path, PathItemType.File), path);
+            }
+        }
+
+        Assert.False(new GitIgnoreMatcher(rootDirectory.FullPath, new GitIgnoreMatcherOptions { IgnoreCase = false }).IsIgnored("trace.LOG"));
+    }
+
+    [Fact]
+    public void PathWithNullCharacter()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "*.log\n");
+        rootDirectory.CreateTextFile("src/.gitignore", "*.txt\n");
+
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        Assert.True(matcher.IsIgnored("src\0/a.log"));
+        Assert.False(matcher.IsIgnored("src\0/a.txt"));
+        Assert.False(matcher.IsIgnored("src\0"));
+        Assert.True(matcher.GetDirectory("src/a\0").IsIgnored("a.txt", PathItemType.File));
+        Assert.False(matcher.GetDirectory([]).GetSubdirectory("src\0").IsIgnored("a.txt", PathItemType.File));
+    }
+
+    [Fact]
+    public void IgnoreCaseOption()
+    {
+        #region GitIgnoreMatcherOptions_IgnoreCase
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "bin/\n");
+
+        // Without a repository, the case matters unless the option is set
+        Assert.False(new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("BIN/App.dll"));
+
+        var options = new GitIgnoreMatcherOptions { IgnoreCase = true };
+        Assert.True(new GitIgnoreMatcher(rootDirectory.FullPath, options).IsIgnored("BIN/App.dll"));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("[core]\n\tignorecase = true\n", true)]
+    [InlineData("[core]\r\n\tignorecase = true\r\n", true)]
+    [InlineData("[core]\n\tignorecase = false\n", false)]
+    [InlineData("[core]\n\tignorecase\n", true)]
+    [InlineData("[core]\n\tignorecase =\n", false)]
+    [InlineData("[core]\n\tignorecase = 1\n", true)]
+    [InlineData("[core]\n\tignorecase = 0\n", false)]
+    [InlineData("[core]\n\tIgnoreCase = \"yes\" ; comment\n", true)]
+    [InlineData("[CORE] ignorecase = on # comment", true)]
+    [InlineData("[core]\n\tignorecase # comment = false\n", true)]
+    [InlineData("[core]\n\tignorecase = true\n[core]\n\tignorecase = false\n", false)]
+    [InlineData("[core \"x\"]\n\tignorecase = true\n", false)]
+    [InlineData("[other]\n\tignorecase = true\n", false)]
+    [InlineData("[core]\n\t# ignorecase = true\n", false)]
+    [InlineData("[core]\n\teditor = a \\\nignorecase = true\n", false)]
+    [InlineData("[core]\n\tignorecase = tr\\\nue\n", true)]
+    [InlineData("[core]\r\n\tignorecase = \\\r\nt\\\r\nrue\r\n", true)]
+    [InlineData("[core]\n\tignorecase = \"tr\\\nue\"\n", true)]
+    [InlineData("[core]\n\tignorecase = t\"ru\"e\n", true)]
+    [InlineData("[core]\n\tignorecase = true\\\n # comment\n", true)]
+    [InlineData("[core]\n\tignorecase = true\n\tignorecase = fal\\\nse\n", false)]
+    [InlineData("[core]\n\tignorecase = true\n\teditor = a\\\nb\n", true)]
+    [InlineData("[core]\n\teditor = \"a#\\\n\" \\\nignorecase = true\n", false)]
+    [InlineData("[core]\n\teditor = a \\\r\nignorecase = true\r\n", false)]
+    [InlineData("[core]\n\teditor = a \\\\\nignorecase = true\n", true)]
+    [InlineData("[core]\n\t# C:\\src\\\n\tignorecase = true\n", true)]
+    [InlineData("[core]\n\teditor = a ; C:\\src\\\n\tignorecase = true\n", true)]
+    [InlineData("[core]\n\teditor = \"a;b\"\n\tignorecase = true\n", true)]
+    [InlineData("[core\nignorecase = true", false)]
+    [InlineData("ignorecase = true", false)]
+    [InlineData("", false)]
+    public void ReadsCoreIgnoreCase(string config, bool expected)
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".git/config", config);
+        rootDirectory.CreateTextFile(".gitignore", "*.log\n");
+
+        Assert.Equal(expected, new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("a.LOG"));
+        Assert.True(new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("a.log"));
+    }
+
+    [Fact]
+    public void GitIgnoreFileOpenedByAnotherProgram()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        var path = rootDirectory.CreateTextFile(".gitignore", "secret.txt\n");
+
+        using var other = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        Assert.True(new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("secret.txt"));
+    }
+
+    [Fact]
+    public void GitIgnoreFileThatCannotBeRead()
+    {
+        // The other systems do not lock the files, and the tests can run as root there
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "The test locks a file");
+
+        using var rootDirectory = TemporaryDirectory.Create();
+        var path = rootDirectory.CreateTextFile("src/.gitignore", "secret.txt\n");
+        var excludePath = rootDirectory.CreateTextFile(".git/info/exclude", "*.log\n");
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => matcher.IsIgnored("src/secret.txt"));
+            Assert.Throws<IOException>(() => matcher.GetDirectory("src"));
+            Assert.Throws<IOException>(() => matcher.EnumerateFiles().ToList());
+        }
+
+        // The error is not remembered
+        Assert.True(matcher.IsIgnored("src/secret.txt"));
+
+        using (new FileStream(excludePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => new GitIgnoreMatcher(rootDirectory.FullPath));
+        }
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF })]
+    [InlineData(new byte[] { 0xFE, 0xFF, (byte)'\n' })]
+    [InlineData(new byte[] { 0xFF, 0xFE, (byte)'\n' })]
+    public void ReadsCoreIgnoreCaseAsUtf8(byte[] prefix)
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "a.txt\n");
+        var path = rootDirectory.CreateEmptyFile(".git/config");
+        File.WriteAllBytes(path, [.. prefix, .. "[core]\n\tignorecase = true\n"u8]);
+        Assert.True(new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("A.TXT"));
+    }
+
+    [Fact]
+    public void GitIgnoreFileOfAnIgnoredDirectoryIsNotRead()
+    {
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "The test locks a file");
+
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "build/\n");
+        var path = rootDirectory.CreateTextFile("build/.gitignore", "*.txt\n");
+        rootDirectory.CreateEmptyFile("build/out.dll");
+        rootDirectory.CreateEmptyFile("build/bin/out.dll");
+
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(matcher.IsIgnored("build/out.dll"));
+            Assert.True(matcher.IsIgnored("build/bin"));
+            Assert.True(matcher.IsIgnored("build/bin/out.dll"));
+            Assert.True(matcher.IsIgnored("build/out.dll", PathItemType.File));
+        }
+    }
+
+    [Fact]
+    public void NestedRepositoriesAndLinks()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        var configFile = rootDirectory.CreateEmptyFile("gitconfig");
+        InitRepository(rootDirectory, configFile);
+        rootDirectory.CreateTextFile(".gitignore", "link/\ngitconfig\n");
+        rootDirectory.CreateEmptyFile("target/a.txt");
+        rootDirectory.CreateEmptyFile("notrepository/file.txt");
+        rootDirectory.CreateEmptyFile("nested/file.txt");
+        RunGit(Path.Combine(rootDirectory.FullPath, "nested"), configFile, excludesFile: "", "init", "--quiet");
+        rootDirectory.CreateEmptyFile("submodule/file.txt");
+        rootDirectory.CreateTextFile("submodule/.git", "gitdir: ../nested/.git\n");
+        Directory.CreateDirectory(Path.Combine(rootDirectory.FullPath, "notrepository", ".git"));
+        var hasLink = TryCreateSymbolicLink(Path.Combine(rootDirectory.FullPath, "link"), "target");
+
+        var gitFiles = RunGit(rootDirectory.FullPath, configFile, excludesFile: "", "ls-files", "--others", "--exclude-standard", "-z")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => path[^1] is not '/')
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        string[] expected = hasLink ? [".gitignore", "link", "notrepository/file.txt", "target/a.txt"] : [".gitignore", "notrepository/file.txt", "target/a.txt"];
+        Assert.Equal(expected, gitFiles);
+        Assert.Equal(expected, GetRelativeFiles(matcher, rootDirectory.FullPath));
+
+        // A link is a file for git, so 'link/' does not match it
+        if (hasLink)
+        {
+            Assert.False(matcher.IsIgnored("link"));
+        }
+
+        Assert.True(matcher.IsIgnored("link", PathItemType.Directory));
+        Assert.True(matcher.IsIgnored("link/"));
+    }
+
+    [Fact]
+    public void LinksAreNotFollowedToReadTheRules()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile("outside/.gitignore", "*.txt\n");
+        rootDirectory.CreateTextFile("outside/sub/.gitignore", "*.md\n");
+        rootDirectory.CreateEmptyFile("root/a/b.txt");
+        if (!TryCreateSymbolicLink(Path.Combine(rootDirectory.FullPath, "root", "link"), Path.Combine(rootDirectory.FullPath, "outside")))
+        {
+            global::Xunit.Assert.Skip("The symbolic links cannot be created");
+        }
+
+        File.CreateSymbolicLink(Path.Combine(rootDirectory.FullPath, "root", "a", ".gitignore"), Path.Combine(rootDirectory.FullPath, "outside", ".gitignore"));
+
+        var matcher = new GitIgnoreMatcher(Path.Combine(rootDirectory.FullPath, "root"));
+        Assert.False(matcher.IsIgnored("a/b.txt"));
+        Assert.False(matcher.IsIgnored("link/b.txt"));
+        Assert.False(matcher.IsIgnored("link/sub/b.md"));
+        Assert.False(matcher.GetDirectory("link/sub").IsIgnored("b.md", PathItemType.File));
+        Assert.False(matcher.GetDirectory("").GetSubdirectory("link").GetSubdirectory("sub").IsIgnored("b.md", PathItemType.File));
+    }
+
+    [Fact]
+    public void PathsOutsideTheRootDirectoryAreRejected()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "*.txt\n");
+        rootDirectory.CreateTextFile("root/.gitignore", "*.log\nbin/\n");
+        rootDirectory.CreateTextFile("root/src/.gitignore", "*.tmp\n");
+        var matcher = new GitIgnoreMatcher(Path.Combine(rootDirectory.FullPath, "root"));
+
+        foreach (var path in (string[])["../x.txt", "..", "a/../../x.txt", "/a.log", Path.Combine(matcher.RootDirectory, "a.log")])
+        {
+            Assert.Throws<ArgumentException>(() => matcher.IsIgnored(path));
+            Assert.Throws<ArgumentException>(() => matcher.IsIgnored(path, PathItemType.File));
+            Assert.Throws<ArgumentException>(() => matcher.GetDirectory(path));
+            Assert.Throws<ArgumentException>(() => matcher.GetDirectory("src").GetSubdirectory(path));
+        }
+
+        Assert.Throws<ArgumentException>(() => matcher.GetDirectory("src").GetSubdirectory(".."));
+
+        // The other paths are normalized as git does
+        Assert.True(matcher.IsIgnored("./a.log"));
+        Assert.True(matcher.IsIgnored("src/../a.log"));
+        Assert.True(matcher.IsIgnored("x/../src//./a.tmp"));
+        Assert.True(matcher.IsIgnored("a/./bin/x"));
+        Assert.False(matcher.IsIgnored("bin/../a.cs"));
+        Assert.False(matcher.IsIgnored("."));
+        Assert.False(matcher.IsIgnored("src/.."));
+        Assert.True(matcher.GetDirectory("./src/").IsIgnored("a.tmp", PathItemType.File));
+        Assert.True(matcher.GetDirectory("").GetSubdirectory("x/../src").IsIgnored("a.tmp", PathItemType.File));
+        Assert.True(matcher.GetDirectory("").GetSubdirectory("src/App").IsIgnored("a.tmp", PathItemType.File));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(matcher.IsIgnored(@"src\..\src\a.tmp"));
+            Assert.Throws<ArgumentException>(() => matcher.IsIgnored(@"src\..\..\a.tmp"));
+            Assert.False(matcher.IsIgnored(".. /x.txt"));
+            Assert.False(matcher.IsIgnored("a|b/x.txt"));
+        }
+    }
+
+    // git writes such a file for a worktree. This one uses the administrative share of the computer, which stands for the
+    // share of another computer.
+    [Theory]
+    [InlineData("gitdir: {0}\n")]
+    [InlineData(null)]
+    public void GitDirectoryOnANetworkShareIsNotRead(string? gitFileFormat)
+    {
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows opens the network shares from a path");
+
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile("repository/info/exclude", "*.log\n");
+        rootDirectory.CreateTextFile("repository/config", "[core]\nignorecase = true\n");
+        rootDirectory.CreateTextFile("root/.gitignore", "*.txt\n");
+        var path = Path.Combine(rootDirectory.FullPath, "repository");
+        var networkPath = $@"\\localhost\{path[0]}$\{path[3..]}";
+        if (gitFileFormat is not null)
+        {
+            rootDirectory.CreateTextFile("root/.git", string.Format(CultureInfo.InvariantCulture, gitFileFormat, networkPath));
+        }
+        else
+        {
+            rootDirectory.CreateTextFile("root/.git/commondir", networkPath);
+        }
+
+        var matcher = new GitIgnoreMatcher(Path.Combine(rootDirectory.FullPath, "root"));
+        Assert.False(matcher.IsIgnored("a.log"));
+        Assert.False(matcher.IsIgnored("a.TXT"));
+
+        // The same directory with its local path is read
+        if (gitFileFormat is not null)
+        {
+            rootDirectory.CreateTextFile("root/.git", string.Format(CultureInfo.InvariantCulture, gitFileFormat, path));
+            matcher = new GitIgnoreMatcher(Path.Combine(rootDirectory.FullPath, "root"));
+            Assert.True(matcher.IsIgnored("a.log"));
+            Assert.True(matcher.IsIgnored("a.TXT"));
+        }
+    }
+
+    [Fact]
+    public void TheNumberOfRememberedDirectoriesIsLimited()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile("src/.gitignore", "*.log\n");
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        for (var i = 0; i < GitIgnoreMatcher.MaxInheritedRulesCount * 2; i++)
+        {
+            Assert.True(matcher.IsIgnored($"src/{i}/a.log", PathItemType.File));
+        }
+
+        Assert.True(matcher.CachedDirectoryCount <= GitIgnoreMatcher.MaxInheritedRulesCount + 1);
+    }
+
+    private static void InitRepository(TemporaryDirectory rootDirectory, string configFile)
+    {
+        try
+        {
+            RunGit(rootDirectory.FullPath, configFile, excludesFile: "", "init", "--quiet");
+        }
+        catch (Win32Exception)
+        {
+            global::Xunit.Assert.Skip("git is not installed");
+        }
+    }
+
+    private static bool TryCreateSymbolicLink(string path, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(path, target);
+            return true;
+        }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }

@@ -18,38 +18,52 @@ public sealed partial class Glob
         if (!_pathSeparatorAware)
             return DirectoryContentMatch.None;
 
-        return MatchesDirectoryContent(new PathReader(folderPath, filename, PathItemType.Directory, slashSeparatorOnly: _slashSeparatorOnly), _segments, _matchLeadingDot);
+        var pathReader = new PathReader(folderPath, filename, PathItemType.Directory, slashSeparatorOnly: _slashSeparatorOnly);
+        if (_recursiveMatchAllCount < 2)
+            return MatchesDirectoryContent(pathReader, 0, default(MatchMemo));
+
+        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
+        return MatchesDirectoryContent(pathReader, 0, in memo);
     }
 
-    private static DirectoryContentMatch MatchesDirectoryContent(PathReader pathReader, ReadOnlySpan<Segment> patternSegments, ReadOnlySpan<bool> matchLeadingDot)
+    private DirectoryContentMatch MatchesDirectoryContent(PathReader pathReader, int start, scoped in MatchMemo memo)
     {
-        for (var i = 0; i < patternSegments.Length; i++)
+        var patternSegments = _segments;
+        var matchLeadingDot = _matchLeadingDot;
+        for (var i = start; i < patternSegments.Length; i++)
         {
             // The directory is fully consumed: what is left of the pattern must match any path below it
             if (pathReader.IsEndOfPath)
-                return MatchesAnyNonEmptyPath(patternSegments[i..], matchLeadingDot[i..]);
+                return MatchesAnyNonEmptyPath(patternSegments.AsSpan(i), matchLeadingDot.AsSpan(i));
 
             var patternSegment = patternSegments[i];
             switch (patternSegment)
             {
                 case RecursiveMatchAllSegment:
                 {
-                    // '**' matches no segment of the directory here, or consumes its current segment. Matching one
-                    // alignment is enough, as matching a path only needs one.
+                    // '**' consumes any number of segments of the directory. Matching one alignment is enough, as
+                    // matching a path only needs one, so the strongest result wins. When this '**' already tried a
+                    // position, it also tried every following one, and gave the result to its caller.
                     var result = DirectoryContentMatch.None;
-                    if (i + 1 < patternSegments.Length)
+                    while (!pathReader.IsEndOfPath)
                     {
-                        result = MatchesDirectoryContent(pathReader, patternSegments[(i + 1)..], matchLeadingDot[(i + 1)..]);
-                        if (result is DirectoryContentMatch.All)
+                        if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
                             return result;
+
+                        if (i + 1 < patternSegments.Length)
+                        {
+                            result = Max(result, MatchesDirectoryContent(pathReader, i + 1, in memo));
+                            if (result is DirectoryContentMatch.All)
+                                return result;
+                        }
+
+                        if (!CanMatchLeadingDot(pathReader, matchLeadingDot[i]))
+                            return result;
+
+                        pathReader.ConsumeSegment();
                     }
 
-                    if (!CanMatchLeadingDot(pathReader, matchLeadingDot[i]))
-                        return result;
-
-                    pathReader.ConsumeSegment();
-                    var consumed = MatchesDirectoryContent(pathReader, patternSegments[i..], matchLeadingDot[i..]);
-                    return consumed > result ? consumed : result;
+                    return Max(result, MatchesAnyNonEmptyPath(patternSegments.AsSpan(i), matchLeadingDot.AsSpan(i)));
                 }
 
                 // These segments consume the rest of the path, whatever it holds
@@ -74,6 +88,8 @@ public sealed partial class Glob
 
         // The pattern stops at the directory or above it, so it matches nothing below the directory
         return DirectoryContentMatch.None;
+
+        static DirectoryContentMatch Max(DirectoryContentMatch left, DirectoryContentMatch right) => left > right ? left : right;
     }
 
     // Whether the segments match any path made of one or more segments

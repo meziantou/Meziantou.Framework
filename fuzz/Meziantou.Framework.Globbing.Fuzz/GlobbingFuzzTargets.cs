@@ -11,7 +11,9 @@ namespace Meziantou.Framework.Globbing.Fuzz;
 /// matches it and none of its exclude globs does, whatever their order, and recurses into a directory when one of its include
 /// globs does. gitignore content never fails to load, an excluded directory excludes its content, the line endings or a byte
 /// order mark do not change what the content matches, and loading it from a reader or from a stream (UTF-8, or any encoding
-/// with a byte order mark) gives the same globs as parsing the text.
+/// with a byte order mark) gives the same globs as parsing the text. A pattern made of literals, '?', '*' and '**' matches as
+/// a reference matcher does, long inputs are matched in a reasonable time, and enumerating a directory returns the entries
+/// that <c>IsMatch</c> accepts.
 /// </summary>
 /// <remarks>
 /// <c>\</c> is a path separator on Windows only, and the seeds are replayed on every platform: the properties that depend on
@@ -19,15 +21,27 @@ namespace Meziantou.Framework.Globbing.Fuzz;
 /// </remarks>
 public static class GlobbingFuzzTargets
 {
-    // Matching backtracks, and its cost grows exponentially with the number of '*' in a segment (documented on Glob), so
-    // the targets only match patterns with a few wildcards against short paths
-    private const int MaxWildcards = 6;
-    private const int MaxPathLength = 48;
+    // The cost of matching is polynomial in the length of the pattern and of the path (documented on Glob). Most targets
+    // evaluate each path many times, so these limits keep an input fast. The glob-long-input target uses longer inputs.
+    private const int MaxWildcards = 24;
+    private const int MaxPathLength = 128;
     private const int MaxPaths = 8;
 
     private const byte GitIgnoreSeparator = 0;
     private const byte CollectionSeparator = 0;
-    private const int MaxCollectionGlobs = 6;
+    private const int MaxCollectionGlobs = 12;
+
+    private const int MaxLongPatternLength = 4096;
+    private const int MaxLongPathLength = 2048;
+
+    // The files of the directory that the glob-enumerate target enumerates
+    private static readonly string[] TreeFiles =
+    [
+        "a.txt", "b.log", ".hidden", "Readme.md", "src/a.cs", "src/a.txt", "src/App/b.cs", "src/App/bin/b.dll", "src/App/.vs/x.txt", "src/bin/a.dll",
+        "bin/a.txt", ".git/config", "docs/a/b/c.md", "docs/a/b.txt", "docs/[a]/x.txt", "node_modules/x/index.js", "a/b/c", "a/b.c/d",
+    ];
+
+    private static readonly Lazy<DirectoryInfo> Tree = new(CreateTree);
 
     private static readonly GlobDialect[] Dialects = Enum.GetValues<GlobDialect>();
 
@@ -112,7 +126,7 @@ public static class GlobbingFuzzTargets
         }
     }
 
-    // flags (dialect and options, as glob-parse-match), structure (bits 0-5: the globs moved into a nested collection, bit 6:
+    // flags (dialect and options, as glob-parse-match), structure (bits 0-5: the first globs moved into a nested collection, bit 6:
     // each glob uses the next dialect), the patterns, one per line, a 0 byte, then the paths
     [FuzzTarget("glob-collection")]
     [FuzzSeedSource(nameof(GetCollectionSeeds))]
@@ -144,7 +158,7 @@ public static class GlobbingFuzzTargets
         var items = new List<IGlobEvaluatable>();
         for (var i = 0; i < globs.Count; i++)
         {
-            ((structure & (1 << i)) is 0 ? items : nested).Add(globs[i]);
+            (i > 5 || (structure & (1 << i)) is 0 ? items : nested).Add(globs[i]);
         }
 
         if (nested.Count > 0)
@@ -224,28 +238,30 @@ public static class GlobbingFuzzTargets
     }
 
     // The documented rule of a collection built from globs, applied to the results of its globs (and to a nested collection
-    // by the same rule): a path matches when an include glob matches it and no exclude glob does
+    // by the same rule): a path matches when an include glob matches it and no exclude glob does. A nested collection that only
+    // holds exclude globs excludes the paths that one of them matches.
     private static bool GetExpectedMatch(GlobCollection collection, string directory, string filename, PathItemType? itemType)
     {
         var included = false;
-        var excluded = false;
         foreach (var item in collection)
         {
-            var isMatch = item is GlobCollection nested ? GetExpectedMatch(nested, directory, filename, itemType) : item.IsMatch(directory, filename, itemType);
-            if (!isMatch)
-                continue;
-
             if (GetExpectedMode(item) is GlobMode.Exclude)
             {
-                excluded = true;
+                if (IsExcluded(item, directory, filename, itemType))
+                    return false;
             }
             else
             {
-                included = true;
+                included |= item is GlobCollection nested ? GetExpectedMatch(nested, directory, filename, itemType) : item.IsMatch(directory, filename, itemType);
             }
         }
 
-        return included && !excluded;
+        return included;
+
+        static bool IsExcluded(IGlobEvaluatable item, string directory, string filename, PathItemType? itemType)
+        {
+            return item is GlobCollection nested ? nested.Any(glob => IsExcluded(glob, directory, filename, itemType)) : item.IsMatch(directory, filename, itemType);
+        }
     }
 
     private static bool GetExpectedPartialMatch(GlobCollection collection, string path)
@@ -323,6 +339,70 @@ public static class GlobbingFuzzTargets
         }
     }
 
+    // flags (bit 0: ignore the case), the base directory, a line feed, the gitignore content, a 0 byte, then the paths, which are
+    // relative to the base directory
+    [FuzzTarget("glob-gitignore-base-directory")]
+    [FuzzSeedSource(nameof(GetGitIgnoreBaseDirectorySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void GitIgnoreBaseDirectory(byte flags, ReadOnlySpan<byte> data)
+    {
+        var options = (flags & 1) is 0 ? GlobOptions.None : GlobOptions.IgnoreCase;
+        var baseDirectory = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var content = FuzzText.Decode(FuzzReader.ReadUntil(ref data, GitIgnoreSeparator));
+        var paths = ReadPaths(data);
+        if (content.Split('\n').Any(line => CountWildcards(line) > MaxWildcards))
+            return;
+
+        var atRoot = GlobCollection.ParseGitIgnore(content, baseDirectory: null, options);
+        var globs = GlobCollection.ParseGitIgnore(content, baseDirectory, options);
+        AssertSameGlobs(atRoot, globs, "A base directory");
+        foreach (var path in paths)
+        {
+            _ = globs.IsMatch(path);
+            _ = globs.IsPartialMatch(path);
+            var itemType = path.EndsWith('/', StringComparison.Ordinal) ? PathItemType.Directory : PathItemType.File;
+            var itemPath = itemType is PathItemType.Directory ? path[..^1] : path;
+            if (!IsSimpleRelativePath(itemPath))
+                continue;
+
+            // The last rule that matches the path decides, unless one of its directories is excluded
+            var isIgnored = false;
+            for (var separator = itemPath.IndexOf('/', StringComparison.Ordinal); separator > 0 && !isIgnored; separator = itemPath.IndexOf('/', separator + 1, StringComparison.Ordinal))
+            {
+                isIgnored = IsLastMatchInclude(atRoot, itemPath[..separator], PathItemType.Directory);
+            }
+
+            isIgnored = isIgnored || IsLastMatchInclude(atRoot, itemPath, itemType);
+            FuzzAssert.Equal(isIgnored, atRoot.IsMatch(itemPath, [], itemType), $"The content does not match {FuzzAssert.Format(path)} as its last matching rule does");
+
+            if (IsSimpleRelativePath(baseDirectory))
+            {
+                FuzzAssert.Equal(isIgnored, globs.IsMatch(baseDirectory + "/" + itemPath, [], itemType), $"The base directory changes the match of {FuzzAssert.Format(path)}");
+                var otherCase = baseDirectory.ToUpperInvariant();
+                if (options is GlobOptions.IgnoreCase && otherCase.Equals(baseDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    FuzzAssert.Equal(isIgnored, globs.IsMatch(otherCase + "/" + itemPath, [], itemType), $"The case of the base directory changes the match of {FuzzAssert.Format(path)}");
+                }
+
+                if (isIgnored)
+                {
+                    FuzzAssert.True(globs.IsPartialMatch(baseDirectory), $"{FuzzAssert.Format(path)} is ignored, but the base directory is not a partial match");
+                }
+            }
+        }
+
+        static bool IsLastMatchInclude(GlobCollection globs, string path, PathItemType itemType)
+        {
+            for (var i = globs.Count - 1; i >= 0; i--)
+            {
+                if (globs[i].IsMatch(path, [], itemType))
+                    return globs[i].Mode is GlobMode.Include;
+            }
+
+            return false;
+        }
+    }
+
     // Walking the directories of a path and evaluating the whole path must agree. The input is the .gitignore file of the
     // root, a 0 byte, the .gitignore file of the "src" directory, a 0 byte, then the paths.
     [FuzzTarget("glob-gitignore-directory")]
@@ -351,8 +431,12 @@ public static class GlobbingFuzzTargets
                 if (!IsSimpleRelativePath(itemPath))
                     continue;
 
+                // On Windows, 'c:a' is relative to the current directory of a drive, and the matcher rejects it
                 var itemType = isDirectory ? PathItemType.Directory : PathItemType.File;
                 var segments = itemPath.Split('/');
+                if (segments.Any(Path.IsPathRooted))
+                    continue;
+
                 var directory = matcher.GetDirectory([]);
                 var isIgnored = false;
                 for (var i = 0; i < segments.Length - 1 && !isIgnored; i++)
@@ -375,6 +459,286 @@ public static class GlobbingFuzzTargets
         {
             rootDirectory.Delete(recursive: true);
         }
+    }
+
+    // The config file of the repository. A setting written after the content must be read whatever the content is, once a blank
+    // line ended the value that the content may leave open.
+    [FuzzTarget("glob-git-config")]
+    [FuzzSeedSource(nameof(GetGitConfigSeeds))]
+    [FuzzDictionary(nameof(GitConfigTokens))]
+    internal static void GitConfig(ReadOnlySpan<byte> data)
+    {
+        var content = data.ToArray();
+        var rootDirectory = Directory.CreateTempSubdirectory("mfw-globbing-fuzz-");
+        try
+        {
+            File.WriteAllText(Path.Combine(rootDirectory.FullName, ".gitignore"), "a");
+            rootDirectory.CreateSubdirectory(".git");
+
+            var isIgnoreCase = IsIgnoreCase(content);
+            FuzzAssert.Equal(isIgnoreCase, IsIgnoreCase([.. content, .. "\n\n[other]\n\tignorecase = true\n[core \"name\"]\n\tignorecase\n"u8]), "The settings of the other sections change the result");
+            FuzzAssert.True(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = true\n"u8]), "The last setting is true, but the case is not ignored");
+            FuzzAssert.True(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = false\n\tignorecase = t\\\nr\\\r\nue # comment\\\n"u8]), "The last setting is true on several lines, but the case is not ignored");
+            FuzzAssert.False(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = false\n"u8]), "The last setting is false, but the case is ignored");
+        }
+        finally
+        {
+            rootDirectory.Delete(recursive: true);
+        }
+
+        bool IsIgnoreCase(byte[] config)
+        {
+            File.WriteAllBytes(Path.Combine(rootDirectory.FullName, ".git", "config"), config);
+            var matcher = new GitIgnoreMatcher(rootDirectory.FullName);
+            FuzzAssert.True(matcher.IsIgnored("a", PathItemType.File), "The setting changes a match with the same case");
+            return matcher.IsIgnored("A", PathItemType.File);
+        }
+    }
+
+    // flags (dialect and options, as glob-parse-match), the number of times the units are repeated, the unit and the end of the
+    // pattern, then the unit and the end of the path, one per line. The fuzzer reports an input that takes too long.
+    [FuzzTarget("glob-long-input")]
+    [FuzzSeedSource(nameof(GetLongInputSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void LongInput(byte flags, byte patternCount, byte pathCount, ReadOnlySpan<byte> data)
+    {
+        var dialect = Dialects[flags % Dialects.Length];
+        var options = (GlobOptions)((flags / Dialects.Length) % 4);
+        var pattern = Repeat(FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n')), patternCount, MaxLongPatternLength) + FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var path = Repeat(FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n')), pathCount, MaxLongPathLength) + FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        if (pattern.Length > MaxLongPatternLength || path.Length > MaxLongPathLength)
+            return;
+
+        var glob = Parse(pattern, dialect, options);
+        if (glob is null)
+            return;
+
+        var isMatch = glob.IsMatch(path);
+        _ = glob.IsPartialMatch(path);
+        if (glob.Mode is GlobMode.Exclude)
+        {
+            var collection = new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard, GlobOptions.MatchLeadingDot), glob);
+            _ = collection.IsPartialMatch(path);
+            FuzzAssert.False(isMatch && collection.IsMatch(path), "The collection matches a path that its exclude pattern matches");
+        }
+
+        var separator = path.LastIndexOf('/', StringComparison.Ordinal);
+        if (separator > 0 && dialect is not GlobDialect.Posix && IsSimpleRelativePath(path))
+        {
+            FuzzAssert.Equal(isMatch, glob.IsMatch(path[..separator], path[(separator + 1)..]), "Splitting the path into a directory and a file name changes the match");
+            if (isMatch)
+            {
+                FuzzAssert.True(glob.IsPartialMatch(path[..separator]), "The path matches, but its directory is not a partial match");
+            }
+        }
+
+        static string Repeat(string unit, int count, int maxLength)
+        {
+            return unit.Length is 0 ? "" : string.Concat(Enumerable.Repeat(unit, Math.Min(count, maxLength / unit.Length)));
+        }
+    }
+
+    // flags (bit 0: allow a leading dot), the pattern, a line feed, then the paths. The reference matcher tries every position of
+    // the pattern at the same time, segment by segment then character by character, so it does not need to backtrack.
+    [FuzzTarget("glob-reference")]
+    [FuzzSeedSource(nameof(GetReferenceSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Reference(byte flags, ReadOnlySpan<byte> data)
+    {
+        var matchLeadingDot = (flags & 1) is not 0;
+        var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var paths = ReadPaths(data);
+        if (!pattern.All(c => char.IsAsciiLetterOrDigit(c) || c is '*' or '?' or '.' or '/') || !IsSimpleRelativePath(pattern))
+            return;
+
+        // The reference only knows a '**' that is a whole segment
+        var patternSegments = pattern.Split('/');
+        if (patternSegments.Any(segment => segment is not "**" && segment.Contains("**", StringComparison.Ordinal)))
+            return;
+
+        if (!Glob.TryParse(pattern, GlobDialect.Standard, matchLeadingDot ? GlobOptions.MatchLeadingDot : GlobOptions.None, out var glob))
+            return;
+
+        var exclude = Glob.Parse("!" + pattern, GlobDialect.Standard, matchLeadingDot ? GlobOptions.MatchLeadingDot : GlobOptions.None);
+        var collection = new GlobCollection(Glob.Parse("**", GlobDialect.Standard, GlobOptions.MatchLeadingDot), exclude);
+        foreach (var path in paths)
+        {
+            if (!IsSimpleRelativePath(path))
+                continue;
+
+            var segments = path.Split('/');
+            var expected = GetReferenceStates(patternSegments, segments, matchLeadingDot)[^1];
+            FuzzAssert.Equal(expected, glob.IsMatch(path, [], PathItemType.File), $"The glob and the reference disagree on {FuzzAssert.Format(path)}");
+            FuzzAssert.Equal(!expected, collection.IsMatch(path, [], PathItemType.File), $"The exclude glob and the reference disagree on {FuzzAssert.Format(path)}");
+            for (var length = 1; length < segments.Length; length++)
+            {
+                var directory = string.Join('/', segments[..length]);
+                if (GetReferenceStates(patternSegments, segments[..length], matchLeadingDot).AsSpan()[..^1].Contains(true))
+                {
+                    FuzzAssert.True(glob.IsPartialMatch(directory), $"The rest of the pattern can match below {FuzzAssert.Format(directory)}, which is not a partial match");
+                }
+
+                if (!collection.IsPartialMatch(directory))
+                {
+                    FuzzAssert.True(expected, $"{FuzzAssert.Format(directory)} is skipped, but {FuzzAssert.Format(path)} is not excluded");
+                }
+            }
+        }
+    }
+
+    // Whether the segments are matched by the first segments of the pattern, for each number of segments of the pattern
+    private static bool[] GetReferenceStates(string[] patternSegments, string[] segments, bool matchLeadingDot)
+    {
+        var states = new bool[patternSegments.Length + 1];
+        states[0] = true;
+        SkipRecursiveWildcards(states);
+        foreach (var segment in segments)
+        {
+            var next = new bool[states.Length];
+            for (var i = 0; i < patternSegments.Length; i++)
+            {
+                if (!states[i])
+                    continue;
+
+                if (patternSegments[i] is "**")
+                {
+                    if (matchLeadingDot || segment[0] is not '.')
+                    {
+                        // A trailing '**' consumes at least one segment, so the pattern only ends after one
+                        next[i] = true;
+                        next[i + 1] |= i == patternSegments.Length - 1;
+                    }
+                }
+                else if (IsSegmentMatch(patternSegments[i], segment, matchLeadingDot))
+                {
+                    next[i + 1] = true;
+                }
+            }
+
+            states = next;
+            SkipRecursiveWildcards(states);
+        }
+
+        return states;
+
+        void SkipRecursiveWildcards(bool[] states)
+        {
+            for (var i = 0; i < patternSegments.Length - 1; i++)
+            {
+                states[i + 1] |= states[i] && patternSegments[i] is "**";
+            }
+        }
+
+        static bool IsSegmentMatch(string pattern, string segment, bool matchLeadingDot)
+        {
+            if (!matchLeadingDot && segment[0] is '.' && pattern[0] is not '.')
+                return false;
+
+            var states = new bool[pattern.Length + 1];
+            states[0] = true;
+            SkipWildcards(states);
+            foreach (var c in segment)
+            {
+                var next = new bool[states.Length];
+                for (var i = 0; i < pattern.Length; i++)
+                {
+                    if (states[i])
+                    {
+                        next[i] |= pattern[i] is '*';
+                        next[i + 1] |= pattern[i] is '?' || pattern[i] == c;
+                    }
+                }
+
+                states = next;
+                SkipWildcards(states);
+            }
+
+            return states[^1];
+
+            void SkipWildcards(bool[] states)
+            {
+                for (var i = 0; i < pattern.Length; i++)
+                {
+                    states[i + 1] |= states[i] && pattern[i] is '*';
+                }
+            }
+        }
+    }
+
+    // flags (dialect and options, as glob-parse-match), kind (0: one collection of the patterns, 1: the first pattern, 2: gitignore
+    // content), the base directory of the gitignore content, a line feed, then the patterns, one per line
+    [FuzzTarget("glob-enumerate")]
+    [FuzzSeedSource(nameof(GetEnumerateSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Enumerate(byte flags, byte kind, ReadOnlySpan<byte> data)
+    {
+        var dialect = Dialects[flags % Dialects.Length];
+        var options = (GlobOptions)((flags / Dialects.Length) % 4);
+        var baseDirectory = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var content = FuzzText.Decode(data);
+        var patterns = content.Split('\n');
+        if (patterns.Any(pattern => CountWildcards(pattern) > MaxWildcards))
+            return;
+
+        IGlobEvaluatable glob;
+        if (kind % 3 is 2)
+        {
+            glob = GlobCollection.ParseGitIgnore(content, baseDirectory, options & GlobOptions.IgnoreCase);
+        }
+        else
+        {
+            var globs = new List<IGlobEvaluatable>();
+            foreach (var pattern in patterns.Take(MaxCollectionGlobs))
+            {
+                if (Glob.TryParse(pattern, dialect, options, out var item))
+                {
+                    globs.Add(item);
+                }
+            }
+
+            if (globs.Count is 0)
+                return;
+
+            glob = kind % 3 is 0 ? new GlobCollection([.. globs]) : globs[0];
+        }
+
+        // An absolute pattern can lead anywhere on the computer
+        var root = Tree.Value.FullName;
+        var enumerationOptions = new GlobEnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, StayInDirectory = true };
+        var entries = Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories)
+            .Select(path => (Path: Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'), Type: Directory.Exists(path) ? PathItemType.Directory : PathItemType.File))
+            .ToArray();
+
+        // A pattern that excludes, on its own, matches the paths it excludes
+        var expected = entries
+            .Where(entry => entry.Type is PathItemType.Directory ? glob.CanMatchDirectories : glob.CanMatchFiles)
+            .Where(entry => glob.IsMatch(entry.Path, [], entry.Type))
+            .ToArray();
+        AssertSamePaths(expected.Select(entry => entry.Path), glob.EnumerateFileSystemEntries(root, GlobPathFormat.RelativePath, enumerationOptions), nameof(GlobExtensions.EnumerateFileSystemEntries));
+        AssertSamePaths(expected.Where(entry => entry.Type is PathItemType.File).Select(entry => entry.Path), glob.EnumerateFiles(root, GlobPathFormat.RelativePath, enumerationOptions), nameof(GlobExtensions.EnumerateFiles));
+
+        static void AssertSamePaths(IEnumerable<string> expected, IEnumerable<string> actual, string method)
+        {
+            FuzzAssert.Equal(
+                string.Join('\n', expected.Order(StringComparer.Ordinal)),
+                string.Join('\n', actual.Select(path => path.Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal)),
+                $"{method} does not return the entries that IsMatch accepts");
+        }
+    }
+
+    // The targets only read the tree, so it is created once
+    private static DirectoryInfo CreateTree()
+    {
+        var root = Directory.CreateTempSubdirectory("mfw-globbing-fuzz-tree-");
+        foreach (var file in TreeFiles)
+        {
+            var path = Path.Combine(root.FullName, file);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, []);
+        }
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => root.Delete(recursive: true);
+        return root;
     }
 
     private static void CheckGitIgnoreLoaders(GlobCollection globs, string content, ReadOnlySpan<byte> contentBytes)
@@ -586,6 +950,14 @@ public static class GlobbingFuzzTargets
             }
         }
 
+        // A collection is indexed when it holds enough patterns of a mode
+        string[] indexedPatterns = ["**/*", "!**/bin/**", "!**/obj/**", "!**/*.g.cs", "!**/[Tt]emp/**", "!**/_*", "!src/a.cs", "!.git/", "*.txt", "src/**", "**/a.b", "**/[bx]*"];
+        foreach (var options in (GlobOptions[])[GlobOptions.None, GlobOptions.IgnoreCase, GlobOptions.MatchLeadingDot])
+        {
+            var text = new StringBuilder().AppendJoin('\n', indexedPatterns).Append('\0').AppendJoin('\n', (string[])["src/BIN/a.cs", "a/obj/b", "src/a.g.cs", "_x", "Src/a.cs", ".git/config", "x/temp/y", "a/b/a.b"]).ToString();
+            yield return FuzzSeed.FromText("collection-indexed-" + options, [(byte)((int)GlobDialect.Standard + (Dialects.Length * (int)options)), 0b10], text);
+        }
+
         // The patterns of the MSBuild conformance cases, a few at a time
         using var msbuild = FuzzResources.ReadJson(typeof(GlobbingFuzzTargets).Assembly, "msbuild-conformance.json");
         var files = msbuild.RootElement.GetProperty("files").EnumerateArray().Select(file => file.GetString()).ToArray();
@@ -595,6 +967,125 @@ public static class GlobbingFuzzTargets
         {
             var text = new StringBuilder().AppendJoin('\n', cases.Skip(start).Take(3)).Append('\0').AppendJoin('\n', files.Skip(start % files.Length).Take(MaxPaths)).ToString();
             yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"collection-msbuild-{start:D3}"), [msbuildFlags, (byte)(start % 8)], text);
+        }
+    }
+
+    private static IEnumerable<string> GitConfigTokens() => ["[core]", "[core \"", "[other]", "ignorecase", "=", "true", "false", "yes", "no", "on", "off", "1", "0", "#", ";", "\"", "\\", "\\\n", "\r\n", "\n"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGitConfigSeeds()
+    {
+        string[] configs =
+        [
+            "",
+            "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tignorecase = true\n[remote \"origin\"]\n\turl = https://example.com/a.git\n",
+            "[core]\r\n\tignorecase = false\r\n",
+            "[core]\n\tIgnoreCase = \"yes\" ; comment\n",
+            "[CORE] ignorecase = on # comment",
+            "[core]\n\tignorecase # comment = false\n",
+            "[core]\n\teditor = a \\\nignorecase = true\n",
+            "[core]\n\teditor = \"a#\\\n\" \\\nignorecase = 1\n",
+            "[core]\n\t# C:\\src\\\n\tignorecase = true\n",
+            "[core]\n\teditor = \"a \\",
+            "[core \"a]\n\tignorecase = true",
+        ];
+        for (var i = 0; i < configs.Length; i++)
+        {
+            yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"git-config-{i:D2}"), configs[i]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLongInputSeeds()
+    {
+        (string Name, GlobDialect Dialect, string Unit, string End, string PathUnit, string PathEnd)[] inputs =
+        [
+            ("recursive-wildcards", GlobDialect.Standard, "**/a/", "b", "a/", "b"),
+            ("excluded-recursive-wildcards", GlobDialect.Standard, "", "!**/a/**/a/**/a/**/a/**/a/**/b/**", "a/", "a"),
+            ("wildcards", GlobDialect.Standard, "*a", "b", "a", ""),
+            ("alternations", GlobDialect.Standard, "{a,b}", "", "a", ""),
+            ("alternation-wildcards", GlobDialect.Standard, "*{a,aa}", "c", "a", "b"),
+            ("nested-braces", GlobDialect.Standard, "{a,", "", "a", ""),
+            ("expanded-braces", GlobDialect.Standard, "{a/}", "b", "a/", "b"),
+            ("posix-unterminated-brackets", GlobDialect.Posix, "[a", "", "[a", ""),
+            ("posix-unterminated-classes", GlobDialect.PosixPath, "[[:alpha:]", "", "[a", ""),
+            ("git-recursive-wildcards", GlobDialect.Git, "**/a/", "", "a/", ""),
+            ("msbuild-recursive-wildcards", GlobDialect.MSBuild, "**\\a\\", "*.cs", "a/", "a.cs"),
+            ("codeowners-recursive-wildcards", GlobDialect.GitHubCodeOwners, "a/**/", "a", "a/", "b"),
+        ];
+        foreach (var (name, dialect, unit, end, pathUnit, pathEnd) in inputs)
+        {
+            foreach (var (count, countName) in ((byte, string)[])[(3, "short"), (100, "long"), (255, "longest")])
+            {
+                yield return FuzzSeed.FromText(name + "-" + countName, [(byte)dialect, count, count], $"{unit}\n{end}\n{pathUnit}\n{pathEnd}");
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetReferenceSeeds()
+    {
+        string[] patterns = ["**/*.cs", "**/a/**/b/**/c", "a/**/*b*/**", "*a*b*", "**/.git/config", "a/**/.b/*", "?/**/??", "**", "**/a*b/*.?", "a/*/b", "*.*.*"];
+        string[] paths = ["a.cs", "a/.b/c.cs", "x/a/y/b/c", "a/b/c", ".git/config", "a/.git/config", "a/xby/z", "aabb"];
+        foreach (var pattern in patterns)
+        {
+            yield return FuzzSeed.FromText("reference " + pattern, [0], pattern + "\n" + string.Join('\n', paths));
+            yield return FuzzSeed.FromText("reference leading-dot " + pattern, [1], pattern + "\n" + string.Join('\n', paths));
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetEnumerateSeeds()
+    {
+        (GlobDialect Dialect, byte Kind, string BaseDirectory, string Patterns)[] inputs =
+        [
+            (GlobDialect.Standard, 0, "", "**/*.txt\n!src/**"),
+            (GlobDialect.Standard, 0, "", "src/App/*\nsrc/*.txt\ndocs/a/**\n!**/bin/**"),
+            (GlobDialect.Standard, 0, "", "**/*\n!**/bin/**\n!**/.git/**\n!**/*.log\n!**/node_modules/**\n!docs/**"),
+            (GlobDialect.Standard, 1, "", "src/**/*.cs"),
+            (GlobDialect.Standard, 1, "", "SRC/*.cs"),
+            (GlobDialect.Standard, 1, "", "/etc/*"),
+            (GlobDialect.Standard, 1, "", "docs/\\[a]/*"),
+            (GlobDialect.Standard, 1, "", "**/bin/"),
+            (GlobDialect.Standard, 1, "", "{src,docs}/**/*.{cs,md}"),
+            (GlobDialect.MSBuild, 1, "", "../src/*.cs"),
+            (GlobDialect.MSBuild, 0, "", "src\\**\\*.cs\nsrc\\..\\a.txt"),
+            (GlobDialect.Git, 1, "", "/src/App/"),
+            (GlobDialect.Git, 1, "", "/C:/Windows/*.ini"),
+            (GlobDialect.GitHubCodeOwners, 1, "", "/src/"),
+            (GlobDialect.GitLabCodeOwners, 1, "", "//etc/hostn*"),
+            (GlobDialect.Posix, 1, "", "src*"),
+            (GlobDialect.PosixPath, 1, "", "src/*"),
+            (GlobDialect.Git, 2, "", "bin/\n*.txt\n!src/a.txt"),
+            (GlobDialect.Git, 2, "src", "/App/bin/\n/a.*"),
+            (GlobDialect.Git, 2, "docs/a", "/b/*\n!/b/c.md"),
+            (GlobDialect.Git, 2, "docs", "a\n!a/b.txt"),
+        ];
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            for (var options = 0; options < 4; options++)
+            {
+                var (dialect, kind, baseDirectory, patterns) = inputs[i];
+                yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"enumerate-{i:D2}-{options}"), [(byte)((int)dialect + (Dialects.Length * options)), kind], baseDirectory + "\n" + patterns);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGitIgnoreBaseDirectorySeeds()
+    {
+        string[] contents =
+        [
+            "*.log\nlogs/\n/bin\n!important.log",
+            "[Dd]ebug/\n*.[Cc]ache\n!keep.cache\n_ReSharper*/\n*.sln.docstates\n[a-c]x",
+            "/build/out/\nsrc/*\n!src/App/\n**/generated",
+            "\u00C9*\n[\u03A3]\n[[:upper:]]b\n*[!a-z]",
+        ];
+        for (var i = 0; i < contents.Length; i++)
+        {
+            foreach (var baseDirectory in (string[])["", "src", "src/App", "./a/", "..", "SRC\\App", "\U00010428/src"])
+            {
+                foreach (byte flags in (byte[])[0, 1])
+                {
+                    var text = baseDirectory + "\n" + contents[i] + "\0a.LOG\nBIN/a\nsrc/DEBUG/\nKeep.Cache\nbuild/out/a.txt\nsrc/app/Generated/x\n\u00E9a\nAb";
+                    yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"gitignore-base-directory-{i}-{baseDirectory.Length}-{flags}"), [flags], text);
+                }
+            }
         }
     }
 

@@ -940,4 +940,227 @@ y
 
         private string RootDirectory { get; } = directory;
     }
+
+    [Fact]
+    public void NestedCollectionOfExcludePatterns()
+    {
+        #region GlobCollection_NestedExcludes
+        // The exclude patterns that several collections share
+        var buildOutput = new GlobCollection(
+            Glob.Parse("!**/bin/**", GlobDialect.Standard),
+            Glob.Parse("!**/obj/**", GlobDialect.Standard));
+
+        var globs = new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), buildOutput);
+        Assert.True(globs.IsMatch("src/Program.cs"));
+        Assert.False(globs.IsMatch("src/bin/App.dll"));
+        #endregion
+
+        Assert.False(globs.IsMatch("obj/a.txt"));
+        Assert.False(globs.IsPartialMatch("src/bin"));
+        Assert.HasCount(2, globs);
+        Assert.Same(buildOutput, globs[1]);
+
+        // More than one level
+        var nested = new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), new GlobCollection(new GlobCollection(buildOutput)));
+        Assert.True(nested.IsMatch("a.txt"));
+        Assert.False(nested.IsMatch("bin/a.txt"));
+
+        // A collection that includes something keeps its exclude patterns for itself
+        var withInclude = new GlobCollection(Glob.Parse("bin/*.txt", GlobDialect.Standard), new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), buildOutput));
+        Assert.True(withInclude.IsMatch("bin/a.txt"));
+        Assert.True(withInclude.IsMatch("src/a.dll"));
+        Assert.False(withInclude.IsMatch("bin/a.dll"));
+
+        // Nothing is included
+        Assert.False(buildOutput.IsMatch("src/Program.cs"));
+        Assert.False(buildOutput.IsMatch("bin/a.txt"));
+        Assert.False(new GlobCollection(buildOutput).IsMatch("bin/a.txt"));
+    }
+
+    [Fact]
+    public void ExcludePatternDoesNotIncludeTheHiddenFiles()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateEmptyFile("a.txt");
+        var hiddenFile = rootDirectory.CreateEmptyFile(OperatingSystem.IsWindows() ? "h.txt" : ".h.txt");
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(hiddenFile, FileAttributes.Hidden);
+        }
+
+        var include = Glob.Parse("**/*", GlobDialect.Standard);
+        string[] expected = [Path.Combine(rootDirectory.FullPath, "a.txt")];
+        Assert.Equal(expected, include.EnumerateFiles(rootDirectory.FullPath).ToList());
+        Assert.Equal(expected, new GlobCollection(include, Glob.Parse("!.git/**", GlobDialect.Standard)).EnumerateFiles(rootDirectory.FullPath).ToList());
+        Assert.Equal(expected, new GlobCollection(include, new GlobCollection(Glob.Parse("!.git/**", GlobDialect.Standard))).EnumerateFiles(rootDirectory.FullPath).ToList());
+        Assert.HasCount(2, new GlobCollection(include, Glob.Parse(".h*", GlobDialect.Standard)).EnumerateFiles(rootDirectory.FullPath));
+    }
+
+    [Theory]
+    [InlineData("/build/out/", "src", "src/build/out/a.txt")]
+    [InlineData("/build/out/", "./src/", "src/build/out/a.txt")]
+    [InlineData("/build/out/\n!/build/out/", "src", "")]
+    [InlineData("out/*.txt", "src/build", "src/build/out/a.txt")]
+    [InlineData("*.log", "src", "src/build/b.log")]
+    [InlineData("*.log", "", "b.log,src/build/b.log")]
+    [InlineData("/build/*.log\n/build/out/", "src", "src/build/b.log,src/build/out/a.txt")]
+    [InlineData("build/*\n!build/*.log", "src", "src/build/out/a.txt")]
+    [InlineData("*.log", "missing", "")]
+    [InlineData("*.log", "src/../src", "")]
+    [InlineData("*.log", "SRC", "")]
+    public void EnumerateFiles_GitIgnoreWithBaseDirectory(string content, string baseDirectory, string expected)
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateEmptyFile("b.log");
+        rootDirectory.CreateEmptyFile("build/out/a.txt");
+        rootDirectory.CreateEmptyFile("src/build/out/a.txt");
+        rootDirectory.CreateEmptyFile("src/build/b.log");
+
+        var gitIgnore = GlobCollection.ParseGitIgnore(content, baseDirectory);
+        var files = gitIgnore.EnumerateFiles(rootDirectory.FullPath, GlobPathFormat.RelativePath).Select(path => path.Replace('\\', '/')).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, string.Join(',', files));
+        foreach (var file in (string[])["b.log", "build/out/a.txt", "src/build/out/a.txt", "src/build/b.log"])
+        {
+            Assert.Equal(expected.Split(',').Contains(file, StringComparer.Ordinal), gitIgnore.IsMatch(file), file);
+        }
+    }
+
+    [Fact]
+    public async Task GitIgnoreIgnoreCase()
+    {
+        #region GlobCollection_ParseGitIgnoreIgnoreCase
+        var gitIgnore = GlobCollection.ParseGitIgnore("""
+            bin/
+            *.log
+            """, baseDirectory: null, GlobOptions.IgnoreCase);
+
+        Assert.True(gitIgnore.IsMatch("src/BIN/App.dll"));
+        Assert.True(gitIgnore.IsMatch("trace.LOG"));
+        #endregion
+
+        const string Content = "/generated/\n[a-c]y\nTe[sS]t*\n*.[Tt]mp\n!Keep.tmp\nx?z\na/**/b\n\u00C9t\u00E9.txt\n";
+        using var rootDirectory = TemporaryDirectory.Create();
+        var path = rootDirectory.CreateTextFile(".gitignore", Content);
+        using var stream = File.OpenRead(path);
+        using var reader = new StringReader(Content);
+        GlobCollection[] collections =
+        [
+            GlobCollection.ParseGitIgnore(Content, "", GlobOptions.IgnoreCase),
+            await GlobCollection.LoadGitIgnoreAsync(path, baseDirectory: null, GlobOptions.IgnoreCase, global::Xunit.TestContext.Current.CancellationToken),
+            await GlobCollection.LoadGitIgnoreAsync(stream, GlobOptions.IgnoreCase, global::Xunit.TestContext.Current.CancellationToken),
+            await GlobCollection.LoadGitIgnoreAsync(reader, GlobOptions.IgnoreCase, global::Xunit.TestContext.Current.CancellationToken),
+        ];
+        foreach (var collection in collections)
+        {
+            foreach (var ignored in (string[])["Generated/a", "src/Ay", "BY", "TESTS", "test", "A.TMP", "XaZ", "A/c/B", "\u00E9T\u00C9.TXT"])
+            {
+                Assert.True(collection.IsMatch(ignored), ignored);
+            }
+
+            foreach (var notIgnored in (string[])["src/Generated/a", "dy", "te", "KEEP.TMP", "xz"])
+            {
+                Assert.False(collection.IsMatch(notIgnored), notIgnored);
+            }
+        }
+
+        // The base directory is compared the same way
+        var nested = GlobCollection.ParseGitIgnore("/a.txt", "src/App", GlobOptions.IgnoreCase);
+        Assert.True(nested.IsMatch("SRC/app/A.txt"));
+        Assert.True(nested.IsPartialMatch("SRC"));
+        Assert.True(nested.IsPartialMatch("", "SRC"));
+        Assert.True(nested.IsPartialMatch("SRC", "APP"));
+        Assert.False(nested.IsPartialMatch("lib"));
+        Assert.False(GlobCollection.ParseGitIgnore("/a.txt", "src/App").IsMatch("SRC/app/a.txt"));
+
+        rootDirectory.CreateEmptyFile("SRC/app/A.TXT");
+        Assert.Single(nested.EnumerateFiles(rootDirectory.FullPath));
+    }
+
+    // The cost was multiplied by each '**' of the negated pattern
+    [Fact]
+    public void IsPartialMatch_ExcludePatternWithManyRecursiveWildcards()
+    {
+        var pattern = "!" + string.Concat(Enumerable.Repeat("**/a/", 60)) + "b/**";
+        var folder = string.Join('/', Enumerable.Repeat("a", 300));
+
+        Assert.True(GlobCollection.ParseGitIgnore("*.log\n" + pattern + "\n").IsPartialMatch(folder));
+        Assert.True(new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), Glob.Parse(pattern, GlobDialect.Standard)).IsPartialMatch(folder));
+
+        Assert.False(GlobCollection.ParseGitIgnore("*.log\n" + pattern + "\n").IsPartialMatch(folder + "/b"));
+        Assert.False(new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), Glob.Parse(pattern, GlobDialect.Standard)).IsPartialMatch(folder + "/b"));
+    }
+
+    // A large collection looks up the patterns that can match a path instead of evaluating all of them
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "The seed is fixed so that the test is reproducible")]
+    public void LargeCollectionMatchesAsEachPatternDoes()
+    {
+        (string Pattern, GlobDialect Dialect)[] pool =
+        [
+            ("**/bin/**", GlobDialect.Standard), ("**/bin/**/*", GlobDialect.Standard), ("src/**", GlobDialect.Standard), ("src/*/a.*", GlobDialect.Standard),
+            ("**/*.txt", GlobDialect.Standard), ("**/*.tar.gz", GlobDialect.Standard), ("**/a*", GlobDialect.Standard), ("**/[ab]*", GlobDialect.Standard),
+            ("**/[Bb]in", GlobDialect.Standard), ("*.{txt,log}", GlobDialect.Standard), ("{src,bin}/**", GlobDialect.Standard), ("{src/**,b}/*.txt", GlobDialect.Standard),
+            ("**/src/a.txt", GlobDialect.Standard), ("**/.git/**", GlobDialect.Standard), ("**/bin/", GlobDialect.Standard), ("**/*", GlobDialect.Standard),
+            ("*", GlobDialect.Standard), ("a.txt", GlobDialect.Standard), ("**/[a-b].log", GlobDialect.Standard), ("**/*.[Tt]xt", GlobDialect.Standard),
+            ("bin/", GlobDialect.Git), ("/src/a.txt", GlobDialect.Git), ("*.log", GlobDialect.Git), ("src/bin", GlobDialect.GitHubCodeOwners), ("/bin/", GlobDialect.GitHubCodeOwners),
+            ("*.txt", GlobDialect.GitLabCodeOwners), ("src\\**\\*.txt", GlobDialect.MSBuild), ("bin/**", GlobDialect.MSBuild), ("*b*", GlobDialect.Posix), ("src/*", GlobDialect.PosixPath),
+        ];
+        string[] names = ["a", "b", "A", "bin", "BIN", "src", "Src", ".git", "a.txt", "a.TXT", "b.log", "x.tar.gz", "ab", "z", "", "a\\bin"];
+        string[] paths = [.. names, .. from a in names from b in names select a + "/" + b, .. from a in names from b in names from c in names select a + "/" + b + "/" + c];
+
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 60; iteration++)
+        {
+            var globs = new Glob[random.Next(1, 25)];
+            for (var i = 0; i < globs.Length; i++)
+            {
+                var (pattern, dialect) = pool[random.Next(pool.Length)];
+                var exclude = random.Next(2) == 0 && dialect is GlobDialect.Standard or GlobDialect.Git;
+                globs[i] = Glob.Parse(exclude ? "!" + pattern : pattern, dialect, (GlobOptions)random.Next(4));
+            }
+
+            var collection = new GlobCollection([.. globs]);
+            for (var i = 0; i < 400; i++)
+            {
+                var path = paths[random.Next(paths.Length)];
+                var itemType = random.Next(3) switch { 0 => PathItemType.File, 1 => PathItemType.Directory, _ => (PathItemType?)null };
+                // On Windows, a file name cannot hold a '\'
+                var separatorIndex = random.Next(2) == 0 && !path.EndsWith(@"a\bin", StringComparison.Ordinal) ? path.LastIndexOf('/', StringComparison.Ordinal) : -1;
+                var directory = separatorIndex < 0 ? path : path[..separatorIndex];
+                var name = separatorIndex < 0 ? "" : path[(separatorIndex + 1)..];
+
+                var expected = Array.Exists(globs, glob => glob.Mode is GlobMode.Include && glob.IsMatch(directory, name, itemType))
+                    && !Array.Exists(globs, glob => glob.Mode is GlobMode.Exclude && glob.IsMatch(directory, name, itemType));
+                Assert.Equal(expected, collection.IsMatch(directory, name, itemType), $"'{directory}' '{name}' {itemType}: {string.Join(" | ", globs.Select(glob => glob.ToString()))}");
+            }
+        }
+    }
+
+    [Fact]
+    public void LargeCollectionPrunesTheExcludedDirectories()
+    {
+        var globs = new GlobCollection([Glob.Parse("**/*", GlobDialect.Standard), .. Enumerable.Range(0, 20).Select(i => Glob.Parse($"!**/name{i}/**", GlobDialect.Standard))]);
+        Assert.False(globs.IsPartialMatch("src/name12"));
+        Assert.False(globs.IsPartialMatch("src/name12", "a"));
+        Assert.False(globs.IsMatch("name0/a/b.txt"));
+        Assert.True(globs.IsPartialMatch("src/name"));
+        Assert.True(globs.IsPartialMatch("src/NAME12"));
+        Assert.True(globs.IsMatch("src/name20/a.txt"));
+    }
+
+    // A letter outside the basic multilingual plane takes two characters
+    [Theory]
+    [InlineData("\U00010400", "\U00010428")]
+    [InlineData("src/\U00010428a", "SRC/\U00010400A")]
+    [InlineData("\U00010400/src/\u00E9", "\U00010428/SRC/\u00C9")]
+    public void ParseGitIgnore_IgnoreCaseBaseDirectory(string baseDirectory, string directory)
+    {
+        var globs = GlobCollection.ParseGitIgnore("*.txt", baseDirectory, GlobOptions.IgnoreCase);
+        Assert.True(globs.IsMatch(directory + "/a.TXT"));
+        Assert.True(globs.IsMatch(directory, "a.txt", PathItemType.File));
+        Assert.True(globs.IsPartialMatch(directory));
+        Assert.True(globs.IsPartialMatch(directory.Split('/')[0]));
+        Assert.False(globs.IsMatch(directory + "b/a.txt"));
+        Assert.False(GlobCollection.ParseGitIgnore("*.txt", baseDirectory).IsMatch(directory + "/a.txt"));
+    }
 }

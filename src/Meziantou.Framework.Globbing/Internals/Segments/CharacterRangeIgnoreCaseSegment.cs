@@ -9,6 +9,8 @@ internal sealed class CharacterRangeIgnoreCaseSegment : Segment
         _range = new IgnoreCaseCharacterRange(range);
     }
 
+    internal CharacterRange Range => _range.Range;
+
     public override bool IsMatch(ref PathReader pathReader)
     {
         if (pathReader.IsEndOfCurrentSegment)

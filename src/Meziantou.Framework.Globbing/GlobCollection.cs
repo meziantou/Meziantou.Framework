@@ -26,6 +26,9 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
     private readonly IGlobEvaluatable[] _globs;
 
+    // The globs to evaluate. A nested collection that only holds exclude patterns is replaced by its patterns.
+    private readonly IGlobEvaluatable[] _effectiveGlobs;
+
     // gitignore resolves a path against the last pattern that matches it, whereas a hand-built collection uses
     // the order-independent "any exclude wins" rule. Only the gitignore factories set this.
     private readonly bool _lastMatchWins;
@@ -34,10 +37,14 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     // Its rules only apply to the paths below it, matched relative to it. Empty for the root.
     private readonly string _baseDirectory = "";
 
+    // Only used with gitignore content: whether the base directory is compared ignoring the case, as the rules are
+    private readonly bool _ignoreCase;
+
     // Only set for gitignore content: finds the last matching rule without evaluating every rule
     private readonly GitIgnoreRuleIndex? _ruleIndex;
 
-    private ExclusionInfo? _exclusionInfo;
+    // Not set for gitignore content
+    private EvaluationPlan? _evaluationPlan;
 
     /// <summary>Initializes a new instance of the <see cref="GlobCollection"/> class.</summary>
     /// <param name="globs">The glob patterns to include in the collection. The collection keeps a copy of the array.</param>
@@ -51,14 +58,45 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
         _globs = [.. globs];
         if (Array.Exists(_globs, glob => glob is null))
             throw new ArgumentException("The collection cannot contain a null glob.", nameof(globs));
+
+        _effectiveGlobs = Flatten(_globs);
+        RequiresSlashSeparators = Array.Exists(_globs, glob => glob is Glob { RequiresSlashSeparators: true } or GlobCollection { RequiresSlashSeparators: true });
     }
 
-    private GlobCollection(Glob[] gitIgnoreRules, string baseDirectory)
+    // An exclude pattern of a collection wins over every include pattern, so it does not matter whether it comes from the
+    // collection itself or from a nested one that only excludes. A nested collection that includes something keeps its
+    // exclude patterns for itself.
+    private static IGlobEvaluatable[] Flatten(IGlobEvaluatable[] globs)
+    {
+        if (!Array.Exists(globs, IsExcludeCollection))
+            return globs;
+
+        var result = new List<IGlobEvaluatable>(globs.Length);
+        foreach (var glob in globs)
+        {
+            if (IsExcludeCollection(glob))
+            {
+                result.AddRange(((GlobCollection)glob)._effectiveGlobs);
+            }
+            else
+            {
+                result.Add(glob);
+            }
+        }
+
+        return [.. result];
+
+        static bool IsExcludeCollection(IGlobEvaluatable glob) => glob is GlobCollection { _lastMatchWins: false } && glob.Mode is GlobMode.Exclude;
+    }
+
+    private GlobCollection(Glob[] gitIgnoreRules, string baseDirectory, bool ignoreCase)
     {
         _globs = gitIgnoreRules;
         _lastMatchWins = true;
         _baseDirectory = baseDirectory;
-        _ruleIndex = new GitIgnoreRuleIndex(gitIgnoreRules);
+        _ignoreCase = ignoreCase;
+        _effectiveGlobs = gitIgnoreRules;
+        _ruleIndex = new GitIgnoreRuleIndex(gitIgnoreRules, ignoreCase);
     }
 
     /// <summary>Loads gitignore content and creates a <see cref="GlobCollection"/> from it.</summary>
@@ -67,7 +105,7 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     ///     As git does, an entry that no path can match, such as one holding an unterminated bracket expression or
     ///     ending with an escape character, is ignored instead of making the whole content invalid.
     /// </remarks>
-    public static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent) => ParseGitIgnore(gitIgnoreContent, baseDirectory: "", skipByteOrderMark: true);
+    public static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent) => ParseGitIgnore(gitIgnoreContent, baseDirectory: "", GlobOptions.None, skipByteOrderMark: true);
 
     /// <summary>Loads the content of a gitignore file located in a subdirectory and creates a <see cref="GlobCollection"/> from it.</summary>
     /// <param name="gitIgnoreContent">The gitignore content.</param>
@@ -80,9 +118,27 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     ///     as git does for the <c>.gitignore</c> file of a subdirectory. The collection does not match the other paths,
     ///     nor <paramref name="baseDirectory"/> itself.
     /// </remarks>
-    public static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent, string? baseDirectory) => ParseGitIgnore(gitIgnoreContent, NormalizeBaseDirectory(baseDirectory), skipByteOrderMark: true);
+    public static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent, string? baseDirectory) => ParseGitIgnore(gitIgnoreContent, baseDirectory, GlobOptions.None);
 
-    private static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent, string baseDirectory, bool skipByteOrderMark)
+    /// <summary>Loads the content of a gitignore file located in a subdirectory and creates a <see cref="GlobCollection"/> from it.</summary>
+    /// <param name="gitIgnoreContent">The gitignore content.</param>
+    /// <param name="baseDirectory">
+    ///     The directory that holds the gitignore file, relative to the root of the paths given to the collection, such
+    ///     as <c>src/App</c>. <see langword="null"/>, an empty string or <c>.</c> stand for the root.
+    /// </param>
+    /// <param name="options">
+    ///     The options of the patterns. Use <see cref="GlobOptions.IgnoreCase"/> to match the paths as git does when
+    ///     <c>core.ignorecase</c> is set, which <c>git init</c> does on Windows and macOS. The base directory is then
+    ///     compared ignoring the case too.
+    /// </param>
+    /// <remarks>
+    ///     The rules only apply to the paths below <paramref name="baseDirectory"/>, and they are matched relative to it,
+    ///     as git does for the <c>.gitignore</c> file of a subdirectory. The collection does not match the other paths,
+    ///     nor <paramref name="baseDirectory"/> itself.
+    /// </remarks>
+    public static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent, string? baseDirectory, GlobOptions options) => ParseGitIgnore(gitIgnoreContent, NormalizeBaseDirectory(baseDirectory), options, skipByteOrderMark: true);
+
+    private static GlobCollection ParseGitIgnore(ReadOnlySpan<char> gitIgnoreContent, string baseDirectory, GlobOptions options, bool skipByteOrderMark)
     {
         // git skips a UTF-8 byte order mark at the start of the file, but only one: a U+FEFF that follows it belongs to
         // the first entry
@@ -103,11 +159,11 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
                 line = line[..^1];
             }
 
-            AddGitIgnoreLine(line, globs);
+            AddGitIgnoreLine(line, options, globs);
             gitIgnoreContent = index < 0 ? [] : gitIgnoreContent[(index + 1)..];
         }
 
-        return new GlobCollection([.. globs], baseDirectory);
+        return new GlobCollection([.. globs], baseDirectory, options.HasFlag(GlobOptions.IgnoreCase));
     }
 
     /// <summary>Loads a gitignore file asynchronously and creates a <see cref="GlobCollection"/> from it.</summary>
@@ -127,23 +183,40 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     ///     The file is decoded as <see cref="LoadGitIgnoreAsync(Stream, CancellationToken)"/> decodes a stream. The rules
     ///     apply as described in <see cref="ParseGitIgnore(ReadOnlySpan{char}, string?)"/>.
     /// </remarks>
-    public static async Task<GlobCollection> LoadGitIgnoreAsync(string path, string? baseDirectory, CancellationToken cancellationToken = default)
+    public static Task<GlobCollection> LoadGitIgnoreAsync(string path, string? baseDirectory, CancellationToken cancellationToken = default) => LoadGitIgnoreAsync(path, baseDirectory, GlobOptions.None, cancellationToken);
+
+    /// <summary>Loads a gitignore file located in a subdirectory asynchronously and creates a <see cref="GlobCollection"/> from it.</summary>
+    /// <param name="path">The path to the gitignore file.</param>
+    /// <param name="baseDirectory">
+    ///     The directory that holds the gitignore file, relative to the root of the paths given to the collection, such
+    ///     as <c>src/App</c>. <see langword="null"/>, an empty string or <c>.</c> stand for the root.
+    /// </param>
+    /// <param name="options">The options of the patterns, as described in <see cref="ParseGitIgnore(ReadOnlySpan{char}, string?, GlobOptions)"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <remarks>
+    ///     The file is decoded as <see cref="LoadGitIgnoreAsync(Stream, CancellationToken)"/> decodes a stream. The rules
+    ///     apply as described in <see cref="ParseGitIgnore(ReadOnlySpan{char}, string?)"/>.
+    /// </remarks>
+    public static async Task<GlobCollection> LoadGitIgnoreAsync(string path, string? baseDirectory, GlobOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
 
         var normalizedBaseDirectory = NormalizeBaseDirectory(baseDirectory);
-        await using var stream = File.OpenRead(path);
+        await using var stream = OpenGitIgnoreFile(path);
         using var reader = CreateGitIgnoreReader(stream);
         var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        return ParseGitIgnore(content.AsSpan(), normalizedBaseDirectory, skipByteOrderMark: false);
+        return ParseGitIgnore(content.AsSpan(), normalizedBaseDirectory, options, skipByteOrderMark: false);
     }
 
-    internal static GlobCollection LoadGitIgnore(string path, string baseDirectory)
+    internal static GlobCollection LoadGitIgnore(string path, string baseDirectory, GlobOptions options)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = OpenGitIgnoreFile(path);
         using var reader = CreateGitIgnoreReader(stream);
-        return ParseGitIgnore(reader.ReadToEnd().AsSpan(), baseDirectory, skipByteOrderMark: false);
+        return ParseGitIgnore(reader.ReadToEnd().AsSpan(), baseDirectory, options, skipByteOrderMark: false);
     }
+
+    // Another process, such as an editor that saves the file, can write, rename or delete it in the meantime
+    internal static FileStream OpenGitIgnoreFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     private static StreamReader CreateGitIgnoreReader(Stream stream)
     {
@@ -172,7 +245,14 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     ///     The content is decoded as UTF-8, unless it starts with the byte order mark of another encoding (UTF-16 or
     ///     UTF-32). As git does, only that first byte order mark is skipped.
     /// </remarks>
-    public static async Task<GlobCollection> LoadGitIgnoreAsync(Stream stream, CancellationToken cancellationToken = default)
+    public static Task<GlobCollection> LoadGitIgnoreAsync(Stream stream, CancellationToken cancellationToken = default) => LoadGitIgnoreAsync(stream, GlobOptions.None, cancellationToken);
+
+    /// <summary>Loads a gitignore stream asynchronously and creates a <see cref="GlobCollection"/> from it.</summary>
+    /// <param name="stream">The stream containing the gitignore content.</param>
+    /// <param name="options">The options of the patterns, as described in <see cref="ParseGitIgnore(ReadOnlySpan{char}, string?, GlobOptions)"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <remarks>The content is decoded as <see cref="LoadGitIgnoreAsync(Stream, CancellationToken)"/> decodes it.</remarks>
+    public static async Task<GlobCollection> LoadGitIgnoreAsync(Stream stream, GlobOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -180,25 +260,31 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
         var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
         // The reader already skipped the byte order mark, so a U+FEFF at the start of the text is a second one
-        return ParseGitIgnore(content.AsSpan(), baseDirectory: "", skipByteOrderMark: false);
+        return ParseGitIgnore(content.AsSpan(), baseDirectory: "", options, skipByteOrderMark: false);
     }
 
     /// <summary>Loads a gitignore reader asynchronously and creates a <see cref="GlobCollection"/> from it.</summary>
     /// <param name="reader">The reader providing the gitignore content.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public static async Task<GlobCollection> LoadGitIgnoreAsync(TextReader reader, CancellationToken cancellationToken = default)
+    public static Task<GlobCollection> LoadGitIgnoreAsync(TextReader reader, CancellationToken cancellationToken = default) => LoadGitIgnoreAsync(reader, GlobOptions.None, cancellationToken);
+
+    /// <summary>Loads a gitignore reader asynchronously and creates a <see cref="GlobCollection"/> from it.</summary>
+    /// <param name="reader">The reader providing the gitignore content.</param>
+    /// <param name="options">The options of the patterns, as described in <see cref="ParseGitIgnore(ReadOnlySpan{char}, string?, GlobOptions)"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<GlobCollection> LoadGitIgnoreAsync(TextReader reader, GlobOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
         // TextReader.ReadLine also breaks on a lone CR, which git reads as part of the entry
         var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        return ParseGitIgnore(content.AsSpan());
+        return ParseGitIgnore(content.AsSpan(), baseDirectory: "", options, skipByteOrderMark: true);
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static GlobCollection Create(ReadOnlySpan<IGlobEvaluatable> globs) => new(globs.ToArray());
 
-    private static void AddGitIgnoreLine(ReadOnlySpan<char> line, List<Glob> globs)
+    private static void AddGitIgnoreLine(ReadOnlySpan<char> line, GlobOptions options, List<Glob> globs)
     {
         if (line.IsEmpty)
             return;
@@ -212,7 +298,7 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
         // git accepts any entry, and one that is not a valid pattern simply never matches. Such an entry has no
         // effect on the last-match-wins resolution, so dropping it is equivalent.
-        if (Glob.TryParseGitIgnoreEntry(line, out var glob))
+        if (Glob.TryParseGitIgnoreEntry(line, options, out var glob))
         {
             globs.Add(glob);
         }
@@ -250,7 +336,9 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     bool IGlobEvaluatable.CanMatchDirectories => _globs.Any(g => g.Mode is GlobMode.Include && g.CanMatchDirectories);
     // gitignore content matches everything below an excluded directory, whatever the depth of the pattern
     bool IGlobEvaluatable.TraverseDirectories => _globs.Any(g => g.Mode is GlobMode.Include && (_lastMatchWins || ((IGlobEvaluatable)g).TraverseDirectories));
-    internal bool MatchLeadingDot => _globs.Any(static g => g is Glob { MatchLeadingDot: true } or GlobCollection { MatchLeadingDot: true });
+
+    // Only the include patterns: an exclude pattern such as '!**/.git/**' does not make the hidden files match
+    internal bool MatchLeadingDot => _effectiveGlobs.Any(static g => g.Mode is GlobMode.Include && g is Glob { MatchLeadingDot: true } or GlobCollection { MatchLeadingDot: true });
 
     /// <summary>Gets the number of glob patterns in the collection.</summary>
     public int Count => _globs.Length;
@@ -274,22 +362,8 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
         if (_lastMatchWins)
             return IsLastMatch(directory, filename, itemType);
 
-        var match = false;
-        foreach (var glob in _globs)
-        {
-            if (match && glob.Mode is GlobMode.Include)
-                continue;
-
-            if (glob.IsMatch(directory, filename, itemType))
-            {
-                if (glob.Mode is GlobMode.Exclude)
-                    return false;
-
-                match = true;
-            }
-        }
-
-        return match;
+        var plan = _evaluationPlan ??= new EvaluationPlan(_effectiveGlobs);
+        return plan.Includes.IsMatch(directory, filename, itemType) && !plan.Excludes.IsMatch(directory, filename, itemType);
     }
 
     private bool IsLastMatch(ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType? itemType)
@@ -375,29 +449,27 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
     // whole content is excluded cannot hold a match
     private bool IsDirectoryContentExcluded(ReadOnlySpan<char> folderPath, ReadOnlySpan<char> filename)
     {
-        var info = _exclusionInfo ??= ExclusionInfo.Create(_globs);
-        foreach (var exclude in info.Excludes)
+        // The pattern must exclude every kind of item the include patterns can match. The paths that an exclude pattern does
+        // not match because of a leading dot must not be matched by an include pattern either.
+        var plan = _evaluationPlan ??= new EvaluationPlan(_effectiveGlobs);
+        return plan.Excludes.MatchesDirectoryContent(folderPath, filename, plan.IncludesCanMatchFiles, plan.IncludesCanMatchDirectories) switch
         {
-            // The pattern must exclude every kind of item the include patterns can match
-            if (info.IncludesCanMatchFiles && exclude.MatchType is GlobMatchType.Directory)
-                continue;
-
-            if (info.IncludesCanMatchDirectories && exclude.MatchType is GlobMatchType.File)
-                continue;
-
-            var match = exclude.MatchesDirectoryContent(folderPath, filename);
-            if (match is DirectoryContentMatch.All)
-                return true;
-
-            // The paths that the exclude pattern does not match cannot be matched by an include pattern either
-            if (match is DirectoryContentMatch.AllExceptLeadingDot && !info.IncludesCanMatchLeadingDot)
-                return true;
-        }
-
-        return false;
+            DirectoryContentMatch.All => true,
+            DirectoryContentMatch.AllExceptLeadingDot => !plan.IncludesCanMatchLeadingDot,
+            _ => false,
+        };
     }
 
+    /// <inheritdoc cref="Glob.RequiresSlashSeparators"/>
+    internal bool RequiresSlashSeparators { get; }
+
     internal bool IsGitIgnore => _lastMatchWins;
+
+    /// <summary>The directory that holds the gitignore content, relative to the root of the paths, or an empty string.</summary>
+    internal string BaseDirectory => _baseDirectory;
+
+    /// <summary>Whether the gitignore content is matched ignoring the case.</summary>
+    internal bool IgnoreCase => _ignoreCase;
 
     /// <summary>
     ///     Returns the mode of the last gitignore pattern that matches the path itself, or <see langword="null"/> when no
@@ -473,7 +545,8 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
             return BaseDirectoryRelation.Inside;
 
         var baseDirectory = _baseDirectory.AsSpan();
-        if (StartsWithPath(directory, baseDirectory) && (directory.Length == baseDirectory.Length || PathReader.IsPathSeparator(directory[baseDirectory.Length])))
+        var comparison = _ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (StartsWithPath(directory, baseDirectory, comparison) && (directory.Length == baseDirectory.Length || PathReader.IsPathSeparator(directory[baseDirectory.Length])))
         {
             var rest = directory[baseDirectory.Length..];
             if (!rest.IsEmpty)
@@ -490,33 +563,36 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
         // The path may be an ancestor of the base directory, or the base directory given as a directory and a name
         var parent = directory.TrimEnd(DirectorySeparators.AsSpan());
-        if (parent.IsEmpty || (baseDirectory.Length > parent.Length && StartsWithPath(baseDirectory, parent) && PathReader.IsPathSeparator(baseDirectory[parent.Length])))
+        if (parent.IsEmpty || (baseDirectory.Length > parent.Length && StartsWithPath(baseDirectory, parent, comparison) && PathReader.IsPathSeparator(baseDirectory[parent.Length])))
         {
             var remaining = parent.IsEmpty ? baseDirectory : baseDirectory[(parent.Length + 1)..];
             if (filename.IsEmpty)
                 return BaseDirectoryRelation.Ancestor;
 
-            if (remaining.SequenceEqual(filename))
+            if (remaining.Equals(filename, comparison))
                 return BaseDirectoryRelation.BaseDirectory;
 
-            if (remaining.Length > filename.Length && remaining.StartsWith(filename) && PathReader.IsPathSeparator(remaining[filename.Length]))
+            if (remaining.Length > filename.Length && remaining.StartsWith(filename, comparison) && PathReader.IsPathSeparator(remaining[filename.Length]))
                 return BaseDirectoryRelation.Ancestor;
         }
 
         return BaseDirectoryRelation.Outside;
 
-        static bool StartsWithPath(ReadOnlySpan<char> path, ReadOnlySpan<char> prefix)
+        // The separators can differ. The names are compared as a whole, as a letter can take two characters.
+        static bool StartsWithPath(ReadOnlySpan<char> path, ReadOnlySpan<char> prefix, StringComparison comparison)
         {
-            if (path.Length < prefix.Length)
-                return false;
-
-            for (var i = 0; i < prefix.Length; i++)
+            while (true)
             {
-                if (path[i] != prefix[i] && !(PathReader.IsPathSeparator(path[i]) && PathReader.IsPathSeparator(prefix[i])))
-                    return false;
-            }
+                var length = PathReader.IndexOfSeparator(prefix);
+                if (length < 0)
+                    return path.StartsWith(prefix, comparison);
 
-            return true;
+                if (path.Length <= length || !PathReader.IsPathSeparator(path[length]) || !path[..length].Equals(prefix[..length], comparison))
+                    return false;
+
+                path = path[(length + 1)..];
+                prefix = prefix[(length + 1)..];
+            }
         }
     }
 
@@ -528,34 +604,27 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
         Inside,
     }
 
-    private sealed class ExclusionInfo
+    /// <summary>The include and exclude patterns of a collection that is not created from gitignore content.</summary>
+    private sealed class EvaluationPlan
     {
-        private ExclusionInfo(Glob[] excludes, bool includesCanMatchFiles, bool includesCanMatchDirectories, bool includesCanMatchLeadingDot)
+        public EvaluationPlan(IGlobEvaluatable[] globs)
         {
-            Excludes = excludes;
-            IncludesCanMatchFiles = includesCanMatchFiles;
-            IncludesCanMatchDirectories = includesCanMatchDirectories;
-            IncludesCanMatchLeadingDot = includesCanMatchLeadingDot;
+            var includes = globs.Where(glob => glob.Mode is GlobMode.Include).ToArray();
+            Includes = new GlobSetIndex(includes);
+            Excludes = new GlobSetIndex([.. globs.Where(glob => glob.Mode is GlobMode.Exclude)]);
+            IncludesCanMatchFiles = includes.Any(glob => glob.CanMatchFiles);
+            IncludesCanMatchDirectories = includes.Any(glob => glob.CanMatchDirectories);
+            IncludesCanMatchLeadingDot = includes.Any(glob => glob is not (Glob { MatchLeadingDot: false } or GlobCollection { MatchLeadingDot: false }));
         }
 
-        public Glob[] Excludes { get; }
+        public GlobSetIndex Includes { get; }
+        public GlobSetIndex Excludes { get; }
         public bool IncludesCanMatchFiles { get; }
         public bool IncludesCanMatchDirectories { get; }
 
         // Whether an include pattern can match a path holding a segment that starts with a dot. A pattern of another
         // type is assumed to match anything.
         public bool IncludesCanMatchLeadingDot { get; }
-
-        public static ExclusionInfo Create(IGlobEvaluatable[] globs)
-        {
-            var excludes = globs.OfType<Glob>().Where(glob => glob.Mode is GlobMode.Exclude).ToArray();
-            var includes = globs.Where(glob => glob.Mode is GlobMode.Include).ToArray();
-            return new ExclusionInfo(
-                excludes,
-                includesCanMatchFiles: includes.Any(glob => glob.CanMatchFiles),
-                includesCanMatchDirectories: includes.Any(glob => glob.CanMatchDirectories),
-                includesCanMatchLeadingDot: includes.Any(glob => glob is not (Glob { MatchLeadingDot: false } or GlobCollection { MatchLeadingDot: false })));
-        }
     }
 
     public IEnumerator<IGlobEvaluatable> GetEnumerator() => ((IEnumerable<IGlobEvaluatable>)_globs).GetEnumerator();

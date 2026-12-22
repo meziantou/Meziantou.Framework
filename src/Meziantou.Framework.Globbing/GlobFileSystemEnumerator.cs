@@ -1,14 +1,20 @@
 using System.Diagnostics;
 using System.IO.Enumeration;
+using Meziantou.Framework.Globbing.Internals;
 
 namespace Meziantou.Framework.Globbing;
 
 /// <summary>Provides a base class for enumerating file system entries that match a glob pattern.</summary>
 /// <typeparam name="T">The type of objects to enumerate.</typeparam>
+/// <remarks>
+///     The enumeration does not go into the directories that are symbolic links or junctions, unless
+///     <see cref="GlobEnumerationOptions.FollowDirectoryLinks"/> is set.
+/// </remarks>
 public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
 {
     private readonly IGlobEvaluatable _glob;
     private readonly bool _includeDirectories;
+    private readonly bool _followDirectoryLinks;
 
     // The path of the root directory relative to the directory the pattern is evaluated against, ending with a '/',
     // such as "src/". The pattern matches this prefix followed by the path of the entry relative to the root.
@@ -22,6 +28,9 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
     private Dictionary<string, bool>? _pendingDirectories;
     private string? _currentDirectory;
     private bool _currentDirectoryIgnored;
+
+    // Whether the gitignore content excludes the root directory, which is only possible with a prefix
+    private readonly bool _rootDirectoryIgnored;
 
     /// <summary>Initializes a new instance of the <see cref="GlobFileSystemEnumerator{T}"/> class.</summary>
     /// <param name="glob">The glob pattern to match against.</param>
@@ -37,10 +46,10 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
     {
         _glob = glob;
         _includeDirectories = includeDirectories;
+        _followDirectoryLinks = options is GlobEnumerationOptions { FollowDirectoryLinks: true };
         _matchPrefix = matchPrefix;
-
-        // The gitignore fast path matches paths relative to the root directory, so it does not apply with a prefix
-        _gitIgnore = matchPrefix is null && glob is GlobCollection { IsGitIgnore: true } gitIgnore ? gitIgnore : null;
+        _gitIgnore = glob is GlobCollection { IsGitIgnore: true } gitIgnore ? gitIgnore : null;
+        _rootDirectoryIgnored = matchPrefix is not null && _gitIgnore is not null && _gitIgnore.IsMatch(matchPrefix, [], PathItemType.Directory);
     }
 
     protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)
@@ -48,13 +57,27 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
         if (!base.ShouldRecurseIntoEntry(ref entry))
             return false;
 
+        bool canContainMatch;
         if (_gitIgnore is not null)
-            return ShouldRecurseIntoGitIgnoreEntry(ref entry);
+        {
+            canContainMatch = ShouldRecurseIntoGitIgnoreEntry(ref entry);
+        }
+        else if (_matchPrefix is null)
+        {
+            canContainMatch = _glob.IsPartialMatch(ref entry);
+        }
+        else
+        {
+            canContainMatch = _glob.IsPartialMatch(GetMatchPath(ref entry), []);
+        }
 
-        if (_matchPrefix is null)
-            return _glob.IsPartialMatch(ref entry);
+        return canContainMatch && (_followDirectoryLinks || !IsLink(ref entry));
 
-        return _glob.IsPartialMatch(GetMatchPath(ref entry), []);
+        static bool IsLink(ref FileSystemEntry entry)
+        {
+            var attributes = entry.Attributes;
+            return attributes.HasFlag(FileAttributes.ReparsePoint) && FileSystemLink.IsLink(entry.ToFullPath(), attributes);
+        }
     }
 
     protected override bool ShouldIncludeEntry(ref FileSystemEntry entry)
@@ -71,7 +94,7 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
         if (_gitIgnore is not null)
         {
             return IsCurrentDirectoryIgnored(ref entry)
-                || _gitIgnore.GetLastMatch(Glob.GetRelativeDirectory(ref entry), entry.FileName, entry.IsDirectory ? PathItemType.Directory : PathItemType.File) is GlobMode.Include;
+                || GetGitIgnoreMatch(ref entry, entry.IsDirectory ? PathItemType.Directory : PathItemType.File) is GlobMode.Include;
         }
 
         if (_matchPrefix is null)
@@ -96,7 +119,8 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
         var index = prefix.Length;
         if (!directory.IsEmpty)
         {
-            directory.CopyTo(buffer[index..]);
+            // Some dialects only read a '/' as a separator, and the names cannot hold the one of the operating system
+            directory.Replace(buffer[index..], Path.DirectorySeparatorChar, '/');
             index += directory.Length;
             buffer[index] = '/';
             index++;
@@ -110,13 +134,24 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
     {
         Debug.Assert(_gitIgnore is not null);
 
-        var relativeDirectory = Glob.GetRelativeDirectory(ref entry);
-        var ignored = IsCurrentDirectoryIgnored(ref entry) || _gitIgnore.GetLastMatch(relativeDirectory, entry.FileName, PathItemType.Directory) is GlobMode.Include;
-        if (!_gitIgnore.IsGitIgnorePartialMatch(relativeDirectory, entry.FileName, ignored))
+        var ignored = IsCurrentDirectoryIgnored(ref entry) || GetGitIgnoreMatch(ref entry, PathItemType.Directory) is GlobMode.Include;
+        var canContainMatch = _matchPrefix is null
+            ? _gitIgnore.IsGitIgnorePartialMatch(Glob.GetRelativeDirectory(ref entry), entry.FileName, ignored)
+            : _gitIgnore.IsGitIgnorePartialMatch(GetMatchPath(ref entry), [], ignored);
+        if (!canContainMatch)
             return false;
 
         (_pendingDirectories ??= new(StringComparer.Ordinal))[entry.ToFullPath()] = ignored;
         return true;
+    }
+
+    private GlobMode? GetGitIgnoreMatch(ref FileSystemEntry entry, PathItemType itemType)
+    {
+        Debug.Assert(_gitIgnore is not null);
+
+        return _matchPrefix is null
+            ? _gitIgnore.GetLastMatch(Glob.GetRelativeDirectory(ref entry), entry.FileName, itemType)
+            : _gitIgnore.GetLastMatch(GetMatchPath(ref entry), [], itemType);
     }
 
     // Whether the directory that holds the entry, or one of its ancestors, is excluded by the gitignore content
@@ -130,7 +165,7 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
             _currentDirectory = directory.ToString();
             if (directory.Length == entry.RootDirectory.Length)
             {
-                _currentDirectoryIgnored = false;
+                _currentDirectoryIgnored = _rootDirectoryIgnored;
             }
             else if (_pendingDirectories is not null && _pendingDirectories.Remove(_currentDirectory, out var ignored))
             {
@@ -138,7 +173,8 @@ public abstract class GlobFileSystemEnumerator<T> : FileSystemEnumerator<T>
             }
             else
             {
-                _currentDirectoryIgnored = _gitIgnore.IsMatch(Glob.GetRelativeDirectory(ref entry), [], PathItemType.Directory);
+                // A derived class decided to go into a directory on its own
+                _currentDirectoryIgnored = _gitIgnore.IsMatch(string.Concat(_matchPrefix, Glob.GetRelativeDirectory(ref entry)), [], PathItemType.Directory);
             }
         }
 

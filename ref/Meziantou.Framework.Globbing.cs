@@ -23,6 +23,7 @@ namespace Meziantou.Framework.Globbing
     public sealed class GitIgnoreMatcherOptions
     {
         public string? GlobalExcludesFile { get => throw null; set { } }
+        public bool? IgnoreCase { get => throw null; set { } }
         public bool UseRepositoryExcludeFile { get => throw null; set { } }
     }
 
@@ -62,9 +63,13 @@ namespace Meziantou.Framework.Globbing
         public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(System.IO.Stream stream, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(System.IO.TextReader reader, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(string path, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(System.IO.Stream stream, Meziantou.Framework.Globbing.GlobOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(System.IO.TextReader reader, Meziantou.Framework.Globbing.GlobOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(string path, string? baseDirectory, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Globbing.GlobCollection> LoadGitIgnoreAsync(string path, string? baseDirectory, Meziantou.Framework.Globbing.GlobOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.Globbing.GlobCollection ParseGitIgnore(System.ReadOnlySpan<char> gitIgnoreContent) => throw null;
         public static Meziantou.Framework.Globbing.GlobCollection ParseGitIgnore(System.ReadOnlySpan<char> gitIgnoreContent, string? baseDirectory) => throw null;
+        public static Meziantou.Framework.Globbing.GlobCollection ParseGitIgnore(System.ReadOnlySpan<char> gitIgnoreContent, string? baseDirectory, Meziantou.Framework.Globbing.GlobOptions options) => throw null;
     }
 
     public enum GlobDialect
@@ -76,6 +81,12 @@ namespace Meziantou.Framework.Globbing
         PosixPath = 4,
         GitHubCodeOwners = 5,
         GitLabCodeOwners = 6,
+    }
+
+    public sealed class GlobEnumerationOptions : System.IO.EnumerationOptions
+    {
+        public bool FollowDirectoryLinks { get => throw null; set { } }
+        public bool StayInDirectory { get => throw null; set { } }
     }
 
     public static class GlobExtensions

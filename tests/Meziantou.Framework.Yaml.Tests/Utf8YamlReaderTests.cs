@@ -369,6 +369,36 @@ public sealed class Utf8YamlReaderTests
         }
     }
 
+    // The empty value is just after the key, which was read from a previous block
+    [Theory]
+    [InlineData("? explicit key\r# comment\r\n")]
+    [InlineData("---\n?\n- a\n- b\n# comment\n")]
+    [InlineData("{\n ? foo\n  : bar,23\n# comment\n}")]
+    public void Read_LimitExceededByAnyNodeOfAStream_ThrowsAYamlException(string yaml)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var nodeCount = 0;
+        while (nodeCount < 10 && !IsAccepted(nodeCount + 1))
+        {
+            nodeCount++;
+        }
+
+        Assert.InRange(nodeCount, 2, 9);
+
+        bool IsAccepted(int maxNodeCount)
+        {
+            try
+            {
+                using var stream = new ParserTests.TrickleStream(utf8);
+                return YamlSerializer.Deserialize<Yaml.Nodes.YamlNode>(stream, new YamlSerializerOptions { MaxNodeCount = maxNodeCount }) is not null;
+            }
+            catch (YamlException)
+            {
+                return false;
+            }
+        }
+    }
+
     [Fact]
     public void Read_LimitExceededInABlockThatIsNotFinal_ThrowsAtOnce()
     {

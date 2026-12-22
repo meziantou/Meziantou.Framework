@@ -2428,7 +2428,9 @@ public ref struct Utf8YamlReader
     private void ThrowTooManyNodes(int position)
     {
         _limitExceeded = true;
-        var mark = GetMark(position);
+
+        // An empty node can be before the buffer, after a token that a previous reader consumed
+        var mark = GetMark(Math.Clamp(position, 0, _buffer.Length));
         throw new YamlException(mark, mark, $"The input has more than the maximum of {_maxNodeCount} nodes.");
     }
 

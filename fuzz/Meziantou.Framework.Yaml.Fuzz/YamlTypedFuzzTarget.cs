@@ -66,6 +66,16 @@ internal static class YamlTypedFuzzTarget
         return options;
     }
 
+    private static bool HasExtensionKeysThatDifferByCase(TypedPayload payload)
+    {
+        return HasDuplicate(payload.Extensible?.Extra?.Keys) ||
+            HasDuplicate(payload.Confined?.Extra?.Keys) ||
+            HasDuplicate(payload.NodeExtensible?.Extra?.Select(static entry => (entry.Key as YamlValue)?.Value).OfType<string>());
+
+        static bool HasDuplicate(IEnumerable<string>? keys)
+            => keys is not null && keys.GroupBy(static key => key, StringComparer.OrdinalIgnoreCase).Any(static group => group.Skip(1).Any());
+    }
+
     [FuzzTarget("yaml-deserialize-typed")]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -118,6 +128,12 @@ internal static class YamlTypedFuzzTarget
         try
         {
             reloaded = YamlSerializer.Deserialize<TypedPayload>(written, options);
+        }
+        catch (YamlException) when (options is { PropertyNameCaseInsensitive: true, DuplicateKeyHandling: YamlDuplicateKeyHandling.Error } && HasExtensionKeysThatDifferByCase(reflection.Value))
+        {
+            // The extension data keeps the case of its keys, so it can have a merged key and the same explicit key in another
+            // case, which are duplicates once they are written in one mapping
+            return;
         }
         catch (YamlException ex)
         {

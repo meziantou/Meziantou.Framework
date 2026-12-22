@@ -157,7 +157,7 @@ public static class YamlScalar
         if (HasBasePrefix(value))
         {
             result = default;
-            return TryParseBigInteger(value, out var integer) && TryConvertToDecimal(integer, out result);
+            return TryParseTrimmedBigInteger(value, out var integer) && TryConvertToDecimal(integer, out result);
         }
 
         return decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
@@ -316,7 +316,7 @@ public static class YamlScalar
         if (HasBasePrefix(value))
         {
             result = default;
-            return TryParseBigInteger(value, out var integer) && TryConvertInteger(integer, out result);
+            return TryParseTrimmedBigInteger(value, out var integer) && TryConvertInteger(integer, out result);
         }
 
         return T.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
@@ -1916,9 +1916,14 @@ public static class YamlScalar
     {
         result = default;
         value = Trim(value);
-        if (!TryRemoveSeparators(ref value))
-            return false;
+        return TryRemoveSeparators(ref value) && TryParseTrimmedBigInteger(value, out result);
+    }
 
+    // The value has no separators anymore. The white space that they were next to, as in "0x1 _", is not trimmed: it is not
+    // around the scalar.
+    private static bool TryParseTrimmedBigInteger(ReadOnlySpan<char> value, out System.Numerics.BigInteger result)
+    {
+        result = default;
         var negative = false;
         if (value.Length > 0 && value[0] is '+' or '-')
         {

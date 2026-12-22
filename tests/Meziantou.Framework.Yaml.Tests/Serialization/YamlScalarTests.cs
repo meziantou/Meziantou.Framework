@@ -674,6 +674,8 @@ public sealed class YamlScalarTests
     [InlineData("0o8", null)]
     [InlineData("0b1e1", null)]
     [InlineData("0x1.8", null)]
+    [InlineData("0x10 _", null)]
+    [InlineData("0x_ 10", null)]
     public void Deserialize_PrefixedIntegers_AreReadAsFractionalNumbers(string yaml, double? expected)
     {
         foreach (var useSourceGeneration in new[] { false, true })

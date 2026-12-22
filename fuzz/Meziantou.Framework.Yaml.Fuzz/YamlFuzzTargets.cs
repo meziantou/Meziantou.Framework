@@ -461,7 +461,8 @@ public static class YamlFuzzTargets
         {
             try
             {
-                return YamlDocument.Parse(output);
+                // The writer does not limit the length of the tags
+                return YamlDocument.Parse(output, new Utf8YamlReaderOptions { MaxTagLength = int.MaxValue });
             }
             catch (YamlException ex)
             {
@@ -526,7 +527,8 @@ public static class YamlFuzzTargets
             YamlDocument document;
             try
             {
-                document = YamlDocument.Parse(yaml);
+                // The writer does not limit the length of the tags
+                document = YamlDocument.Parse(yaml, new Utf8YamlReaderOptions { MaxTagLength = int.MaxValue });
             }
             catch (YamlException ex) when (alias is null && ex.Message.Contains("is not declared by a %TAG directive", StringComparison.Ordinal))
             {

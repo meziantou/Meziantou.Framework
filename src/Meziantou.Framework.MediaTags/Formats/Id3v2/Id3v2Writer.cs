@@ -194,9 +194,19 @@ internal static class Id3v2Writer
         return true;
     }
 
-    private static bool IsMusicBrainzIdentifier(MediaNativeField field)
-        => field.TagType == MediaTagType.Id3v2 && field.Id == Id3v2FrameId.UniqueFileIdentifier && (field.Flags & Id3v2Reader.V24EncryptionFlag) == 0
-        && Id3v2UniqueFileIdentifier.IsMusicBrainzFrame(field.Data);
+    /// <summary>Gets whether a frame is the MusicBrainz identifier, and its content as the reader decodes it: the owner can follow a group identifier, or be compressed.</summary>
+    private static bool IsMusicBrainzIdentifier(MediaNativeField field, out ReadOnlySpan<byte> payload)
+    {
+        payload = default;
+        if (field.TagType != MediaTagType.Id3v2 || field.Id != Id3v2FrameId.UniqueFileIdentifier)
+            return false;
+
+        if (Id3v2Reader.DecodeV24Payload(field.Data, (ushort)field.Flags, tagIsUnsynchronised: false) is not { } decodedPayload)
+            return false;
+
+        payload = decodedPayload.Span;
+        return Id3v2UniqueFileIdentifier.IsMusicBrainzFrame(payload);
+    }
 
     /// <summary>
     /// Removes the frames that cannot be written next to the ones of the properties: the comments and the lyrics in the same
@@ -216,7 +226,7 @@ internal static class Id3v2Writer
                     continue;
             }
 
-            if (tags.MusicBrainzTrackId is not null && IsMusicBrainzIdentifier(field))
+            if (tags.MusicBrainzTrackId is not null && IsMusicBrainzIdentifier(field, out _))
                 continue;
 
             result.Add(field);
@@ -351,7 +361,7 @@ internal static class Id3v2Writer
             return false;
         }
 
-        if (IsMusicBrainzIdentifier(field) && Id3v2UniqueFileIdentifier.TryReadMusicBrainzId(field.Data, out _))
+        if (IsMusicBrainzIdentifier(field, out var payload) && Id3v2UniqueFileIdentifier.TryReadMusicBrainzId(payload, out _))
         {
             error = $"The MusicBrainz '{field.Id}' frame is written from {nameof(MediaTagInfo)}.{nameof(MediaTagInfo.MusicBrainzTrackId)}, and cannot be written as a native field.";
             return false;

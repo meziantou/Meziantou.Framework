@@ -203,7 +203,8 @@ internal static class Id3v2Reader
         };
     }
 
-    private static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised)
+    /// <summary>Gets the content of an ID3v2.4 frame, without what its format flags add, or <see langword="null"/> when it cannot be decoded.</summary>
+    internal static ReadOnlyMemory<byte>? DecodeV24Payload(ReadOnlyMemory<byte> storedData, ushort flags, bool tagIsUnsynchronised)
     {
         if ((flags & V24EncryptionFlag) != 0)
             return null;

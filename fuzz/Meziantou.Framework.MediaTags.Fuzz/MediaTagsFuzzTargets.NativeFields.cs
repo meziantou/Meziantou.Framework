@@ -64,6 +64,11 @@ public static partial class MediaTagsFuzzTargets
         FuzzAssert.True(readBackFields is not null, $"{fileName}: reading does not set the native fields");
 
         var tagType = GetNativeTagType(format);
+        if (tagType is MediaTagType.Id3v2)
+        {
+            FuzzAssert.Equal<string?>(null, readBack.Value.MusicBrainzTrackId, $"{fileName}: a native field sets the recording ID");
+        }
+
         var written = fields.Where(field => field.TagType == tagType).ToList();
         if (written.All(field => ReadsBackExactly(field)))
         {
@@ -110,6 +115,11 @@ public static partial class MediaTagsFuzzTargets
             .Field(MediaTagType.Id3v2, "COMM", 0, [3, (byte)'e', (byte)'n', (byte)'g', .. "iTunNORM"u8, 0, .. "value"u8])
             .Field(MediaTagType.Id3v2, "AENC", 0x0004, [1, 2, 3])
             .Field(MediaTagType.Mp4, "pgap", 0, [1]);
+        var id3v2Identifiers = new NativeFieldWriter()
+            .Field(MediaTagType.Id3v2, "UFID", 0x0040, [1, .. "http://musicbrainz.org\0id"u8]);
+        var id3v2OtherIdentifiers = new NativeFieldWriter()
+            .Field(MediaTagType.Id3v2, "UFID", 0x0040, [1, .. "http://example.com\0id"u8])
+            .Field(MediaTagType.Id3v2, "UFID", 0x0001, [0, 0, 0, 24, .. "http://musicbrainz.org\0\u0001"u8]);
         var mp4 = new NativeFieldWriter()
             .Field(MediaTagType.Mp4, "pgap", 0, [0, 0, 0, 9, .. "data"u8, 0, 0, 0, 21, 0, 0, 0, 0, 1])
             .Field(MediaTagType.Mp4, "\u00A9too", 0, [0, 0, 0, 16, .. "data"u8, 0, 0, 0, 1, 0, 0, 0, 0, .. "Tool"u8])
@@ -138,6 +148,8 @@ public static partial class MediaTagsFuzzTargets
             }
 
             yield return ($"{name}-id3v2", [format, 0, .. id3v2.ToArray()]);
+            yield return ($"{name}-id3v2-identifiers", [format, 0, .. id3v2Identifiers.ToArray()]);
+            yield return ($"{name}-id3v2-other-identifiers", [format, 0, .. id3v2OtherIdentifiers.ToArray()]);
             yield return ($"{name}-mp4", [format, 0, .. mp4.ToArray()]);
             yield return ($"{name}-ape", [format, 0, .. ape.ToArray()]);
             yield return ($"{name}-asf", [format, 0, .. asf.ToArray()]);

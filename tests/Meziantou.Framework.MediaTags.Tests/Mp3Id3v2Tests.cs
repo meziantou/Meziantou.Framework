@@ -900,6 +900,49 @@ public sealed class Mp3Id3v2Tests
         Assert.Equal(MediaTagError.InvalidTagData, result.Error);
     }
 
+    [Theory]
+    [InlineData(0x0040)] // Group identifier
+    [InlineData(0x0001)] // Data length indicator
+    [InlineData(0x0002)] // Unsynchronisation
+    [InlineData(0x0009)] // Compression and data length indicator
+    [InlineData(0x0041)]
+    public void WriteTags_NativeMusicBrainzUniqueFileIdentifierWithFormatFlags_IsDecoded(int flags)
+    {
+        // The identifier is text, so it is the property
+        var tags = new MediaTagInfo { NativeFields = [CreateField("old-id")] };
+        foreach (var id in (string?[])[null, "new-id"])
+        {
+            tags.MusicBrainzTrackId = id;
+            var result = MediaFile.WriteTags(new MemoryStream([]), new MemoryStream(), tags, MediaFormat.Mp3);
+            Assert.False(result.IsSuccess);
+            Assert.Equal(MediaTagError.InvalidTagData, result.Error);
+        }
+
+        // An identifier that is not text is a native field, which the property replaces
+        tags = new MediaTagInfo { NativeFields = [CreateField("\u0001")] };
+        Assert.Single(ReadFrameBodies(WriteMp3([], tags), "UFID"));
+        tags.MusicBrainzTrackId = "new-id";
+        Assert.Equal([UniqueFileIdentifierBody("http://musicbrainz.org", "new-id")], ReadFrameBodies(WriteMp3([], tags), "UFID"));
+
+        MediaNativeField CreateField(string id)
+        {
+            var body = UniqueFileIdentifierBody("http://musicbrainz.org", id);
+            byte[] prefix = [.. (flags & 0x0040) is 0 ? (byte[])[] : [1], .. (flags & 0x0001) is 0 ? (byte[])[] : [0, 0, 0, (byte)body.Length]];
+            if ((flags & 0x0008) is not 0)
+            {
+                using var stream = new MemoryStream();
+                using (var zlib = new System.IO.Compression.ZLibStream(stream, System.IO.Compression.CompressionMode.Compress))
+                {
+                    zlib.Write(body);
+                }
+
+                body = stream.ToArray();
+            }
+
+            return new MediaNativeField { TagType = MediaTagType.Id3v2, Id = "UFID", Flags = flags, Data = [.. prefix, .. body] };
+        }
+    }
+
     private static byte[] UniqueFileIdentifierBody(string owner, string id) => [.. Encoding.ASCII.GetBytes(owner), 0, .. Encoding.ASCII.GetBytes(id)];
 
     private static List<byte[]> ReadFrameBodies(byte[] tag, string frameId)

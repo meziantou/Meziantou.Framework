@@ -6,10 +6,18 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// The [[MapData]] / [[SetData]] list of a Map or a Set: an insertion-ordered hash table keyed by SameValueZero.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The specification deletes an entry by leaving an empty slot in the list, so that an iterator keeps its index. The
-/// table does the same, and compacts the slots when it grows or shrinks: the compaction creates a new storage and links
-/// the old one to it with the indices of the removed slots (or a "cleared" marker), so that a cursor on the old storage
-/// translates its index when it moves next. Cursors are not registered: an abandoned iterator costs nothing.
+/// table does the same, and compacts the slots when it grows or shrinks: the compaction creates a new storage. Each entry
+/// has a sequence number, which increases in the order of the list and never changes: a cursor on an old storage finds its
+/// position in the current one by the sequence number of the slot it was on. Cursors are not registered, and an old
+/// storage does not reference the next one: an abandoned iterator costs nothing, and an iterator that does not move only
+/// keeps the sequence numbers of its own storage, whatever the number of compactions since then.
+/// </para>
+/// <para>
+/// The sequence numbers are implicit (they are consecutive) for the entries appended to a storage: only the entries that a
+/// compaction moved next to each other, up to the last gap, have theirs in an array.
+/// </para>
 /// </remarks>
 internal sealed class OrderedHashTable
 {
@@ -21,18 +29,21 @@ internal sealed class OrderedHashTable
     public OrderedHashTable(bool hasValues)
     {
         _hasValues = hasValues;
-        _storage = Storage.Empty(hasValues);
+        _storage = Storage.Empty(hasValues, firstSequence: 0);
     }
 
     /// <summary>Gets the number of entries (SetDataSize).</summary>
     public int Count => _storage.Live;
+
+    /// <summary>Gets the current storage (for the tests).</summary>
+    internal Storage CurrentStorage => _storage;
 
     /// <summary>CanonicalizeKeyedCollectionKey(key): -0 becomes +0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static JsValue CanonicalizeKey(JsValue key) => key.IsNumber && key.NumberValue == 0 ? new JsValue(0d) : key;
 
     /// <summary>Gets a cursor at the start of the list.</summary>
-    public Cursor GetCursor() => new(_storage, 0);
+    public Cursor GetCursor() => new(this);
 
     public bool ContainsKey(JsValue key) => _storage.Find(CanonicalizeKey(key)) >= 0;
 
@@ -86,13 +97,7 @@ internal sealed class OrderedHashTable
         if (index < 0)
             return false;
 
-        storage.Keys[index] = JsValue.Hole;
-        if (storage.Values is { } values)
-        {
-            values[index] = default;
-        }
-
-        storage.Live--;
+        storage.Remove(index);
 
         // Shrink a table that is mostly empty
         if (storage.Keys.Length > 16 && storage.Live < storage.Keys.Length / 4)
@@ -110,9 +115,9 @@ internal sealed class OrderedHashTable
         if (storage.Used == 0)
             return;
 
-        var newStorage = Storage.Empty(_hasValues);
-        storage.MarkCleared(newStorage);
-        _storage = newStorage;
+        // The entries appended later follow the removed ones: a cursor on a removed entry continues with them
+        _storage = Storage.Empty(_hasValues, storage.NextSequence);
+        storage.Release();
     }
 
     /// <summary>Creates a copy of the table (the entries, without the empty slots).</summary>
@@ -122,7 +127,7 @@ internal sealed class OrderedHashTable
         var storage = _storage;
         if (storage.Live > 0)
         {
-            var newStorage = new Storage(storage.Live, _hasValues);
+            var newStorage = new Storage(storage.Live, _hasValues, sequences: null, firstImplicitSequence: 0);
             for (var i = 0; i < storage.Used; i++)
             {
                 if (!storage.Keys[i].IsHole)
@@ -161,35 +166,32 @@ internal sealed class OrderedHashTable
     private void Compact(int capacity)
     {
         var storage = _storage;
-        var newStorage = new Storage(capacity, _hasValues);
-        var removed = new int[storage.Used - storage.Live];
-        var removedCount = 0;
+        var newStorage = new Storage(capacity, _hasValues, storage.GetLiveSequences(out var firstImplicitSequence), firstImplicitSequence);
         for (var i = 0; i < storage.Used; i++)
         {
-            if (storage.Keys[i].IsHole)
-            {
-                removed[removedCount++] = i;
-            }
-            else
+            if (!storage.Keys[i].IsHole)
             {
                 newStorage.AppendUnchecked(storage.Keys[i], storage.Values is null ? default : storage.Values[i], storage.Hashes[i]);
             }
         }
 
-        storage.MarkCompacted(newStorage, removed);
         _storage = newStorage;
+        storage.Release();
     }
 
     /// <summary>A position in the list of entries; it follows the compactions of the table.</summary>
     internal struct Cursor
     {
+        private readonly OrderedHashTable _table;
+
+        // Null once the cursor is closed
         private Storage? _storage;
         private int _index;
 
-        internal Cursor(Storage storage, int index)
+        internal Cursor(OrderedHashTable table)
         {
-            _storage = storage;
-            _index = index;
+            _table = table;
+            _storage = table._storage;
         }
 
         /// <summary>Moves to the next entry; returns false at the end of the list (the cursor can move again later, when entries are appended).</summary>
@@ -204,29 +206,27 @@ internal sealed class OrderedHashTable
             }
 
             var index = _index;
-            while (storage.Next is { } next)
+            var current = _table._storage;
+            if (!ReferenceEquals(storage, current))
             {
-                index = storage.TranslateIndex(index);
-                storage = next;
+                index = current.FindSequence(storage.GetSequence(index));
+                _storage = storage = current;
             }
 
             var keys = storage.Keys;
-            while (index < storage.Used)
+            if (index < storage.Used && keys[index].IsHole)
             {
-                var entryKey = keys[index];
-                if (!entryKey.IsHole)
-                {
-                    key = entryKey;
-                    value = storage.Values is { } values ? values[index] : entryKey;
-                    _storage = storage;
-                    _index = index + 1;
-                    return true;
-                }
-
-                index++;
+                index = storage.SkipRemoved(index);
             }
 
-            _storage = storage;
+            if (index < storage.Used)
+            {
+                key = keys[index];
+                value = storage.Values is { } values ? values[index] : key;
+                _index = index + 1;
+                return true;
+            }
+
             _index = index;
             key = default;
             value = default;
@@ -234,22 +234,28 @@ internal sealed class OrderedHashTable
         }
 
         /// <summary>Releases the table: the cursor stays at the end.</summary>
-        public void Close() => _storage = null;
+        public void Close() => this = default;
     }
 
-    /// <summary>The arrays of the table. An obsolete storage (replaced by a compaction or a clear) only keeps the translation of the indices.</summary>
+    /// <summary>The arrays of the table. An obsolete storage (replaced by a compaction or a clear) only keeps the sequence numbers of its slots.</summary>
     internal sealed class Storage
     {
         private static readonly int[] EmptyBuckets = new int[1];
 
-        // The buckets and the chains store index + 1 (0 is the end of a chain)
+        // The sequence numbers of the first slots, when they are not consecutive; the ones of the next slots are
+        // consecutive, from _firstImplicitSequence
+        private readonly long[] _sequences;
+        private readonly long _firstImplicitSequence;
+
+        // The buckets and the chains store index + 1 (0 is the end of a chain). A removed slot is not in a chain: its value
+        // in _chains is the index of a later slot, and all the slots between them are removed (SkipRemoved)
         private int[] _buckets;
         private int[] _chains;
-        private int[]? _removedIndices;
-        private bool _cleared;
 
-        public Storage(int capacity, bool hasValues)
+        public Storage(int capacity, bool hasValues, long[]? sequences, long firstImplicitSequence)
         {
+            _sequences = sequences ?? [];
+            _firstImplicitSequence = firstImplicitSequence;
             Keys = new JsValue[capacity];
             Values = hasValues ? new JsValue[capacity] : null;
             Hashes = new int[capacity];
@@ -257,8 +263,10 @@ internal sealed class OrderedHashTable
             _buckets = new int[GetBucketCount(capacity)];
         }
 
-        private Storage(bool hasValues)
+        private Storage(bool hasValues, long firstSequence)
         {
+            _sequences = [];
+            _firstImplicitSequence = firstSequence;
             Keys = [];
             Values = hasValues ? [] : null;
             Hashes = [];
@@ -278,12 +286,12 @@ internal sealed class OrderedHashTable
         public int Used { get; private set; }
 
         /// <summary>The number of entries.</summary>
-        public int Live { get; set; }
+        public int Live { get; private set; }
 
-        /// <summary>The storage that replaced this one, or null when this one is current.</summary>
-        public Storage? Next { get; private set; }
+        /// <summary>The sequence number of the next entry.</summary>
+        public long NextSequence => GetSequence(Used);
 
-        public static Storage Empty(bool hasValues) => new(hasValues);
+        public static Storage Empty(bool hasValues, long firstSequence) => new(hasValues, firstSequence);
 
         /// <summary>Gets the hash of a canonicalized key.</summary>
         /// <remarks>
@@ -334,7 +342,7 @@ internal sealed class OrderedHashTable
             var chains = _chains;
             for (var i = _buckets[hash & (_buckets.Length - 1)] - 1; i >= 0; i = chains[i] - 1)
             {
-                if (hashes[i] == hash && JsOperations.SameValueZero(keys[i], key) && !keys[i].IsHole)
+                if (hashes[i] == hash && JsOperations.SameValueZero(keys[i], key))
                     return i;
             }
 
@@ -372,48 +380,113 @@ internal sealed class OrderedHashTable
             var hashes = Hashes;
             Array.Resize(ref hashes, capacity);
             Hashes = hashes;
-            _chains = new int[capacity];
+            Array.Resize(ref _chains, capacity);
             _buckets = new int[GetBucketCount(capacity)];
             for (var i = 0; i < Used; i++)
             {
-                ref var bucket = ref _buckets[Hashes[i] & (_buckets.Length - 1)];
+                if (keys[i].IsHole)
+                    continue;
+
+                ref var bucket = ref _buckets[hashes[i] & (_buckets.Length - 1)];
                 _chains[i] = bucket;
                 bucket = i + 1;
             }
         }
 
-        public void MarkCompacted(Storage next, int[] removedIndices)
+        /// <summary>Removes an entry: its slot stays in the list, but not in the chain of its bucket (a key removed and added again and again would make the chain longer each time).</summary>
+        public void Remove(int index)
         {
-            Next = next;
-            _removedIndices = removedIndices;
-            Release();
-        }
-
-        public void MarkCleared(Storage next)
-        {
-            Next = next;
-            _cleared = true;
-            Release();
-        }
-
-        /// <summary>Translates an index of this (obsolete) storage to the index of the same position in <see cref="Next"/>.</summary>
-        public int TranslateIndex(int index)
-        {
-            if (_cleared)
-                return 0;
-
-            // The number of removed slots before the index
-            var removed = _removedIndices!;
-            var position = Array.BinarySearch(removed, index);
-            if (position < 0)
+            var chains = _chains;
+            ref var link = ref _buckets[Hashes[index] & (_buckets.Length - 1)];
+            while (link != index + 1)
             {
-                position = ~position;
+                link = ref chains[link - 1];
             }
 
-            return index - position;
+            link = chains[index];
+            Keys[index] = JsValue.Hole;
+            if (Values is { } values)
+            {
+                values[index] = default;
+            }
+
+            var next = index + 1;
+            chains[index] = next < Used && Keys[next].IsHole ? chains[next] : next;
+            Live--;
         }
 
-        private void Release()
+        /// <summary>Gets the index of the first slot from <paramref name="index"/> that is not removed, or <see cref="Used"/>.</summary>
+        /// <remarks>
+        /// The removed slots it goes through then point to the result, so the next cursors do not visit them again: a loop
+        /// that removes the first entry with a new iterator each time (a queue, a LRU cache) is not quadratic.
+        /// </remarks>
+        public int SkipRemoved(int index)
+        {
+            var keys = Keys;
+            var chains = _chains;
+            var result = index;
+            while (result < Used && keys[result].IsHole)
+            {
+                result = chains[result];
+            }
+
+            while (index < result)
+            {
+                var next = chains[index];
+                chains[index] = result;
+                index = next;
+            }
+
+            return result;
+        }
+
+        /// <summary>Gets the sequence number of a slot, or of the next entry when the index is the length of the list. It is valid on an obsolete storage.</summary>
+        public long GetSequence(int index) => index < _sequences.Length ? _sequences[index] : _firstImplicitSequence + (index - _sequences.Length);
+
+        /// <summary>Gets the index of the first slot whose sequence number is not less than <paramref name="sequence"/>.</summary>
+        public int FindSequence(long sequence)
+        {
+            if (sequence >= _firstImplicitSequence)
+                return _sequences.Length + (int)(sequence - _firstImplicitSequence);
+
+            var index = Array.BinarySearch(_sequences, sequence);
+            return index >= 0 ? index : ~index;
+        }
+
+        /// <summary>
+        /// Gets the sequence numbers of the entries, without the removed slots, for the storage that replaces this one: the
+        /// ones up to the last gap (null when there is none), and the first of the consecutive ones that follow, up to
+        /// <see cref="NextSequence"/>.
+        /// </summary>
+        public long[]? GetLiveSequences(out long firstImplicitSequence)
+        {
+            // Backwards from the end of the list, while the sequence numbers are consecutive
+            firstImplicitSequence = NextSequence;
+            var explicitCount = Live;
+            var index = Used - 1;
+            for (; index >= 0 && !Keys[index].IsHole && GetSequence(index) == firstImplicitSequence - 1; index--)
+            {
+                firstImplicitSequence--;
+                explicitCount--;
+            }
+
+            if (explicitCount == 0)
+                return null;
+
+            var result = new long[explicitCount];
+            for (; index >= 0; index--)
+            {
+                if (!Keys[index].IsHole)
+                {
+                    result[--explicitCount] = GetSequence(index);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Releases the entries of a storage that is not used anymore.</summary>
+        public void Release()
         {
             Keys = [];
             Values = null;

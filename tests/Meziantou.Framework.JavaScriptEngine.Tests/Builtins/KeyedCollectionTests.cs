@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Builtins;
 
 public sealed class KeyedCollectionTests
@@ -321,6 +323,114 @@ public sealed class KeyedCollectionTests
 
         Assert.Equal(["95", "96", "97", "98", "99", "190", "191", "192", "193", "194", "195", "196", "197", "198", "199"], remaining);
         Assert.Equal(["0", "1", "2", "3", "4", "95", "96", "97", "98", "99", "190", "191", "192", "193", "194", "195", "196", "197", "198", "199"], CollectionsTestEngine.Iterate(iterator2).ConvertAll(v => v.ToString()));
+    }
+
+    [Fact]
+    public void Map_IteratorsFollowCompactionsAndClears()
+    {
+        // The iterators start at different positions and move at different times: each one crosses several compactions at
+        // once, with gaps before, at and after its position, and a clear
+        using var test = new CollectionsTestEngine();
+        var map = test.New("Map");
+        for (var i = 0; i < 40; i++)
+        {
+            Invoke(map, "set", i, i);
+        }
+
+        var atStart = Invoke(map, "keys");
+        var inMiddle = Invoke(map, "keys");
+        for (var i = 0; i < 20; i++)
+        {
+            NextValue(inMiddle);
+        }
+
+        var atEnd = Invoke(map, "keys");
+        for (var i = 0; i < 40; i++)
+        {
+            NextValue(atEnd);
+        }
+
+        // Keep 3, 20 and 37; the shrinks remove the last slots too
+        for (var i = 39; i >= 0; i--)
+        {
+            if (i is not (3 or 20 or 37))
+            {
+                Invoke(map, "delete", i);
+            }
+        }
+
+        for (var i = 100; i < 160; i++)
+        {
+            Invoke(map, "set", i, i);
+            if (i != 130)
+            {
+                Invoke(map, "delete", i);
+            }
+        }
+
+        var afterCompactions = Invoke(map, "keys");
+        Assert.Equal("3", NextValue(afterCompactions));
+        Assert.Equal("3", NextValue(atStart));
+        Assert.Equal("20", NextValue(inMiddle));
+        Assert.Equal("130", NextValue(atEnd));
+        Assert.Equal(["20", "37", "130"], CollectionsTestEngine.Iterate(atStart).ConvertAll(v => v.ToString()));
+        Invoke(map, "clear");
+        Invoke(map, "set", 3, 3);
+        Assert.Equal("3", NextValue(inMiddle));
+        Assert.Equal("<done>", NextValue(inMiddle));
+        Assert.Equal("3", NextValue(atEnd));
+        Assert.Equal("3", NextValue(afterCompactions));
+    }
+
+    [Fact]
+    public void Map_LiveIteratorDoesNotKeepTheCompactedStorages()
+    {
+        var table = new OrderedHashTable(hasValues: true);
+        table.Set(0, 0);
+        var cursor = table.GetCursor();
+        Assert.True(cursor.MoveNext(out _, out _));
+        var storages = ReplaceStorages(table);
+        GC.Collect();
+
+        // The cursor keeps the storage it was created on, and the table the current one
+        Assert.HasCountGreaterThan(100, storages);
+        Assert.True(CountAlive(storages) <= 2, $"{CountAlive(storages)} of {storages.Count} storages are alive");
+        table.Set(-1, 1);
+        Assert.True(cursor.MoveNext(out var key, out _));
+        Assert.Equal(-1, key.AsNumber());
+        Assert.False(cursor.MoveNext(out _, out _));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference> ReplaceStorages(OrderedHashTable table)
+        {
+            var result = new List<WeakReference>();
+            for (var i = 1; i < 2000; i++)
+            {
+                table.Set(i, i);
+                table.Remove(i);
+                if (result.Count == 0 || !ReferenceEquals(result[^1].Target, table.CurrentStorage))
+                {
+                    result.Add(new WeakReference(table.CurrentStorage));
+                }
+            }
+
+            return result;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int CountAlive(List<WeakReference> storages) => storages.Count(storage => storage.IsAlive);
+    }
+
+    [Theory]
+    [InlineData("while (m.size > 1) m.delete(m.keys().next().value);")] // A queue
+    [InlineData("while (m.size > 1) { const it = m.keys(); it.next(); m.delete(it.next().value); }")] // The first entry stays
+    [InlineData("for (let i = 0; i < n; i++) { m.delete(0); m.set(0, i); } while (m.size > 1) m.delete(0) || m.clear() || m.set(0, 0);")] // The same key again and again
+    public void Map_RemovedEntriesAreNotVisitedAgain(string code)
+    {
+        // Quadratic, it takes minutes: the removed entries were visited by each new iterator, or by each lookup of their key
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(1) });
+        var realm = engine.CreateRealm();
+        Assert.Equal(1, realm.Execute($"const n = 1_000_000, m = new Map(); for (let i = 0; i < n; i++) m.set(i, i); {code} m.size").AsNumber());
     }
 
     [Fact]

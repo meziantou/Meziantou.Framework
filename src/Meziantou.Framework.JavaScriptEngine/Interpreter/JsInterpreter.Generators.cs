@@ -183,13 +183,17 @@ internal static partial class JsInterpreter
     /// <summary>
     /// The error that settles the promise of an async function, an async generator or a module whose code is stopped by an
     /// exception that is not a JavaScript exception (a <see cref="JsTerminationException"/> or a .NET exception): the
-    /// exception goes to the host, the code that waits for the promise sees this error.
+    /// exception goes to the host, the code that waits for the promise sees this error. The details of a .NET exception are
+    /// not disclosed to the scripts by default (<see cref="JsEngineOptions.ExposeExceptionDetails"/>).
     /// </summary>
     internal static JsValue CreateAbortError(JsRealm realm, Exception exception)
     {
-        var message = exception is JsTerminationException
-            ? "The execution was terminated: " + exception.Message
-            : "The execution was stopped by a .NET exception: " + exception.GetType().FullName + ": " + exception.Message;
+        var message = exception switch
+        {
+            JsTerminationException => "The execution was terminated: " + exception.Message,
+            _ when realm.Engine.Options.ExposeExceptionDetails => "The execution was stopped by a .NET exception: " + exception.GetType().FullName + ": " + exception.Message,
+            _ => "The execution was stopped by a .NET exception",
+        };
         return realm.CreateError(ErrorType.Error, message);
     }
 

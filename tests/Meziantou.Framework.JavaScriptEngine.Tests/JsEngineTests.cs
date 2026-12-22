@@ -3271,10 +3271,16 @@ public sealed class JsEngineTests
         Assert.Equal(2, calls);
     }
 
-    [Fact]
-    public void ModuleLoader_ExceptionFailsStaticImport()
+    [Theory]
+    [InlineData(false, "TypeError: Cannot load the module './dep.js'")]
+    [InlineData(true, "TypeError: Cannot load the module './dep.js': Could not find file 'dep.js'")]
+    public void ModuleLoader_ExceptionFailsStaticImport(bool exposeExceptionDetails, string expected)
     {
-        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = new DelegateModuleLoader(request => throw new FileNotFoundException("Could not find file 'dep.js'")) });
+        using var engine = new JsEngine(new JsEngineOptions
+        {
+            ModuleLoader = new DelegateModuleLoader(request => throw new FileNotFoundException("Could not find file 'dep.js'")),
+            ExposeExceptionDetails = exposeExceptionDetails,
+        });
         var realm = engine.CreateRealm();
         var module = realm.ParseModule("import './dep.js';", "main.js");
 
@@ -3283,7 +3289,7 @@ public sealed class JsEngineTests
 
         Assert.True(loading.TryGetPromiseState(out var state, out var reason, out _));
         Assert.Equal(JsPromiseState.Rejected, state);
-        Assert.Equal("TypeError: Cannot load the module './dep.js': Could not find file 'dep.js'", engine.ToString(reason));
+        Assert.Equal(expected, engine.ToString(reason));
         Assert.Equal(JsModuleStatus.New, module.Status);
     }
 
@@ -3301,6 +3307,7 @@ public sealed class JsEngineTests
 
                 throw new IOException("Disk error");
             }),
+            ExposeExceptionDetails = true,
         });
         var realm = engine.CreateRealm();
 
@@ -3494,10 +3501,13 @@ public sealed class JsEngineTests
         Assert.Equal("1,2", realm.Execute("function* h() { yield 1; yield 2; } [...h()].join()").AsString());
     }
 
-    [Fact]
-    public void HostException_RejectsTheAsyncFunctionAndTheAsyncGenerator()
+    // The message of a .NET exception can contain a path or a secret: the scripts read it only when the host allows it
+    [Theory]
+    [InlineData(false, "The execution was stopped by a .NET exception")]
+    [InlineData(true, "The execution was stopped by a .NET exception: System.InvalidOperationException: Boom")]
+    public void HostException_RejectsTheAsyncFunctionAndTheAsyncGenerator(bool exposeExceptionDetails, string expected)
     {
-        using var engine = new JsEngine();
+        using var engine = new JsEngine(new JsEngineOptions { ExposeExceptionDetails = exposeExceptionDetails });
         var realm = engine.CreateRealm();
         using (engine.Enter())
         {
@@ -3511,9 +3521,9 @@ public sealed class JsEngineTests
             """);
 
         // The exception of the continuation goes to the caller of RunJobs; the promise of the async function is rejected
-        Assert.Throws<InvalidOperationException>(engine.RunJobs);
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(engine.RunJobs).Message);
         engine.RunJobs();
-        Assert.Equal("The execution was stopped by a .NET exception: System.InvalidOperationException: Boom", realm.Execute("r.join()").AsString());
+        Assert.Equal(expected, realm.Execute("r.join()").AsString());
 
         realm.Execute("""
             globalThis.r = [];
@@ -3523,9 +3533,29 @@ public sealed class JsEngineTests
             it.next().then(v => r.push('fulfilled'), e => r.push(e.message));
             it.next().then(v => r.push(v.done));
             """);
-        Assert.Throws<InvalidOperationException>(engine.RunJobs);
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(engine.RunJobs).Message);
         engine.RunJobs();
-        Assert.Equal("1,The execution was stopped by a .NET exception: System.InvalidOperationException: Boom,true", realm.Execute("r.join()").AsString());
+        Assert.Equal("1," + expected + ",true", realm.Execute("r.join()").AsString());
+    }
+
+    [Theory]
+    [InlineData(false, "Error: The execution was stopped by a .NET exception")]
+    [InlineData(true, "Error: The execution was stopped by a .NET exception: System.InvalidOperationException: Boom")]
+    public void HostException_EvaluationErrorOfTheModule(bool exposeExceptionDetails, string expected)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { ExposeExceptionDetails = exposeExceptionDetails });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("boom", realm.CreateFunction("boom", 0, (_, _) => throw new InvalidOperationException("Boom")));
+        }
+
+        var module = realm.ParseModule("boom();", "main.js");
+        module.LoadRequestedModules();
+        module.Link();
+        Assert.Equal("Boom", Assert.Throws<InvalidOperationException>(() => module.Evaluate()).Message);
+        Assert.Equal(expected, engine.ToString(module.EvaluationError));
+        Assert.Throws<InvalidOperationException>(() => engine.Options.ExposeExceptionDetails = true);
     }
 
     // The examples of the documentation site (docs/JavaScriptEngine)

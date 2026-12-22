@@ -503,6 +503,7 @@ public sealed class JsEngineEmbeddingTests
             ModuleLoader = new NoModuleLoader(),
             Host = new JsHost(),
             EnableV8StackTraceApi = true,
+            ExposeExceptionDetails = true,
             AllowStringCompilation = false,
             EnableCompilation = false,
             CompilationThreshold = 7,

@@ -20,6 +20,7 @@ public sealed class JsEngineOptions
     // The copy of an engine: the options that configure the engine cannot change
     private bool _isEngineCopy;
     private bool _enableV8StackTraceApi;
+    private bool _exposeExceptionDetails;
     private bool _allowStringCompilation = true;
     private bool _enableCompilation = true;
     private int _compilationThreshold = DefaultCompilationThreshold;
@@ -109,6 +110,25 @@ public sealed class JsEngineOptions
         {
             EnsureNotEngineCopy();
             _enableV8StackTraceApi = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the scripts can read the type and the message of the .NET exceptions that stop them. When a .NET
+    /// exception that is not a <see cref="JsException"/> stops an async function, an async generator or a module, it goes to
+    /// the host, and the promise that the scripts can observe is rejected with an <c>Error</c>; when it is thrown by the
+    /// <see cref="ModuleLoader"/>, the import is rejected with a TypeError. By default, the message of these errors is
+    /// generic: the message of a .NET exception can contain a path, a connection string or other data that an untrusted
+    /// script must not read. Set it to true to debug scripts that you trust. The default is false.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The options are the ones of an engine (<see cref="JsEngine.Options"/>).</exception>
+    public bool ExposeExceptionDetails
+    {
+        get => _exposeExceptionDetails;
+        set
+        {
+            EnsureNotEngineCopy();
+            _exposeExceptionDetails = value;
         }
     }
 
@@ -293,6 +313,7 @@ public sealed class JsEngineOptions
             ModuleLoader = ModuleLoader,
             Host = Host,
             EnableV8StackTraceApi = EnableV8StackTraceApi,
+            ExposeExceptionDetails = ExposeExceptionDetails,
             AllowStringCompilation = AllowStringCompilation,
             EnableCompilation = EnableCompilation,
             CompilationThreshold = CompilationThreshold,

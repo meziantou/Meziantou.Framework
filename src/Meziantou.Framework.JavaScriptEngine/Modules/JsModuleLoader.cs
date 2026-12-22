@@ -16,9 +16,9 @@ public abstract class JsModuleLoader
     /// </summary>
     /// <remarks>
     /// An exception thrown by this method before the request is completed fails the request: a <see cref="JsException"/>
-    /// with its value, any other exception (e.g. a <see cref="FileNotFoundException"/>) with a TypeError that contains its
-    /// message. A <see cref="JsTerminationException"/>, or an exception thrown after the request is completed, goes to
-    /// the caller.
+    /// with its value, any other exception (e.g. a <see cref="FileNotFoundException"/>) with a TypeError (which contains
+    /// its message only when <see cref="JsEngineOptions.ExposeExceptionDetails"/> is true). A
+    /// <see cref="JsTerminationException"/>, or an exception thrown after the request is completed, goes to the caller.
     /// </remarks>
     protected internal abstract void LoadImportedModule(JsModuleLoadRequest request);
 
@@ -132,7 +132,7 @@ public sealed class JsModuleLoadRequest
         }
         catch (Exception ex) when (ex is not JsTerminationException && TryMarkCompleted())
         {
-            FinishOnEngineThread(module: null, default, "Cannot load the module '" + Specifier + "': " + ex.Message);
+            FinishOnEngineThread(module: null, default, "Cannot load the module '" + Specifier + "'" + (Realm.Engine.Options.ExposeExceptionDetails ? ": " + ex.Message : ""));
         }
     }
 

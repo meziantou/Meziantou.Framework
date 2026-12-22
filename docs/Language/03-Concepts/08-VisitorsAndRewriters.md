@@ -95,9 +95,26 @@ The `Visit…` methods of a rewriter return `SyntaxNode?`. Cast the result of `V
 Return `null` to remove an element of a list. In a separated list, the separator after the element goes with it, or the one before it for the last element, and so do their comments:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxRewriter_RemoveNulls;format=md-fenced-code-block;dedent=true -->
+```csharp
+private sealed class RemoveNulls : JsonSyntaxRewriter
+{
+    public override SyntaxNode? VisitJsonMember(JsonMemberSyntax node)
+        => node.Value.IsKind(SyntaxKind.JsonNullLiteral) ? null : base.VisitJsonMember(node);
+
+    public override SyntaxNode? VisitJsonLiteral(JsonLiteralSyntax node)
+        => node.IsKind(SyntaxKind.JsonNullLiteral) ? null : node;
+}
+```
 <!-- endref -->
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxTree_RemoveNullsUsage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var tree = JsonSyntaxTree.ParseText("""{ "a": 1, "b": null, "c": [null, 2] }""");
+
+var rewritten = new RemoveNulls().Visit(tree.GetRoot());
+
+Assert.Equal("""{ "a": 1, "c": [2] }""", rewritten?.ToFullString());
+```
 <!-- endref -->
 
 A part that has to be there, such as the value of a member, is kept when you return `null` for it. Returning a node that cannot be in the list throws an `InvalidOperationException`.

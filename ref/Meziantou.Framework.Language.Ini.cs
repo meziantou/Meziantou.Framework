@@ -135,6 +135,7 @@ namespace Meziantou.Framework.Language.Ini
 
     public class IniSyntaxRewriter : Meziantou.Framework.Language.Ini.IniSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Ini.IniSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitIniDocument(Meziantou.Framework.Language.Ini.IniDocumentSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitIniProperty(Meziantou.Framework.Language.Ini.IniPropertySyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitIniSection(Meziantou.Framework.Language.Ini.IniSectionSyntax node) => throw null;

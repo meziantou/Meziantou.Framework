@@ -507,7 +507,7 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
 
                 AddText(frame);
                 Unbind(frame);
-                if (!pending.TryPop(out frame!))
+                if (!pending.TryPop(out frame))
                     return root;
             }
         }

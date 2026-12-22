@@ -156,6 +156,7 @@ namespace Meziantou.Framework.Language.Json
 
     public class JsonSyntaxRewriter : Meziantou.Framework.Language.Json.JsonSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Json.JsonSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitJsonArray(Meziantou.Framework.Language.Json.JsonArraySyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitJsonDocument(Meziantou.Framework.Language.Json.JsonDocumentSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitJsonLiteral(Meziantou.Framework.Language.Json.JsonLiteralSyntax node) => throw null;

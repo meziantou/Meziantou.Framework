@@ -77,7 +77,6 @@ gives this tree, formatted here for reading:
       "start": 0,
       "length": 12
     },
-    "text": "true // yes\n",
     "children": [
       {
         "kind": "JsonTrueLiteral",
@@ -90,7 +89,6 @@ gives this tree, formatted here for reading:
           "start": 0,
           "length": 12
         },
-        "text": "true // yes\n",
         "children": [
           {
             "kind": "TrueKeyword",
@@ -199,23 +197,19 @@ Meziantou.Framework.Language.Tool syntax --input MissingValue.json --no-tokens -
   "root": {
     "kind": "JsonDocument",
     "type": "JsonDocumentSyntax",
-    "text": "{\"port\": }\n",
     "children": [
       {
         "kind": "JsonObject",
         "type": "JsonObjectSyntax",
-        "text": "{\"port\": }\n",
         "children": [
           {
             "kind": "JsonMember",
             "type": "JsonMemberSyntax",
-            "text": "\"port\": ",
             "children": [
               {
                 "kind": "JsonSkippedText",
                 "type": "JsonSkippedTextSyntax",
-                "isMissing": true,
-                "text": ""
+                "isMissing": true
               }
             ]
           }

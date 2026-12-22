@@ -168,6 +168,10 @@ public static class EditingFuzzTargets
         if (statements[index].ToFullString() is [.., '\\' or '^' or '`'])
             return;
 
+        // A line continuation that ends the script is not in the statement, and touches what is written in front of it
+        if (index == statements.Count - 1 && tree.GetRoot().EndOfFileToken.ToFullString() is ['\\' or '^' or '`', ..])
+            return;
+
         var updated = tree.GetRoot().InsertNodesAfter(statements[index], [Shell.SyntaxFactory.Command(dialect, "zzz")]).ToFullString();
         var parsed = ShellSyntaxTree.ParseText(updated, dialect).GetRoot().Statements.Statements;
 

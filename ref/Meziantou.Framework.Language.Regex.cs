@@ -725,6 +725,7 @@ namespace Meziantou.Framework.Language.Regex
 
     public class RegexSyntaxRewriter : Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Regex.RegexSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAlternation(Meziantou.Framework.Language.Regex.RegexAlternationSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAnchor(Meziantou.Framework.Language.Regex.RegexAnchorSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAnyCharacter(Meziantou.Framework.Language.Regex.RegexAnyCharacterSyntax node) => throw null;

@@ -30,10 +30,24 @@ internal sealed class DeltaDecoderStream : ReadOnlyStreamBase
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var read = _input.Read(buffer);
+        Revert(buffer[..read]);
+        return read;
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var read = await _input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        Revert(buffer.Span[..read]);
+        return read;
+    }
+
+    private void Revert(Span<byte> buffer)
+    {
         var history = _history;
         var distance = _distance;
         var position = _position;
-        for (var i = 0; i < read; i++)
+        for (var i = 0; i < buffer.Length; i++)
         {
             var value = (byte)(buffer[i] + history[(byte)(distance + position)]);
             buffer[i] = value;
@@ -41,7 +55,6 @@ internal sealed class DeltaDecoderStream : ReadOnlyStreamBase
         }
 
         _position = position;
-        return read;
     }
 
     protected override void Dispose(bool disposing)

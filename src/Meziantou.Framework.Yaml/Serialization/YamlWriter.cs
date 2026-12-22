@@ -519,6 +519,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
         }
 
         WriteValuePrefixForAlias();
+
+        // An alias has no tag: the one written for a value that turns out to be an alias is not the one of the next node
+        _pendingTag = null;
         Write('*');
         Write(alias);
         CompleteValueAfterScalar();

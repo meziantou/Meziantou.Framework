@@ -202,6 +202,50 @@ public sealed class YamlReaderBufferingTests
         Assert.Equal(YamlTokenType.None, reader.TokenType);
     }
 
+    // A mapping of a buffered node is read from the same events, with its own discriminators and its own tag removed
+    [Fact]
+    public void BufferCurrentNodeAndRemoveDiscriminator_ReadsAPartOfABufferedNode()
+    {
+        var reader = YamlReader.Create("- !a {$type: x, k: {n: 1}, child: !b {i: [1, 2], kind: y, $type: z, last: {m: 2}}, end: 3}\n- next\n", new YamlSerializerOptions());
+        reader.Read();
+        reader.Read();
+
+        var first = reader.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out var type);
+        Assert.Equal("x", type);
+        Assert.Equal("next", reader.ScalarValue);
+
+        first.Read();
+        Assert.Equal("!a", first.Tag);
+        var again = first.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: true, out type);
+        Assert.Null(type);
+        Assert.False(first.Read());
+
+        again.Read();
+        Assert.Null(again.Tag);
+        again.Read();
+        Assert.Equal("k", again.ScalarValue);
+        again.Read();
+        again.Skip();
+        Assert.Equal("child", again.ScalarValue);
+        again.Read();
+
+        var child = again.BufferCurrentNodeAndRemoveDiscriminator("$type", removeTag: false, out type);
+        Assert.Equal("z", type);
+        Assert.Equal("end", again.ScalarValue);
+        child.Read();
+        child = child.BufferCurrentNodeAndRemoveDiscriminator("kind", removeTag: true, out type);
+        Assert.Equal("y", type);
+
+        var tokens = new List<string>();
+        while (child.Read())
+        {
+            Assert.Null(child.Tag);
+            tokens.Add(child.ScalarValue ?? child.TokenType.ToString());
+        }
+
+        Assert.Equal(["StartMapping", "i", "StartSequence", "1", "2", "EndSequence", "last", "StartMapping", "m", "2", "EndMapping", "EndMapping"], tokens);
+    }
+
     [Fact]
     public void BufferCurrentNodeAndRemoveDiscriminator_RejectsADiscriminatorThatIsNotAScalarWhereItIs()
     {

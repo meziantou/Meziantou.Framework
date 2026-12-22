@@ -1,5 +1,8 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Meziantou.Framework.Yaml.Nodes;
 
 namespace Meziantou.Framework.Yaml.Serialization.Converters;
@@ -154,6 +157,10 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         }
 
         var contract = _contract ??= Contract.Create(typeof(T), writer);
+        if (contract.Polymorphism is not null && !typeof(T).IsValueType && TryWriteDerivedTypeWithConverter(writer, value, contract.Polymorphism))
+        {
+            return;
+        }
 
         // The runtime type decides whether the value is tracked: a struct declared as an interface is boxed, and the
         // box is not an identity worth preserving.
@@ -556,6 +563,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         var memberValues = new Dictionary<Member, BufferedMemberAssignment>();
         List<BufferedExtensionEntry>? extensionEntries = contract.ExtensionData is null ? null : new List<BufferedExtensionEntry>();
 
+        // The members whose current value is populated, which needs the instance: they are read once it is created
+        List<DeferredRead>? deferredReads = null;
+
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -572,7 +582,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             if (isMergeKey)
             {
                 explicitKeys ??= reader.CopyPropertyNameKeySet(seenKeys!);
-                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, ref deferredReads, explicitKeys, requiredSeen);
                 continue;
             }
 
@@ -624,18 +634,23 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (contract.TryGetMember(key, out var member))
             {
+                // A member that is ignored when reading is never assigned, and neither is a read-only member, whose key is
+                // not extension data either: the member is written with its own value.
+                if (member.ShouldIgnoreOnRead)
+                {
+                    reader.Skip();
+                    continue;
+                }
+
+                if ((reader.ReferenceReader is not null && deferredReads is { Count: > 0 }) || member.IsPopulated(reader, contract))
+                {
+                    DeferRead(reader, ref deferredReads, member, key, keyLocation);
+                    continue;
+                }
+
                 if (!member.CanWrite)
                 {
-                    if (contract.ExtensionData is not null)
-                    {
-                        var extValue = ReadExtensionDataValue(reader, contract.ExtensionData);
-                        extensionEntries!.Add(new BufferedExtensionEntry(key, extValue, keyLocation));
-                    }
-                    else
-                    {
-                        reader.Skip();
-                    }
-
+                    reader.Skip();
                     continue;
                 }
 
@@ -647,6 +662,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (contract.ExtensionData is not null)
             {
+                if (reader.ReferenceReader is not null && deferredReads is { Count: > 0 })
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 var extValue = ReadExtensionDataValue(reader, contract.ExtensionData);
                 extensionEntries!.Add(new BufferedExtensionEntry(key, extValue, keyLocation));
                 continue;
@@ -672,7 +693,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 continue;
             }
 
-            if (reader.Options.RespectRequiredConstructorParameters)
+            if (reader.Options.RespectRequiredConstructorParameters && !constructor.IsIgnored(i))
             {
                 throw YamlThrowHelper.ThrowMissingRequiredConstructorParameter(reader, mappingLocation.Start, typeof(T), constructor.GetParameterName(i));
             }
@@ -753,6 +774,23 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             }
         }
 
+        if (deferredReads is not null)
+        {
+            foreach (var deferredRead in deferredReads)
+            {
+                var deferredReader = deferredRead.Reader;
+                deferredReader.Read();
+                if (deferredRead.Member is { } deferredMember)
+                {
+                    ReadAndApplyMemberValue(deferredReader, instance, contract, deferredMember, deferredRead.Key, deferredRead.KeyLocation);
+                }
+                else
+                {
+                    ReadExtensionData(deferredReader, instance, contract.ExtensionData!, deferredRead.Key, deferredRead.KeyLocation);
+                }
+            }
+        }
+
         if (requiredSeen is not null)
         {
             List<string>? missing = null;
@@ -800,6 +838,27 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         => (!type.IsValueType || Nullable.GetUnderlyingType(type) is not null) &&
            !type.IsDefined(typeof(YamlConverterAttribute), inherit: false) &&
            !readerWriter.TryGetCustomConverter(type, out _);
+
+    /// <summary>Keeps the current node, to read it once the instance is created.</summary>
+    /// <remarks>
+    /// With <see cref="YamlReferenceHandling.Preserve"/>, the members and the extension data that follow a deferred node are
+    /// deferred too, so that an alias is read after the node of its anchor.
+    /// </remarks>
+    private static void DeferRead(YamlReader reader, ref List<DeferredRead>? deferredReads, Member? member, string key, YamlLocation keyLocation)
+    {
+        var nodeReader = reader.BufferCurrentNodeAndRemoveDiscriminator(discriminatorPropertyName: null, removeTag: false, out _);
+        deferredReads ??= [];
+
+        // The last value of a duplicated key replaces the others, as it does for the members that are not deferred
+        if (member is not null)
+        {
+            deferredReads.RemoveAll(read => ReferenceEquals(read.Member, member));
+        }
+
+        deferredReads.Add(new DeferredRead(member, key, keyLocation, nodeReader));
+    }
+
+    private readonly record struct DeferredRead(Member? Member, string Key, YamlLocation KeyLocation, YamlReader Reader);
 
     private static object? ReadBufferedMemberValue(YamlReader reader, Member member, YamlLocation keyLocation)
     {
@@ -1085,15 +1144,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (!member.CanWrite)
             {
-                if (contract.ExtensionData is not null)
-                {
-                    ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
-                }
-                else
-                {
-                    reader.Skip();
-                }
-
+                reader.Skip();
                 return;
             }
 
@@ -1190,15 +1241,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (!member.CanWrite)
         {
-            if (contract.ExtensionData is not null)
-            {
-                ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
-            }
-            else
-            {
-                reader.Skip();
-            }
-
+            // The key names a member, so its value is not extension data: it would be written twice
+            reader.Skip();
             return;
         }
 
@@ -1246,6 +1290,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         bool[] paramSeen,
         Dictionary<Member, BufferedMemberAssignment> memberValues,
         List<BufferedExtensionEntry>? extensionEntries,
+        ref List<DeferredRead>? deferredReads,
         HashSet<string> explicitKeys,
         bool[]? requiredSeen,
         YamlMergedMappingKeys? parentKeys = null)
@@ -1266,7 +1311,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, parentKeys);
+            ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -1282,7 +1327,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, parentKeys);
+                ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -1301,6 +1346,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         bool[] paramSeen,
         Dictionary<Member, BufferedMemberAssignment> memberValues,
         List<BufferedExtensionEntry>? extensionEntries,
+        ref List<DeferredRead>? deferredReads,
         HashSet<string> explicitKeys,
         bool[]? requiredSeen,
         YamlMergedMappingKeys? parentKeys)
@@ -1326,7 +1372,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, mergedKeys);
+                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, ref deferredReads, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
@@ -1372,18 +1418,23 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (contract.TryGetMember(key, out var member))
             {
+                // A member that is ignored when reading is never assigned, and neither is a read-only member, whose key is
+                // not extension data either: the member is written with its own value.
+                if (member.ShouldIgnoreOnRead)
+                {
+                    reader.Skip();
+                    continue;
+                }
+
+                if ((reader.ReferenceReader is not null && deferredReads is { Count: > 0 }) || member.IsPopulated(reader, contract))
+                {
+                    DeferRead(reader, ref deferredReads, member, key, keyLocation);
+                    continue;
+                }
+
                 if (!member.CanWrite)
                 {
-                    if (contract.ExtensionData is not null)
-                    {
-                        var extValue = ReadExtensionDataValue(reader, contract.ExtensionData);
-                        extensionEntries!.Add(new BufferedExtensionEntry(key, extValue, keyLocation));
-                    }
-                    else
-                    {
-                        reader.Skip();
-                    }
-
+                    reader.Skip();
                     continue;
                 }
 
@@ -1395,6 +1446,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (contract.ExtensionData is not null)
             {
+                if (reader.ReferenceReader is not null && deferredReads is { Count: > 0 })
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 var extValue = ReadExtensionDataValue(reader, contract.ExtensionData);
                 extensionEntries!.Add(new BufferedExtensionEntry(key, extValue, keyLocation));
                 continue;
@@ -1571,6 +1628,39 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         return (T?)value;
     }
 
+    /// <summary>
+    /// Writes a value whose runtime type is a registered derived type that is not written as an object, because it has a
+    /// converter or is a collection. The converter reads the value too, so the members of the type are not written instead.
+    /// </summary>
+    private static bool TryWriteDerivedTypeWithConverter(YamlWriter writer, object value, PolymorphismModel polymorphism)
+    {
+        var runtimeType = value.GetType();
+        if (runtimeType == typeof(T) || !polymorphism.TryGetDerivedTypeInfo(runtimeType, out var derivedInfo))
+        {
+            return false;
+        }
+
+        // Both the reflection-based converter of an object and the metadata of a context describe its keys
+        var converter = writer.GetConverter(runtimeType);
+        if (converter is IYamlUnionCaseShapeProvider)
+        {
+            return false;
+        }
+
+        if (polymorphism.EmitsPropertyDiscriminator && derivedInfo.Discriminator is not null)
+        {
+            throw new NotSupportedException($"The type discriminator property '{polymorphism.DiscriminatorPropertyName}' cannot be added to the value of the derived type '{runtimeType}', which is not written as an object. Use a tag discriminator (YamlTypeDiscriminatorStyle.Tag).");
+        }
+
+        if (polymorphism.EmitsTagDiscriminator && derivedInfo.Tag is not null)
+        {
+            writer.WriteTag(derivedInfo.Tag);
+        }
+
+        converter.Write(writer, value);
+        return true;
+    }
+
     private static void WritePolymorphic(YamlWriter writer, object value, Type runtimeType, Contract contract)
     {
         var polymorphism = contract.Polymorphism!;
@@ -1596,7 +1686,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         var skippedPropertyName = polymorphism.EmitsPropertyDiscriminator ? polymorphism.DiscriminatorPropertyName : null;
 
         var options = writer.Options;
-        var derivedContract = Contract.Create(runtimeType, writer);
+        var derivedContract = contract.GetDerivedContract(runtimeType, writer);
         var members = options.MappingOrder == YamlMappingOrderPolicy.Sorted
             ? derivedContract.MembersSorted
             : derivedContract.MembersDeclaration;
@@ -1712,6 +1802,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         private readonly bool _canMatchUtf8Keys;
         private readonly Func<YamlReaderWriterBase, ConstructorResolution> _resolveConstructor;
         private ConstructorResolution? _constructorResolution;
+        private ConcurrentDictionary<Type, Contract>? _derivedContracts;
 
         public Contract(
             Type declaringType,
@@ -1800,6 +1891,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             var preferredObjectCreationHandling = GetPreferredObjectCreationHandling(type, options);
             var nullabilityContext = options.RespectNullableAnnotations ? new NullabilityInfoContext() : null;
 
+            var constructorSetsRequiredMembers = DeserializationConstructorSetsRequiredMembers(type);
+
             var members = new List<Member>();
             var requiredMembers = new List<Member>();
             ExtensionDataInfo? extensionData = null;
@@ -1809,6 +1902,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             // contract keeps a single member per name and matches the order used by the source generator.
             var discoveredMembers = new List<MemberInfo?>();
             var discoveredMemberIndexByName = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            // The members that are never read, whose value must not be given to the constructor either
+            var ignoredMemberNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             MemberInfo? extensionDataMember = null;
             foreach (var currentType in GetTypeHierarchy(type))
             {
@@ -1829,7 +1925,13 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     var canRead = property.GetMethod is not null && (property.GetMethod.IsPublic || IsIncluded(property));
                     if (canRead)
                     {
-                        AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, property, isIgnored: GetIgnoreCondition(property, type) == YamlIgnoreCondition.Always);
+                        var isIgnored = GetIgnoreCondition(property, type) == YamlIgnoreCondition.Always;
+                        AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, property, isIgnored);
+                        UpdateIgnoredMemberNames(ignoredMemberNames, property, isIgnored);
+                    }
+                    else if (GetIgnoreCondition(property) == YamlIgnoreCondition.Always)
+                    {
+                        ignoredMemberNames.Add(property.Name);
                     }
                 }
 
@@ -1845,7 +1947,13 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     var canRead = IsIncluded(field) || ((options.IncludeFields || IsValueTuple(currentType)) && field.IsPublic);
                     if (canRead)
                     {
-                        AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, field, isIgnored: GetIgnoreCondition(field, type) == YamlIgnoreCondition.Always);
+                        var isIgnored = GetIgnoreCondition(field, type) == YamlIgnoreCondition.Always;
+                        AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, field, isIgnored);
+                        UpdateIgnoredMemberNames(ignoredMemberNames, field, isIgnored);
+                    }
+                    else if ((field.IsPublic ? GetIgnoreCondition(field, type) : GetIgnoreCondition(field)) == YamlIgnoreCondition.Always)
+                    {
+                        ignoredMemberNames.Add(field.Name);
                     }
                 }
             }
@@ -1913,7 +2021,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                             property.PropertyType,
                             property,
                             GetIgnoreCondition(property, type),
-                            IsRequired(property),
+                            IsRequired(property, constructorSetsRequiredMembers),
                             canWrite,
                             GetObjectCreationHandling(property),
                             mappingStyle,
@@ -1937,7 +2045,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                             field.FieldType,
                             field,
                             GetIgnoreCondition(field, type),
-                            IsRequired(field),
+                            IsRequired(field, constructorSetsRequiredMembers),
                             canWrite: !field.IsInitOnly,
                             GetObjectCreationHandling(field),
                             mappingStyle,
@@ -2031,6 +2139,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     {
                         instance = Activator.CreateInstance(type);
                     }
+                    catch (TargetInvocationException exception) when (exception.InnerException is not null)
+                    {
+                        // The exception of the constructor itself, as the generated code reports it
+                        ExceptionDispatchInfo.Throw(exception.InnerException);
+                        throw;
+                    }
                     catch (MissingMethodException exception)
                     {
                         throw new NotSupportedException($"Type '{type}' does not have a public parameterless constructor.", exception);
@@ -2057,7 +2171,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                                 throw new NotSupportedException($"Type '{type}' cannot be instantiated.");
                             }
 
-                            return selectedConstructor.Invoke(null)
+                            return selectedConstructor.Invoke(BindingFlags.DoNotWrapExceptions, binder: null, parameters: null, culture: null)
                                    ?? throw new NotSupportedException($"Type '{type}' could not be instantiated.");
                         });
                     }
@@ -2065,13 +2179,20 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     {
                         // A NullabilityInfoContext is not thread-safe, and the constructor can be resolved concurrently.
                         var constructorNullabilityContext = options.RespectNullableAnnotations ? new NullabilityInfoContext() : null;
-                        constructorModel = new ConstructorModel(selectedConstructor, type, members, constructorReaderWriter, constructorNullabilityContext);
+                        constructorModel = new ConstructorModel(selectedConstructor, type, members, ignoredMemberNames, constructorReaderWriter, constructorNullabilityContext);
                         createInstance = () => throw new NotSupportedException($"Type '{type}' must be deserialized using a parameterized constructor.");
                     }
                 }
 
                 return new ConstructorResolution(createInstance, constructorModel);
             }
+        }
+
+        /// <summary>Gets the contract of a registered derived type, which is created once.</summary>
+        public Contract GetDerivedContract(Type derivedType, YamlReaderWriterBase readerWriter)
+        {
+            var contracts = LazyInitializer.EnsureInitialized(ref _derivedContracts, static () => new ConcurrentDictionary<Type, Contract>());
+            return contracts.TryGetValue(derivedType, out var contract) ? contract : contracts.GetOrAdd(derivedType, Create(derivedType, readerWriter));
         }
 
         public bool TryGetMember(string name, out Member member) => _membersByName.TryGetValue(name, out member!);
@@ -2335,9 +2456,10 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         private readonly Type[] _parameterTypes;
         private readonly bool[] _parametersDisallowNull;
         private readonly YamlConverter?[] _parameterConverters;
+        private readonly bool[] _parametersIgnored;
         private readonly Dictionary<string, int> _parameterIndexByYamlName;
 
-        public ConstructorModel(ConstructorInfo constructor, Type declaringType, IReadOnlyList<Member> members, YamlReaderWriterBase readerWriter, NullabilityInfoContext? nullabilityContext)
+        public ConstructorModel(ConstructorInfo constructor, Type declaringType, IReadOnlyList<Member> members, HashSet<string> ignoredMemberNames, YamlReaderWriterBase readerWriter, NullabilityInfoContext? nullabilityContext)
         {
             ArgumentNullException.ThrowIfNull(constructor);
             ArgumentNullException.ThrowIfNull(declaringType);
@@ -2349,6 +2471,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             _parameterTypes = new Type[_parameters.Length];
             _parametersDisallowNull = new bool[_parameters.Length];
             _parameterConverters = new YamlConverter?[_parameters.Length];
+            _parametersIgnored = new bool[_parameters.Length];
 
             var clrNameToMember = new Dictionary<string, Member>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < members.Count; i++)
@@ -2365,6 +2488,15 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 var parameterName = parameter.Name ?? throw new NotSupportedException($"Constructor '{constructor}' defines a parameter without a name.");
 
                 var boundMember = clrNameToMember.GetValueOrDefault(parameterName);
+                _parameterTypes[i] = parameter.ParameterType;
+
+                // The parameter of a member that is not read has no key: it always gets its default value
+                if (boundMember is null ? ignoredMemberNames.Contains(parameterName) : boundMember.ShouldIgnoreOnRead)
+                {
+                    _parametersIgnored[i] = true;
+                    continue;
+                }
+
                 var yamlName = boundMember is not null
                     ? boundMember.Name
                     : declaredPolicy is not null
@@ -2377,7 +2509,6 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 }
 
                 _parameterIndexByYamlName.Add(yamlName, i);
-                _parameterTypes[i] = parameter.ParameterType;
                 _parametersDisallowNull[i] = DisallowNullOnDeserialize(nullabilityContext, parameter);
 
                 // The member a parameter binds to is written with its [YamlConverter] or [YamlNumberHandling], so the
@@ -2402,6 +2533,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         public YamlConverter? GetParameterConverter(int index) => _parameterConverters[index];
 
+        /// <summary>Gets a value indicating whether the parameter sets a member that is ignored when reading, so that the YAML cannot provide it.</summary>
+        public bool IsIgnored(int index) => _parametersIgnored[index];
+
         public bool TryGetDefaultValue(int index, out object? value)
         {
             var parameter = _parameters[index];
@@ -2425,7 +2559,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         public object CreateInstance(object?[] args)
         {
-            return _constructor.Invoke(args)
+            return _constructor.Invoke(BindingFlags.DoNotWrapExceptions, binder: null, args, culture: null)
                    ?? throw new NotSupportedException($"Constructor '{_constructor}' returned null.");
         }
     }
@@ -2776,6 +2910,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         private Action<object, object?>? _setter;
         private bool _getterResolved;
         private bool _setterResolved;
+        private object? _defaultValue;
 
         // The typed setter of the value that GetDirectSetter resolved
         private YamlTypedMemberSetter? _directSetter;
@@ -2929,6 +3064,14 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         public YamlObjectCreationHandling GetEffectiveObjectCreationHandling(YamlObjectCreationHandling preferredObjectCreationHandling)
             => ObjectCreationHandling ?? preferredObjectCreationHandling;
 
+        /// <summary>
+        /// Gets a value indicating whether the current value of the member is populated instead of being replaced, or whether
+        /// it must be reported that it cannot be.
+        /// </summary>
+        public bool IsPopulated(YamlReader reader, Contract contract)
+            => GetEffectiveObjectCreationHandling(contract.PreferredObjectCreationHandling) == YamlObjectCreationHandling.Populate &&
+               (ObjectCreationHandling == YamlObjectCreationHandling.Populate || (Converter ??= reader.GetConverter(MemberType)).CanPopulate(MemberType));
+
         public object? GetValue(object instance)
         {
             if (!_getterResolved)
@@ -2944,7 +3087,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (_property is not null)
             {
-                return _property.GetValue(instance);
+                return _property.GetValue(instance, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
             }
 
             return _field!.GetValue(instance);
@@ -3009,7 +3152,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (_property is not null)
             {
-                _property.SetValue(instance, value);
+                _property.SetValue(instance, value, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
                 return;
             }
 
@@ -3052,8 +3195,10 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
                     if (MemberType.IsValueType)
                     {
-                        var defaultValue = Activator.CreateInstance(MemberType);
-                        return value.Equals(defaultValue);
+                        // The default value of a nullable type is null, and a value type is not created by its constructor,
+                        // which can set members
+                        return Nullable.GetUnderlyingType(MemberType) is null &&
+                               value.Equals(_defaultValue ??= RuntimeHelpers.GetUninitializedObject(MemberType));
                     }
 
                     return false;
@@ -3214,17 +3359,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new NotSupportedException($"Extension data mapping value must be a '{typeof(YamlNode)}'.");
                 }
 
-                var element = (YamlNode?)value;
-                for (var i = 0; i < mapping.Count; i++)
-                {
-                    if (mapping[i].Key is YamlValue keyValue && string.Equals(keyValue.Value, key, StringComparison.Ordinal))
-                    {
-                        mapping[i] = new KeyValuePair<YamlNode, YamlNode?>(mapping[i].Key, element);
-                        return;
-                    }
-                }
-
-                mapping.Add(new YamlValue(key), element);
+                mapping[key] = (YamlNode?)value;
                 return;
             }
 
@@ -3428,14 +3563,14 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
     private static YamlIgnoreCondition? GetDeclaredIgnoreCondition(Type type)
         => type.GetCustomAttribute<YamlIgnoreAttribute>(inherit: true)?.Condition;
 
-    private static bool IsRequired(MemberInfo member)
+    private static bool IsRequired(MemberInfo member, bool constructorSetsRequiredMembers = false)
     {
         if (Attribute.IsDefined(member, typeof(YamlRequiredAttribute), inherit: true))
         {
             return true;
         }
 
-        if (member.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: false))
+        if (!constructorSetsRequiredMembers && member.IsDefined(typeof(RequiredMemberAttribute), inherit: false))
         {
             return true;
         }
@@ -3499,6 +3634,19 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         indexByName.Add(member.Name, members.Count);
         members.Add(entry);
+    }
+
+    private static void UpdateIgnoredMemberNames(HashSet<string> ignoredMemberNames, MemberInfo member, bool isIgnored)
+    {
+        // A member replaces the one it overrides or hides
+        if (isIgnored)
+        {
+            ignoredMemberNames.Add(member.Name);
+        }
+        else
+        {
+            ignoredMemberNames.Remove(member.Name);
+        }
     }
 
     private static MemberInfo SelectExtensionDataMember(Type type, MemberInfo? existing, MemberInfo candidate)
@@ -3688,6 +3836,36 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         }
 
         throw new NotSupportedException($"Type '{type}' defines multiple public constructors. Use '{typeof(YamlConstructorAttribute)}' to select the constructor to use for deserialization.");
+    }
+
+    /// <summary>
+    /// Indicates the deserialization constructor of <paramref name="type"/> declares that it sets the members with the
+    /// <c>required</c> modifier, which the YAML then does not have to provide.
+    /// </summary>
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070",
+        Justification = "Constructor selection uses reflection and is only exercised by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
+    private static bool DeserializationConstructorSetsRequiredMembers(Type type)
+    {
+        // Only a type that has or inherits a required member is marked with the attribute
+        if (!type.IsDefined(typeof(RequiredMemberAttribute), inherit: false))
+        {
+            return false;
+        }
+
+        ConstructorInfo? constructor;
+        try
+        {
+            constructor = SelectDeserializationConstructor(type) ?? type.GetConstructor(Type.EmptyTypes);
+        }
+        catch (NotSupportedException)
+        {
+            // The error is reported when the type is read: the type can still be written
+            return false;
+        }
+
+        return constructor is not null && constructor.IsDefined(typeof(SetsRequiredMembersAttribute), inherit: false);
     }
 
     private static string GetMemberName(MemberInfo member, Type declaringType, YamlReaderWriterBase readerWriter)

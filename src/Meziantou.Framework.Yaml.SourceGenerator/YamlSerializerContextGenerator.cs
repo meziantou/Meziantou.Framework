@@ -2759,7 +2759,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var objectCreationHandling = GetObjectCreationHandling(knownTypes, member);
         var (blockSequenceMappingStyle, blockSequenceSequenceStyle) = GetBlockSequenceItemStyles(knownTypes, member);
         var stringStyle = GetStringStyle(knownTypes, member);
-        var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
+        var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true } && !DeserializationConstructorSetsRequiredMembers(knownTypes, declaringType);
         var isRequired = isRequiredKeyword || HasAttribute(knownTypes, member, knownTypes.YamlRequiredAttribute);
         var isIgnoredOnRead = memberIgnoreCondition == IgnoreWhenReading;
         var isInitOnly = member is IPropertySymbol property && IsInitOnlyProperty(property);
@@ -2840,8 +2840,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// </summary>
     internal static bool HasRequiredMembersNotSetByConstructor(INamedTypeSymbol type, IMethodSymbol constructor)
     {
-        // The attribute is matched by name, as the compiler does: an assembly can declare its own copy
-        if (constructor.GetAttributes().Any(static attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute")))
+        if (SetsRequiredMembers(constructor))
         {
             return false;
         }
@@ -2856,6 +2855,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         return false;
     }
+
+    /// <summary>
+    /// Indicates the deserialization constructor of <paramref name="type"/> declares that it sets the <c>required</c>
+    /// members, which the YAML then does not have to provide.
+    /// </summary>
+    private static bool DeserializationConstructorSetsRequiredMembers(KnownTypes knownTypes, INamedTypeSymbol type)
+    {
+        if (type.IsAbstract || !TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _))
+        {
+            return false;
+        }
+
+        // A value type is created with its parameterless constructor when it declares one
+        constructor ??= type.InstanceConstructors.FirstOrDefault(static candidate => candidate is { DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 });
+        return constructor is not null && SetsRequiredMembers(constructor);
+    }
+
+    // The attribute is matched by name, as the compiler does: an assembly can declare its own copy
+    private static bool SetsRequiredMembers(IMethodSymbol constructor)
+        => constructor.GetAttributes().Any(static attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute"));
 
     /// <summary>
     /// Gets the deserialization constructor of <paramref name="type"/> when the generated context cannot invoke it directly.
@@ -3680,6 +3699,45 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         return members.Where(static member => member is not null).Select(static member => member!).ToImmutableArray();
+    }
+
+    /// <summary>
+    /// Gets the names of the members that are never read, whose value must not be given to a constructor parameter either.
+    /// </summary>
+    private static HashSet<string> GetIgnoredMemberNames(KnownTypes knownTypes, INamedTypeSymbol type)
+    {
+        var declaredIgnoreCondition = GetDeclaredIgnoreCondition(knownTypes, type);
+        var hierarchy = new Stack<INamedTypeSymbol>();
+        for (INamedTypeSymbol? current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            hierarchy.Push(current);
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var current in hierarchy)
+        {
+            foreach (var member in current.GetMembers())
+            {
+                if (member.IsStatic || member is not (IPropertySymbol { IsIndexer: false } or IFieldSymbol))
+                {
+                    continue;
+                }
+
+                var isPublic = member is IPropertySymbol property ? property.GetMethod is { DeclaredAccessibility: Accessibility.Public } : member.DeclaredAccessibility == Accessibility.Public;
+                var canRead = isPublic || HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
+                if (IsIgnoredAlways(knownTypes, member, canRead ? declaredIgnoreCondition : null))
+                {
+                    names.Add(member.Name);
+                }
+                else if (canRead)
+                {
+                    // A member replaces the one it overrides or hides
+                    names.Remove(member.Name);
+                }
+            }
+        }
+
+        return names;
     }
 
     private static void AddSerializableMember(List<ISymbol?> members, Dictionary<string, int> indexByClrName, ISymbol member, bool isIgnored)

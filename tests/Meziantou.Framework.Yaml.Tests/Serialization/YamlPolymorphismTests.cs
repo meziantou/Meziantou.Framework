@@ -1699,6 +1699,173 @@ public class YamlPolymorphismTests
     {
     }
 
+    // The converter of the derived type reads the value, so it writes it too
+    [Fact]
+    public void ADerivedTypeWithAConverterIsWrittenByIt()
+    {
+        var options = new YamlSerializerOptions { PolymorphismOptions = new YamlPolymorphismOptions { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag } };
+        var yaml = YamlSerializer.Serialize<ConverterPet>(new ConverterFish { Name = "a" }, options);
+        Assert.Equal("!fish\nfish: a\n", yaml);
+        Assert.Equal("a", Assert.IsType<ConverterFish>(YamlSerializer.Deserialize<ConverterPet>(yaml, options)).Name);
+
+        options = options with { ReferenceHandling = YamlReferenceHandling.Preserve };
+        var fish = new ConverterFish { Name = "a" };
+        Assert.Equal(2, YamlSerializer.Serialize<List<ConverterPet>>([fish, fish], options).Split("fish: a").Length - 1);
+    }
+
+    [Theory]
+    [InlineData(YamlTypeDiscriminatorStyle.Property)]
+    [InlineData(YamlTypeDiscriminatorStyle.Both)]
+    public void ADerivedTypeWithAConverterCannotHaveADiscriminatorProperty(YamlTypeDiscriminatorStyle style)
+    {
+        var options = new YamlSerializerOptions { PolymorphismOptions = new YamlPolymorphismOptions { DiscriminatorStyle = style } };
+
+        var exception = Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize<ConverterPet>(new ConverterFish { Name = "a" }, options));
+        Assert.Contains("$type", exception.Message);
+        Assert.Equal("$type: cat\nName: b\n", YamlSerializer.Serialize<ConverterPet>(new ConverterCat { Name = "b" }, options).Replace("!cat\n", "", StringComparison.Ordinal));
+    }
+
+    // The items of a derived collection are written, and the alias of a repeated value has no tag
+    [Fact]
+    public void ADerivedCollectionIsWrittenAsACollection()
+    {
+        var options = new YamlSerializerOptions
+        {
+            PolymorphismOptions = new YamlPolymorphismOptions { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag },
+            ReferenceHandling = YamlReferenceHandling.Preserve,
+        };
+        var items = new CollectionShape { 1, 2 };
+
+        var yaml = YamlSerializer.Serialize<Dictionary<string, ICollectionShape>>(new() { ["a"] = items, ["b"] = items }, options);
+        Assert.Contains("!items", yaml);
+        Assert.Contains("- 1\n", yaml);
+        Assert.EndsWith("b: *id002\n", yaml);
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(CollectionShape), "items", Tag = "!items")]
+    private interface ICollectionShape;
+
+    private sealed class CollectionShape : List<int>, ICollectionShape;
+
+    // The members of the derived type are not discovered again for each value
+    [Fact]
+    public void WritingManyDerivedValuesDoesNotCreateTheirContractAgain()
+    {
+        var options = new YamlSerializerOptions();
+        List<ConverterPet> one = [new ConverterCat { Name = "a" }];
+        var many = Enumerable.Repeat(one[0], 101).ToList();
+
+        var allocated = Math.Max(0, GetAllocatedBytes(many) - GetAllocatedBytes(one)) / 100;
+        Assert.True(allocated < 500, $"Allocated {allocated} bytes for each value");
+
+        long GetAllocatedBytes(List<ConverterPet> values)
+        {
+            var result = long.MaxValue;
+            for (var i = 0; i < 5; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                YamlSerializer.Serialize(values, options);
+                result = Math.Min(result, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            return result;
+        }
+    }
+
+    // Each level reads its discriminator from the events that the outermost level buffered, instead of copying them again
+    [Fact]
+    public void NestedPolymorphicValuesAreBufferedOnce()
+    {
+        var options = new YamlSerializerOptions();
+        var items = string.Join(',', Enumerable.Repeat("1", 5000));
+        var shallow = GetAllocatedBytes(1);
+        var deep = GetAllocatedBytes(40);
+        Assert.True(deep < shallow * 2, $"Allocated {shallow} bytes at depth 1 and {deep} bytes at depth 40");
+
+        long GetAllocatedBytes(int depth)
+        {
+            var yaml = string.Concat(Enumerable.Repeat("{Child: ", depth)) + "{$type: list, Items: [" + items + "]}" + new string('}', depth);
+            var result = long.MaxValue;
+            for (var i = 0; i < 4; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                var value = YamlSerializer.Deserialize<BufferedNode>(yaml, options)!;
+                result = Math.Min(result, GC.GetAllocatedBytesForCurrentThread() - before);
+                for (var j = 0; j < depth; j++)
+                {
+                    value = value.Child!;
+                }
+
+                Assert.Equal(5000, Assert.IsType<BufferedListNode>(value).Items!.Count);
+            }
+
+            return result;
+        }
+    }
+
+    // The siblings are read from the events of the parent: the level of each one is closed before the next one
+    [Theory]
+    [InlineData(YamlReferenceHandling.None)]
+    [InlineData(YamlReferenceHandling.Preserve)]
+    public void PolymorphicSiblingsInBufferedNodeDoNotAddUpToMaxDepth(YamlReferenceHandling referenceHandling)
+    {
+        var options = new YamlSerializerOptions { MaxDepth = 6, ReferenceHandling = referenceHandling };
+        var yaml = "{$type: list, Children: [" + string.Join(", ", Enumerable.Repeat("{$type: list, Child: {$type: list, Items: [1]}}", 50)) + "]}";
+        var value = Assert.IsType<BufferedListNode>(YamlSerializer.Deserialize<BufferedNode>(yaml, options));
+        Assert.Equal(50, value.Children!.Count);
+        Assert.All(value.Children, child => Assert.Equal([1], Assert.IsType<BufferedListNode>(child.Child).Items!));
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(BufferedListNode), "list")]
+    private class BufferedNode
+    {
+        public List<BufferedNode>? Children { get; set; }
+
+        public BufferedNode? Child { get; set; }
+    }
+
+    private sealed class BufferedListNode : BufferedNode
+    {
+        public List<int>? Items { get; set; }
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(ConverterFish), "fish", Tag = "!fish")]
+    [YamlDerivedType(typeof(ConverterCat), "cat", Tag = "!cat")]
+    private abstract class ConverterPet
+    {
+        public string? Name { get; set; }
+    }
+
+    private sealed class ConverterCat : ConverterPet;
+
+    [YamlConverter(typeof(FishConverter))]
+    private sealed class ConverterFish : ConverterPet;
+
+    private sealed class FishConverter : YamlConverter<ConverterFish>
+    {
+        public override ConverterFish Read(YamlReader reader)
+        {
+            reader.Read();
+            Assert.Equal("fish", reader.ScalarValue);
+            reader.Read();
+            var name = reader.ScalarValue;
+            reader.Read();
+            reader.Read();
+            return new ConverterFish { Name = name };
+        }
+
+        public override void Write(YamlWriter writer, ConverterFish value)
+        {
+            writer.WriteStartMapping();
+            writer.WritePropertyName("fish");
+            writer.WriteScalar(value.Name);
+            writer.WriteEndMapping();
+        }
+    }
+
     [Fact]
     public void RegisteringTheSameDerivedTypeTwiceThrows()
     {

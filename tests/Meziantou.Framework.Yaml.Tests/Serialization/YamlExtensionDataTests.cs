@@ -37,6 +37,47 @@ public sealed class YamlExtensionDataTests
         Assert.Equal("test", value.Extra["C"]);
     }
 
+    // The key names a member: as extension data, it would be written a second time
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_ReadOnlyMemberIsNotExtensionData(bool useSourceGeneration)
+    {
+        const string Yaml = "Computed: 1\nOther: 2\nNull: null\n";
+
+        var value = Read<ReadOnlyMemberExtensionDataModel>(Yaml, useSourceGeneration)!;
+        Assert.Equal(["Other"], value.Extra.Keys);
+        Assert.Equal(["Other"], Read<ReadOnlyMemberExtensionDataModel>("<<: {Computed: 1, Other: 2}\n", useSourceGeneration, new YamlSerializerOptions { Schema = YamlSchemaKind.Extended })!.Extra.Keys);
+
+        var parameterized = Read<ReadOnlyMemberExtensionDataParameterModel>("Name: a\n" + Yaml, useSourceGeneration)!;
+        Assert.Equal(["Other"], parameterized.Extra.Keys);
+        Assert.Equal(["Other"], Read<ReadOnlyMemberExtensionDataParameterModel>("<<: {Name: a, Computed: 1, Other: 2}\n", useSourceGeneration, new YamlSerializerOptions { Schema = YamlSchemaKind.Extended })!.Extra.Keys);
+    }
+
+    // The entry of a key is found with the index of the mapping, instead of comparing the key with those of the other entries
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_ManyKeysIntoYamlMapping_KeepsTheLastValueOfAKey(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
+        var yaml = string.Concat(Enumerable.Range(0, 2000).Select(i => $"key{i}: {i}\n")) + "key5: last\n";
+
+        foreach (var extra in new[] { Read<MappingExtensionDataContextModel>(yaml, useSourceGeneration, options)!.Extra!, Read<MappingExtensionDataParameterModel>("Name: a\n" + yaml, useSourceGeneration, options)!.Extra! })
+        {
+            Assert.Equal(2000, extra.Count);
+            Assert.Equal("last", ((YamlValue)extra["key5"]!).Value);
+            Assert.Equal("key5", ((YamlValue)extra[5].Key).Value);
+            Assert.Equal("1999", ((YamlValue)extra["key1999"]!).Value);
+        }
+    }
+
+    private static T? Read<T>(string yaml, bool useSourceGeneration, YamlSerializerOptions? options = null)
+    {
+        options ??= new YamlSerializerOptions();
+        return useSourceGeneration ? YamlSerializer.Deserialize<T>(yaml, new ExtensionDataMemberContext(options)) : YamlSerializer.Deserialize<T>(yaml, options);
+    }
+
     [Fact]
     public void Serialize_EmitsExtensionDataDictionaryEntries()
     {
@@ -294,5 +335,58 @@ public sealed class YamlExtensionDataTests
 
         [YamlExtensionData]
         public IReadOnlyDictionary<string, object?>? Extra { get; }
+    }
+}
+
+#pragma warning disable MA0048 // File name must match type name
+internal sealed class ReadOnlyMemberExtensionDataModel
+{
+    public int Computed => 42;
+
+    public string? Null { get; }
+
+    [YamlExtensionData]
+    public Dictionary<string, object?> Extra { get; set; } = [];
+}
+
+internal sealed class ReadOnlyMemberExtensionDataParameterModel(string name)
+{
+    public string Name { get; } = name;
+
+    public int Computed => 42;
+
+    public string? Null { get; }
+
+    [YamlExtensionData]
+    public Dictionary<string, object?> Extra { get; set; } = [];
+}
+
+internal sealed class MappingExtensionDataContextModel
+{
+    [YamlExtensionData]
+    public YamlMapping? Extra { get; set; }
+}
+
+internal sealed class MappingExtensionDataParameterModel(string name)
+{
+    public string Name { get; } = name;
+
+    [YamlExtensionData]
+    public YamlMapping? Extra { get; set; }
+}
+
+[YamlSerializable(typeof(ReadOnlyMemberExtensionDataModel))]
+[YamlSerializable(typeof(ReadOnlyMemberExtensionDataParameterModel))]
+[YamlSerializable(typeof(MappingExtensionDataContextModel))]
+[YamlSerializable(typeof(MappingExtensionDataParameterModel))]
+internal sealed partial class ExtensionDataMemberContext : YamlSerializerContext
+{
+    public ExtensionDataMemberContext()
+    {
+    }
+
+    public ExtensionDataMemberContext(YamlSerializerOptions options)
+        : base(options)
+    {
     }
 }

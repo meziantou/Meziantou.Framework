@@ -23,8 +23,8 @@ foreach (var attachment in message.Attachments)
 <!-- endref -->
 
 - The MAPI properties come from the attributes `attMsgProps`, `attRecipTable` and `attAttachment`. The attributes of the old versions of Microsoft Mail (`attSubject`, `attBody`, `attAttachTitle`, `attAttachData`, `attFrom`, the dates and the priority) give the properties the stream does not have, and the class `IPM.Microsoft Mail.Note` is read as `IPM.Note`.
-- The 8-bit strings are in the code page of the stream (`attOemCodepage`).
-- [PstReadOptions.VerifyChecksums](cref:Meziantou.Framework.Email.Storage.PstReadOptions.VerifyChecksums) checks the checksum of each attribute; some writers compute them wrong, so set it to `false` to read their streams. [MaxPropertySize](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxPropertySize) limits the size of a property, and [MaxEmbeddedMessageDepth](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxEmbeddedMessageDepth) the depth of the embedded messages. A malformed stream throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException).
+- The 8-bit strings are in the code page of the stream (`attOemCodepage`), or in [PstReadOptions.DefaultCodePage](cref:Meziantou.Framework.Email.Storage.PstReadOptions.DefaultCodePage) when it does not give one.
+- [PstReadOptions.VerifyChecksums](cref:Meziantou.Framework.Email.Storage.PstReadOptions.VerifyChecksums) checks the checksum of each attribute; some writers compute them wrong, so set it to `false` to read their streams. [MaxPropertySize](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxPropertySize) limits the size of a property, [MaxEmbeddedMessageDepth](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxEmbeddedMessageDepth) the depth of the embedded messages, and [MaxEmbeddedMessageCount](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxEmbeddedMessageCount) their number. A malformed stream throws an [InvalidEmailDataException](cref:Meziantou.Framework.Email.InvalidEmailDataException).
 
 ## Write a stream
 

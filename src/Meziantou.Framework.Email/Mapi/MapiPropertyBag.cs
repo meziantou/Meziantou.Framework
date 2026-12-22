@@ -60,14 +60,14 @@ public sealed class MapiPropertyBag
         _named[name] = new Entry(0, type, value);
     }
 
-    /// <summary>Returns the value of a tagged property.</summary>
+    /// <summary>Returns the value of a tagged property. A large value copied from another file (<see cref="MapiMessageBuilder.FromMessage"/>) is read from this file, which must still be open.</summary>
     /// <param name="id">The identifier of the property.</param>
-    /// <returns>The value, or <see langword="null"/> when the property is not set.</returns>
+    /// <returns>The value, as it was set (a <see cref="Stream"/> for a content set from a stream), or <see langword="null"/> when the property is not set.</returns>
     public object? Get(ushort id) => _tagged.TryGetValue(id, out var entry) ? GetEntryValue(entry) : null;
 
-    /// <summary>Returns the value of a named property.</summary>
+    /// <summary>Returns the value of a named property. A large value copied from another file (<see cref="MapiMessageBuilder.FromMessage"/>) is read from this file, which must still be open.</summary>
     /// <param name="name">The name of the property.</param>
-    /// <returns>The value, or <see langword="null"/> when the property is not set.</returns>
+    /// <returns>The value, as it was set (a <see cref="Stream"/> for a content set from a stream), or <see langword="null"/> when the property is not set.</returns>
     public object? Get(MapiNamedProperty name) => _named.TryGetValue(name, out var entry) ? GetEntryValue(entry) : null;
 
     /// <summary>Removes a tagged property.</summary>
@@ -139,9 +139,17 @@ public sealed class MapiPropertyBag
     private static object? GetEntryValue(Entry entry) => entry.Value switch
     {
         RawValue raw => PropertyValueCodec.Decode(entry.Type, raw.Bytes, PstContext.GetEncoding(1252)),
-        Func<Stream> => null,
+        Func<Stream> openStream => ReadStream(openStream),
         var value => value,
     };
+
+    private static byte[] ReadStream(Func<Stream> openStream)
+    {
+        using var stream = openStream();
+        using var result = new MemoryStream();
+        stream.CopyTo(result);
+        return result.ToArray();
+    }
 
     private static WriterProperty EncodeEntry(ushort id, Entry entry, Encoding string8Encoding, bool ansi)
     {

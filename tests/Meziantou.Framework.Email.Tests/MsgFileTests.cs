@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Meziantou.Framework.Email.Fuzz;
 using Meziantou.Framework.Email.Internals.Cfb;
 
 namespace Meziantou.Framework.Email.Tests;
@@ -198,6 +199,155 @@ public sealed class MsgFileTests
         var embedded = item.Attachments[0].GetEmbeddedMessage()!.Attachments[0].GetEmbeddedMessage()!.Attachments[0].GetEmbeddedMessage()!;
         Assert.Equal("3", embedded.Subject);
         Assert.Throws<EmailResourceLimitException>(() => embedded.Attachments[0].GetEmbeddedMessage());
+    }
+
+    [Fact]
+    public void EmbeddedMessages_CountLimit()
+    {
+        var message = new MapiMessageBuilder { Subject = "outer" };
+        for (var i = 0; i < 3; i++)
+        {
+            var child = new MapiMessageBuilder { Subject = "child" };
+            child.Attachments.Add(MapiAttachmentBuilder.FromMessage(new MapiMessageBuilder { Subject = "inner" }));
+            message.Attachments.Add(MapiAttachmentBuilder.FromMessage(child));
+        }
+
+        // 3 messages that each have a message. A message that is read again is not counted again.
+        var bytes = MsgFile.ToByteArray(message);
+        var item = MsgFile.Load(bytes, new PstReadOptions { MaxEmbeddedMessageCount = 6 });
+        Assert.HasCount(3, MapiMessageBuilder.FromMessage(item).Attachments);
+        Assert.HasCount(3, MapiMessageBuilder.FromMessage(item).Attachments);
+        Assert.HasCount(3, EmailMessage.FromMapi(item).Attachments);
+
+        item = MsgFile.Load(bytes, new PstReadOptions { MaxEmbeddedMessageCount = 5 });
+        Assert.Throws<EmailResourceLimitException>(() => MapiMessageBuilder.FromMessage(item));
+    }
+
+    [Fact]
+    public void CompoundFile_StoragesWithTheSameChildren_Throws()
+    {
+        // 2^30 messages in a small file
+        var item = MsgFile.Load(MalformedFiles.MsgWithSharedStorages(30));
+        Assert.Throws<InvalidEmailDataException>(() => MapiMessageBuilder.FromMessage(item));
+
+        item = MsgFile.Load(MalformedFiles.MsgWithSharedStorages(30));
+        Assert.Throws<InvalidEmailDataException>(() => EmailMessage.FromMapi(item));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NamedProperties_SharedNames(bool overlap)
+    {
+        // The names of the 7,000 entries would need 100 MB when each one is decoded
+        var bytes = MalformedFiles.MsgWithSharedNames(count: 7000, nameLength: 4000, overlap);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("a", MsgFile.Load(bytes).Subject);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
+    /// <summary>[MS-OXMSG] 2.4.2.2: the size of a string is the size of its stream plus the size of a terminator that is not in the stream, and the reserved field of an embedded message is 1.</summary>
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void PropertyStream_SizesAndReserved(string fileName)
+    {
+        var original = File.ReadAllBytes(GetPath(fileName));
+
+        // This file has the terminators in its streams
+        if (fileName is not "poi-simple_test_msg.msg")
+        {
+            AssertPropertyStreams(CompoundFile.Read(original, long.MaxValue).Root, headerSize: 32);
+        }
+
+        var written = MsgFile.ToByteArray(MapiMessageBuilder.FromMessage(MsgFile.Load(original)));
+        Assert.True(AssertPropertyStreams(CompoundFile.Read(written, long.MaxValue).Root, headerSize: 32) > 0);
+    }
+
+    [Fact]
+    public void PropertyStream_EmptyString()
+    {
+        // Outlook does not open a file with an empty stream for a string
+        var root = CompoundFile.Read(MsgFile.ToByteArray(new MapiMessageBuilder { Subject = "a", Body = "" }), long.MaxValue).Root;
+        Assert.Equal(new byte[2], root.GetChild("__substg1.0_1000001F")!.ReadStream());
+        Assert.Equal("", MsgFile.Load(MsgFile.ToByteArray(new MapiMessageBuilder { Subject = "a", Body = "" })).Body);
+        AssertPropertyStreams(root, headerSize: 32);
+    }
+
+    /// <summary>Checks the property streams of an object and of the objects it contains, and returns the number of strings.</summary>
+    private static int AssertPropertyStreams(CfbEntry storage, int headerSize)
+    {
+        var count = 0;
+        var properties = storage.GetChild("__properties_version1.0")!.ReadStream();
+        for (var offset = headerSize; offset + 16 <= properties.Length; offset += 16)
+        {
+            var tag = BitConverter.ToUInt32(properties, offset);
+            var size = BitConverter.ToInt32(properties, offset + 8);
+            var type = (MapiPropertyType)(tag & 0xFFFF);
+            var stream = storage.GetChild("__substg1.0_" + tag.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+            if (type is MapiPropertyType.Unicode or MapiPropertyType.String8)
+            {
+                Assert.Equal(size, stream!.ReadStream().Length + (type is MapiPropertyType.Unicode ? 2 : 1));
+                count++;
+            }
+            else if (type is MapiPropertyType.ObjectReference)
+            {
+                Assert.Equal(1, BitConverter.ToInt32(properties, offset + 12));
+            }
+        }
+
+        foreach (var child in storage.Children.Values.Where(child => child.IsStorage && child.Name != "__nameid_version1.0"))
+        {
+            count += AssertPropertyStreams(child, child.Name.StartsWith("__substg1.0_", StringComparison.Ordinal) ? 24 : 8);
+        }
+
+        return count;
+    }
+
+    [Fact]
+    public void CompoundFile_InvalidMiniStreamCutoff_Throws()
+    {
+        var bytes = MsgFile.ToByteArray(new MapiMessageBuilder { Subject = "a" });
+        Assert.Equal(4096, BitConverter.ToInt32(bytes, 56));
+        BitConverter.GetBytes(int.MaxValue).CopyTo(bytes, 56);
+        Assert.Throws<InvalidEmailDataException>(() => MsgFile.Load(bytes));
+    }
+
+    [Fact]
+    public void CompoundFile_StreamLargerThanTheMiniStream_Throws()
+    {
+        var root = new CfbWriterStorage("Root Entry");
+        root.AddStream("small", [1, 2, 3]);
+        using var stream = new MemoryStream();
+        CompoundFileWriter.Write(root, stream);
+        var bytes = stream.ToArray();
+
+        // The entry of the stream is after the one of the root storage: its size is at the offset 120
+        var directory = (BitConverter.ToInt32(bytes, 48) + 1) * 512;
+        Assert.Equal(3, BitConverter.ToInt32(bytes, directory + 128 + 120));
+        BitConverter.GetBytes(4000).CopyTo(bytes, directory + 128 + 120);
+        var entry = CompoundFile.Read(bytes, long.MaxValue).Root.GetChild("small")!;
+        Assert.Throws<InvalidEmailDataException>(() => entry.ReadStream());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(70_000)]
+    public void BodyHtml_OfCopiedMessage(int padding)
+    {
+        // A value larger than 64 KB is copied from the source when the copy is written
+        var html = "caf\u00E9" + new string('x', padding);
+        var message = new MapiMessageBuilder { Subject = "a" };
+        message.Properties.Set(new MapiPropertyTag(0x3FDE, MapiPropertyType.Integer32), 1252);
+        message.Properties.Set(new MapiPropertyTag(0x1013, MapiPropertyType.Binary), Encoding.Latin1.GetBytes(html));
+        Assert.Equal(html, message.BodyHtml);
+
+        var copy = MapiMessageBuilder.FromMessage(MsgFile.Load(MsgFile.ToByteArray(message)));
+        Assert.Equal(html, copy.BodyHtml);
+        Assert.Equal(Encoding.Latin1.GetBytes(html), Assert.IsType<byte[]>(copy.Properties.Get(0x1013)));
+        Assert.Equal(html, MsgFile.Load(MsgFile.ToByteArray(copy)).BodyHtml);
+
+        copy.BodyHtml = "\u3053";
+        Assert.Equal("\u3053", copy.BodyHtml);
     }
 
     [Fact]

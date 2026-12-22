@@ -61,6 +61,7 @@ public static class TnefFile
     /// <summary>Writes an item as a TNEF stream, with Unicode strings.</summary>
     /// <param name="item">The item: a message, a contact, an appointment, a task or a distribution list.</param>
     /// <param name="stream">The stream.</param>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static void Save(MapiMessageBuilder item, Stream stream)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -71,6 +72,7 @@ public static class TnefFile
     /// <summary>Writes an item as a TNEF file, such as a <c>winmail.dat</c> file.</summary>
     /// <param name="item">The item.</param>
     /// <param name="path">The path of the file.</param>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static void Save(MapiMessageBuilder item, string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -81,6 +83,7 @@ public static class TnefFile
     /// <summary>Returns the TNEF stream of an item.</summary>
     /// <param name="item">The item.</param>
     /// <returns>The content of the stream.</returns>
+    /// <exception cref="ArgumentException">A property has a value that its type cannot store.</exception>
     public static byte[] ToByteArray(MapiMessageBuilder item)
     {
         using var stream = new MemoryStream();

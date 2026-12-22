@@ -17,7 +17,7 @@ internal static class TableContextWriter
     public static void Write(NodeContent node, IEnumerable<MapiPropertyTag> columns, IReadOnlyList<(uint RowId, IReadOnlyList<WriterProperty> Cells)> rows, NdbLayout layout)
     {
         var maxBlockSize = layout.MaxLeafDataSize;
-        var heap = new HeapWriter(TableContext.Signature, maxBlockSize);
+        var heap = new HeapWriter(TableContext.Signature, layout);
 
         // Outlook allocates the header of the row index (HID 0x20), then the TCINFO (0x40): some readers expect them there
         var hidRowIndex = heap.Allocate(new byte[8]);

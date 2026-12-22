@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Meziantou.Framework.Email.Internals.Tnef;
 
 namespace Meziantou.Framework.Email.Tests;
 
@@ -155,6 +156,52 @@ public sealed class TnefFileTests
         bytes[100] ^= 0xFF;
         Assert.Throws<InvalidEmailDataException>(() => TnefFile.Load(bytes));
         _ = TnefFile.Load(bytes, new PstReadOptions { VerifyChecksums = false });
+    }
+
+    [Fact]
+    public void RepeatedAttributes_FirstWins()
+    {
+        // The number of attributes is large enough that a comparison of each attribute with all the others takes minutes
+        var attributes = Enumerable.Range(0, 100_000).Select(i => (TnefAttributes.Body, Encoding.ASCII.GetBytes(i == 0 ? "first" : "other")));
+        var message = TnefFile.Load(CreateStream([.. attributes]), new PstReadOptions { VerifyChecksums = false });
+        Assert.Equal("first", message.Body);
+    }
+
+    [Fact]
+    public void Property_WinsOverAttribute()
+    {
+        var subject = Encoding.Unicode.GetBytes("property");
+        byte[] properties = [1, 0, 0, 0, 0x1F, 0x00, 0x37, 0x00, 1, 0, 0, 0, .. BitConverter.GetBytes(subject.Length), .. subject];
+        var bytes = CreateStream((TnefAttributes.Subject, "attribute"u8.ToArray()), (TnefAttributes.MessageProperties, properties), (TnefAttributes.Body, "body"u8.ToArray()));
+        var message = TnefFile.Load(bytes, new PstReadOptions { VerifyChecksums = false });
+        Assert.Equal("property", message.Subject);
+        Assert.Equal("body", message.Body);
+    }
+
+    [Fact]
+    public void DefaultCodePage_IsUsedWithoutOemCodepage()
+    {
+        var bytes = CreateStream((TnefAttributes.Subject, [0xCF, 0xF0, 0xE8]));
+        Assert.Equal("\u041F\u0440\u0438", TnefFile.Load(bytes, new PstReadOptions { VerifyChecksums = false, DefaultCodePage = 1251 }).Subject);
+    }
+
+    /// <summary>Creates a stream with attributes of the message, without their checksums.</summary>
+    private static byte[] CreateStream(params (uint Id, byte[] Value)[] attributes)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(TnefAttributes.Signature);
+        writer.Write((ushort)1);
+        foreach (var (id, value) in attributes)
+        {
+            writer.Write(TnefAttributes.MessageLevel);
+            writer.Write(id);
+            writer.Write(value.Length);
+            writer.Write(value);
+            writer.Write((ushort)0);
+        }
+
+        return stream.ToArray();
     }
 
     private static List<string> Describe(MapiMessage message)

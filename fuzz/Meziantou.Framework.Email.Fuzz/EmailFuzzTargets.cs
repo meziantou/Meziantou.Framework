@@ -13,6 +13,9 @@ public static partial class EmailFuzzTargets
 {
     private const string TestDataPrefix = "TestData/Pst/";
 
+    /// <summary>The code page of the strings of the ANSI files: Cyrillic, which differs from the default code page of the reader.</summary>
+    private const int AnsiCodePage = 1251;
+
     private static readonly byte[][] Tokens =
     FuzzDictionary.Binary([
         // The header, the pages, the blocks and the heaps
@@ -31,7 +34,7 @@ public static partial class EmailFuzzTargets
         BinaryToken([0x0A, 0x20]), BinaryToken([0x0B, 0x20]), BinaryToken([0x0C, 0x20]), BinaryToken([0x0D, 0x20]), BinaryToken([0x21, 0x20, 0x00, 0x00]), BinaryToken([0x23, 0x20, 0x00, 0x00]),
     ]);
 
-    private static readonly PstReadOptions ReadOptions = new() { MaxPropertySize = 4 * 1024 * 1024, MaxTreeDepth = 16, MaxEmbeddedMessageDepth = 8, CacheSize = 32 };
+    private static readonly PstReadOptions ReadOptions = new() { MaxPropertySize = 4 * 1024 * 1024, MaxTreeDepth = 16, MaxEmbeddedMessageDepth = 8, MaxEmbeddedMessageCount = 1000, MaxFolderDepth = 100, CacheSize = 32 };
 
     /// <summary>Reads everything a file contains, and checks it.</summary>
     [FuzzTarget("pst-read", MaxLength = 1024 * 1024)]
@@ -43,7 +46,7 @@ public static partial class EmailFuzzTargets
         try
         {
             using var file = PstFile.Open(bytes, ReadOptions);
-            Describe(file.RootFolder, [], readContents: true);
+            Describe(file.RootFolder, []);
         }
         catch (EmailException)
         {
@@ -72,18 +75,18 @@ public static partial class EmailFuzzTargets
         {
             using var source = PstFile.Open(data.ToArray(), ReadOptions);
             var root = source.Store.IpmSubtree ?? source.RootFolder;
-            var expected = Describe(root, [], readContents: true);
+            var expected = Describe(root, []);
 
             using var stream = new MemoryStream();
             using (var writer = PstWriter.Create(stream, new PstWriterOptions { StoreId = Guid.Empty, Now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }, leaveOpen: true))
             {
-                Copy(root, writer.RootFolder, []);
+                Copy(root, writer.RootFolder);
             }
 
             using var copy = PstFile.Open(stream.ToArray());
             var issues = copy.Validate();
             FuzzAssert.True(issues.Count == 0, "The copy is not valid: " + string.Join("; ", issues));
-            FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', Describe(copy.Store.IpmSubtree!, [], readContents: true)), "The copy differs from the source");
+            FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', Describe(copy.Store.IpmSubtree!, [])), "The copy differs from the source");
         }
         catch (EmailException)
         {
@@ -106,7 +109,7 @@ public static partial class EmailFuzzTargets
         var expected = new List<string>();
 
         using var stream = new MemoryStream();
-        using (var writer = PstWriter.Create(stream, new PstWriterOptions { Format = format, Encryption = encryption, StoreId = Guid.Empty, Now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }, leaveOpen: true))
+        using (var writer = PstWriter.Create(stream, new PstWriterOptions { Format = format, Encryption = encryption, CodePage = AnsiCodePage, StoreId = Guid.Empty, Now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }, leaveOpen: true))
         {
             var folders = new List<(PstWriterFolder Folder, string Path)> { (writer.RootFolder, "") };
             var operations = 0;
@@ -160,7 +163,7 @@ public static partial class EmailFuzzTargets
             }
         }
 
-        using var file = PstFile.Open(stream.ToArray());
+        using var file = PstFile.Open(stream.ToArray(), new PstReadOptions { DefaultCodePage = AnsiCodePage });
         var issues = file.Validate();
         FuzzAssert.True(issues.Count == 0, "The file is not valid: " + string.Join("; ", issues));
         var actual = new List<string>();
@@ -207,14 +210,11 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(pattern.Exceptions.Count, again.Exceptions.Count, "The number of exceptions changed");
     }
 
-    /// <summary>Returns a description of the items of a folder and its subfolders, which reads every part of them.</summary>
-    private static List<string> Describe(PstFolder folder, HashSet<uint> visited, bool readContents)
+    /// <summary>Returns a description of the items of a folder and its subfolders, which reads every part of them. The library guarantees that the folders are a finite tree.</summary>
+    private static List<string> Describe(PstFolder folder, HashSet<uint> visited)
     {
         var result = new List<string>();
-        if (!visited.Add(folder.NodeId) || visited.Count > 1000)
-        {
-            return result;
-        }
+        FuzzAssert.True(visited.Add(folder.NodeId), "A folder is in the tree of the folders several times");
 
         foreach (var item in folder.EnumerateItems().Take(1000))
         {
@@ -226,7 +226,7 @@ public static partial class EmailFuzzTargets
             if (!child.IsSearchFolder && child.DisplayName != "Deleted Items")
             {
                 result.Add("folder " + child.DisplayName + " " + child.ContainerClass);
-                result.AddRange(Describe(child, visited, readContents));
+                result.AddRange(Describe(child, visited));
             }
         }
 
@@ -312,13 +312,8 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void Copy(PstFolder source, PstWriterFolder destination, HashSet<uint> visited)
+    private static void Copy(PstFolder source, PstWriterFolder destination)
     {
-        if (!visited.Add(source.NodeId) || visited.Count > 1000)
-        {
-            return;
-        }
-
         foreach (var item in source.EnumerateItems().Take(1000))
         {
             destination.AddItem(MapiMessageBuilder.FromMessage(item));
@@ -328,12 +323,12 @@ public static partial class EmailFuzzTargets
         {
             if (!child.IsSearchFolder && child.DisplayName != "Deleted Items")
             {
-                Copy(child, destination.CreateFolder(child.DisplayName ?? "", child.ContainerClass), visited);
+                Copy(child, destination.CreateFolder(child.DisplayName ?? "", child.ContainerClass));
             }
         }
     }
 
-    /// <summary>Reads a string: any text in a Unicode file, printable ASCII characters in an ANSI file, whose strings are in a code page.</summary>
+    /// <summary>Reads a string: any text in a Unicode file, the printable characters of the code page in an ANSI file.</summary>
     private static string ReadString(ref ReadOnlySpan<byte> data, bool ansi)
     {
         var bytes = FuzzReader.ReadUntil(ref data, 0);
@@ -343,8 +338,21 @@ public static partial class EmailFuzzTargets
         }
 
         // A folder name must not contain '/', which separates the names of a path
-        var text = ansi ? string.Concat(bytes.ToArray().Select(b => (char)(0x20 + (b % 0x5E)))) : FuzzText.Decode(bytes);
+        var text = ansi ? ReadAnsiString(bytes) : FuzzText.Decode(bytes);
         return text.Replace('/', '_');
+    }
+
+    private static string ReadAnsiString(ReadOnlySpan<byte> bytes)
+    {
+        var result = new byte[bytes.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            // The byte 0x98 is not a character of the code page 1251
+            var value = (byte)(bytes[i] < 0x20 ? bytes[i] + 0x20 : bytes[i]);
+            result[i] = value == 0x98 ? (byte)0x99 : value;
+        }
+
+        return PstContext.GetEncoding(AnsiCodePage).GetString(result);
     }
 
     /// <summary>The reader removes the null characters that end a string.</summary>
@@ -384,6 +392,11 @@ public static partial class EmailFuzzTargets
             var length = bytes.AsSpan().LastIndexOfAnyExcept((byte)0) + 1;
             yield return ("writer-" + format, bytes.AsSpan(0, length).ToArray());
         }
+
+        yield return ("cyclic-subnodes", MalformedFiles.PstWithCyclicSubnodes());
+        yield return ("shared-attachments", MalformedFiles.PstWithSharedAttachments(levels: 7));
+        yield return ("cyclic-folders", MalformedFiles.PstWithCyclicFolders());
+        yield return ("shared-folder", MalformedFiles.PstWithSharedFolder());
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetWriteSeeds()
@@ -391,6 +404,7 @@ public static partial class EmailFuzzTargets
         yield return ("empty", [1, 1]);
         yield return ("folders-messages", [1, 1, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0, 2, 1, .. "Files"u8, 0, 1, 2, 3, 0xFF, 3, 1, .. "Bob"u8, 0, 4, 1, .. "Meeting"u8, 0, 7]);
         yield return ("ansi-cyclic", [0, 2, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0]);
+        yield return ("ansi-cyrillic", [0, 0, 0, 0, 0xCF, 0xE0, 0xEF, 0xEA, 0xE0, 0, 1, 1, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2, 0, 0xEC, 0xE8, 0xF0, 0, 2, 1, 0xD4, 0xE0, 0xE9, 0xEB, 0, 1, 2, 3, 0xFF, 3, 1, 0xC1, 0xEE, 0xE1, 0]);
         yield return ("4k", [2, 0, 1, 0, .. "Hello"u8, 0, .. "Body"u8, 0]);
     }
 

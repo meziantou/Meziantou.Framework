@@ -36,10 +36,14 @@ public sealed class PstFolder
         _context = context;
         Node = node;
         Parent = parent;
+        Depth = parent is null ? 0 : parent.Depth + 1;
         Properties = new MapiPropertyCollection(new PstPropertySource(context, pc.Heap, node), pc.Properties);
     }
 
     internal NdbNode Node { get; }
+
+    /// <summary>Gets the depth of the folder: 0 for the root folder, 1 for its subfolders...</summary>
+    internal int Depth { get; }
 
     /// <summary>Gets the identifier of the node of the folder in the file.</summary>
     public uint NodeId => Node.Nid;
@@ -77,10 +81,6 @@ public sealed class PstFolder
             for (var folder = this; folder?.Parent is not null; folder = folder.Parent)
             {
                 names.Add(folder.DisplayName ?? "");
-                if (names.Count > _context.Options.MaxTreeDepth)
-                {
-                    break;
-                }
             }
 
             names.Reverse();
@@ -88,8 +88,9 @@ public sealed class PstFolder
         }
     }
 
-    /// <summary>Gets the subfolders.</summary>
+    /// <summary>Gets the subfolders. The folders are always a finite tree: a folder that a malformed file lists in several folders, or in one of its own subfolders, is only in the first folder read that lists it.</summary>
     /// <exception cref="InvalidEmailDataException">The hierarchy table of the folder is malformed.</exception>
+    /// <exception cref="EmailResourceLimitException">The folders are nested deeper than <see cref="PstReadOptions.MaxFolderDepth"/>.</exception>
     public IReadOnlyList<PstFolder> Folders => _folders ??= LoadFolders();
 
     /// <summary>Returns a subfolder from its display name, ignoring case.</summary>
@@ -138,6 +139,9 @@ public sealed class PstFolder
     /// <returns>The display name of the folder.</returns>
     public override string ToString() => DisplayName ?? "";
 
+    /// <summary>Returns whether an identifier is the one of a folder or of a search folder.</summary>
+    internal static bool IsFolder(uint nid) => (NidType)(nid & 0x1F) is NidType.NormalFolder or NidType.SearchFolder;
+
     internal static PstFolder? Load(PstContext context, uint nid, PstFolder? parent)
     {
         var node = context.Reader.GetNode(nid);
@@ -180,9 +184,14 @@ public sealed class PstFolder
         for (var i = 0; i < table.RowCount; i++)
         {
             var nid = table.GetRowId(i);
-            if (nid == Node.Nid || !seen.Add(nid) || (NidType)(nid & 0x1F) is not (NidType.NormalFolder or NidType.SearchFolder))
+            if (!IsFolder(nid) || !seen.Add(nid) || !_context.TryAddFolder(nid, Node.Nid))
             {
                 continue;
+            }
+
+            if (Depth >= _context.Options.MaxFolderDepth)
+            {
+                throw new EmailResourceLimitException($"The folders are nested deeper than the limit of {_context.Options.MaxFolderDepth} levels.");
             }
 
             if (Load(_context, nid, this) is { } folder)

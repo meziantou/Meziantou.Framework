@@ -45,6 +45,8 @@ Assert.Contains("Top of Outlook data file/Inbox/tmp: original email", subjects);
 ```
 <!-- endref -->
 
+The folders are always a finite tree, so a recursive visit ends for any file: a folder that a malformed file lists in several folders, or in one of its own subfolders, is only in the first folder read that lists it. The depth of the tree is limited by [MaxFolderDepth](cref:Meziantou.Framework.Email.Storage.PstReadOptions.MaxFolderDepth).
+
 The items are [MapiMessage](cref:Meziantou.Framework.Email.Mapi.MapiMessage) objects, or one of the derived types for the items Outlook types: see [Contacts, calendar and tasks](04-ContactsCalendarTasks.md).
 
 A [PstFile](cref:Meziantou.Framework.Email.Storage.PstFile) is not thread-safe: use one instance per thread.

@@ -91,10 +91,15 @@ public class MapiMessageBuilder
         set => Properties.SetValue(PropertyIds.Body, MapiPropertyType.Unicode, value);
     }
 
-    /// <summary>Gets or sets the HTML body, written in UTF-8.</summary>
+    /// <summary>Gets or sets the HTML body. The body that is set is written in UTF-8; a body copied from another item keeps its bytes and its code page.</summary>
     public string? BodyHtml
     {
-        get => Properties.Get(PropertyIds.Html) is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes) : null;
+        get => Properties.Get(PropertyIds.Html) switch
+        {
+            string value => value,
+            byte[] bytes => MapiMessage.DecodeHtml(bytes, Properties.Get(PropertyIds.InternetCodepage) as int?),
+            _ => null,
+        };
         set
         {
             Properties.SetValue(PropertyIds.Html, MapiPropertyType.Binary, value is null ? null : System.Text.Encoding.UTF8.GetBytes(value));

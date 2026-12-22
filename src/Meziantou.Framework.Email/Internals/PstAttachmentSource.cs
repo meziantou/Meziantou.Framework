@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using Meziantou.Framework.Email.Internals.Ltp;
 using Meziantou.Framework.Email.Internals.Ndb;
 
@@ -10,12 +11,12 @@ internal sealed class PstAttachmentSource : AttachmentSource
     private readonly PstContext _context;
     private readonly NdbNode _node;
 
-    public PstAttachmentSource(PstContext context, NdbNode node)
+    public PstAttachmentSource(PstContext context, NdbNode node, Encoding defaultEncoding)
     {
         _context = context;
         _node = node;
         var pc = new PropertyContext(node);
-        Properties = new MapiPropertyCollection(new PstPropertySource(context, pc.Heap, node), pc.Properties);
+        Properties = new MapiPropertyCollection(new PstPropertySource(context, pc.Heap, node, defaultEncoding), pc.Properties);
     }
 
     public override MapiPropertyCollection Properties { get; }
@@ -40,6 +41,6 @@ internal sealed class PstAttachmentSource : AttachmentSource
         }
 
         var node = _node.GetSubnode(nid) ?? throw new InvalidEmailDataException($"The embedded message 0x{nid:X} of attachment 0x{_node.Nid:X} does not exist.");
-        return PstMessageSource.Load(_context, node, embeddingDepth);
+        return PstMessageSource.Load(_context, node, embeddingDepth, Properties.Encoding);
     }
 }

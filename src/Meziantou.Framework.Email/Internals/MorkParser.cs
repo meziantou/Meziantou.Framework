@@ -11,6 +11,7 @@ internal sealed class MorkParser
     private readonly byte[] _data;
     private readonly Dictionary<string, string> _columns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> _atoms = new(StringComparer.Ordinal);
+    private readonly Dictionary<MorkTable, TableRows> _tableRows = [];
     private int _position;
     private int _end;
 
@@ -29,6 +30,10 @@ internal sealed class MorkParser
         }
 
         ParseContent(depth: 0);
+        foreach (var (table, rows) in _tableRows)
+        {
+            rows.CopyTo(table.Rows);
+        }
     }
 
     private void ParseContent(int depth)
@@ -46,7 +51,7 @@ internal sealed class MorkParser
                     ParseDictionary();
                     break;
                 case (byte)'[':
-                    ParseRow(defaultScope: "", table: null);
+                    ParseRow(defaultScope: "", rows: null);
                     break;
                 case (byte)'{':
                     ParseTable();
@@ -185,9 +190,10 @@ internal sealed class MorkParser
         }
 
         var table = _document.GetOrAddTable(scope, id);
-        if (cut)
+        if (cut || !_tableRows.TryGetValue(table, out var rows))
         {
-            table.Rows.Clear();
+            rows = new TableRows();
+            _tableRows[table] = rows;
         }
 
         while (SkipSpace())
@@ -202,7 +208,7 @@ internal sealed class MorkParser
                     ParseTableMetadata(table);
                     break;
                 case (byte)'[':
-                    ParseRow(scope, table);
+                    ParseRow(scope, rows);
                     break;
                 case (byte)'-':
                     {
@@ -211,10 +217,10 @@ internal sealed class MorkParser
                         SkipSpace();
                         if (_position < _end && _data[_position] == '[')
                         {
-                            var row = ParseRow(scope, table: null);
+                            var row = ParseRow(scope, rows: null);
                             if (row is not null)
                             {
-                                table.Rows.Remove(row);
+                                rows.Remove(row);
                             }
                         }
                         else
@@ -222,7 +228,7 @@ internal sealed class MorkParser
                             var (rowId, rowScope) = ReadObjectId(scope);
                             if (rowId.Length > 0)
                             {
-                                table.Rows.Remove(_document.GetOrAddRow(rowScope, rowId));
+                                rows.Remove(_document.GetOrAddRow(rowScope, rowId));
                             }
                         }
 
@@ -239,12 +245,7 @@ internal sealed class MorkParser
                             break;
                         }
 
-                        var row = _document.GetOrAddRow(rowScope, rowId);
-                        if (!table.Rows.Contains(row))
-                        {
-                            table.Rows.Add(row);
-                        }
-
+                        rows.Add(_document.GetOrAddRow(rowScope, rowId));
                         break;
                     }
             }
@@ -273,7 +274,7 @@ internal sealed class MorkParser
         _position++;
     }
 
-    private MorkRow? ParseRow(string defaultScope, MorkTable? table)
+    private MorkRow? ParseRow(string defaultScope, TableRows? rows)
     {
         _position++;
         SkipSpace();
@@ -291,10 +292,7 @@ internal sealed class MorkParser
             row.Cells.Clear();
         }
 
-        if (table is not null && !table.Rows.Contains(row))
-        {
-            table.Rows.Add(row);
-        }
+        rows?.Add(row);
 
         while (SkipSpace())
         {
@@ -541,4 +539,39 @@ internal sealed class MorkParser
     private bool StartsWith(string value) => _data.AsSpan(_position, _end - _position).StartsWith(Encoding.ASCII.GetBytes(value));
 
     private static string Decode(byte[] value) => Encoding.UTF8.GetString(value);
+
+    /// <summary>The rows of a table while the file is read: a list, and the position of each row, so that a row is added and removed in constant time.</summary>
+    private sealed class TableRows
+    {
+        private readonly List<MorkRow?> _rows = [];
+        private readonly Dictionary<MorkRow, int> _positions = [];
+
+        /// <summary>Adds a row at the end, unless the table already has it.</summary>
+        public void Add(MorkRow row)
+        {
+            if (_positions.TryAdd(row, _rows.Count))
+            {
+                _rows.Add(row);
+            }
+        }
+
+        public void Remove(MorkRow row)
+        {
+            if (_positions.Remove(row, out var position))
+            {
+                _rows[position] = null;
+            }
+        }
+
+        public void CopyTo(IList<MorkRow> destination)
+        {
+            foreach (var row in _rows)
+            {
+                if (row is not null)
+                {
+                    destination.Add(row);
+                }
+            }
+        }
+    }
 }

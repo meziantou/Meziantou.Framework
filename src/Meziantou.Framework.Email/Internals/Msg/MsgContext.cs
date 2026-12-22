@@ -9,6 +9,7 @@ internal sealed class MsgContext
     public MsgContext(CompoundFile file, PstReadOptions options)
     {
         Options = options;
+        DefaultEncoding = PstContext.GetEncoding(options.DefaultCodePage);
         var nameId = file.Root.GetChild(MsgNames.NameId);
         NameToIdMap = nameId is null
             ? NameToIdMap.Empty
@@ -22,7 +23,7 @@ internal sealed class MsgContext
 
     public NameToIdMap NameToIdMap { get; }
 
-    public Encoding DefaultEncoding { get; } = PstContext.GetEncoding(1252);
+    public Encoding DefaultEncoding { get; }
 
     private static byte[]? ReadStream(CfbEntry storage, ushort id)
     {

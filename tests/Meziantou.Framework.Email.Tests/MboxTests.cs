@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Email.Tests;
@@ -456,6 +457,45 @@ public sealed class MboxTests
         ThunderbirdSummary.Create(messages).Save(stream);
         var copy = ThunderbirdSummary.ReadMessages(MorkDocument.Load(stream.ToArray())).ToList();
         Assert.Equal(messages.Select(Describe), copy.Select(Describe));
+    }
+
+    [Fact]
+    public void Mork_LargeTable()
+    {
+        // The number of rows is large enough that a search of each row in the list of the rows takes minutes
+        const int Count = 200_000;
+        var content = new StringBuilder("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n{1:s {(k=x)}\n");
+        for (var i = 1; i <= Count; i++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"[{i:X}(a=b)]");
+        }
+
+        // Remove the first half of the rows, from the last one
+        content.Append("}\n{1:s ");
+        for (var i = Count / 2; i >= 1; i--)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"-{i:X} ");
+        }
+
+        content.Append('}');
+        var document = MorkDocument.Load(Encoding.ASCII.GetBytes(content.ToString()));
+        var table = Assert.Single(document.Tables);
+        Assert.HasCount(Count / 2, table.Rows);
+        Assert.Equal(((Count / 2) + 1).ToString("X", CultureInfo.InvariantCulture), table.Rows[0].Id);
+        Assert.Equal(Count.ToString("X", CultureInfo.InvariantCulture), table.Rows[^1].Id);
+    }
+
+    [Theory]
+    [InlineData("{1:s 1 2 3 2 1 }", "1 2 3")]
+    [InlineData("{1:s [1(a=b)] 2 [1(a=c)] 3 }", "1 2 3")]
+    [InlineData("{1:s 1 2 3 } {1:s -1 1 }", "2 3 1")]
+    [InlineData("{1:s 1 2 3 } {1:s -[2(a=b)] }", "1 3")]
+    [InlineData("{1:s 1 2 3 } {1:s -4 4 }", "1 2 3 4")]
+    [InlineData("{1:s 1 2 3 } {-1:s 3 4 }", "3 4")]
+    public void Mork_RowsOfTable(string content, string expected)
+    {
+        var document = MorkDocument.Load(Encoding.ASCII.GetBytes("// <!-- <mdb:mork:z v=\"1.4\"/> -->\n" + content));
+        Assert.Equal(expected, string.Join(' ', Assert.Single(document.Tables).Rows.Select(row => row.Id)));
     }
 
     [Fact]

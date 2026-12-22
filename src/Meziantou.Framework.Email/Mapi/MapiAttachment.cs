@@ -23,6 +23,7 @@ public sealed class MapiAttachment
 {
     private readonly MapiMessage _message;
     private readonly AttachmentSource _source;
+    private MapiMessage? _embeddedMessage;
 
     internal MapiAttachment(MapiMessage message, AttachmentSource source)
     {
@@ -95,7 +96,7 @@ public sealed class MapiAttachment
     /// <summary>Returns the embedded message of an attachment whose method is <see cref="MapiAttachmentMethod.EmbeddedMessage"/>.</summary>
     /// <returns>The embedded message, or <see langword="null"/> when the attachment is not an embedded message.</returns>
     /// <exception cref="InvalidEmailDataException">The embedded message is malformed.</exception>
-    /// <exception cref="EmailResourceLimitException">The embedded messages are nested deeper than <see cref="PstReadOptions.MaxEmbeddedMessageDepth"/>.</exception>
+    /// <exception cref="EmailResourceLimitException">The embedded messages are nested deeper than <see cref="PstReadOptions.MaxEmbeddedMessageDepth"/>, or the item has more than <see cref="PstReadOptions.MaxEmbeddedMessageCount"/> embedded messages.</exception>
     public MapiMessage? GetEmbeddedMessage()
     {
         var property = Properties.Find(new MapiPropertyTag(PropertyIds.AttachDataBinary, MapiPropertyType.ObjectReference));
@@ -104,7 +105,15 @@ public sealed class MapiAttachment
             return null;
         }
 
-        return _source.LoadEmbeddedMessage(property, _message.EmbeddingDepth + 1);
+        // The message is kept, so that each embedded message of the item is counted once
+        if (_embeddedMessage is null)
+        {
+            _message.EmbeddedMessageCounter.Increment(_message.Source.Options);
+            _embeddedMessage = _source.LoadEmbeddedMessage(property, _message.EmbeddingDepth + 1);
+            _embeddedMessage?.EmbeddedMessageCounter = _message.EmbeddedMessageCounter;
+        }
+
+        return _embeddedMessage;
     }
 
     /// <summary>Returns the name of the attachment.</summary>

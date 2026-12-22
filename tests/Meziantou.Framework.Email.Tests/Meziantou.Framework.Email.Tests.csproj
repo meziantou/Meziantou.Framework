@@ -15,6 +15,9 @@
 
     <!-- The line-by-line search of the delimiter lines of a multipart that MimeParser must match -->
     <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MimeBoundaryReference.cs" Link="MimeBoundaryReference.cs" />
+
+    <!-- Files whose structures refer to each other in cycles, or share their content -->
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Email.Fuzz\MalformedFiles.cs" Link="MalformedFiles.cs" />
   </ItemGroup>
 
   <ItemGroup>

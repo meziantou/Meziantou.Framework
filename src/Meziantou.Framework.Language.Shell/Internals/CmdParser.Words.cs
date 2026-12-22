@@ -675,14 +675,34 @@ internal sealed partial class CmdParser
         return (Math.Min(scan, _text.Length), hasRedirection);
     }
 
-    /// <summary>Returns the position after the redirection whose operator is at <paramref name="position"/> and what cmd ignores after it.</summary>
+    /// <summary>
+    /// Returns the position after the redirection whose operator is at <paramref name="position"/>, what cmd ignores
+    /// after it, and the redirections with an escaped operator that follow it.
+    /// </summary>
     private int SkipRedirection(int position)
     {
         var scan = position + (_text[position] == '>' && At(position + 1) == '>' ? 2 : 1);
 
         // The `&` of `2>&1` belongs to the redirection
         var isHandleDuplication = At(scan) == '&';
-        scan = SkipDelimiters(isHandleDuplication ? scan + 1 : scan);
+        scan = SkipRedirectionTarget(isHandleDuplication ? scan + 1 : scan, isHandleDuplication);
+
+        while (true)
+        {
+            var operatorStart = char.IsAsciiDigit(At(scan)) && At(scan + 1) == '^' && IsAfterTokenEnd(scan) ? scan + 1 : scan;
+            var (kind, length) = MeasureEscapedRedirectionOperator(operatorStart);
+            if (kind == SyntaxKind.None)
+                break;
+
+            scan = SkipRedirectionTarget(operatorStart + length, IsHandleDuplication(kind));
+        }
+
+        return scan;
+    }
+
+    private int SkipRedirectionTarget(int position, bool isHandleDuplication)
+    {
+        var scan = SkipDelimiters(position);
 
         if (isHandleDuplication && char.IsAsciiDigit(At(scan)))
         {
@@ -690,16 +710,7 @@ internal sealed partial class CmdParser
         }
         else
         {
-            while (!IsWordBoundary(scan) && !IsTokenDelimiter(At(scan)))
-            {
-                scan = _text[scan] switch
-                {
-                    '"' => GetQuotedTextEnd(scan),
-                    '^' => scan + MeasureEscapeSequence(scan),
-                    '%' => scan + MeasurePercentReference(scan),
-                    _ => scan + 1,
-                };
-            }
+            scan = SkipToken(scan);
         }
 
         // A caret at the end of a line does not escape the first character of the next line here
@@ -709,6 +720,23 @@ internal sealed partial class CmdParser
         }
 
         return SkipBlanks(scan);
+    }
+
+    /// <summary>Returns the position after the characters at <paramref name="position"/> that no unprotected blank, delimiter, or operator ends.</summary>
+    private int SkipToken(int position)
+    {
+        while (!IsWordBoundary(position) && !IsTokenDelimiter(At(position)))
+        {
+            position = _text[position] switch
+            {
+                '"' => GetQuotedTextEnd(position),
+                '^' => position + MeasureEscapeSequence(position),
+                '%' => position + MeasurePercentReference(position),
+                _ => position + 1,
+            };
+        }
+
+        return position;
     }
 
     /// <summary>

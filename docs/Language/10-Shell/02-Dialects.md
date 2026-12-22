@@ -55,6 +55,7 @@ The cmd dialect shows the commands that cmd.exe runs, also where a line does not
 | `build \|\| rem x & echo b` | `rem` hides the rest of its line. It is a comment at the start of a line and after `&`, and elsewhere a command named `rem`, whose argument is the rest of the line |
 | `>out.txt (echo a & echo b)` | The redirections in front of a block are its [LeadingRedirections](cref:Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax.LeadingRedirections) |
 | `echo 12>out.txt` | The handle of a redirection is a single digit that starts a word, so this writes `12` |
+| `^>x out.txt echo a` | Where a redirection can come before the name of a command, an escaped `<` or `>` is one too. Its operator is the whole word, and the next word is the target, so this writes `a` to `out.txt` |
 | `>&2echo a` | The handle after `>&` is a single digit, and the text after it goes on with the command |
 
 A label or a `::` comment in a block takes the next line as its command, so an operator on that line is not hidden, even after another label. When that line has no command, cmd.exe rejects the script, which is reported as `SHELL0001`.
@@ -65,6 +66,7 @@ The tree is less precise than cmd.exe in these cases:
 - A redirection that is not at the end of a `set` stays in the value, and the redirections of a `goto` stay in the text of its label token. The commands after them are not affected.
 - What cmd.exe reads between two `%` depends on whether the variable is defined when the line runs. `%A:x=1& echo b%` is read as a reference to `A`, but cmd.exe runs `echo b` when `A` is not defined.
 - cmd.exe runs each side of a pipe in another cmd.exe, which reads the text of its commands again after the first one removed the carets. `echo a | echo b ^& echo c` is read as two commands, but cmd.exe also runs `echo c`: look for escaped operators in the arguments of the commands of a pipeline.
+- `call` also reads its command again without the carets. `call ^>out.txt echo a` runs `echo a`, but the tree shows a command named `>out.txt`: look for `<` and `>` in the name of a command after `call`.
 - The text of the variables is not known, so the operators and commands they hold are not in the tree.
 
 ## One tree for every dialect

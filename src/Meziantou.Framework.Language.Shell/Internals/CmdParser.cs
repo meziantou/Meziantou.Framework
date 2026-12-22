@@ -718,7 +718,7 @@ internal sealed partial class CmdParser
         while (true)
         {
             AccumulateTrivia((afterBlock ? TriviaOptions.Delimiters : TriviaOptions.None) | (afterBlock || redirections is not null ? TriviaOptions.PlainLineContinuations : TriviaOptions.None));
-            if (IsAtEnd || !TryParseRedirection(out var redirection))
+            if (IsAtEnd || !TryParseRedirection(allowEscapedOperator: afterBlock || redirections is not null, out var redirection))
                 break;
 
             redirections ??= [];
@@ -1009,20 +1009,21 @@ internal sealed partial class CmdParser
             // The delimiters in front of the command name are ignored; after it, they belong to the arguments.
             var triviaOptions = hasName ? TriviaOptions.None : TriviaOptions.Delimiters | TriviaOptions.CommandStart;
             AccumulateTrivia(isAfterRedirection ? triviaOptions | TriviaOptions.PlainLineContinuations : triviaOptions);
-            isAfterRedirection = false;
             if (IsAtEnd || GetLineBreakLength(_position) > 0)
                 break;
 
             if (Current is '&' or '|' || (Current == ')' && _stopAtCloseParen))
                 break;
 
-            if (TryParseRedirection(out var redirection))
+            if (TryParseRedirection(allowEscapedOperator: position is not CommandPosition.Call && (!hasName || isAfterRedirection), out var redirection))
             {
                 elements.Add(redirection);
                 hasRedirection = true;
                 isAfterRedirection = true;
                 continue;
             }
+
+            isAfterRedirection = false;
 
             if (!hasName && hasRedirection && position is not CommandPosition.Call && MeasureLostNameText() is var lostLength and > 0)
             {
@@ -1107,7 +1108,13 @@ internal sealed partial class CmdParser
         }
     }
 
-    private bool TryParseRedirection([NotNullWhen(true)] out ShellRedirectionSyntax? redirection)
+    /// <summary>Reads a redirection when there is one at the current position.</summary>
+    /// <param name="allowEscapedOperator">
+    /// Whether cmd expects a redirection rather than an argument, as it does in front of the command name and after a
+    /// block or another redirection. It only looks at the first character of the word there, so an escaped operator is
+    /// still one: <c>^&gt;a b echo c</c> runs <c>echo c</c> with its output in <c>b</c>.
+    /// </param>
+    private bool TryParseRedirection(bool allowEscapedOperator, [NotNullWhen(true)] out ShellRedirectionSyntax? redirection)
     {
         redirection = null;
 
@@ -1125,6 +1132,13 @@ internal sealed partial class CmdParser
             _ => (SyntaxKind.None, 0),
         };
 
+        if (kind == SyntaxKind.None && allowEscapedOperator)
+        {
+            hasHandle = char.IsAsciiDigit(Current) && At(_position + 1) == '^' && IsAfterTokenEnd(_position);
+            scan = hasHandle ? _position + 1 : _position;
+            (kind, length) = MeasureEscapedRedirectionOperator(scan);
+        }
+
         if (kind == SyntaxKind.None)
             return false;
 
@@ -1141,9 +1155,9 @@ internal sealed partial class CmdParser
 
         var operatorStart = _position;
         _position += length;
-        var operatorToken = CreateToken(kind, operatorStart, trivia, fullStart);
+        var operatorToken = CreateToken(kind, operatorStart, trivia, fullStart, Red.SyntaxFacts.GetText(kind));
 
-        var isHandleDuplication = kind is SyntaxKind.LessThanAmpersandToken or SyntaxKind.GreaterThanAmpersandToken or SyntaxKind.GreaterThanGreaterThanAmpersandToken;
+        var isHandleDuplication = IsHandleDuplication(kind);
         AccumulateDelimiterTrivia();
         ShellWordSyntax? target = null;
         if (isHandleDuplication && char.IsAsciiDigit(Current))
@@ -1178,5 +1192,40 @@ internal sealed partial class CmdParser
     private bool IsRedirectionHandle(int position) =>
         char.IsAsciiDigit(At(position))
         && At(position + 1) is '<' or '>'
-        && (position == 0 || _text[position - 1] is '\n' or '\r' or EndOfFileCharacter || IsBlank(_text[position - 1]) || _text[position - 1] is ',' or ';' or '=' or '(' or ')' or '"' or '&' or '|');
+        && IsAfterTokenEnd(position);
+
+    private static bool IsHandleDuplication(SyntaxKind kind) =>
+        kind is SyntaxKind.LessThanAmpersandToken or SyntaxKind.GreaterThanAmpersandToken or SyntaxKind.GreaterThanGreaterThanAmpersandToken;
+
+    private bool IsAfterTokenEnd(int position) =>
+        position == 0
+        || IsBlank(_text[position - 1])
+        || _text[position - 1] is '\n' or '\r' or EndOfFileCharacter or ',' or ';' or '=' or '(' or ')' or '"' or '&' or '|';
+
+    /// <summary>
+    /// Returns the redirection operator that starts with a caret at <paramref name="position"/>. cmd ignores the rest of
+    /// its word, which is a part of the operator token, and the next word is the target.
+    /// </summary>
+    private (SyntaxKind Kind, int Length) MeasureEscapedRedirectionOperator(int position)
+    {
+        var scan = SkipIgnoredCaret(position);
+        if (At(position) != '^' || At(scan) is not ('<' or '>'))
+            return (SyntaxKind.None, 0);
+
+        var isInput = _text[scan] == '<';
+        scan++;
+        var isAppend = !isInput && MatchEscapedCharacter(scan, '>') > 0;
+        if (isAppend)
+        {
+            scan += MatchEscapedCharacter(scan, '>');
+        }
+
+        if (MatchEscapedCharacter(scan, '&') is var ampersandLength and > 0)
+            return (isInput ? SyntaxKind.LessThanAmpersandToken : isAppend ? SyntaxKind.GreaterThanGreaterThanAmpersandToken : SyntaxKind.GreaterThanAmpersandToken, scan + ampersandLength - position);
+
+        return (isInput ? SyntaxKind.LessThanToken : isAppend ? SyntaxKind.GreaterThanGreaterThanToken : SyntaxKind.GreaterThanToken, SkipToken(scan) - position);
+    }
+
+    private int MatchEscapedCharacter(int position, char expected) =>
+        At(position) == '^' && SkipIgnoredCaret(position) is var escaped && At(escaped) == expected ? escaped + 1 - position : 0;
 }

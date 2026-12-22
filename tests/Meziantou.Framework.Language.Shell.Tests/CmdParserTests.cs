@@ -1406,6 +1406,8 @@ public sealed class CmdParserTests
     [InlineData("echo a>out;b ^\r\n& echo b", "echo a ;b & echo b")]
     [InlineData("set V=a >&2,^\r\n& echo b", "echo b")]
     [InlineData("set V=a >&2 ^\r\n& echo b", "echo b")]
+    [InlineData("set V=a >out ^>x out2 ^\r\n& echo b", "echo b")]
+    [InlineData("set V=a >out 2^>x out2 ^\r\n& echo b", "echo b")]
     [InlineData("(echo a) ^\r\n& echo b", "echo a", "echo b")]
     [InlineData("(echo a>&2^\r\n) & echo b", "echo a", "echo b")]
     [InlineData("echo a ^\r\n& echo b", "echo a & echo b")]
@@ -1414,6 +1416,15 @@ public sealed class CmdParserTests
     [InlineData("goto x \"a&b\" & echo c", "echo c")]
     [InlineData(">out a^\r\necho b", "echo b")]
     [InlineData(">out rem^\r\necho b", "echo b")]
+    [InlineData("^>x out echo a", "echo a")]
+    [InlineData("^\r\n>x out echo a", "echo a")]
+    [InlineData("@^> out echo a", "echo a")]
+    [InlineData("2^>x out echo a", "echo a")]
+    [InlineData("^>^&2 echo a", "echo a")]
+    [InlineData(">out ^>x out2 echo a", "echo a")]
+    [InlineData("echo a>out ^>x out2 b", "echo a b")]
+    [InlineData("(echo a) ^>x out & echo b", "echo a", "echo b")]
+    [InlineData("echo a ^>x out b", "echo a >x out b")]
     public void TextAfterARedirectionGoesOnWithTheCommand(string text, params string[] expectedCommands)
     {
         Assert.Equal(expectedCommands, Commands(text));

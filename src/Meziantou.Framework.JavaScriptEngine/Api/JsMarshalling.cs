@@ -199,7 +199,7 @@ public sealed partial class JsRealm
                 case ulong number:
                     return number;
                 case decimal number:
-                    return (double)number;
+                    return DotNetConversions.ToDouble(number);
                 case Half number:
                     return (double)number;
 #if NET11_0_OR_GREATER
@@ -382,7 +382,7 @@ public sealed partial class JsEngine
     /// <list type="bullet">
     /// <item><description><see cref="JsValue"/>: the value; <see cref="JsObject"/>: the object, or null for undefined and null;</description></item>
     /// <item><description><see cref="string"/>: ToString (null for undefined and null); <see cref="bool"/>: ToBoolean; <see cref="BigInteger"/>: ToBigInt;</description></item>
-    /// <item><description><see cref="double"/> and <see cref="float"/>: ToNumber; the integer types: ToNumber, which must be an integer in the range of the type;</description></item>
+    /// <item><description><see cref="double"/> and <see cref="float"/>: ToNumber; the integer types: ToNumber, which must be an integer in the range of the type; <see cref="decimal"/>: ToNumber, whose shortest text is parsed (0.1 is 0.1m), in the range of the type;</description></item>
     /// <item><description><see cref="DateTimeOffset"/> and <see cref="DateTime"/> (UTC): a valid Date in the range of <see cref="DateTimeOffset"/>;</description></item>
     /// <item><description><see cref="object"/>: <see cref="ToDotNet(JsValue)"/>;</description></item>
     /// <item><description>a class marked with <see cref="JsExportAttribute"/>: the .NET object of an object of its JavaScript class (or of a derived class), null for undefined and null;</description></item>
@@ -585,7 +585,7 @@ internal static class DotNetConversions
         if (type == typeof(int))
             return (int)ToInteger(value, int.MinValue, int.MaxValue);
         if (type == typeof(long))
-            return (long)ToInteger(value, -9007199254740991, 9007199254740991);
+            return (long)ToInteger(value, -MaxSafeInteger, MaxSafeInteger);
         if (type == typeof(short))
             return (short)ToInteger(value, short.MinValue, short.MaxValue);
         if (type == typeof(byte))
@@ -597,13 +597,9 @@ internal static class DotNetConversions
         if (type == typeof(uint))
             return (uint)ToInteger(value, uint.MinValue, uint.MaxValue);
         if (type == typeof(ulong))
-            return (ulong)ToInteger(value, 0, 9007199254740991);
+            return (ulong)ToInteger(value, 0, MaxSafeInteger);
         if (type == typeof(decimal))
-        {
-            var number = ToNumber(value);
-            // (double)decimal.MaxValue rounds up to 2^96, which is out of range
-            return double.IsFinite(number) && Math.Abs(number) < (double)decimal.MaxValue ? (decimal)number : ThrowHelper.ThrowRangeError<decimal>("The number cannot be converted to a decimal");
-        }
+            return ToDecimal(ToNumber(value));
 
         // Like float, the floating-point types keep NaN and the infinities, and round the number to their precision
         if (type == typeof(Half))
@@ -612,11 +608,11 @@ internal static class DotNetConversions
         if (type == typeof(BFloat16))
             return (BFloat16)ToNumber(value);
         if (type == typeof(Decimal32))
-            return (Decimal32)ToNumber(value);
+            return ParseShortestText<Decimal32>(ToNumber(value));
         if (type == typeof(Decimal64))
-            return (Decimal64)ToNumber(value);
+            return ParseShortestText<Decimal64>(ToNumber(value));
         if (type == typeof(Decimal128))
-            return (Decimal128)ToNumber(value);
+            return ParseShortestText<Decimal128>(ToNumber(value));
 #endif
 
         if (type == typeof(BigInteger))
@@ -642,6 +638,51 @@ internal static class DotNetConversions
         RequireValue(value);
         return JsOperations.ToNumber(value);
     }
+
+    /// <summary>
+    /// Converts a number to the decimal that has the digits that JavaScript shows (0.1 is 0.1m): the exact value of the
+    /// number has up to 767 digits (0.1000000000000000055511151231...), and the cast of .NET keeps them, or rounds the number
+    /// to 15 digits before .NET 11.
+    /// </summary>
+    private static decimal ToDecimal(double number)
+    {
+        if (Math.Truncate(number) == number && Math.Abs(number) <= MaxSafeInteger)
+            return (long)number;
+
+        // (double)decimal.MaxValue rounds up to 2^96, which is out of range
+        if (double.IsFinite(number) && Math.Abs(number) < (double)decimal.MaxValue)
+            return ParseShortestText<decimal>(number);
+
+        return ThrowHelper.ThrowRangeError<decimal>("The number cannot be converted to a decimal");
+    }
+
+    /// <summary>Converts a number to a decimal type by its shortest text that gives the same number, without its insignificant digits.</summary>
+    private static T ParseShortestText<T>(double number)
+        where T : INumberBase<T>
+    {
+        // The shortest text of .NET 10 does not always give the same number (2^-25)
+        var format = NumberFormatting.GetShortestRoundTripFormat(number);
+        Span<char> buffer = stackalloc char[32];
+        return number.TryFormat(buffer, out var length, format, CultureInfo.InvariantCulture)
+            ? T.Parse(buffer[..length], NumberStyles.Float, CultureInfo.InvariantCulture)
+            : T.Parse(number.ToString(format, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Converts a decimal to the nearest number.</summary>
+    internal static double ToDouble(decimal value)
+    {
+#if NET11_0_OR_GREATER
+        return (double)value;
+#else
+        // The cast does not always give the nearest number for a decimal of more than 15 digits
+        Span<char> buffer = stackalloc char[32];
+        return value.TryFormat(buffer, out var length, format: default, CultureInfo.InvariantCulture)
+            ? double.Parse(buffer[..length], NumberStyles.Float, CultureInfo.InvariantCulture)
+            : (double)value;
+#endif
+    }
+
+    private const double MaxSafeInteger = 9007199254740991;
 
     private static double ToInteger(JsValue value, double min, double max)
     {

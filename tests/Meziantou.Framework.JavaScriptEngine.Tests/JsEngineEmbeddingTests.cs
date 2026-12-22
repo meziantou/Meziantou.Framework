@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 
@@ -1186,6 +1187,71 @@ public sealed class JsEngineEmbeddingTests
 
         // The .NET exception of a getter implemented by the host is not an error of the conversion
         Assert.Equal("host", Assert.Throws<InvalidOperationException>(() => realm.Execute("try { f({ get a() { return fail(); } }); } catch { }")).Message);
+    }
+
+    [Theory]
+    [InlineData("0.1", "0.1")]
+    [InlineData("19.99", "19.99")]
+    [InlineData("-19.99", "-19.99")]
+    [InlineData("0.1 + 0.2", "0.30000000000000004")]
+    [InlineData("1 / 3", "0.3333333333333333")]
+    [InlineData("1.2345678901234567", "1.2345678901234567")]
+    [InlineData("1e-7", "0.0000001")]
+    [InlineData("2 ** -25", "0.000000029802322387695312")]
+    [InlineData("1e-28", "0.0000000000000000000000000001")]
+    [InlineData("1e-30", "0")]
+    [InlineData("5e-324", "0")]
+    [InlineData("-0", "0")]
+    [InlineData("2 ** 53", "9007199254740992")]
+    [InlineData("1e21", "1000000000000000000000")]
+    [InlineData("123456789012345.67", "123456789012345.67")]
+    [InlineData("2 ** 96 - 2 ** 43", "79228162514264330000000000000")]
+    [InlineData("'12.50'", "12.5")]
+    public void Marshalling_ToDotNet_Decimal(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), engine.ToDotNet<decimal>(realm.Execute(code)));
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), engine.ToDotNet<decimal?>(realm.Execute(code)));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Marshalling_Numbers_RoundTrip()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        foreach (var code in new[] { "2 ** 96", "-(2 ** 96)", "1e400", "NaN", "1e29" })
+        {
+            Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => engine.ToDotNet<decimal>(realm.Execute(code))).Message);
+        }
+
+        var random = new Random(42);
+        for (var i = 0; i < 1000; i++)
+        {
+            // A decimal of at most 15 digits does not lose its digits in a number
+            var value = new decimal(random.NextInt64(-999_999_999_999_999, 1_000_000_000_000_000)) / (decimal)Math.Pow(10, random.Next(0, 16));
+            var single = random.NextSingle() * (float)Math.Pow(10, random.Next(-20, 20));
+            var half = (Half)random.NextSingle();
+
+            // The number is the nearest one, whatever the number of digits
+            var precise = new decimal(random.Next(), random.Next(), random.Next(), isNegative: false, (byte)random.Next(0, 29));
+            using (engine.Enter())
+            {
+                Assert.Equal(value, engine.ToDotNet<decimal>(realm.FromDotNet(value)));
+                Assert.Equal(single, engine.ToDotNet<float>(realm.FromDotNet(single)));
+                Assert.Equal(half, engine.ToDotNet<Half>(realm.FromDotNet(half)));
+                Assert.Equal(double.Parse(precise.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), realm.FromDotNet(precise).AsNumber());
+            }
+        }
+
+#if NET11_0_OR_GREATER
+        Assert.Equal(System.Numerics.Decimal128.Parse("0.1", CultureInfo.InvariantCulture), engine.ToDotNet<System.Numerics.Decimal128>(0.1));
+        Assert.Equal(System.Numerics.Decimal64.Parse("19.99", CultureInfo.InvariantCulture), engine.ToDotNet<System.Numerics.Decimal64>(19.99));
+        Assert.Equal(System.Numerics.Decimal32.Parse("0.3333333", CultureInfo.InvariantCulture), engine.ToDotNet<System.Numerics.Decimal32>(1.0 / 3));
+        Assert.True(System.Numerics.Decimal128.IsNaN(engine.ToDotNet<System.Numerics.Decimal128>(double.NaN)));
+        Assert.Equal(System.Numerics.Decimal128.PositiveInfinity, engine.ToDotNet<System.Numerics.Decimal128>(double.PositiveInfinity));
+#endif
     }
 
     [Fact]

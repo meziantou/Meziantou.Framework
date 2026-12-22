@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
@@ -7,7 +8,7 @@ namespace Meziantou.Framework.Hashing.Fuzz;
 /// <summary>
 /// Every algorithm of Meziantou.Framework.Hashing is compared with an oracle: a reference implementation written from the
 /// specification (<see cref="ReferenceImplementations"/>), the base class library when the platform supports the algorithm
-/// (SHA-3, SHAKE and KMAC through OpenSSL on Linux), or an identity between two public APIs (one-shot and incremental
+/// (SHA-3, SHAKE and KMAC through OpenSSL on Linux), or an identity between two public APIs (one-shot, incremental and stream
 /// hashing, array and span overloads, a shorter output that is a prefix of a longer one).
 /// </summary>
 /// <remarks>
@@ -31,8 +32,10 @@ public static partial class HashingFuzzTargets
 
     private static readonly string[] KmacOutputTokens = ["KMAC"];
 
+    private static readonly string[] Argon2Tokens = ["$", "$argon2id$", "$argon2i$", "$argon2d$", "v=19$", "v=16$", "m=8", ",t=1", ",p=1", "c29tZXNhbHQ", "AAAAAA", "2147483647", "16777215", "\0"];
+
     /// <summary>
-    /// A byte selects where the message is split, then comes the message. CRC-32 and Adler-32 match the bit-at-a-time
+    /// A byte selects where the message is split, then comes the message. CRC-32, CRC-32C and Adler-32 match the bit-at-a-time
     /// references, Append over the two parts gives the checksum of the whole, and an unaligned copy gives the same result.
     /// </summary>
     [FuzzTarget("hashing-checksums")]
@@ -44,11 +47,15 @@ public static partial class HashingFuzzTargets
         var crc = Crc32.Compute(message);
         FuzzAssert.Equal(ReferenceImplementations.Crc32(message), crc, $"CRC-32 of {message.Length} bytes");
 
+        var crc32c = Crc32C.Compute(message);
+        FuzzAssert.Equal(ReferenceImplementations.Crc32C(message), crc32c, $"CRC-32C of {message.Length} bytes");
+
         var adler = Adler32.Compute(message);
         FuzzAssert.Equal(ReferenceImplementations.Adler32(message), adler, $"Adler-32 of {message.Length} bytes");
 
         var split = (int)((long)message.Length * options / 255);
         FuzzAssert.Equal(crc, Crc32.Append(Crc32.Compute(message.AsSpan(0, split)), message.AsSpan(split)), $"CRC-32 appended at {split}");
+        FuzzAssert.Equal(crc32c, Crc32C.Append(Crc32C.Compute(message.AsSpan(0, split)), message.AsSpan(split)), $"CRC-32C appended at {split}");
         FuzzAssert.Equal(adler, Adler32.Append(Adler32.Compute(message.AsSpan(0, split)), message.AsSpan(split)), $"Adler-32 appended at {split}");
 
         // The vector paths load 16 to 256 bytes at a time: a copy that is not aligned on them gives the same checksums
@@ -56,12 +63,14 @@ public static partial class HashingFuzzTargets
         var unaligned = new byte[message.Length + offset];
         message.CopyTo(unaligned, offset);
         FuzzAssert.Equal(crc, Crc32.Compute(unaligned.AsSpan(offset)), $"CRC-32 at offset {offset}");
+        FuzzAssert.Equal(crc32c, Crc32C.Compute(unaligned.AsSpan(offset)), $"CRC-32C at offset {offset}");
         FuzzAssert.Equal(adler, Adler32.Compute(unaligned.AsSpan(offset)), $"Adler-32 at offset {offset}");
     }
 
     /// <summary>
     /// A byte selects the size of the digest, then comes the message. The array and span overloads agree, a destination of
-    /// another length is rejected, and the digest matches the base class library when the platform supports SHA-3.
+    /// another length is rejected, the message appended in parts or read from a stream gives the same digest, and the digest
+    /// matches the base class library when the platform supports SHA-3.
     /// </summary>
     [FuzzTarget("hashing-sha3")]
     [FuzzSeedSource(nameof(GetMessageSeeds))]
@@ -77,6 +86,17 @@ public static partial class HashingFuzzTargets
         var destination = new byte[size / 8];
         Sha3.HashData(size, message, destination);
         AssertEqual(digest, destination, $"SHA3-{size}: HashData into a span");
+
+        var sha3 = new Sha3(size);
+        FuzzAssert.Equal(size / 8, sha3.HashSize, "HashSize");
+        for (var round = 0; round < 2; round++)
+        {
+            AppendInChunks(sha3.AppendData, message, options);
+            AssertEqual(digest, sha3.GetHashAndReset(), $"SHA3-{size}: incremental hashing (round {round})");
+        }
+
+        using var stream = new ChunkedStream(message, options + 1);
+        AssertEqual(digest, Sha3.HashData(size, stream), $"SHA3-{size}: HashData of a stream");
 
         var wrongLength = (options & 0x04) is 0 ? (size / 8) - 1 : (size / 8) + 1;
         try
@@ -151,6 +171,11 @@ public static partial class HashingFuzzTargets
             shake.Reset();
         }
 
+        AppendInChunks(shake.AppendData, message, chunking);
+        AssertEqual(output, shake.GetHashAndReset(outputLength), $"{name}: GetHashAndReset");
+        using var stream = new ChunkedStream(message, chunking + 1);
+        AssertEqual(output, Shake.HashData(securityStrength, stream, outputLength, functionName, customization), $"{name}: HashData of a stream");
+
         if (functionName.IsEmpty && customization.IsEmpty)
         {
             var expected = new byte[outputLength];
@@ -169,8 +194,9 @@ public static partial class HashingFuzzTargets
 
     /// <summary>
     /// The options select the security strength and the length of the code, then come the key, the customization string
-    /// and the message. The array and span overloads agree, and the code matches the base class library when the platform
-    /// supports KMAC and OpenSSL accepts the lengths (a key of 4 to 512 bytes, a customization string of at most 512).
+    /// and the message. An empty code is rejected. KMAC and KMACXOF match their definition with cSHAKE, whether they are
+    /// computed in one call, into a span, from a stream or in parts, an output of KMACXOF is a prefix of a longer one, and
+    /// the code matches the base class library when the platform supports KMAC and OpenSSL accepts the lengths (a key of 4 to 512 bytes, a customization string of at most 512).
     /// </summary>
     [FuzzTarget("hashing-kmac")]
     [FuzzSeedSource(nameof(GetKmacSeeds))]
@@ -183,14 +209,67 @@ public static partial class HashingFuzzTargets
         var message = ReadMessage(ref data);
         var securityStrength = (options & 0x01) is 0 ? 128 : 256;
 
+        if (outputLength is 0)
+        {
+            try
+            {
+                Kmac.HashData(securityStrength, key, message, outputLength, customization);
+                FuzzAssert.Fail("KMAC accepted an empty code");
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+            }
+
+            try
+            {
+                KmacXof.HashData(securityStrength, key, message, outputLength, customization);
+                FuzzAssert.Fail("KMACXOF accepted an empty code");
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+            }
+
+            return;
+        }
+
         var output = Kmac.HashData(securityStrength, key, message, outputLength, customization);
         FuzzAssert.Equal(outputLength, output.Length, $"Length of the KMAC{securityStrength} output");
 
         var destination = new byte[outputLength];
         Kmac.HashData(securityStrength, key, message, destination, customization);
         AssertEqual(output, destination, $"KMAC{securityStrength}: HashData into a span");
+        AssertEqual(ReferenceImplementations.Kmac(securityStrength, key, message, outputLength, customization, isXof: false), output, $"KMAC{securityStrength} differs from its definition with cSHAKE");
+        using var stream = new ChunkedStream(message, options + 1);
+        AssertEqual(output, Kmac.HashData(securityStrength, key, stream, outputLength, customization), $"KMAC{securityStrength}: HashData of a stream");
 
-        if (outputLength is 0 || key.Length < 4)
+        using (var kmac = new Kmac(securityStrength, key, customization))
+        {
+            for (var round = 0; round < 2; round++)
+            {
+                AppendInChunks(kmac.AppendData, message, options);
+                AssertEqual(output, kmac.GetHashAndReset(outputLength), $"KMAC{securityStrength}: incremental hashing (round {round})");
+            }
+        }
+
+        var xofOutput = KmacXof.HashData(securityStrength, key, message, outputLength, customization);
+        AssertEqual(ReferenceImplementations.Kmac(securityStrength, key, message, outputLength, customization, isXof: true), xofOutput, $"KMACXOF{securityStrength} differs from its definition with cSHAKE");
+        KmacXof.HashData(securityStrength, key, message, destination, customization);
+        AssertEqual(xofOutput, destination, $"KMACXOF{securityStrength}: HashData into a span");
+        using var kmacXofStream = new ChunkedStream(message, options + 1);
+        AssertEqual(xofOutput, KmacXof.HashData(securityStrength, key, kmacXofStream, outputLength, customization), $"KMACXOF{securityStrength}: HashData of a stream");
+        using (var kmacXof = new KmacXof(securityStrength, key, customization))
+        {
+            AppendInChunks(kmacXof.AppendData, message, options);
+            AssertEqual(xofOutput, kmacXof.GetHashAndReset(outputLength), $"KMACXOF{securityStrength}: incremental hashing");
+            AppendInChunks(kmacXof.AppendData, message, options);
+            AssertEqual(xofOutput, ReadInChunks(kmacXof.Read, outputLength, outputLengthByte), $"KMACXOF{securityStrength}: output read in parts");
+            kmacXof.Reset();
+            AppendInChunks(kmacXof.AppendData, message, options);
+            var prefixLength = ((outputLength - 1) * (options >> 6) / 4) + 1;
+            AssertEqual(xofOutput.AsSpan(0, prefixLength), kmacXof.GetHashAndReset(prefixLength), $"KMACXOF{securityStrength}: the output of {prefixLength} bytes is not a prefix of the output of {outputLength} bytes");
+        }
+
+        if (key.Length < 4)
             return;
 
         var expected = new byte[outputLength];
@@ -210,7 +289,8 @@ public static partial class HashingFuzzTargets
     /// The options select the security strength, the length of the output and the domain separation byte of TurboSHAKE,
     /// then come the customization string and the message. KangarooTwelve matches the tree assembled from the public
     /// TurboSHAKE; TurboSHAKE rejects a domain separation byte outside 0x01 to 0x7F, its overloads agree, and a shorter
-    /// output is a prefix of a longer one.
+    /// output is a prefix of a longer one. Both give the same output when the message is appended in parts or read from a
+    /// stream, and when the output is read in parts.
     /// </summary>
     [FuzzTarget("hashing-kangarootwelve")]
     [FuzzSeedSource(nameof(GetKangarooTwelveSeeds))]
@@ -229,6 +309,16 @@ public static partial class HashingFuzzTargets
         KangarooTwelve.HashData(securityStrength, message, destination, customization);
         AssertEqual(output, destination, $"KT{securityStrength}: HashData into a span");
 
+        // The message is appended in short parts, which fill the chunks, then in parts that contain several chunks
+        using var stream = new ChunkedStream(message, (options << 8) + 1);
+        AssertEqual(output, KangarooTwelve.HashData(securityStrength, stream, outputLength, customization), $"KT{securityStrength}: HashData of a stream");
+        var kangarooTwelve = new KangarooTwelve(securityStrength, customization);
+        AppendInChunks(kangarooTwelve.AppendData, message, domainSeparation);
+        AssertEqual(output, kangarooTwelve.GetHashAndReset(outputLength), $"KT{securityStrength}: incremental hashing");
+        kangarooTwelve.AppendData(message.AsSpan(0, message.Length * options / 255));
+        kangarooTwelve.AppendData(message.AsSpan(message.Length * options / 255));
+        AssertEqual(output, ReadInChunks(kangarooTwelve.Read, outputLength, domainSeparation), $"KT{securityStrength}: message in two parts and output read in parts");
+
         if (domainSeparation is 0 or > 0x7F)
         {
             try
@@ -246,6 +336,14 @@ public static partial class HashingFuzzTargets
         var turboShake = TurboShake.HashData(securityStrength, message, outputLength, domainSeparation);
         TurboShake.HashData(securityStrength, message, destination, domainSeparation);
         AssertEqual(turboShake, destination, $"TurboSHAKE{securityStrength}: HashData into a span");
+
+        using var turboShakeStream = new ChunkedStream(message, options + 1);
+        AssertEqual(turboShake, TurboShake.HashData(securityStrength, turboShakeStream, outputLength, domainSeparation), $"TurboSHAKE{securityStrength}: HashData of a stream");
+        var turboShakeInstance = new TurboShake(securityStrength, domainSeparation);
+        AppendInChunks(turboShakeInstance.AppendData, message, options);
+        AssertEqual(turboShake, turboShakeInstance.GetHashAndReset(outputLength), $"TurboSHAKE{securityStrength}: incremental hashing");
+        AppendInChunks(turboShakeInstance.AppendData, message, options);
+        AssertEqual(turboShake, ReadInChunks(turboShakeInstance.Read, outputLength, domainSeparation), $"TurboSHAKE{securityStrength}: output read in parts");
 
         var prefixLength = outputLength * (options >> 6) / 4;
         AssertEqual(turboShake.AsSpan(0, prefixLength), TurboShake.HashData(securityStrength, message, prefixLength, domainSeparation), $"TurboSHAKE{securityStrength}: the output of {prefixLength} bytes is not a prefix of the output of {outputLength} bytes");
@@ -278,18 +376,11 @@ public static partial class HashingFuzzTargets
         Blake2b.HashData(message, destination);
         AssertEqual(expected, destination, $"BLAKE2b-{hashSize * 8}: HashData into a span");
 
-        var blake2b = new Blake2b(hashSize);
+        using var blake2b = new Blake2b(hashSize);
         FuzzAssert.Equal(hashSize, blake2b.HashSize, "HashSize");
         for (var round = 0; round < 2; round++)
         {
-            var offset = 0;
-            for (var i = 0; offset < message.Length; i++)
-            {
-                var length = Math.Min(GetChunkLength(chunking, i), message.Length - offset);
-                blake2b.AppendData(message.AsSpan(offset, length));
-                offset += length;
-            }
-
+            AppendInChunks(blake2b.AppendData, message, chunking);
             if (round is 0)
             {
                 AssertEqual(expected, blake2b.GetHashAndReset(), $"BLAKE2b-{hashSize * 8}: incremental hashing");
@@ -308,10 +399,57 @@ public static partial class HashingFuzzTargets
     }
 
     /// <summary>
+    /// A byte selects the size of the digest, another how the message is split, then come the key, the salt, the
+    /// personalization string and the message. The fields that are too long are rejected; otherwise, the digest matches the
+    /// reference implementation, whether it is computed in one call, into a span, from a stream, or appended in parts to an
+    /// instance that is reused after GetHashAndReset.
+    /// </summary>
+    [FuzzTarget("hashing-blake2b-keyed")]
+    [FuzzSeedSource(nameof(GetBlake2bKeyedSeeds))]
+    internal static void Blake2bKeyedDigest(byte hashSizeByte, byte chunking, ReadOnlySpan<byte> data)
+    {
+        var hashSize = (hashSizeByte % Blake2b.MaxHashSize) + 1;
+        var key = ReadField(ref data).ToArray();
+        var salt = ReadField(ref data).ToArray();
+        var personalization = ReadField(ref data).ToArray();
+        var message = ReadMessage(ref data);
+
+        if (key.Length > Blake2b.MaxKeySize || salt.Length > Blake2b.MaxSaltSize || personalization.Length > Blake2b.MaxPersonalizationSize)
+        {
+            AssertThrows<ArgumentOutOfRangeException>(() => new Blake2b(hashSize, key, salt, personalization).Dispose(), "BLAKE2b accepted a parameter that is too long");
+            AssertThrows<ArgumentOutOfRangeException>(() => Blake2b.HashData(message, hashSize, key, salt, personalization), "HashData accepted a parameter that is too long");
+            return;
+        }
+
+        var description = $"BLAKE2b-{hashSize * 8} of {message.Length} bytes with key={key.Length}, salt={salt.Length}, personalization={personalization.Length}";
+        var expected = ReferenceImplementations.Blake2b(message, hashSize, key, salt, personalization);
+        AssertEqual(expected, Blake2b.HashData(message, hashSize, key, salt, personalization), description);
+
+        var destination = new byte[hashSize];
+        Blake2b.HashData(message, destination, key, salt, personalization);
+        AssertEqual(expected, destination, $"{description}: HashData into a span");
+        using var stream = new ChunkedStream(message, chunking + 1);
+        AssertEqual(expected, Blake2b.HashData(stream, hashSize, key, salt, personalization), $"{description}: HashData of a stream");
+
+        using var blake2b = new Blake2b(hashSize, key, salt, personalization);
+        for (var round = 0; round < 2; round++)
+        {
+            AppendInChunks(blake2b.AppendData, message, chunking);
+            AssertEqual(expected, blake2b.GetHashAndReset(), $"{description}: incremental hashing (round {round})");
+        }
+
+        // An empty key is no key
+        if (key.Length is 0 && salt.Length is 0 && personalization.Length is 0)
+        {
+            AssertEqual(expected, Blake2b.HashData(message, hashSize), $"{description}: the overload without parameters");
+        }
+    }
+
+    /// <summary>
     /// The options select the type, the version, the degree of parallelism, the memory size, the number of passes and the
     /// length of the tag, some of them out of range, then come the password, the salt, the secret and the associated
     /// data. A parameter out of the range of RFC 9106 throws ArgumentOutOfRangeException from both overloads; otherwise
-    /// both overloads give the same tag, twice.
+    /// both overloads give the tag of the reference implementation, whatever the number of threads.
     /// </summary>
     [FuzzTarget("hashing-argon2")]
     [FuzzSeedSource(nameof(GetArgon2Seeds))]
@@ -364,7 +502,76 @@ public static partial class HashingFuzzTargets
         FuzzAssert.True(isValid && tag is not null, $"{description} is accepted by DeriveBytes into a span");
         FuzzAssert.Equal(outputLength, tag.Length, $"{description}: length of the tag");
         AssertEqual(tag, destination, $"{description}: DeriveBytes into a span");
-        AssertEqual(tag, Argon2.DeriveBytes(type, password, salt, parallelism, memorySizeInKiB, passes, outputLength, secret, associatedData, version), $"{description}: a second call gives another tag");
+        AssertEqual(ReferenceImplementations.Argon2(type, version, password, salt, parallelism, memorySizeInKiB, passes, outputLength, secret, associatedData), tag, $"{description}: the tag differs from the reference implementation");
+
+        var maxDegreeOfParallelism = (parallelismByte / 5 % 6) + 1;
+        AssertEqual(tag, Argon2.DeriveBytes(type, password, salt, parallelism, memorySizeInKiB, passes, outputLength, maxDegreeOfParallelism, secret, associatedData, version), $"{description}: another tag with {maxDegreeOfParallelism} threads");
+    }
+
+    /// <summary>
+    /// The first three bytes select the parameters given to NeedsRehash and the maximums given to Verify, then come a password
+    /// up to a NUL byte and a hash. Every overload of TryParseHash and ParseHash agrees with a reference parser of the format;
+    /// NeedsRehash compares the costs; Verify never throws, rejects a hash above the maximums without computing it, and
+    /// otherwise agrees with the tag of the reference implementation; and a hash created by HashPassword is read back.
+    /// </summary>
+    [FuzzTarget("hashing-argon2-parse")]
+    [FuzzSeedSource(nameof(GetArgon2ParseSeeds))]
+    [FuzzDictionary(nameof(Argon2Tokens))]
+    internal static void Argon2Parse(byte memorySizeByte, byte passesByte, byte options, ReadOnlySpan<byte> data)
+    {
+        var password = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
+        var hash = FuzzText.Decode(data);
+        var parallelism = (options & 0x03) + 1;
+        var memorySizeInKiB = (8 * parallelism) + memorySizeByte;
+        var passes = (passesByte & 0x03) + 1;
+        var type = (Argon2Type)((options >> 2) % 3);
+        var secret = (options & 0x80) is 0 ? [] : new byte[] { options };
+
+        var isValid = ReferenceImplementations.TryParseArgon2Hash(hash, out var expectedInfo, out var salt, out var tag);
+        FuzzAssert.Equal(isValid, Argon2.TryParseHash(hash, out var info), $"TryParseHash({FuzzAssert.Format(hash)})");
+        FuzzAssert.Equal(isValid, Argon2.TryParseHash(hash.AsSpan(), out var spanInfo), $"TryParseHash(ReadOnlySpan<char>) on {FuzzAssert.Format(hash)}");
+        FuzzAssert.Equal(info, spanInfo, "TryParseHash(string) and TryParseHash(ReadOnlySpan<char>) give different results");
+        if (!isValid)
+        {
+            FuzzAssert.Equal(default, info, "The result of TryParseHash for an invalid hash");
+            AssertThrows<FormatException>(() => Argon2.ParseHash(hash), $"ParseHash accepted {FuzzAssert.Format(hash)}");
+            AssertThrows<FormatException>(() => Argon2.NeedsRehash(hash, memorySizeInKiB, passes, parallelism, type), $"NeedsRehash accepted {FuzzAssert.Format(hash)}");
+            FuzzAssert.False(Argon2.Verify(password, hash, int.MaxValue, int.MaxValue, secret), $"Verify accepted the invalid hash {FuzzAssert.Format(hash)}");
+        }
+        else
+        {
+            FuzzAssert.Equal(expectedInfo, info, $"Parsed information of {FuzzAssert.Format(hash)}");
+            FuzzAssert.Equal(info, Argon2.ParseHash(hash), "ParseHash and TryParseHash disagree");
+
+            var cost = new BigInteger(info.MemorySizeInKiB) * info.Passes;
+            var desiredCost = new BigInteger(memorySizeInKiB) * passes;
+            var needsRehash = cost < desiredCost
+                || (cost == desiredCost && (info.MemorySizeInKiB < memorySizeInKiB || info.Type != type || info.Version is Argon2Version.Version10));
+            FuzzAssert.Equal(needsRehash, Argon2.NeedsRehash(hash, memorySizeInKiB, passes, parallelism, type), $"NeedsRehash({FuzzAssert.Format(hash)}, m={memorySizeInKiB}, t={passes}, p={parallelism}, {type})");
+
+            // At most 291 KiB and 4 passes are computed: a hash above the maximums would time out
+            var isComputed = info.MemorySizeInKiB <= memorySizeInKiB && info.Passes <= passes;
+            var expected = isComputed
+                && IsValidUtf16(password)
+                && ReferenceImplementations.Argon2(info.Type, info.Version, Encoding.UTF8.GetBytes(password), salt, info.Parallelism, info.MemorySizeInKiB, info.Passes, tag.Length, secret, []).AsSpan().SequenceEqual(tag);
+            FuzzAssert.Equal(expected, Argon2.Verify(password, hash, memorySizeInKiB, passes, secret), $"Verify({FuzzAssert.Format(password)}, {FuzzAssert.Format(hash)}, m={memorySizeInKiB}, t={passes})");
+            FuzzAssert.Equal(expected, Argon2.Verify(password.AsSpan(), hash.AsSpan(), memorySizeInKiB, passes, secret, maxDegreeOfParallelism: 2), "Verify(ReadOnlySpan<char>) with two threads");
+        }
+
+        if (!IsValidUtf16(password))
+        {
+            AssertThrows<ArgumentException>(() => Argon2.HashPassword(password, memorySizeInKiB, passes, parallelism, type, secret), $"HashPassword accepted the password {FuzzAssert.Format(password)}, which UTF-8 cannot encode");
+            return;
+        }
+
+        var created = Argon2.HashPassword(password, memorySizeInKiB, passes, parallelism, type, secret);
+        FuzzAssert.True(ReferenceImplementations.TryParseArgon2Hash(created, out var createdInfo, out var createdSalt, out var createdTag), $"HashPassword gives the invalid hash {FuzzAssert.Format(created)}");
+        FuzzAssert.Equal(new Argon2HashInfo(type, Argon2Version.Version13, memorySizeInKiB, passes, parallelism), createdInfo, $"Parameters of {FuzzAssert.Format(created)}");
+        FuzzAssert.Equal(16, createdSalt.Length, "Length of the salt");
+        FuzzAssert.Equal(32, createdTag.Length, "Length of the tag");
+        FuzzAssert.False(Argon2.NeedsRehash(created, memorySizeInKiB, passes, parallelism, type), $"NeedsRehash({FuzzAssert.Format(created)}) with its own parameters");
+        FuzzAssert.True(Argon2.Verify(password, created, memorySizeInKiB, passes, secret), $"Verify rejects the hash {FuzzAssert.Format(created)} of {FuzzAssert.Format(password)}");
+        FuzzAssert.False(Argon2.Verify(password + "x", created, memorySizeInKiB, passes, secret), $"Verify accepts another password for {FuzzAssert.Format(created)}");
     }
 
     /// <summary>
@@ -394,7 +601,7 @@ public static partial class HashingFuzzTargets
         {
             AssertThrows<FormatException>(() => Bcrypt.ParseHash(hash), $"ParseHash accepted {FuzzAssert.Format(hash)}");
             AssertThrows<FormatException>(() => Bcrypt.ParseHash(hash.AsSpan()), $"ParseHash(ReadOnlySpan<char>) accepted {FuzzAssert.Format(hash)}");
-            if (rehashWorkFactor <= Bcrypt.MaxWorkFactor)
+            if (rehashWorkFactor <= Bcrypt.MaxWorkFactor && rehashVersion is not (BcryptVersion.Revision2 or BcryptVersion.Revision2X))
             {
                 AssertThrows<FormatException>(() => Bcrypt.NeedsRehash(hash, rehashWorkFactor, rehashVersion), $"NeedsRehash accepted {FuzzAssert.Format(hash)}");
             }
@@ -422,9 +629,18 @@ public static partial class HashingFuzzTargets
         {
             AssertThrows<ArgumentOutOfRangeException>(() => Bcrypt.NeedsRehash(hash, rehashWorkFactor, rehashVersion), $"NeedsRehash accepted the work factor {rehashWorkFactor}");
         }
+        else if (rehashVersion is BcryptVersion.Revision2 or BcryptVersion.Revision2X)
+        {
+            AssertThrows<NotSupportedException>(() => Bcrypt.NeedsRehash(hash, rehashWorkFactor, rehashVersion), $"NeedsRehash accepted {rehashVersion}, which cannot be generated");
+        }
         else
         {
-            var expected = info.WorkFactor != rehashWorkFactor || info.Version != rehashVersion;
+            // The revisions 2b and 2y are the same algorithm; a hash with a higher work factor is only replaced when it
+            // cannot be verified
+            var isSameRevision = info.Version == rehashVersion || (info.Version is BcryptVersion.Revision2B or BcryptVersion.Revision2Y && rehashVersion is BcryptVersion.Revision2B or BcryptVersion.Revision2Y);
+            var expected = info.Version is BcryptVersion.Revision2X
+                || info.WorkFactor < rehashWorkFactor
+                || (info.WorkFactor == rehashWorkFactor && !isSameRevision);
             FuzzAssert.Equal(expected, Bcrypt.NeedsRehash(hash, rehashWorkFactor, rehashVersion), $"NeedsRehash({FuzzAssert.Format(hash)}, {rehashWorkFactor}, {rehashVersion})");
             FuzzAssert.Equal(expected, Bcrypt.NeedsRehash(hash.AsSpan(), rehashWorkFactor, rehashVersion), $"NeedsRehash(ReadOnlySpan<char>) on {FuzzAssert.Format(hash)}");
         }
@@ -456,6 +672,12 @@ public static partial class HashingFuzzTargets
             return;
         }
 
+        if (password.Contains('\0', StringComparison.Ordinal))
+        {
+            AssertThrows<ArgumentException>(() => Bcrypt.HashPassword(password, hash), $"HashPassword accepted the password {FuzzAssert.Format(password)}, which contains a NUL character");
+            return;
+        }
+
         // The prefix "$2y$05$" and the 22 characters of salt
         var rehashed = Bcrypt.HashPassword(password, hash);
         var saltLength = hash.Length - 31;
@@ -467,8 +689,8 @@ public static partial class HashingFuzzTargets
     /// <summary>
     /// The first byte selects the revision and the work factor, then come 16 bytes of salt and the password. The hash
     /// keeps the salt, parses back, verifies, does not need a rehash, has the same digest in the revisions 2a, 2b and 2y,
-    /// and only depends on the first 72 bytes of the password. "$2x$" is rejected, and so is a password that UTF-8
-    /// cannot encode, which Verify rejects too.
+    /// and only depends on the first 72 bytes of the password. "$2x$" is rejected, and so is a password that contains a NUL
+    /// character or that UTF-8 cannot encode.
     /// </summary>
     [FuzzTarget("hashing-bcrypt-hash")]
     [FuzzSeedSource(nameof(GetBcryptHashSeeds))]
@@ -500,9 +722,9 @@ public static partial class HashingFuzzTargets
             return;
         }
 
-        if (!IsValidUtf16(password))
+        if (!IsValidUtf16(password) || password.Contains('\0', StringComparison.Ordinal))
         {
-            AssertThrows<ArgumentException>(() => Bcrypt.HashPassword(password, saltText), $"HashPassword accepted the password {FuzzAssert.Format(password)}, which UTF-8 cannot encode");
+            AssertThrows<ArgumentException>(() => Bcrypt.HashPassword(password, saltText), $"HashPassword accepted the password {FuzzAssert.Format(password)}, which contains a NUL character or that UTF-8 cannot encode");
             return;
         }
 
@@ -511,13 +733,18 @@ public static partial class HashingFuzzTargets
         FuzzAssert.Equal(hash, Bcrypt.HashPassword(password.AsSpan(), saltText.AsSpan()), "HashPassword(string) and HashPassword(ReadOnlySpan<char>) disagree");
         FuzzAssert.True(Bcrypt.TryParseHash(hash, out var info), $"TryParseHash rejects the hash {FuzzAssert.Format(hash)}");
         FuzzAssert.Equal(new BcryptHashInfo(version, workFactor), info, $"Parsed information of {FuzzAssert.Format(hash)}");
-        FuzzAssert.False(Bcrypt.NeedsRehash(hash, workFactor, version), $"NeedsRehash({FuzzAssert.Format(hash)}) with its own settings");
+        if (version is not BcryptVersion.Revision2)
+        {
+            FuzzAssert.False(Bcrypt.NeedsRehash(hash, workFactor, version), $"NeedsRehash({FuzzAssert.Format(hash)}) with its own settings");
+        }
+
         FuzzAssert.True(Bcrypt.Verify(password, hash), $"Verify rejects the hash {FuzzAssert.Format(hash)} of {FuzzAssert.Format(password)}");
         FuzzAssert.True(Bcrypt.Verify(password.AsSpan(), hash.AsSpan()), $"Verify(ReadOnlySpan<char>) rejects the hash {FuzzAssert.Format(hash)}");
 
         // The revisions 2a, 2b and 2y append a NUL byte to the password, then use its first 72 bytes: they only differ by
         // their name. The revision 2 uses the password as it is, repeated to fill the key.
         var passwordLength = Encoding.UTF8.GetByteCount(password);
+        FuzzAssert.Equal(passwordLength > Bcrypt.MaxPasswordLengthInBytes, Bcrypt.IsPasswordTruncated(password), $"IsPasswordTruncated({FuzzAssert.Format(password)})");
         if (version is not BcryptVersion.Revision2)
         {
             var digest = hash[saltText.Length..];
@@ -533,6 +760,35 @@ public static partial class HashingFuzzTargets
         {
             FuzzAssert.True(Bcrypt.Verify(password + "x", hash), "The revision 2 uses more than 72 bytes of the password");
         }
+    }
+
+    private delegate void AppendAction(ReadOnlySpan<byte> data);
+
+    private delegate void ReadAction(Span<byte> destination);
+
+    private static void AppendInChunks(AppendAction append, byte[] message, byte chunking)
+    {
+        var offset = 0;
+        for (var i = 0; offset < message.Length; i++)
+        {
+            var length = Math.Min(GetChunkLength(chunking, i), message.Length - offset);
+            append(message.AsSpan(offset, length));
+            offset += length;
+        }
+    }
+
+    private static byte[] ReadInChunks(ReadAction read, int outputLength, byte chunking)
+    {
+        var output = new byte[outputLength];
+        var offset = 0;
+        for (var i = 0; offset < outputLength; i++)
+        {
+            var length = Math.Min(GetChunkLength(chunking, i), outputLength - offset);
+            read(output.AsSpan(offset, length));
+            offset += length;
+        }
+
+        return output;
     }
 
     private static void AppendInChunks(Shake shake, byte[] message, byte chunking, bool appendBytes)
@@ -718,6 +974,36 @@ public static partial class HashingFuzzTargets
         yield return Seed("too-large-size", [65, 0], [], "abc"u8);
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetBlake2bKeyedSeeds()
+    {
+        var key = Enumerable.Range(0, 64).Select(value => (byte)value).ToArray();
+        yield return Seed("empty", [63, 0], [[], [], []], []);
+        yield return Seed("key-only", [63, 0], [key, [], []], []);
+        yield return Seed("key-and-message", [31, 0x11], [key[..16], [], []], "abc"u8);
+        yield return Seed("all-parameters", [63, 0x22], [key[..1], "0123456789abcdef"u8.ToArray(), "My Application!!"u8.ToArray()], [0x61], 128);
+        yield return Seed("short-parameters", [19, 0x5C], [[], "salt"u8.ToArray(), "app"u8.ToArray()], [0x61], 1025);
+        yield return Seed("too-long-key", [63, 0], [[.. key, 0], [], []], []);
+        yield return Seed("too-long-salt", [63, 0], [[], key[..17], []], []);
+        yield return Seed("too-long-personalization", [63, 0], [[], [], key[..17]], []);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetArgon2ParseSeeds()
+    {
+        const string Valid = "$argon2id$v=19$m=64,t=2,p=2$c29tZXNhbHQ$";
+        var tag = Convert.ToBase64String(ReferenceImplementations.Argon2(Argon2Type.Argon2id, Argon2Version.Version13, "password"u8, "somesalt"u8, 2, 64, 2, 32, [], [])).TrimEnd('=');
+        yield return FuzzSeed.FromText("valid", [64, 2, 1], "password\0" + Valid + tag);
+        yield return FuzzSeed.FromText("wrong-password", [64, 2, 9], "drowssap\0" + Valid + tag);
+        yield return FuzzSeed.FromText("above-the-maximums", [0, 0, 0], "password\0" + Valid + tag);
+        yield return FuzzSeed.FromText("other-secret", [64, 2, 0x81], "password\0" + Valid + tag);
+        yield return FuzzSeed.FromText("without-version", [64, 2, 5], "password\0$argon2i$m=65536,t=2,p=1$c29tZXNhbHQ$9sTbSlTio3Biev89thdrlKKiCaYsjjYVJxGAL3swxpQ");
+        yield return FuzzSeed.FromText("version10", [64, 2, 0], "password\0$argon2d$v=16$m=8,t=1,p=1$c29tZXNhbHQ$AAAAAA");
+        yield return FuzzSeed.FromText("not-canonical-base64", [64, 2, 0], "password\0$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHR$AAAAAA");
+        yield return FuzzSeed.FromText("padded-base64", [64, 2, 0], "password\0$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHQ=$AAAAAA==");
+        yield return FuzzSeed.FromText("large-parameters", [0xFF, 3, 3], "password\0$argon2id$v=19$m=2147483647,t=2147483647,p=16777215$c29tZXNhbHQ$AAAAAA");
+        yield return FuzzSeed.FromText("too-large-memory", [0xFF, 3, 3], "password\0$argon2id$v=19$m=2147483648,t=1,p=1$c29tZXNhbHQ$AAAAAA");
+        yield return FuzzSeed.FromText("empty", [0, 0, 0], "");
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetArgon2Seeds()
     {
         // type | version << 2, p, m, t, T, then password, salt, secret and associated data
@@ -731,6 +1017,7 @@ public static partial class HashingFuzzTargets
         }
 
         yield return ("version10", [0x02, 1, 8, 1, 4, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
+        yield return ("threads", [0x06, 13, 128, 2, 32, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
         yield return ("long-tag", [0x06, 2, 64, 2, 200, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
         yield return ("invalid-memory", [0x06, 4, 31, 1, 32, 0, 0, 0]);
         yield return ("invalid-type", [0x07, 1, 8, 1, 32, 0, 0, 0]);

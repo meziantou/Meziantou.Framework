@@ -16,5 +16,8 @@ public class ChecksumBenchmarks
     public uint Crc32() => Hashing.Crc32.Compute(_data);
 
     [Benchmark]
+    public uint Crc32C() => Hashing.Crc32C.Compute(_data);
+
+    [Benchmark]
     public uint Adler32() => Hashing.Adler32.Compute(_data);
 }

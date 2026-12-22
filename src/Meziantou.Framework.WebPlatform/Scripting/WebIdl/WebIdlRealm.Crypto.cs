@@ -229,7 +229,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             // SHA-3, cSHAKE, TurboSHAKE, KangarooTwelve, KMAC and ChaCha20-Poly1305 (https://wicg.github.io/webcrypto-modern-algos/)
             Define("xof", 6, (_, args) => CryptoResult(Hashes.ExtendableOutput(Adapter.ToString(args[0]), CryptoBytes(args[1]), ToInt32(args[2]), CryptoBytes(args[3]), CryptoBytes(args[4]), (byte)Adapter.ToNumber(args[5]))));
-            Define("kmac", 5, (_, args) => CryptoResult(Kmac.HashData(Adapter.ToString(args[0]) == "KMAC128" ? 128 : 256, CryptoBytes(args[1]), CryptoBytes(args[2]), ToInt32(args[3]), CryptoBytes(args[4]))));
+            Define("kmac", 5, (_, args) =>
+            {
+                // The specification does not reject an output length of 0, unlike Kmac
+                var outputLength = ToInt32(args[3]);
+                return CryptoResult(outputLength == 0 ? [] : Kmac.HashData(Adapter.ToString(args[0]) == "KMAC128" ? 128 : 256, CryptoBytes(args[1]), CryptoBytes(args[2]), outputLength, CryptoBytes(args[4])));
+            });
             Define("chacha20Poly1305", 5, (_, args) =>
             {
                 var key = CryptoBytes(args[1]);

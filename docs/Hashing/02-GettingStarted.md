@@ -36,7 +36,7 @@ Assert.Equal("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
 ```
 <!-- endref -->
 
-Every `HashData` method also has an overload that writes into a `Span<byte>` you provide, so you can hash without allocating an array. See [Cryptographic hashes](05-CryptographicHashes.md).
+Every `HashData` method also has an overload that writes into a `Span<byte>` you provide, so you can hash without allocating an array, and overloads that read a `Stream`. See [Cryptographic hashes](05-CryptographicHashes.md).
 
 ## Compute a checksum
 

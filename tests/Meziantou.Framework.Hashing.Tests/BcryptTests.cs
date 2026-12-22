@@ -433,14 +433,93 @@ public sealed class BcryptTests
         Assert.False(Bcrypt.Verify(password + "x", hash));
     }
 
-    [Fact]
-    public void NeedsRehash_ReturnsExpectedValue()
+    // The hash is only parsed, so its digest does not matter
+    [Theory]
+    [InlineData("$2b$", 6, 5, BcryptVersion.Revision2B, false)]
+    [InlineData("$2b$", 6, 6, BcryptVersion.Revision2B, false)]
+    [InlineData("$2b$", 6, 7, BcryptVersion.Revision2B, true)]
+    [InlineData("$2b$", 6, 6, BcryptVersion.Revision2Y, false)]
+    [InlineData("$2y$", 6, 6, BcryptVersion.Revision2B, false)]
+    [InlineData("$2y$", 6, 7, BcryptVersion.Revision2B, true)]
+    [InlineData("$2a$", 6, 6, BcryptVersion.Revision2B, true)]
+    [InlineData("$2a$", 6, 6, BcryptVersion.Revision2A, false)]
+    [InlineData("$2b$", 6, 6, BcryptVersion.Revision2A, true)]
+    [InlineData("$2$", 6, 6, BcryptVersion.Revision2B, true)]
+    [InlineData("$2a$", 12, 10, BcryptVersion.Revision2B, false)]
+    [InlineData("$2$", 12, 10, BcryptVersion.Revision2B, false)]
+    [InlineData("$2x$", 12, 10, BcryptVersion.Revision2B, true)]
+    [InlineData("$2x$", 10, 10, BcryptVersion.Revision2B, true)]
+    public void NeedsRehash_ReturnsExpectedValue(string prefix, int hashWorkFactor, int workFactor, BcryptVersion version, bool expected)
     {
-        var hash = Bcrypt.HashPassword("password", workFactor: 6, version: BcryptVersion.Revision2A);
+        var hash = $"{prefix}{hashWorkFactor:00}$DCq7YPn5Rq63x1Lad4cll.TV4S6ytwfsfvkgY8jIucDrjc8deX1s.";
+        Assert.Equal(expected, Bcrypt.NeedsRehash(hash, workFactor, version));
+        Assert.Equal(expected, Bcrypt.NeedsRehash(hash.AsSpan(), workFactor, version));
+    }
 
-        Assert.False(Bcrypt.NeedsRehash(hash, workFactor: 6, version: BcryptVersion.Revision2A));
-        Assert.True(Bcrypt.NeedsRehash(hash, workFactor: 7, version: BcryptVersion.Revision2A));
-        Assert.True(Bcrypt.NeedsRehash(hash, workFactor: 6, version: BcryptVersion.Revision2B));
+    [Theory]
+    [InlineData(BcryptVersion.Revision2)]
+    [InlineData(BcryptVersion.Revision2X)]
+    public void NeedsRehash_VersionThatCannotBeGenerated_Throws(BcryptVersion version)
+    {
+        const string Hash = "$2b$06$DCq7YPn5Rq63x1Lad4cll.TV4S6ytwfsfvkgY8jIucDrjc8deX1s.";
+        Assert.Throws<NotSupportedException>(() => Bcrypt.NeedsRehash(Hash, 6, version));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Bcrypt.NeedsRehash(Hash, 6, (BcryptVersion)99));
+    }
+
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("pass\0word")]
+    [InlineData("password\0")]
+    public void HashPassword_PasswordWithNul_ThrowsArgumentException(string password)
+    {
+        Assert.Throws<ArgumentException>(nameof(password), () => Bcrypt.HashPassword(password, workFactor: 4));
+        Assert.Throws<ArgumentException>(nameof(password), () => Bcrypt.HashPassword(password.AsSpan(), workFactor: 4));
+        Assert.Throws<ArgumentException>(nameof(password), () => Bcrypt.HashPassword(password, "$2b$04$DCq7YPn5Rq63x1Lad4cll."));
+    }
+
+    [Fact]
+    public void Verify_PasswordWithNul_StillVerifiesTheHashesOfThePreviousVersions()
+    {
+        // The key is "pass", NUL, "word", NUL: another password than "pass"
+        const string Hash = "$2b$04$DCq7YPn5Rq63x1Lad4cll.mvVlFn9y6oOtuqtLGw550lRg/6j8UWe";
+        Assert.True(Bcrypt.Verify("pass\0word", Hash));
+        Assert.False(Bcrypt.Verify("pass", Hash));
+    }
+
+    [Fact]
+    public void Bcrypt_IsPasswordTruncated()
+    {
+        #region Bcrypt_IsPasswordTruncated
+        // BCrypt only uses the first 72 bytes of the UTF-8 encoding of the password
+        Assert.False(Bcrypt.IsPasswordTruncated(new string('a', 72)));
+        Assert.True(Bcrypt.IsPasswordTruncated(new string('a', 73)));
+
+        // 36 characters of 2 bytes, then one more
+        Assert.False(Bcrypt.IsPasswordTruncated(new string('é', 36)));
+        Assert.True(Bcrypt.IsPasswordTruncated(new string('é', 37)));
+        #endregion
+
+        Assert.False(Bcrypt.IsPasswordTruncated(""));
+        Assert.True(Bcrypt.IsPasswordTruncated(new string('a', 71) + "é"));
+        Assert.Throws<ArgumentNullException>(() => Bcrypt.IsPasswordTruncated(null!));
+    }
+
+    [Fact]
+    public void Cancellation_StopsTheComputation()
+    {
+        // A work factor of 31 takes more than a day
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        Assert.Throws<OperationCanceledException>(() => Bcrypt.HashPassword("password", workFactor: 31, BcryptVersion.Revision2B, cancellation.Token));
+
+        var hash = "$2b$31$DCq7YPn5Rq63x1Lad4cll.TV4S6ytwfsfvkgY8jIucDrjc8deX1s.";
+        Assert.Throws<OperationCanceledException>(() => Bcrypt.Verify("password", hash, Bcrypt.MaxWorkFactor, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => Bcrypt.HashPassword("password", hash[..29], cancellation.Token));
+
+        // The token does not change the result
+        var expected = Bcrypt.HashPassword("password", "$2b$04$DCq7YPn5Rq63x1Lad4cll.");
+        using var notCanceled = new CancellationTokenSource();
+        Assert.Equal(expected, Bcrypt.HashPassword("password", "$2b$04$DCq7YPn5Rq63x1Lad4cll.", notCanceled.Token));
+        Assert.True(Bcrypt.Verify("password", expected, Bcrypt.MaxWorkFactor, notCanceled.Token));
     }
 
     [Theory]

@@ -35,7 +35,16 @@ Assert.True(shouldRehash);
 ```
 <!-- endref -->
 
-[NeedsRehash](cref:Meziantou.Framework.Hashing.Bcrypt.NeedsRehash) returns `true` when a hash was created with another work factor or another revision than the ones you pass.
+[NeedsRehash](cref:Meziantou.Framework.Hashing.Bcrypt.NeedsRehash) returns `true` when the hash should be replaced to use the work factor and the revision you pass:
+
+- a hash with a lower work factor is replaced,
+- a hash with the same work factor is replaced when its revision is another one; `$2b$` and `$2y$` are the same revision,
+- a hash with a higher work factor is kept, whatever its revision: the new hash would be easier to attack,
+- a `$2x$` hash is always replaced, because the package cannot verify it.
+
+## Cancel the computation
+
+A high work factor takes seconds or more. The overloads of [HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) and [Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) that take a `CancellationToken` stop the computation, for instance when the client of a web application disconnects, and throw an `OperationCanceledException`.
 
 ## Verify hashes from another source
 
@@ -105,7 +114,7 @@ Assert.False(Bcrypt.TryParseHash("not a hash", out _));
 | [Revision2Y](cref:Meziantou.Framework.Hashing.BcryptVersion.Revision2Y) | `$2y$` | Hashed and verified; identical to `$2b$` |
 | [Revision2X](cref:Meziantou.Framework.Hashing.BcryptVersion.Revision2X) | `$2x$` | Read by [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) only |
 
-`$2x$` exists only to reproduce a sign-extension bug of an old implementation, which this library does not emulate. Hashing or verifying a `$2x$` hash throws a `NotSupportedException` rather than silently mis-verifying the passwords that contain non-ASCII characters. Use [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find those hashes, and ask the users to reset their password.
+`$2x$` exists only to reproduce a sign-extension bug of an old implementation, which this library does not emulate. Hashing with a `$2x$` salt or verifying a `$2x$` hash throws a `NotSupportedException` rather than silently mis-verifying the passwords that contain non-ASCII characters. Use [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find those hashes, and ask the users to reset their password.
 
 ## Generate the salt yourself
 
@@ -128,6 +137,27 @@ Assert.True(Bcrypt.Verify("my password", hash));
 
 ## Password length
 
-BCrypt processes the password as UTF-8 and only uses its first 72 bytes ([Bcrypt.MaxPasswordLengthInBytes](cref:Meziantou.Framework.Hashing.Bcrypt.MaxPasswordLengthInBytes)). Two passwords that share their first 72 bytes verify against the same hash. A character outside ASCII takes 2 to 4 bytes, so the limit can be reached with fewer than 72 characters.
+BCrypt processes the password as UTF-8 and only uses its first 72 bytes ([Bcrypt.MaxPasswordLengthInBytes](cref:Meziantou.Framework.Hashing.Bcrypt.MaxPasswordLengthInBytes)). Two passwords that share their first 72 bytes verify against the same hash. A character outside ASCII takes 2 to 4 bytes, so the limit can be reached with fewer than 72 characters. [IsPasswordTruncated](cref:Meziantou.Framework.Hashing.Bcrypt.IsPasswordTruncated) tells whether a password is longer, so you can reject it when the user chooses it:
 
-A password that contains an unpaired surrogate cannot be encoded as UTF-8: [HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) throws an `ArgumentException`, and [Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false`.
+<!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_IsPasswordTruncated;format=md-fenced-code-block;dedent=true -->
+```csharp
+// BCrypt only uses the first 72 bytes of the UTF-8 encoding of the password
+Assert.False(Bcrypt.IsPasswordTruncated(new string('a', 72)));
+Assert.True(Bcrypt.IsPasswordTruncated(new string('a', 73)));
+
+// 36 characters of 2 bytes, then one more
+Assert.False(Bcrypt.IsPasswordTruncated(new string('é', 36)));
+Assert.True(Bcrypt.IsPasswordTruncated(new string('é', 37)));
+```
+<!-- endref -->
+
+[Argon2](04-Argon2.md) has no such limit.
+
+## Passwords that are rejected
+
+[HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) throws an `ArgumentException` for a password that contains:
+
+- a NUL character (`\0`): the other implementations of BCrypt end the password at this character, so they would accept a shorter password for the same hash,
+- an unpaired surrogate: it cannot be encoded as UTF-8.
+
+[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false` for a password with an unpaired surrogate. It accepts a password with a NUL character, to verify the hashes created by the previous versions of the package.

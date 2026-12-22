@@ -31,6 +31,7 @@ public static class ShellFuzzTargets
         "@'\n", "\n'@", "@\"\n", "\n\"@", "`n", "--%", "<#", "#>", "#requires", ":label", "-and", "1..10", "-Path:",
         "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E", "''", "\"\"", "@\u2019\n", "\n\u2018@", "@\u201C\n", "\n\u201D@",
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
+        "@@", ":x", "\n:x\n:y & ", "\n::x\n::y & ", ",", "=", "^\n", "^&", "&& :", "|| rem ", ">out (", ">&2", "2>&1(", "<&3", ">>&2", "%x:", "%x:~1& ", "\x1A", "\r", "\v", "i^f 1==1 ", ") else ", "for %%i in (", ") do ",
     ];
 
     /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, and bit 7 also parses the text as a single command. Then the script.</summary>
@@ -58,10 +59,42 @@ public static class ShellFuzzTargets
             // Documented by the walker for a tree nested too deeply to walk
         }
 
+        if (dialect == ShellDialect.Cmd)
+        {
+            CheckCmdCommands(root);
+        }
+
         if ((flags & 0x80) != 0)
         {
             var statement = ShellSyntaxTree.ParseCommand(text, options);
             SyntaxTreeInvariants.CheckSubtree(statement, text);
+        }
+    }
+
+    /// <summary>
+    /// Checks that the literal text of a cmd command hides no other command: only quotes, a caret, and a reference
+    /// protect an operator, and each of them is a part of its own. A <c>rem</c> is the one command that ignores them.
+    /// </summary>
+    private static void CheckCmdCommands(ShellScriptSyntax root)
+    {
+        foreach (var command in root.DescendantNodes().OfType<ShellCommandSyntax>())
+        {
+            var name = command.Name;
+            if (name is null)
+                continue;
+
+            foreach (var part in name.Parts.OfType<ShellLiteralWordPartSyntax>())
+            {
+                FuzzAssert.True(part.TextToken.Text.AsSpan().IndexOfAny(" \t\v\f\n,;=&|<>") < 0, "A delimiter or an operator is in the name of a command");
+            }
+
+            if (string.Equals(command.NameValue, "rem", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            foreach (var part in command.Arguments.SelectMany(argument => argument.Parts).OfType<ShellLiteralWordPartSyntax>())
+            {
+                FuzzAssert.True(part.TextToken.Text.AsSpan().IndexOfAny("\n&|<>") < 0, "An operator is in the argument of a command");
+            }
         }
     }
 
@@ -203,6 +236,13 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("powershell-stop-parsing", [3, 0], "cmd --% /c echo $x & more | sort\ncmd --% a\"b|c\"d | y\n");
         yield return FuzzSeed.FromText("cmd", [5, 0], CmdScript);
         yield return FuzzSeed.FromText("cmd-command", [5, 0x80], "dir /s /b *.txt | findstr /i \"x\" > out.txt & echo ok");
+
+        // What cmd.exe runs in spite of the text around it, and what it does not run in spite of the operators
+        yield return FuzzSeed.FromText("cmd-delimiters", [5, 0], ";echo a\n,echo b\necho;c\ncmd/c echo d\nif,1==1,echo e\nfor,%%i,in,(1),do,echo f\n@@echo g\n@ @;echo h\ni^f 1==1 echo i\n");
+        yield return FuzzSeed.FromText("cmd-labels", [5, 0], "echo a && :x & echo b\necho a && ::x & echo b\n:x & echo c\n(\n:x\n:y & echo d\necho e\n)\n(\n::x\n::y & echo f\necho g\n)\n:z ^\necho h\n) x & echo i\n)x & echo j\n");
+        yield return FuzzSeed.FromText("cmd-rem", [5, 0], "echo a || rem x & echo b\nif 1==1 rem x & echo b\nrem x ^\necho c\nrem ^\necho d\n(rem )^\necho e\n)\nrem.x & echo f\n>out rem x & echo g\nrem x\x1Aecho h\n");
+        yield return FuzzSeed.FromText("cmd-redirections", [5, 0], ">out (echo a & echo b)\n@>out 2>&1(echo a) 2>nul\necho 14 12>out\necho 16 <&0\n>&2echo a\necho a>&2^\n& echo b\n>out a^\necho b\nset V=a >&2b& echo c\ngoto x 2>&1 & echo d\n");
+        yield return FuzzSeed.FromText("cmd-percent", [5, 0], "echo %V:& echo b%\necho %V:~1& echo b%\n%echo a\nec\rho a\nfor /f %%a in ('dir /b ^| findstr x') do(echo %%a)\nif 1==2 (echo a) else(echo b)\n");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");
     }
 

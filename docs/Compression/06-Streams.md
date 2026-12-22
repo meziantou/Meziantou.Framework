@@ -152,6 +152,6 @@ The files of `compress -b 9` depend on the version of `compress`: when the table
 
 ## Asynchronous and interrupted writes
 
-The constructors of `XzStream`, `LzmaStream`, `LZipStream` and `BZip2Stream` do not write to the base stream. `WriteAsync`, `FlushAsync` and `DisposeAsync` only write to it asynchronously, so it can be a stream that refuses synchronous calls, such as the body of an ASP.NET Core response. The compression itself runs on the calling thread. A large write is compressed and written by parts.
+The constructors of `XzStream`, `LzmaStream`, `LZipStream` and `BZip2Stream` do not write to the base stream. `WriteAsync`, `FlushAsync` and `DisposeAsync` only write to it asynchronously, so it can be a stream that refuses synchronous calls, such as the body of an ASP.NET Core response. The compression itself runs on the calling thread, and on other ones when `MaxDegreeOfParallelism` is not 1. A large write is compressed and written by parts.
 
 When a write to the base stream fails, or is canceled after it started, the compressed data misses a part. The next writes throw an `IOException`, and disposing the stream does not write the end of the data, so that the result is not mistaken for a complete file.

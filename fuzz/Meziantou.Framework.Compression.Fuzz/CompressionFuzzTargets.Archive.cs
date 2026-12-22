@@ -198,8 +198,14 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    /// <summary>Compares the names of a file. <see cref="TarReader"/> also uses the prefix of the name in a header whose magic is not "ustar".</summary>
-    private static bool IsSameTarName(string name, string reference) => reference == name || reference.EndsWith("/" + name, StringComparison.Ordinal);
+    /// <summary>
+    /// Compares the names of a file. <see cref="TarReader"/> also uses the prefix of the name in a header whose magic is not "ustar",
+    /// and ignores it after extended attributes without a path, where the other tools use it.
+    /// </summary>
+    private static bool IsSameTarName(string name, string reference)
+    {
+        return reference == name || reference.EndsWith("/" + name, StringComparison.Ordinal) || name.EndsWith("/" + reference, StringComparison.Ordinal);
+    }
 
     private static bool IsTarLink(ArchiveEntry entry) => entry.LinkTarget is not null || entry.HardLinkTarget is not null;
 

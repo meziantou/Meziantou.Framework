@@ -713,6 +713,36 @@ public sealed class ArchiveFileTests
     }
 
     [Fact]
+    public void Tar_PrefixAfterExtendedAttributesWithoutPath()
+    {
+        // The extended attributes only replace the fields they contain, as for tar
+        var attributes = "20 atime=1704182645\n"u8.ToArray();
+        var data = new List<byte>();
+        Add("PaxHeader/file.txt", prefix: "", type: 'x', attributes);
+        Add("file.txt", prefix: "dir/sub", type: '0', "content"u8.ToArray());
+        data.AddRange(new byte[1024]);
+
+        using var archive = ArchiveFile.Open(new MemoryStream([.. data]));
+        var entry = Assert.Single(archive.Entries);
+        Assert.Equal("dir/sub/file.txt", entry.FullName);
+        Assert.Equal(7, entry.Length);
+
+        void Add(string name, string prefix, char type, byte[] content)
+        {
+            var header = new byte[512];
+            Encoding.ASCII.GetBytes(name, header);
+            Encoding.ASCII.GetBytes(Convert.ToString(content.Length, 8).PadLeft(11, '0'), header.AsSpan(124));
+            header[156] = (byte)type;
+            "ustar\000"u8.CopyTo(header.AsSpan(257));
+            Encoding.ASCII.GetBytes(prefix, header.AsSpan(345));
+            UpdateTarChecksum(header);
+            data.AddRange(header);
+            data.AddRange(content);
+            data.AddRange(new byte[512 - content.Length]);
+        }
+    }
+
+    [Fact]
     public void Tar_WrongHeaderChecksum_Throws()
     {
         var data = File.ReadAllBytes(GetPath("Archive/sparse-gnu.tar"));

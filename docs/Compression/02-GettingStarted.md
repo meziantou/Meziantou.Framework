@@ -82,7 +82,7 @@ After the last entry of a compressed tar archive, the reader reads the compresse
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_Async;format=md-fenced-code-block;dedent=true -->
 <!-- endref -->
 
-There is no asynchronous version of [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open): the archives opened for random access read their index synchronously, from a seekable stream.
+There is no asynchronous version of [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open): the archives opened for random access read their index synchronously, from a seekable stream. Only zip has one: [ZipArchive.CreateAsync](cref:Meziantou.Framework.Compression.ZipArchive.CreateAsync).
 
 ## Errors
 

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -252,6 +253,7 @@ internal static class HitTesting
                     if (fragment is BoxFragment boxFragment && CanvasDrawables.TryGetHitTestPoint(boxFragment, point, out var drawablePoint))
                     {
                         drawableContext.LocalPoints[boxFragment] = drawablePoint;
+                        drawableContext.UnclippedLocalPoints[boxFragment] = drawablePoint;
                         seeded = true;
                     }
                 }
@@ -721,6 +723,12 @@ internal static class HitTesting
 
         public Dictionary<Fragment, PhysicalOffset?> LocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>The point in the coordinates of the fragments, also when it is clipped out by their ancestors (see <see cref="GetInnermostClippingBox"/>).</summary>
+        public Dictionary<Fragment, PhysicalOffset?> UnclippedLocalPoints { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The number of ancestors of the boxes, and the innermost box that clips out the point (see <see cref="GetInnermostClippingBox"/>).</summary>
+        public Dictionary<LayoutBox, ClippingBox> ClippingBoxes { get; } = new(ReferenceEqualityComparer.Instance);
+
         /// <summary>The last box that clips both axes whose children were tested, and whether the point is outside the shape of its overflow clip edge (see <see cref="IsClippedOut"/>).</summary>
         public BoxFragment? ShapedClipper { get; set; }
 
@@ -729,6 +737,12 @@ internal static class HitTesting
         /// <summary>Gets or sets the number of elements hit tested as the content of the use elements (see <see cref="Painter.MaxSvgElementInstances"/>).</summary>
         public int SvgElementInstanceCount { get; set; }
     }
+
+    /// <summary>The innermost box that clips out the point among a box and its ancestors.</summary>
+    /// <param name="Depth">The number of ancestors of the box.</param>
+    /// <param name="ClippingDepth">The number of ancestors of the box that clips out the point, or -1 when there is none.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ClippingBox(int Depth, int ClippingDepth);
 
     /// <summary>The state of the hit testing of an SVG document fragment: the point in the coordinates of the content box of the outermost svg element.</summary>
     private sealed class SvgHitTestContext(HitTestContext parent, BoxFragment fragment, SvgOutermostViewport viewport, PhysicalOffset point)
@@ -805,9 +819,15 @@ internal static class HitTesting
     /// coordinates of a fragment, or null when it is clipped out by an ancestor or a transform is not invertible. The points of
     /// the ancestors are cached in the context.
     /// </summary>
-    private static PhysicalOffset? GetLocalPoint(HitTestContext context, Fragment fragment)
+    private static PhysicalOffset? GetLocalPoint(HitTestContext context, Fragment fragment) => GetLocalPoint(context, fragment, isClipped: true);
+
+    /// <summary>Returns the point of the hit testing in the coordinates of a fragment (see <see cref="GetLocalPoint(HitTestContext, Fragment)"/>).</summary>
+    /// <param name="context">The state of the hit testing.</param>
+    /// <param name="fragment">The fragment.</param>
+    /// <param name="isClipped">Whether the result is null when an ancestor clips out the point.</param>
+    private static PhysicalOffset? GetLocalPoint(HitTestContext context, Fragment fragment, bool isClipped)
     {
-        var localPoints = context.LocalPoints;
+        var localPoints = isClipped ? context.LocalPoints : context.UnclippedLocalPoints;
         var rootPoint = context.RootPoint;
         if (localPoints.TryGetValue(fragment, out var cached))
             return cached;
@@ -835,7 +855,7 @@ internal static class HitTesting
                 point = rootPoint - current.Offset;
                 known = true;
             }
-            else if (point is not { } parentPoint || (IsClippedOut(context, current.Parent!, parentPoint) && !IsExemptFromParentClips(current)))
+            else if (point is not { } parentPoint || (isClipped && !IsExemptFromParentClips(current) && (IsClippedOut(context, current.Parent!, parentPoint) || IsClippedOutInsideOfContainingBlock(context, current))))
             {
                 point = null;
             }
@@ -853,6 +873,48 @@ internal static class HitTesting
         }
 
         return point;
+    }
+
+    /// <summary>
+    /// Whether the point is clipped out by the clip rectangle or the clip path of an ancestor of an absolutely positioned box in the box
+    /// tree that is inside of its containing block: they clip all the descendants of their box, also the ones whose containing block is
+    /// outside of it (https://drafts.fxtf.org/css-masking/#clip-property, https://drafts.fxtf.org/css-masking/#the-clip-path), unlike the overflow clips.
+    /// </summary>
+    private static bool IsClippedOutInsideOfContainingBlock(HitTestContext context, Fragment fragment)
+    {
+        if (fragment is not BoxFragment { Box: { Parent: { } parent } box } || fragment.Parent?.Box is not { } containingBlock || ReferenceEquals(parent, containingBlock) || !PositionedLayout.IsAbsolutelyPositioned(box))
+            return false;
+
+        var clippingDepth = GetInnermostClippingBox(context, parent).ClippingDepth;
+        return clippingDepth >= 0 && clippingDepth > GetInnermostClippingBox(context, containingBlock).Depth;
+    }
+
+    /// <summary>Returns the innermost box whose clip rectangle or clip path clips out the point among a box and its ancestors, kept by box in the context.</summary>
+    private static ClippingBox GetInnermostClippingBox(HitTestContext context, LayoutBox box)
+    {
+        // (iterative: the box trees can be deep)
+        var clippingBoxes = context.ClippingBoxes;
+        if (clippingBoxes.TryGetValue(box, out var result))
+            return result;
+
+        result = new ClippingBox(-1, -1);
+        var walked = new Stack<LayoutBox>();
+        for (LayoutBox? ancestor = box; ancestor is not null && !clippingBoxes.TryGetValue(ancestor, out result); ancestor = ancestor.Parent)
+        {
+            walked.Push(ancestor);
+            result = new ClippingBox(-1, -1);
+        }
+
+        while (walked.TryPop(out var current))
+        {
+            var depth = result.Depth + 1;
+            var clips = Painter.HasClipRectangleOrClipPath(current) && context.Engine.GetFirstFragment(current) is BoxFragment { Parent: not null } fragment
+                && (GetLocalPoint(context, fragment, isClipped: false) is not { } point || Painter.IsClippedOut(fragment, point));
+            result = new ClippingBox(depth, clips ? depth : result.ClippingDepth);
+            clippingBoxes.Add(current, result);
+        }
+
+        return result;
     }
 
     /// <summary>

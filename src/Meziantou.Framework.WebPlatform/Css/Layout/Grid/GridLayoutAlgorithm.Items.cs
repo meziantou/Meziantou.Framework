@@ -35,6 +35,8 @@ internal sealed partial class GridLayoutAlgorithm
         if (item.Fragment is { } cached && item.Space == space)
             return cached;
 
+        SetSubgridInput(item);
+
         // The previous layout of the item is discarded: only the last one is placed (its fragments can be returned again by the
         // layout result cache, e.g. the contents of the item measured with an indefinite block size, laid out in its grid area)
         _context.DiscardLayoutUse(item.LayoutUse);
@@ -291,6 +293,7 @@ internal sealed partial class GridLayoutAlgorithm
         if (cached.IsValid && cached.OtherAreaSize == otherAreaSize)
             return cached;
 
+        SetSubgridInput(item);
         var result = new GridContributions { IsValid = true, OtherAreaSize = otherAreaSize };
         var horizontal = IsHorizontal(axis);
         var boxModel = item.Style.Box;
@@ -324,41 +327,36 @@ internal sealed partial class GridLayoutAlgorithm
                 inlineArea = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, containingBlockBlockSize: null, stretchesBlockSize: false).MaxContent;
             }
 
-            PhysicalSize fragmentSize;
-            double intrinsicBlockSize;
+            BoxMeasure measure;
             if (axis == GridAxis.Rows && CanMeasureContribution(item))
             {
-                (fragmentSize, intrinsicBlockSize) = _context.MeasureContribution(item.Box, CreateItemSpace(item, inlineArea, blockArea: null) with { MeasuresContribution = true });
+                measure = _context.MeasureContribution(item.Box, CreateItemSpace(item, inlineArea, blockArea: null) with { MeasuresContribution = true });
             }
             else if (axis == GridAxis.Rows && CanReuseContribution(item))
             {
                 // The size of the previous measure of the item: its layout with an indefinite block size would replace, in the layout
                 // result cache, the layout of the item stretched in its grid area, which is then used again too
                 var space = CreateItemSpace(item, inlineArea, blockArea: null);
-                if (!_context.TryGetContribution(item.Box, space, out fragmentSize, out intrinsicBlockSize))
+                if (!_context.TryGetContribution(item.Box, space, out measure))
                 {
                     var preventionCount = _context.LayoutCachingPreventionCount;
-                    var fragment = LayoutItem(item, space);
-                    fragmentSize = fragment.Size;
-                    intrinsicBlockSize = fragment.IntrinsicBlockSize;
-                    _context.StoreContribution(item.Box, space, fragmentSize, intrinsicBlockSize, preventionCount);
+                    measure = new BoxMeasure(LayoutItem(item, space));
+                    _context.StoreContribution(item.Box, space, measure, preventionCount);
                 }
             }
             else
             {
-                var fragment = axis == GridAxis.Rows ? LayoutItem(item, inlineArea, blockArea: null) : LayoutItem(item, inlineArea: null, otherAreaSize);
-                fragmentSize = fragment.Size;
-                intrinsicBlockSize = fragment.IntrinsicBlockSize;
+                measure = MeasureItem(item, axis == GridAxis.Rows ? CreateItemSpace(item, inlineArea, blockArea: null) : CreateItemSpace(item, inlineArea: null, otherAreaSize));
             }
 
-            var size = _writingDirection.ToLogical(fragmentSize);
+            var size = _writingDirection.ToLogical(measure.Size);
             var margins = GetMargins(item, (axis == GridAxis.Rows ? otherAreaSize : null) ?? 0);
             result.Margins = axis == GridAxis.Rows ? margins.BlockSum() : margins.InlineSum();
             var outer = (axis == GridAxis.Rows ? size.Block : size.Inline) + result.Margins;
             result.MinContent = outer;
             result.MaxContent = outer;
             result.DependsOnContainingBlock = DependsOnContainingBlock(preferred, inBlockAxis: true);
-            sizing = CreateItemSizing(item, axis, areaSize: null, otherAreaSize) with { ContentSize = intrinsicBlockSize };
+            sizing = CreateItemSizing(item, axis, areaSize: null, otherAreaSize) with { ContentSize = measure.IntrinsicBlockSize };
         }
 
         result.PaddingAndBorder = sizing.PaddingAndBorder;
@@ -391,18 +389,18 @@ internal sealed partial class GridLayoutAlgorithm
 
     /// <summary>
     /// Returns whether the contribution of an item to the rows can be measured by a layout that does not lay out its own items
-    /// (see <see cref="ConstraintSpace.MeasuresContribution"/>): the item is a grid container (not a subgrid: its layout depends on
-    /// the tracks of the grid), in the writing mode of the grid, whose size does not depend on the overflow of its items (it is not
+    /// (see <see cref="ConstraintSpace.MeasuresContribution"/>): the item is a grid container (or a subgrid, whose measure is kept with
+    /// its input, see <see cref="ContributionCache"/>), in the writing mode of the grid, whose size does not depend on the overflow of its items (it is not
     /// a scroll container, whose scrollbars depend on it). The fragment of the measure is not kept as the layout of the item. The
     /// layouts without the layout cache (e.g. the verification of the incremental layout) lay out the items.
     /// </summary>
     private bool CanMeasureContribution(GridItem item)
         => _context.UsesLayoutCache && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
-            && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows && !ScrollContainers.IsScrollContainer(item.Box);
+            && !item.IsOrthogonal && !ScrollContainers.IsScrollContainer(item.Box);
 
     /// <summary>
     /// Returns whether the size of an item measured for its contribution to the rows by a previous layout can be used again (see
-    /// <see cref="LayoutContext.TryGetContribution"/>): the layout of a subgrid depends on the tracks of the grid.
+    /// <see cref="LayoutContext.TryGetContribution"/>). The subgrids are measured by <see cref="MeasureItem"/>.
     /// </summary>
     private bool CanReuseContribution(GridItem item)
         => _context.UsesLayoutCache && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
@@ -666,17 +664,17 @@ internal sealed partial class GridLayoutAlgorithm
             }
             else
             {
-                var fragment = isOwn && final ? item.Fragment! : owner.MeasureForBaseline(item, ownerAxis);
+                var measure = isOwn && final ? new BoxMeasure(item.Fragment!) : owner.MeasureForBaseline(item, ownerAxis);
                 var last = (isContentAligned ? contentAlignment : alignment) == AxisAlignment.LastBaseline;
-                var size = owner._writingDirection.ToLogical(fragment.Size);
+                var size = owner._writingDirection.ToLogical(measure.Size);
                 var axisSize = ownerAxis == GridAxis.Columns ? size.Inline : size.Block;
                 var margins = owner.GetMargins(item, ownerAxis == GridAxis.Rows ? owner.GetAreaSize(item, GridAxis.Columns) ?? 0 : 0);
                 var (marginStart, marginEnd) = ownerAxis == GridAxis.Columns ? (margins.InlineStart, margins.InlineEnd) : (margins.BlockStart, margins.BlockEnd);
 
                 // The baseline from the start edge of the border box in the axis (the baselines of an item whose block flow is opposite
                 // are on the other side: its first baseline aligns with the last baselines, https://drafts.csswg.org/css-align-3/#compatible-baseline-alignment-preferences)
-                var (baseline, flipped) = owner.GetItemBaseline(item, fragment, ownerAxis, last);
-                var sizeFactor = owner.GetItemBaselineSizeFactor(item, fragment, ownerAxis, last);
+                var (baseline, flipped) = owner.GetItemBaseline(item, measure, ownerAxis, last);
+                var sizeFactor = owner.GetItemBaselineSizeFactor(item, measure, ownerAxis, last);
                 if (participant.IsReversed)
                 {
                     // The item of a subgrid whose tracks are in the opposite direction: its baseline is measured from the other side
@@ -821,18 +819,48 @@ internal sealed partial class GridLayoutAlgorithm
         }
     }
 
-    /// <summary>Returns the layout of an item in its grid area with an indefinite size in an axis (the layout that measures its contributions in that axis).</summary>
-    private BoxFragment MeasureForBaseline(GridItem item, GridAxis axis)
+    /// <summary>
+    /// Lays out an item to measure it. The measures of a grid container, and of an item whose layout is not kept by the layout result
+    /// cache (it contains a subgrid), are kept with its box: the item is laid out several times with the same few spaces and inputs (more
+    /// of them than the layout result cache keeps), which would multiply the layouts at each level of nested grids.
+    /// </summary>
+    private BoxMeasure MeasureItem(GridItem item, in ConstraintSpace space)
+    {
+        if (!_context.UsesLayoutCache)
+            return new BoxMeasure(LayoutItem(item, space));
+
+        SetSubgridInput(item);
+        if (_context.TryGetContribution(item.Box, space, out var measure))
+            return measure;
+
+        if (item.Subgrid is not null)
+        {
+            // (the last layout of the item may have used another input)
+            item.Fragment = null;
+        }
+
+        var preventionCount = _context.LayoutCachingPreventionCount;
+        measure = new BoxMeasure(LayoutItem(item, space));
+        if (item.Box.Display.Inside == DisplayInside.Grid || _context.LayoutCachingPreventionCount != preventionCount)
+        {
+            _context.StoreContribution(item.Box, space, measure, preventionCount);
+        }
+
+        return measure;
+    }
+
+    /// <summary>Returns the measure of an item in its grid area with an indefinite size in an axis (the layout that measures its contributions in that axis).</summary>
+    private BoxMeasure MeasureForBaseline(GridItem item, GridAxis axis)
     {
         var otherAxis = axis == GridAxis.Columns ? GridAxis.Rows : GridAxis.Columns;
         if (axis == GridAxis.Columns)
-            return LayoutItem(item, inlineArea: null, GetAreaSize(item, otherAxis));
+            return MeasureItem(item, CreateItemSpace(item, inlineArea: null, GetAreaSize(item, otherAxis)));
 
         // An orthogonal item, whose inline size is in the rows, is measured with no available space in its inline axis: its
         // automatic inline size is its min-content size, as in Blink (WPT
         // css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-002.html)
         var space = CreateItemSpace(item, GetAreaSize(item, otherAxis), blockArea: null);
-        return LayoutItem(item, item.IsOrthogonal ? space with { OrthogonalFallbackInlineSize = 0 } : space);
+        return MeasureItem(item, item.IsOrthogonal ? space with { OrthogonalFallbackInlineSize = 0 } : space);
     }
 
     /// <summary>
@@ -883,8 +911,8 @@ internal sealed partial class GridLayoutAlgorithm
         if ((axis == GridAxis.Rows) == item.IsOrthogonal)
             return true;
 
-        var fragment = final ? item.Fragment! : MeasureForBaseline(item, axis);
-        return (last ? fragment.LastBaseline : fragment.FirstBaseline) is null;
+        var measure = final ? new BoxMeasure(item.Fragment!) : MeasureForBaseline(item, axis);
+        return (last ? measure.LastBaseline : measure.FirstBaseline) is null;
     }
 
     /// <summary>Returns whether the size of an item in an axis depends on the size of an intrinsically-sized track it spans (it then does not participate in baseline alignment).</summary>
@@ -916,26 +944,26 @@ internal sealed partial class GridLayoutAlgorithm
     /// writing mode of the grid for an orthogonal item in the rows; vertical-lr/vertical-rl (from the direction of the item) for an
     /// item in the columns of a horizontal grid); the central baseline in a vertical grid, as in the browsers.
     /// </summary>
-    private (double Baseline, bool Flipped) GetItemBaseline(GridItem item, BoxFragment fragment, GridAxis axis, bool last)
+    private (double Baseline, bool Flipped) GetItemBaseline(GridItem item, in BoxMeasure measure, GridAxis axis, bool last)
     {
-        var logicalSize = _writingDirection.ToLogical(fragment.Size);
-        return GetItemBaseline(item, fragment, axis, last, axis == GridAxis.Columns ? logicalSize.Inline : logicalSize.Block);
+        var logicalSize = _writingDirection.ToLogical(measure.Size);
+        return GetItemBaseline(item, measure, axis, last, axis == GridAxis.Columns ? logicalSize.Inline : logicalSize.Block);
     }
 
     /// <summary>
-    /// Returns how much the baseline of an item (<see cref="GetItemBaseline(GridItem, BoxFragment, GridAxis, bool)"/>) moves from the
+    /// Returns how much the baseline of an item (<see cref="GetItemBaseline(GridItem, in BoxMeasure, GridAxis, bool)"/>) moves from the
     /// start edge of its border box when its size in the axis grows by one: 0 for a baseline measured from that edge, 1 for a
     /// baseline measured from the other edge (a synthesized baseline at the end edge, or the baseline of a flipped item), 0.5 for a
     /// central baseline.
     /// </summary>
-    private double GetItemBaselineSizeFactor(GridItem item, BoxFragment fragment, GridAxis axis, bool last)
+    private double GetItemBaselineSizeFactor(GridItem item, in BoxMeasure measure, GridAxis axis, bool last)
     {
-        var logicalSize = _writingDirection.ToLogical(fragment.Size);
+        var logicalSize = _writingDirection.ToLogical(measure.Size);
         var size = axis == GridAxis.Columns ? logicalSize.Inline : logicalSize.Block;
-        return GetItemBaseline(item, fragment, axis, last, size + 1).Baseline - GetItemBaseline(item, fragment, axis, last, size).Baseline;
+        return GetItemBaseline(item, measure, axis, last, size + 1).Baseline - GetItemBaseline(item, measure, axis, last, size).Baseline;
     }
 
-    private (double Baseline, bool Flipped) GetItemBaseline(GridItem item, BoxFragment fragment, GridAxis axis, bool last, double size)
+    private (double Baseline, bool Flipped) GetItemBaseline(GridItem item, in BoxMeasure measure, GridAxis axis, bool last, double size)
     {
         var startSide = axis == GridAxis.Columns ? _writingDirection.InlineStart : _writingDirection.BlockStart;
 
@@ -945,7 +973,7 @@ internal sealed partial class GridLayoutAlgorithm
         {
             // The first (last) baseline of the item in its own block flow: when it is flipped, it is measured from the other side
             var flipped = item.WritingDirection.BlockStart != startSide;
-            var baseline = last ? fragment.LastBaseline : fragment.FirstBaseline;
+            var baseline = last ? measure.LastBaseline : measure.FirstBaseline;
             double fromBlockStart;
             if (baseline is { } value)
             {

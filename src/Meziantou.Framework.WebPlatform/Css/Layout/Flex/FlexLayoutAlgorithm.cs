@@ -971,17 +971,16 @@ internal sealed partial class FlexLayoutAlgorithm
             return false;
 
         var space = CreateItemSpace(item, item.TargetMainSize, crossSize: null, measure: false);
-        if (!_context.TryGetContribution(item.Box, space, out var size, out var intrinsicBlockSize))
+        if (!_context.TryGetContribution(item.Box, space, out var measure))
         {
             var preventionCount = _context.LayoutCachingPreventionCount;
-            var fragment = LayoutItem(item, item.TargetMainSize, crossSize: null);
-            (size, intrinsicBlockSize) = (fragment.Size, fragment.IntrinsicBlockSize);
-            _context.StoreContribution(item.Box, space, size, intrinsicBlockSize, preventionCount);
+            measure = new BoxMeasure(LayoutItem(item, item.TargetMainSize, crossSize: null));
+            _context.StoreContribution(item.Box, space, measure, preventionCount);
         }
 
-        var logicalSize = _writingDirection.ToLogical(size);
+        var logicalSize = _writingDirection.ToLogical(measure.Size);
         item.HypotheticalCrossSize = _isRow ? logicalSize.Block : logicalSize.Inline;
-        item.HypotheticalIntrinsicBlockSize = intrinsicBlockSize;
+        item.HypotheticalIntrinsicBlockSize = measure.IntrinsicBlockSize;
         item.BaselineGroup = BaselineGroup.None;
         return true;
     }

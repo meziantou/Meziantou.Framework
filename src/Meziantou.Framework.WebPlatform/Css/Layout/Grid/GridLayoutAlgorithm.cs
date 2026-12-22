@@ -290,6 +290,7 @@ internal sealed partial class GridLayoutAlgorithm
             if (stretches || (preferred.IsLengthPercentage && preferred.Value.HasPercentage) || preferred.Kind == SizeKind.Stretch)
             {
                 const double Probe = 100_000;
+                SetSubgridInput(item);
                 var indefinite = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, containingBlockBlockSize: null);
                 var definite = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, Probe, stretches);
                 result = Math.Abs(indefinite.MinContent - definite.MinContent) > Epsilon || Math.Abs(indefinite.MaxContent - definite.MaxContent) > Epsilon;
@@ -1301,7 +1302,7 @@ internal sealed partial class GridLayoutAlgorithm
 
         // When the container is the containing block, the static position is in the grid area of the box, its containing block
         // (see GridContainerState.GetAbsoluteArea)
-        var inContainingBlock = ReferenceEquals(PositionedLayout.FindContainingBlock(box), _box);
+        var inContainingBlock = ReferenceEquals(PositionedLayout.FindContainingBlock(box, builder.ContainingBlocks), _box);
         // https://drafts.csswg.org/css-align-3/#overflow-values: a safe alignment of a box that overflows falls back to the start edge
         // (see OutOfFlowCandidate.IsSafeHorizontally)
         var safeInline = GetJustifySelf(item.Style).Overflow == OverflowAlignment.Safe && inlineEdge != StaticPositionEdge.Start;
@@ -1490,7 +1491,7 @@ internal sealed partial class GridLayoutAlgorithm
             {
                 var inTrack = group == GridBaselineGroup.Start ? item.RowStart == row : item.RowEnd - 1 == row;
                 if (item.RowBaselineGroup == group && inTrack && item.Fragment is { } fragment)
-                    return item.Offset.Block + GetItemBaseline(item, fragment, GridAxis.Rows, last: item.GetAlignment(GridAxis.Rows) == AxisAlignment.LastBaseline || item.RowContentBaseline == AxisAlignment.LastBaseline).Baseline;
+                    return item.Offset.Block + GetItemBaseline(item, new BoxMeasure(fragment), GridAxis.Rows, last: item.GetAlignment(GridAxis.Rows) == AxisAlignment.LastBaseline || item.RowContentBaseline == AxisAlignment.LastBaseline).Baseline;
             }
         }
 

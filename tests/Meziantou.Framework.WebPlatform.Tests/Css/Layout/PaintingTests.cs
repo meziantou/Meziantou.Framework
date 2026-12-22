@@ -1814,4 +1814,179 @@ public sealed class PaintingTests : IDisposable
         Assert.Contains("clip-rounded-rect (0, 0, 400x400) radii=", dump, StringComparison.Ordinal);
         Assert.DoesNotContain("radii=125,125,125,125", dump, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("color: red", "")]
+    [InlineData("overflow: hidden", "")]
+    [InlineData("overflow: hidden", "<p style='position: absolute; clip: rect(0, 1px, 1px, 0)'></p>")]
+    [InlineData("overflow: hidden; float: left; width: 50px", "")]
+    [InlineData("overflow: hidden; position: absolute; width: 50px", "")]
+    [InlineData("overflow: hidden; position: relative; z-index: 0", "")]
+    [InlineData("overflow: hidden; position: absolute; opacity: 0.9; width: 50px", "")]
+    [InlineData("position: absolute; clip: rect(0, 50px, 50px, 0); width: 50px", "")]
+    public void DeeplyNestedBoxes_ArePaintedInLinearTimeAndMemory(string style, string content)
+    {
+        // The first painting allocates the static data
+        _ = Measure(10);
+        var (walkedAncestors, allocatedBytes) = Measure(3000);
+        var (walkedAncestorsOfTwiceTheDepth, allocatedBytesOfTwiceTheDepth) = Measure(6000);
+
+        // The work is multiplied by 2, and not by 4
+        Assert.InRange(walkedAncestorsOfTwiceTheDepth, walkedAncestors, 3 * walkedAncestors);
+        Assert.InRange(allocatedBytesOfTwiceTheDepth, 0, 3 * allocatedBytes);
+
+        (long WalkedAncestors, long AllocatedBytes) Measure(int depth)
+        {
+            var document = Parse("<style>div { " + style + " }</style>" + string.Concat(Enumerable.Repeat("<div>" + content, depth)) + "x");
+            var engine = document.GetLayoutEngine();
+            _ = engine.EnsureLayout();
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            Assert.NotNull(document.GetDisplayList());
+            return (engine.LastPaintWalkedAncestorCount, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        }
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ArePaintedAtTheirPosition()
+    {
+        // The positions of the deep fragments are computed from the ones of their ancestors, scrolled by a container far above them
+        var document = Parse("<style>div { padding-left: 1px } #s { overflow: hidden; width: 700px; height: 100px; padding: 0 } #c { width: 1000px }</style><div id=s><div id=c>"
+            + string.Concat(Enumerable.Repeat("<div><div style='padding: 0'>", 550)) + "<p id=p style='margin: 0; width: 10px; height: 10px; background: rgb(255, 0, 0)'></p>");
+        document.GetElementById("s")!.ScrollLeft = 50;
+        Assert.Contains("draw-rect (501, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_WithFractionalOffsets_AreSnappedToTheSamePixelAsTheirPosition()
+    {
+        // 195 * 0.1px is halfway between two pixels: the order of the additions gives the rounding error, so the pixel
+        var document = Parse("<style>body { margin: 0 } div { position: relative; left: 0.1px }</style>" + string.Concat(Enumerable.Repeat("<div>", 195)) + "<p id=p style='margin: 0; width: 10px; height: 10px; background: rgb(255, 0, 0)'></p>");
+        var left = document.GetLayoutEngine().GetFragments(document.GetElementById("p")!)[0].GetRectInRoot().Left;
+        Assert.Equal(20, Math.Floor(left + 0.5));
+        Assert.Contains("draw-rect (20, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
+    }
+
+    // The clip rectangle and the clip path of #c clip all its descendants, also the fixed positioned box #f, whose containing block is the
+    // viewport: they are painted and hit in y = [5, 20) (or [5, 24) for the clip path), as in the browsers
+    [Theory]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div>", 20)]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='opacity: 0.5'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px); overflow: hidden'><div style='opacity: 0.5'><div style='overflow: hidden'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='overflow: hidden; z-index: 1'><div style='clip: rect(0, 30px, 30px, 0)'><div style='opacity: 0.5'>", 20)]
+    [InlineData("<div id=c style='clip-path: inset(1px -10px 20px 2px)'><div>", 24)]
+    [InlineData("<div id=c style='clip-path: inset(1px -10px 20px 2px)'><div style='position: relative; z-index: 1'>", 24)]
+    public void ClipRectangle_AppliesToTheFixedPositionedDescendants(string html, int bottom)
+    {
+        var document = Parse("<style>div { position: absolute; width: 26px; height: 44px } #f { position: fixed; left: 3px; top: 5px; background: rgb(255, 0, 0) }</style>" + html + "<div id=f></div>");
+        PhysicalRect? painted = null;
+        var clips = new Stack<PhysicalRect>();
+        var clip = new PhysicalRect(-1000, -1000, 3000, 3000);
+        foreach (var item in document.GetDisplayList()!.Items)
+        {
+            switch (item)
+            {
+                case SaveItem or SaveLayerItem:
+                    clips.Push(clip);
+                    break;
+
+                case RestoreItem:
+                    clip = clips.Pop();
+                    break;
+
+                case ClipRectItem { Rect: var rect }:
+                    clip = Intersect(clip, rect);
+                    break;
+
+                case DrawRectItem { Source: Element { Id: "f" } } draw:
+                    Assert.Null(painted);
+                    painted = Intersect(clip, draw.Rect);
+                    break;
+            }
+        }
+
+        Assert.Equal(new PhysicalRect(3, 5, 26, bottom - 5), painted);
+        Assert.Equal("f", document.ElementFromPoint(10.5, 5.5)?.Id);
+        Assert.Equal("f", document.ElementFromPoint(10.5, bottom - 0.5)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(10.5, bottom + 0.5)?.Id);
+
+        static PhysicalRect Intersect(PhysicalRect first, PhysicalRect second)
+        {
+            var (left, top) = (Math.Max(first.Left, second.Left), Math.Max(first.Top, second.Top));
+            return new PhysicalRect(left, top, Math.Min(first.Right, second.Right) - left, Math.Min(first.Bottom, second.Bottom) - top);
+        }
+    }
+
+    [Fact]
+    public void ClipRectangle_InAScrolledBox_HitsTheFixedPositionedDescendantsInTheClip()
+    {
+        // The clip rectangle is at (100, 100) - (110, 110): #c is moved by the scroll position of its containing block, and #f is not
+        var document = Parse("""
+            <div id=s style='position: absolute; overflow: hidden; width: 300px; height: 300px'>
+              <div style='width: 1000px; height: 1000px'>
+                <div id=c style='position: absolute; left: 120px; top: 100px; width: 50px; height: 50px; clip: rect(0, 10px, 10px, 0)'>
+                  <div id=f style='position: fixed; left: 0; top: 0; width: 200px; height: 200px'></div>
+                </div>
+              </div>
+            </div>
+            """);
+        document.GetElementById("s")!.ScrollLeft = 20;
+        Assert.Equal("f", document.ElementFromPoint(105, 105)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(115, 105)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(95, 105)?.Id);
+    }
+
+    [Fact]
+    public void OverflowClips_OfNestedStackingContexts_DoNotApplyToTheDescendantsOutsideOfTheirContainingBlockChain()
+    {
+        // The containing block of #p is #c: it is clipped by the overflow of #c (which also clips the stacking contexts as a whole), not
+        // by the ones of #o1 and #o2, which clip the other descendants of the stacking contexts
+        var document = Parse("""
+            <style>div { overflow: hidden } p { position: absolute; margin: 0; width: 5px; height: 5px }</style>
+            <div id=c style='position: relative; width: 90px; height: 90px'>
+              <div id=o1 style='width: 80px; height: 80px'>
+                <section id=s1 style='opacity: 0.9'>
+                  <div id=o2 style='width: 70px; height: 70px'>
+                    <section id=s2 style='opacity: 0.8'>
+                      <p id=p style='top: 0; background: rgb(255, 0, 0)'></p>
+                      <div id=o3 style='position: relative; width: 60px; height: 60px'><p id=q style='top: 0; background: rgb(0, 0, 255)'></p></div>
+                    </section>
+                  </div>
+                </section>
+              </div>
+            </div>
+            """);
+        Assert.Equal(["90x90", "90x90"], GetClips("p"));
+        Assert.Equal(["90x90", "80x80", "70x70", "60x60"], GetClips("q"));
+
+        List<string> GetClips(string id)
+        {
+            // The clips of the saves that are not restored when the box is drawn
+            var clips = new Stack<List<string>>();
+            clips.Push([]);
+            foreach (var item in document.GetDisplayList()!.Items)
+            {
+                switch (item)
+                {
+                    case SaveItem or SaveLayerItem:
+                        clips.Push([]);
+                        break;
+
+                    case RestoreItem:
+                        clips.Pop();
+                        break;
+
+                    case ClipRectItem clip:
+                        clips.Peek().Add(string.Create(CultureInfo.InvariantCulture, $"{clip.Rect.Width}x{clip.Rect.Height}"));
+                        break;
+
+                    case DrawRectItem { Source: Element element } when element.Id == id:
+                        return [.. clips.Reverse().SelectMany(list => list)];
+                }
+            }
+
+            throw new InvalidOperationException("The box is not painted");
+        }
+    }
 }

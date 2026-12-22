@@ -78,15 +78,29 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of updates of the box tree that patched it instead of building it again (see <see cref="BoxTree.TryPatch"/>), for the tests and the diagnostics.</summary>
     public int BoxTreePatchCount { get; private set; }
 
+    /// <summary>The number of ancestors walked by the layouts to find the containing blocks of the absolutely positioned boxes (see <see cref="ContainingBlockCache"/>), for the tests.</summary>
+    internal long WalkedContainingBlockAncestorCount { get; set; }
+
     /// <summary>The number of layouts of the viewport box: a pass lays it out again when its scrollbars change (see <see cref="LayoutViewport(LayoutContext, ContainerBox)"/>), for the tests.</summary>
     internal int ViewportLayoutCount { get; private set; }
 
     /// <summary>
     /// Whether the incremental updates of the box tree and of the layout are verified (the <c>WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT</c>
     /// environment variable is <c>1</c>): after each patch of the box tree, the tree is built again and compared with the patched
-    /// tree, and an <see cref="InvalidOperationException"/> is thrown when they differ. For the tests.
+    /// tree, and an <see cref="InvalidOperationException"/> is thrown when they differ. For the tests: a test that
+    /// sets it only changes the layouts of its thread, not the ones of the tests that run in parallel (the verification lays out the
+    /// document without the layout result cache, which takes an exponential time for some nested boxes).
     /// </summary>
-    internal static bool VerifyIncrementalLayout { get; set; } = System.Environment.GetEnvironmentVariable("WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT") == "1";
+    internal static bool VerifyIncrementalLayout
+    {
+        get => s_verifyIncrementalLayout ?? VerifyIncrementalLayoutByDefault;
+        set => s_verifyIncrementalLayout = value;
+    }
+
+    private static readonly bool VerifyIncrementalLayoutByDefault = System.Environment.GetEnvironmentVariable("WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT") == "1";
+
+    [ThreadStatic]
+    private static bool? s_verifyIncrementalLayout;
 
     /// <summary>
     /// The generation of the results kept by the layout result cache (see <see cref="LayoutResultCache"/>) and of the intrinsic

@@ -84,10 +84,10 @@ internal sealed partial class Painter
         var filterBounds = fragment.InkOverflow.Translate(offset);
         if (hasFilter && PaintOrder.IsCompositedAsOneGroup(fragment.Box))
         {
-            var origin = fragment.GetOffsetInRoot();
+            var origin = GetOffsetInRoot(fragment);
             for (var next = fragment.NextFragmentOfBox; next is BoxFragment nextFragment; next = next.NextFragmentOfBox)
             {
-                filterBounds = BoxFragment.UnionWithEmpty(filterBounds, nextFragment.InkOverflow.Translate(offset + (nextFragment.GetOffsetInRoot() - origin)));
+                filterBounds = BoxFragment.UnionWithEmpty(filterBounds, nextFragment.InkOverflow.Translate(offset + (GetOffsetInRoot(nextFragment) - origin)));
             }
         }
 
@@ -849,7 +849,7 @@ internal sealed partial class Painter
                 {
                     foreach (var block in splitBlocks)
                     {
-                        var blockBorderBox = GetSnappedBorderBox(block, offset + (block.GetOffsetInRoot() - fragment.GetOffsetInRoot()));
+                        var blockBorderBox = GetSnappedBorderBox(block, offset + (GetOffsetInRoot(block) - GetOffsetInRoot(fragment)));
                         var blockArea = mask.NoClip ? paintingArea : new RoundedRect(blockBorderBox, default);
                         PaintBackgroundLayer(block, style, mask.Layer with { Origin = BackgroundBox.BorderBox }, blockBorderBox, default, default, blockArea, blends: false);
                     }
@@ -949,6 +949,10 @@ internal sealed partial class Painter
         double Resolve(CssComponentValue value, double auto)
             => value is CssPreservedToken { Type: CssTokenType.Ident } || !LengthPercentage.TryParse(value, zoom, nonNegative: false, out var length) ? auto : length.Resolve(0);
     }
+
+    /// <summary>Whether a box may have a clip rectangle or a clip path (see <see cref="IsClippedOut"/>).</summary>
+    internal static bool HasClipRectangleOrClipPath(LayoutBox box)
+        => box is ContainerBox { IsAnonymous: false } && ((box.Style.Layout.IsAbsolutelyPositioned && box.Style.GetComputedValue("clip") is not ("auto" or "")) || box.Style.GetComputedValue("clip-path") is not ("none" or ""));
 
     /// <summary>
     /// Whether a point in the coordinates of a box fragment is outside of its clip rectangle or of its clip path (a basic shape, a
@@ -1118,7 +1122,7 @@ internal sealed partial class Painter
                     var owner = stack.Peek();
                     if (ParticipatesIn(fragment, owner.Fragment.Box))
                     {
-                        var local = fragment.GetOffsetInRoot() - owner.Fragment.GetOffsetInRoot();
+                        var local = GetOffsetInRoot(fragment) - GetOffsetInRoot(owner.Fragment);
                         var matrix = CssTransforms.Multiply(owner.Matrix, Translation(local));
                         if (LayoutTransforms.GetMatrixWithPerspective(fragment) is { } own)
                         {
@@ -1220,7 +1224,7 @@ internal sealed partial class Painter
         }
 
         var rootGroup = _group;
-        var rootLocal = root.GetOffsetInRoot() - rootGroup.Origin;
+        var rootLocal = GetOffsetInRoot(root) - rootGroup.Origin;
         foreach (var (plane, polygon) in order)
         {
             if (plane.Items.Count == 0 && plane.IsContinuation)
@@ -1235,7 +1239,7 @@ internal sealed partial class Painter
                     {
                         // The part of the plane on one side of another plane: the clips of the items are applied inside its clip
                         _builder.RestoreTo(rootGroup.SaveCount);
-                        rootGroup.Clips.Clear();
+                        rootGroup.Clips = null;
                         var groupSaveCount = rootGroup.SaveCount;
                         _builder.Save();
                         _builder.Add(CreateSplitClip(polygon, plane, rootLocal));
@@ -1243,7 +1247,7 @@ internal sealed partial class Painter
                         PaintItems(plane.Items);
                         _builder.RestoreTo(groupSaveCount);
                         rootGroup.SaveCount = groupSaveCount;
-                        rootGroup.Clips.Clear();
+                        rootGroup.Clips = null;
                     }
                     else
                     {

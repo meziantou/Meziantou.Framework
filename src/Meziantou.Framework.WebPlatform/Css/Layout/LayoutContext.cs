@@ -20,6 +20,7 @@ internal sealed class LayoutContext
         Environment = environment;
         Pass = engine.LayoutCount + 1;
         BoxTreeContentsVersion = engine.BoxTree?.ContentsVersion ?? 0;
+        ContainingBlocks = new ContainingBlockCache(engine);
 
         // https://drafts.csswg.org/css-display/#initial-containing-block: the size of the viewport (the iframe for a nested
         // browsing context, see StyleEngine.CreateEnvironment)
@@ -29,6 +30,9 @@ internal sealed class LayoutContext
     }
 
     public LayoutEngine Engine { get; }
+
+    /// <summary>The containing blocks of the absolutely positioned boxes found in the pass.</summary>
+    internal ContainingBlockCache ContainingBlocks { get; }
 
     /// <summary>
     /// The intrinsic sizes of the column spanners of the multi-column container whose content is being measured
@@ -533,15 +537,18 @@ internal sealed class LayoutContext
     {
         Debug.Assert(space.MeasuresIntrinsicBlockSize, "The space must measure the intrinsic block size");
         var cache = box.IntrinsicBlockSizeCache;
-        if (cache is not null && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && cache.InitialContainingBlockSize == InitialContainingBlockSize && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
+        var subgrid = SubgridInput.Get(this, box);
+        if (cache is not null && SubgridInput.HaveSameContent(cache.Subgrid, subgrid) && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && cache.InitialContainingBlockSize == InitialContainingBlockSize && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
             return cache.Size;
 
+        subgrid = subgrid?.ToSnapshot();
         var preventionCount = LayoutCachingPreventionCount;
         var size = LayoutBoxToMeasure(box, space).IntrinsicBlockSize;
         cache ??= box.IntrinsicBlockSizeCache = new IntrinsicBlockSizeCache();
         cache.Pass = Pass;
         cache.Space = space;
         cache.Size = size;
+        cache.Subgrid = subgrid;
         cache.Generation = GetCacheGeneration(preventionCount);
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
@@ -554,65 +561,103 @@ internal sealed class LayoutContext
     /// ones, see <see cref="IsCacheOfPreviousPassValid"/>): a nested grid container measured again with the same space (by the
     /// measure and by the layout of its parent grid) is not laid out again, which keeps the cost of nested grids linear.
     /// </summary>
-    public (PhysicalSize Size, double IntrinsicBlockSize) MeasureContribution(ContainerBox box, in ConstraintSpace space)
+    public BoxMeasure MeasureContribution(ContainerBox box, in ConstraintSpace space)
     {
         Debug.Assert(space.MeasuresContribution, "The space must measure the contribution");
-        if (TryGetContribution(box, space, out var size, out var intrinsicBlockSize))
-            return (size, intrinsicBlockSize);
+        if (TryGetContribution(box, space, out var measure))
+            return measure;
 
         var preventionCount = LayoutCachingPreventionCount;
-        (size, intrinsicBlockSize) = LayoutBoxToMeasure(box, space);
-        StoreContribution(box, space, size, intrinsicBlockSize, preventionCount);
-        return (size, intrinsicBlockSize);
+        measure = LayoutBoxToMeasure(box, space);
+        StoreContribution(box, space, measure, preventionCount);
+        return measure;
     }
 
-    /// <summary>Returns the size of the fragment of a box and its intrinsic block size kept by <see cref="StoreContribution"/> for a constraint space, when they are still valid.</summary>
-    internal bool TryGetContribution(ContainerBox box, in ConstraintSpace space, out PhysicalSize size, out double intrinsicBlockSize)
+    /// <summary>
+    /// Returns the measure of a box kept by <see cref="StoreContribution"/> for a constraint space (and the same input of its parent grid
+    /// when it is a subgrid), when it is still valid.
+    /// </summary>
+    internal bool TryGetContribution(ContainerBox box, in ConstraintSpace space, out BoxMeasure measure)
     {
+        measure = default;
+        if (box.ContributionCache is not { } head)
+            return false;
+
         // (the viewport may be laid out several times in a pass, with other scrollbars: the size of the initial containing block, which
         // the orthogonal flows use, is not in the constraint space)
-        if (box.ContributionCache is { } cache && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount
-            && cache.InitialContainingBlockSize == InitialContainingBlockSize
-            && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
+        var subgrid = SubgridInput.Get(this, box);
+        for (var cache = head; cache is not null; cache = cache.Previous)
         {
-            size = cache.Size;
-            intrinsicBlockSize = cache.IntrinsicBlockSize;
-            return true;
+            if (LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount
+                && cache.InitialContainingBlockSize == InitialContainingBlockSize
+                && SubgridInput.HaveSameContent(cache.Subgrid, subgrid)
+                && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
+            {
+                measure = cache.Measure;
+                if (cache.Generation < 0)
+                {
+                    // As the layout of the box: a result computed from this measure is not kept for the next passes either
+                    PreventLayoutCaching();
+                }
+
+                return true;
+            }
         }
 
-        size = default;
-        intrinsicBlockSize = 0;
         return false;
     }
 
     /// <summary>
-    /// Keeps the size of the fragment of a box laid out in a constraint space to measure its contribution, and its intrinsic block
-    /// size, for the layout pass (and the next ones, see <see cref="IsCacheOfPreviousPassValid"/>).
+    /// Keeps the measure of a box laid out in a constraint space, for the layout pass (and the next ones, see
+    /// <see cref="IsCacheOfPreviousPassValid"/>): the last one, or the last <see cref="SubgridInput.MaxCachedMeasures"/> ones for
+    /// a grid container or a box whose layout is not kept by the layout result cache (e.g. it contains a subgrid).
     /// </summary>
     /// <param name="preventionCount">The value of <see cref="LayoutCachingPreventionCount"/> before the layout.</param>
-    internal void StoreContribution(ContainerBox box, in ConstraintSpace space, PhysicalSize size, double intrinsicBlockSize, int preventionCount)
+    internal void StoreContribution(ContainerBox box, in ConstraintSpace space, in BoxMeasure measure, int preventionCount)
     {
-        var cache = box.ContributionCache ??= new ContributionCache();
+        var subgrid = SubgridInput.Get(this, box)?.ToSnapshot();
+        var head = box.ContributionCache;
+        var maxCount = box.Display.Inside != DisplayInside.Grid && preventionCount == LayoutCachingPreventionCount ? 1 : SubgridInput.MaxCachedMeasures;
+        ContributionCache? newer = null;
+        var cache = head;
+        for (var count = 1; cache is not null && count < maxCount; count++)
+        {
+            (newer, cache) = (cache, cache.Previous);
+        }
+
+        // (the oldest measure is replaced when there are too many of them)
+        cache ??= new ContributionCache();
+        if (newer is not null)
+        {
+            newer.Previous = null;
+            cache.Previous = head;
+        }
+        else
+        {
+            cache.Previous = null;
+        }
+
+        box.ContributionCache = cache;
+        cache.Subgrid = subgrid;
         cache.Pass = Pass;
         cache.Space = space;
-        cache.Size = size;
-        cache.IntrinsicBlockSize = intrinsicBlockSize;
+        cache.Measure = measure;
         cache.Generation = GetCacheGeneration(preventionCount);
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
     }
 
     /// <summary>
-    /// Lays out a box to measure it: the caller reads the size and the intrinsic block size of its fragment, and discards it (see
+    /// Lays out a box to measure it: the caller reads the measure of its fragment, and discards it (see
     /// <see cref="BeginLayoutUse"/>: the fragments of the layout can be returned again by the layout result cache in the same pass).
     /// </summary>
-    internal (PhysicalSize Size, double IntrinsicBlockSize) LayoutBoxToMeasure(ContainerBox box, in ConstraintSpace space)
+    internal BoxMeasure LayoutBoxToMeasure(ContainerBox box, in ConstraintSpace space)
     {
         var use = BeginLayoutUse(out var previous);
         var fragment = LayoutBox(box, space);
         EndLayoutUse(previous);
         DiscardLayoutUse(use);
-        return (fragment.Size, fragment.IntrinsicBlockSize);
+        return new BoxMeasure(fragment);
     }
 
     /// <summary>

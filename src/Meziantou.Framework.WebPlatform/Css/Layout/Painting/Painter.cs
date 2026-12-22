@@ -39,8 +39,6 @@ internal sealed partial class Painter
     private readonly LayoutEngine _engine;
     private readonly Document _document;
     private DisplayListBuilder _builder = new();
-    private readonly List<ClipEntry> _chain = [];
-    private readonly HashSet<BoxFragment> _chainCssClips = new(ReferenceEqualityComparer.Instance);
     private readonly double _devicePixelRatio;
     private Group _group;
 
@@ -133,6 +131,53 @@ internal sealed partial class Painter
         _devicePixelRatio = ratio > 0 && double.IsFinite(ratio) ? ratio : 1;
         _hasFrozenViewTransitionScopes = document.HasFrozenViewTransitionScopes;
         _paintsScrollbars = document.BrowsingContext is { } browsingContext && browsingContext.Top.Viewport.ScrollbarsVisible;
+    }
+
+    /// <summary>
+    /// The number of ancestors walked by <see cref="GetOffsetInRoot"/> before it uses the position of an ancestor that it keeps:
+    /// the positions of the boxes of the documents are the ones of <see cref="Fragment.GetOffsetInRoot"/>, summed in the same order.
+    /// Another order gives other rounding errors, which move a box by a device pixel when its edge is halfway between two of them.
+    /// </summary>
+    private const int MaxWalkedAncestors = 1024;
+
+    /// <summary>The positions of the fragments that have more than <see cref="MaxWalkedAncestors"/> ancestors below another one (see <see cref="GetOffsetInRoot"/>).</summary>
+    private readonly Dictionary<Fragment, PhysicalOffset> _ancestorOffsets = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The number of ancestors walked (see <see cref="LayoutEngine.LastPaintWalkedAncestorCount"/>).</summary>
+    private long _walkedAncestorCount;
+
+    /// <summary>
+    /// Returns <see cref="Fragment.GetOffsetInRoot"/>, without walking up all the ancestors of a deeply nested fragment each
+    /// time: the fragments do not move during the painting.
+    /// </summary>
+    private PhysicalOffset GetOffsetInRoot(Fragment fragment)
+    {
+        var offset = fragment.GetOffsetInAncestor(MaxWalkedAncestors, out var ancestor, out var count);
+        _walkedAncestorCount += count;
+        return ancestor is null ? offset : offset + GetAncestorOffsetInRoot(ancestor);
+    }
+
+    private PhysicalOffset GetAncestorOffsetInRoot(Fragment fragment)
+    {
+        if (_ancestorOffsets.TryGetValue(fragment, out var offset))
+            return offset;
+
+        var walked = new Stack<(Fragment Fragment, PhysicalOffset Offset)>();
+        for (var current = fragment; current is not null && !_ancestorOffsets.TryGetValue(current, out offset);)
+        {
+            var offsetInAncestor = current.GetOffsetInAncestor(MaxWalkedAncestors, out var ancestor, out var count);
+            _walkedAncestorCount += count;
+            walked.Push((current, offsetInAncestor));
+            current = ancestor;
+        }
+
+        while (walked.TryPop(out var item))
+        {
+            offset = item.Offset + offset;
+            _ancestorOffsets.Add(item.Fragment, offset);
+        }
+
+        return offset;
     }
 
     /// <summary>
@@ -282,8 +327,8 @@ internal sealed partial class Painter
         /// <summary>The number of saves of the stacking context (its transform and layer), before its clips.</summary>
         public int SaveCount { get; set; } = saveCount;
 
-        /// <summary>The clips applied in the group (one save each), from the outermost.</summary>
-        public List<ClipEntry> Clips { get; } = [];
+        /// <summary>The clips applied in the group (one save each).</summary>
+        public ClipChain? Clips { get; set; }
 
         /// <summary>The number of saves before the filter layer, where the masks are painted at the end of the stacking context, or -1 when it has no mask.</summary>
         public int MaskSaveCount { get; set; } = -1;
@@ -320,12 +365,21 @@ internal sealed partial class Painter
         /// <summary>
         /// The clips of the ancestors of the root of the stacking context that are not applied to the whole group, because some
         /// of its out-of-flow positioned descendants are not clipped by them (their containing block is outside of the clipping
-        /// boxes), from the outermost: they are applied in the group to the other descendants and to the root, or null.
+        /// boxes): they are applied in the group to the other descendants and to the root, or null.
         /// </summary>
-        public List<ClipEntry>? DeferredClips { get; init; }
+        public ClipChain? DeferredClips { get; init; }
 
-        /// <summary>The clips of the in-flow children of the boxes, from the outermost (see <see cref="GetClipsOfChildren"/>), or null.</summary>
-        public Dictionary<BoxFragment, ClipEntry[]>? ChildrenClips { get; set; }
+        private Dictionary<BoxFragment, AncestorClips>? _childrenClips;
+        private Dictionary<BoxFragment, AncestorClips>? _childrenClipsInFloat;
+
+        /// <summary>Returns the clips of the children of the boxes (see <see cref="GetClipsOfAncestors"/>).</summary>
+        /// <param name="inFloat">Whether the clips are the ones of the floats, and of their descendants.</param>
+        public Dictionary<BoxFragment, AncestorClips> GetChildrenClips(bool inFloat)
+        {
+            return inFloat
+                ? _childrenClipsInFloat ??= new(ReferenceEqualityComparer.Instance)
+                : _childrenClips ??= new(ReferenceEqualityComparer.Instance);
+        }
     }
 
     /// <summary>
@@ -596,7 +650,7 @@ internal sealed partial class Painter
         painter._group = new Group(fragment: null, origin, parent: null, baseSaveCount: builder.SaveCount, saveCount: builder.SaveCount);
         painter._viewportRect = new PhysicalRect(root.GetOffsetInRoot().X + viewportScrollOffset.X, root.GetOffsetInRoot().Y + viewportScrollOffset.Y, root.Size.Width, root.Size.Height);
         var items = new List<PaintItem>(engine.LastPaintOrderCount);
-        PaintOrder.Collect(root, items, markers: true);
+        painter._walkedAncestorCount += PaintOrder.Collect(root, items, markers: true);
         engine.LastPaintOrderCount = items.Count;
         painter._paintOrder = items;
         painter.PrepareCaret(items, hidesAnimatedCaret);
@@ -644,6 +698,7 @@ internal sealed partial class Painter
             painter.PaintViewportScrollbars(root, viewportSize);
         }
 
+        engine.LastPaintWalkedAncestorCount = painter._walkedAncestorCount;
         nextFrameDelay = painter._nextFrameDelay;
         hasAnimatedCaret = painter._hasAnimatedCaret;
         paintsCrossOriginContent = painter._paintsCrossOriginContent;
@@ -681,7 +736,7 @@ internal sealed partial class Painter
             if (clipped)
             {
                 _builder.RestoreTo(unclippedSaveCount);
-                _group.Clips.Clear();
+                _group.Clips = null;
                 _group.SaveCount = unclippedSaveCount;
             }
 
@@ -844,7 +899,7 @@ internal sealed partial class Painter
                     if (_hasFrozenViewTransitionScopes && GetFrozenFrame(fragment) is { } frozen)
                     {
                         BeginStackingContext(fragment, planeMatrix: null, transformOnly: true);
-                        var position = fragment.GetOffsetInRoot() - _group.Origin;
+                        var position = GetOffsetInRoot(fragment) - _group.Origin;
                         _builder.Save();
                         _builder.Transform(DisplayMatrix.Translation(position.X - frozen.Origin.X, position.Y - frozen.Origin.Y));
                         _builder.AddList(frozen.Content);
@@ -1100,35 +1155,24 @@ internal sealed partial class Painter
         // ancestors), then the transform is ignored", "effects applied to the element from its ancestors are ignored"
         var isCaptureRoot = ReferenceEquals(fragment, _captureRoot) || IsPartOfCaptureRoot(fragment.Box);
         var ignoresTransform = isCaptureRoot && !_skipsCanvasDrawables;
-        List<ClipEntry>? deferredClips = null;
+        ClipChain? deferredClips = null;
         if (!isCaptureRoot)
         {
             var chain = GetClipChain(fragment, includeSelf: false, includeSelfCssClip: false);
-            if (items is not null && chain.Count > 0 && GetEscapingDescendants(items, itemIndex) is { } escaping)
+            if (items is not null && chain is not null && GetEscapingDescendants(items, itemIndex) is { } escaping)
             {
                 // https://drafts.csswg.org/css-overflow-3/#overflow-control: an overflow clip applies to the descendants whose
                 // containing block chain goes through the clipping box. The group of the stacking context is clipped by the clips
                 // that also apply to its out-of-flow positioned descendants whose containing block is outside of it; the other
                 // clips are applied in the group (the effects, e.g. the opacity, still apply to all its descendants as one group)
-                chain = [.. chain];
-                var shared = chain.Count;
+                var shared = chain;
                 foreach (var descendant in escaping)
                 {
-                    var other = GetClipChain(descendant, includeSelf: false, includeSelfCssClip: false);
-                    var common = 0;
-                    while (common < shared && common < other.Count && chain[common] == other[common])
-                    {
-                        common++;
-                    }
-
-                    shared = common;
+                    shared = GetCommonClips(shared, GetClipChain(descendant, includeSelf: false, includeSelfCssClip: false));
                 }
 
-                if (shared < chain.Count)
-                {
-                    deferredClips = chain.GetRange(shared, chain.Count - shared);
-                    chain.RemoveRange(shared, chain.Count - shared);
-                }
+                deferredClips = RemoveOuterClips(chain, shared);
+                chain = shared;
             }
 
             SyncClips(chain);
@@ -1137,7 +1181,7 @@ internal sealed partial class Painter
         var baseSaveCount = _builder.SaveCount;
         _builder.Save();
 
-        var offset = fragment.GetOffsetInRoot();
+        var offset = GetOffsetInRoot(fragment);
         var origin = _group.Origin;
         var box = fragment.Box;
         var has3D = _group.Has3DTransform;
@@ -1297,7 +1341,7 @@ internal sealed partial class Painter
         {
             // The masks apply to the result of the filters (the filter layer is composited), before the opacity
             _builder.RestoreTo(group.MaskSaveCount);
-            group.Clips.Clear();
+            group.Clips = null;
             PaintMask(mask);
         }
 
@@ -1336,7 +1380,7 @@ internal sealed partial class Painter
         foreach (var fragment in outlines)
         {
             SyncClips(GetClipChain(fragment, includeSelf: false));
-            PaintOutline(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+            PaintOutline(fragment, GetOffsetInRoot(fragment) - _group.Origin);
         }
     }
 
@@ -1353,7 +1397,7 @@ internal sealed partial class Painter
             if (IsSelfOrDescendant(fragment, atomic))
             {
                 SyncClips(GetClipChain(fragment, includeSelf: false));
-                PaintOutline(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                PaintOutline(fragment, GetOffsetInRoot(fragment) - _group.Origin);
             }
             else
             {
@@ -1385,7 +1429,7 @@ internal sealed partial class Painter
             case TextFragment text:
                 SyncClips(GetClipChain(text, includeSelf: false));
                 var clipped = ApplyTruncationClip(truncation);
-                PaintText(text, text.GetOffsetInRoot() - _group.Origin);
+                PaintText(text, GetOffsetInRoot(text) - _group.Origin);
                 if (clipped)
                 {
                     _builder.Restore();
@@ -1437,7 +1481,7 @@ internal sealed partial class Painter
             return;
 
         var metrics = style.Fonts.PrimaryFont.GetMetrics(style.Layout.FontSize);
-        var offset = line.GetOffsetInRoot() - _group.Origin;
+        var offset = GetOffsetInRoot(line) - _group.Origin;
         SyncClips(GetClipChain(line, includeSelf: false));
         var rect = SnapToDevicePixels(new PhysicalRect(offset.X + left, offset.Y + (line.FirstLineBoxBaseline ?? line.Baseline) - metrics.Ascent, right - left, metrics.Ascent + metrics.Descent));
         if (!color.IsTransparent)
@@ -1557,7 +1601,7 @@ internal sealed partial class Painter
 
         var line = truncation.Line;
         _builder.Save();
-        _builder.Add(new ClipRectItem(SnapToDevicePixels(truncation.GetContentClip(UnclippedExtent).Translate(line.GetOffsetInRoot() - _group.Origin))));
+        _builder.Add(new ClipRectItem(SnapToDevicePixels(truncation.GetContentClip(UnclippedExtent).Translate(GetOffsetInRoot(line) - _group.Origin))));
         return true;
     }
 
@@ -1578,7 +1622,7 @@ internal sealed partial class Painter
             if (box.Style.Layout.Visibility == Visibility.Visible || IsSvgRootBox(box))
             {
                 SyncClips(GetClipChain(fragment, includeSelf: true));
-                PaintReplacedContent(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                PaintReplacedContent(fragment, GetOffsetInRoot(fragment) - _group.Origin);
             }
 
             return;
@@ -1590,7 +1634,7 @@ internal sealed partial class Painter
             if (box.Style.Layout.Visibility == Visibility.Visible)
             {
                 SyncClips(GetClipChain(fragment, includeSelf: false));
-                PaintMath(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                PaintMath(fragment, GetOffsetInRoot(fragment) - _group.Origin);
             }
 
             return;
@@ -1608,10 +1652,10 @@ internal sealed partial class Painter
                 // The anonymous fieldset content box paints the gap decorations of the fieldset (the column rules) and its
                 // scrollbars (it is the scroll container of the contents of the fieldset)
                 SyncClips(GetClipChain(fragment, includeSelf: false));
-                PaintGapDecorations(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                PaintGapDecorations(fragment, GetOffsetInRoot(fragment) - _group.Origin);
                 if (_paintsScrollbars && fragment.ScrollbarsDisplayed != Scrollbars.None)
                 {
-                    PaintScrollbars(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                    PaintScrollbars(fragment, GetOffsetInRoot(fragment) - _group.Origin);
                 }
             }
 
@@ -1626,14 +1670,14 @@ internal sealed partial class Painter
             if (part == PaintItemPart.All && IsSvgRootBox(box))
             {
                 SyncClips(GetClipChain(fragment, includeSelf: true));
-                PaintReplacedContent(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+                PaintReplacedContent(fragment, GetOffsetInRoot(fragment) - _group.Origin);
             }
 
             return;
         }
 
         SyncClips(GetClipChain(fragment, includeSelf: false));
-        var offset = fragment.GetOffsetInRoot() - _group.Origin;
+        var offset = GetOffsetInRoot(fragment) - _group.Origin;
 
         // The inline boxes of a truncated line are clipped to its visible content (they are not replaced)
         var clipped = box.IsInlineBox && ApplyTruncationClip(truncation);
@@ -1701,257 +1745,28 @@ internal sealed partial class Painter
     /// <summary>Whether a box is the replaced box of an outermost svg element.</summary>
     private static bool IsSvgRootBox(ContainerBox box) => box.Kind == ContainerBoxKind.Replaced && box.Element is SvgSvgElement svg && BoxGeneration.IsSvgRoot(svg);
 
-    /// <summary>A clip of the clip chain of a fragment: the overflow clip of a box, or its <c>clip</c> rectangle (https://drafts.fxtf.org/css-masking/#clip-property).</summary>
-    /// <param name="Fragment">The box that clips.</param>
-    /// <param name="IsCssClip">Whether the clip is the <c>clip</c> rectangle of the box (else its overflow clip).</param>
-    /// <param name="IsLineClampClip">Whether the clip is the block-end content edge of a clamped line-clamp container, which clips its floats (see <see cref="LineClamp"/>).</param>
-    private readonly record struct ClipEntry(BoxFragment Fragment, bool IsCssClip, bool IsLineClampClip = false);
-
-    /// <summary>
-    /// Returns the clips of a fragment in the current stacking context, from the outermost: its ancestors in the fragment tree (its
-    /// containing block chain) that clip their overflow or have a <c>clip</c> rectangle, up to the root of the stacking context (its
-    /// clips apply to its descendants), the <c>clip</c> rectangle of the fragment itself (it clips the box and its contents), and
-    /// its overflow clip when <paramref name="includeSelf"/> is set (the contents of a replaced box). The clips of the ancestors of
-    /// the stacking context were applied when it started.
-    /// </summary>
-    private List<ClipEntry> GetClipChain(Fragment fragment, bool includeSelf, bool includeSelfCssClip = true)
-    {
-        var chain = _chain;
-        chain.Clear();
-
-        // "If the root element clips its overflow, the ::view-transition pseudo-element is exempted from that clip": the clips of
-        // the ancestors of the root element of a scoped view transition were applied by the group of its transform
-        if (fragment is BoxFragment { Box.IsScopedViewTransitionRoot: true })
-            return chain;
-
-        var groupFragment = _group.Fragment;
-        if (!_hasCssClips && !ReferenceEquals(fragment, groupFragment) && fragment.Parent is { } parentFragment && fragment is not BoxFragment { Box.IsOutOfFlow: true })
-        {
-            chain.AddRange(GetClipsOfChildren(parentFragment));
-            if (includeSelf && fragment is BoxFragment { ClipsOverflow: true } clippedFragment)
-            {
-                chain.Add(new ClipEntry(clippedFragment, IsCssClip: false));
-            }
-
-            return chain;
-        }
-
-        AddClipsFromInnermost(chain, fragment, includeSelf, includeSelfCssClip);
-        chain.Reverse();
-        return chain;
-    }
-
-    // The last result of GetClipsOfChildren: the children of a box are often painted one after the other
-    private BoxFragment? _lastClipsBox;
-    private Group? _lastClipsGroup;
-    private ClipEntry[] _lastClips = [];
-
-    /// <summary>
-    /// Returns the clips of the in-flow children of a fragment (or of the lines of a box) in the current stacking context, when no box has a
-    /// <c>clip</c> rectangle. They are kept by box: most boxes have the ones of their siblings, and walking up the ancestors of
-    /// each fragment takes a significant part of the painting.
-    /// </summary>
-    private ClipEntry[] GetClipsOfChildren(Fragment fragment)
-    {
-        var group = _group;
-        var current = fragment;
-        while (true)
-        {
-            if (current is BoxFragment box)
-            {
-                if (ReferenceEquals(box, _lastClipsBox) && ReferenceEquals(group, _lastClipsGroup))
-                    return _lastClips;
-
-                break;
-            }
-
-            if (current.Parent is not { } parent)
-                return ComputeClipsOfChildren(fragment);
-
-            current = parent;
-        }
-
-        // The clips of the nearest ancestor whose clips are known, or that changes the clips of its children
-        var clipsByBox = group.ChildrenClips ??= new(ReferenceEqualityComparer.Instance);
-        var first = (BoxFragment)current;
-        ClipEntry[]? clips;
-        while (true)
-        {
-            if (current is BoxFragment box)
-            {
-                if (clipsByBox.TryGetValue(box, out clips))
-                    break;
-
-                if (box.ClipsOverflow || box.IsLineClampContainer || box.Box.IsOutOfFlow || box.Box.Kind == ContainerBoxKind.TableWrapper || box.Parent is null || ReferenceEquals(box, group.Fragment))
-                {
-                    clips = ComputeClipsOfChildren(box);
-                    clipsByBox.Add(box, clips);
-                    break;
-                }
-            }
-
-            if (current.Parent is not { } parent)
-            {
-                clips = ComputeClipsOfChildren(current);
-                break;
-            }
-
-            current = parent;
-        }
-
-        for (Fragment? walked = first; walked is not null && !ReferenceEquals(walked, current); walked = walked.Parent)
-        {
-            if (walked is BoxFragment box)
-            {
-                clipsByBox.Add(box, clips);
-            }
-        }
-
-        _lastClipsBox = first;
-        _lastClipsGroup = group;
-        _lastClips = clips;
-        return clips;
-    }
-
-    private ClipEntry[] ComputeClipsOfChildren(Fragment fragment)
-    {
-        var chain = new List<ClipEntry>();
-        if (AddClipsOfAncestors(chain, child: null, fragment, inFloat: false))
-        {
-            AddDeferredClips(chain);
-        }
-
-        chain.Reverse();
-        return [.. chain];
-    }
-
-    /// <summary>Adds the clips of <see cref="GetClipChain"/>, from the innermost.</summary>
-    private void AddClipsFromInnermost(List<ClipEntry> chain, Fragment fragment, bool includeSelf, bool includeSelfCssClip)
-    {
-        var groupFragment = _group.Fragment;
-        if (includeSelf && fragment is BoxFragment { ClipsOverflow: true, Parent: not null } self)
-        {
-            chain.Add(new ClipEntry(self, IsCssClip: false));
-        }
-
-        // The clip rectangle of the root of the stacking context is applied by the stacking context (after its filters)
-        if (includeSelfCssClip && fragment is BoxFragment selfClip && !ReferenceEquals(fragment, groupFragment) && HasCssClip(selfClip))
-        {
-            chain.Add(new ClipEntry(selfClip, IsCssClip: true));
-        }
-
-        var reachesGroup = ReferenceEquals(fragment, groupFragment);
-        if (!reachesGroup)
-        {
-            // https://drafts.csswg.org/css-overflow-4/#line-clamp: the floats of a line-clamp container (that are not hidden) are
-            // clipped to its block-end content edge (WPT css/css-overflow/line-clamp/line-clamp-with-floats-005.html)
-            var inFloat = fragment is BoxFragment { Box.IsOutOfFlow: true } floatFragment && !PositionedLayout.IsAbsolutelyPositioned(floatFragment.Box);
-            reachesGroup = AddClipsOfAncestors(chain, fragment, fragment.Parent, inFloat);
-
-            // https://drafts.fxtf.org/css-masking/#clip-property: the clip rectangle clips all the descendants, also the ones whose
-            // containing block is outside of the box (e.g. a fixed positioned descendant)
-            if (_hasCssClips && fragment.Box is { } startBox)
-            {
-                // (the clip rectangles already in the chain are found in a set, not by searching the chain for each ancestor)
-                var cssClips = _chainCssClips;
-                cssClips.Clear();
-                foreach (var entry in chain)
-                {
-                    if (entry.IsCssClip)
-                    {
-                        cssClips.Add(entry.Fragment);
-                    }
-                }
-
-                for (var box = startBox.Parent; box is not null && !ReferenceEquals(box, groupFragment?.Box); box = box.Parent)
-                {
-                    if (box.IsAnonymous || _engine.GetFirstFragment(box) is not BoxFragment boxFragment || !HasCssClip(boxFragment) || !cssClips.Add(boxFragment))
-                        continue;
-
-                    chain.Add(new ClipEntry(boxFragment, IsCssClip: true));
-                }
-            }
-        }
-
-        // The clips of the ancestors of the root of the stacking context that apply to the descendants in its containing block
-        // chain (see BeginStackingContext), outside of the other clips
-        if (reachesGroup)
-        {
-            AddDeferredClips(chain);
-        }
-    }
-
-    private void AddDeferredClips(List<ClipEntry> chain)
-    {
-        if (_group.DeferredClips is { } deferredClips)
-        {
-            for (var i = deferredClips.Count - 1; i >= 0; i--)
-            {
-                chain.Add(deferredClips[i]);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Adds the clips of the fragments from <paramref name="ancestor"/> to the root of the current stacking context, from the
-    /// innermost, and returns whether the root is one of them.
-    /// </summary>
-    /// <param name="chain">Receives the clips.</param>
-    /// <param name="child">The child of <paramref name="ancestor"/>, or null for a fragment in flow.</param>
-    /// <param name="ancestor">The first ancestor.</param>
-    /// <param name="inFloat">Whether the clips are the ones of a float or of one of its descendants.</param>
-    private bool AddClipsOfAncestors(List<ClipEntry> chain, Fragment? child, Fragment? ancestor, bool inFloat)
-    {
-        for (; ancestor is not null; child = ancestor, ancestor = ancestor.Parent)
-        {
-            if (inFloat && ancestor is BoxFragment { IsLineClampContainer: true } clamped)
-            {
-                chain.Add(new ClipEntry(clamped, IsCssClip: false, IsLineClampClip: true));
-            }
-
-            // The viewport only clips to itself
-            if (ancestor is BoxFragment { ClipsOverflow: true, Parent: not null } clipper)
-            {
-                chain.Add(new ClipEntry(clipper, IsCssClip: false));
-            }
-
-            // The table grid box takes the overflow of the table (see ScrollContainers.GetUsedOverflow): it also clips the
-            // absolutely positioned children of the table wrapper box, their containing block (as in the browsers)
-            if (ancestor is BoxFragment { Box.Kind: ContainerBoxKind.TableWrapper } wrapper && child is BoxFragment { Box.IsOutOfFlow: true } positioned
-                && PositionedLayout.IsAbsolutelyPositioned(positioned.Box) && wrapper.GetClippingTableGrid() is { } grid)
-            {
-                chain.Add(new ClipEntry(grid, IsCssClip: false));
-            }
-
-            if (ancestor is BoxFragment { Box.IsOutOfFlow: true } floatAncestor && !PositionedLayout.IsAbsolutelyPositioned(floatAncestor.Box))
-            {
-                inFloat = true;
-            }
-
-            if (ReferenceEquals(ancestor, _group.Fragment))
-                return true;
-
-            if (ancestor is BoxFragment cssClipper && HasCssClip(cssClipper))
-            {
-                chain.Add(new ClipEntry(cssClipper, IsCssClip: true));
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// Returns the out-of-flow positioned descendants of a stacking context (the fragments of its items) whose containing block
     /// is outside of it (e.g. an absolutely positioned descendant of a box with an opacity and no position), or null.
     /// </summary>
-    private static List<BoxFragment>? GetEscapingDescendants(List<PaintItem> items, int begin)
+    private List<BoxFragment>? GetEscapingDescendants(List<PaintItem> items, int begin)
     {
+        if (!_escapedStackingContexts.TryGetValue(items, out var escaped))
+        {
+            escaped = FindEscapedStackingContexts(items, ref _walkedAncestorCount);
+            _escapedStackingContexts.Add(items, escaped);
+        }
+
+        if (!escaped.Contains(begin))
+            return null;
+
         var root = items[begin].Fragment;
         List<BoxFragment>? result = null;
         var depth = 0;
         for (var i = begin + 1; i < items.Count; i++)
         {
             var item = items[i];
+            _walkedAncestorCount++;
             if (item.Marker == PaintItemMarker.BeginStackingContext)
             {
                 depth++;
@@ -1986,42 +1801,126 @@ internal sealed partial class Painter
         }
     }
 
-    /// <summary>Restores the clips of the current group that are not in <paramref name="chain"/>, and applies the missing ones.</summary>
-    private void SyncClips(List<ClipEntry> chain)
+    /// <summary>The result of <see cref="FindEscapedStackingContexts"/> by painting order.</summary>
+    private readonly Dictionary<List<PaintItem>, HashSet<int>> _escapedStackingContexts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Returns the indexes of the begin markers of the stacking contexts that have out-of-flow positioned descendants whose containing
+    /// block is outside of them (see <see cref="GetEscapingDescendants"/>), in one pass over the painting order: most stacking
+    /// contexts have none, and looking for them in each one takes a time quadratic in the depth of the nested stacking contexts.
+    /// </summary>
+    private static HashSet<int> FindEscapedStackingContexts(List<PaintItem> items, ref long walkedAncestorCount)
     {
-        var clips = _group.Clips;
-        var common = 0;
-        while (common < clips.Count && common < chain.Count && clips[common] == chain[common])
+        var result = new HashSet<int>();
+        var open = new List<OpenStackingContext>();
+        var openIndexes = new Dictionary<Fragment, int>(ReferenceEqualityComparer.Instance);
+        var containingIndexes = new Dictionary<Fragment, (Fragment Innermost, int Index)>(ReferenceEqualityComparer.Instance);
+        var walked = new List<Fragment>();
+        var walkedCount = 0L;
+        for (var i = 0; i < items.Count; i++)
         {
-            common++;
-        }
+            var item = items[i];
+            if (item.Marker == PaintItemMarker.EndStackingContext)
+            {
+                if (open.Count > 0)
+                {
+                    openIndexes.Remove(open[^1].Fragment);
+                    open.RemoveAt(open.Count - 1);
+                }
 
-        if (common < clips.Count)
-        {
-            _builder.RestoreTo(_group.SaveCount + common);
-            clips.RemoveRange(common, clips.Count - common);
-        }
-
-        for (var i = common; i < chain.Count; i++)
-        {
-            var clip = chain[i];
-            _builder.Save();
-            var offset = clip.Fragment.GetOffsetInRoot() - _group.Origin;
-            if (clip.IsLineClampClip)
-            {
-                AddLineClampClip(clip.Fragment, offset);
-            }
-            else if (clip.IsCssClip)
-            {
-                AddCssClip(clip.Fragment, offset);
-            }
-            else
-            {
-                AddOverflowClip(clip.Fragment, offset);
+                continue;
             }
 
-            clips.Add(clip);
+            // (the box of a stacking context is an item of it: it was visited by its begin marker)
+            if (item.Fragment is BoxFragment { Box.IsOutOfFlow: true } fragment && PositionedLayout.IsAbsolutelyPositioned(fragment.Box) && !openIndexes.ContainsKey(fragment))
+            {
+                AddEscapedStackingContexts(GetContainingIndex(fragment));
+            }
+
+            if (item.Marker == PaintItemMarker.BeginStackingContext)
+            {
+                var containingIndex = GetContainingIndex(item.Fragment);
+                var isEscaping = containingIndex < open.Count - 1 || (containingIndex >= 0 && open[containingIndex].IsEscaping);
+                openIndexes[item.Fragment] = open.Count;
+                open.Add(new OpenStackingContext(item.Fragment, i, containingIndex, isEscaping));
+            }
         }
+
+        walkedAncestorCount += walkedCount;
+        return result;
+
+        // Returns the index of the innermost open stacking context that is an ancestor in the fragment tree, or -1
+        int GetContainingIndex(Fragment fragment)
+        {
+            if (open.Count == 0)
+                return -1;
+
+            // The result is kept for the fragments walked: they have the same one while the innermost stacking context is the same
+            var innermost = open[^1].Fragment;
+            var index = -1;
+            walked.Clear();
+            for (Fragment? current = fragment; current is not null; current = current.Parent)
+            {
+                walkedCount++;
+                if (!ReferenceEquals(current, fragment) && openIndexes.TryGetValue(current, out var openIndex))
+                {
+                    index = openIndex;
+                    break;
+                }
+
+                if (containingIndexes.TryGetValue(current, out var known) && ReferenceEquals(known.Innermost, innermost))
+                {
+                    index = known.Index;
+                    break;
+                }
+
+                walked.Add(current);
+            }
+
+            foreach (var current in walked)
+            {
+                containingIndexes[current] = (innermost, index);
+            }
+
+            return index;
+        }
+
+        // Adds the open stacking contexts that are not an ancestor in the fragment tree of a fragment, from the innermost one that is
+        void AddEscapedStackingContexts(int containingIndex)
+        {
+            var end = open.Count;
+            while (true)
+            {
+                for (var i = containingIndex + 1; i < end; i++)
+                {
+                    result.Add(open[i].ItemIndex);
+                }
+
+                // The stacking contexts that do not contain the containing one do not contain the fragment
+                if (containingIndex < 0 || !open[containingIndex].IsEscaping)
+                    return;
+
+                var containing = open[containingIndex];
+                containing.IsEscaping = false;
+                end = containingIndex;
+                containingIndex = containing.ContainingIndex;
+            }
+        }
+    }
+
+    /// <summary>A stacking context that is not ended in the pass of <see cref="FindEscapedStackingContexts"/>.</summary>
+    private sealed class OpenStackingContext(Fragment fragment, int itemIndex, int containingIndex, bool isEscaping)
+    {
+        public Fragment Fragment { get; } = fragment;
+
+        /// <summary>The index of its begin marker.</summary>
+        public int ItemIndex { get; } = itemIndex;
+
+        /// <summary>The index of the innermost open stacking context that is an ancestor of <see cref="Fragment"/> in the fragment tree, or -1.</summary>
+        public int ContainingIndex { get; } = containingIndex;
+
+        /// <summary>Whether an open stacking context is not an ancestor of <see cref="Fragment"/> in the fragment tree, and was not added to the result for a descendant.</summary>
+        public bool IsEscaping { get; set; } = isEscaping;
     }
 
     /// <summary>

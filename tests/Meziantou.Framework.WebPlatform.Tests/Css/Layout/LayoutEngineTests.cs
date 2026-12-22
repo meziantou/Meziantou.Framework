@@ -433,6 +433,32 @@ public sealed class LayoutEngineTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("div { float: left }", "div")]
+    [InlineData("div { position: absolute }", "div")]
+    [InlineData("div { width: fit-content }", "div")]
+    [InlineData("div { min-width: max-content }", "div")]
+    [InlineData("div { display: inline-block }", "div")]
+    [InlineData("div { display: flex }", "div")]
+    [InlineData("div { display: inline-flex; flex-direction: column }", "div")]
+    [InlineData("div { display: grid }", "div")]
+    [InlineData("div { display: table }", "div")]
+    [InlineData("td { padding: 0 } table { border-spacing: 0 }", "table><tr><td")]
+    [InlineData("section { float: left; writing-mode: vertical-rl }", "section><div")]
+    [InlineData("fieldset { margin: 0; padding: 0; border: 0; min-width: 0; float: left }", "fieldset")]
+    [InlineData("body { float: left } #leaf { column-span: all }", "div")]
+    [InlineData("body { float: left; columns: 2; column-gap: 0 }", "div")]
+    public void DeeplyNestedShrinkToFitBoxes_DoNotOverflowTheStack(string style, string element)
+    {
+        // The size of each box depends on the intrinsic sizes of its descendants, computed before the box is laid out
+        RunOnDeepTree(1_000, style, element, "<div id=leaf style='display: block; position: static; float: none; min-width: 0; width: 7px; height: 5px; break-inside: avoid'></div>", (document, _) =>
+        {
+            var rect = document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!)!.Value;
+            Assert.Equal(7, rect.Width);
+            Assert.Equal(5, rect.Height);
+        });
+    }
+
     [Fact]
     public void DeeplyNestedBoxes_ScrollAnchoring_DoesNotOverflowTheStack()
     {

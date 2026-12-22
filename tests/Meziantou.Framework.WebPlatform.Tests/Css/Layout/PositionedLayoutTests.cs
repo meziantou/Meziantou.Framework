@@ -878,4 +878,118 @@ public sealed class PositionedLayoutTests : IDisposable
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         Assert.Equal(20, rect.X);
     }
+
+    // The absolutely positioned boxes are carried by all the fragments between their parent and their containing block
+    [Theory]
+    [InlineData("position: absolute", "<div><p></p>")]
+    [InlineData("position: absolute", "<p></p><div>")]
+    [InlineData("position: fixed", "<div style='position: relative'><p></p>")]
+    [InlineData("position: fixed", "<div style='position: relative'><p></p><p style='position: absolute'></p>")]
+    [InlineData("position: absolute } body { position: relative", "<div style='display: inline-block; width: 9px'><p></p><p style='position: fixed'></p><span style='position: relative'>a<b style='position: absolute'></b></span>")]
+    public void DeeplyNestedBoxes_OutOfFlowBoxesOfADistantContainingBlock_WorkIsProportionalToTheDepth(string style, string level)
+    {
+        // The first layout allocates the static data
+        Measure(10);
+        var (ancestors, allocatedBytes) = Measure(1000);
+        var (ancestorsOfTwiceTheDepth, allocatedBytesOfTwiceTheDepth) = Measure(2000);
+
+        Assert.InRange(ancestors, 1000, 100_000);
+        Assert.InRange(ancestorsOfTwiceTheDepth, 0, 3 * ancestors);
+        Assert.InRange(allocatedBytesOfTwiceTheDepth, 0, 3 * allocatedBytes);
+
+        (long WalkedAncestors, long AllocatedBytes) Measure(int depth) => RunOnLargeStack(() =>
+        {
+            var engine = Parse("<style>p { " + style + " }</style>" + string.Concat(Enumerable.Repeat(level, depth))).GetLayoutEngine();
+            var walkedAncestors = engine.WalkedContainingBlockAncestorCount;
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            Assert.NotNull(engine.EnsureLayout());
+            return (engine.WalkedContainingBlockAncestorCount - walkedAncestors, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_OutOfFlowBoxesOfSeveralContainingBlocks_KeepTheirStaticPositionsAndTheirOrder()
+    {
+        // The containing block of a p element is the nearest .relative box, the one of a b element is the viewport
+        const int Depth = 400;
+        RunOnLargeStack(() =>
+        {
+            var html = "<style>div { padding: 0.25px 0 0 0.5px } .relative { position: relative; left: 0.125px } p { position: absolute; margin: 0 } b { position: fixed }</style>";
+            for (var i = 0; i < Depth; i++)
+            {
+                html += (i % 90 == 40 ? "<div class=relative>" : "<div>") + "<i style='display: block'></i><p></p><b></b>";
+            }
+
+            var document = Parse(html);
+            var engine = document.GetLayoutEngine();
+            var markers = document.QuerySelectorAll("i");
+            foreach (var selector in new[] { "p", "b" })
+            {
+                var boxes = document.QuerySelectorAll(selector);
+                Assert.Equal(Depth, boxes.Count);
+                var indices = new Dictionary<Fragment, int>();
+                for (var i = 0; i < Depth; i++)
+                {
+                    Assert.Equal(engine.GetBorderBoxRect((Element)markers[i])!.Value.Offset, engine.GetBorderBoxRect((Element)boxes[i])!.Value.Offset);
+
+                    // The fragments of the boxes of a containing block are in tree order
+                    var fragment = engine.GetFragments((Element)boxes[i])[0];
+                    var index = fragment.Parent!.ChildrenSpan.IndexOf(fragment);
+                    Assert.True(index > indices.GetValueOrDefault(fragment.Parent, -1));
+                    indices[fragment.Parent] = index;
+                }
+
+                Assert.Equal(selector is "p" ? 5 : 1, indices.Count);
+            }
+
+            return true;
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ContainingBlockAddedByAContainerQuery_IsUsed()
+    {
+        // The contents of the size container are built again during the layout, once its size is known
+        const int Depth = 100;
+        RunOnLargeStack(() =>
+        {
+            var levels = string.Concat(Enumerable.Repeat("<div><p></p>", Depth));
+            var document = Parse("<style>p { position: absolute } #container { container-type: inline-size; width: 300px } @container (width: 300px) { #block { position: relative } }</style>"
+                + "<div id=container><div id=block>" + levels);
+            var engine = document.GetLayoutEngine();
+            var block = GetFragment(document, "block");
+            foreach (var box in document.QuerySelectorAll("p"))
+            {
+                Assert.Same(block, engine.GetFragments((Element)box)[0].Parent);
+            }
+
+            return true;
+        });
+    }
+
+    /// <summary>Runs a function on a thread whose stack is large enough for the deep trees: the layout does not continue on other threads, whose allocations are not counted.</summary>
+    private static T RunOnLargeStack<T>(Func<T> func)
+    {
+        T result = default!;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = func();
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 256 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The function failed", exception);
+
+        return result;
+    }
 }

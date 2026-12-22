@@ -17,6 +17,29 @@ internal sealed class SubgridInput
     public SubgridAxisInput? Rows { get; init; }
 
     public SubgridAxisInput? Get(GridAxis axis) => axis == GridAxis.Columns ? Columns : Rows;
+
+    /// <summary>
+    /// The number of measures kept for a box that is a subgrid (see <see cref="IntrinsicSizesCache"/> and <see cref="ContributionCache"/>): its
+    /// parent measures it before and after it sizes its tracks, with and without a definite size. With fewer of them, each level of nested
+    /// subgrids would measure the next one several times.
+    /// </summary>
+    public const int MaxCachedMeasures = 16;
+
+    /// <summary>Returns the input that the parent grid of a box gave to it in the layout pass, or null when it is not a subgrid.</summary>
+    public static SubgridInput? Get(LayoutContext context, ContainerBox box)
+        => box.LayoutState is GridContainerState { Subgrid: { } input } && input.Pass == context.Pass ? input : null;
+
+    /// <summary>Returns a copy of the input, which its parent grid does not change: the input that a measure of the subgrid used.</summary>
+    public SubgridInput ToSnapshot() => new() { Pass = Pass, Columns = Columns?.ToSnapshot(), Rows = Rows?.ToSnapshot() };
+
+    /// <summary>Returns whether two inputs give the same layout of the subgrid (the layout pass is not compared).</summary>
+    public static bool HaveSameContent(SubgridInput? input, SubgridInput? other)
+    {
+        if (ReferenceEquals(input, other))
+            return true;
+
+        return input is not null && other is not null && SubgridAxisInput.HaveSameContent(input.Columns, other.Columns) && SubgridAxisInput.HaveSameContent(input.Rows, other.Rows);
+    }
 }
 
 /// <summary>A subgridded axis of a subgrid (see <see cref="SubgridInput"/>).</summary>
@@ -85,4 +108,56 @@ internal sealed class SubgridAxisInput
     /// parent are fixed (see <see cref="GridItemRows.HasFixedRows"/>).
     /// </summary>
     public bool[]? FixedTracks { get; set; }
+
+    // (the parent grid replaces the collections, it does not change them)
+    public SubgridAxisInput ToSnapshot() => (SubgridAxisInput)MemberwiseClone();
+
+    public static bool HaveSameContent(SubgridAxisInput? input, SubgridAxisInput? other)
+    {
+        if (ReferenceEquals(input, other))
+            return true;
+
+        return input is not null && other is not null
+            && input.ParentAxis == other.ParentAxis && input.IsReversed == other.IsReversed && input.Span == other.Span
+            && input.EdgeStart == other.EdgeStart && input.EdgeEnd == other.EdgeEnd && input.ParentGap == other.ParentGap && input.InheritedGap == other.InheritedGap
+            && AreEqual(input.Tracks, other.Tracks) && AreEqual(input.FixedTracks, other.FixedTracks)
+            && HaveSameBaselines(input.StartBaselines, other.StartBaselines) && HaveSameBaselines(input.EndBaselines, other.EndBaselines)
+            && HaveSameNames(input.LineNames, other.LineNames)
+            && (ReferenceEquals(input.Areas, other.Areas) || (input.Areas is not null && other.Areas is not null && input.Areas.SequenceEqual(other.Areas)));
+
+        static bool AreEqual<T>(T[]? values, T[]? otherValues)
+            where T : IEquatable<T>
+            => (values is null) == (otherValues is null) && values.AsSpan().SequenceEqual(otherValues);
+
+        static bool HaveSameBaselines(Dictionary<int, double>? baselines, Dictionary<int, double>? otherBaselines)
+        {
+            if ((baselines?.Count ?? 0) != (otherBaselines?.Count ?? 0))
+                return false;
+
+            foreach (var (track, baseline) in baselines ?? [])
+            {
+                if (!otherBaselines!.TryGetValue(track, out var otherBaseline) || otherBaseline != baseline)
+                    return false;
+            }
+
+            return true;
+        }
+
+        static bool HaveSameNames(string[]?[]? names, string[]?[]? otherNames)
+        {
+            if (ReferenceEquals(names, otherNames))
+                return true;
+
+            if (names is null || otherNames is null || names.Length != otherNames.Length)
+                return false;
+
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (!AreEqual(names[i], otherNames[i]))
+                    return false;
+            }
+
+            return true;
+        }
+    }
 }

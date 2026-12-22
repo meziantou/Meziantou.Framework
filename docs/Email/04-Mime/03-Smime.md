@@ -66,7 +66,7 @@ Assert.True(signed.IsValid);
 
 // The signature does not cover the headers: check that the signer is the sender the message shows
 var sender = message.From.Single();
-Assert.True(signed.Signatures.All(signature => signature.MatchesAddress(sender)));
+Assert.All(signed.Signatures, signature => signature.MatchesAddress(sender));
 
 // Only this content is signed
 Assert.Equal("Hello", ((MimePart)signed.Content).GetText());

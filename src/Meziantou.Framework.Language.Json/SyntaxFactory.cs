@@ -29,17 +29,28 @@ public static class SyntaxFactory
     public static SyntaxTrivia EndOfLine(string text) => Trivia(SyntaxKind.EndOfLineTrivia, text);
 
     /// <summary>Creates comment trivia, choosing the kind from how <paramref name="text"/> starts.</summary>
+    /// <remarks>A <c>//</c> comment goes up to the end of its line: put <see cref="EndOfLine(string)"/> trivia after it.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="text"/> is not a comment.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is not one whole comment and nothing else.</exception>
     public static SyntaxTrivia Comment(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         if (text.StartsWith("//", StringComparison.Ordinal))
+        {
+            if (text.AsSpan().ContainsAny('\r', '\n'))
+                throw new ArgumentException("A comment that starts with '//' ends with its line, so it cannot contain a line break.", nameof(text));
+
             return Trivia(SyntaxKind.SingleLineCommentTrivia, text);
+        }
 
         if (text.StartsWith("/*", StringComparison.Ordinal))
+        {
+            if (text.IndexOf("*/", 2, StringComparison.Ordinal) != text.Length - 2)
+                throw new ArgumentException("A comment that starts with '/*' has to end with its only '*/'.", nameof(text));
+
             return Trivia(SyntaxKind.MultiLineCommentTrivia, text);
+        }
 
         throw new ArgumentException("A comment starts with '//' or '/*'.", nameof(text));
     }
@@ -104,9 +115,15 @@ public static class SyntaxFactory
 
     /// <summary>Creates a number token written exactly as <paramref name="text"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is not one JSON number and nothing else.</exception>
     public static SyntaxToken NumberToken(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+
+        // The lexer decides, so what is accepted here is what parses back without an error
+        var token = new Green.Lexer(SourceText.From(text)).Lex();
+        if (token.RawKind != (int)SyntaxKind.NumberToken || token.Text.Length != text.Length || token.ContainsDiagnostics)
+            throw new ArgumentException($"'{text}' is not a JSON number.", nameof(text));
 
         return new SyntaxToken(parent: null, Green.SyntaxFactory.Token(leading: null, SyntaxKind.NumberToken, text, trailing: null), position: 0, index: 0);
     }
@@ -220,7 +237,9 @@ public static class SyntaxFactory
     public static JsonStringSyntax JsonString(SyntaxToken stringToken)
         => (JsonStringSyntax)new Green.JsonStringSyntax(Required(stringToken, SyntaxKind.StringToken)).CreateRed();
 
+    /// <summary>Creates a number written exactly as <paramref name="text"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is not one JSON number and nothing else.</exception>
     public static JsonNumberSyntax JsonNumber(string text) => JsonNumber(NumberToken(text));
 
     public static JsonNumberSyntax JsonNumber(SyntaxToken numberToken)
@@ -278,8 +297,9 @@ public static class SyntaxFactory
     {
         var builder = new StringBuilder(value.Length + 2);
         builder.Append('"');
-        foreach (var character in value)
+        for (var i = 0; i < value.Length; i++)
         {
+            var character = value[i];
             switch (character)
             {
                 case '"':
@@ -304,8 +324,14 @@ public static class SyntaxFactory
                     builder.Append("\\t");
                     break;
                 default:
-                    if (char.IsControl(character))
+                    if (char.IsHighSurrogate(character) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
                     {
+                        builder.Append(character).Append(value[i + 1]);
+                        i++;
+                    }
+                    else if (char.IsControl(character) || char.IsSurrogate(character))
+                    {
+                        // Half of a surrogate pair is not a character: an encoding would write another one instead
                         builder.Append("\\u").Append(((int)character).ToString("x4", CultureInfo.InvariantCulture));
                     }
                     else

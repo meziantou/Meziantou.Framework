@@ -119,7 +119,7 @@ Assert.Equal(["serde 1.0", "tokio 1.2"], dependencies);
 
 ## Edit values
 
-Replace a value with `WithValue`, which writes it the way TOML requires, and keeps the rest of the line:
+The value nodes have a `WithValue` method, such as [TomlIntegerSyntax.WithValue](cref:Meziantou.Framework.Language.Toml.TomlIntegerSyntax.WithValue), which writes the new value the way TOML requires, and keeps the rest of the line:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlSyntaxTree_Edit;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -149,10 +149,16 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- Every entry of a document ends its line. [TomlDocument](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.TomlDocument), [AddEntries](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.AddEntries), and the edits that put an entry in front of another ([ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode), [InsertNodesAfter](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesAfter), [InsertNodesBefore](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesBefore), a rewriter) add a line feed to an entry that does not end with one.
+- Every entry of a document ends its line. [TomlDocument](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.TomlDocument), [AddEntries](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.AddEntries), and the edits that put an entry in front of another ([ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode), [InsertNodesAfter](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesAfter), [InsertNodesBefore](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesBefore), a rewriter) add a line break to an entry that does not end with one: the first one of the document, or a line feed. `AddEntries` also gives the line breaks of the document to the entries it adds.
+- The whitespace and the comment after a value belong to it. Another node put in its place, with [ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) or [TomlPropertySyntax.WithValue](cref:Meziantou.Framework.Language.Toml.TomlPropertySyntax.WithValue), comes with its own, so the comment is lost. Copy it with `WithTriviaFrom` to keep it, or use the `WithValue` method of the value when the type does not change.
+- A comment after an item of an array or of an inline table gets a line break when something follows it, or it would hide the rest of the line. TOML 1.0 does not allow a line break in an inline table, and so no comment either.
+- The text the parser skipped after an entry on its line goes with that entry: removing `a = 1` from `a = 1 b = 2` removes the line, rather than make `b = 2` a key.
+- A byte order mark stays at the start of the document, whatever you insert there.
 - [AddElements](cref:Meziantou.Framework.Language.Toml.TomlArraySyntax.AddElements) and [AddProperties](cref:Meziantou.Framework.Language.Toml.TomlInlineTableSyntax.AddProperties) lay out new items the way the array or the inline table already is: on its line, or one per line.
 - [SyntaxFactory.ParseValue](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.ParseValue) reads a single value written as text, the easiest way to get a literal or a multi-line string written exactly as you want.
-- The factory methods refuse what TOML cannot hold rather than write a document that does not read back: a lone surrogate in a string, whitespace other than spaces and tabs, a comment with a control character, or a key/value pair whose value starts with a line break.
+- The factory methods refuse what TOML cannot hold rather than write a document that does not read back: a lone surrogate in a string, whitespace other than spaces and tabs, a comment with a control character, or a key/value pair whose value starts with a line break or a comment. Replacing the value of a pair with such a value throws an `ArgumentException` too.
+
+There is no method that sets or removes a key by name, unlike in the [INI package](06-Ini.md): find the pair with [GetKeyValues()](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.GetKeyValues), then edit its [Property](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Property), or add an entry when there is none. [WithChanges](cref:Meziantou.Framework.Language.Toml.TomlSyntaxTree.WithChanges) applies changes to the text, and parses all of it again.
 
 ## TOML versions
 

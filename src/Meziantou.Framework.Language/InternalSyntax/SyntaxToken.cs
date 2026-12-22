@@ -71,13 +71,13 @@ internal class SyntaxToken : GreenNode
     internal sealed override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => this;
 
     internal virtual SyntaxToken WithTrivia(GreenNode? leadingTrivia, GreenNode? trailingTrivia)
-        => new(RawKind, Text, leadingTrivia, trailingTrivia, IsMissing, GetDiagnostics(), GetAnnotations());
+        => new SyntaxToken(RawKind, Text, leadingTrivia, trailingTrivia, IsMissing, DiagnosticMapper.MapTrivia(this, leadingTrivia, trailingTrivia), GetAnnotations()).KeepSkippedText(this);
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics)
-        => new SyntaxToken(RawKind, Text, LeadingTrivia, TrailingTrivia, IsMissing, diagnostics, GetAnnotations());
+        => new SyntaxToken(RawKind, Text, LeadingTrivia, TrailingTrivia, IsMissing, diagnostics, GetAnnotations()).KeepSkippedText(this);
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations)
-        => new SyntaxToken(RawKind, Text, LeadingTrivia, TrailingTrivia, IsMissing, GetDiagnostics(), annotations);
+        => new SyntaxToken(RawKind, Text, LeadingTrivia, TrailingTrivia, IsMissing, GetDiagnostics(), annotations).KeepSkippedText(this);
 
     protected internal sealed override void WriteTo(TextWriter writer, bool leading, bool trailing)
     {
@@ -118,8 +118,12 @@ internal class SyntaxToken : GreenNode
     /// <summary>Marks this token as covering text the parser could not otherwise use.</summary>
     internal SyntaxToken AsSkippedText()
     {
-        SetFlags(NodeFlags.ContainsSkippedText);
+        SetFlags(NodeFlags.ContainsSkippedText | NodeFlags.IsSkippedText);
 
         return this;
     }
+
+    /// <summary>Marks this token, a copy of <paramref name="original"/>, as skipped text when the original is.</summary>
+    /// <remarks>Only what the original says of itself is copied: what it says of its trivia comes from the trivia of the copy.</remarks>
+    private protected SyntaxToken KeepSkippedText(SyntaxToken original) => original.IsSkippedText ? AsSkippedText() : this;
 }

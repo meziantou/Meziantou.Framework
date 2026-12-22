@@ -20,7 +20,7 @@ annotations.
 | `Bash` | POSIX | `[[ ]]`, `(( ))`, `<<<`, arrays, `function`, `<(…)`, `coproc`, `select`, arithmetic `**` |
 | `Zsh` | POSIX | the bash set plus `foreach`/`end`, `repeat`, `always`, anonymous functions, `=(…)`, glob qualifiers, and brace groups that close without a separator |
 | `PowerShell` | PowerShell | Windows PowerShell 5.1 |
-| `PowerShellCore` | PowerShell | pwsh 7+: `&&`/`\|\|`, ternary `? :`, `??`/`??=`, `clean` blocks |
+| `PowerShellCore` | PowerShell | pwsh 7+: `&&`/`\|\|`, ternary `? :`, `??`/`??=`, `clean` blocks, `` `e `` and `` `u{…} `` escapes; no `workflow` |
 | `Cmd` | Cmd | cmd.exe batch |
 
 Dialects within a family share a parser; `ShellDialect.Features` records what each one supports. POSIX defines `$((1+2))`, so every dialect in the family parses it as an arithmetic expansion, while the `((1+2))` arithmetic command is bash and zsh only and stays plain text in sh.
@@ -68,12 +68,16 @@ dialect; the message says what was found.
 | `SHELL0003` | An unterminated string |
 | `SHELL0004` | A redirection with no target |
 | `SHELL0005`–`SHELL0007`, `SHELL0010` | An unterminated `${`, `$(` or backquote, `$((` or `((`, `[[` |
-| `SHELL0008`, `SHELL0009` | A missing `)` or `}` |
-| `SHELL0011` | A here-document with no closing delimiter, a warning because the shells read it to the end of the input |
+| `SHELL0008`, `SHELL0009` | A missing `)`, `}` or `]`, a `case` clause without a pattern |
+| `SHELL0011` | A here-document with no closing delimiter, or closed by the end of the substitution that holds it, a warning because the shells read it to the end of the input |
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, a warning because the shell only rejects it when it runs it, or a `for (( ))` header that does not have three expressions |
+| `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux, a warning |
+| `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it |
 | `SHELL0020`–`SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
+| `SHELL0028`–`SHELL0030` | PowerShell: rejected or repeated redirections; repeated hash keys, `default` clauses, named blocks and `param` blocks; invalid `` `u{…} `` escapes and unbalanced parentheses in the `$( )` of a string |
 | `SHELL0040`, `SHELL0041` | cmd: an incomplete `if` condition, a missing comparison operator |
 | `SHELL0100`, `SHELL0101` | Nesting past `MaxRecursionDepth`; content after the statement `ParseCommand` read |
 
@@ -87,6 +91,8 @@ Assert.Equal("git", command.NameValue);
 Assert.Equal("wip", command.Arguments[2].Value);
 ```
 <!-- endref -->
+
+In PowerShell, `NameValue` is `&` or `.` for a command that starts with this operator; `InvokedNameValue` is the name of the command that runs, with or without an operator.
 
 `ParseCommand` is the entry point for a single command; there is no separate expression entry point, because what a
 shell expression *is* differs per dialect. Expressions are reached through the nodes that contain them:
@@ -207,6 +213,9 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 ```
 <!-- endref -->
 
+`Command` also quotes a name that the shell would not read as the name of a command, such as `if` or `a=b`. Cmd cannot
+write every value: a line break or a Ctrl-Z throws an `ArgumentException`, and the `%` and `!` of a value can still be replaced.
+
 ## Visitors and rewriters
 
 `ShellSyntaxVisitor`, `ShellSyntaxVisitor<TResult>`, and `ShellSyntaxRewriter` cover every node type across all dialects, so one walker handles any tree. A rewriter descends into every node whatever its type, returns the original instance when nothing changed, and keeps the exact text of everything it did not touch:
@@ -261,7 +270,7 @@ Assert.Empty(tree.GetDiagnostics());
 
 `MaxRecursionDepth` bounds how deeply the parser descends. Input that nests beyond it reports `SHELL0100` and keeps the remainder as skipped text, so deeply nested input cannot overflow the stack.
 
-The depth limit bounds nesting, not length. An operator or member chain such as `$x.a.b.c...` is built by a loop rather than by recursion, so it is accepted at any length and produces a tree as deep as the chain is long. Building, walking, and editing such a tree uses no recursion either.
+The depth limit bounds nesting, not length. An operator or member chain such as `$x.a.b.c...` is built by a loop rather than by recursion, so it is accepted at any length and produces a tree as deep as the chain is long. Building it, enumerating its nodes, and editing it use no recursion either. `ShellSyntaxWalker` and `ShellSyntaxRewriter` recurse: on a chain that is too long for the stack, they throw an `InsufficientExecutionStackException`, which can be caught.
 
 ## Coming from version 2
 

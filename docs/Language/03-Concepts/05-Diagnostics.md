@@ -80,4 +80,4 @@ A few problems depend on the whole document rather than on one node, such as a k
 
 ## Diagnostics after an edit
 
-A tree you create from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.SyntaxTree.WithRoot) or `Create`, reports the diagnostics its nodes carry: a node you removed takes its diagnostics with it. CSS and TOML go further and parse the text of the new root again, so they also report a node built by code that does not read back as itself. To check the text of any edited tree, parse `root.ToFullString()` again.
+A tree you create from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.SyntaxTree.WithRoot) or `Create`, reports the diagnostics its nodes carry. Their positions follow the text they are about, and a diagnostic goes away with that text when you remove or replace it. An edit does not look for new problems, except names used twice in a JSON object. CSS and TOML go further and parse the text of the new root again, so they also report a node built by code that does not read back as itself. To check the text of any edited tree, parse `root.ToFullString()` again.

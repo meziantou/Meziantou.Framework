@@ -2,6 +2,7 @@
 // Generated from Syntax.tt. Edit the template, then run: dotnet run ./eng/update-all.cs
 #nullable enable
 
+using Meziantou.Framework.Language.Css.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 
@@ -40,6 +41,12 @@ internal sealed partial class CssStyleSheetSyntax : CssSyntaxNode
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssStatementSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssStyleSheetSyntax(_statements, _endOfFileToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssStyleSheetSyntax(_statements, _endOfFileToken, GetDiagnostics(), annotations);
@@ -74,7 +81,14 @@ internal sealed partial class CssQualifiedRuleSyntax : CssRuleSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssQualifiedRuleSyntax(Kind, slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssQualifiedRuleSyntax(NodeKinds.GetKind(Kind, slots), slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssPreludeSyntax,
+        1 => child is CssBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssQualifiedRuleSyntax(Kind, _prelude, _block, diagnostics, GetAnnotations());
 
@@ -118,7 +132,14 @@ internal sealed partial class CssAtRuleSyntax : CssRuleSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssAtRuleSyntax(Kind, RequiredSlot(slots[0]), slots[1], slots[2], slots[3], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssAtRuleSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], slots[2], slots[3], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssPreludeSyntax,
+        2 => child is CssBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssAtRuleSyntax(Kind, _atKeywordToken, _prelude, _block, _semicolonToken, diagnostics, GetAnnotations());
 
@@ -161,6 +182,12 @@ internal sealed partial class CssBlockSyntax : CssSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssBlockSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssBlockSyntax(_openBraceToken, _statements, _closeBraceToken, diagnostics, GetAnnotations());
 
@@ -211,6 +238,13 @@ internal sealed partial class CssDeclarationSyntax : CssStatementSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssDeclarationSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], slots[4], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 2;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is CssComponentValueSyntax,
+        3 => child is CssImportantSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssDeclarationSyntax(_nameToken, _colonToken, _values, _important, _semicolonToken, diagnostics, GetAnnotations());
 
@@ -285,6 +319,12 @@ internal sealed partial class CssBadDeclarationSyntax : CssStatementSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssBadDeclarationSyntax(slots[0], slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssBadDeclarationSyntax(_values, _semicolonToken, diagnostics, GetAnnotations());
 
@@ -426,6 +466,12 @@ internal sealed partial class CssFunctionSyntax : CssComponentValueSyntax
 
     internal override bool IsListSlot(int index) => index is 1;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssComponentValueSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssFunctionSyntax(_functionToken, _arguments, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssFunctionSyntax(_functionToken, _arguments, _closeParenToken, GetDiagnostics(), annotations);
@@ -464,9 +510,15 @@ internal sealed partial class CssSimpleBlockSyntax : CssComponentValueSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssSimpleBlockSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssSimpleBlockSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssSimpleBlockSyntax(Kind, _openToken, _values, _closeToken, diagnostics, GetAnnotations());
 
@@ -536,6 +588,12 @@ internal sealed partial class CssGenericPreludeSyntax : CssPreludeSyntax
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssGenericPreludeSyntax(_values, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssGenericPreludeSyntax(_values, GetDiagnostics(), annotations);
@@ -578,6 +636,12 @@ internal sealed partial class CssSelectorListSyntax : CssPreludeSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssSelectorSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssSelectorListSyntax(_selectors, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssSelectorListSyntax(_selectors, GetDiagnostics(), annotations);
@@ -611,6 +675,12 @@ internal sealed partial class CssComplexSelectorSyntax : CssSelectorSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComplexSelectorSyntax(slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComplexSelectorPartSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssComplexSelectorSyntax(_parts, diagnostics, GetAnnotations());
 
@@ -648,6 +718,13 @@ internal sealed partial class CssComplexSelectorPartSyntax : CssSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComplexSelectorPartSyntax(slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssCombinatorSyntax,
+        1 => child is CssCompoundSelectorSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssComplexSelectorPartSyntax(_combinator, _compound, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssComplexSelectorPartSyntax(_combinator, _compound, GetDiagnostics(), annotations);
@@ -682,7 +759,7 @@ internal sealed partial class CssCombinatorSyntax : CssSyntaxNode
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssCombinatorSyntax(Kind, RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssCombinatorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssCombinatorSyntax(Kind, _token, _secondToken, diagnostics, GetAnnotations());
 
@@ -718,6 +795,12 @@ internal sealed partial class CssCompoundSelectorSyntax : CssSyntaxNode
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssSimpleSelectorSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssCompoundSelectorSyntax(_selectors, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssCompoundSelectorSyntax(_selectors, GetDiagnostics(), annotations);
@@ -751,6 +834,12 @@ internal sealed partial class CssInvalidSelectorSyntax : CssSelectorSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssInvalidSelectorSyntax(slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssInvalidSelectorSyntax(_values, diagnostics, GetAnnotations());
 
@@ -824,6 +913,12 @@ internal sealed partial class CssTypeSelectorSyntax : CssSimpleSelectorSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssTypeSelectorSyntax(slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssNamespacePrefixSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssTypeSelectorSyntax(_namespacePrefix, _nameToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssTypeSelectorSyntax(_namespacePrefix, _nameToken, GetDiagnostics(), annotations);
@@ -859,6 +954,12 @@ internal sealed partial class CssUniversalSelectorSyntax : CssSimpleSelectorSynt
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssUniversalSelectorSyntax(slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssNamespacePrefixSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssUniversalSelectorSyntax(_namespacePrefix, _asteriskToken, diagnostics, GetAnnotations());
 
@@ -1020,6 +1121,12 @@ internal sealed partial class CssAttributeSelectorSyntax : CssSimpleSelectorSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssAttributeSelectorSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], slots[4], slots[5], slots[6], RequiredSlot(slots[7]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssNamespacePrefixSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssAttributeSelectorSyntax(_openBracketToken, _namespacePrefix, _nameToken, _operatorPrefixToken, _equalsToken, _valueToken, _modifierToken, _closeBracketToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssAttributeSelectorSyntax(_openBracketToken, _namespacePrefix, _nameToken, _operatorPrefixToken, _equalsToken, _valueToken, _modifierToken, _closeBracketToken, GetDiagnostics(), annotations);
@@ -1058,7 +1165,7 @@ internal sealed partial class CssPseudoSelectorSyntax : CssSimpleSelectorSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPseudoSelectorSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPseudoSelectorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssPseudoSelectorSyntax(Kind, _colonToken, _secondColonToken, _nameToken, diagnostics, GetAnnotations());
 
@@ -1106,7 +1213,13 @@ internal sealed partial class CssFunctionalPseudoSelectorSyntax : CssSimpleSelec
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssFunctionalPseudoSelectorSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssFunctionalPseudoSelectorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is CssSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssFunctionalPseudoSelectorSyntax(Kind, _colonToken, _secondColonToken, _functionToken, _argument, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -1147,6 +1260,13 @@ internal sealed partial class CssNthArgumentSyntax : CssSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssNthArgumentSyntax(RequiredSlot(slots[0]), slots[1], slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssAnPlusBSyntax,
+        2 => child is CssSelectorListSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssNthArgumentSyntax(_nth, _ofKeyword, _selectors, diagnostics, GetAnnotations());
 
@@ -1254,6 +1374,12 @@ internal sealed partial class CssViewTransitionPartSelectorSyntax : CssSyntaxNod
 
     internal override bool IsListSlot(int index) => index is 1;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssClassSelectorSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssViewTransitionPartSelectorSyntax(_nameToken, _classes, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssViewTransitionPartSelectorSyntax(_nameToken, _classes, GetDiagnostics(), annotations);
@@ -1330,6 +1456,15 @@ internal sealed partial class CssImportPreludeSyntax : CssPreludeSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssImportPreludeSyntax(RequiredSlot(slots[0]), slots[1], slots[2], slots[3], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        1 => child is CssImportLayerSyntax,
+        2 => child is CssImportSupportsSyntax,
+        3 => child is CssMediaQueryListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssImportPreludeSyntax(_url, _layer, _supports, _media, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssImportPreludeSyntax(_url, _layer, _supports, _media, GetDiagnostics(), annotations);
@@ -1369,6 +1504,12 @@ internal sealed partial class CssImportLayerSyntax : CssSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssImportLayerSyntax(RequiredSlot(slots[0]), slots[1], slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssLayerNameSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssImportLayerSyntax(_layerToken, _name, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -1410,6 +1551,12 @@ internal sealed partial class CssImportSupportsSyntax : CssSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssImportSupportsSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssImportSupportsSyntax(_functionToken, _condition, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssImportSupportsSyntax(_functionToken, _condition, _closeParenToken, GetDiagnostics(), annotations);
@@ -1445,6 +1592,12 @@ internal sealed partial class CssNamespacePreludeSyntax : CssPreludeSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssNamespacePreludeSyntax(slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssNamespacePreludeSyntax(_prefixToken, _url, diagnostics, GetAnnotations());
 
@@ -1522,6 +1675,12 @@ internal sealed partial class CssLayerPreludeSyntax : CssPreludeSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssLayerNameSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssLayerPreludeSyntax(_names, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssLayerPreludeSyntax(_names, GetDiagnostics(), annotations);
@@ -1561,6 +1720,13 @@ internal sealed partial class CssScopePreludeSyntax : CssPreludeSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssScopePreludeSyntax(slots[0], slots[1], slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssScopeBoundarySyntax,
+        2 => child is CssScopeBoundarySyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssScopePreludeSyntax(_start, _toKeyword, _end, diagnostics, GetAnnotations());
 
@@ -1602,6 +1768,12 @@ internal sealed partial class CssScopeBoundarySyntax : CssSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssScopeBoundarySyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssSelectorListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssScopeBoundarySyntax(_openParenToken, _selectors, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssScopeBoundarySyntax(_openParenToken, _selectors, _closeParenToken, GetDiagnostics(), annotations);
@@ -1642,6 +1814,12 @@ internal sealed partial class CssKeyframeSelectorListSyntax : CssPreludeSyntax
     {
         0 => SyntaxFactory.Token(SyntaxKind.CommaToken),
         _ => base.CreateSeparator(index),
+    };
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssKeyframeSelectorSyntax,
+        _ => false,
     };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssKeyframeSelectorListSyntax(_selectors, diagnostics, GetAnnotations());
@@ -1722,6 +1900,12 @@ internal sealed partial class CssPageSelectorListSyntax : CssPreludeSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssPageSelectorSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssPageSelectorListSyntax(_selectors, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssPageSelectorListSyntax(_selectors, GetDiagnostics(), annotations);
@@ -1759,6 +1943,12 @@ internal sealed partial class CssPageSelectorSyntax : CssSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPageSelectorSyntax(slots[0], slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssPseudoPageSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssPageSelectorSyntax(_nameToken, _pseudoPages, diagnostics, GetAnnotations());
 
@@ -1832,6 +2022,12 @@ internal sealed partial class CssCustomMediaPreludeSyntax : CssPreludeSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssCustomMediaPreludeSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssMediaQueryListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssCustomMediaPreludeSyntax(_nameToken, _queries, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssCustomMediaPreludeSyntax(_nameToken, _queries, GetDiagnostics(), annotations);
@@ -1874,6 +2070,12 @@ internal sealed partial class CssContainerPreludeSyntax : CssPreludeSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssContainerConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssContainerPreludeSyntax(_conditions, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssContainerPreludeSyntax(_conditions, GetDiagnostics(), annotations);
@@ -1910,6 +2112,12 @@ internal sealed partial class CssContainerConditionSyntax : CssSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssContainerConditionSyntax(slots[0], slots[1], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssContainerConditionSyntax(_nameToken, _query, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssContainerConditionSyntax(_nameToken, _query, GetDiagnostics(), annotations);
@@ -1941,6 +2149,12 @@ internal sealed partial class CssConditionPreludeSyntax : CssPreludeSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionPreludeSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssConditionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssConditionPreludeSyntax(_condition, diagnostics, GetAnnotations());
 
@@ -1982,6 +2196,12 @@ internal sealed partial class CssMediaQueryListSyntax : CssPreludeSyntax
     {
         0 => SyntaxFactory.Token(SyntaxKind.CommaToken),
         _ => base.CreateSeparator(index),
+    };
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssMediaQuerySyntax,
+        _ => false,
     };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssMediaQueryListSyntax(_queries, diagnostics, GetAnnotations());
@@ -2028,6 +2248,12 @@ internal sealed partial class CssMediaTypeQuerySyntax : CssMediaQuerySyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssMediaTypeQuerySyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is CssConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssMediaTypeQuerySyntax(_modifierKeyword, _mediaTypeToken, _andKeyword, _condition, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssMediaTypeQuerySyntax(_modifierKeyword, _mediaTypeToken, _andKeyword, _condition, GetDiagnostics(), annotations);
@@ -2059,6 +2285,12 @@ internal sealed partial class CssMediaConditionQuerySyntax : CssMediaQuerySyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssMediaConditionQuerySyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssConditionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssMediaConditionQuerySyntax(_condition, diagnostics, GetAnnotations());
 
@@ -2093,6 +2325,12 @@ internal sealed partial class CssInvalidMediaQuerySyntax : CssMediaQuerySyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssInvalidMediaQuerySyntax(slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssInvalidMediaQuerySyntax(_values, diagnostics, GetAnnotations());
 
@@ -2130,6 +2368,12 @@ internal sealed partial class CssNotConditionSyntax : CssConditionSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssNotConditionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssNotConditionSyntax(_notKeyword, _operand, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssNotConditionSyntax(_notKeyword, _operand, GetDiagnostics(), annotations);
@@ -2160,11 +2404,17 @@ internal sealed partial class CssConditionChainSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionChainSyntax(Kind, slots[0], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionChainSyntax(NodeKinds.GetKind(Kind, slots), slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsSeparatedListSlot(int index) => index is 0;
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssConditionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssConditionChainSyntax(Kind, _operands, diagnostics, GetAnnotations());
 
@@ -2206,6 +2456,12 @@ internal sealed partial class CssParenthesizedConditionSyntax : CssConditionSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssParenthesizedConditionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssConditionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssParenthesizedConditionSyntax(_openParenToken, _condition, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssParenthesizedConditionSyntax(_openParenToken, _condition, _closeParenToken, GetDiagnostics(), annotations);
@@ -2237,6 +2493,12 @@ internal sealed partial class CssGeneralEnclosedSyntax : CssConditionSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssGeneralEnclosedSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssGeneralEnclosedSyntax(_value, diagnostics, GetAnnotations());
 
@@ -2285,6 +2547,12 @@ internal sealed partial class CssPlainFeatureSyntax : CssConditionSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPlainFeatureSyntax(slots[0], RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is CssFeatureValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssPlainFeatureSyntax(_openParenToken, _nameToken, _colonToken, _value, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2335,20 +2603,20 @@ internal sealed partial class CssBooleanFeatureSyntax : CssConditionSyntax
 
 internal sealed partial class CssRangeFeatureSyntax : CssConditionSyntax
 {
-    private readonly GreenNode _openParenToken;
+    private readonly GreenNode? _openParenToken;
     private readonly GreenNode _left;
     private readonly GreenNode _leftComparison;
     private readonly GreenNode _middle;
     private readonly GreenNode? _rightComparison;
     private readonly GreenNode? _right;
-    private readonly GreenNode _closeParenToken;
+    private readonly GreenNode? _closeParenToken;
 
-    public CssRangeFeatureSyntax(GreenNode openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode closeParenToken)
+    public CssRangeFeatureSyntax(GreenNode? openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode? closeParenToken)
         : this(openParenToken, left, leftComparison, middle, rightComparison, right, closeParenToken, diagnostics: null, annotations: null)
     {
     }
 
-    private CssRangeFeatureSyntax(GreenNode openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private CssRangeFeatureSyntax(GreenNode? openParenToken, GreenNode left, GreenNode leftComparison, GreenNode middle, GreenNode? rightComparison, GreenNode? right, GreenNode? closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.RangeFeature, diagnostics, annotations)
     {
         SlotCount = 7;
@@ -2380,7 +2648,17 @@ internal sealed partial class CssRangeFeatureSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssRangeFeatureSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], slots[5], RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssRangeFeatureSyntax(slots[0], RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], slots[5], slots[6], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssFeatureValueSyntax,
+        2 => child is CssComparisonSyntax,
+        3 => child is CssFeatureValueSyntax,
+        4 => child is CssComparisonSyntax,
+        5 => child is CssFeatureValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssRangeFeatureSyntax(_openParenToken, _left, _leftComparison, _middle, _rightComparison, _right, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2416,7 +2694,7 @@ internal sealed partial class CssComparisonSyntax : CssSyntaxNode
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComparisonSyntax(Kind, RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComparisonSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssComparisonSyntax(Kind, _operatorToken, _equalsToken, diagnostics, GetAnnotations());
 
@@ -2451,6 +2729,12 @@ internal sealed partial class CssFeatureValueSyntax : CssSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssFeatureValueSyntax(slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is CssComponentValueSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssFeatureValueSyntax(_values, diagnostics, GetAnnotations());
 
@@ -2492,6 +2776,12 @@ internal sealed partial class CssDeclarationConditionSyntax : CssConditionSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssDeclarationConditionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssDeclarationSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssDeclarationConditionSyntax(_openParenToken, _declaration, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CssDeclarationConditionSyntax(_openParenToken, _declaration, _closeParenToken, GetDiagnostics(), annotations);
@@ -2530,7 +2820,13 @@ internal sealed partial class CssConditionFunctionSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionFunctionSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionFunctionSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is CssSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssConditionFunctionSyntax(Kind, _functionToken, _argument, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2619,7 +2915,7 @@ public sealed partial class CssQualifiedRuleSyntax : CssRuleSyntax
         if (ReferenceEquals(prelude?.Green, Green.GetSlot(0)) && ReferenceEquals(block.Green, Green.GetSlot(1)))
             return this;
 
-        return SyntaxFactory.CssQualifiedRule(Kind(), prelude, block).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssQualifiedRule(NodeKinds.GetKind(Kind(), prelude?.Green, block.Green), prelude, block).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="prelude"/> in place of its <see cref="Prelude"/>.</summary>
@@ -2682,7 +2978,7 @@ public sealed partial class CssAtRuleSyntax : CssRuleSyntax
         if (atKeywordToken.Node == Green.GetSlot(0) && ReferenceEquals(prelude?.Green, Green.GetSlot(1)) && ReferenceEquals(block?.Green, Green.GetSlot(2)) && semicolonToken.Node == Green.GetSlot(3))
             return this;
 
-        return SyntaxFactory.CssAtRule(Kind(), atKeywordToken, prelude, block, semicolonToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssAtRule(NodeKinds.GetKind(Kind(), atKeywordToken.Node, prelude?.Green, block?.Green, semicolonToken.Node), atKeywordToken, prelude, block, semicolonToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="atKeywordToken"/> in place of its <see cref="AtKeywordToken"/>.</summary>
@@ -3197,7 +3493,7 @@ public sealed partial class CssSimpleBlockSyntax : CssComponentValueSyntax
         if (openToken.Node == Green.GetSlot(0) && values.Green == Green.GetSlot(1) && closeToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssSimpleBlock(Kind(), openToken, values, closeToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssSimpleBlock(NodeKinds.GetKind(Kind(), openToken.Node, values.Green, closeToken.Node), openToken, values, closeToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="openToken"/> in place of its <see cref="OpenToken"/>.</summary>
@@ -3523,7 +3819,7 @@ public sealed partial class CssCombinatorSyntax : CssSyntaxNode
         if (token.Node == Green.GetSlot(0) && secondToken.Node == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.CssCombinator(Kind(), token, secondToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssCombinator(NodeKinds.GetKind(Kind(), token.Node, secondToken.Node), token, secondToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="token"/> in place of its <see cref="Token"/>.</summary>
@@ -4080,7 +4376,7 @@ public sealed partial class CssPseudoSelectorSyntax : CssSimpleSelectorSyntax
         if (colonToken.Node == Green.GetSlot(0) && secondColonToken.Node == Green.GetSlot(1) && nameToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssPseudoSelector(Kind(), colonToken, secondColonToken, nameToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssPseudoSelector(NodeKinds.GetKind(Kind(), colonToken.Node, secondColonToken.Node, nameToken.Node), colonToken, secondColonToken, nameToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="colonToken"/> in place of its <see cref="ColonToken"/>.</summary>
@@ -4143,7 +4439,7 @@ public sealed partial class CssFunctionalPseudoSelectorSyntax : CssSimpleSelecto
         if (colonToken.Node == Green.GetSlot(0) && secondColonToken.Node == Green.GetSlot(1) && functionToken.Node == Green.GetSlot(2) && ReferenceEquals(argument?.Green, Green.GetSlot(3)) && closeParenToken.Node == Green.GetSlot(4))
             return this;
 
-        return SyntaxFactory.CssFunctionalPseudoSelector(Kind(), colonToken, secondColonToken, functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssFunctionalPseudoSelector(NodeKinds.GetKind(Kind(), colonToken.Node, secondColonToken.Node, functionToken.Node, argument?.Green, closeParenToken.Node), colonToken, secondColonToken, functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="colonToken"/> in place of its <see cref="ColonToken"/>.</summary>
@@ -5748,7 +6044,7 @@ public sealed partial class CssConditionChainSyntax : CssConditionSyntax
         if (operands.Green == Green.GetSlot(0))
             return this;
 
-        return SyntaxFactory.CssConditionChain(Kind(), operands).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssConditionChain(NodeKinds.GetKind(Kind(), operands.Green), operands).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="operands"/> in place of its <see cref="Operands"/>.</summary>
@@ -6134,7 +6430,7 @@ public sealed partial class CssComparisonSyntax : CssSyntaxNode
         if (operatorToken.Node == Green.GetSlot(0) && equalsToken.Node == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.CssComparison(Kind(), operatorToken, equalsToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssComparison(NodeKinds.GetKind(Kind(), operatorToken.Node, equalsToken.Node), operatorToken, equalsToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="operatorToken"/> in place of its <see cref="OperatorToken"/>.</summary>
@@ -6302,7 +6598,7 @@ public sealed partial class CssConditionFunctionSyntax : CssConditionSyntax
         if (functionToken.Node == Green.GetSlot(0) && ReferenceEquals(argument?.Green, Green.GetSlot(1)) && closeParenToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssConditionFunction(Kind(), functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssConditionFunction(NodeKinds.GetKind(Kind(), functionToken.Node, argument?.Green, closeParenToken.Node), functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="functionToken"/> in place of its <see cref="FunctionToken"/>.</summary>
@@ -7197,7 +7493,7 @@ public static partial class SyntaxFactory
 
     /// <summary>Builds a <see cref="CssRangeFeatureSyntax"/> from its parts.</summary>
     public static CssRangeFeatureSyntax CssRangeFeature(SyntaxToken openParenToken, CssFeatureValueSyntax left, CssComparisonSyntax leftComparison, CssFeatureValueSyntax middle, CssComparisonSyntax? rightComparison, CssFeatureValueSyntax? right, SyntaxToken closeParenToken)
-        => (CssRangeFeatureSyntax)new Syntax.InternalSyntax.CssRangeFeatureSyntax(Required(openParenToken), left.Green, leftComparison.Green, middle.Green, rightComparison?.Green, right?.Green, Required(closeParenToken)).CreateRed();
+        => (CssRangeFeatureSyntax)new Syntax.InternalSyntax.CssRangeFeatureSyntax(openParenToken.Node, left.Green, leftComparison.Green, middle.Green, rightComparison?.Green, right?.Green, closeParenToken.Node).CreateRed();
 
     /// <summary>Builds a <see cref="CssComparisonSyntax"/> from its parts.</summary>
     public static CssComparisonSyntax CssComparison(SyntaxKind kind, SyntaxToken operatorToken, SyntaxToken equalsToken)

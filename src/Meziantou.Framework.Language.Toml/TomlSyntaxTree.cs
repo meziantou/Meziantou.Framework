@@ -19,8 +19,8 @@ namespace Meziantou.Framework.Language.Toml;
 /// <para>
 /// A tree made from a root with <see cref="Create(TomlDocumentSyntax, TomlParseOptions?, string?)"/> or
 /// <see cref="WithRoot"/> reports the diagnostics of its text instead, which it parses again the first time it is
-/// asked: an edit can build nodes that do not read back as themselves, such as a comment that hides the bracket after
-/// it, and the options of the tree can be those of another version than the nodes were parsed with.
+/// asked: an edit can build nodes that do not read back as themselves, such as a line break in front of an equals
+/// sign, and the options of the tree can be those of another version than the nodes were parsed with.
 /// </para>
 /// </remarks>
 /// <example>

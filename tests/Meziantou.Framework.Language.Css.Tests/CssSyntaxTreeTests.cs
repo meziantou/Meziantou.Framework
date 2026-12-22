@@ -297,9 +297,9 @@ public sealed class CssSyntaxTreeTests
         "@supports font-format(woff2) {}",
         "@container style(--x) and style((--y: 1) or (--z)) {}",
         "@container scroll-state(stuck: top) {}",
-        ":host-context(.dark) ::cue(b) ::picker(select) ::scroll-button(*) :heading(1, 2) {}",
+        ":host-context(.dark) ::cue(b), ::picker(select), ::scroll-button(*), :heading(1, 2) {}",
         ":nth-col(odd) :nth-last-of-type(3n) :nth-of-type(+n-1) {}",
-        "::view-transition-old(card) ::view-transition-new(.a.b) ::view-transition-image-pair(*) {}",
+        "::view-transition-old(card), ::view-transition-new(.a.b), ::view-transition-image-pair(*) {}",
         ":unknown-function(a b c) ::unknown-element {}",
         "a { @unknown { b: c } }",
         "@unknown { a: b; c { d: e } }",
@@ -332,20 +332,33 @@ public sealed class CssSyntaxTreeTests
         "a/**/.b {}",
         "a { width: calc(100% - (2 * var(--gap))) }",
         "@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {}",
-        "@import 'a.css'; @import url(b.css) layer; @layer x; @import \"c.css\";",
+        "@layer x; @import 'a.css'; @import url(b.css) layer; @layer y;",
+        "@layer x; @namespace a 'b'; a|c {}",
+        "@keyframes a { entry 150% {} entry -10%, scroll 10%, 0% {} }",
+        "@color-profile --a { src: url(a.icc) } @color-profile Device-CMYK { rendering-intent: auto }",
+        "@custom-selector :--heading h1, h2; :--heading:hover {}",
+        ":heading, a:target-before, a:target-after, a:interest-source, :local-link(1), meter:low-value {}",
+        "::slider-thumb, ::first-letter::prefix, ::field-component:hover, ::view-transition-group-children(card) {}",
+        "@container style(--x > 10px) and (width > 1px) {}",
+        "@container style((--x >= 10px) and (not (--y = a b))) {}",
+        "@container style(10px < --x <= 20px), style(calc(1px + 2px) < var(--x)), style((calc(1px) > --x)), style((--x) = 1) {}",
+        "@container style(10px < 20px <= 30px) or style(--x > 16 / 9) or style(--x > --y) or style(--x: a) {}",
         "a { unicode-range: u+0-7F, U+4??, U+1????? ; }",
         "a{b:c}/**/d{e:f}",
         "@supports (--x: { a }) {}",
         "@supports font-format(woff2) {}",
         "@container style(--x) and style((--y: 1) or (--z)) {}",
         "@container scroll-state(stuck: top) {}",
-        ":host-context(.dark) ::cue(b) ::picker(select) ::scroll-button(*) :heading(1, 2) {}",
+        ":host-context(.dark) ::cue(b), ::picker(select), ::scroll-button(*), :heading(1, 2) {}",
         ":nth-col(odd) :nth-last-of-type(3n) :nth-of-type(+n-1) {}",
-        "::view-transition-old(card) ::view-transition-new(.a.b) ::view-transition-image-pair(*) {}",
+        "::view-transition-old(card), ::view-transition-new(.a.b), ::view-transition-image-pair(*) {}",
         "div& {}",
+        "a::before::marker, ::part(x)::before, ::slotted(a)::after, ::details-content::before, ::picker(select)::before, ::column::scroll-marker {}",
+        "a:hover ::before, ::before, b, ::-webkit-foo::before, ::-webkit-foo b, :nth-child(1 of :has(b)), a:has(b) c:has(d), :not(:has(a)):is(b) {}",
         "&.a {}",
         "a { color: red !important }",
         ":is() :where() {}",
+        "@layer reset, default, components.default; @import url(x.css) layer(default); @layer default {}",
     ];
 
     [Theory]
@@ -387,6 +400,17 @@ public sealed class CssSyntaxTreeTests
     [InlineData("a { b: \\\n }", "CSS0004@7:1")]
     [InlineData("a { color: }", "CSS0011@4:5")]
     [InlineData("a { color: red !imp }", "CSS0018@15:1")]
+    [InlineData("a{x:f(!) !; }", "CSS0018@9:1")]
+    [InlineData("a{x:f(!) !important}", "")]
+    [InlineData("a{x: a !important !important}", "CSS0018@7:1")]
+    [InlineData("a{--x: a ! b}", "CSS0018@9:1")]
+    [InlineData("a{--x: ! ; --y: (!) !important}", "CSS0018@7:1")]
+    [InlineData("a{color:calc(1px + 2px)); margin:0}", "CSS0012@23:1")]
+    [InlineData("a{b:c]}", "CSS0012@5:1")]
+    [InlineData("a{--x: ) }", "CSS0012@7:1")]
+    [InlineData("a{--x: ( ] ) ] !important; --y: { ) } }", "CSS0012@9:1 CSS0012@13:1 CSS0012@34:1")]
+    [InlineData("a{b: ) ! ] c}", "CSS0012@5:1 CSS0018@7:1 CSS0012@9:1")]
+    [InlineData("@supports (a: f(])) {}", "CSS0012@16:1")]
     [InlineData("a b; c {}", "CSS0021@3:1")]
     [InlineData(".a { foo bar; x: y }", "CSS0011@5:7")]
     [InlineData(".a{&:hover}", "CSS0011@3:7")]
@@ -401,6 +425,31 @@ public sealed class CssSyntaxTreeTests
     [InlineData("#1a {}", "CSS0026@0:3")]
     [InlineData("a:hoverr {}", "CSS0028@2:6")]
     [InlineData("a::befor {}", "CSS0028@3:5")]
+    [InlineData("a::befor b {}", "CSS0028@3:5")]
+    [InlineData("a:first, a:left, a:right {}", "CSS0028@2:5 CSS0028@11:4 CSS0028@19:5")]
+    [InlineData("a:not(::before) {}", "CSS0031@8:6")]
+    [InlineData("a:not(b:before) {}", "CSS0031@8:6")]
+    [InlineData("a:not(::-webkit-foo) {}", "CSS0031@8:11")]
+    [InlineData("a:is(::before) {}", "CSS0030@5:8")]
+    [InlineData("a:where(b, ::part(x)) {}", "CSS0030@11:9")]
+    [InlineData("a:not(:is(::before)) {}", "CSS0030@10:8")]
+    [InlineData("a:has(::before) {}", "CSS0031@8:6")]
+    [InlineData(":host(::before) {}", "CSS0031@8:6")]
+    [InlineData("::slotted(a::before) {}", "CSS0031@13:6")]
+    [InlineData("::cue(::before) {}", "CSS0031@8:6")]
+    [InlineData("@scope (a::before) {}", "CSS0031@11:6")]
+    [InlineData("a:has(:has(b)) {} b::before, c:has(d) {}", "CSS0031@7:4")]
+    [InlineData("a:is(::before, :has(:has(b))), b::before, c:has(d) {}", "CSS0030@5:8 CSS0030@15:13")]
+    [InlineData("a:has(:not(:has(b))) {}", "CSS0031@12:4")]
+    [InlineData("a:has(:is(:has(b))) {}", "CSS0030@10:7")]
+    [InlineData("a::before b {}", "CSS0031@10:1")]
+    [InlineData("a:before > b {}", "CSS0031@9:1")]
+    [InlineData("a::part(x) + b {}", "CSS0031@11:1")]
+    [InlineData("a { &::after b {} }", "CSS0031@13:1")]
+    [InlineData("a::before::before {}", "CSS0031@11:6")]
+    [InlineData("a:before:after {}", "CSS0031@9:5")]
+    [InlineData("a::selection::part(x) {}", "CSS0031@14:5")]
+    [InlineData("a::before::marker::marker {}", "CSS0031@19:6")]
     [InlineData(":is(a, 1b) {}", "CSS0030@7:2")]
     [InlineData(":is(:is(a b!)) {}", "CSS0030@8:4")]
     [InlineData(":not() {}", "CSS0020@5:0")]
@@ -420,18 +469,74 @@ public sealed class CssSyntaxTreeTests
     [InlineData("@media screen, {}", "CSS0041@14:0")]
     [InlineData("@media (width >= ) {}", "CSS0045@7:11")]
     [InlineData("@media (400px < width > 800px) {}", "CSS0045@7:23")]
+    [InlineData("@container style(--x > ) {}", "CSS0045@11:13")]
+    [InlineData("@container style(--x > = 1) {}", "CSS0045@11:16")]
+    [InlineData("@container style(1 < --x > 2) {}", "CSS0045@11:18")]
+    [InlineData("@container style(1 = --x = 2) {}", "CSS0045@11:18")]
+    [InlineData("@container style(1 < --x < 2 < 3) {}", "CSS0045@11:22")]
+    [InlineData("@container style((--x > a ! b)) {}", "CSS0045@17:13")]
+    [InlineData("@container style(--x 1) {}", "CSS0045@11:12")]
     [InlineData("@supports (display) {}", "CSS0045@10:9")]
     [InlineData("@supports display: grid {}", "CSS0044@10:7")]
     [InlineData("@layer a b;", "CSS0046@9:1")]
+    [InlineData("@layer initial;", "CSS0046@7:7")]
+    [InlineData("@layer a.initial;", "CSS0046@9:7")]
+    [InlineData("@layer a.b.REVERT-rule {}", "CSS0046@11:11")]
+    [InlineData("@import 'a' layer(a.unset);", "CSS0046@20:5")]
     [InlineData("@layer a, b {}", "CSS0040@8:1")]
+    [InlineData("a{color:\u00A0red}", "CSS0005@8:1")]
+    [InlineData("a\u2014b\u2014c{}", "CSS0005@1:1")]
+    [InlineData(" .\u201Ca\u201D{}", "CSS0005@2:1")]
+    [InlineData("a{ b:f\u00D7(#a\u200B) 1p\u2212x; c: \"\u00A0\" url(\u00A0) }", "CSS0005@6:1 CSS0005@10:1 CSS0005@15:1")]
+    [InlineData("@\u2212a;", "CSS0019@0:3 CSS0005@1:1")]
+    [InlineData(".caf\u00E9, .\u65E5\u672C, .\uD83D\uDE00, .a\u00B7b, .\\\u00A0, .\\a0 , .\uD83D {}", "")]
+    [InlineData("@supports not(display: grid) {}", "CSS0045@10:18")]
+    [InlineData("@media not(color) {}", "CSS0045@7:10")]
+    [InlineData("@container OR(width > 1px) {}", "CSS0045@11:15")]
+    [InlineData("@supports not (and(a)) {}", "CSS0045@15:6")]
+    [InlineData("@supports foo(a) {}", "")]
+    [InlineData("@keyframes a { 150% {} }", "CSS0047@15:4")]
+    [InlineData("@keyframes a { -10% {} }", "CSS0047@15:4")]
+    [InlineData("@keyframes a { foo 10% {} }", "CSS0047@15:3")]
+    [InlineData("@keyframes a { entry from {} }", "CSS0047@15:5")]
+    [InlineData("@color-profile a { src: url(a) }", "CSS0050@15:1")]
+    [InlineData("@color-profile --a;", "CSS0015@18:0")]
+    [InlineData("@color-profile {}", "CSS0040@14:0")]
+    [InlineData("@custom-selector;", "CSS0040@0:16")]
+    [InlineData("@custom-selector --a b;", "CSS0040@0:16")]
+    [InlineData("@custom-selector :--a b {}", "CSS0015@0:16")]
+    [InlineData("a::--foo {}", "CSS0028@3:5")]
+    [InlineData("a::first-letter::before {}", "CSS0031@17:6")]
     [InlineData("@layer;", "CSS0040@6:0")]
     [InlineData("@import \"a.css\"; @namespace svg url(x); a{} @import \"b.css\";", "CSS0017@44:7")]
     [InlineData("a{} @namespace svg url(x);", "CSS0017@4:10")]
+    [InlineData("a!b{} @import 'x';", "CSS0021@1:1")]
+    [InlineData("a!b{} @namespace ns url(x); ns|a{}", "CSS0021@1:1")]
+    [InlineData("--x:hover{} @import 'x';", "CSS0011@0:9")]
+    [InlineData("@import 'a'; @keyframes none{} @import 'b';", "CSS0050@24:4")]
+    [InlineData("@namespace 12; @import 'b';", "CSS0040@11:2")]
+    [InlineData("@namespace x url(y) {} @import 'b'; x|a {}", "CSS0015@0:10 CSS0052@36:1")]
+    [InlineData("@media print; @import 'b';", "CSS0015@12:0")]
+    [InlineData("@keyframes {} @import 'b';", "CSS0040@10:0")]
+    [InlineData("@layer a b; @import 'b';", "CSS0046@9:1")]
+    [InlineData("@font-face x {} @import 'b';", "CSS0040@11:1")]
+    [InlineData("@foo {} @import 'b';", "CSS0019@0:4")]
+    [InlineData("@media foo bar {} @import 'b';", "CSS0041@7:7 CSS0017@18:7")]
+    [InlineData(":is(!) {} @import 'b';", "CSS0030@4:1 CSS0017@10:7")]
+    [InlineData("@layer {} @import 'b';", "CSS0017@10:7")]
+    [InlineData("@import 'a'; @layer x; @import 'b';", "CSS0017@23:7")]
+    [InlineData("@import 'a'; @layer x; @namespace y 'b'; y|a {}", "CSS0017@23:10 CSS0052@41:1")]
+    [InlineData("@namespace y 'b'; @layer x; @namespace z 'b';", "CSS0017@28:10")]
+    [InlineData("@import 'a' {} @layer x; @import 'b';", "CSS0015@0:7")]
     [InlineData("a { @font-face { } }", "CSS0014@4:10")]
     [InlineData("@font-face { a { } }", "CSS0014@13:1")]
     [InlineData("@media screen { @import 'a'; }", "CSS0014@16:7")]
     [InlineData("@keyframes x { a: b }", "CSS0013@15:4")]
     [InlineData("@keyframes none {}", "CSS0050@11:4")]
+    [InlineData("@keyframes default {}", "CSS0050@11:7")]
+    [InlineData("@counter-style Default {}", "CSS0050@15:7")]
+    [InlineData("@container default (width > 1px) {}", "CSS0050@11:7")]
+    [InlineData("@container revert-rule (width > 1px) {}", "CSS0050@11:11")]
     [InlineData("@keyframes x { 120% {} }", "CSS0047@15:4")]
     [InlineData("@property color {}", "CSS0050@10:5")]
     [InlineData("@counter-style decimal {}", "CSS0050@15:7")]
@@ -452,6 +557,8 @@ public sealed class CssSyntaxTreeTests
     [InlineData(" @charset \"utf-8\";", "CSS0051@1:8")]
     [InlineData("@charset 'utf-8';", "CSS0051@0:8")]
     [InlineData("a { @charset \"utf-8\"; }", "CSS0014@4:8")]
+    [InlineData("\uFEFF@charset \"utf-8\";a{}", "")]
+    [InlineData("\uFEFF\n@charset \"utf-8\";", "CSS0051@2:8")]
     public void ParseText_ReportsDiagnostics(string text, string expected)
     {
         var tree = CssSyntaxAssert.TextIsFaithful(text);
@@ -489,8 +596,8 @@ public sealed class CssSyntaxTreeTests
             "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : part( NameList[label active] )] FunctionalPseudoElementSelector[: : slotted( CompoundSelector[TypeSelector[span] ClassSelector[. x]] )] FunctionalPseudoClassSelector[: host( CompoundSelector[ClassSelector[. dark]] )]]]]]",
             DumpPrelude("::part(label active)::slotted(span.x):host(.dark) {}"));
         Assert.Equal(
-            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group( ViewTransitionPartSelector[* ClassSelector[. card]] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: lang( NameList[en , \"fr\"] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: dir( NameList[rtl] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: state( NameList[checked] )]]]]]",
-            DumpPrelude("::view-transition-group(*.card) :lang(en, \"fr\") :dir(rtl) :state(checked) {}"));
+            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group( ViewTransitionPartSelector[* ClassSelector[. card]] )]]]] , ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: lang( NameList[en , \"fr\"] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: dir( NameList[rtl] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: state( NameList[checked] )]]]]]",
+            DumpPrelude("::view-transition-group(*.card), :lang(en, \"fr\") :dir(rtl) :state(checked) {}"));
     }
 
     [Fact]
@@ -533,6 +640,13 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal(
             "ConditionPrelude[OrCondition[SelectorFunction[selector( ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: has( SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[TypeSelector[a]]]]] )]]]] )] or FontTechFunction[font-tech( NameList[color-COLRv1] )] or AtRuleFunction[at-rule( NameList[@starting-style] )]]]",
             DumpPrelude("@supports selector(:has(a)) or font-tech(color-COLRv1) or at-rule(@starting-style) {}"));
+        Assert.Equal(
+            "ContainerPrelude[ContainerCondition[OrCondition[StyleQuery[style( RangeFeature[FeatureValue[TokenValue[1px]] LessThanComparison[<] FeatureValue[TokenValue[--x]] LessThanOrEqualComparison[< =] FeatureValue[Function[f( )] TokenValue[a]]] )] or StyleQuery[style( RangeFeature[( FeatureValue[TokenValue[--x]] EqualComparison[=] FeatureValue[TokenValue[1px]] )] )]]]]",
+            DumpPrelude("@container style(1px < --x <= f() a) or style((--x = 1px)) {}"));
+        Assert.Equal(
+            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group-children( ViewTransitionPartSelector[card ClassSelector[. a]] )]]]]]",
+            DumpPrelude("::view-transition-group-children(card.a) {}"));
+        Assert.Equal("NamePrelude[--a]", DumpPrelude("@color-profile --a {}"));
         Assert.Equal("PageSelectorList[PageSelector[wide PseudoPage[: left]] , PageSelector[PseudoPage[: first]]]", DumpPrelude("@page wide:left, :first {}"));
         Assert.Equal("NameList[Font One , \"Two\"]", DumpPrelude("@font-feature-values Font One, \"Two\" { @swash { fancy: 1 } }"));
         Assert.Equal("CustomMediaPrelude[--narrow MediaQueryList[MediaConditionQuery[RangeFeature[( FeatureValue[TokenValue[width]] LessThanComparison[<] FeatureValue[TokenValue[30em]] )]]]]", DumpPrelude("@custom-media --narrow (width < 30em);"));
@@ -580,6 +694,10 @@ public sealed class CssSyntaxTreeTests
     [InlineData("font: { a };", SyntaxKind.Declaration)]
     [InlineData("font: { a } !important;", SyntaxKind.Declaration)]
     [InlineData("font: { a } b;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } b !important;", SyntaxKind.StyleRule)]
+    [InlineData("font: b { a } !important;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } ! important c;", SyntaxKind.StyleRule)]
+    [InlineData("font: { a } ! important { b };", SyntaxKind.StyleRule)]
     [InlineData("--x: { a } b;", SyntaxKind.Declaration)]
     [InlineData("--x:hover { }", SyntaxKind.Declaration)]
     [InlineData("foo bar;", SyntaxKind.BadDeclaration)]
@@ -617,6 +735,20 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("color", Assert.Single(rules[0].Block.Declarations).Name);
         Assert.NotNull(rules[1].Selectors);
         Assert.Equal("CSS0021@1:1", CssSyntaxAssert.Diagnostics(tree));
+    }
+
+    [Fact]
+    public void ParseText_ByteOrderMark_IsTrivia()
+    {
+        var root = CssSyntaxAssert.TextIsFaithful("\uFEFF.card{}").GetRoot();
+        Assert.Equal("SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[ClassSelector[. card]]]]]", CssSyntaxAssert.Dump(((CssQualifiedRuleSyntax)root.Statements[0]).Prelude));
+        Assert.Equal("\uFEFF", root.GetFirstToken().LeadingTrivia.ToFullString());
+
+        Assert.Equal(SyntaxKind.ImportRule, CssSyntaxAssert.TextIsFaithful("\uFEFF@import 'a.css';").GetRoot().Statements[0].Kind());
+
+        // Only the first character of the text is a byte order mark
+        Assert.Equal("a\uFEFF", CssSyntaxAssert.TextIsFaithful("a\uFEFF{}").GetRoot().GetFirstToken().Text);
+        Assert.Equal("\uFEFFa", CssSyntaxAssert.TextIsFaithful(" \uFEFFa{}").GetRoot().GetFirstToken().Text);
     }
 
     [Fact]
@@ -823,6 +955,20 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("width", root.DescendantNodes().OfType<CssRangeFeatureSyntax>().Single().Name);
     }
 
+    [Theory]
+    [InlineData("(1px < width)", "width")]
+    [InlineData("(1px < width < 2px)", "width")]
+    [InlineData("style(--x > a)", "--x")]
+    [InlineData("style(a < --x)", "--x")]
+    [InlineData("style(1 < 2 < --x)", "--x")]
+    [InlineData("style(1 < 2)", "")]
+    public void RangeFeature_Name(string condition, string expected)
+    {
+        var root = CssSyntaxAssert.TextIsFaithful("@container " + condition + " {}").GetRoot();
+
+        Assert.Equal(expected, root.DescendantNodes().OfType<CssRangeFeatureSyntax>().Single().Name);
+    }
+
     [Fact]
     public void ParseText_DeclarationList()
     {
@@ -866,6 +1012,85 @@ public sealed class CssSyntaxTreeTests
         var tree = CssSyntaxAssert.TextIsFaithful(text, new CssParseOptions { MaxDepth = 3 });
 
         Assert.Contains(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "CSS0016");
+    }
+
+    [Theory]
+    [InlineData("p{", "a:b{}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("p{", "b:{}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("@foo{", "a:hover{color:red}", "}", CssSourceKind.StyleSheet)]
+    [InlineData("", "a:b{}", "", CssSourceKind.DeclarationList)]
+    public void ParseText_ManyNestedRulesThatStartLikeDeclarations_IsLinear(string start, string rule, string end, CssSourceKind sourceKind)
+    {
+        // Looking for the end of the block from each rule takes minutes
+        const int Count = 200_000;
+        var tree = CssSyntaxTree.ParseText(start + string.Concat(Enumerable.Repeat(rule, Count)) + end, new CssParseOptions { SourceKind = sourceKind });
+
+        var statements = tree.GetRoot().Statements;
+        if (sourceKind == CssSourceKind.StyleSheet)
+        {
+            statements = ((CssRuleSyntax)statements[0]).GetBlock()!.Statements;
+        }
+
+        Assert.Equal(Count, statements.Count);
+        Assert.IsType<CssQualifiedRuleSyntax>(statements[0]);
+    }
+
+    [Theory]
+    [InlineData("@media ", "(", "(", " x)", "{}")]
+    [InlineData("@supports ", "(", "(", " x)", "{}")]
+    [InlineData("@container ", "(", "(", " x)", "{}")]
+    [InlineData("@container ", "style(", "(", " x)", "{}")]
+    [InlineData("", ":is(", ":is(", " !)", "{}")]
+    [InlineData("", ":is(", ":not(:is(", " !))", "{}")]
+    [InlineData("@supports selector(", ":is(", ":is(", " !)", "){}")]
+    public void ParseText_NestedFailedConstructs_AreNotBuiltAgainAtEachLevel(string start, string inner, string open, string close, string end)
+    {
+        // Each level fails on its last token, after everything in it was read. Reading it again at each level multiplies the
+        // allocations by the depth.
+        var content = string.Concat(Enumerable.Repeat("a ", 10_000));
+        var shallow = Measure(1);
+        var deep = Measure(50);
+
+        Assert.True(deep < shallow * 4, $"{deep} bytes were allocated for 50 levels, and {shallow} for one.");
+
+        long Measure(int depth)
+        {
+            var text = start + string.Concat(Enumerable.Repeat(open, depth)) + inner + content + ")" + string.Concat(Enumerable.Repeat(close, depth)) + end;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var tree = CssSyntaxTree.ParseText(text);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(text, tree.GetRoot().ToFullString());
+            Assert.NotEmpty(tree.GetDiagnostics());
+            return allocated;
+        }
+    }
+
+    [Theory]
+    [InlineData("@media ((((a) x) x) x) {}", "MediaQueryList[MediaConditionQuery[GeneralEnclosed[ParenthesizedBlock[( ParenthesizedBlock[( ParenthesizedBlock[( ParenthesizedBlock[( TokenValue[a] )] TokenValue[x] )] TokenValue[x] )] TokenValue[x] )]]]]")]
+    [InlineData("@supports (f([a (b] c) x] y) z) {}", "ConditionPrelude[GeneralEnclosed[ParenthesizedBlock[( Function[f( BracketedBlock[[ TokenValue[a] ParenthesizedBlock[( TokenValue[b] TokenValue[]] TokenValue[c] )] TokenValue[x] ]] TokenValue[y] )] TokenValue[z] )]]]")]
+    [InlineData(":is(:is((a !) !) !) {}", "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: is( SelectorList[InvalidSelector[TokenValue[:] Function[is( ParenthesizedBlock[( TokenValue[a] TokenValue[!] )] TokenValue[!] )] TokenValue[!]]] )]]]]]")]
+    public void ParseText_NestedFailedConstructs_KeepTheValues(string text, string expected)
+        => Assert.Equal(expected, DumpPrelude(text));
+
+    [Fact]
+    public void ParseText_RepeatedTexts_AreShared()
+    {
+        // The cache of the lexer grows with the text: this one is long enough for each text to have its place
+        var root = CssSyntaxTree.ParseText(string.Concat(Enumerable.Repeat(".card {\n  margin: 10px calc(1px);\n  color: #abc;\n}\n", 500))).GetRoot();
+        var first = root.Statements[0].DescendantTokens().ToArray();
+        var last = root.Statements[^1].DescendantTokens().ToArray();
+
+        Assert.HasCount(first.Length, last);
+        for (var i = 0; i < first.Length; i++)
+        {
+            Assert.Equal(first[i].Text, last[i].Text);
+            Assert.Same(first[i].Text, last[i].Text);
+            if (first[i].Kind() is SyntaxKind.OpenBraceToken or SyntaxKind.ColonToken or SyntaxKind.SemicolonToken)
+            {
+                Assert.True(first[i].IsIncrementallyIdenticalTo(last[i]));
+            }
+        }
     }
 
     [Fact]
@@ -975,6 +1200,83 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("", CssSyntaxAssert.Diagnostics(CssSyntaxTree.Create(newRoot)));
     }
 
+    [Theory]
+    [InlineData("a > b {}", 1, ">", "+", SyntaxKind.NextSiblingCombinator)]
+    [InlineData("a || b {}", 1, "|", ">", SyntaxKind.ChildCombinator)]
+    [InlineData("a + b {}", 1, "+", "~", SyntaxKind.SubsequentSiblingCombinator)]
+    [InlineData("a:hover {}", 2, "hover", "before", SyntaxKind.PseudoElementSelector)]
+    [InlineData("a:before {}", 2, "before", "hover", SyntaxKind.PseudoClassSelector)]
+    [InlineData("a::hover {}", 3, "hover", "before", SyntaxKind.PseudoElementSelector)]
+    [InlineData("@media (width >= 1px) {}", 3, ">", "<", SyntaxKind.LessThanOrEqualComparison)]
+    [InlineData("@media (width > 1px) {}", 3, ">", "=", SyntaxKind.EqualComparison)]
+    [InlineData("@media (a) and (b) {}", 4, "and", "or", SyntaxKind.OrCondition)]
+    [InlineData("@container style(--a: b) {}", 1, "style(", "scroll-state(", SyntaxKind.ScrollStateQuery)]
+    [InlineData("@media print {}", 0, "@media", "@layer", SyntaxKind.LayerRule)]
+    [InlineData("@media print {}", 0, "@media", "@foo", SyntaxKind.UnknownAtRule)]
+    [InlineData("@page { @top-left {} }", 2, "@top-left", "@bottom-left", SyntaxKind.PageMarginRule)]
+    [InlineData("@page { @top-left {} }", 2, "@top-left", "@foo", SyntaxKind.UnknownAtRule)]
+    [InlineData("@font-feature-values a { @swash {} }", 3, "@swash", "@ornaments", SyntaxKind.FontFeatureValueBlockRule)]
+    public void ReplaceToken_KindIsTheOneOfTheTokens(string text, int tokenIndex, string oldText, string newText, SyntaxKind expected)
+    {
+        var root = CssSyntaxTree.ParseText(text).GetRoot();
+        var token = root.DescendantTokens().ElementAt(tokenIndex);
+        Assert.Equal(oldText, token.Text);
+        var replacement = CssSyntaxTree.ParseText(newText).GetRoot().DescendantTokens().First();
+
+        var byToken = root.ReplaceToken(token, replacement.WithTriviaFrom(token));
+        var byRewriter = (CssStyleSheetSyntax)new TokenRewriter(token, replacement.WithTriviaFrom(token)).Visit(root)!;
+
+        Assert.Equal(expected, byToken.DescendantTokens().ElementAt(tokenIndex).Parent!.Kind());
+        Assert.Equal(byToken.ToFullString(), byRewriter.ToFullString());
+        Assert.Equal(byToken.DescendantNodes().Select(node => node.Kind()), byRewriter.DescendantNodes().Select(node => node.Kind()));
+    }
+
+    private sealed class TokenRewriter(SyntaxToken oldToken, SyntaxToken newToken) : CssSyntaxRewriter
+    {
+        public override SyntaxToken VisitToken(SyntaxToken token) => token == oldToken ? newToken : token;
+    }
+
+    [Fact]
+    public void With_KindIsTheOneOfTheTokens()
+    {
+        var root = CssSyntaxTree.ParseText("a > b:hover:is(c) { d: (e) } @media (width >= 1px) {}").GetRoot();
+
+        var part = root.DescendantNodes().OfType<CssComplexSelectorPartSyntax>().Single(node => node.Combinator is not null);
+        Assert.Equal(CssCombinatorKind.NextSibling, part.WithCombinator(part.Combinator!.WithToken(SyntaxFactory.Token(SyntaxKind.PlusToken))).CombinatorKind);
+
+        var pseudo = root.DescendantNodes().OfType<CssPseudoSelectorSyntax>().Single();
+        Assert.False(pseudo.IsPseudoElement);
+        Assert.True(pseudo.WithSecondColonToken(SyntaxFactory.Token(SyntaxKind.ColonToken)).WithNameToken(SyntaxFactory.Identifier("before")).IsPseudoElement);
+
+        var function = root.DescendantNodes().OfType<CssFunctionalPseudoSelectorSyntax>().Single();
+        Assert.Equal(SyntaxKind.FunctionalPseudoElementSelector, function.WithSecondColonToken(SyntaxFactory.Token(SyntaxKind.ColonToken)).Kind());
+
+        var block = root.DescendantNodes().OfType<CssSimpleBlockSyntax>().Single();
+        Assert.Equal(SyntaxKind.BracketedBlock, block.WithOpenToken(SyntaxFactory.Token(SyntaxKind.OpenBracketToken)).Kind());
+
+        var comparison = root.DescendantNodes().OfType<CssComparisonSyntax>().Single();
+        Assert.Equal(SyntaxKind.LessThanOrEqualComparison, comparison.WithOperatorToken(SyntaxFactory.Token(SyntaxKind.LessThanToken)).Kind());
+        Assert.Equal(SyntaxKind.GreaterThanComparison, comparison.WithEqualsToken(default).Kind());
+
+        var atRule = root.DescendantNodes().OfType<CssAtRuleSyntax>().Single();
+        Assert.Equal(SyntaxKind.SupportsRule, atRule.WithAtKeywordToken(SyntaxFactory.AtKeyword("supports")).Kind());
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidSamples))]
+    public void Rewriter_ChangingTrivia_KeepsTheKinds(string text)
+    {
+        var root = CssSyntaxTree.ParseText(text).GetRoot();
+        var rewritten = new TriviaRewriter().Visit(root)!;
+
+        Assert.Equal(root.DescendantNodes().Select(node => node.Kind()), rewritten.DescendantNodes().Select(node => ((CssSyntaxNode)node).Kind()));
+    }
+
+    private sealed class TriviaRewriter : CssSyntaxRewriter
+    {
+        public override SyntaxToken VisitToken(SyntaxToken token) => token.WithTrailingTrivia(SyntaxFactory.Space);
+    }
+
     [Fact]
     public void SyntaxFactory_DocumentationExample()
     {
@@ -997,6 +1299,51 @@ public sealed class CssSyntaxTreeTests
 
         Assert.Equal(expected, newRoot.ToFullString());
         Assert.Equal("", CssSyntaxAssert.Diagnostics(CssSyntaxTree.Create(newRoot)));
+    }
+
+    [Theory]
+    [InlineData("} body { display: none")]
+    [InlineData("a")]
+    [InlineData(" /* */")]
+    [InlineData("\u00A0")]
+    public void SyntaxFactory_Trivia_RejectsOtherText(string text)
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Whitespace(text));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.EndOfLine(text));
+    }
+
+    [Fact]
+    public void SyntaxFactory_Trivia_AcceptsWhitespace()
+    {
+        Assert.Equal(" \t\r\n\f", SyntaxFactory.Whitespace(" \t\r\n\f").ToFullString());
+        Assert.Equal("\r\n", SyntaxFactory.EndOfLine("\r\n").ToFullString());
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.EndOfLine(" "));
+    }
+
+    [Theory]
+    [InlineData("a.png")]
+    [InlineData("a b\")\\(")]
+    [InlineData("a\nb")]
+    [InlineData("")]
+    public void SyntaxFactory_Url_ReadsBackAsItself(string url)
+    {
+        var text = "a{" + SyntaxFactory.Declaration("b", SyntaxFactory.Url(url)).ToFullString() + "}";
+        var root = CssSyntaxAssert.TextIsFaithful(text).GetRoot();
+        Assert.Empty(root.GetDiagnostics());
+
+        var function = root.DescendantNodes().OfType<CssFunctionSyntax>().Single();
+        Assert.Equal("url", function.Name);
+        Assert.Equal(url, function.DescendantTokens().Single(token => token.IsKind(SyntaxKind.StringToken)).ValueText);
+    }
+
+    [Fact]
+    public void SyntaxFactory_Identifier_EscapesUnusualCharacters()
+    {
+        Assert.Equal("\\a0 red", SyntaxFactory.Identifier("\u00A0red").Text);
+        Assert.Equal("a\\2014 b", SyntaxFactory.Identifier("a\u2014b").Text);
+        Assert.Equal("caf\u00E9\uD83D\uDE00", SyntaxFactory.Identifier("caf\u00E9\uD83D\uDE00").Text);
+        Assert.False(SyntaxFacts.IsValidIdentifier("a\u2014b"));
+        Assert.True(SyntaxFacts.IsValidIdentifier("caf\u00E9"));
     }
 
     [Fact]
@@ -1044,6 +1391,18 @@ public sealed class CssSyntaxTreeTests
         Assert.Throws<ArgumentException>(() => SyntaxFactory.Comment("a */ b"));
         Assert.Equal("/* note */", SyntaxFactory.Comment("note").ToFullString());
     }
+
+    [Theory]
+    [InlineData("inherit", true)]
+    [InlineData("INITIAL", true)]
+    [InlineData("unset", true)]
+    [InlineData("revert", true)]
+    [InlineData("revert-layer", true)]
+    [InlineData("revert-rule", true)]
+    [InlineData("default", false)]
+    [InlineData("none", false)]
+    public void SyntaxFacts_IsCssWideKeyword(string name, bool expected)
+        => Assert.Equal(expected, SyntaxFacts.IsCssWideKeyword(name));
 
     [Fact]
     public void Walker_VisitsEveryNode()
@@ -1258,5 +1617,34 @@ public sealed class CssSyntaxTreeTests
 
         Assert.Equal(tokens, forward);
         Assert.Equal(tokens.Reverse(), backward);
+    }
+
+    [Theory]
+    [InlineData("a, .b, c{}", "a, c{}")]
+    [InlineData(".b, c{}", "c{}")]
+    [InlineData("a, .b{}", "a{}")]
+    public void Rewriter_NullRemovesASelectorWithItsComma(string text, string expected)
+    {
+        var rewritten = new SelectorRemover().Visit(CssSyntaxTree.ParseText(text).GetRoot());
+
+        Assert.Equal(expected, rewritten?.ToFullString());
+    }
+
+    [Fact]
+    public void Rewriter_ANodeOfAnotherTypeThrows()
+    {
+        var root = CssSyntaxTree.ParseText("a{x:y; z:w}").GetRoot();
+
+        Assert.Throws<InvalidOperationException>(() => new DeclarationReplacer().Visit(root));
+    }
+
+    private sealed class SelectorRemover : CssSyntaxRewriter
+    {
+        public override SyntaxNode? VisitComplexSelector(CssComplexSelectorSyntax node) => node.ToString().Trim() == ".b" ? null : base.VisitComplexSelector(node);
+    }
+
+    private sealed class DeclarationReplacer : CssSyntaxRewriter
+    {
+        public override SyntaxNode? VisitDeclaration(CssDeclarationSyntax node) => node.DescendantNodes().First();
     }
 }

@@ -34,15 +34,74 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Creates a literal that matches <paramref name="value"/> exactly, escaping it where the dialect needs it.</summary>
+    /// <remarks>
+    /// The literal is for use outside a character class, where the characters that need an escape are not the same: see
+    /// <see cref="ClassLiteral"/>. A JavaScript literal is valid whatever the flags of the pattern.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="dialect"/> is <see langword="null"/>.</exception>
     public static RegexAtomSyntax Literal(char value, RegexDialect dialect)
     {
         ArgumentNullException.ThrowIfNull(dialect);
 
-        return NeedsEscape(value, dialect)
-            ? CharacterEscape(Token(SyntaxKind.EscapeToken, $"\\{value}", value.ToString()), RegexPatternOptions.None)
-            : Literal(Token(SyntaxKind.LiteralToken, value.ToString()), RegexPatternOptions.None);
+        if (dialect.Family == RegexDialectFamily.JavaScript)
+            return JavaScriptLiteral(value);
+
+        return NeedsEscape(value, dialect) ? Escape(value, $"\\{value}") : Unescaped(value);
     }
+
+    /// <summary>
+    /// Creates a member of a character class that matches <paramref name="value"/> exactly, escaping it where the dialect needs
+    /// it.
+    /// </summary>
+    /// <remarks>
+    /// The member may stand anywhere in the class, and may start or end a range. In a POSIX bracket expression a backslash is
+    /// an ordinary character, so the characters that mean something there are written as collating symbols, such as <c>[.].]</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="dialect"/> is <see langword="null"/>.</exception>
+    public static RegexSyntaxNode ClassLiteral(char value, RegexDialect dialect)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        return dialect.Family switch
+        {
+            // "[:" is here because an expression such as "[:a:]" is rejected as a misplaced class
+            RegexDialectFamily.Posix => value is ']' or '[' or '^' or '-' or ':'
+                ? CollatingElement(Token(SyntaxKind.PosixClassStartToken, "[."), Token(SyntaxKind.PosixClassNameToken, value.ToString()), Token(SyntaxKind.PosixClassEndToken, ".]"), RegexPatternOptions.None)
+                : Unescaped(value),
+
+            // Doubled, these are operators or reserved under the "v" flag, which is the only one that lets a backslash escape them
+            RegexDialectFamily.JavaScript when value is '&' or '!' or '#' or '%' or ',' or ':' or ';' or '<' or '=' or '>' or '@' or '`' or '~' => HexEscape(value),
+
+            // An escaped dash never starts a range in .NET, unlike the dash written as a code
+            RegexDialectFamily.Dotnet when value is '-' => HexEscape(value),
+
+            // "[:a:]", "[=a=]" and "[.a.]" are errors in PCRE
+            RegexDialectFamily.Pcre when value is ':' or '=' => Escape(value, $"\\{value}"),
+            _ => Literal(value, dialect),
+        };
+    }
+
+    private static RegexLiteralSyntax Unescaped(char value) => Literal(Token(SyntaxKind.LiteralToken, value.ToString()), RegexPatternOptions.None);
+
+    private static RegexCharacterEscapeSyntax Escape(char value, string text) => CharacterEscape(Token(SyntaxKind.EscapeToken, text, value.ToString()), RegexPatternOptions.None);
+
+    private static RegexCharacterEscapeSyntax HexEscape(char value) => Escape(value, FormattableString.Invariant($"\\x{(int)value:X2}"));
+
+    /// <summary>Creates a JavaScript literal.</summary>
+    /// <remarks>
+    /// With the <c>u</c> and <c>v</c> flags a backslash may only escape the syntax characters and <c>/</c>, so the others that need
+    /// an escape are written as a code. A line terminator cannot appear in a pattern written as <c>/…/</c>, even after a
+    /// backslash.
+    /// </remarks>
+    private static RegexAtomSyntax JavaScriptLiteral(char value) => value switch
+    {
+        '^' or '$' or '\\' or '.' or '*' or '+' or '?' or '(' or ')' or '[' or ']' or '{' or '}' or '|' or '/' => Escape(value, $"\\{value}"),
+        '\n' => Escape(value, "\\n"),
+        '\r' => Escape(value, "\\r"),
+        '\u2028' or '\u2029' => Escape(value, FormattableString.Invariant($"\\u{(int)value:X4}")),
+        '-' => HexEscape(value),
+        _ => Unescaped(value),
+    };
 
     /// <summary>Creates a sequence that matches <paramref name="value"/> literally, escaping every character that needs it.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
@@ -89,8 +148,26 @@ public static partial class SyntaxFactory
         => CharacterClassEscape(Token(SyntaxKind.ClassEscapeToken, $"\\{letter}"), RegexPatternOptions.None);
 
     /// <summary>Creates an alternation from its branches, putting a <c>|</c> between them.</summary>
+    /// <remarks>A POSIX basic expression separates its branches with <c>\|</c>: use the overload that takes the dialect.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="branches"/> is <see langword="null"/>.</exception>
-    public static RegexAlternationSyntax Alternation(params IEnumerable<RegexSequenceSyntax> branches)
+    public static RegexAlternationSyntax Alternation(params IEnumerable<RegexSequenceSyntax> branches) => Alternation(branches, "|");
+
+    /// <summary>Creates an alternation from its branches, with the separator of the dialect between them.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="dialect"/> or <paramref name="branches"/> is <see langword="null"/>.</exception>
+    public static RegexAlternationSyntax Alternation(RegexDialect dialect, params IEnumerable<RegexSequenceSyntax> branches)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        return Alternation(branches, Delimiter("|", dialect));
+    }
+
+    /// <summary>
+    /// Spells a delimiter the way <paramref name="dialect"/> does: a POSIX basic expression puts a backslash in front of those that
+    /// are ordinary characters without one.
+    /// </summary>
+    private static string Delimiter(string text, RegexDialect dialect) => dialect.HasFeature(RegexDialectFeatures.EscapedGroupDelimiters) ? $"\\{text}" : text;
+
+    private static RegexAlternationSyntax Alternation(IEnumerable<RegexSequenceSyntax> branches, string separator)
     {
         ArgumentNullException.ThrowIfNull(branches);
 
@@ -99,7 +176,7 @@ public static partial class SyntaxFactory
         {
             if (items.Count > 0)
             {
-                items.Add(Token(SyntaxKind.BarToken, "|"));
+                items.Add(Token(SyntaxKind.BarToken, separator));
             }
 
             items.Add(branch);
@@ -118,15 +195,27 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Wraps <paramref name="alternation"/> in a capturing group.</summary>
+    /// <remarks>A POSIX basic expression writes a group as <c>\(…\)</c>: use the overload that takes the dialect.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="alternation"/> is <see langword="null"/>.</exception>
-    public static RegexCapturingGroupSyntax Group(RegexAlternationSyntax alternation, int number = 0)
+    public static RegexCapturingGroupSyntax Group(RegexAlternationSyntax alternation, int number = 0) => Group(alternation, "(", ")", number);
+
+    /// <summary>Wraps <paramref name="alternation"/> in a capturing group, with the delimiters of the dialect.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="alternation"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    public static RegexCapturingGroupSyntax Group(RegexAlternationSyntax alternation, RegexDialect dialect, int number = 0)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        return Group(alternation, Delimiter("(", dialect), Delimiter(")", dialect), number);
+    }
+
+    private static RegexCapturingGroupSyntax Group(RegexAlternationSyntax alternation, string open, string close, int number)
     {
         ArgumentNullException.ThrowIfNull(alternation);
 
         return CapturingGroup(
-            Token(SyntaxKind.OpenParenToken, "("),
+            Token(SyntaxKind.OpenParenToken, open),
             alternation,
-            Token(SyntaxKind.CloseParenToken, ")"),
+            Token(SyntaxKind.CloseParenToken, close),
             RegexPatternOptions.None,
             RegexPatternOptions.None,
             number);
@@ -148,9 +237,40 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Applies <c>*</c>, <c>+</c>, or <c>?</c> to <paramref name="atom"/>.</summary>
+    /// <remarks>
+    /// A POSIX basic expression spells two of the operators <c>\+</c> and <c>\?</c>: use the overload that takes the dialect.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="atom"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="quantifier"/> is not one of the three operators.</exception>
     public static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, char quantifier, RegexQuantifierMode mode = RegexQuantifierMode.Greedy)
+        => Quantified(atom, quantifier, quantifier.ToString(), mode);
+
+    /// <summary>Applies <c>*</c>, <c>+</c>, or <c>?</c> to <paramref name="atom"/>, spelled the way the dialect does.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="atom"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="quantifier"/> is not one of the three operators.</exception>
+    /// <exception cref="ArgumentException">The dialect has no quantifier of this <paramref name="mode"/>.</exception>
+    public static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, char quantifier, RegexDialect dialect, RegexQuantifierMode mode = RegexQuantifierMode.Greedy)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        EnsureHasMode(dialect, mode);
+
+        return Quantified(atom, quantifier, quantifier == '*' ? "*" : Delimiter(quantifier.ToString(), dialect), mode);
+    }
+
+    private static void EnsureHasMode(RegexDialect dialect, RegexQuantifierMode mode)
+    {
+        var hasMode = mode switch
+        {
+            RegexQuantifierMode.Lazy => dialect.HasFeature(RegexDialectFeatures.LazyQuantifiers),
+            RegexQuantifierMode.Possessive => dialect.HasFeature(RegexDialectFeatures.PossessiveQuantifiers),
+            _ => true,
+        };
+
+        if (!hasMode)
+            throw new ArgumentException($"The {dialect.Name} dialect has no {(mode == RegexQuantifierMode.Lazy ? "lazy" : "possessive")} quantifiers.", nameof(mode));
+    }
+
+    private static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, char quantifier, string text, RegexQuantifierMode mode)
     {
         ArgumentNullException.ThrowIfNull(atom);
 
@@ -164,15 +284,34 @@ public static partial class SyntaxFactory
             _ => throw new ArgumentOutOfRangeException(nameof(quantifier), quantifier, "A quantifier operator must be '*', '+', or '?'."),
         };
 
-        var operatorNode = SimpleQuantifier(Token(kind, quantifier.ToString()), Modifier(mode), RegexPatternOptions.None);
+        var operatorNode = SimpleQuantifier(Token(kind, text), Modifier(mode), RegexPatternOptions.None);
 
         return Quantified(atom, operatorNode, RegexPatternOptions.None);
     }
 
     /// <summary>Applies a <c>{n,m}</c> bound to <paramref name="atom"/>. Pass <see langword="null"/> for an unbounded maximum.</summary>
+    /// <remarks>A POSIX basic expression writes a bound as <c>\{n,m\}</c>: use the overload that takes the dialect.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="atom"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="min"/> is negative, or <paramref name="max"/> is below it.</exception>
     public static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, int min, int? max, RegexQuantifierMode mode = RegexQuantifierMode.Greedy)
+        => Quantified(atom, min, max, "{", "}", mode);
+
+    /// <summary>
+    /// Applies a bound to <paramref name="atom"/>, with the delimiters of the dialect. Pass <see langword="null"/> for an unbounded
+    /// maximum.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="atom"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="min"/> is negative, or <paramref name="max"/> is below it.</exception>
+    /// <exception cref="ArgumentException">The dialect has no quantifier of this <paramref name="mode"/>.</exception>
+    public static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, int min, int? max, RegexDialect dialect, RegexQuantifierMode mode = RegexQuantifierMode.Greedy)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        EnsureHasMode(dialect, mode);
+
+        return Quantified(atom, min, max, Delimiter("{", dialect), Delimiter("}", dialect), mode);
+    }
+
+    private static RegexQuantifiedSyntax Quantified(RegexAtomSyntax atom, int min, int? max, string open, string close, RegexQuantifierMode mode)
     {
         ArgumentNullException.ThrowIfNull(atom);
         ArgumentOutOfRangeException.ThrowIfNegative(min);
@@ -191,11 +330,11 @@ public static partial class SyntaxFactory
         }
 
         var quantifier = RangeQuantifier(
-            Token(SyntaxKind.OpenBraceToken, "{"),
+            Token(SyntaxKind.OpenBraceToken, open),
             minToken,
             commaToken,
             maxToken,
-            Token(SyntaxKind.CloseBraceToken, "}"),
+            Token(SyntaxKind.CloseBraceToken, close),
             Modifier(mode),
             RegexPatternOptions.None);
 
@@ -217,6 +356,7 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Creates a range such as <c>a-z</c>, for use inside a character class.</summary>
+    /// <remarks>The ends are written the way <see cref="ClassLiteral"/> writes them.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="dialect"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="last"/> is below <paramref name="first"/>.</exception>
     public static RegexCharacterRangeSyntax CharacterRange(char first, char last, RegexDialect dialect)
@@ -224,7 +364,7 @@ public static partial class SyntaxFactory
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentOutOfRangeException.ThrowIfLessThan(last, first);
 
-        return CharacterRange(Literal(first, dialect), Token(SyntaxKind.HyphenToken, "-"), Literal(last, dialect), RegexPatternOptions.None);
+        return CharacterRange(ClassLiteral(first, dialect), Token(SyntaxKind.HyphenToken, "-"), ClassLiteral(last, dialect), RegexPatternOptions.None);
     }
 
     /// <summary>Returns the immutable token behind <paramref name="token"/>, or a missing one when it is absent.</summary>
@@ -250,7 +390,8 @@ public static partial class SyntaxFactory
     /// <para>
     /// The Perl-derived set is the engine's own table of characters that stop a run of ordinary text, plus <c>]</c>,
     /// <c>}</c>, and <c>-</c>, which are harmless outside a class but not inside one, and whitespace and <c>#</c>,
-    /// which matter once extended mode is on.
+    /// which matter once extended mode is on. PCRE ignores a few characters outside ASCII in that mode too. JavaScript has its
+    /// own rules, in <see cref="JavaScriptLiteral"/>.
     /// </para>
     /// </remarks>
     private static bool NeedsEscape(char value, RegexDialect dialect) => dialect.Family switch
@@ -263,6 +404,7 @@ public static partial class SyntaxFactory
         RegexDialectFamily.Posix =>
             value is '.' or '*' or '+' or '?' or '[' or ']' or '(' or ')' or '{' or '}' or '|' or '^' or '$' or '\\',
 
-        _ => RegexCharacterTables.IsSpecialOrSpace(value) || value is ']' or '}' or '-',
+        _ => RegexCharacterTables.IsSpecialOrSpace(value) || value is ']' or '}' or '-' ||
+            (dialect.Family == RegexDialectFamily.Pcre && RegexCharacterTables.IsPcreUnicodeSpace(value)),
     };
 }

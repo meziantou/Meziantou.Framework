@@ -2,9 +2,8 @@ namespace Meziantou.Framework.Language.Syntax;
 
 /// <summary>Steps from one token to the next across the whole tree.</summary>
 /// <remarks>
-/// Finding a node's place among its siblings means scanning them, so stepping token by token over a long list costs
-/// more than it looks. <see cref="SyntaxNode.DescendantTokens(Func{SyntaxNode, bool})"/> is the cheaper way to visit
-/// many tokens in a row.
+/// A step looks for the place of each node it leaves among its siblings, so
+/// <see cref="SyntaxNode.DescendantTokens(Func{SyntaxNode, bool})"/> is the cheaper way to visit many tokens in a row.
 /// </remarks>
 internal static class SyntaxNavigator
 {
@@ -83,14 +82,21 @@ internal static class SyntaxNavigator
         if (node.Parent is not { } parent)
             return -1;
 
+        // The place is searched by position rather than by reading the siblings one by one, which would make stepping over
+        // the elements of a long list quadratic.
         var children = parent.ChildNodesAndTokens();
-        var index = 0;
-        foreach (var child in children)
+        var index = children.Count - 1;
+        if (node.Position < parent.EndPosition)
         {
+            ChildSyntaxList.ChildThatContainsPosition(parent, node.Position, out index);
+        }
+
+        // The nodes without width that start at the same position come before the one that covers it
+        for (; index >= 0; index--)
+        {
+            var child = children[index];
             if (child.AsNode(out var childNode) && ReferenceEquals(childNode, node))
                 return index;
-
-            index++;
         }
 
         return -1;

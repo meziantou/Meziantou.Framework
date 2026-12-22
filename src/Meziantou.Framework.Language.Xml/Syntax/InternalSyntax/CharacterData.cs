@@ -20,8 +20,15 @@ internal static class CharacterData
     /// <summary>Decodes the character data <paramref name="text"/> holds, without reporting anything.</summary>
     public static string Decode(string text, bool isAttribute) => Read(text, 0, text.Length, isAttribute, reporter: null);
 
+    /// <summary>Decodes <paramref name="text"/>, with the ampersands it stands for still escaped, so an unresolved entity reference cannot be mistaken for text.</summary>
+    public static string Canonicalize(string text, bool isAttribute) => Read(text, 0, text.Length, isAttribute, reporter: null, keepsAmpersandEscaped: true);
+
+    /// <summary>Writes each <c>\r\n</c> and each lone <c>\r</c> as <c>\n</c>, as an XML processor does before anything else reads the text (XML 1.0, section 2.11).</summary>
+    public static string NormalizeLineBreaks(string text)
+        => text.Contains('\r', StringComparison.Ordinal) ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : text;
+
     /// <summary>Decodes <paramref name="text"/> from <paramref name="start"/> to <paramref name="end"/>, reporting what is wrong with it.</summary>
-    public static string Read(string text, int start, int end, bool isAttribute, ICharacterDataReporter? reporter)
+    public static string Read(string text, int start, int end, bool isAttribute, ICharacterDataReporter? reporter, bool keepsAmpersandEscaped = false)
     {
         var span = text.AsSpan(start, end - start);
         var firstSpecial = span.IndexOfAny(isAttribute ? AttributeSpecialCharacters : TextSpecialCharacters);
@@ -38,7 +45,7 @@ internal static class CharacterData
             switch (current)
             {
                 case '&':
-                    index = ReadReference(text, index, end, builder, reporter);
+                    index = ReadReference(text, index, end, builder, reporter, keepsAmpersandEscaped);
                     continue;
 
                 case '\r':
@@ -82,15 +89,43 @@ internal static class CharacterData
         _ => false,
     };
 
-    /// <summary>Returns the index of the first UTF-16 unit that is not part of an XML character, or -1.</summary>
-    /// <remarks>A surrogate is only invalid when it is not half of a pair, which the caller confirms.</remarks>
-    public static int IndexOfPossiblyInvalidCharacter(ReadOnlySpan<char> text) => text.IndexOfAny(InvalidCharacters);
+    /// <summary>Returns the index of the first UTF-16 unit from <paramref name="start"/> that is not part of an XML character, or -1.</summary>
+    public static int IndexOfInvalidCharacter(string text, int start)
+    {
+        var index = start;
+        while (true)
+        {
+            var offset = text.AsSpan(index).IndexOfAny(InvalidCharacters);
+            if (offset < 0)
+                return -1;
+
+            index += offset;
+            if (IsInvalidUnit(text, index))
+                return index;
+
+            // Half of a well-formed surrogate pair, which is a character outside the basic plane.
+            index += 2;
+        }
+    }
+
+    /// <summary>Determines whether the UTF-16 unit at <paramref name="index"/> is not part of an XML character.</summary>
+    public static bool IsInvalidUnit(string text, int index)
+    {
+        var value = text[index];
+        if (char.IsHighSurrogate(value))
+            return index + 1 >= text.Length || !char.IsLowSurrogate(text[index + 1]);
+
+        if (char.IsLowSurrogate(value))
+            return index == 0 || !char.IsHighSurrogate(text[index - 1]);
+
+        return !IsXmlCharacter(value);
+    }
 
     /// <summary>Reads the reference starting at the ampersand at <paramref name="index"/>, and returns where reading resumes.</summary>
-    private static int ReadReference(string text, int index, int end, StringBuilder builder, ICharacterDataReporter? reporter)
+    private static int ReadReference(string text, int index, int end, StringBuilder builder, ICharacterDataReporter? reporter, bool keepsAmpersandEscaped)
     {
         if (index + 1 < end && text[index + 1] == '#')
-            return ReadCharacterReference(text, index, end, builder, reporter);
+            return ReadCharacterReference(text, index, end, builder, reporter, keepsAmpersandEscaped);
 
         var nameEnd = index + 1;
         if (nameEnd < end && TryReadScalar(text, nameEnd, end, out var first, out var firstLength) && SyntaxFacts.IsNameStartCharacter(first))
@@ -133,13 +168,13 @@ internal static class CharacterData
         }
         else
         {
-            builder.Append(replacement);
+            builder.Append(keepsAmpersandEscaped && replacement is "&" ? "&amp;" : replacement);
         }
 
         return nameEnd + 1;
     }
 
-    private static int ReadCharacterReference(string text, int index, int end, StringBuilder builder, ICharacterDataReporter? reporter)
+    private static int ReadCharacterReference(string text, int index, int end, StringBuilder builder, ICharacterDataReporter? reporter, bool keepsAmpersandEscaped)
     {
         var position = index + 2;
         var isHexadecimal = position < end && text[position] == 'x';
@@ -181,7 +216,7 @@ internal static class CharacterData
         }
         else
         {
-            builder.Append(char.ConvertFromUtf32(value));
+            builder.Append(keepsAmpersandEscaped && value == '&' ? "&amp;" : char.ConvertFromUtf32(value));
         }
 
         return position;

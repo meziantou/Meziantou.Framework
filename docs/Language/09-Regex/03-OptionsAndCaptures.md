@@ -38,7 +38,7 @@ Assert.Equal(RegexPatternOptions.IgnoreCase, patternOptions);
 
 ## Limit the nesting
 
-[MaxRecursionDepth](cref:Meziantou.Framework.Language.Regex.RegexParseOptions.MaxRecursionDepth), 128 by default, bounds how deeply the parser goes into nested groups and classes, so deeply nested input cannot overflow the stack. What nests deeper is reported as `REGEX0200` and kept as skipped text, which usually gives a second diagnostic for the groups left open. A value below 1 throws where it is set.
+[MaxRecursionDepth](cref:Meziantou.Framework.Language.Regex.RegexParseOptions.MaxRecursionDepth), 128 by default, bounds how deeply the parser goes into nested groups and classes, so deeply nested input cannot overflow the stack. A quantifier applied to a quantified term, such as the second one of the POSIX `a**`, nests the term one level deeper, so it counts too. What nests deeper is reported as `REGEX0200` and kept as skipped text, which usually gives a second diagnostic for the groups left open. A value below 1 throws where it is set.
 
 ## Options at each node
 
@@ -54,9 +54,11 @@ Assert.Equal(RegexPatternOptions.IgnoreCase, literals[1].Options);
 ```
 <!-- endref -->
 
+A node that contains the inline option starts before it, so it does not have the option: `(a(?i)b)` has the options in effect at its parenthesis. The options that a construct sets are apart: [AppliedOptions](cref:Meziantou.Framework.Language.Regex.RegexInlineOptionsSyntax.AppliedOptions) gives those in effect after a `(?i)`, and [InnerOptions](cref:Meziantou.Framework.Language.Regex.RegexGroupSyntax.InnerOptions) those in effect at the start of the body of a group such as `(?i:…)`.
+
 ## Comments and extended mode
 
-A pattern has no trivia, except in extended mode, which `(?x)` can switch on and off part-way through a pattern. Then, whitespace and `#` comments are trivia; inside a character class, they stay literal. A `(?#…)` comment is trivia in every mode. [DescendantComments()](cref:Meziantou.Framework.Language.Regex.RegexSyntaxNode.DescendantComments) returns the comments:
+A pattern has no trivia, except in extended mode, which `(?x)` can switch on and off part-way through a pattern. Then, whitespace and `#` comments are trivia; inside a character class, they stay literal, except the spaces and tabs under the PCRE `(?xx)`, or [IgnoreClassWhitespace](cref:Meziantou.Framework.Language.Regex.RegexPatternOptions.IgnoreClassWhitespace). PCRE also ignores U+0085, U+200E, U+200F, U+2028 and U+2029 in extended mode; the other dialects only ignore ASCII whitespace. A `(?#…)` comment is trivia in every mode. [DescendantComments()](cref:Meziantou.Framework.Language.Regex.RegexSyntaxNode.DescendantComments) returns the comments:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxTreeTests.cs;region=RegexSyntaxTree_Comments;format=md-fenced-code-block;dedent=true -->
 ```csharp

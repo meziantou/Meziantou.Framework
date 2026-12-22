@@ -65,8 +65,8 @@ internal static class SyntaxNodeRemover
     /// <paramref name="replace"/> returns for it.
     /// </summary>
     /// <remarks>
-    /// The descent is written out rather than recursed so a deeply nested document does not become a deep call stack.
-    /// A token that held text the parser could not use keeps saying so, which a copy does not inherit on its own.
+    /// The descent is written out rather than recursed so a deeply nested document does not become a deep call stack. It
+    /// passes over the nodes that have no token, so <paramref name="node"/> comes back unchanged only when it has none.
     /// </remarks>
     public static GreenNode ReplaceEdgeToken(GreenNode node, bool first, Func<GreenToken, GreenToken> replace)
     {
@@ -83,14 +83,7 @@ internal static class SyntaxNodeRemover
             current = current.GetSlot(slot)!;
         }
 
-        var token = (GreenToken)current;
-        var replaced = replace(token);
-        if (token.ContainsSkippedText && !replaced.ContainsSkippedText)
-        {
-            replaced = replaced.AsSkippedText();
-        }
-
-        GreenNode rebuilt = replaced;
+        GreenNode rebuilt = replace((GreenToken)current);
         for (var i = path.Count - 1; i >= 0; i--)
         {
             var (parent, slot) = path[i];
@@ -101,7 +94,7 @@ internal static class SyntaxNodeRemover
             }
 
             slots[slot] = rebuilt;
-            rebuilt = parent.WithSlots(slots)!;
+            rebuilt = parent.WithEditedSlots(slots)!;
         }
 
         return rebuilt;
@@ -111,7 +104,7 @@ internal static class SyntaxNodeRemover
     {
         for (var i = 0; i < node.SlotCount; i++)
         {
-            if (node.GetSlot(i) is not null)
+            if (node.GetSlot(i) is { ContainsToken: true })
                 return i;
         }
 
@@ -122,7 +115,7 @@ internal static class SyntaxNodeRemover
     {
         for (var i = node.SlotCount - 1; i >= 0; i--)
         {
-            if (node.GetSlot(i) is not null)
+            if (node.GetSlot(i) is { ContainsToken: true })
                 return i;
         }
 

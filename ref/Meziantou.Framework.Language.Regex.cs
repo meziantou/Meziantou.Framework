@@ -563,6 +563,7 @@ namespace Meziantou.Framework.Language.Regex
         Global = 512,
         Sticky = 1024,
         HasIndices = 2048,
+        IgnoreClassWhitespace = 4096,
     }
 
     public sealed class RegexPatternSyntax : Meziantou.Framework.Language.Regex.RegexSyntaxNode
@@ -724,6 +725,7 @@ namespace Meziantou.Framework.Language.Regex
 
     public class RegexSyntaxRewriter : Meziantou.Framework.Language.Regex.RegexSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Regex.RegexSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAlternation(Meziantou.Framework.Language.Regex.RegexAlternationSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAnchor(Meziantou.Framework.Language.Regex.RegexAnchorSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAnyCharacter(Meziantou.Framework.Language.Regex.RegexAnyCharacterSyntax node) => throw null;
@@ -910,6 +912,7 @@ namespace Meziantou.Framework.Language.Regex
     public static class SyntaxFactory
     {
         public static Meziantou.Framework.Language.Regex.RegexAlternationSyntax Alternation(params System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Regex.RegexSequenceSyntax> branches) => throw null;
+        public static Meziantou.Framework.Language.Regex.RegexAlternationSyntax Alternation(Meziantou.Framework.Language.Regex.RegexDialect dialect, params System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Regex.RegexSequenceSyntax> branches) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexAlternationSyntax Alternation(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSequenceSyntax> branches, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexAnchorSyntax Anchor(Meziantou.Framework.Language.Regex.RegexAnchorKind kind) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexAnchorSyntax Anchor(Meziantou.Framework.Language.SyntaxToken anchorToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
@@ -929,6 +932,7 @@ namespace Meziantou.Framework.Language.Regex
         public static Meziantou.Framework.Language.Regex.RegexCharacterRangeSyntax CharacterRange(char first, char last, Meziantou.Framework.Language.Regex.RegexDialect dialect) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexCharacterRangeSyntax CharacterRange(Meziantou.Framework.Language.Regex.RegexSyntaxNode start, Meziantou.Framework.Language.SyntaxToken hyphenToken, Meziantou.Framework.Language.Regex.RegexSyntaxNode? end, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexCharacterClassEscapeSyntax ClassEscape(char letter) => throw null;
+        public static Meziantou.Framework.Language.Regex.RegexSyntaxNode ClassLiteral(char value, Meziantou.Framework.Language.Regex.RegexDialect dialect) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexClassSetOperationSyntax ClassSetOperation(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Regex.RegexSyntaxNode> operands, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexClassStringLiteralSyntax ClassStringLiteral(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexClassSubtractionSyntax ClassSubtraction(Meziantou.Framework.Language.SyntaxToken hyphenToken, Meziantou.Framework.Language.Regex.RegexCharacterClassSyntax subtracted, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
@@ -936,6 +940,7 @@ namespace Meziantou.Framework.Language.Regex
         public static Meziantou.Framework.Language.Regex.RegexConditionalSyntax Conditional(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.Regex.RegexSyntaxNode? condition, Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options, Meziantou.Framework.Language.Regex.RegexPatternOptions innerOptions) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexConditionalReferenceSyntax ConditionalReference(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexCapturingGroupSyntax Group(Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, int number = 0) => throw null;
+        public static Meziantou.Framework.Language.Regex.RegexCapturingGroupSyntax Group(Meziantou.Framework.Language.Regex.RegexAlternationSyntax alternation, Meziantou.Framework.Language.Regex.RegexDialect dialect, int number = 0) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexInlineOptionsSyntax InlineOptions(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken optionsToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options, Meziantou.Framework.Language.Regex.RegexPatternOptions appliedOptions) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexLiteralSyntax Literal(Meziantou.Framework.Language.SyntaxToken literalToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexAtomSyntax Literal(char value, Meziantou.Framework.Language.Regex.RegexDialect dialect) => throw null;
@@ -951,7 +956,9 @@ namespace Meziantou.Framework.Language.Regex
         public static Meziantou.Framework.Language.Regex.RegexPosixCharacterClassSyntax PosixCharacterClass(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken endToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Quantified(Meziantou.Framework.Language.Regex.RegexAtomSyntax atom, char quantifier, Meziantou.Framework.Language.Regex.RegexQuantifierMode mode = Meziantou.Framework.Language.Regex.RegexQuantifierMode.Greedy) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Quantified(Meziantou.Framework.Language.Regex.RegexTermSyntax term, Meziantou.Framework.Language.Regex.RegexQuantifierSyntax quantifier, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
+        public static Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Quantified(Meziantou.Framework.Language.Regex.RegexAtomSyntax atom, char quantifier, Meziantou.Framework.Language.Regex.RegexDialect dialect, Meziantou.Framework.Language.Regex.RegexQuantifierMode mode = Meziantou.Framework.Language.Regex.RegexQuantifierMode.Greedy) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Quantified(Meziantou.Framework.Language.Regex.RegexAtomSyntax atom, int min, int? max, Meziantou.Framework.Language.Regex.RegexQuantifierMode mode = Meziantou.Framework.Language.Regex.RegexQuantifierMode.Greedy) => throw null;
+        public static Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax Quantified(Meziantou.Framework.Language.Regex.RegexAtomSyntax atom, int min, int? max, Meziantou.Framework.Language.Regex.RegexDialect dialect, Meziantou.Framework.Language.Regex.RegexQuantifierMode mode = Meziantou.Framework.Language.Regex.RegexQuantifierMode.Greedy) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexQuotedLiteralSyntax QuotedLiteral(Meziantou.Framework.Language.SyntaxToken startToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken endToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexRangeQuantifierSyntax RangeQuantifier(Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken minToken, Meziantou.Framework.Language.SyntaxToken commaToken, Meziantou.Framework.Language.SyntaxToken maxToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken, Meziantou.Framework.Language.SyntaxToken modifierToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
         public static Meziantou.Framework.Language.Regex.RegexRecursionSyntax Recursion(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.SyntaxToken targetToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Regex.RegexPatternOptions options) => throw null;
@@ -1051,5 +1058,6 @@ namespace Meziantou.Framework.Language.Regex
         WhitespaceTrivia = 82,
         PatternCommentTrivia = 83,
         InlineCommentTrivia = 84,
+        IgnoredQuoteTrivia = 85,
     }
 }

@@ -13,9 +13,9 @@ It reads CSS as browsers read it today:
 - Selectors Level 4, including `:is()`, `:where()`, `:has()`, `:not()`, `:nth-child(An+B of S)`, `:host()`, `::part()`, `::slotted()`, `::highlight()`, and `::view-transition-group()`.
 - Media Queries 4 and 5, with range syntax such as `(400px <= width < 800px)`.
 - `@supports`, with `selector()`, `font-tech()`, `font-format()`, and `at-rule()`.
-- Container queries: size, `style()`, and `scroll-state()`.
+- Container queries: size, `style()`, with ranges such as `style(--gap > 10px)`, and `scroll-state()`.
 - Cascade layers and `@scope`.
-- Every other at-rule: `@starting-style`, `@property`, `@position-try`, `@view-transition`, `@font-feature-values`, `@font-palette-values`, `@page` with its margin rules, `@counter-style`, `@keyframes` with timeline ranges, `@custom-media`, and `@function`.
+- Every other at-rule: `@starting-style`, `@property`, `@position-try`, `@view-transition`, `@font-feature-values`, `@font-palette-values`, `@page` with its margin rules, `@counter-style`, `@keyframes` with timeline ranges, `@custom-media`, `@custom-selector`, `@color-profile`, and `@function`.
 
 Parsing never throws and never gives up. Whatever the text says, the tree reproduces it exactly, and anything wrong
 with it is reported through `GetDiagnostics()`.
@@ -88,7 +88,7 @@ A rule whose prelude has a grammar is parsed with it:
 | `@scope` | `CssScopePreludeSyntax` |
 | `@import` | `CssImportPreludeSyntax`: the URL, `layer()`, `supports()`, and the media queries |
 | `@namespace` | `CssNamespacePreludeSyntax` |
-| `@keyframes`, `@property`, `@counter-style`, `@font-palette-values`, `@position-try`, `@charset` | `CssNamePreludeSyntax` |
+| `@keyframes`, `@property`, `@counter-style`, `@font-palette-values`, `@position-try`, `@color-profile`, `@charset` | `CssNamePreludeSyntax` |
 | `@page` | `CssPageSelectorListSyntax` |
 | `@font-feature-values` | `CssNameListSyntax` |
 | `@custom-media` | `CssCustomMediaPreludeSyntax` |
@@ -96,7 +96,7 @@ A rule whose prelude has a grammar is parsed with it:
 
 A prelude that does not match its grammar is kept as a `CssGenericPreludeSyntax` of component values, with a
 diagnostic that says why, and `ContainsSkippedText` set, since a browser drops the whole rule. The prelude of an
-unknown at-rule, or of `@function`, is a `CssGenericPreludeSyntax` too, without a diagnostic.
+unknown at-rule, of `@function`, or of `@custom-selector`, is a `CssGenericPreludeSyntax` too, without a diagnostic.
 
 Two lists are forgiving: a selector of `:is()` or `:where()` that does not parse is a `CssInvalidSelectorSyntax`, and
 a media query that does not parse is a `CssInvalidMediaQuerySyntax`. Each matches nothing, and leaves the rest of its
@@ -130,7 +130,8 @@ selectors that are meant to be descendants.
 `:not()`, and `:has()`, a `CssNthArgumentSyntax` for `:nth-child()` and the like, whose `CssAnPlusBSyntax` computes
 `A` and `B`, a compound selector for `:host()` and `::slotted()`, and a `CssNameListSyntax` for the ones that take
 names. An unknown pseudo-class or pseudo-element is parsed and reported as a warning, since it may only be newer than
-this parser. One with a vendor prefix is not reported.
+this parser. One with a vendor prefix is not reported, nor is a pseudo-class whose name starts with `--`, which
+`@custom-selector` defines. The parser does not check which pseudo-classes can follow a pseudo-element.
 
 ## Editing without reformatting
 
@@ -146,8 +147,14 @@ Assert.Equal("a { color: blue; /* keep */ }", updated.ToFullString());
 ```
 <!-- endref -->
 
+An edited node has the kind its tokens say: replacing the `>` of a combinator with `+` makes it a
+`NextSiblingCombinator`, and replacing `@media` with `@supports` makes the rule a `SupportsRule`. The rest of the node is
+kept as it is. A node does not know the block it will go in, so `@top-left` in place of the name of another rule makes an
+`UnknownAtRule`: use `SyntaxFactory.CssAtRule` to choose the kind.
+
 `SyntaxFactory` builds tokens and nodes. `Identifier`, `StringToken`, `Hash`, `AtKeyword`, and `FunctionToken` escape
-what has to be, `Number`, `Percentage`, and `Dimension` write numbers that read back as themselves, and `Declaration`
+what has to be, `Url` writes a `url()` function with a quoted string, `Whitespace`, `EndOfLine`, and `Comment` throw on a
+text that would not be read back as trivia, `Number`, `Percentage`, and `Dimension` write numbers that read back as themselves, and `Declaration`
 builds a whole declaration. A tree made from an edited root, with `WithRoot` or `CssSyntaxTree.Create`, reports the
 diagnostics of its text, which it parses again: an edit that builds nodes that do not read back as themselves is
 reported then.
@@ -176,18 +183,20 @@ browser accepts, or that may only be newer than this parser.
 | `CSS0002` | An unterminated string, or a line break in a string |
 | `CSS0003` | An unquoted URL with a character it cannot hold, or with no closing parenthesis |
 | `CSS0004` | A backslash followed by a line break outside a string |
+| `CSS0005` | An identifier with a character that the specification does not allow in it, such as a no-break space or a dash pasted from a document. Browsers and this parser still read it as part of the identifier (warning) |
 | `CSS0010` | A missing token, such as a closing brace |
 | `CSS0011` | Text in a block that is neither a declaration nor a rule, a rule that looks like a custom property, or a declaration with no value |
-| `CSS0012` | An unexpected token, such as a closing brace that closes nothing |
+| `CSS0012` | An unexpected token, such as a closing brace or parenthesis that closes nothing |
 | `CSS0013` | A declaration where only rules may be |
 | `CSS0014` | A rule or an at-rule where it may not be, such as `@font-face` in a style rule |
 | `CSS0015` | An at-rule that requires a block and has none, or the reverse |
 | `CSS0016` | Blocks, functions, selectors, and conditions nested deeper than `CssParseOptions.MaxDepth` (128 by default) |
-| `CSS0017` | A misplaced `@import` or `@namespace`, which a browser ignores (warning) |
-| `CSS0018` | A `!` that is not followed by `important` |
+| `CSS0017` | A misplaced `@import` or `@namespace`, which a browser ignores (warning). An `@import` comes before every valid rule but `@charset` and the `@layer` statements before the first `@import`; an `@namespace` can also come after the `@import` rules |
+| `CSS0018` | A `!` that is not followed by `important`, or not at the end of the value, in a custom property too |
 | `CSS0019` | An unknown at-rule (warning) |
 | `CSS0020` - `CSS0029` | Invalid selectors: a missing selector, an unexpected token, whitespace where it is not allowed, simple selectors in the wrong order, an invalid attribute selector, An+B, or ID, a leading combinator outside a nested rule, an invalid pseudo-class argument; and an unknown pseudo-class or pseudo-element (warning) |
 | `CSS0030` | A selector of a forgiving list that does not parse (warning) |
+| `CSS0031` | A pseudo-element or a `:has()` where the selector cannot hold it, such as `:not(::before)`, `::before b`, or `:has(:has(a))` |
 | `CSS0040` | An at-rule prelude that does not match its grammar |
 | `CSS0041` | A media query that does not parse |
 | `CSS0042` | `and` and `or` mixed without parentheses |

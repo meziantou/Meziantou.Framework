@@ -393,6 +393,9 @@ public sealed class RegexOracleAuditTests
         // V8 accepts these two, but both groups can take part in one match, which the specification forbids.
         RejectsWith("(?<a>x)(?:y|(?<a>z))", Options(RegexDialect.JavaScript), "REGEX0035");
         RejectsWith("(?<b>(?<b>a)|)", Options(RegexDialect.JavaScript), "REGEX0035");
+        RejectsWith("(?:(?<a>x)|y)(?:z|(?<a>x))", Options(RegexDialect.JavaScript), "REGEX0035");
+        RejectsWith("(?:(?:(?<a>x)|y)(?:z|(?<a>x))|(?<a>y))", Options(RegexDialect.JavaScript), "REGEX0035");
+        Accepts("(?:(?:(?<a>x)|(?<a>y))|(?:z|(?<a>x)))|(?<a>y)", Options(RegexDialect.JavaScript));
     }
 
     /// <summary>A decimal escape takes every digit, and names a group when the whole pattern has that many.</summary>
@@ -427,6 +430,52 @@ public sealed class RegexOracleAuditTests
     [Fact]
     public void TheUnicodeSetsOptionAloneSelectsTheStrictGrammar() =>
         RejectsWith(@"\q", Options(RegexDialect.JavaScript, RegexPatternOptions.UnicodeSets), "REGEX0015");
+
+    [Theory]
+    [InlineData(@"\p{L}")]
+    [InlineData(@"\P{Script=Greek}")]
+    [InlineData(@"[\p{L}--[a-z]]")]
+    [InlineData(@"\u{1F600}*")]
+    public void TheUnicodeSetsOptionAloneHasTheUnicodeProperties(string pattern)
+    {
+        var tree = Accepts(pattern, Options(RegexDialect.JavaScript, RegexPatternOptions.UnicodeSets));
+        var both = Accepts(pattern, SetMode);
+
+        Assert.Equal(
+            both.GetRoot().DescendantNodes().Select(node => (node.Kind(), node.Span)),
+            tree.GetRoot().DescendantNodes().Select(node => (node.Kind(), node.Span)));
+    }
+
+    /// <summary>JavaScript only has the angle brackets for a named reference. Without a named group, <c>\k</c> is the letter.</summary>
+    [Theory]
+    [InlineData(@"(?<n>a)\k'n'", "REGEX0019")]
+    [InlineData(@"(?<n>a)\k{n}", "REGEX0019")]
+    public void JavaScriptOnlyReferencesANameInAngleBrackets(string pattern, string id)
+    {
+        RejectsWith(pattern, Options(RegexDialect.JavaScript), id);
+        RejectsWith(pattern, UnicodeMode, id);
+        RejectsWith(pattern, SetMode, id);
+    }
+
+    [Fact]
+    public void JavaScriptReadsKAsALetterWhenThereIsNoNamedGroup() =>
+        Assert.Empty(Accepts(@"(a)\k'n'", Options(RegexDialect.JavaScript)).GetRoot().DescendantNodes().OfType<RegexNamedBackreferenceSyntax>());
+
+    /// <summary>
+    /// A name declared in many alternatives was compared with each of them, and an escape without its closing brace looked for it
+    /// up to the end of the pattern: the time was quadratic in both cases.
+    /// </summary>
+    [Theory(Timeout = 60_000)]
+    [InlineData("", "(?<a>x)|", 200_000)]
+    [InlineData("", "(?<a>x)", 200_000)]
+    [InlineData("", @"(?:(?<\u{))", 200_000)]
+    [InlineData(@"[\q{", @"\u{", 400_000)]
+    public async Task ALargeJavaScriptPatternIsParsedInLinearTime(string start, string repeated, int count)
+    {
+        var pattern = start + string.Concat(Enumerable.Repeat(repeated, count));
+
+        await Task.Run(() => Assert.Equal(pattern, RegexSyntaxTree.ParseText(pattern, SetMode).GetRoot().ToFullString()), TestContext.Current.CancellationToken);
+    }
 
     [Fact]
     public void AModifiersGroupAppliesItsFlagsToItsBody()

@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Language.InternalSyntax;
+using Green = Meziantou.Framework.Language.Ini.Syntax.InternalSyntax;
 
 namespace Meziantou.Framework.Language.Ini;
 
@@ -88,15 +89,17 @@ public sealed class IniPropertySyntax : IniEntrySyntax
         if (keyToken.Node == Green.GetSlot(0) && separatorToken.Node == Green.GetSlot(1) && valueToken.Node == Green.GetSlot(2) && continuationTokens.Node == Green.GetSlot(3))
             return this;
 
-        return SyntaxFactory.IniProperty(keyToken, separatorToken, valueToken, continuationTokens).WithAnnotationsFrom(this);
+        return SyntaxFactory.IniProperty(keyToken, separatorToken, valueToken, continuationTokens, DialectOptions).WithAnnotationsFrom(this);
     }
 
     public IniPropertySyntax WithKeyToken(SyntaxToken keyToken) => Update(keyToken, SeparatorToken, ValueToken, ContinuationTokens);
 
     /// <summary>Returns this property with a new key.</summary>
     /// <remarks>
-    /// In a document, the key is checked the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), as
-    /// <see cref="SyntaxFactory.Key(string, IniParseOptions)"/> checks it. Otherwise it is checked as <see cref="SyntaxFactory.Key(string)"/> checks it.
+    /// The key is checked the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), as
+    /// <see cref="SyntaxFactory.Key(string, IniParseOptions)"/> checks it. A property an edit returned keeps the options of
+    /// the document it comes from, so edits can be chained. A property built without options is checked as
+    /// <see cref="SyntaxFactory.Key(string)"/> checks it.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="key"/> cannot be written as a key.</exception>
@@ -104,7 +107,7 @@ public sealed class IniPropertySyntax : IniEntrySyntax
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var options = (Parent as IniDocumentSyntax)?.Options ?? SyntaxFactory.StrictOptions;
+        var options = DialectOptions ?? SyntaxFactory.StrictOptions;
         var token = SyntaxFactory.TryKey(key, options) ?? throw new ArgumentException($"'{key}' cannot be written as an INI key.", nameof(key));
         return WithKeyToken(token.WithTriviaFrom(KeyToken));
     }
@@ -116,9 +119,10 @@ public sealed class IniPropertySyntax : IniEntrySyntax
     /// <summary>Returns this property with a new value, keeping the trivia around the old one.</summary>
     /// <remarks>
     /// <para>
-    /// In a document, the value is written the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), and
-    /// quoted only when those options require it. A property that is not part of a document has no options to go by, so
-    /// its value is quoted as <see cref="SyntaxFactory.Value(string)"/> quotes it.
+    /// The value is written the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), and quoted only when
+    /// those options require it. A property an edit returned keeps the options of the document it comes from, so edits can
+    /// be chained. A property built without options is quoted as <see cref="SyntaxFactory.Value(string)"/> quotes it, until
+    /// it goes into a document, which writes it the way it reads it.
     /// </para>
     /// <para>
     /// A value with line breaks continues on the lines below the key, which only a document read with
@@ -137,17 +141,19 @@ public sealed class IniPropertySyntax : IniEntrySyntax
     {
         ArgumentNullException.ThrowIfNull(value);
 
+        return WithValue(value, DialectOptions ?? SyntaxFactory.StrictOptions);
+    }
+
+    /// <summary>Gets the options to write this property for: those of its document, or of the one it comes from, or <see langword="null"/> when it was built without any.</summary>
+    private IniParseOptions? DialectOptions
+        => (Parent as IniDocumentSyntax)?.SpecifiedOptions ?? ((Green.IniPropertySyntax)Green).Options ?? (Parent as IniDocumentSyntax)?.Options;
+
+    /// <summary>Returns this property with a new value, written for <paramref name="options"/>.</summary>
+    internal IniPropertySyntax WithValue(string value, IniParseOptions options)
+    {
         var separator = SeparatorToken.IsMissing ? SyntaxFactory.Token(SyntaxKind.EqualsToken) : SeparatorToken;
         var oldFirst = ValueToken;
         var oldContinuations = ContinuationTokens;
-        if (Parent is not IniDocumentSyntax document)
-        {
-            var token = SyntaxFactory.Value(value).WithTriviaFrom(oldFirst);
-            EnsureReadsBack(token, SyntaxFactory.StrictOptions, isContinuation: false, value, nameof(value));
-            return Update(KeyToken, separator, token, default);
-        }
-
-        var options = document.Options;
         var endOfLine = SyntaxFactory.GetEndOfLine(this);
         var indentation = oldContinuations.Count > 0 ? GetIndentation(oldContinuations[0].LeadingTrivia) : GetIndentation(KeyToken.IsMissing ? SeparatorToken.LeadingTrivia : KeyToken.LeadingTrivia) + "    ";
         var (first, continuations) = SyntaxFactory.ValueLines(value, options, indentation, endOfLine, nameof(value));
@@ -278,7 +284,8 @@ public sealed class IniPropertySyntax : IniEntrySyntax
             indentation = item.IsKind(SyntaxKind.WhitespaceTrivia) ? indentation + item.ToFullString() : "";
         }
 
-        return indentation.Replace("\uFEFF", "", StringComparison.Ordinal);
+        // In the git dialect, a carriage return on its own is whitespace, which does not indent.
+        return indentation.Replace("\uFEFF", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal);
     }
 
     internal override SyntaxNode? GetNodeSlot(int index) => null;

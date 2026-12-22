@@ -27,6 +27,15 @@ internal sealed class LanguageParser
     private GreenToken _current;
     private LexerMode _currentMode;
     private int _currentFullStart;
+
+    // The current token read the other way, once it was: the arrays and inline tables that end at a token each ask for it
+    // in the mode they read, and would read all the comments in front of it again.
+    private GreenToken? _currentInOtherMode;
+
+    // Whether the line at this position starts an entry. The answer does not depend on the array or inline table that
+    // asks, and each of the ones that are open does.
+    private int _entryCheckPosition = -1;
+    private bool _entryCheckResult;
     private int _previousTokenTextEnd;
     private bool _previousTokenEndedTheLine = true;
     private int _depth;
@@ -84,6 +93,7 @@ internal sealed class LanguageParser
             if (CurrentKind != SyntaxKind.EndOfFileToken && !_previousTokenEndedTheLine)
             {
                 EnsureMode(LexerMode.Key);
+                entries[^1] = ((TomlEntrySyntax)entries[^1]!).WithSkippedTextOnItsLine();
                 entries.Add(ParseRestOfLine(entry is TomlTableSyntax ? "a table header" : "a key/value pair"));
             }
         }
@@ -559,7 +569,7 @@ internal sealed class LanguageParser
         }
 
         var tokens = ReadRestOfLine();
-        var node = new TomlSkippedTextSyntax(SyntaxFactory.ListNode(tokens));
+        var node = new TomlSkippedTextSyntax(SyntaxFactory.ListNode(tokens), isRestOfLine: false);
 
         return (TomlSkippedTextSyntax)Finish(node, start, mark);
     }
@@ -572,7 +582,7 @@ internal sealed class LanguageParser
         AddErrorAtCurrentToken(TomlDiagnosticDescriptors.ExpectedEndOfLine, entryDescription);
 
         var tokens = ReadRestOfLine();
-        var node = new TomlSkippedTextSyntax(SyntaxFactory.ListNode(tokens));
+        var node = new TomlSkippedTextSyntax(SyntaxFactory.ListNode(tokens), isRestOfLine: true);
 
         return (TomlSkippedTextSyntax)Finish(node, start, mark);
     }
@@ -597,6 +607,7 @@ internal sealed class LanguageParser
         _lexer.Position = _currentFullStart + eaten.FullWidth;
         _current = _lexer.Lex(nextMode);
         _currentMode = nextMode;
+        _currentInOtherMode = null;
         _currentFullStart = _lexer.Position - _current.FullWidth;
 
         return eaten;
@@ -618,8 +629,18 @@ internal sealed class LanguageParser
         if (_currentMode == mode)
             return;
 
-        _lexer.Position = _currentFullStart;
-        _current = _lexer.Lex(mode);
+        var current = _current;
+        if (_currentInOtherMode is not null)
+        {
+            _current = _currentInOtherMode;
+        }
+        else
+        {
+            _lexer.Position = _currentFullStart;
+            _current = _lexer.Lex(mode);
+        }
+
+        _currentInOtherMode = current;
         _currentMode = mode;
     }
 
@@ -637,6 +658,18 @@ internal sealed class LanguageParser
     /// a line such as <c>[3, 4]</c> in an array is an element that lacks the comma before it, not a header.
     /// </remarks>
     private bool LooksLikeStartOfEntry()
+    {
+        if (_entryCheckPosition != _currentFullStart)
+        {
+            _entryCheckResult = ReadStartOfEntry();
+            _entryCheckPosition = _currentFullStart;
+        }
+
+        return _entryCheckResult;
+    }
+
+    /// <summary>Reads the current line to tell whether it is a table header, or starts with <c>key =</c>, and goes back to where it was.</summary>
+    private bool ReadStartOfEntry()
     {
         var savedPosition = _lexer.Position;
         try

@@ -26,24 +26,43 @@ public sealed class SourceText
         return new SourceText(text);
     }
 
-    /// <summary>
-    /// Applies <paramref name="changes"/> from the end of the text backwards, so the spans of the changes that come
-    /// earlier in the text stay valid. A change reaching past the end of the text is ignored.
-    /// </summary>
+    /// <summary>Returns this text with <paramref name="changes"/> applied to it.</summary>
+    /// <remarks>
+    /// <para>
+    /// The span of every change is a span of this text, whatever the other changes do, so the changes can come in any order.
+    /// A change reaching past the end of this text is ignored.
+    /// </para>
+    /// <para>
+    /// The texts inserted at the same position are written in the order they are given, and before the text of a change that
+    /// replaces what follows that position.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Two of the changes overlap.</exception>
     public SourceText WithChanges(IEnumerable<TextChange> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
 
-        var updatedText = Text;
-        foreach (var change in changes.OrderByDescending(change => change.Span.Start))
-        {
-            if (change.Span.End > updatedText.Length)
-                continue;
+        // The sort is stable, and puts an insertion before the change that replaces the text at the same position
+        var ordered = changes.Where(change => change.Span.End <= Text.Length).OrderBy(change => change.Span).ToArray();
+        if (ordered.Length == 0)
+            return this;
 
-            updatedText = string.Concat(updatedText.AsSpan(0, change.Span.Start), change.NewText, updatedText.AsSpan(change.Span.End));
+        var result = new StringBuilder(Text.Length);
+        var position = 0;
+        foreach (var change in ordered)
+        {
+            if (change.Span.Start < position)
+                throw new ArgumentException($"The change at {change.Span} overlaps another change.", nameof(changes));
+
+            result.Append(Text, position, change.Span.Start - position);
+            result.Append(change.NewText);
+            position = change.Span.End;
         }
 
-        return new SourceText(updatedText);
+        result.Append(Text, position, Text.Length - position);
+
+        return new SourceText(result.ToString());
     }
 
     /// <summary>Gets the line containing the specified character position.</summary>
@@ -124,6 +143,15 @@ public sealed class SourceText
 
         var maxSuffix = Math.Min(oldSpan.Length, newSpan.Length) - prefix;
         var suffix = 0;
+
+        // Whole blocks first: comparing them is vectorized
+        const int BlockLength = 256;
+        while (maxSuffix - suffix >= BlockLength
+            && oldSpan.Slice(oldSpan.Length - suffix - BlockLength, BlockLength).SequenceEqual(newSpan.Slice(newSpan.Length - suffix - BlockLength, BlockLength)))
+        {
+            suffix += BlockLength;
+        }
+
         while (suffix < maxSuffix && oldSpan[^(suffix + 1)] == newSpan[^(suffix + 1)])
         {
             suffix++;
@@ -152,20 +180,12 @@ public sealed class SourceText
         var lines = new List<TextLine>();
         var lineNumber = 0;
         var lineStart = 0;
-        var index = 0;
-        while (index < text.Length)
+        while (text.AsSpan(lineStart).IndexOfAny('\r', '\n') is var length and >= 0)
         {
-            var lineBreakLength = GetLineBreakLength(text, index);
-            if (lineBreakLength == 0)
-            {
-                index++;
-                continue;
-            }
-
-            lines.Add(new TextLine(lineNumber, lineStart, index, text[lineStart..index]));
+            var lineEnd = lineStart + length;
+            lines.Add(new TextLine(lineNumber, lineStart, lineEnd, text[lineStart..lineEnd]));
             lineNumber++;
-            index += lineBreakLength;
-            lineStart = index;
+            lineStart = lineEnd + GetLineBreakLength(text, lineEnd);
         }
 
         lines.Add(new TextLine(lineNumber, lineStart, text.Length, text[lineStart..]));

@@ -118,7 +118,7 @@ public sealed class LanguageToolTests(ITestOutputHelper testOutputHelper)
     public async Task Dump_ReadsTheStandardInput()
     {
         var console = new ConsoleHelper(testOutputHelper);
-        var exitCode = await Program.MainImpl(["syntax", "--language", "json"], console.ConfigureConsole, new StringReader(JsonSample));
+        var exitCode = await Program.MainImpl(["syntax", "--language", "json", "--node-text"], console.ConfigureConsole, new StringReader(JsonSample));
 
         Assert.Equal(0, exitCode);
         using var document = JsonDocument.Parse(console.Output);
@@ -249,11 +249,73 @@ public sealed class LanguageToolTests(ITestOutputHelper testOutputHelper)
     public async Task Dump_EverySpanSlicesBackToItsOwnText(string language, string text)
     {
         var console = new ConsoleHelper(testOutputHelper);
-        var exitCode = await Program.MainImpl(["syntax", "--language", language], console.ConfigureConsole, new StringReader(text));
+        var exitCode = await Program.MainImpl(["syntax", "--language", language, "--node-text"], console.ConfigureConsole, new StringReader(text));
 
         Assert.Equal(0, exitCode);
         using var document = JsonDocument.Parse(console.Output);
         AssertSpansMatchText(document.RootElement.GetProperty("root"), text);
+    }
+
+    [Theory]
+    [InlineData(new byte[0])]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF })]
+    public async Task StandardInput_IsDecodedAsUtf8(byte[] byteOrderMark)
+    {
+        using var stream = new MemoryStream([.. byteOrderMark, .. "\"h\u00E9llo \U0001F600\""u8]);
+        using var reader = Program.CreateInputReader(stream);
+
+        Assert.Equal("\"h\u00E9llo \U0001F600\"", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task StandardInput_WithAUtf16ByteOrderMark()
+    {
+        using var stream = new MemoryStream([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("\"h\u00E9llo\"")]);
+        using var reader = Program.CreateInputReader(stream);
+
+        Assert.Equal("\"h\u00E9llo\"", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Dump_SizeIsLinearInTheDepth()
+    {
+        var small = await GetOutputLength(depth: 200);
+        var large = await GetOutputLength(depth: 800);
+
+        Assert.True(large < small * 5, string.Create(CultureInfo.InvariantCulture, $"{small} characters for 200 levels, {large} for 800"));
+
+        async Task<int> GetOutputLength(int depth)
+        {
+            var console = new ConsoleHelper(testOutputHelper);
+            var text = new string('[', depth) + new string(']', depth);
+            Assert.Equal(0, await Program.MainImpl(["syntax", "--language", "json"], console.ConfigureConsole, new StringReader(text)));
+
+            return console.Output.Length;
+        }
+    }
+
+    [Fact]
+    public async Task Dump_NoTextWinsOverNodeText()
+    {
+        var console = new ConsoleHelper(testOutputHelper);
+        var exitCode = await Program.MainImpl(["syntax", "--language", "json", "--no-text", "--node-text"], console.ConfigureConsole, new StringReader(JsonSample));
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("\"text\"", console.Output);
+    }
+
+    [Fact]
+    public async Task Dump_OutputFileCanBeTheInputFile()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var path = await temporaryDirectory.CreateTextFileAsync("sample.json", JsonSample + new string(' ', 10_000), TestContext.Current.CancellationToken);
+
+        var console = new ConsoleHelper(testOutputHelper);
+        var exitCode = await Program.MainImpl(["syntax", "--input", path, "--output", path, "--no-trivia", "--no-spans"], console.ConfigureConsole);
+
+        Assert.Equal(0, exitCode);
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal("json", document.RootElement.GetProperty("language").GetString());
     }
 
     [Theory]

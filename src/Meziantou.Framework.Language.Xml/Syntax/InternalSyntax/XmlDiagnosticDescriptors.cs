@@ -43,6 +43,7 @@ internal static class XmlDiagnosticDescriptors
     public static readonly DiagnosticDescriptor MissingWhitespaceBeforeAttribute = Error("XML0010", "Missing whitespace before attribute", "Attribute '{0}' must be separated from what precedes it by whitespace.");
 
     public static readonly DiagnosticDescriptor UnterminatedDocumentType = Error("XML0011", "Unterminated document type declaration", "Unterminated document type declaration.");
+    public static readonly DiagnosticDescriptor UnterminatedInternalSubset = Error("XML0011", "Unterminated internal subset", "The internal subset of the document type declaration is missing its closing ']'.");
     public static readonly DiagnosticDescriptor UnterminatedProcessingInstruction = Error("XML0012", "Unterminated processing instruction", "Unterminated processing instruction.");
 
     public static readonly DiagnosticDescriptor MisplacedDeclaration = Error("XML0013", "Misplaced XML declaration", "The XML declaration is only allowed at the very start of the document.");
@@ -85,6 +86,16 @@ internal static class XmlDiagnosticDescriptors
     public static readonly DiagnosticDescriptor DocumentTypeCase = Error("XML0018", "Invalid document type declaration", "The document type declaration must be written '<!DOCTYPE', not '{0}'.");
     public static readonly DiagnosticDescriptor MissingDocumentTypeName = Error("XML0018", "Missing document type name", "The document type declaration must name the root element.");
     public static readonly DiagnosticDescriptor MissingWhitespaceInDocumentType = Error("XML0018", "Missing whitespace in document type declaration", "'<!DOCTYPE' must be followed by whitespace.");
+    public static readonly DiagnosticDescriptor InvalidDocumentTypeName = Error("XML0018", "Invalid document type name", "'{0}' is not a valid name.");
+    public static readonly DiagnosticDescriptor MissingExternalIdentifier = Error("XML0018", "Missing external identifier", "'{0}' must be followed by the quoted identifiers of the external subset: 'SYSTEM \"uri\"' or 'PUBLIC \"id\" \"uri\"'.");
+    public static readonly DiagnosticDescriptor InvalidPublicIdentifier = Error("XML0018", "Invalid public identifier", "This character is not allowed in a public identifier.");
+    public static readonly DiagnosticDescriptor MissingWhitespaceBeforeText = Error("XML0018", "Missing whitespace in document type declaration", "'{0}' must be separated from what precedes it by whitespace.");
+    public static readonly DiagnosticDescriptor UnexpectedTextInDocumentType = Error("XML0018", "Unexpected text in document type declaration", "Unexpected '{0}' in the document type declaration.");
+    public static readonly DiagnosticDescriptor UnexpectedTextInInternalSubset = Error("XML0018", "Unexpected text in internal subset", "Unexpected '{0}' in the internal subset of the document type declaration.");
+    public static readonly DiagnosticDescriptor UnknownMarkupDeclaration = Error("XML0018", "Unknown markup declaration", "'{0}' does not start a declaration of the internal subset: '<!ENTITY', '<!ELEMENT', '<!ATTLIST' or '<!NOTATION'.");
+    public static readonly DiagnosticDescriptor MissingWhitespaceAfterKeyword = Error("XML0018", "Missing whitespace in markup declaration", "'{0}' must be followed by whitespace.");
+    public static readonly DiagnosticDescriptor UnterminatedLiteral = Error("XML0018", "Unterminated literal", "This literal is missing its closing quote.");
+    public static readonly DiagnosticDescriptor UnterminatedMarkupDeclaration = Error("XML0018", "Unterminated markup declaration", "The '{0}' declaration is missing its closing '>'.");
 
     private static DiagnosticDescriptor Error(string id, string title, string messageFormat) => new(id, title, messageFormat, DiagnosticSeverity.Error);
 }

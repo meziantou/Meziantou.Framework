@@ -618,4 +618,62 @@ public sealed class PowerShellQuotingTests
     {
         Assert.Equal(expected, FirstArgument(argumentText).Value);
     }
+
+    [Theory]
+    [InlineData("${a`}b}", "a}b")]
+    [InlineData("${ab`nc}", "ab\nc")]
+    [InlineData("${{a}", "{a")]
+    [InlineData("${a b}", "a b")]
+    public void BracedVariableName_ResolvesItsEscapes(string text, string expected)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+
+        Assert.Equal(expected, Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellVariableExpressionSyntax>()).Name);
+    }
+
+    [Fact]
+    public void SpecialVariablesInAString_AreExpanded()
+    {
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("cmd \"$? $$ $^ $$a\"", ShellDialect.PowerShellCore));
+
+        Assert.Null(Assert.Single(command.Arguments).Value);
+        Assert.Equal(["?", "$", "^", "$"], command.DescendantNodes().OfType<PowerShellVariableExpressionSyntax>().Select(variable => variable.Name));
+    }
+
+    [Fact]
+    public void InvokedName_IsTheCommandThatRuns()
+    {
+        #region ShellCommand_InvokedNameValue
+        var direct = (ShellCommandSyntax)ShellSyntaxTree.ParseCommand("Remove-Item a.txt", ShellDialect.PowerShellCore);
+        var invoked = (ShellCommandSyntax)ShellSyntaxTree.ParseCommand("& 'Remove-Item' a.txt", ShellDialect.PowerShellCore);
+
+        // The call operator is the first word of the command
+        Assert.Equal("Remove-Item", direct.NameValue);
+        Assert.Equal("&", invoked.NameValue);
+
+        // InvokedNameValue skips it
+        Assert.Equal("Remove-Item", direct.InvokedNameValue);
+        Assert.Equal("Remove-Item", invoked.InvokedNameValue);
+        Assert.Equal("&", invoked.InvocationOperator.Text);
+        #endregion
+
+        Assert.False(direct.InvocationOperator.IsPresent());
+        Assert.Same(direct.Name, direct.InvokedName);
+
+        // In the POSIX shells, `.` is a command like any other.
+        var posix = (ShellCommandSyntax)ShellSyntaxTree.ParseCommand(". ./a.sh", ShellDialect.Bash);
+        Assert.False(posix.InvocationOperator.IsPresent());
+        Assert.Equal(".", posix.InvokedNameValue);
+    }
+
+    [Theory]
+    [InlineData("a,b", true)]
+    [InlineData("'a','b'", true)]
+    [InlineData("a, b", true)]
+    [InlineData("'a,b'", false)]
+    [InlineData("a", false)]
+    public void IsArray_TellsAnArrayFromAString(string argumentText, bool expected)
+    {
+        Assert.Equal(expected, FirstArgument(argumentText).IsArray);
+    }
 }

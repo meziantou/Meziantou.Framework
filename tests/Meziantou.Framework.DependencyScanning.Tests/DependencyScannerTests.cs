@@ -1097,6 +1097,27 @@ public sealed class DependencyScannerTests
     }
 
     [Theory]
+    [InlineData(new int[] { 0xD800 })]
+    [InlineData(new int[] { 'a', 0xDC00, 'b' })]
+    [InlineData(new int[] { 0xD83D, 0xDE00, 0xD83D })]
+    [InlineData(new int[] { 0xDE00, 0xD83D })]
+    public async Task JsonLocation_Update_RejectsUnpairedSurrogates(int[] characters)
+    {
+        var newValue = string.Concat(characters.Select(character => (char)character));
+        await using var directory = TemporaryDirectory.Create();
+        var filePath = directory.GetFullPath("package.json");
+        const string Original = "{\"version\":\"1.0.0\"}";
+        await File.WriteAllTextAsync(filePath, Original, XunitCancellationToken);
+
+        var location = new JsonLocation(FileSystem.Instance, filePath, "$['version']", -1, -1);
+        await Assert.ThrowsAsync<ArgumentException>(nameof(newValue), () => location.UpdateAsync("1.0.0", newValue, XunitCancellationToken));
+        Assert.Equal(Original, await File.ReadAllTextAsync(filePath, XunitCancellationToken));
+
+        await location.UpdateAsync("1.0.0", "\U0001F600", XunitCancellationToken);
+        Assert.Equal("{\"version\":\"\U0001F600\"}", await File.ReadAllTextAsync(filePath, XunitCancellationToken));
+    }
+
+    [Theory]
     [InlineData(0x0)]
     [InlineData(0x1)]
     [InlineData(0x1F)]

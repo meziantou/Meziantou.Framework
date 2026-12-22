@@ -1,3 +1,4 @@
+using Meziantou.Framework.Language.InternalSyntax;
 using Meziantou.Framework.Language.Tests.TestLanguage;
 
 namespace Meziantou.Framework.Language.Tests;
@@ -464,5 +465,82 @@ public sealed class SyntaxTreeInvariantTests
                 }
             }
         }
+    }
+
+    /// <summary>A node without a token starts where the next one does, so looking for it by position finds the wrong one first.</summary>
+    [Fact]
+    public void SteppingOverNodesWithoutWidth_VisitsEveryToken()
+    {
+        var empty = new TestGreen.Atom(identifierToken: null);
+        var missing = new TestGreen.Atom(TestGreen.Token(TestSyntaxKind.IdentifierToken, "", isMissing: true));
+        var a = new TestGreen.Atom(TestGreen.Token(TestSyntaxKind.IdentifierToken, "a"));
+        GreenNode?[] items = [empty, missing, a, missing, empty, missing, a, empty, missing];
+        var block = new TestGreen.Block(TestGreen.Token(TestSyntaxKind.OpenBracketToken, "["), InternalSyntax.SyntaxList.ListNode(items), TestGreen.Token(TestSyntaxKind.CloseBracketToken, "", isMissing: true));
+        var root = new TestGreen.Root(block, TestGreen.Token(TestSyntaxKind.EndOfFileToken, "")).CreateRed();
+        var expected = root.DescendantTokens().ToArray();
+
+        var forward = new List<SyntaxToken>();
+        for (var token = root.GetFirstToken(); token.RawKind != 0; token = token.GetNextToken())
+        {
+            forward.Add(token);
+        }
+
+        var backward = new List<SyntaxToken>();
+        for (var token = root.GetLastToken(); token.RawKind != 0; token = token.GetPreviousToken())
+        {
+            backward.Insert(0, token);
+        }
+
+        Assert.HasCount(9, expected);
+        Assert.Equal(expected, forward);
+        Assert.Equal(expected, backward);
+    }
+
+    [Theory]
+    [MemberData(nameof(Documents))]
+    public void GetFirstToken_IsTheFirstDescendantToken_WhateverOrderTheNodesAreAskedIn(string text)
+    {
+        var topDown = TestSyntax.ParseRoot(text).DescendantNodesAndSelf().ToArray();
+        var bottomUp = TestSyntax.ParseRoot(text).DescendantNodesAndSelf().Reverse().ToArray();
+        foreach (var node in topDown.Concat(bottomUp))
+        {
+            Assert.Equal(node.DescendantTokens().FirstOrDefault(), node.GetFirstToken());
+            Assert.Equal(node.DescendantTokens().FirstOrDefault(), node.GetFirstToken());
+            Assert.Equal(node.DescendantTokens().LastOrDefault(), node.GetLastToken());
+        }
+    }
+
+    [Theory]
+    [InlineData("(a,b,c)", "(a,b,c)")]
+    [InlineData("(a,b,c)", "(a,z,c)", "3,1:z")]
+    [InlineData("(a,b,c)", "(x,b,yy)", "1,1:x", "5,1:yy")]
+    [InlineData("(a, b ,c)", "(a, z ,c)", "4,1:z")]
+    [InlineData("(a,b,c)", "(a,b,c,d)", "6,0:,d")]
+    [InlineData("(a,b,c,d)", "(a,d)", "3,4:")]
+    [InlineData("((a,b),(c,d))", "((a,b),(c,d,e))", "11,0:,e")]
+    [InlineData("(a,b)", "[a b]", "0,5:[a b]")]
+    [InlineData("", "(a)", "0,0:(a)")]
+    public void GetChanges_BetweenTreesThatShareNothing_ReportsOnlyTheTokensThatDiffer(string oldText, string newText, params string[] expected)
+    {
+        var changes = Syntax.SyntaxDiffer.GetChanges(TestSyntax.ParseRoot(oldText), TestSyntax.ParseRoot(newText));
+
+        Assert.Equal(newText, SourceText.From(oldText).WithChanges(changes).Text);
+        Assert.Equal(expected, changes.Select(change => $"{change.Span.Start},{change.Span.Length}:{change.NewText}"));
+    }
+
+    [Fact]
+    public void GetChanges_JoinsManyChangesWithoutCopyingThemForEachOne()
+    {
+        var oldRoot = TestSyntax.ParseRoot("[" + string.Concat(Enumerable.Repeat("a\n", 8000)) + "]");
+        var newRoot = TestSyntax.ParseRoot("[" + string.Concat(Enumerable.Repeat("b ", 8000)) + "]");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var change = Assert.Single(Syntax.SyntaxDiffer.GetChanges(oldRoot, newRoot));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(new TextSpan(1, 16_000), change.Span);
+
+        // Building the text again for each token allocates more than 200 MB
+        Assert.InRange(allocated, 0, 20_000_000);
     }
 }

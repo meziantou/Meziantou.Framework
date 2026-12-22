@@ -111,6 +111,28 @@ public sealed class RegexNetDifferentialTests
     }
 
     /// <summary>
+    /// Under ECMAScript a reference is the longest run of digits that can be a group, and the digits after it are ordinary text.
+    /// </summary>
+    [Theory]
+    [InlineData(@"(a)\1", @"\1", "aa")]
+    [InlineData(@"(a)\12", @"\1", "aa2")]
+    [InlineData(@"(a)\123", @"\1", "aa23")]
+    [InlineData(@"(a)\4294967297", null, "a\"94967297")]
+    [InlineData(@"(a)\14294967297", @"\1", "aa4294967297")]
+    [InlineData(@"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10", @"\10", "abcdefghijj")]
+    [InlineData(@"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\110", @"\11", "abcdefghija0")]
+    [InlineData(@"(a)(?<13>b)\12", @"\12", "aba")]
+    [InlineData(@"\1(a)", null, "\u0001a")]
+    public void EcmaScriptBackreferences_StopWhereTheRuntimeStops(string pattern, string? reference, string match)
+    {
+        Assert.Equal(match, SysRegex.Match(match, pattern, SysRegexOptions.ECMAScript, TimeSpan.FromSeconds(5)).Value);
+
+        var tree = RegexSyntaxAssert.TextIsFaithful(pattern, new RegexParseOptions(RegexDialect.Net) { PatternOptions = RegexPatternOptions.EcmaScript });
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(reference is null ? [] : [reference], tree.GetRoot().DescendantNodes().OfType<RegexBackreferenceSyntax>().Select(node => node.ToString()));
+    }
+
+    /// <summary>
     /// The group numbers and names the parser reports must be the ones the engine assigns, which the engine will say.
     /// </summary>
     [Fact]

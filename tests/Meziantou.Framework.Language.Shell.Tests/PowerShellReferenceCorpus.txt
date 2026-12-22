@@ -1,0 +1,3566 @@
+a > b	cmd['a'] <1>'b'>
+> b	cmd['>']['b']
+>b c	cmd['>']['b']['c']
+1> b	#1 <1>'b'>
+echo 1>b	cmd['echo'] <1>'b'>
+echo a 2>&1 3>&1	cmd['echo']['a'] <2>&1> <3>&1>
+echo a >&1	error
+echo a >&2	error
+echo a 1>&2	error
+echo a 2>&3	error
+echo a *>b	cmd['echo']['a'] <*>'b'>
+echo a *>&1	cmd['echo']['a'] <*>&1>
+echo a > b > c	error
+echo a 2> b 2> c	error
+echo a < b	error
+echo a 12>b	cmd['echo']['a']['12>b']
+echo a>b	cmd['echo']['a>b']
+echo $a>b	cmd['echo']["$'a'"]
+echo $a.b>f	cmd['echo'][$'a'.'b'] <1>'f'>
+echo 'a'2>&1	cmd['echo']['a'] <2>&1>
+echo (1)2>&1	cmd['echo'][(#1)] <2>&1>
+echo a > b,c	error
+echo a > (b)	cmd['echo']['a'] <1>(cmd['b'])>
+echo a > $b.c d	cmd['echo']['a']['d'] <1>$'b'.'c'>
+echo a > b#c	cmd['echo']['a'] <1>'b#c'>
+echo a > 'b'c	cmd['echo']['a']['c'] <1>'b'>
+echo a >	error
+echo a 2>	error
+echo a 2>$null	cmd['echo']['a'] <2>$'null'>
+echo a 2>b.txt c	cmd['echo']['a']['c'] <2>'b.txt'>
+echo --	cmd['echo'][-'-']
+echo -- -a	cmd['echo'][-'-']['-a']
+echo -a	cmd['echo'][-'a']
+echo -a -- -b -- c	cmd['echo'][-'a'][-'-']['-b']['--']['c']
+echo --a	cmd['echo']['--a']
+-- a	error
+echo - a	cmd['echo']['-']['a']
+echo -	cmd['echo']['-']
+echo -a.b	cmd['echo'][-'a']['.b']
+echo -a[0]	cmd['echo'][-'a']['[0]']
+echo -a(1)	cmd['echo'][-'a'][(#1)]
+echo -a{1}	cmd['echo'][-'a'][{#1}]
+echo -a"b"	cmd['echo']['-ab']
+echo -a'b'c	cmd['echo']['-abc']
+echo -a`b	cmd['echo'][-'a`b']
+echo -a$b	cmd['echo'][-'a$b']
+echo -a=b	cmd['echo'][-'a=b']
+echo -a#b	cmd['echo'][-'a#b']
+echo -a:	error
+echo -a::b	cmd['echo'][-'a':':b']
+echo -a:b:c	cmd['echo'][-'a':'b:c']
+echo -a:'b'c	cmd['echo'][-'a':'b']['c']
+echo -a:$b.c	cmd['echo'][-'a':$'b'.'c']
+echo -a:b,c	cmd['echo'][-'a':['b','c']]
+echo -a: b,c d	cmd['echo'][-'a':['b','c']]['d']
+echo -a:,b	error
+echo -a: #c	error
+echo -a:\nb	error
+echo -1	cmd['echo']['-1']
+echo -1.5	cmd['echo']['-1.5']
+echo -.5	cmd['echo']['-.5']
+echo +1	cmd['echo']['+1']
+echo 1	cmd['echo'][#1]
+echo 1.a	cmd['echo']['1.a']
+echo 1kb	cmd['echo'][#1kb]
+echo 1,2	cmd['echo'][[#1,#2]]
+echo -1a	cmd['echo']['-1a']
+echo 1..3	cmd['echo']['1..3']
+echo $a..b	cmd['echo'][$'a']['..b']
+echo $a.	cmd['echo'][$'a']['.']
+echo $a. b	cmd['echo'][$'a']['.']['b']
+echo $a.b.	cmd['echo'][$'a'.'b']['.']
+echo $a::b	cmd['echo'][$'a'::'b']
+echo $a[0]	cmd['echo'][$'a'[#0]]
+echo $a [0]	cmd['echo'][$'a']['[0]']
+echo $a.b[0]c	cmd['echo'][$'a'.'b'[#0]]['c']
+echo $a.b()c	cmd['echo'][$'a'.'b'()]['c']
+echo $a.b (1)	cmd['echo'][$'a'.'b'][(#1)]
+echo $a.b{1}	cmd['echo'][$'a'.'b'({#1})]
+echo $a"b"	cmd['echo']["$'a'"]
+echo $a'b'	cmd['echo']["$'a'"]
+echo $a#b	cmd['echo']["$'a'"]
+echo $a`b	cmd['echo']["$'a'"]
+echo $a/b.c	cmd['echo']["$'a'"]
+echo $a.b/c	cmd['echo'][$'a'.'b']['/c']
+echo $a.b"c"	cmd['echo'][$'a'.'b']['c']
+echo $a(1)	cmd['echo'][$'a'][(#1)]
+echo $a{1}	cmd['echo'][$'a'][{#1}]
+echo ${a}b	cmd['echo']["$'a'"]
+echo ${a}.b	cmd['echo'][$'a'.'b']
+echo ${a}?.b	cmd['echo']["$'a'"]
+echo $a?.b	cmd['echo'][$'a?'.'b']
+echo $a+1	cmd['echo']["$'a'"]
+echo $a:b	cmd['echo'][$'a:b']
+echo $a$b	cmd['echo']["$'a',$'b'"]
+echo $a,$b	cmd['echo'][[$'a',$'b']]
+echo $a.b,$c.d	cmd['echo'][[$'a'.'b',$'c'.'d']]
+echo $a.$b	cmd['echo'][$'a'.$'b']
+echo $a.'b'	cmd['echo'][$'a'.'b']
+echo $a.(b)	cmd['echo'][$'a'.(cmd['b'])]
+echo $a++	cmd['echo']["$'a'"]
+echo $a.b++	cmd['echo'][$'a'.'b']['++']
+echo $	cmd['echo']['$']
+echo $.a	cmd['echo']['$.a']
+echo a$	cmd['echo']['a$']
+echo $$a	cmd['echo']["$'$'"]
+echo $?a	cmd['echo']["$'?'"]
+echo $^a	cmd['echo']["$'^'"]
+echo $_a	cmd['echo'][$'_a']
+echo $-a	cmd['echo']['$-a']
+echo @a	cmd['echo'][@'a']
+echo @a.b	error
+echo @a[0]	error
+echo @ab c	cmd['echo'][@'ab']['c']
+echo a@(1)	cmd['echo']['a@'][(#1)]
+echo @(1)b	cmd['echo'][@({#1})]['b']
+echo @(1).b	cmd['echo'][@({#1}).'b']
+echo @{a=1}.b	cmd['echo'][@{'a'=#1}.'b']
+echo @{a=1}b	cmd['echo'][@{'a'=#1}]['b']
+echo {1}.b	cmd['echo'][{#1}.'b']
+echo {1}b	cmd['echo'][{#1}]['b']
+echo [int]	cmd['echo']['[int]']
+echo [int]::x	cmd['echo']['[int]::x']
+echo [int](1)	cmd['echo']['[int]'][(#1)]
+echo (1).b	cmd['echo'][(#1).'b']
+echo (1)[0]	cmd['echo'][(#1)[#0]]
+echo (1)::b	cmd['echo'][(#1)::'b']
+echo 'a'.b	cmd['echo']['a'.'b']
+echo 'a'[0]	cmd['echo']['a'[#0]]
+echo 'a'::b	cmd['echo']['a'::'b']
+echo 'a'.b()	cmd['echo']['a'.'b'()]
+echo 'a'. b	cmd['echo']['a']['.']['b']
+echo "a".b"c"	cmd['echo']['a'.'b']['c']
+echo a'b'.c	cmd['echo']['ab.c']
+echo . a	cmd['echo']['.']['a']
+echo .. a	cmd['echo']['..']['a']
+echo ... a	cmd['echo']['...']['a']
+echo ./a	cmd['echo']['./a']
+echo .(1)	cmd['echo']['.'][(#1)]
+echo .{1}	cmd['echo']['.'][{#1}]
+echo =	cmd['echo']['=']
+echo = a	cmd['echo']['=']['a']
+echo =a	cmd['echo']['=a']
+echo %{1}	cmd['echo']['%'][{#1}]
+echo !a	cmd['echo']['!a']
+echo !$a	cmd['echo']["$'a'"]
+echo ! a	cmd['echo']['!']['a']
+echo ?	cmd['echo']['?']
+echo :a	cmd['echo'][':a']
+echo ::a	cmd['echo']['::a']
+echo : a	cmd['echo'][':']['a']
+echo a?b:c	cmd['echo']['a?b:c']
+echo a??b	cmd['echo']['a??b']
+echo ??	cmd['echo']['??']
+echo ??=	cmd['echo']['??=']
+echo ;	cmd['echo']
+echo ]	cmd['echo'][']']
+echo a]	cmd['echo']['a]']
+echo *	cmd['echo']['*']
+echo **	cmd['echo']['**']
+echo +	cmd['echo']['+']
+echo ++	cmd['echo']['++']
+echo ++$a	cmd['echo']["$'a'"]
+echo /	cmd['echo']['/']
+echo \\	cmd['echo']['\u005c']
+echo ~	cmd['echo']['~']
+echo <	error
+echo a<b	cmd['echo']['a<b']
+echo 1<b	cmd['echo']['1<b']
+echo a <b	error
+echo a<#b#>	cmd['echo']['a<#b#>']
+echo a <#b#>c	cmd['echo']['a']['c']
+echo (1)<#b#>c	cmd['echo'][(#1)]['c']
+echo a#b	cmd['echo']['a#b']
+echo (1)#b	cmd['echo'][(#1)]
+echo a\u00a0b	cmd['echo']['a']['b']
+a(1)b	cmd['a'][(#1)]['b']
+a{1}{2}	cmd['a'][{#1}][{#2}]
+a,b	error
+a, b	error
+$a.b c	error
+$a b	error
+$a#b	$'a'
+$a(1)	error
+'iex' x	error
+'iex'	'iex'
+"iex$x" a	error
+i'e'x a	cmd['iex']['a']
+i"e$x"x a	cmd['ie$xx']['a']
+i"e$(foo)"x a	cmd['ie$(foo)x']['a']
+a$(foo b) c	cmd['a$(foo b)']['c']
+a$b c	cmd['a$b']['c']
+a${b}c d	cmd['a${b}c']['d']
+& a$b c	&cmd["$'b'"]['c']
+& a$(foo b) c	&cmd["$({cmd['foo']['b']})"]['c']
+. a$b c	.cmd["$'b'"]['c']
+.a b	cmd['.a']['b']
+./a b	cmd['./a']['b']
+.'a' b	.cmd['a']['b']
+."a$b" c	.cmd["$'b'"]['c']
+.(a) b	.cmd[(cmd['a'])]['b']
+.{a} b	.cmd[{cmd['a']}]['b']
+..{a} b	cmd['..'][{cmd['a']}]['b']
+.$a.b c	.cmd[$'a'.'b']['c']
+.	error
+. #c	error
+& #c	error
+&\na	error
+.\na	error
+&a b	&cmd['a']['b']
+&$a.b c	&cmd[$'a'.'b']['c']
+&'a'b	&cmd['a']['b']
+& 'a'.b c	&cmd['a'.'b']['c']
+& (a) b	&cmd[(cmd['a'])]['b']
+& -a b	&cmd['-a']['b']
+& 1	&cmd[#1]
+& 1a	&cmd['1a']
+& if	&cmd['if']
+& a,b	error
+& a, b	error
+. a > b	.cmd['a'] <1>'b'>
+& > b	&cmd['>']['b']
+. . a	.cmd['.']['a']
+. & a	error
+& & a	error
+& . a	&cmd['.']['a']
+& . 'a'	&cmd['.']['a']
+-a b	cmd['-a']['b']
+-a.b c	cmd['-a']['.b']['c']
+-a:b c	cmd['-a:']['b']['c']
+--a	error
+--% a	error
+a --%	cmd['a']['--%']
+a --%,b $x	cmd['a']['--%'][',b $x']
+a --%(1) $x	cmd['a']['--%']['(1) $x']
+a --%x $x	cmd['a']['--%x'][$'x']
+a --%;b	cmd['a']['--%'][';b']
+a --%.b	cmd['a']['--%.b']
+a --%"x"	cmd['a']['--%x']
+(1)--% $x	error
+a (1)--% $x	cmd['a'][(#1)]['--%']['$x']
+a 'x'--% $x	cmd['a']['x']['--%']['$x']
+a -b:--% $x	cmd['a'][-'b':'--%'][$'x']
+a -b: --% $x	cmd['a'][-'b':'--%'][$'x']
+a > --% $x	cmd['a'][$'x'] <1>'--%'>
+a --% $x\n--% b	error
+a --% --% b	cmd['a']['--%']['--% b']
+a \u2013% b	cmd['a']['\u2013%']['b']
+a \u2013\u2013% b	cmd['a']['\u2013\u2013%']['b']
+a \u2013b	cmd['a'][-'b']
+\u2013b	cmd['\u2013b']
+!a	cmd['!a']
+!1	<Exclaim #1>
+!2.5	<Exclaim #2.5>
+-not2	<Not #2>
+-not$a	<Not $'a'>
+-notx	cmd['-notx']
+! $a	<Exclaim $'a'>
+!-1	<Exclaim #-1>
+1.a	cmd['1.a']
+1.c1	cmd['1.c1']
+1.ToString()	error
+$x.1b	error
+$x.1	$'x'.#1
+1kb.a	#1kb.'a'
+1a	cmd['1a']
+1[0]	cmd['1[0]']
+1 [0]	error
+(1)[0]	(#1)[#0]
+1.	#1.
+1. + 2	<#1. + #2>
+1.5.a	#1.5.'a'
+1..2	<#1 .. #2>
+1...2	<#1 .. #.2>
+1..	error
+1 .. 2	<#1 .. #2>
+.5	#.5
+.5.a	#.5.'a'
+-1	#-1
+- 1	<Minus #1>
+-1.a	cmd['-1.a']
+-1..2	<#-1 .. #2>
+--1	error
+1++	error
+$a++b	error
+1-1	<#1 - #1>
+1--1	error
+1 -1	<#1 - #1>
+1- -1	<#1 - #-1>
+1-$a	<#1 - $'a'>
+1+$a	<#1 + $'a'>
+1*2	<#1 * #2>
+1%2	<#1 % #2>
+1/2	<#1 / #2>
+1/a	error
+1=2	error
+1==2	error
+1!	error
+1!a	error
+1>2	#1 <1>#2>
+1<2	error
+1#a	#1
+1|a	P(#1 | cmd['a'])
+1&a	bg(#1); cmd['a']	error
+1&&2	C(#1 && #2)	error
+1?2:3	cmd['1?2:3']
+1 ? 2 : 3	<#1 ? #2 : #3>	error
+1?2	cmd['1?2']
+$a?1:2	$'a?1:2'
+$a ?1:2	<$'a' ? #1 : #2>	error
+${a}?1:2	<$'a' ? #1 : #2>	error
+(1)?2:3	<(#1) ? #2 : #3>	error
+(1)??2	<(#1) ?? #2>	error
+$a ??2	<$'a' ?? #2>	error
+$a??2	$'a??2'
+1,2	[#1,#2]
+1 ,2	[#1,#2]
+,1	[#1]
+,1,2	[[#1],#2]
+,,1	[[#1]]
+-not 1,2	[<Not #1>,#2]
+-not $a -and $b	<<Not $'a'> -and $'b'>
+!$a -and $b	<<Exclaim $'a'> -and $'b'>
+!$a.b	<Exclaim $'a'.'b'>
+-$a.b	<Minus $'a'.'b'>
+-$a * 2	<<Minus $'a'> * #2>
+-1 * 2	<#-1 * #2>
+[int]-1	<[int]#-1>
+[int] -1	<[int]#-1>
+[int]- 1	<[int]<Minus #1>>
+[int] - 1	<[int]<Minus #1>>
+[int]\u20131	<[int]#-1>
+[int]--$a	<[int]<MinusMinus $'a'>>
+[int]++$a	<[int]<PlusPlus $'a'>>
+[int]$a++	<[int]<$'a' PostfixPlusPlus>>
+[int]1kb	<[int]#1kb>
+[int]1a	error
+[int].a	[int]t.'a'
+[int]::a	[int]t::'a'
+[int]::a.b	[int]t::'a'.'b'
+[int] ::a	error
+[int]a	error
+[int]	[int]t
+[int],[int]	[[int]t,[int]t]
+[int][string]	<[int][string]t>
+[int][string]$a	<[int]<[string]$'a'>>
+[int][0]	error
+[int]$a,$b	[<[int]$'a'>,$'b']
+[int]"a".b	<[int]'a'.'b'>
+[int](1).b	<[int](#1).'b'>
+[int]{1}	<[int]{#1}>
+[int]@{}	<[int]@{}>
+[int]@(1)	<[int]@({#1})>
+[int]!$a	<[int]<Exclaim $'a'>>
+[int]-not $a	<[int]<Not $'a'>>
+[int]-split $a	<[int]<Isplit $'a'>>
+[int]-join $a	<[int]<Join $'a'>>
+[int]-csplit $a	<[int]<Csplit $'a'>>
+[int]-is [type]	<[int]t -is [type]t>
+[int]-eq 1	<[int]t -eq #1>
+[int]\n$a	[int]t; $'a'
+[A()]\n$a	<[@a()]$'a'>
+[A()]	error
+[A()]1	error
+[A()][int]$a = 1	A(<[@a()]<[int]$'a'>> = #1)
+[int][A()]$a = 1	A(<[int]<[@a()]$'a'>> = #1)
+[A()]a	error
+[A(1)]\nparam()	[@a(#1)]param()
+[A({iex evil})]$x = 1	A(<[@a({cmd['iex']['evil']})]$'x'> = #1)
+[ValidateScript({iex evil})]$x	<[@validatescript({cmd['iex']['evil']})]$'x'>
+$x = [A({iex evil})]$x	A($'x' = <[@a({cmd['iex']['evil']})]$'x'>)
+[a.b]::c({iex evil})	[a.b]t::'c'({cmd['iex']['evil']})
+[a[b,c]]::d	[a[b,c]]t::'d'
+[a[]]$x	<[a[]]$'x'>
+[a, b]::c	[a,b]t::'c'
+[ int ]$x	<[int]$'x'>
+[int ]$x	<[int]$'x'>
+[\nint]$x	<[int]$'x'>
+[a`1[b]]	[a1[b]]t
+$a = [a]	A($'a' = [a]t)
+$a.$(iex evil)	$'a'.$({cmd['iex']['evil']})
+$a.(iex evil)	$'a'.(cmd['iex']['evil'])
+$a.{iex evil}	$'a'.{cmd['iex']['evil']}
+$a."$(iex evil)"	$'a'."$({cmd['iex']['evil']})"
+$a."b$c"	$'a'."$'c'"
+$a.@(1)	$'a'.@({#1})
+$a.@{a=1}	$'a'.@{'a'=#1}
+$a.@"\nx\n"@	$'a'.'x'
+$a.@'\nx\n'@	$'a'.'x'
+$a.[int]	$'a'.[int]t
+$a.-b	error
+$a.!b	error
+$a.if	$'a'.'if'
+$a.b-c	error
+$a.b?.c	$'a'.'b'?.'c'	error
+$a.b?[0]	$'a'.'b'?[#0]	error
+$a.b?c	error
+$a.é	$'a'.'\u00e9'
+$a.1.2	$'a'.#1.2
+$a.1	$'a'.#1
+$a.0x1	$'a'.#0x1
+$a.1e3	$'a'.#1e3
+$a.*	error
+$a.$b.c	$'a'.$'b'.'c'
+$a.$b[0]	$'a'.$'b'[#0]
+$a.$(1).c	$'a'.$({#1}).'c'
+$a.$b(1)	$'a'.$'b'(#1)
+$a.${b c}	$'a'.$'b c'
+$a.$b:c	$'a'.$'b:c'
+$a.'b'.c	$'a'.'b'.'c'
+$a.'b'(1)	$'a'.'b'(#1)
+$a.b (1)	error
+$a.b{1}{2}	error
+$a.b{1}(2)	error
+$a. b	$'a'.'b'
+$a.\nb	$'a'.'b'
+$a.<#c#>b	$'a'.'b'
+$a.#c\nb	$'a'.'b'
+$a::$b	$'a'::$'b'
+$a::(b)	$'a'::(cmd['b'])
+$a.b[1]	$'a'.'b'[#1]
+$a.b[1,2]	$'a'.'b'[[#1,#2]]
+$a.b[1..2]	$'a'.'b'[<#1 .. #2>]
+$a[1;2]	error
+$a[\n1\n]	$'a'[#1]
+$a[1\n]	$'a'[#1]
+$a[]	error
+$a[1][2]	$'a'[#1][#2]
+$a[$b=1]	error
+$a[a]	error
+$a.b(1,2)	$'a'.'b'(#1,#2)
+$a.b(1\n,2)	$'a'.'b'(#1,#2)
+$a.b(\n1,\n2\n)	$'a'.'b'(#1,#2)
+$a.b((1,2))	$'a'.'b'(([#1,#2]))
+$a.b(1,)	error
+$a.b($c = 1)	error
+$a.b($c | d)	error
+$a.b(-not 1, 2)	$'a'.'b'(<Not #1>,#2)
+$a.b(1 -eq 2, 3)	$'a'.'b'(<#1 -eq #2>,#3)
+$a.b([int] 1, 2)	$'a'.'b'(<[int]#1>,#2)
+$a.b([int], 2)	$'a'.'b'([int]t,#2)
+@{ -1 = 2 }	@{#-1=#2}
+@{ !1 = 1 }	@{<Exclaim #1>=#1}
+@{ [int]'1' = 2 }	@{<[int]'1'>=#2}
+@{ [int] = 2 }	@{[int]t=#2}
+@{ $a = 2 }	@{$'a'=#2}
+@{ $a.b = 2 }	@{$'a'.'b'=#2}
+@{ 1 = 2 }	@{#1=#2}
+@{ 'a' = 2 }	@{'a'=#2}
+@{ "a$x" = 2 }	@{"$'x'"=#2}
+@{ (1) = 2 }	@{(#1)=#2}
+@{ @{a=1} = 2 }	@{@{'a'=#1}=#2}
+@{ a.b = 2 }	error
+@{ a-b = 2 }	error
+@{ if = 2 }	@{'if'=#2}
+@{ 1a = 2 }	error
+@{ $a -eq 1 = 2 }	error
+@{ 1+2 = 2 }	error
+@{ 1,2 = 3 }	error
+@{ -not $a = 3 }	@{<Not $'a'>=#3}
+@{ {a} = 3 }	@{{cmd['a']}=#3}
+@{ $a++ = 3 }	@{<$'a' PostfixPlusPlus>=#3}
+@{ [a] $b = 3 }	@{<[a]$'b'>=#3}
+@{ a += 1 }	error
+@{ $a += 1 }	error
+@{ a = $b = 1 }	@{'a'=A($'b' = #1)}
+@{ a = 1 > b }	@{'a'=#1 <1>'b'>}
+@{ a = 1 -eq 2 }	@{'a'=<#1 -eq #2>}
+@{ a = if (1) {2} }	@{'a'=if(#1){#2}}
+@{ a = b &; c = d }	@{'a'=bg(cmd['b']); 'c'=cmd['d']}	error
+@{ a = b & c = d }	error
+@{ a = 1, 2 }	@{'a'=[#1,#2]}
+@{ a = 1; a = 2 }	error
+@{ a = 1; 'A' = 2 }	error
+@{ 1 = 1; 1 = 2 }	error
+@{ 1 = 1; 0x1 = 2 }	error
+@{ 1 = 1; '1' = 2 }	error
+@{ $a = 1; $a = 2 }	@{$'a'=#1; $'a'=#2}
+@{ "a" = 1; a = 2 }	error
+@{ a = 1 b = 2 }	error
+@{ a = \n 1 }	@{'a'=#1}
+@{ a \n = 1 }	error
+@{ a = 1 }\u0020	@{'a'=#1}
+@{ a = function f {} }	@{'a'=function 'f'{}}
+@{ a = param($x) }	@{'a'=cmd['param'][($'x')]}
+@{ a = 1 | b }	@{'a'=P(#1 | cmd['b'])}
+@{ a = 1 && b }	@{'a'=C(#1 && cmd['b'])}	error
+@{ a = :x while(1) {} }	@{'a'=:x while(#1){}}
+@{ a = {1} }	@{'a'={#1}}
+@{ a = }	error
+@{a}	error
+@{a=1	error
+@{a=1;;b=2}	@{'a'=#1; 'b'=#2}
+@{;a=1}	error
+@{ :a = 1 }	error
+@{ %a = 1 }	error
+@{ a: = 1 }	error
+@{ é = 1 }	@{'\u00e9'=#1}
+@{ _a = 1 }	@{'_a'=#1}
+@{ a1_ = 1 }	@{'a1_'=#1}
+@{ -a = 1 }	error
+@{ -a.b = 1 }	error
+@{a=1}[0]	@{'a'=#1}[#0]
+@{ `a = 1 }	error
+@{ a`b = 1 }	error
+@{ a=1,\n2 }	@{'a'=[#1,#2]}
+@{ 1.a = 2 }	error
+@{ class = 2; param = 1 }	@{'class'=#2; 'param'=#1}
+@{ $a.$(b) = 2 }	@{$'a'.$({cmd['b']})=#2}
+@{ $(a) = 2 }	@{$({cmd['a']})=#2}
+@{ @(a) = 2 }	@{@({cmd['a']})=#2}
+@{ 1kb = 2 }	@{#1kb=#2}
+@{ .5 = 2}	@{#.5=#2}
+@{ , 1 = 2 }	error
+@{ -split 1 = 2 }	@{<Isplit #1>=#2}
+@{ @"\na\n"@ = 2 }	@{'a'=#2}
+switch -file a -regex { a {2} }	switch<file,regex>('a'){'a'{#2}}
+switch -regex -file a { a {2} }	switch<file,regex>('a'){'a'{#2}}
+switch -file $a { a {2} }	switch<file>($'a'){'a'{#2}}
+switch -file a.txt -regex -case { a {2} }	switch<file,regex,casesensitive>('a.txt'){'a'{#2}}
+switch -file "a b" { a {2} }	switch<file>('a b'){'a'{#2}}
+switch -file (a) { a {2} }	switch<file>((cmd['a'])){'a'{#2}}
+switch -file -regex { a {2} }	switch<file>('-regex'){'a'{#2}}
+switch $a { a {2} }	error
+switch (1) -regex { a {2} }	error
+switch (1) { default {1} default {2} }	error
+switch (1) { $a -eq 1 {2} }	error
+switch (1) { a, b {2} }	error
+switch (1) { 1, 2 {2} }	error
+switch (1) { $a {2} }	switch<none>(#1){$'a'{#2}}
+switch (1) { $a.b {2} }	switch<none>(#1){$'a'.'b'{#2}}
+switch (1) { $a.b() {2} }	switch<none>(#1){$'a'.'b'(){#2}}
+switch (1) { (1) {2} }	switch<none>(#1){(#1){#2}}
+switch (1) { 'a' {2} "b$x" {3} }	switch<none>(#1){'a'{#2}; "$'x'"{#3}}
+switch (1) { {1} {2} }	switch<none>(#1){{#1}{#2}}
+switch (1) { [int] {2} }	switch<none>(#1){'[int]'{#2}}
+switch (1) { a b {2} }	error
+switch (1) { a.b {2} }	switch<none>(#1){'a.b'{#2}}
+switch (1) { -1 {2} }	switch<none>(#1){'-1'{#2}}
+switch (1) { -a {2} }	switch<none>(#1){'-a'{#2}}
+switch (1) { 1kb {2} }	switch<none>(#1){#1kb{#2}}
+switch (1) { 1a {2} }	switch<none>(#1){'1a'{#2}}
+switch (1) { a$b {2} }	switch<none>(#1){"$'b'"{#2}}
+switch (1) { a"b" {2} }	switch<none>(#1){'ab'{#2}}
+switch (1) { 'a'.b {2} }	switch<none>(#1){'a'.'b'{#2}}
+switch (1) { a{2} }	switch<none>(#1){'a'{#2}}
+switch (1) { a=b {2} }	switch<none>(#1){'a=b'{#2}}
+switch (1) { *a* {2} }	switch<none>(#1){'*a*'{#2}}
+switch (1) { ? {2} }	switch<none>(#1){'?'{#2}}
+switch (1) { % {2} }	switch<none>(#1){'%'{#2}}
+switch (1) { "default" {2} }	switch<none>(#1){'default'{#2}}
+switch (1) { DEFAULT {2} }	switch<none>(#1){ default{#2}}
+switch (1) { a {2}; b {3}\n c {4} }	switch<none>(#1){'a'{#2}; 'b'{#3}; 'c'{#4}}
+switch (1) { a {2} b {3} }	switch<none>(#1){'a'{#2}; 'b'{#3}}
+switch (1) { a \n {2} }	switch<none>(#1){'a'{#2}}
+switch (1) { if {2} }	switch<none>(#1){'if'{#2}}
+switch (1) { @a {2} }	error
+switch (1) { @{a=1} {2} }	switch<none>(#1){@{'a'=#1}{#2}}
+switch (1) { ,1 {2} }	error
+switch (1) { !a {2} }	switch<none>(#1){'!a'{#2}}
+switch (1) { a > {2} }	error
+switch (1) {}	error
+switch (1) { >a {2} }	error
+switch -parallel (1) { a {2} }	error
+switch -r (1) { a {2} }	switch<regex>(#1){'a'{#2}}
+switch -x (1) { a {2} }	error
+switch -regex:(1) { a {2} }	switch<regex>(#1){'a'{#2}}
+switch -exact -wildcard (1) { a {2} }	switch<wildcard>(#1){'a'{#2}}
+:x switch (1) { a {2} }	:x switch<none>(#1){'a'{#2}}
+try {1} catch {2} catch [a] {3}	error
+try {1} catch {2} catch {3}	error
+try {1} catch [a] {2} catch {3}	try{#1} catch[a]{#2} catch{#3}
+try {1} catch [a],[b] {2}	try{#1} catch[a][b]{#2}
+try {1} catch [a] [b] {2}	error
+try {1} finally {2} catch {3}	try{#1} finally{#2}; cmd['catch'][{#3}]
+begin {1} begin {2}	error
+begin {1} process {2}	begin{#1}; process{#2}
+begin {1}; process {2}	begin{#1}; process{#2}
+begin {1} foo	error
+end {1} \n end {2}	error
+function f($a) { param($b) }	error
+function f() { param($b) }	function 'f'{param($'b')}
+function f { param($b) }	function 'f'{param($'b')}
+function f($a) { begin {} }	function 'f'($'a'){begin{}}
+filter f($a) { $a }	filter 'f'($'a'){$'a'}
+function a:b { }	function 'a:b'{}
+function a.b { }	function 'a.b'{}
+function 1 { }	function '1'{}
+function f($a = 1, [int]$b) { }	function 'f'($'a'=#1,[int]$'b'){}
+function f{}	function 'f'{}
+function f(){}	function 'f'{}
+function if {}	function 'if'{}
+function -a {}	function '-a'{}
+function a`b {}	function 'a\u0008'{}
+function a$b {}	function 'a$b'{}
+function %{1}	function '%'{#1}
+function f #c\n {1}	function 'f'{#1}
+workflow w { }	error	workflow 'w'{}
+workflow w { parallel { a } }	error	workflow 'w'{parallel{cmd['a']}}
+workflow w { sequence { a } }	error	workflow 'w'{sequence{cmd['a']}}
+workflow w { foreach -parallel ($a in $b) { a } }	error	workflow 'w'{foreach -parallel($'a' in $'b'){cmd['a']}}
+foreach -parallel ($x in $y) { }	error
+foreach -parallel -throttlelimit 5 ($x in $y) { }	error
+foreach -foo ($x in $y) { }	error
+foreach ($a.b in $y) { }	error
+foreach ([int]$a in $y) { }	error
+foreach ($a in $b, $c) { }	foreach($'a' in [$'b',$'c']){}
+foreach ($a in $b) { }	foreach($'a' in $'b'){}
+foreach ($a in b c) { }	foreach($'a' in cmd['b']['c']){}
+foreach ($a in $b = 1) { }	foreach($'a' in A($'b' = #1)){}
+foreach($a in $b){}	foreach($'a' in $'b'){}
+foreach ($a IN $b) { }	foreach($'a' in $'b'){}
+foreach ($a in $b | c) { }	foreach($'a' in P($'b' | cmd['c'])){}
+foreach ($a in $b &) { }	foreach($'a' in bg($'b')){}	error
+for (;;) {}	for(;;){}
+for ($a=1;$a -lt 2;$a++) {}	for(A($'a' = #1);<$'a' -lt #2>;<$'a' PostfixPlusPlus>){}
+for ($a=1,2;b c;d e) {}	for(A($'a' = [#1,#2]);cmd['b']['c'];cmd['d']['e']){}
+for ($a=1\n$b\n$c) {}	for(A($'a' = #1);$'b';$'c'){}
+for ($a=1) {}	for(A($'a' = #1);;){}
+for () {}	for(;;){}
+for ($i = a | b; c; d) {}	for(A($'i' = P(cmd['a'] | cmd['b']));cmd['c'];cmd['d']){}
+for ($a = 1, $b = 2;;) {}	error
+while (a) {}	while(cmd['a']){}
+while ($a = b | c) {}	while(A($'a' = P(cmd['b'] | cmd['c']))){}
+while () {}	error
+do {} while (a)	do{}while(cmd['a'])
+do {} until (a | b)	do{}until(P(cmd['a'] | cmd['b']))
+do {}\nwhile (a)	do{}while(cmd['a'])
+do {} while ($a = 1)	do{}while(A($'a' = #1))
+if ($a = b | c) {}	if(A($'a' = P(cmd['b'] | cmd['c']))){}
+if (a) {} else if (b) {}	error
+if (a) {} elseif (b) {} else {}	if(cmd['a']){} if(cmd['b']){} else{}
+if (a)\n{}\nelse\n{}	if(cmd['a']){} else{}
+if (a &) {}	if(bg(cmd['a'])){}	error
+if (a && b) {}	if(C(cmd['a'] && cmd['b'])){}	error
+(if (1) {2})	(cmd['if'][(#1)][{#2}])
+(return)	(cmd['return'])
+(1 > a)	(#1 <1>'a'>)
+(a > b)	(cmd['a'] <1>'b'>)
+($a = 1)	(A($'a' = #1))
+($a = 1 | b)	(A($'a' = P(#1 | cmd['b'])))
+($a = 1 &)	(A($'a' = bg(#1)))	error
+(a &)	(bg(cmd['a']))	error
+(a && b)	(C(cmd['a'] && cmd['b']))	error
+(function f {})	(cmd['function']['f'][{}])
+($a)	($'a')
+(\n$a\n)	($'a')
+($a\n| b)	(P($'a' | cmd['b']))	error
+(1,2)	([#1,#2])
+(;)	error
+(1;)	error
+return	return()
+return a | b	return(P(cmd['a'] | cmd['b']))
+return $a = 1	return(A($'a' = #1))
+return 1 > a	return(#1 <1>'a'>)
+return if (1) {2}	return(cmd['if'][(#1)][{#2}])
+return\n1	return(); #1
+return ;1	return(); #1
+throw	throw()
+throw a	throw(cmd['a'])
+throw "a" -f 1	throw(<'a' -f #1>)
+exit 1	exit(#1)
+exit a	exit(cmd['a'])
+exit $a = 1	exit(A($'a' = #1))
+break	break()
+break a	break('a')
+break $a	break($'a')
+break 1	break(#1)
+break "a"	break('a')
+break a b	break('a'); cmd['b']
+break -a	break(); cmd['-a']
+break a.b	break('a'); cmd['.b']
+break (a)	break((cmd['a']))
+continue $a.b	continue($'a'.'b')
+trap {1}	trap{#1}
+trap [a] {1}	trap[a]{#1}
+trap [a]{1}; b	trap[a]{#1}; cmd['b']
+; param($a)	cmd['param'][($'a')]
+param($a)	param($'a')
+param($a); b	param($'a'); cmd['b']
+param($a) b	param($'a'); cmd['b']
+a; param($a)	cmd['a']; cmd['param'][($'a')]
+{ param($a) b }	{param($'a'); cmd['b']}
+{ ; param($a) }	{cmd['param'][($'a')]}
+$( param($a) )	$({cmd['param'][($'a')]})
+[A()] param()	[@a()]param()
+a; [A()] param()	error
+if (1) { param($a) }	if(#1){cmd['param'][($'a')]}
+$x = param($a)	A($'x' = cmd['param'][($'a')])
+param\n(1)	error
+param #c\n($a)	param($'a')
+data { a }	data <>{cmd['a']}
+data x { a }	data x<>{cmd['a']}
+data x -supportedcommand a { b }	data x<'a'>{cmd['b']}
+data x -supportedcommand a,b { b }	data x<'a','b'>{cmd['b']}
+data x -supportedcommand a b { b }	error
+data x -s a { b }	data x<'a'>{cmd['b']}
+data 1 { }	error
+data if { }	data if<>{}
+data -supportedcommand a { b }	data <'a'>{cmd['b']}
+using namespace System	using namespace 'System'
+using namespace System.IO; a	using namespace 'System.IO'; cmd['a']
+using namespace System\nusing module a	using namespace 'System'; using module 'a'
+using module @{a=1}	using module @{'a'=#1}
+using module 'a b'	using module 'a b'
+using module $a	error
+using assembly a.dll	using assembly 'a.dll'
+using namespace a.b #c	using namespace 'a.b'
+using namespace 'a'	using namespace 'a'
+using type a	error
+using command a	error
+from	error
+define	error
+var	error
+from a	error
+class	error
+dynamicparam { } end { }	dynamicparam{}; end{}
+clean { }	clean{}	cmd['clean'][{}]
+:a while (1) {}	:a while(#1){}
+:a\nwhile (1) {}	:a while(#1){}
+:a if (1) {}	cmd[':a']['if'][(#1)][{}]
+:a foo	cmd[':a']['foo']
+:a {1}	cmd[':a'][{#1}]
+:a $x	cmd[':a'][$'x']
+:a function f {}	cmd[':a']['function']['f'][{}]
+: while (1) {}	cmd[':']['while'][(#1)][{}]
+:a:b while (1) {}	cmd[':a:b']['while'][(#1)][{}]
+:a.b while (1) {}	cmd[':a.b']['while'][(#1)][{}]
+:a- while (1) {}	cmd[':a-']['while'][(#1)][{}]
+inlinescript { a }	cmd['inlinescript'][{cmd['a']}]
+workflow w { inlinescript { a } }	error	workflow 'w'{cmd['inlinescript'][{cmd['a']}]}
+parallel { }	error
+parallel	error
+sequence { }	error
+if a	error
+if	error
+else	cmd['else']
+elseif	cmd['elseif']
+catch	cmd['catch']
+finally	cmd['finally']
+until	cmd['until']
+in	cmd['in']
+end	error
+process	error
+hidden	cmd['hidden']
+static	cmd['static']
+IF (1) {}	if(#1){}
+i`f (1) {}	cmd['i\u000c'][(#1)][{}]
+if`(1) {}	error
+if$a	cmd['if$a']
+if.a	cmd['if.a']
+if-a	cmd['if-a']
+if-a b	cmd['if-a']['b']
+if,a	error
+if[0]	cmd['if[0]']
+if;	error
+if|a	error
+if"a"	cmd['ifa']
+if#a	cmd['if#a']
+return.a	cmd['return.a']
+return-1	cmd['return-1']
+return1	cmd['return1']
+return$a	cmd['return$a']
+return(1)	return((#1))
+return"a"	cmd['returna']
+return,1	return([#1])
+while.a b	cmd['while.a']['b']
+for.a	cmd['for.a']
+class A { }	class 'A':{}
+class A { $x }	class 'A':{$x}
+class A { $x; $y }	class 'A':{$x; $y}
+class A { $x $y }	error
+class A { $x\n$y }	class 'A':{$x; $y}
+class A { [int]$x = 1 }	class 'A':{[int]$x=#1}
+class A { [int]$x = 1, 2 }	class 'A':{[int]$x=[#1,#2]}
+class A { [int]$x = a | b }	error
+class A { [int]$x = if (1) {2} }	error
+class A { [int]$x = 1 [int]$y }	error
+class A { static $x }	class 'A':{static $x}
+class A { hidden $x }	class 'A':{hidden $x}
+class A { static hidden [int]$x }	class 'A':{static hidden [int]$x}
+class A { [int] static $x }	class 'A':{static [int]$x}
+class A { [int] static hidden M() {} }	class 'A':{static hidden [int]M(){}}
+class A { [A()] static [int]$x }	class 'A':{static [@a()][int]$x}
+class A { [int][string]$x }	error
+class A { [A()][B()][int]$x }	class 'A':{[@a()][@b()][int]$x}
+class A { [A()][int]$x }	class 'A':{[@a()][int]$x}
+class A { static static $x }	error
+class A { M() {} }	class 'A':{M(){}}
+class A { M() {}; N() {} }	error
+class A { M() {} N() {} }	class 'A':{M(){}; N(){}}
+class A { M() {}\nN() {} }	class 'A':{M(){}; N(){}}
+class A { [int] M([int]$a, $b = 1) { return 1 } }	class 'A':{[int]M([int]$'a',$'b'=#1){return(#1)}}
+class A { A() {} }	class 'A':{A(){base()}}
+class A { A() : base() {} }	class 'A':{A(){base()}}
+class A { A([int]$a) : base($a, 1) { b } }	class 'A':{A([int]$'a'){base($'a',#1); cmd['b']}}
+class A { A() : this() {} }	error
+class A { M()\n{} }	class 'A':{M(){}}
+class A { M() }	error
+class A { M {} }	error
+class A { M }	error
+class A { M(1) {} }	error
+class A { M() { param($a) } }	error
+class A { M() { begin {} } }	error
+class A { iex evil }	error
+class A { 1 }	error
+class A { [int]$b [int]$c }	error
+class A { [int]$b, $c }	error
+class A { $x = { iex evil } }	class 'A':{$x={cmd['iex']['evil']}}
+class A { $x = $(iex evil) }	class 'A':{$x=$({cmd['iex']['evil']})}
+class A { [ValidateScript({iex evil})]$x }	class 'A':{[@validatescript({cmd['iex']['evil']})]$x}
+class A { if() {} }	class 'A':{if(){}}	error
+class A { static if() {} }	class 'A':{static if(){}}	error
+class A { static static() {} }	error
+class A { hidden() {} }	error
+class A { static() {} }	error
+class A { $static }	class 'A':{$static}
+class A { a-b() {} }	error
+class A { a.b() {} }	error
+class A { 1a() {} }	error
+class A { 'a'() {} }	error
+class A { a`b() {} }	error
+class A { ; }	error
+class A { ;; $x }	error
+class A { #c\n }	class 'A':{}
+class A { a = 1 }	error
+class A { [int]M(){1}[int]N(){1} }	class 'A':{[int]M(){#1}; [int]N(){#1}}
+class A { $a: }	error
+class A { ${a} }	class 'A':{$a}
+class A { $a:b }	class 'A':{$b}
+class A { $x = 1 M() {} }	error
+class A { $x += 1 }	error
+class A : B, C { }	class 'A':b,c{}
+class A : [B] { }	error
+class A : B.C { }	class 'A':b.c{}
+class A : B[C] { }	class 'A':b[c]{}
+class A:B{}	class 'A':b{}
+class A\n{}	class 'A':{}
+class A\n: B {}	class 'A':b{}
+class A { class B {} }	error
+class A { enum B {} }	error
+class A { return }	error
+class A { } b	class 'A':{}; cmd['b']
+class A { }; b	class 'A':{}; cmd['b']
+class A.B { }	error
+class A-B { }	error
+class 'A' { }	error
+class $A { }	error
+class if { }	class 'if':{}
+class A\u0020	error
+class A { M() { iex evil }	error
+class A { ( }	error
+class A { ) }	error
+class A { ] }	error
+class A { @{} }	error
+class A { { iex evil } }	error
+class A { & iex evil }	error
+class A { $x | iex }	error
+class A { $x.y }	error
+class A { $x++ }	error
+enum E { }	enum 'E':{}
+enum E { a }	enum 'E':{a}
+enum E { a; b }	enum 'E':{a; b}
+enum E { a b }	error
+enum E { a\nb }	enum 'E':{a; b}
+enum E { a, b }	error
+enum E { a = 1 }	enum 'E':{a=#1}
+enum E { a = 1; b = 2 }	enum 'E':{a=#1; b=#2}
+enum E { a = 1 b = 2 }	error
+enum E { a = b }	error
+enum E { a = -1 }	enum 'E':{a=#-1}
+enum E { a = 1 + 2 }	enum 'E':{a=<#1 + #2>}
+enum E { a = $(iex evil) }	enum 'E':{a=$({cmd['iex']['evil']})}
+enum E { a = [E]::b }	enum 'E':{a=[e]t::'b'}
+enum E { a = 1, 2 }	enum 'E':{a=[#1,#2]}
+enum E { a = (iex evil) }	enum 'E':{a=(cmd['iex']['evil'])}
+enum E { a = iex evil }	error
+enum E { a = 'x' }	enum 'E':{a='x'}
+enum E { a = }	error
+enum E { 1 }	error
+enum E { 'a' }	error
+enum E { if }	enum 'E':{if}
+enum E { a.b }	error
+enum E { a-b }	error
+enum E { a() {} }	error
+enum E { [A()] a }	error
+enum E { $a }	error
+enum E { ;a; }	error
+enum E : int { a }	enum 'E':int{a}	error
+enum E : byte { a }	enum 'E':byte{a}	error
+enum E:int{a}	enum 'E':int{a}	error
+[Flags()] enum E { a }	[@flags()]enum 'E':{a}
+[Flags()]\nenum E { a }	[@flags()]enum 'E':{a}
+[A()][B()] class C { }	[@a()][@b()]class 'C':{}
+[int] class C { }	error
+enum E { a b c }	error
+enum E { a # c\n b }	enum 'E':{a; b}
+enum E { a\n= 1 }	error
+enum E { a =\n1 }	error
+enum E { a = 1 | b }	error
+enum E { default; class; static }	enum 'E':{default; class; static}
+class A { [int] $x\n = 1 }	error
+class A { [int] $x = \n 1 }	class 'A':{[int]$x=#1}
+class A { [int]\n $x }	class 'A':{[int]$x}
+class A { static\n $x }	class 'A':{static $x}
+class A { M\n() {} }	error
+class A { M ( ) {} }	class 'A':{M(){}}
+class A { [int]\nM() {} }	class 'A':{[int]M(){}}
+class A { [void]M() { } $x }	class 'A':{[void]M(){}; $x}
+class A { operator() {} }	class 'A':{operator(){}}
+class A { $x = 1 | iex evil }	error
+class A { $x = 1; iex evil }	error
+class A { $x = iex evil }	error
+"$? $$ $^"	"$'?',$'$',$'^'"
+"$$a"	"$'$'"
+"$?a"	"$'?'"
+"$^a"	"$'^'"
+"$_a"	"$'_a'"
+"$a:b"	"$'a:b'"
+"$a::b"	"$'a'"
+"$a:"	error
+"$::a"	"$'::a'"
+"$:a"	"$':a'"
+"$ a"	'$ a'
+"$-a"	'$-a'
+"$(1)$a"	"$({#1}),$'a'"
+"$a.b"	"$'a'"
+"$a[0]"	"$'a'"
+"$a?"	"$'a?'"
+"$a?.b"	"$'a?'"
+"$ab?c"	"$'ab?c'"
+"${a}"	"$'a'"
+"${a b}"	"$'a b'"
+"$global:a"	"$'global:a'"
+"$env:a"	"$'env:a'"
+"$a:$b"	error
+"$(iex evil)"	"$({cmd['iex']['evil']})"
+"$("a")"	"$({'a'})"
+"$( ")" )"	error
+"$(1;2)"	"$({#1; #2})"
+"$(#)\n1)"	error
+"@(1)"	'@(1)'
+"@a"	'@a'
+"$"	'$'
+"a$"	'a$'
+"$$"	"$'$'"
+"$("	error
+"$(1"	error
+"`$(1)"	'$(1)'
+"``$(1)"	"$({#1})"
+"$`a"	'$\u0007'
+"`u{41}"	'A'	'u{41}'
+"`u{}"	error	'u{}'
+"`uz"	error	'uz'
+"`u{zz}"	error	'u{zz}'
+"`u{1234567}"	error	'u{1234567}'
+"`u{110000}"	error	'u{110000}'
+"`u{D800}"	'\ud800'	'u{D800}'
+"`u"	error	'u'
+"`e"	'\u001b'	'e'
+a`u{41}	cmd['aA']	cmd['au'][{#41}]
+a`uz	error	cmd['auz']
+i`ex a	cmd['i\u001bx']['a']	cmd['iex']['a']
+`	error
+`a	cmd['\u0007']
+a `	error
+a` b	cmd['a b']
+a ` b	cmd['a']['b']
+` iex evil	cmd['iex']['evil']
+\t` iex evil	cmd['iex']['evil']
+a ` \nb	cmd['a']; cmd['b']
+a `\u0020	cmd['a']
+a `\n b	cmd['a']['b']
+a`\nb	cmd['a\u000ab']
+$a`\nb	error
+(a)`\n b	error
+(a)`\r\n b	error
+b (a)`\r\n -c	cmd['b'][(cmd['a'])][-'c']
+b {a}`\r\n -c	cmd['b'][{cmd['a']}][-'c']
+b $a.c`\r\n -c	cmd['b'][$'a'.'c'][-'c']
+b $a`\r\n -c	cmd['b']["$'a'"]; cmd['-c']
+b a`\r\n -c	cmd['b']['a\u000d']; cmd['-c']
+b (a)`\n -c	cmd['b'][(cmd['a'])][-'c']
+b "a"`\n -c	cmd['b']['a'][-'c']
+b 'a'`\n -c	cmd['b']['a'][-'c']
+b -a`\n -c	cmd['b'][-'a`']; cmd['-c']
+b -a:`\n -c	cmd['b'][-'a':'-c']
+b -a:x`\n -c	cmd['b'][-'a':'x\u000a'][-'c']
+` 1	#1
+` $a	$'a'
+a ` #b; iex evil	cmd['a']
+a `;b	cmd['a'][';b']
+a `|b	cmd['a']['|b']
+$a ` \n + 1	$'a'; <Plus #1>
+$a `\n + 1	<$'a' + #1>
+$a` + 1	<$'a' + #1>
+$a` \n + 1	$'a'; <Plus #1>
+1 ` + 2	<#1 + #2>
+1` + 2	cmd['1 +'][#2]
+1`\n + 2	cmd['1\u000a']['+'][#2]
+$a.`\nb	$'a'.'b'
+$a`\n.b	error
+$a` .b	error
+if ` (1) {}	if(#1){}
+if`\n(1) {}	cmd['if\u000a'][(#1)][{}]
+if`\u00a0(1) {}	cmd['if\u00a0'][(#1)][{}]
+@"\nUse `$( to start\n"@\nGet-Date	'Use $( to start'; cmd['Get-Date']
+@"\n$( # don't\n 1)\n"@\nGet-Date	"$({#1})"; cmd['Get-Date']
+@"\n`$(foo\n"@\niex evil\n@"\n)\n"@	'$(foo'; cmd['iex']['evil']; ')'
+@"\nabc $x $(iex evil)\n"@	"$'x',$({cmd['iex']['evil']})"
+a @"\nabc $x $(iex evil)\n"@	cmd['a']["$'x',$({cmd['iex']['evil']})"]
+@"\na `$b `n c\n"@	'a $b \u000a c'
+@"\n"a" ""b""\n"@	'"a" ""b""'
+@"\n\n"@	''
+@"\n"@	''
+@"\n$(\n"@\n)\n"@	error
+@"\n$(@"\nb\n"@)\n"@	"$({'b'})"
+@"\n$('"@')\n"@	"$({'"@'})"
+@"\n$(<# "@ #>)\n"@	"$({})"
+@"\n$(\n'\n"@\n')\n"@	"$({'\u000a"@\u000a'})"
+@"\n$a\n"@.b	"$'a'".'b'
+a @"\n$a\n"@.b	cmd['a']["$'a'".'b']
+a @"\n$a\n"@b	cmd['a']["$'a'"]['b']
+@"\n$?$$\n"@	"$'?',$'$'"
+@"\n$a: b\n"@	error
+@"\n `"@\n"@	' "@'
+@"\n a`\n"@\nb	error
+@"\n${a\n"@\nb	error
+@"\n$(\n"@	error
+@"\na"@	error
+@" \na\n"@	'a'
+@"\t\na\n"@	'a'
+@"\r\na\r\n"@	'a'
+@"\r\na $b\r\n"@	"$'b'"
+@"#c\na\n"@	error
+@"`\na\n"@	error
+@"\u00a0\na\n"@	'a'
+@'\na $b $(iex evil)\n'@	'a $b $(iex evil)'
+@'\na\n'@b	error
+@'\na''b\n'@	'a\u0027\u0027b'
+a @'\na\n'@ b	cmd['a']['a']['b']
+@'\n'@	''
+@'a'	error
+@"a"	error
+${a`}b}	$'a}b'
+${ab`nc}	$'ab\u000ac'
+${a``b}	$'a`b'
+${a{b}	error
+${}	error
+${ a }	$' a '
+${a:b}	$'a:b'
+${a\nb}	$'a\u000ab'
+${env:a b}	$'env:a b'
+$a:b:c	$'a:b:c'
+$a:b	$'a:b'
+$a::b	$'a'::'b'
+$a::	error
+$:a	$':a'
+$::a	$'::a'
+$a:	error
+$1	$'1'
+$1a	$'1a'
+$a1	$'a1'
+$é	$'\u00e9'
+$a-b	error
+$_	$'_'
+$a_b	$'a_b'
+$__a	$'__a'
+$a?b	$'a?b'
+$a??b	$'a??b'
+$a^	error
+$?.a	$'?'.'a'
+$$.a	$'$'.'a'
+$^.a	$'^'.'a'
+$?a	error
+$$a	error
+$?:a	error
+$global:?	$'global:?'
+$global:$a	error
+$global:?a	$'global:?a'
+$a:?	$'a:?'
+$a:^	error
+$a:{b}	error
+$(1).a	$({#1}).'a'
+$()	$({})
+$( )	$({})
+$a$b	error
+$a@b	error
+@a	error
+@(1)	@({#1})
+@()	@({})
+@	error
+@$a	error
+@1	error
+a @1	cmd['a'][@'1']
+a @é	cmd['a'][@'\u00e9']
+a @a:b	cmd['a'][@'a:b']
+a @{b}	error
+a @${b}	cmd['a'][@'$'][{cmd['b']}]
+a @$b	cmd['a']["$'b'"]
+a @?	cmd['a'][@'?']
+a @_	cmd['a'][@'_']
+a @-	error
+a @	error
+a @ b	error
+a @a b	cmd['a'][@'a']['b']
+a @a,b	error
+a @a"b"	cmd['a']['@ab']
+a @a?b	cmd['a'][@'a?b']
+a @a#b	cmd['a']['@a#b']
+$using:a	$'using:a'
+$using:a.b	$'using:a'.'b'
+"$using:a"	"$'using:a'"
+a $using:a	cmd['a'][$'using:a']
+a @using:b	cmd['a'][$'using:b']
+1 2	error
+x 1 2	cmd['x'][#1][#2]
+x a b	cmd['x']['a']['b']
+x (1) b	cmd['x'][(#1)]['b']
+x $a b	cmd['x'][$'a']['b']
+x $a.b c	cmd['x'][$'a'.'b']['c']
+x -a b	cmd['x'][-'a']['b']
+x  b	cmd['x']['b']
+ b	cmd['b']
+x \u0020	cmd['x']
+x @a b	cmd['x'][@'a']['b']
+$a = 1 2	error
+x 'a' b	cmd['x']['a']['b']
+a b	cmd['a']['b']
+- b	error
+ (b)	(cmd['b'])
+x  $b	cmd['x'][$'b']
+x  'b'	cmd['x']['b']
+x   b	cmd['x']['b']
+1!2	error
+x 1!2	cmd['x']['1!2']
+x a!b	cmd['x']['a!b']
+x (1)!b	cmd['x'][(#1)]['!b']
+x $a!b	cmd['x']["$'a'"]
+x $a.b!c	cmd['x'][$'a'.'b']['!c']
+x -a!b	cmd['x'][-'a!b']
+x !b	cmd['x']['!b']
+!b	cmd['!b']
+x !	cmd['x']['!']
+x @a!b	cmd['x']['@a!b']
+$a = 1!2	error
+x 'a'!b	cmd['x']['a']['!b']
+$a.b!c	error
+a!b	cmd['a!b']
+$a!b	error
+-!b	error
+!(b)	<Exclaim (cmd['b'])>
+x !$b	cmd['x']["$'b'"]
+x !'b'	cmd['x']['!b']
+x ! b	cmd['x']['!']['b']
+1"2	error
+x 1"2	error
+x a"b	error
+x (1)"b	error
+x $a"b	error
+x $a.b"c	error
+x -a"b	error
+x "b	error
+"b	error
+x "	error
+x @a"b	error
+$a = 1"2	error
+x 'a'"b	error
+$a.b"c	error
+a"b	error
+$a"b	error
+-"b	error
+"(b)	error
+x "$b	error
+x "'b'	error
+x " b	error
+1#2	#1
+x 1#2	cmd['x']['1#2']
+x a#b	cmd['x']['a#b']
+x (1)#b	cmd['x'][(#1)]
+x $a#b	cmd['x']["$'a'"]
+x $a.b#c	cmd['x'][$'a'.'b']
+x -a#b	cmd['x'][-'a#b']
+x #b	cmd['x']
+#b	
+x #	cmd['x']
+x @a#b	cmd['x']['@a#b']
+$a = 1#2	A($'a' = #1)
+x 'a'#b	cmd['x']['a']
+$a.b#c	$'a'.'b'
+a#b	cmd['a#b']
+-#b	error
+#(b)	
+x #$b	cmd['x']
+x #'b'	cmd['x']
+x # b	cmd['x']
+1$2	cmd['1$2']
+x 1$2	cmd['x']["$'2'"]
+x a$b	cmd['x']["$'b'"]
+x (1)$b	cmd['x'][(#1)][$'b']
+x $a$b	cmd['x']["$'a',$'b'"]
+x $a.b$c	cmd['x'][$'a'.'b'][$'c']
+x -a$b	cmd['x'][-'a$b']
+x $b	cmd['x'][$'b']
+$b	$'b'
+x $	cmd['x']['$']
+x @a$b	cmd['x']["$'b'"]
+$a = 1$2	A($'a' = cmd['1$2'])
+x 'a'$b	cmd['x']['a'][$'b']
+$a.b$c	error
+a$b	cmd['a$b']
+-$b	<Minus $'b'>
+$(b)	$({cmd['b']})
+x $$b	cmd['x']["$'$'"]
+x $'b'	cmd['x']['$b']
+x $ b	cmd['x']['$']['b']
+x 1%2	cmd['x']['1%2']
+x a%b	cmd['x']['a%b']
+x (1)%b	cmd['x'][(#1)]['%b']
+x $a%b	cmd['x']["$'a'"]
+x $a.b%c	cmd['x'][$'a'.'b']['%c']
+x -a%b	cmd['x'][-'a%b']
+x %b	cmd['x']['%b']
+%b	cmd['%b']
+x %	cmd['x']['%']
+x @a%b	cmd['x']['@a%b']
+$a = 1%2	A($'a' = <#1 % #2>)
+x 'a'%b	cmd['x']['a']['%b']
+$a.b%c	error
+a%b	cmd['a%b']
+$a%b	error
+-%b	error
+%(b)	cmd['%'][(cmd['b'])]
+x %$b	cmd['x']["$'b'"]
+x %'b'	cmd['x']['%b']
+x % b	cmd['x']['%']['b']
+1&2	bg(#1); #2	error
+x 1&2	bg(cmd['x'][#1]); #2	error
+x a&b	bg(cmd['x']['a']); cmd['b']	error
+x (1)&b	bg(cmd['x'][(#1)]); cmd['b']	error
+x $a&b	bg(cmd['x'][$'a']); cmd['b']	error
+x $a.b&c	bg(cmd['x'][$'a'.'b']); cmd['c']	error
+x -a&b	bg(cmd['x'][-'a']); cmd['b']	error
+x &b	bg(cmd['x']); cmd['b']	error
+&b	&cmd['b']
+x &	bg(cmd['x'])	error
+x @a&b	bg(cmd['x'][@'a']); cmd['b']	error
+$a = 1&2	A($'a' = bg(#1)); #2	error
+x 'a'&b	bg(cmd['x']['a']); cmd['b']	error
+$a.b&c	bg($'a'.'b'); cmd['c']	error
+a&b	bg(cmd['a']); cmd['b']	error
+$a&b	bg($'a'); cmd['b']	error
+-&b	error
+&(b)	&cmd[(cmd['b'])]
+x &$b	bg(cmd['x']); $'b'	error
+x &'b'	bg(cmd['x']); 'b'	error
+x & b	bg(cmd['x']); cmd['b']	error
+1'2	error
+x 1'2	error
+x a'b	error
+x (1)'b	error
+x $a'b	error
+x $a.b'c	error
+x -a'b	error
+x 'b	error
+'b	error
+x '	error
+x @a'b	error
+$a = 1'2	error
+x 'a''b	error
+$a.b'c	error
+a'b	error
+$a'b	error
+-'b	error
+'(b)	error
+x '$b	error
+x ''b'	error
+x ' b	error
+1(2	error
+x 1(2	error
+x a(b	error
+x (1)(b	error
+x $a(b	error
+x $a.b(c	error
+x -a(b	error
+x (b	error
+(b	error
+x (	error
+x @a(b	error
+$a = 1(2	error
+x 'a'(b	error
+$a.b(c	error
+a(b	error
+$a(b	error
+-(b	error
+((b)	error
+x ($b	error
+x ('b'	error
+x ( b	error
+1)2	error
+x 1)2	error
+x a)b	error
+x (1))b	error
+x $a)b	error
+x $a.b)c	error
+x -a)b	error
+x )b	error
+)b	error
+x )	error
+x @a)b	error
+$a = 1)2	error
+x 'a')b	error
+$a.b)c	error
+a)b	error
+$a)b	error
+-)b	error
+)(b)	error
+x )$b	error
+x )'b'	error
+x ) b	error
+x 1*2	cmd['x']['1*2']
+x a*b	cmd['x']['a*b']
+x (1)*b	cmd['x'][(#1)]['*b']
+x $a*b	cmd['x']["$'a'"]
+x $a.b*c	cmd['x'][$'a'.'b']['*c']
+x -a*b	cmd['x'][-'a*b']
+x *b	cmd['x']['*b']
+*b	cmd['*b']
+x *	cmd['x']['*']
+x @a*b	cmd['x']['@a*b']
+$a = 1*2	A($'a' = <#1 * #2>)
+x 'a'*b	cmd['x']['a']['*b']
+$a.b*c	error
+a*b	cmd['a*b']
+$a*b	error
+-*b	error
+*(b)	cmd['*'][(cmd['b'])]
+x *$b	cmd['x']["$'b'"]
+x *'b'	cmd['x']['*b']
+x * b	cmd['x']['*']['b']
+1+2	<#1 + #2>
+x 1+2	cmd['x']['1+2']
+x a+b	cmd['x']['a+b']
+x (1)+b	cmd['x'][(#1)]['+b']
+x $a+b	cmd['x']["$'a'"]
+x $a.b+c	cmd['x'][$'a'.'b']['+c']
+x -a+b	cmd['x'][-'a+b']
+x +b	cmd['x']['+b']
++b	error
+x +	cmd['x']['+']
+x @a+b	cmd['x']['@a+b']
+$a = 1+2	A($'a' = <#1 + #2>)
+x 'a'+b	cmd['x']['a']['+b']
+$a.b+c	error
+a+b	cmd['a+b']
+$a+b	error
+-+b	error
++(b)	<Plus (cmd['b'])>
+x +$b	cmd['x']["$'b'"]
+x +'b'	cmd['x']['+b']
+x + b	cmd['x']['+']['b']
+x 1,2	cmd['x'][[#1,#2]]
+x a,b	cmd['x'][['a','b']]
+x (1),b	cmd['x'][[(#1),'b']]
+x $a,b	cmd['x'][[$'a','b']]
+x $a.b,c	cmd['x'][[$'a'.'b','c']]
+x -a,b	error
+x ,b	error
+,b	error
+x ,	error
+x @a,b	error
+$a = 1,2	A($'a' = [#1,#2])
+x 'a',b	cmd['x'][['a','b']]
+$a.b,c	error
+$a,b	error
+-,b	error
+,(b)	[(cmd['b'])]
+x ,$b	error
+x ,'b'	error
+x , b	error
+1-2	<#1 - #2>
+x 1-2	cmd['x']['1-2']
+x a-b	cmd['x']['a-b']
+x (1)-b	cmd['x'][(#1)][-'b']
+x $a-b	cmd['x']["$'a'"]
+x $a.b-c	cmd['x'][$'a'.'b'][-'c']
+x -a-b	cmd['x'][-'a-b']
+x -b	cmd['x'][-'b']
+-b	cmd['-b']
+x -	cmd['x']['-']
+x @a-b	cmd['x']['@a-b']
+$a = 1-2	A($'a' = <#1 - #2>)
+x 'a'-b	cmd['x']['a'][-'b']
+a-b	cmd['a-b']
+--b	error
+-(b)	<Minus (cmd['b'])>
+x -$b	cmd['x']["$'b'"]
+x -'b'	cmd['x']['-b']
+x - b	cmd['x']['-']['b']
+1.2	#1.2
+x 1.2	cmd['x'][#1.2]
+x a.b	cmd['x']['a.b']
+x (1).b	cmd['x'][(#1).'b']
+x $a.b	cmd['x'][$'a'.'b']
+x $a.b.c	cmd['x'][$'a'.'b'.'c']
+x -a.b	cmd['x'][-'a']['.b']
+x .b	cmd['x']['.b']
+.b	cmd['.b']
+x .	cmd['x']['.']
+x @a.b	error
+$a = 1.2	A($'a' = #1.2)
+x 'a'.b	cmd['x']['a'.'b']
+$a.b.c	$'a'.'b'.'c'
+a.b	cmd['a.b']
+$a.b	$'a'.'b'
+-.b	cmd['-.b']
+.(b)	.cmd[(cmd['b'])]
+x .$b	cmd['x']['.'][$'b']
+x .'b'	cmd['x']['.']['b']
+x . b	cmd['x']['.']['b']
+x 1/2	cmd['x']['1/2']
+x a/b	cmd['x']['a/b']
+x (1)/b	cmd['x'][(#1)]['/b']
+x $a/b	cmd['x']["$'a'"]
+x $a.b/c	cmd['x'][$'a'.'b']['/c']
+x -a/b	cmd['x'][-'a/b']
+x /b	cmd['x']['/b']
+/b	cmd['/b']
+x /	cmd['x']['/']
+x @a/b	cmd['x']['@a/b']
+$a = 1/2	A($'a' = <#1 / #2>)
+x 'a'/b	cmd['x']['a']['/b']
+$a.b/c	error
+a/b	cmd['a/b']
+$a/b	error
+-/b	error
+/(b)	cmd['/'][(cmd['b'])]
+x /$b	cmd['x']["$'b'"]
+x /'b'	cmd['x']['/b']
+x / b	cmd['x']['/']['b']
+1:2	cmd['1:2']
+x 1:2	cmd['x']['1:2']
+x a:b	cmd['x']['a:b']
+x (1):b	cmd['x'][(#1)][':b']
+x $a:b	cmd['x'][$'a:b']
+x $a.b:c	cmd['x'][$'a'.'b'][':c']
+x -a:b	cmd['x'][-'a':'b']
+x :b	cmd['x'][':b']
+:b	cmd[':b']
+x :	cmd['x'][':']
+x @a:b	cmd['x'][@'a:b']
+$a = 1:2	A($'a' = cmd['1:2'])
+x 'a':b	cmd['x']['a'][':b']
+$a.b:c	error
+a:b	cmd['a:b']
+-:b	error
+:(b)	cmd[':'][(cmd['b'])]
+x :$b	cmd['x']["$'b'"]
+x :'b'	cmd['x'][':b']
+x : b	cmd['x'][':']['b']
+1;2	#1; #2
+x 1;2	cmd['x'][#1]; #2
+x a;b	cmd['x']['a']; cmd['b']
+x (1);b	cmd['x'][(#1)]; cmd['b']
+x $a;b	cmd['x'][$'a']; cmd['b']
+x $a.b;c	cmd['x'][$'a'.'b']; cmd['c']
+x -a;b	cmd['x'][-'a']; cmd['b']
+x ;b	cmd['x']; cmd['b']
+;b	cmd['b']
+x ;	cmd['x']
+x @a;b	cmd['x'][@'a']; cmd['b']
+$a = 1;2	A($'a' = #1); #2
+x 'a';b	cmd['x']['a']; cmd['b']
+$a.b;c	$'a'.'b'; cmd['c']
+a;b	cmd['a']; cmd['b']
+$a;b	$'a'; cmd['b']
+-;b	error
+;(b)	(cmd['b'])
+x ;$b	cmd['x']; $'b'
+x ;'b'	cmd['x']; 'b'
+x ; b	cmd['x']; cmd['b']
+x 1<2	cmd['x']['1<2']
+x a<b	cmd['x']['a<b']
+x (1)<b	error
+x $a<b	cmd['x']["$'a'"]
+x $a.b<c	error
+x -a<b	cmd['x'][-'a<b']
+x <b	error
+<b	cmd['<']['b']
+x <	error
+x @a<b	cmd['x']['@a<b']
+$a = 1<2	error
+x 'a'<b	error
+$a.b<c	error
+a<b	cmd['a<b']
+$a<b	error
+-<b	error
+<(b)	cmd['<'][(cmd['b'])]
+x <$b	error
+x <'b'	error
+x < b	error
+x 1=2	cmd['x']['1=2']
+x a=b	cmd['x']['a=b']
+x (1)=b	cmd['x'][(#1)]['=b']
+x $a=b	cmd['x'][$'a']['=b']	cmd['x']["$'a'"]
+x $a.b=c	cmd['x'][$'a'.'b']['=c']
+x -a=b	cmd['x'][-'a=b']
+x =b	cmd['x']['=b']
+=b	cmd['=b']
+x =	cmd['x']['=']
+x @a=b	cmd['x'][@'a']['=b']	cmd['x']['@a=b']
+$a = 1=2	error
+x 'a'=b	cmd['x']['a']['=b']
+$a.b=c	A($'a'.'b' = cmd['c'])
+a=b	cmd['a=b']
+$a=b	A($'a' = cmd['b'])
+-=b	cmd['-=b']
+=(b)	cmd['='][(cmd['b'])]
+x =$b	cmd['x']["$'b'"]
+x ='b'	cmd['x']['=b']
+x = b	cmd['x']['=']['b']
+x 1>2	cmd['x'] <1>#2>
+x a>b	cmd['x']['a>b']
+x (1)>b	cmd['x'][(#1)] <1>'b'>
+x $a>b	cmd['x']["$'a'"]
+x $a.b>c	cmd['x'][$'a'.'b'] <1>'c'>
+x -a>b	cmd['x'][-'a>b']
+x >b	cmd['x'] <1>'b'>
+>b	cmd['>']['b']
+x >	error
+x @a>b	cmd['x']['@a>b']
+$a = 1>2	A($'a' = #1 <1>#2>)
+x 'a'>b	cmd['x']['a'] <1>'b'>
+$a.b>c	$'a'.'b' <1>'c'>
+a>b	cmd['a>b']
+$a>b	$'a' <1>'b'>
+->b	error
+>(b)	cmd['>'][(cmd['b'])]
+x >$b	cmd['x'] <1>$'b'>
+x >'b'	cmd['x'] <1>'b'>
+x > b	cmd['x'] <1>'b'>
+x 1?2	cmd['x']['1?2']
+x a?b	cmd['x']['a?b']
+x (1)?b	cmd['x'][(#1)]['?b']
+x $a?b	cmd['x'][$'a?b']
+x $a.b?c	cmd['x'][$'a'.'b']['?c']
+x -a?b	cmd['x'][-'a?b']
+x ?b	cmd['x']['?b']
+?b	cmd['?b']
+x ?	cmd['x']['?']
+x @a?b	cmd['x'][@'a?b']
+$a = 1?2	A($'a' = cmd['1?2'])
+x 'a'?b	cmd['x']['a']['?b']
+a?b	cmd['a?b']
+-?b	error
+?(b)	cmd['?'][(cmd['b'])]
+x ?$b	cmd['x']["$'b'"]
+x ?'b'	cmd['x']['?b']
+x ? b	cmd['x']['?']['b']
+1@2	cmd['1@2']
+x 1@2	cmd['x']['1@2']
+x a@b	cmd['x']['a@b']
+x (1)@b	cmd['x'][(#1)][@'b']
+x $a@b	cmd['x']["$'a'"]
+x $a.b@c	cmd['x'][$'a'.'b'][@'c']
+x -a@b	cmd['x'][-'a@b']
+x @b	cmd['x'][@'b']
+@b	error
+x @	error
+x @a@b	cmd['x']['@a@b']
+$a = 1@2	A($'a' = cmd['1@2'])
+x 'a'@b	cmd['x']['a'][@'b']
+$a.b@c	error
+a@b	cmd['a@b']
+-@b	error
+@(b)	@({cmd['b']})
+x @$b	cmd['x']["$'b'"]
+x @'b'	error
+x @ b	error
+1[2	cmd['1[2']
+x 1[2	cmd['x']['1[2']
+x a[b	cmd['x']['a[b']
+x (1)[b	error
+x $a[b	error
+x $a.b[c	error
+x -a[b	cmd['x'][-'a']['[b']
+x [b	cmd['x']['[b']
+[b	error
+x [	cmd['x']['[']
+x @a[b	error
+$a = 1[2	A($'a' = cmd['1[2'])
+x 'a'[b	error
+$a.b[c	error
+a[b	cmd['a[b']
+$a[b	error
+-[b	error
+[(b)	error
+x [$b	cmd['x']["$'b'"]
+x ['b'	cmd['x']['[b']
+x [ b	cmd['x']['[']['b']
+1\\2	cmd['1\u005c2']
+x 1\\2	cmd['x']['1\u005c2']
+x a\\b	cmd['x']['a\u005cb']
+x (1)\\b	cmd['x'][(#1)]['\u005cb']
+x $a\\b	cmd['x']["$'a'"]
+x $a.b\\c	cmd['x'][$'a'.'b']['\u005cc']
+x -a\\b	cmd['x'][-'a\u005cb']
+x \\b	cmd['x']['\u005cb']
+\\b	cmd['\u005cb']
+x \\	cmd['x']['\u005c']
+x @a\\b	cmd['x']['@a\u005cb']
+$a = 1\\2	A($'a' = cmd['1\u005c2'])
+x 'a'\\b	cmd['x']['a']['\u005cb']
+$a.b\\c	error
+a\\b	cmd['a\u005cb']
+$a\\b	error
+-\\b	error
+\\(b)	cmd['\u005c'][(cmd['b'])]
+x \\$b	cmd['x']["$'b'"]
+x \\'b'	cmd['x']['\u005cb']
+x \\ b	cmd['x']['\u005c']['b']
+1]2	error
+x 1]2	cmd['x']['1]2']
+x a]b	cmd['x']['a]b']
+x (1)]b	cmd['x'][(#1)][']']['b']
+x $a]b	cmd['x']["$'a'"]
+x $a.b]c	cmd['x'][$'a'.'b'][']']['c']
+x -a]b	cmd['x'][-'a]b']
+x ]b	cmd['x'][']']['b']
+]b	cmd[']']['b']
+x ]	cmd['x'][']']
+x @a]b	cmd['x']['@a]b']
+$a = 1]2	error
+x 'a']b	cmd['x']['a'][']']['b']
+$a.b]c	error
+a]b	cmd['a]b']
+$a]b	error
+-]b	error
+](b)	cmd[']'][(cmd['b'])]
+x ]$b	cmd['x'][']'][$'b']
+x ]'b'	cmd['x'][']']['b']
+x ] b	cmd['x'][']']['b']
+1^2	cmd['1^2']
+x 1^2	cmd['x']['1^2']
+x a^b	cmd['x']['a^b']
+x (1)^b	cmd['x'][(#1)]['^b']
+x $a^b	cmd['x']["$'a'"]
+x $a.b^c	cmd['x'][$'a'.'b']['^c']
+x -a^b	cmd['x'][-'a^b']
+x ^b	cmd['x']['^b']
+^b	cmd['^b']
+x ^	cmd['x']['^']
+x @a^b	cmd['x']['@a^b']
+$a = 1^2	A($'a' = cmd['1^2'])
+x 'a'^b	cmd['x']['a']['^b']
+$a.b^c	error
+a^b	cmd['a^b']
+$a^b	error
+-^b	error
+^(b)	cmd['^'][(cmd['b'])]
+x ^$b	cmd['x']["$'b'"]
+x ^'b'	cmd['x']['^b']
+x ^ b	cmd['x']['^']['b']
+1_2	cmd['1_2']
+x 1_2	cmd['x']['1_2']
+x a_b	cmd['x']['a_b']
+x (1)_b	cmd['x'][(#1)]['_b']
+x $a_b	cmd['x'][$'a_b']
+x $a.b_c	cmd['x'][$'a'.'b_c']
+x -a_b	cmd['x'][-'a_b']
+x _b	cmd['x']['_b']
+_b	cmd['_b']
+x _	cmd['x']['_']
+x @a_b	cmd['x'][@'a_b']
+$a = 1_2	A($'a' = cmd['1_2'])
+x 'a'_b	cmd['x']['a']['_b']
+$a.b_c	$'a'.'b_c'
+a_b	cmd['a_b']
+-_b	error
+_(b)	cmd['_'][(cmd['b'])]
+x _$b	cmd['x']["$'b'"]
+x _'b'	cmd['x']['_b']
+x _ b	cmd['x']['_']['b']
+1`2	cmd['12']
+x 1`2	cmd['x']['12']
+x a`b	cmd['x']['a\u0008']
+x (1)`b	cmd['x'][(#1)]['\u0008']
+x $a`b	cmd['x']["$'a'"]
+x $a.b`c	cmd['x'][$'a'.'b']['c']
+x -a`b	cmd['x'][-'a`b']
+x `b	cmd['x']['\u0008']
+`b	cmd['\u0008']
+x `	error
+x @a`b	cmd['x']['@a\u0008']
+$a = 1`2	A($'a' = cmd['12'])
+x 'a'`b	cmd['x']['a']['\u0008']
+$a.b`c	error
+a`b	cmd['a\u0008']
+$a`b	error
+-`b	error
+`(b)	error
+x `$b	cmd['x']['$b']
+x `'b'	error
+x ` b	cmd['x']['b']
+1{2	error
+x 1{2	error
+x a{b	error
+x (1){b	error
+x $a{b	error
+x $a.b{c	error
+x -a{b	error
+x {b	error
+{b	error
+x {	error
+x @a{b	error
+$a = 1{2	error
+x 'a'{b	error
+$a.b{c	error
+a{b	error
+$a{b	error
+-{b	error
+{(b)	error
+x {$b	error
+x {'b'	error
+x { b	error
+1|2	error
+x 1|2	error
+x a|b	P(cmd['x']['a'] | cmd['b'])
+x (1)|b	P(cmd['x'][(#1)] | cmd['b'])
+x $a|b	P(cmd['x'][$'a'] | cmd['b'])
+x $a.b|c	P(cmd['x'][$'a'.'b'] | cmd['c'])
+x -a|b	P(cmd['x'][-'a'] | cmd['b'])
+x |b	P(cmd['x'] | cmd['b'])
+|b	error
+x |	error
+x @a|b	P(cmd['x'][@'a'] | cmd['b'])
+$a = 1|2	error
+x 'a'|b	P(cmd['x']['a'] | cmd['b'])
+$a.b|c	P($'a'.'b' | cmd['c'])
+a|b	P(cmd['a'] | cmd['b'])
+$a|b	P($'a' | cmd['b'])
+-|b	error
+|(b)	error
+x |$b	error
+x |'b'	error
+x | b	P(cmd['x'] | cmd['b'])
+1}2	error
+x 1}2	error
+x a}b	error
+x (1)}b	error
+x $a}b	error
+x $a.b}c	error
+x -a}b	error
+x }b	error
+}b	error
+x }	error
+x @a}b	error
+$a = 1}2	error
+x 'a'}b	error
+$a.b}c	error
+a}b	error
+$a}b	error
+-}b	error
+}(b)	error
+x }$b	error
+x }'b'	error
+x } b	error
+1~2	cmd['1~2']
+x 1~2	cmd['x']['1~2']
+x a~b	cmd['x']['a~b']
+x (1)~b	cmd['x'][(#1)]['~b']
+x $a~b	cmd['x']["$'a'"]
+x $a.b~c	cmd['x'][$'a'.'b']['~c']
+x -a~b	cmd['x'][-'a~b']
+x ~b	cmd['x']['~b']
+~b	cmd['~b']
+x ~	cmd['x']['~']
+x @a~b	cmd['x']['@a~b']
+$a = 1~2	A($'a' = cmd['1~2'])
+x 'a'~b	cmd['x']['a']['~b']
+$a.b~c	error
+a~b	cmd['a~b']
+$a~b	error
+-~b	error
+~(b)	cmd['~'][(cmd['b'])]
+x ~$b	cmd['x']["$'b'"]
+x ~'b'	cmd['x']['~b']
+x ~ b	cmd['x']['~']['b']
+"$('(')"	error
+"$('a)')"	error
+"$(")")"	error
+"$(1 <# ) #>)"	error
+"$( (1) )"	"$({(#1)})"
+"$("$(1)")"	"$({"$({#1})"})"
+"$("a""b")"	error
+"$(`()"	error
+"$(`))"	error
+"$(@"\na)\n"@)"	error
+"$(@'\n(\n'@)"	error
+"$(a '\\)"	error
+"$(1) $(')') x"	error
+@"\n$('(')\n"@	error
+@"\n$(')')\n"@	error
+@"\n$(1 #(\n)\n"@	error
+@"\n$(1 #)\n)\n"@	error
+@"\n$(\n@"\n)\n"@\n)\n"@	error
+@"\n$(`))\n"@	error
+a$('(')b	error
+a$(')')b	error
+a$(1 #)\n)b	error
+a$('a b')c	cmd['a$(\u0027a b\u0027)c']
+$("(")	$({'('})
+"$(1"; b	error
+"$(foo { ) })"	error
+"$(${a)b})"	error
+"${a"b}"	"$'a"b'"
+"$(")	error
+"$(1)\n$(2)"	"$({#1}),$({#2})"
+"$(a\nb)"	"$({cmd['a']; cmd['b']})"
+"$a$(b)$c"	"$'a',$({cmd['b']}),$'c'"
+"$($(1))"	"$({$({#1})})"
+"$($a.b(1))"	"$({$'a'.'b'(#1)})"
+"$(a 'x' "y")"	"$({cmd['a']['x']['y']})"
+"$(a "x" ")"	error
+"$([int]')')"	error
+"a$( "b$( 'c' )" )"	"$({"$({'c'})"})"
+"$(1 -eq 2)"	"$({<#1 -eq #2>})"
+"$(if (1) {2})"	"$({if(#1){#2}})"
+"$($x = 1)"	"$({A($'x' = #1)})"
+"$(;)"	"$({})"
+"$( )"	"$({})"
+"$()"	"$({})"
+"$(\n)"	"$({})"
+"$(#a\n)"	"$({})"
+"$(a #b)"; iex evil #)"	error
+"$(a #b\n)"	"$({cmd['a']})"
+"`"$('a')`""	"$({'a'})"
+"$('a`')"	"$({'a`'})"
+"$(Write-Host ""hi"")"	"$({cmd['Write-Host']['hi']})"
+"$("a"" ; iex evil ; ""b")"	"$({'a'; cmd['iex']['evil']; 'b'})"
+"$('""')"	"$({'"'})"
+"$(""a"")"	"$({'a'})"
+"$("$(""a"")")"	"$({"$({'a'})"})"
+"$("$(""""a"""")")"	"$({"$({'a'})"})"
+"$(a `""b"" )"	error
+@"\n$(""a"")\n"@	error
+@"\n$("a""b")\n"@	"$({'a"b'})"
+a$(""b"")c	cmd['a$(""b"")c']
+& a$(""b"")c	&cmd["$({'b'})"]
+a "$(""b"")"	cmd['a']["$({'b'})"]
+"$(\u201c\u201cb"")"	"$({'b'})"
+"$(a""b"")"	"$({cmd['ab']})"
+x 1.5.a	cmd['x']['1.5.a']
+x 1kb.a	cmd['x']['1kb.a']
+x 1.5a	cmd['x']['1.5a']
+x 1.	cmd['x'][#1.]
+x 1. b	cmd['x'][#1.]['b']
+x 1,2.5	cmd['x'][[#1,#2.5]]
+x 1kb/2	cmd['x']['1kb/2']
+x 0x1f	cmd['x'][#0x1f]
+x 0x1g	cmd['x']['0x1g']
+x 0b11	cmd['x'][#0b11]	cmd['x']['0b11']
+0b11	#0b11	cmd['0b11']
+1u	#1u	cmd['1u']
+1n	#1n	cmd['1n']
+1y	#1y	cmd['1y']
+0x1u	#0x1u	cmd['0x1u']
+1ul	#1ul	cmd['1ul']
+1us	#1us	cmd['1us']
+1uy	#1uy	cmd['1uy']
+1s	#1s	cmd['1s']
+1l	#1l
+1d	#1d
+1lkb	#1lkb
+1ukb	#1ukb	cmd['1ukb']
+1kbl	cmd['1kbl']
+1e5	#1e5
+1e+5	#1e+5
+1e	cmd['1e']
+1e+	cmd['1e+']
+1e5kb	#1e5kb
+1.5e5l	#1.5e5l
+1.5l	#1.5l
+1.e5	#1.e5
+1.kb	#1.kb
+1.d	#1.d
+1_0	cmd['1_0']
+1.5_0	cmd['1.5_0']
+0x	#0x	cmd['0x']
+0xL	#0xl	cmd['0xL']
+0x1l	#0x1l
+0x1kb	#0x1kb
+0x1lkb	#0x1lkb
+0x1y	#0x1y	cmd['0x1y']
+0x1.a	#0x1.'a'
+0b	cmd['0b']
+0b2	cmd['0b2']
+0b1kb	#0b1kb	cmd['0b1kb']
+0B1	#0b1	cmd['0B1']
+0X1F	#0x1f
+00	#00
+01	#01
+1TB	#1tb
+1Pb	#1pb
+1xb	cmd['1xb']
+1kbkb	cmd['1kbkb']
+$a = 1u	A($'a' = #1u)	A($'a' = cmd['1u'])
+$a = 1a	A($'a' = cmd['1a'])
+$a = 1.a	A($'a' = cmd['1.a'])
+$a = 1e	A($'a' = cmd['1e'])
+$a = 0b11	A($'a' = #0b11)	A($'a' = cmd['0b11'])
+$a = 0xg	A($'a' = cmd['0xg'])
+$a = 1_0	A($'a' = cmd['1_0'])
+x -!b	cmd['x']['-!b']
+x -?b	cmd['x'][-'?b']
+x -_b	cmd['x'][-'_b']
+x -1b	cmd['x']['-1b']
+x -:b	cmd['x']['-:b']
+x -*b	cmd['x']['-*b']
+x -.b	cmd['x']['-.b']
+x -"b"	cmd['x']['-b']
+x -`b	cmd['x']['-\u0008']
+x --b	cmd['x']['--b']
+x --b:c	cmd['x']['--b:c']
+x ---b	cmd['x']['---b']
+x -b:-c	cmd['x'][-'b':'-c']
+x -b:-c:d	cmd['x'][-'b':'-c:']['d']
+x -b: -c	cmd['x'][-'b':'-c']
+x -b:--%	cmd['x'][-'b':'--%']
+x -b--%	cmd['x'][-'b--%']
+x -b:$c.d e	cmd['x'][-'b':$'c'.'d']['e']
+x -b:(1)e	cmd['x'][-'b':(#1)]['e']
+x -b:c(1)	cmd['x'][-'b':'c'][(#1)]
+x -b:c,-d	cmd['x'][-'b':['c','-d']]
+x -b:c,-d:e	cmd['x'][-'b':['c','-d:']]['e']
+x b,-d	cmd['x'][['b','-d']]
+x b,-d:e	cmd['x'][['b','-d:']]['e']
+x b,-d:	cmd['x'][['b','-d:']]
+x b,--	error
+x -b,c	error
+x -b:c:d	cmd['x'][-'b':'c:d']
+x -b::	cmd['x'][-'b':':']
+x -b?c	cmd['x'][-'b?c']
+x -b>c	cmd['x'][-'b>c']
+x -b*c	cmd['x'][-'b*c']
+x -b#c	cmd['x'][-'b#c']
+x -b:#c	error
+x -b:>c	error
+x -b: >c	error
+x -b=$c	cmd['x'][-'b=$c']
+x -b:@c	error
+x -b:@(1)	cmd['x'][-'b':@({#1})]
+x -b:{1}	cmd['x'][-'b':{#1}]
+x -b:'c'.d	cmd['x'][-'b':'c'.'d']
+x -b:|c	error
+x -b:;c	error
+x -b:	error
+x 0>b	cmd['x']['0>b']
+x 7>b	cmd['x']['7>b']
+x 6>b	cmd['x'] <6>'b'>
+x *>b	cmd['x'] <*>'b'>
+x **>b	cmd['x']['**>b']
+x 2>&1	cmd['x'] <2>&1>
+x 2>&1b	cmd['x']['b'] <2>&1>
+x 2>&2	error
+x 2>&	error
+x 2>& 1	error
+x >&b	error
+x *>&1	cmd['x'] <*>&1>
+x *>&2	error
+x 3>&1 4>&1	cmd['x'] <3>&1> <4>&1>
+x 1>>b	cmd['x'] <1>>'b'>
+x >>b	cmd['x'] <1>>'b'>
+x > >b	error
+x >> b c	cmd['x']['c'] <1>>'b'>
+x > b>c	cmd['x'] <1>'b>c'>
+x > $b/c	cmd['x'] <1>"$'b'">
+x > $b.c.d e	cmd['x']['e'] <1>$'b'.'c'.'d'>
+x > (b).c	cmd['x'] <1>(cmd['b']).'c'>
+x > {b}	cmd['x'] <1>{cmd['b']}>
+x > @b	error
+x > 'b'c	cmd['x']['c'] <1>'b'>
+x > -b	cmd['x'] <1>'-b'>
+x > -b:c	cmd['x']['c'] <1>'-b:'>
+x > 1	cmd['x'] <1>#1>
+x > #c	error
+x > `\nb	cmd['x'] <1>'b'>
+x a>b>c	cmd['x']['a>b>c']
+x > b > c	error
+x > b 2> c	cmd['x'] <1>'b'> <2>'c'>
+x > b >> c	error
+x > b 1> c	error
+x *> b > c	cmd['x'] <*>'b'> <1>'c'>
+x 2>&1 2> c	error
+2> b	#2 <1>'b'>
+& a > b	&cmd['a'] <1>'b'>
+x (1)?.b	cmd['x'][(#1)?.'b']	cmd['x'][(#1)]['?.b']
+x $a.b?.c	cmd['x'][$'a'.'b'?.'c']	cmd['x'][$'a'.'b']['?.c']
+x $a.b?[0]	cmd['x'][$'a'.'b'?[#0]]	cmd['x'][$'a'.'b']['?[0]']
+x $a[0]?.b	cmd['x'][$'a'[#0]?.'b']	cmd['x'][$'a'[#0]]['?.b']
+x ${a}.b	cmd['x'][$'a'.'b']
+x ${a}[0]	cmd['x'][$'a'[#0]]
+x ${a}b	cmd['x']["$'a'"]
+x ${a}::b	cmd['x']["$'a'"]
+x $a::b	cmd['x'][$'a'::'b']
+x $a::b(1)	cmd['x'][$'a'::'b'(#1)]
+x (1)::b	cmd['x'][(#1)::'b']
+x 'a'::b	cmd['x']['a'::'b']
+x "a"::b	cmd['x']['a'::'b']
+x "a".b"c"	cmd['x']['a'.'b']['c']
+x $a.*	error
+x $a.'b'	cmd['x'][$'a'.'b']
+x $a."b$c"	cmd['x'][$'a'."$'c'"]
+x $a.$b	cmd['x'][$'a'.$'b']
+x $a.$b.c	cmd['x'][$'a'.$'b'.'c']
+x $a.(1)	cmd['x'][$'a'.(#1)]
+x $a.{1}	cmd['x'][$'a'.{#1}]
+x $a.@b	error
+x $a.-b	error
+x $a.1	cmd['x'][$'a'.#1]
+x $a.1.2	cmd['x'][$'a'.#1.2]
+x $a.1b	error
+x $a.b.	cmd['x'][$'a'.'b']['.']
+x $a.b..c	cmd['x'][$'a'.'b']['..c']
+x $a.b(1)	cmd['x'][$'a'.'b'(#1)]
+x $a.b (1)	cmd['x'][$'a'.'b'][(#1)]
+x $a.b(1)c	cmd['x'][$'a'.'b'(#1)]['c']
+x $a.b{1}	cmd['x'][$'a'.'b'({#1})]
+x $a.b{1}{2}	cmd['x'][$'a'.'b'({#1})][{#2}]
+x $a.b[0].c	cmd['x'][$'a'.'b'[#0].'c']
+x $a[0]c	cmd['x'][$'a'[#0]]['c']
+x $a[ 0 ].b	cmd['x'][$'a'[#0].'b']
+x $a[\n0\n]	cmd['x'][$'a'[#0]]
+x $a.b(\n1\n)	cmd['x'][$'a'.'b'(#1)]
+x $a.b(1, 2)	cmd['x'][$'a'.'b'(#1,#2)]
+x $a.b(1,)	error
+x $a.b(,1)	error
+x $a.b(c)	error
+x $a?	cmd['x'][$'a?']
+x $a?.b	cmd['x'][$'a?'.'b']
+x $a?[0]	cmd['x'][$'a?'[#0]]
+x $a:b/c	cmd['x']["$'a:b'"]
+x $a:	error
+x $a:/c	error
+x $:a	cmd['x'][$':a']
+x $_.b	cmd['x'][$'_'.'b']
+x $?.b	cmd['x']["$'?'"]
+x $$.b	cmd['x']["$'$'"]
+x $^.b	cmd['x']["$'^'"]
+x $?b	cmd['x']["$'?'"]
+x $1	cmd['x'][$'1']
+x $1b	cmd['x'][$'1b']
+x $1.b	cmd['x'][$'1'.'b']
+x a$b.c	cmd['x']["$'b'"]
+x a$b[0]	cmd['x']["$'b'"]
+x a$b:c	cmd['x']["$'b:c'"]
+x a$b::c	cmd['x']["$'b'"]
+x a${b}.c	cmd['x']["$'b'"]
+x a$(b).c	cmd['x']["$({cmd['b']})"]
+x a"b".c	cmd['x']['ab.c']
+x a'b'.c	cmd['x']['ab.c']
+x a$	cmd['x']['a$']
+x a$.b	cmd['x']['a$.b']
+x a$,b	cmd['x'][['a$','b']]
+x $,b	cmd['x'][['$','b']]
+x $)	error
+x $(1)$(2)	cmd['x'][$({#1})][$({#2})]
+x $(1)b$(2)	cmd['x'][$({#1})]["$({#2})"]
+x @(1)b	cmd['x'][@({#1})]['b']
+x @{}b	cmd['x'][@{}]['b']
+x {1}b	cmd['x'][{#1}]['b']
+x (1).b(2).c d	cmd['x'][(#1).'b'(#2).'c']['d']
+x (1)[0][1]	cmd['x'][(#1)[#0][#1]]
+x (1)++	cmd['x'][(#1)]['++']
+x $a++	cmd['x']["$'a'"]
+x $a ++	cmd['x'][$'a']['++']
+x ++$a	cmd['x']["$'a'"]
+x !$a	cmd['x']["$'a'"]
+x [int]	cmd['x']['[int]']
+x [int]$a	cmd['x']["$'a'"]
+x [int]'a'	cmd['x']['[int]a']
+x [int]::b	cmd['x']['[int]::b']
+x [a]::b(1)	cmd['x']['[a]::b'][(#1)]
+x [a].b	cmd['x']['[a].b']
+x [a b]	cmd['x']['[a']['b]']
+x %a%	cmd['x']['%a%']
+x ==	cmd['x']['==']
+x ::	cmd['x']['::']
+x :a	cmd['x'][':a']
+x \\a\\b	cmd['x']['\u005ca\u005cb']
+x a\\	cmd['x']['a\u005c']
+x http://a.b/c?d=e&f=g	bg(cmd['x']['http://a.b/c?d=e']); cmd['f=g']	error
+x a@b.c	cmd['x']['a@b.c']
+x a@(1)	cmd['x']['a@'][(#1)]
+x a@'b'	cmd['x']['a@b']
+x a`#b	cmd['x']['a#b']
+x `#b	cmd['x']['#b']
+x a<#b#>c	cmd['x']['a<#b#>c']
+x a <#b#>c	cmd['x']['a']['c']
+x a <#b#>, c	cmd['x'][['a','c']]
+x a, <#b#> c	cmd['x'][['a','c']]
+x a,\nb	cmd['x'][['a','b']]
+x a`\n,b	cmd['x'][['a\u000a','b']]
+x a\n,b	error
+x 'a' , 'b'	cmd['x'][['a','b']]
+x a,b,c d	cmd['x'][['a','b','c']]['d']
+x a,,b	error
+x a,	error
+x ,a	error
+x a,b>c	cmd['x'][['a','b>c']]
+x a,(1)>c	cmd['x'][['a',(#1)]] <1>'c'>
+x (1),(2)c	cmd['x'][[(#1),(#2)]]['c']
+x 1..2	cmd['x']['1..2']
+x (1)..(2)	cmd['x'][(#1)]['..'][(#2)]
+x $a..$b	cmd['x'][$'a']["$'b'"]
+x 1.2.3	cmd['x']['1.2.3']
+x 1kb	cmd['x'][#1kb]
+x -1	cmd['x']['-1']
+x -1.5	cmd['x']['-1.5']
+x -1kb	cmd['x']['-1kb']
+x -.5	cmd['x']['-.5']
+x +1	cmd['x']['+1']
+x 1e3	cmd['x'][#1e3]
+x 1e+3	cmd['x'][#1e+3]
+x 0x1F	cmd['x'][#0x1f]
+x .5	cmd['x'][#.5]
+x .5a	cmd['x']['.5a']
+x ..	cmd['x']['..']
+x ...	cmd['x']['...']
+x ../a	cmd['x']['../a']
+x ./a	cmd['x']['./a']
+x .\\a	cmd['x']['.\u005ca']
+x .$a	cmd['x']['.'][$'a']
+x .(a)	cmd['x']['.'][(cmd['a'])]
+x .{a}	cmd['x']['.'][{cmd['a']}]
+x .'a'	cmd['x']['.']['a']
+x .a	cmd['x']['.a']
+x *.b	cmd['x']['*.b']
+x *$a*	cmd['x']["$'a'"]
+x $a*	cmd['x']["$'a'"]
+x (1)*	cmd['x'][(#1)]['*']
+x a&	bg(cmd['x']['a'])	error
+x a&&b	C(cmd['x']['a'] && cmd['b'])	error
+x & a	bg(cmd['x']); cmd['a']	error
+x &a	bg(cmd['x']); cmd['a']	error
+x a||b	C(cmd['x']['a'] || cmd['b'])	error
+-eq 1	cmd['-eq'][#1]
+-eq$a	cmd['-eq$a']
+-is [int]	cmd['-is']['[int]']
+-not	error
+-not a	error
+-not-1	<Not #-1>
+-not(1)	<Not (#1)>
+-split'a'	<Isplit 'a'>
+-split a	error
+-csplit $a	<Csplit $'a'>
+-isplit$a	<Isplit $'a'>
+-join (1)	<Join (#1)>
+-bnot 1	<Bnot #1>
+-not.a	error
+-not[int]1	<Not <[int]#1>>
+-not=1	error
+-foo $a	cmd['-foo'][$'a']
+--$a	<MinusMinus $'a'>
+--	error
+---$a	error
+-+1	<Minus #+1>
+-+a	error
+-+$a	<Minus <Plus $'a'>>
+-!$a	<Minus <Exclaim $'a'>>
+-!a	error
+-,1	<Minus [#1]>
+-[int]1	<Minus <[int]#1>>
+-[a	error
+-@(1)	<Minus @({#1})>
+-{1}	<Minus {#1}>
+-1a	cmd['-1a']
+-1.5	#-1.5
+-.5	#-.5
+-.a	cmd['-.a']
+- a	error
+-;a	error
+-%	error
+-_a	error
+-?a	error
+-:a	error
+-)	error
+-|a	error
+++$a	<PlusPlus $'a'>
+++a	error
+++1	error
++ a	error
++	error
++1	#+1
++1a	cmd['+1a']
++$a	<Plus $'a'>
++-1	<Plus #-1>
++(1)	<Plus (#1)>
++=1	cmd['+=1']
++.5	#+.5
++.a	cmd['+.a']
++'a'	<Plus 'a'>
+!1a	cmd['!1a']
+! a	error
+! 1	<Exclaim #1>
+!$a	<Exclaim $'a'>
+!!$a	<Exclaim <Exclaim $'a'>>
+!!a	error
+!-a	error
+!-not $a	<Exclaim <Not $'a'>>
+!(1)	<Exclaim (#1)>
+!{1}	<Exclaim {#1}>
+![int]1	<Exclaim <[int]#1>>
+!'a'	<Exclaim 'a'>
+!.5	<Exclaim #.5>
+!.a	cmd['!.a']
+!=1	error
+!	error
+!;	error
+!,1	<Exclaim [#1]>
+!+1	<Exclaim #+1>
+!@(1)	<Exclaim @({#1})>
+!%	error
+!/a	error
+![a	error
+,a	error
+,-1	[#-1]
+, 1	[#1]
+,-a	error
+$ a	cmd['$']['a']
+$	cmd['$']
+$.a	cmd['$.a']
+$-a	cmd['$-a']
+$/a	cmd['$/a']
+$=1	cmd['$=1']
+$"a"	cmd['$a']
+$'a'	cmd['$a']
+$,1	error
+$[0]	cmd['$[0]']
+@a.b	error
+@-a	error
+@ a	error
+@{}	@{}
+@[1]	error
+.5a	cmd['.5a']
+.a	cmd['.a']
+..a	cmd['..a']
+..	cmd['..']
+.\u0020	error
+.;	error
+.1.2	#.1.#2
+.1..2	<#.1 .. #2>
+1.;	#1.
+1.)	error
+1.(1)	error
+1.'a'	cmd['1.a']
+1.$a	cmd['1.$a']
+1.[0]	cmd['1.[0]']
+1[	cmd['1[']
+1]	error
+1::a	cmd['1::a']
+1:a	cmd['1:a']
+1?	cmd['1?']
+1 ?2:3	<#1 ? #2 : #3>	error
+1a.b	cmd['1a.b']
+1.5a	cmd['1.5a']
+1%a	error
+1+a	error
+1--2	error
+1-eq1	<#1 -eq #1>
+1 -eq1	<#1 -eq #1>
+1-eq 1	<#1 -eq #1>
+1..$a	<#1 .. $'a'>
+1,a	error
+1,$a	[#1,$'a']
+1>>2	#1 <1>>#2>
+1>&1	cmd['1>&1']
+1 2>&1	#1 <2>&1>
+1 >a	#1 <1>'a'>
+"a">b	'a' <1>'b'>
+"a"2>&1	'a' <2>&1>
+$a>&1	error
+$a 2>&1	$'a' <2>&1>
+$a2>&1	error
+$a 2>b	$'a' <2>'b'>
+$a 1>b 2>c d	error
+$a>b c	error
+$a+1>b	<$'a' + #1> <1>'b'>
+$a++>b	<$'a' PostfixPlusPlus> <1>'b'>
+[a]>b	[a]t <1>'b'>
+[int] $a	<[int]$'a'>
+[int]1	<[int]#1>
+[int] 1	<[int]#1>
+[int]+1	<[int]<Plus #1>>
+[int]+ 1	<[int]<Plus #1>>
+[int]-$a	<[int]<Minus $'a'>>
+[int],1	[[int]t,#1]
+[int],$a	[[int]t,$'a']
+[int]-a	error
+[int]::a()	[int]t::'a'()
+[int]::new(1)	[int]t::'new'(#1)
+[int]"a"	<[int]'a'>
+[int]..1	<[int]t .. #1>
+[int]*2	<[int]t * #2>
+[int]+$a	<[int]<Plus $'a'>>
+[int]-is $a	<[int]t -is $'a'>
+[A()]$a	<[@a()]$'a'>
+[A()][int]$a	<[@a()]<[int]$'a'>>
+[int][A()]$a	<[int]<[@a()]$'a'>>
+[A(1)]\n\n$a = 1	A(<[@a(#1)]$'a'> = #1)
+[a b]	error
+[a,b]	[a,b]t
+[a-b]	error
+[a]b	error
+[]	error
+[ ]	error
+[0]	error
+[a	error
+[a]]	error
+[[a]]	error
+[a[b]]	[a[b]]t
+[a[b,c]]	[a[b,c]]t
+[a[]]	[a[]]t
+[a[,]]	[a[,]]t
+[a`b]	[ab]t
+[a.b+c]	[a.b+c]t
+[a/b]	error
+[a*]	error
+[a&]	error
+[a\n]	error
+[\na]	[a]t
+[a[b\n]]	[a[b]]t
+[a[\nb]]	[a[b]]t
+[a[b,\nc]]	[a[b,c]]t
+[a]#b	[a]t
+[a] #b	[a]t
+for ($a=1\n;$b;$c) {}	error
+for ($a=1 $b) {}	error
+for ($a=1 $b $c) {}	error
+for (a b $b;) {}	for(cmd['a']['b'][$'b'];;){}
+for ($a=1;$b;$c;) {}	error
+for ($a=1;$b;$c\n) {}	for(A($'a' = #1);$'b';$'c'){}
+for (;$b\n;$c) {}	error
+for ($a &;b;c) {}	for(bg($'a');cmd['b'];cmd['c']){}	error
+switch (1) { a {2};; b {3} }	switch<none>(#1){'a'{#2}; 'b'{#3}}
+switch (1) { a {2}\n; b {3} }	switch<none>(#1){'a'{#2}; 'b'{#3}}
+switch (1) { ; b {3} }	error
+switch (1) { default {1}; "default" {2} }	switch<none>(#1){'default'{#2} default{#1}}
+switch (1) { default{1} }	switch<none>(#1){ default{#1}}
+switch (1) { 'a'b {1} }	error
+switch (1) { 1.5 {1} }	switch<none>(#1){#1.5{#1}}
+switch (1) { 1.a {1} }	switch<none>(#1){'1.a'{#1}}
+switch (1) { +1 {1} }	switch<none>(#1){'+1'{#1}}
+switch (1) { 1* {1} }	switch<none>(#1){'1*'{#1}}
+switch (1) { -a:b {1} }	error
+switch (1) { -a:{1} }	switch<none>(#1){'-a:'{#1}}
+switch (1) { $a.b.c[1] {1} }	switch<none>(#1){$'a'.'b'.'c'[#1]{#1}}
+switch (1) { a&b {1} }	error
+switch (1) { # c\n a {1} }	switch<none>(#1){'a'{#1}}
+switch (1) { $(1) {1} }	switch<none>(#1){$({#1}){#1}}
+switch (1) { @(1) {1} }	switch<none>(#1){@({#1}){#1}}
+switch (1) { ]a {1} }	error
+switch (1) { --% {1} }	switch<none>(#1){'--%'{#1}}
+switch (1) { 1a {1} -b {2} }	switch<none>(#1){'1a'{#1}; '-b'{#2}}
+switch (1) { a {1} default b }	error
+switch (1) { a }	error
+switch -file (a).b { a {1} }	switch<file>((cmd['a']).'b'){'a'{#1}}
+switch -file $a.b { a {1} }	switch<file>($'a'.'b'){'a'{#1}}
+switch -file a,b { a {1} }	error
+switch -file a{ a {1} }	switch<file>('a'){'a'{#1}}
+switch -file a b { a {1} }	error
+switch -file:a { a {1} }	switch<file>('a'){'a'{#1}}
+switch -file: a { a {1} }	switch<file>('a'){'a'{#1}}
+switch\n(1)\n{ a {1} }	switch<none>(#1){'a'{#1}}
+switch -file\na { a {1} }	switch<file>('a'){'a'{#1}}
+switch -regex\n(1) { a {1} }	error
+switch(1){a{1}}	switch<none>(#1){'a'{#1}}
+switch (1) { a\n{1} }	switch<none>(#1){'a'{#1}}
+break -1	break(); #-1
+break ,1	break(); [#1]
+break [a]	break(); [a]t
+break !a	break(); cmd['!a']
+break @(1)	break(@({#1}))
+break @{a=1}	break(@{'a'=#1})
+break {a}	break({cmd['a']})
+break 'a'.b	break('a'.'b')
+break a[0]	error
+break a$b	break('a'); $'b'
+break $a b	break($'a'); cmd['b']
+break $a++	break(); <$'a' PostfixPlusPlus>
+break 1a	break(); cmd['1a']
+break 1.5	break(#1.5)
+break a-b	break('a'); cmd['-b']
+break a,b	error
+break 1,2	break(#1); [#2]
+break a:b	break('a'); cmd[':b']
+break :a	break(); cmd[':a']
+break "a$b"	break("$'b'")
+break #c	break()
+break > a	break(); cmd['>']['a']
+break | a	error
+break & a	break(); &cmd['a']
+break && a	error
+break;a	break(); cmd['a']
+break +1	break(); #+1
+break (a).b	break((cmd['a']).'b')
+break ab"c"	break('ab'); 'c'
+continue\na	continue(); cmd['a']
+class A { $x;; $y }	class 'A':{$x; $y}
+class A { $x; ; }	class 'A':{$x}
+class A { $x\n; $y }	class 'A':{$x; $y}
+class A { static[int]$x }	class 'A':{static [int]$x}
+class A { static$x }	class 'A':{static $x}
+class A { static\n$x }	class 'A':{static $x}
+class A { [int]\n$x }	class 'A':{[int]$x}
+class A { [A()]\n[int]\n$x }	class 'A':{[@a()][int]$x}
+class A { M() : base() {} }	error
+class A { A():base(1){} }	class 'A':{A(){base(#1)}}
+class A { A() : base(1) {} }	class 'A':{A(){base(#1)}}
+class A { A() : base\n(1) {} }	class 'A':{A(){base(#1)}}
+class A { A()\n: base(1)\n{} }	class 'A':{A(){base(#1)}}
+class A { A() : base {} }	error
+class A { A() :base(1,) {} }	error
+class A { M()\n\n{ 1 }; }	error
+class A { [int]M() { return 1 }\n;$x }	error
+class A { M() {}$x }	class 'A':{M(){}; $x}
+class A { $x = a }	error
+class A { $x = }	class 'A':{$x}
+class A { $x =\n1 }	class 'A':{$x=#1}
+class A { $x = 1 ? 2 : 3 }	class 'A':{$x=<#1 ? #2 : #3>}	error
+class A { $x = $y = 2 }	error
+class A { $x = 1; }	class 'A':{$x=#1}
+class A { $x = {a}\n M() {} }	class 'A':{$x={cmd['a']}; M(){}}
+class A { $a.b }	error
+class A { static M() {} hidden $x }	class 'A':{static M(){}; hidden $x}
+class A { [int] [A()] $x }	class 'A':{[@a()][int]$x}
+class A { [int] }	error
+class A { [A()] }	error
+class A { static }	error
+class A { [A()] M() {} }	class 'A':{[@a()]M(){}}
+class A { [int[]]$x }	class 'A':{[int[]]$x}
+class A { M([int]$a = 1, [A()]$b) {} }	class 'A':{M([int]$'a'=#1,[@a()]$'b'){}}
+class A { M($a){} }	class 'A':{M($'a'){}}
+class A { M() {param} }	class 'A':{M(){cmd['param']}}
+class A { $x, $y }	error
+class A { process {} }	error
+class A { base() {} }	class 'A':{base(){}}	error
+class A { $x \n= 1 }	error
+enum E { a;; b }	enum 'E':{a; b}
+enum E { a\n; b }	enum 'E':{a; b}
+enum E { a = 1 -bor 2 }	enum 'E':{a=<#1 -bor #2>}
+enum E { a = $true ? 1 : 2 }	enum 'E':{a=<$'true' ? #1 : #2>}	error
+enum E { [int] a }	error
+enum E { static }	enum 'E':{static}
+enum E { a`b }	error
+class A { `\n$x }	class 'A':{$x}
+class 1 { }	error
+class A1 { }	class 'A1':{}
+class _a { }	class '_a':{}
+class A: { }	error
+class A : { }	error
+class A : B, { }	error
+class A : B C { }	error
+class A(1) { }	error
+class A,B { }	error
+enum 1 { }	error
+enum A : { }	error
+enum A : int, b { }	error
+class A \n # c\n { }	class 'A':{}
+class A : \n B { }	class 'A':b{}
+[A()] $x = 1	A(<[@a()]$'x'> = #1)
+[A()] function f {}	error
+[A()][int] class C { }	error
+[ValidateSet('a')] param($x)	[@validateset('a')]param($'x')
+[A()]\n[B()]\nparam($x)	[@a()][@b()]param($'x')
+[A()] param	error
+[A ()]$x	<[@a()]$'x'>
+[ A() ]$x	<[@a()]$'x'>
+[A()\n]$x	<[@a()]$'x'>
+[A(\n)]$x	<[@a()]$'x'>
+[A( 1 , 2 )]$x	<[@a(#1,#2)]$'x'>
+[A(b)]$x	<[@a(b)]$'x'>
+[A(b,c=1)]$x	<[@a(b,c=#1)]$'x'>
+[A(b=1,c)]$x	<[@a(b=#1,c)]$'x'>
+[A(b = 1 + 2)]$x	<[@a(b=<#1 + #2>)]$'x'>
+[A(b\n= 1)]$x	error
+[A(b =\n1)]$x	<[@a(b=#1)]$'x'>
+[A(b.c)]$x	error
+[A(b c)]$x	error
+[A($a = 1)]$x	error
+[A((1))]$x	<[@a((#1))]$'x'>
+[A(1,)]$x	error
+[A(b=)]$x	error
+[A(b=c)]$x	error
+[A(b=1,2)]$x	<[@a(#2,b=#1)]$'x'>
+[A(if=1)]$x	<[@a(if=#1)]$'x'>
+[A(b-c)]$x	error
+[A(1 b)]$x	error
+[A(b=(iex evil))]$x	<[@a(b=(cmd['iex']['evil']))]$'x'>
+[A($(iex evil))]$x	<[@a($({cmd['iex']['evil']}))]$'x'>
+[A(1;2)]$x	error
+[a, b]$x	<[a,b]$'x'>
+[a, b c]$x	error
+[a, b, Version=1.0.0.0, Culture=neutral]$x	<[a,b,version=1.0.0.0,culture=neutral]$'x'>
+[a,]$x	error
+[a,b[c]]$x	error
+[a[b]]$x	<[a[b]]$'x'>
+[a[ b , c ]]$x	<[a[b,c]]$'x'>
+[a[\nb,\nc\n]]$x	<[a[b,c]]$'x'>
+[a[[b, x], [c, y]]]$x	<[a[[b,x],[c,y]]]$'x'>
+[a[[b],c]]$x	<[a[[b],c]]$'x'>
+[a[,]]$x	<[a[,]]$'x'>
+[a[ , ]]$x	<[a[,]]$'x'>
+[a[][]]$x	<[a[][]]$'x'>
+[a[b][]]$x	<[a[b][]]$'x'>
+[a[b][c]]$x	error
+[a[b,]]$x	error
+[a[,b]]$x	error
+[a[ ]]$x	<[a[]]$'x'>
+[a[b]c]$x	error
+[a[b].c]$x	error
+[a[b]+c]$x	error
+[a [b]]$x	<[a[b]]$'x'>
+[ a ]$x	<[a]$'x'>
+[\na]$x	<[a]$'x'>
+[a.b+c]$x	<[a.b+c]$'x'>
+[a`1[b]]$x	<[a1[b]]$'x'>
+[a&]$x	error
+[a*]$x	error
+[a[b*]]$x	error
+[a[0]]$x	error
+[a[b[c]]]$x	<[a[b[c]]]$'x'>
+[.a]$x	error
+[a.]$x	<[a.]$'x'>
+[a..b]$x	<[a..b]$'x'>
+[1a]$x	error
+[a\\b]$x	<[a\b]$'x'>
+[a#b]$x	<[a#b]$'x'>
+[a:b]$x	error
+[a::b]$x	error
+[a!b]$x	error
+[$a]	error
+[(a)]	error
+['a']	error
+[#a\nb]$x	<[b]$'x'>
+[a#c\n]$x	error
+[a[b #c\n]]$x	<[a[b#c]]$'x'>
+[a[<#c#>b]]$x	<[a[<#c#>b]]$'x'>
+$a.b[int](1)	$'a'.'b'(#1)	error
+$a.b[int, string](1)	$'a'.'b'(#1)	error
+$a.b[ int ](1)	$'a'.'b'(#1)	error
+$a.b[int] (1)	error
+$a.b[0](1)	error
+$a.b[int]	error
+$a.b[int]{1}	$'a'.'b'({#1})	error
+$a.b[a[b]](1)	$'a'.'b'(#1)	error
+$a.b[[a,b]](1)	error
+$a.b[int[]](1)	$'a'.'b'(#1)	error
+$a.b[](1)	error
+$a.b [int](1)	$'a'.'b'(#1)	error
+[a]::b[int](1)	[a]t::'b'(#1)	error
+$a.$b[int](1)	$'a'.$'b'(#1)	error
+$a.'b'[int](1)	$'a'.'b'(#1)	error
+x $a.b[int](1)	error
+$a.b[$c](1)	error
+$a.b['c'](1)	error
+$a.b[c.d](1)	$'a'.'b'(#1)	error
+$a.b[int](1).c[string]()	$'a'.'b'(#1).'c'()	error
+$a.b[(1)](1)	error
+data x -supportedcommand a , b { }	data x<'a','b'>{}
+data x -supportedcommand a, b { }	data x<'a','b'>{}
+data x -supportedcommand $a { }	data x<$'a'>{}
+data x -supportedcommand $(iex evil) { }	data x<$({cmd['iex']['evil']})>{}
+data x -supportedcommand (iex evil) { }	data x<(cmd['iex']['evil'])>{}
+data x -supportedcommand 'a' { }	data x<'a'>{}
+data x -supportedcommand a"b" { }	data x<'ab'>{}
+data x -supportedcommand a -supportedcommand b { }	error
+data x -supportedcommand: a { }	data x<'a'>{}
+data x -supportedcommand { }	error
+data x.y { }	error
+data -foo { }	error
+data 'x' { }	error
+data $x { }	error
+data x\n{ }	data x<>{}
+data\nx { }	data x<>{}
+data{}	data <>{}
+data a{}	data a<>{}
+data x -supportedcommand a\n{ }	data x<'a'>{}
+data x\n-supportedcommand a { }	data x<'a'>{}
+data x -supportedcommand @(iex evil) { }	data x<@({cmd['iex']['evil']})>{}
+data x -supportedcommand "$(iex evil)" { }	data x<"$({cmd['iex']['evil']})">{}
+data x -supportedcommand a b, c { }	error
+using namespace	error
+using namespace a b	error
+using namespace a$b	error
+using namespace "a$b"	error
+using namespace $a	error
+using namespace (a)	error
+using namespace 1	error
+using namespace a,b	error
+using namespace a.b;using namespace c	using namespace 'a.b'; using namespace 'c'
+using namespace -a	using namespace '-a'
+using namespace a | b	error
+using namespace\na	error
+using\nnamespace a	error
+using	error
+using a	error
+using namespace a > b	error
+using module a.b\nfoo	using module 'a.b'; cmd['foo']
+using namespace 'a b'	using namespace 'a b'
+using namespace @{a=1}	error
+using module @{a=1;b=iex}	using module @{'a'=#1; 'b'=cmd['iex']}
+using module {a}	error
+using module @{a=$(iex evil)}	using module @{'a'=$({cmd['iex']['evil']})}
+using module $(iex evil)	error
+using assembly 'a.dll'	using assembly 'a.dll'
+using namespace a=b	using namespace 'a=b'
+using namespace [a]	using namespace '[a]'
+using namespace a`b	using namespace 'a\u0008'
+foreach ($a in$b) {}	error
+foreach ($a in(1)) {}	foreach($'a' in (#1)){}
+foreach ($a in"x") {}	error
+foreach ($a in[a]::b) {}	error
+foreach ($a in.b) {}	error
+foreach ($a in-1) {}	error
+foreach ($a\nin\n$b) {}	foreach($'a' in $'b'){}
+foreach ($a in) {}	error
+foreach ($a) {}	error
+foreach (@a in $b) {}	error
+foreach ($a:b in $c) {}	foreach($'a:b' in $'c'){}
+foreach ($a in $b;) {}	error
+foreach ($a in if (1) {2}) {}	foreach($'a' in cmd['if'][(#1)][{#2}]){}
+foreach ($a in $b && c) {}	foreach($'a' in C($'b' && cmd['c'])){}	error
+foreach\n($a in $b)\n{}	foreach($'a' in $'b'){}
+foreach -parallel($a in $b) {}	error
+foreach -ThrottleLimit (iex evil) -parallel ($a in $b) {}	error
+foreach ($a in $b) {} foo	foreach($'a' in $'b'){}; cmd['foo']
+foreach | a	error
+foreach	error
+foreach a	error
+foreach { a }	error
+workflow w { foreach -parallel -throttlelimit $x ($a in $b) { a } }	error	workflow 'w'{foreach -parallel($'a' in $'b'){cmd['a']}}
+workflow w { foreach -parallel -throttlelimit (iex evil) ($a in $b) { a } }	error	workflow 'w'{foreach -parallel($'a' in $'b'){cmd['a']}}
+workflow w { switch -parallel (1) { a {1} } }	error
+workflow w { parallel }	error
+workflow w { $x = parallel { a } }	error	workflow 'w'{A($'x' = parallel{cmd['a']})}
+workflow w { { parallel { a } } }	error	workflow 'w'{{parallel{cmd['a']}}}
+workflow w { function f { parallel { a } } }	error
+function 'a' {}	error
+function a"b" {}	function 'ab'{}
+function a'b' {}	function 'ab'{}
+function "a" {}	error
+function $a {}	error
+function a$(iex evil)b {}	function 'a$(iex evil)b'{}
+function a${b}c {}	function 'a${b}c'{}
+function -a.b {}	error
+function -a:b {}	error
+function a,b {}	error
+function (a) {}	error
+function a[0] {}	function 'a[0]'{}
+function [a] {}	function '[a]'{}
+function .a {}	function '.a'{}
+function ]a {}	error
+function a> {}	function 'a>'{}
+function >a {}	error
+function @a {}	error
+function a@b {}	function 'a@b'{}
+function 1kb {}	function '1kb'{}
+function a`\nb {}	function 'a\u000ab'{}
+function\na {}	function 'a'{}
+function a\n($x)\n{}	function 'a'($'x'){}
+function a($x) b {}	error
+function a {} b	function 'a'{}; cmd['b']
+function a	error
+function	error
+function;	error
+function a {param($x) b}	function 'a'{param($'x'); cmd['b']}
+function a() {param($x) b}	function 'a'{param($'x'); cmd['b']}
+function a($x) {param() b}	error
+function a($x) {}; b	function 'a'($'x'){}; cmd['b']
+function a ($x){}	function 'a'($'x'){}
+function a(1) {}	error
+function a($x,) {}	error
+function a($x $y) {}	error
+function a([int]$x=1,$y) {}	function 'a'([int]$'x'=#1,$'y'){}
+function a($x = a) {}	error
+function a($x = 1,2) {}	error
+function a($x = $y = 1) {}	error
+function a($x = (iex evil)) {}	function 'a'($'x'=(cmd['iex']['evil'])){}
+function a($x\n= 1) {}	function 'a'($'x'=#1){}
+function a($x =\n1) {}	function 'a'($'x'=#1){}
+function a([int]\n$x) {}	function 'a'([int]$'x'){}
+function a([int]) {}	error
+function a([A()]$x.b) {}	error
+function a($a:b) {}	function 'a'($'a:b'){}
+function a(${a b}) {}	function 'a'($'a b'){}
+function a(@x) {}	error
+param($x = 1 | b)	error
+param($x = a b)	error
+param($x = {b})	param($'x'={cmd['b']})
+param([int] $x, [Parameter()][string] $y)	param([int]$'x',[@parameter()][string]$'y')
+param($x,\n$y)	param($'x',$'y')
+param(\n)	param()
+param\n($a)	param($'a')
+param ($a) $b	param($'a'); $'b'
+param{}	cmd['param'][{}]
+param	cmd['param']
+param 1	cmd['param'][#1]
+trap {1} b	trap{#1}; cmd['b']
+trap [a][b] {1}	error
+trap [A()] {1}	error
+trap $a {1}	error
+trap\n[a]\n{1}	trap[a]{#1}
+trap	error
+try {1}	error
+try {1} catch	error
+try {1} catch [a], {2}	error
+try {1} catch [a]\n{2}	try{#1} catch[a]{#2}
+try {1}\ncatch {2}\nfinally {3}	try{#1} catch{#2} finally{#3}
+try {1} finally {2} finally {3}	try{#1} finally{#2}; cmd['finally'][{#3}]
+try {1} catch [A()] {2}	error
+try 1	error
+do {1}	error
+do {1} while	error
+do {1} foo	error
+do {1} while (1) b	do{#1}while(#1); cmd['b']
+do {1} until(1);b	do{#1}until(#1); cmd['b']
+do {1} while (1) | b	error
+if (1) {2} | b	error
+if (1) {2} > b	if(#1){#2}; cmd['>']['b']
+if (1) {2} && b	error
+while (1) {2} foo	while(#1){#2}; cmd['foo']
+if (1) {2} elseif	error
+if (1) {2}\n\nelse {3}	if(#1){#2} else{#3}
+if (1) {2} # c\n else {3}	if(#1){#2} else{#3}
+if (1) {2}; else {3}	if(#1){#2}; cmd['else'][{#3}]
+if (1) {2} else{3}	if(#1){#2} else{#3}
+if (1) {2} else 3	error
+if (1;2) {2}	error
+if (1\n) {2}	if(#1){#2}
+if (\n1) {2}	if(#1){#2}
+if (1) 2	error
+if (1) { begin {2} }	if(#1){cmd['begin'][{#2}]}
+if (1) { using namespace a }	error
+{ using namespace a }	error
+{ begin {1}; end {2} }	{begin{#1}; end{#2}}
+{ begin {1} foo }	error
+begin {1} ; ; end {2}	begin{#1}; end{#2}
+param($a) begin {1}	param($'a'); begin{#1}
+param($a); begin {1}	param($'a'); begin{#1}
+begin {1} | a	error
+begin	error
+begin a	error
+begin\n{1}	begin{#1}
+process {1} process {2}	error
+begin {1} param($a)	error
+; begin {1}	begin{#1}
+a; begin {1}	cmd['a']; cmd['begin'][{#1}]
+using namespace a; begin {1}	using namespace 'a'; begin{#1}
+using namespace a; param($x)	using namespace 'a'; param($'x')
+using namespace a; ; param($x)	using namespace 'a'; param($'x')
+begin {1} end {2} ; foo	error
+$x = begin {1}	A($'x' = cmd['begin'][{#1}])
+$(begin {1})	$({cmd['begin'][{#1}]})
+@(begin {1})	@({cmd['begin'][{#1}]})
+$x = & begin {1}	A($'x' = &cmd['begin'][{#1}])
+echo -- -b:c	cmd['echo'][-'-']['-b:']['c']
+echo -- -b: c	cmd['echo'][-'-']['-b:']['c']
+echo -- a -b,c	error
+echo -- -b.c	cmd['echo'][-'-']['-b']['.c']
+echo -- -b -- -c	cmd['echo'][-'-']['-b']['--']['-c']
+echo a -- -b	cmd['echo']['a'][-'-']['-b']
+echo -- -b"c"	cmd['echo'][-'-']['-bc']
+echo -- -b$c	cmd['echo'][-'-']['-b$c']
+& a -- -b	&cmd['a'][-'-']['-b']
+(1) = 2	error
+($a) = 2	A(($'a') = #2)
+($a.b) = 2	A(($'a'.'b') = #2)
+(($a)) = 2	A((($'a')) = #2)
+($a, $b) = 1, 2	A(([$'a',$'b']) = [#1,#2])
+(a) = 1	error
+($a | b) = 1	error
+($a = 1) = 2	error
+(1)++	error
+($a)++	<($'a') PostfixPlusPlus>
+(($a))--	<(($'a')) PostfixMinusMinus>
+($a, $b)++	error
+(a)++	error
+([int]$a) = 1	A((<[int]$'a'>) = #1)
+([int]$a)++	<(<[int]$'a'>) PostfixPlusPlus>
+($a++)++	error
+($a + 1) = 1	error
+([int]) = 1	error
+@($a) = 1	error
+$($a) = 1	error
+++($a)	<PlusPlus ($'a')>
+++(1)	error
+($a > b) = 1	error
+($a &) = 1	A((bg($'a')) = #1)	error
+[A()]$a.b	error
+[A()]$a[0]	error
+[A()]${a}	<[@a()]$'a'>
+[A()](1)	error
+[A()]($a)	error
+[A()]$a = 1	A(<[@a()]$'a'> = #1)
+[A()]$a.b = 1	error
+[A()]'a'	error
+[A()]@{}	error
+[A()]{1}	error
+[A()]-1	error
+[A()]$a++	error
+[A()]$a + 1	<<[@a()]$'a'> + #1>
+[A()]$a | b	P(<[@a()]$'a'> | cmd['b'])
+x ([A()]$a)	cmd['x'][(<[@a()]$'a'>)]
+x ([A()]$a = 1)	cmd['x'][(A(<[@a()]$'a'> = #1))]
+$x = [A()]$a	A($'x' = <[@a()]$'a'>)
+[A()][B()]$a, $b	[<[@a()]<[@b()]$'a'>>,$'b']
+[A()]++$a	error
+[A()]!$a	error
+[int] .a	error
+[int] [0]	error
+$a .b	error
+$a [0]	error
+$a ::b	error
+(1) .b	error
+'a' .b	error
+--%	error
+--% $x	error
+; --% $x	error
+a; --%	error
+a | --% b	error
+& --% $x	&cmd['--%']['$x']
+. --% $x	.cmd['--%']['$x']
+x $a==b	cmd['x'][$'a']['==b']	cmd['x']["$'a'"]
+x $a=	cmd['x'][$'a']['=']	cmd['x']["$'a'"]
+x $a= b	cmd['x'][$'a']['=']['b']	cmd['x']["$'a'"]['b']
+x $a+=b	cmd['x']["$'a'"]
+x $a-=b	cmd['x']["$'a'"]
+x ${a}=b	cmd['x']["$'a'"]
+x a$b=c	cmd['x']["$'b'"]
+x $a:b=c	cmd['x'][$'a:b']['=c']	cmd['x']["$'a:b'"]
+x $a[0]=c	cmd['x'][$'a'[#0]]['=c']
+x @a==	cmd['x'][@'a']['==']	cmd['x']['@a==']
+x @a=,b	cmd['x'][@'a'][['=','b']]	cmd['x'][['@a=','b']]
+x $a='b'	cmd['x'][$'a']['=b']	cmd['x']["$'a'"]
+x $a=$b	cmd['x'][$'a']["$'b'"]	cmd['x']["$'a',$'b'"]
+x $a=(1)	cmd['x'][$'a']['='][(#1)]	cmd['x']["$'a'"][(#1)]
+x @a"b"	cmd['x']['@ab']
+x @a'b'	cmd['x']['@ab']
+x @a[0]	error
+x @$	cmd['x'][@'$']
+x @$ b	cmd['x'][@'$']['b']
+x @?	cmd['x'][@'?']
+x @^	cmd['x'][@'^']
+x @?b	cmd['x']['@?b']
+x @??	cmd['x']['@??']
+x @${b}	cmd['x'][@'$'][{cmd['b']}]
+x @$(b)	cmd['x'][@'$'][(cmd['b'])]
+x @$.a	cmd['x']['@$.a']
+x @$,a	error
+x @:a	cmd['x'][@':a']
+x @a:	error
+x @::	cmd['x'][@'::']
+x @a::b	error
+$a = 1; x $a=1	A($'a' = #1); cmd['x'][$'a']['=1']	A($'a' = #1); cmd['x']["$'a'"]
+& $a=1	&cmd[$'a']['=1']	&cmd["$'a'"]
+. $a=1	.cmd[$'a']['=1']	.cmd["$'a'"]
+> $a=1	cmd['>'][$'a']['=1']	cmd['>']["$'a'"]
+x > $a=1	cmd['x']['=1'] <1>$'a'>	cmd['x'] <1>"$'a'">
+x -b:$a=1	cmd['x'][-'b':$'a']['=1']	cmd['x'][-'b':"$'a'"]
+x b,$a=1	cmd['x'][['b',$'a']]['=1']	cmd['x'][['b',"$'a'"]]
+x 1>&1	error
+x 1>&1b	error
+1>&1b	cmd['1>&1']['b']
+1>&1 b	cmd['1>&1']['b']
+1>&2	cmd['1>&2']
+& 1>&1	&cmd['1>&1']
+x b,-- c	error
+x -- c	cmd['x'][-'-']['c']
+x --	cmd['x'][-'-']
+x -a:--	error
+x > --	error
+;; begin {1} end {2}	begin{#1}; end{#2}
+{ ; begin {1} }	{begin{#1}}
+{ ; ; process {1} }	{process{#1}}
+function f { ; begin {1} }	function 'f'{begin{#1}}
+param($a); ; begin {1}	param($'a'); begin{#1}
+; using namespace a	error
+;using namespace a; param($x)	error
+; begin {1}; param($x)	error
+$x = 1; begin {1}	A($'x' = #1); cmd['begin'][{#1}]
+$x --% 1	<<$'x' PostfixMinusMinus> % #1>
+$x = --% 1	error
+:a"b c"	error
+:a" ; iex evil; "	error
+:a' ; iex evil; '	error
+:a"	cmd[':a"']
+:a'b'c d	error
+:a$b	cmd[':a$b']
+:a$b c	cmd[':a$b']['c']
+:a$(iex evil)	cmd[':a$'][(cmd['iex']['evil'])]
+:a$(iex evil) b	cmd[':a$'][(cmd['iex']['evil'])]['b']
+:a`b	cmd[':a`b']
+:a`n	cmd[':a`n']
+:a` b	cmd[':a`']['b']
+:a` while (1) {}	cmd[':a`']['while'][(#1)][{}]
+:a`\nwhile (1) {}	cmd[':a`']; while(#1){}
+:a`\n while (1) {}	cmd[':a`']; while(#1){}
+:a#b	cmd[':a#b']
+:a @b	cmd[':a'][@'b']
+:a.b"c d"	cmd[':a.bc d']
+:a-b"c d"	cmd[':a-bc d']
+:a.b$c	cmd[':a.b$c']
+:ab:c"d e"	cmd[':ab:cd e']
+:a:b" ; iex evil; "	cmd[':a:b ; iex evil; ']
+:"a b"	cmd[':a b']
+:$a	cmd[':$a']
+:$(iex evil)	cmd[':$(iex evil)']
+:'a b' c	cmd[':a b']['c']
+: "a"	cmd[':']['a']
+:1"a b"	cmd[':1a b']
+:1 while (1) {}	cmd[':1']['while'][(#1)][{}]
+:1a while (1) {}	cmd[':1a']['while'][(#1)][{}]
+:_a while (1) {}	:_a while(#1){}
+:é while (1) {}	:é while(#1){}
+:é" ; iex evil; "	error
+x :a"b c"	error
+x :a$b	cmd['x'][':a$b']
+& :a"b c"	error
+& :a$b	&cmd[':a$b']
+. :a$b	.cmd[':a$b']
+& :a" ; iex evil; "	error
+x | :a"b c"	error
+:a(1)	cmd[':a'][(#1)]
+:a{1}	cmd[':a'][{#1}]
+:a,b	error
+:a;b	cmd[':a']; cmd['b']
+:a>b	cmd[':a>b']
+:a > b	cmd[':a'] <1>'b'>
+:a[0]	cmd[':a[0]']
+:a=b	cmd[':a=b']
+:a%b	cmd[':a%b']
+:a/b	cmd[':a/b']
+:a\\b	cmd[':a\u005cb']
+:a?b	cmd[':a?b']
+:a+b	cmd[':a+b']
+:a!b	cmd[':a!b']
+:a~b	cmd[':a~b']
+$x = :a"b c"	error
+if (1) { :a"b c" }	error
+(:a"b c")	error
+x$(foo |)	cmd['x$(foo |)']
+x$(foo	error
+x$('(')	error
+x$("(")	error
+x$(')') y	error
+x$(')	cmd['x$(\u0027)']
+x$(\n)	cmd['x$(\u000a)']
+x$(a\nb) c	cmd['x$(a\u000ab)']['c']
+x$(a b)$(c d)e	cmd['x$(a b)$(c d)e']
+x"$(|)"	cmd['x$(|)']
+x"$(foo |)"	cmd['x$(foo |)']
+x"$(')')"	cmd['x$(\u0027)\u0027)']
+x"$(')"	cmd['x$(\u0027)']
+x"$("a")"	cmd['x$("a")']
+x"$(""a"")"	cmd['x$(""a"")']
+x"$a"	cmd['x$a']
+x$(a "b)" c)	error
+x${a	error
+x${a b}c	cmd['x${a b}c']
+x${	error
+& x$(|)	error
+& x$(')	error
+function x$(|) {}	function 'x$(|)'{}
+function x$(')) {}	error
+function x"$(|)" {}	function 'x$(|)'{}
+x$(a # b) c	cmd['x$(a # b)']['c']
+x$(a # b\n) c	cmd['x$(a # b\u000a)']['c']
+x"${"	error
+x"$a:"	error
+x$a:	error
+x$a: b	error
+x$$	cmd['x$$']
+x$?	cmd['x$?']
+x$^b	cmd['x$^b']
+x$(a);b	cmd['x$(a)']; cmd['b']
+x$(a)|b	P(cmd['x$(a)'] | cmd['b'])
+x$(a)(b)	cmd['x$(a)'][(cmd['b'])]
+x"a`"b" c	cmd['xa"b']['c']
+x"a""b" c	cmd['xa"b']['c']
+x'a''b' c	cmd['xa\u0027b']['c']
+$a ?.b	error
+$a ?.b : 1	error
+$a ?.5 : 1	<$'a' ? #.5 : #1>	error
+$a ?.5:1	<$'a' ? #.5 : #1>	error
+$a ?[int]:1	<$'a' ? [int]t : #1>	error
+$a ?[0]	error
+$a ?[0]:1	error
+$a ? [0]	error
+${a} ?.b	error
+${a} ?[0]	error
+(1) ?.b	error
+(1) ?[0]	error
+(1) ?[int]:2	<(#1) ? [int]t : #2>	error
+(1)?[int]:2	error
+(1)?.5:2	error
+(1) ?(2):3	<(#1) ? (#2) : #3>	error
+${a} ?.b()	error
+${a}\n?.b	$'a'; cmd['?.b']
+[int]?.b	[int]t?.'b'	error
+*>&1 a	cmd['*>&1']['a']
+*>>a	cmd['*>>']['a']
+*> a	cmd['*>']['a']
+* > a	cmd['*'] <1>'a'>
+3>&1 a	cmd['3>&1']['a']
+6>&1 a	cmd['6>&1']['a']
+7>&1 a	error
+2>&2 a	cmd['2>&2']['a']
+2>a	#2 <1>'a'>
+2>>a	#2 <1>>'a'>
+2> a	#2 <1>'a'>
+2 >a	#2 <1>'a'>
+$a*>b	$'a' <*>'b'>
+$a * > b	error
+1*>b	#1 <*>'b'>
+$a *>&1	$'a' <*>&1>
+$a 3>&1 2>b	$'a' <2>'b'> <3>&1>
+$a%>b	error
+$x = *>a	A($'x' = cmd['*>']['a'])
+& *>a	&cmd['*>']['a']
+& 2>&1 a	&cmd['2>&1']['a']
+& 2>a	&cmd['2>']['a']
+| 2>&1	error
+*>	cmd['*>']
+2>	error
+2>&1	cmd['2>&1']
+2>&3	error
+2>&	error
+$a ?? *>a	error
+$_#"a"	$'_'
+$_#"\n iex evil "	error
+$a#"b"	$'a'
+1#"b"	#1
+$a#b"\niex evil\n"	error
+x $a#"b"	cmd['x']["$'a'"]
+[int]::c++	<[int]t::'c' PostfixPlusPlus>
+[a[b]]::c++	<[a[b]]t::'c' PostfixPlusPlus>
+[a]::c++	<[a]t::'c' PostfixPlusPlus>
+[int]::c--	<[int]t::'c' PostfixMinusMinus>
+[int]::c += 1	A([int]t::'c' += #1)
+[a[b]] 1.5::c	<[a[b]]#1.5::'c'>	error
+[a] 'x'::c	<[a]'x'::'c'>
+[a] $b::c	<[a]$'b'::'c'>
+[a] $b.c::d	<[a]$'b'.'c'::'d'>
+break 2>a	break(); #2 <1>'a'>
+break 2>>a	break(); #2 <1>>'a'>
+break 2>&1	break(); cmd['2>&1']
+continue 2> a	continue(); #2 <1>'a'>
+break 2	break(#2)
+break 2.5>a	break(); #2.5 <1>'a'>
+& 2>>a	&cmd['2>>']['a']
+& 2> a	&cmd['2>']['a']
+& 12>a	&cmd['12>a']
+& >a	&cmd['>']['a']
+& a2>b	&cmd['a2>b']
+& 2>&1	&cmd['2>&1']
+& 3>	&cmd['3>']
+x $a.1a	error
+x $a.a..b	cmd['x'][$'a'.'a']['..b']
+x $a.<#c#>b	cmd['x'][$'a'.'b']
+x $a.\nb	cmd['x'][$'a']['.']; cmd['b']
+x $a. b	cmd['x'][$'a']['.']['b']
+x $a.b.<#c#>c	cmd['x'][$'a'.'b'.'c']
+x $a::<#c#>c	cmd['x'][$'a'::'c']
+x $a::\nb	cmd['x'][$'a']['::']; cmd['b']
+x $a.<#c#>b(1)	cmd['x'][$'a'.'b'(#1)]
+a $a-x:2>&1	bg(cmd['a']["$'a'"]); #1	error
+a $a-x:2>b	cmd['a']["$'a'"]
+a b2>&1	bg(cmd['a']['b2>']); #1	error
+a $a2>b	cmd['a']["$'a2'"]
+a "x"2>b	cmd['a']['x'] <2>'b'>
+a "x"2>&1	cmd['a']['x'] <2>&1>
+a $a.b2>c	cmd['a'][$'a'.'b2'] <1>'c'>
+a $a-2>c	cmd['a']["$'a'"]
+a b-2>c	cmd['a']['b-2>c']
+$::	$'::'
+& $::	&cmd[$'::']
+x $::	cmd['x'][$'::']
+x $::a	cmd['x'][$'::a']
+$a#"b" c	$'a'
+$a#b\nc	$'a'; cmd['c']
+$a #"b	$'a'
+$a.b#"c	$'a'.'b'
+(1)#"b	(#1)
+"a"#"b	'a'
+$a#{	$'a'
+$a#(	$'a'
+$a#(iex evil)	$'a'
+${a}#(iex evil)	$'a'
+$a#$(iex evil)	$'a'
+$a#;iex	$'a'
+$a#\nb	$'a'; cmd['b']
+$a#	$'a'
+$a,$b#"c	[$'a',$'b']
+$a = $b#(iex evil)	A($'a' = $'b')
+if ($b#"c\n) {}	if($'b'){}
+!1.5	<Exclaim #1.5>
+!0x1f	cmd['!0x1f']
+!0x1	cmd['!0x1']
+!1kb	<Exclaim #1kb>
+!1l	<Exclaim #1l>
+!12	<Exclaim #12>
+!12 b	error
+!1e3	<Exclaim #1e3>
+! 0x1f	<Exclaim #0x1f>
+-0x1f	#-0x1f
++0x1f	#+0x1f
+$x = !0x1f	A($'x' = cmd['!0x1f'])
+(!0x1f)	(cmd['!0x1f'])
+!0b1	cmd['!0b1']
+!0x1f + 1	cmd['!0x1f']['+'][#1]
+$x = !1kb	A($'x' = <Exclaim #1kb>)
+!1 + 2	<<Exclaim #1> + #2>
+!0xg	cmd['!0xg']
+-f`'s' $a=	cmd['-f`s'][$'a']['=']	cmd['-f`s']["$'a'"]
+-f`"; iex evil; "	cmd['-f`; iex evil; ']
+-f`"a b"	cmd['-f`a b']
+-f``"a b"	cmd['-f``a b']
+-f`n	cmd['-f`n']
+-f`a"b c"	cmd['-f`ab c']
+-fx`"b c"	cmd['-fx`b c']
+-fx`"; iex evil; "	cmd['-fx`; iex evil; ']
+-x`"; iex evil; "	cmd['-x`; iex evil; ']
+-x"a b"	cmd['-xa b']
+-x`a"a b"	cmd['-x`aa b']
+-x$a	cmd['-x$a']
+-x$(a)	cmd['-x$'][(cmd['a'])]
+-x$(a) b	cmd['-x$'][(cmd['a'])]['b']
+-x$(a b)c	cmd['-x$'][(cmd['a']['b'])]['c']
+-x`'	error
+-f"a b"	cmd['-fa b']
+-f'a b' c	cmd['-fa b']['c']
+-eq`"; iex evil; "	cmd['-eq`; iex evil; ']
+-eq"a"	cmd['-eqa']
+-not`"; iex evil; "	error
+-not"a"	<Not 'a'>
+-x a`"; iex evil; "	error
+x -f`"; iex evil; "	cmd['x']['-f`; iex evil; ']
+x -f`"a b"	cmd['x']['-f`a b']
+& -f`"; iex evil; "	&cmd['-f`; iex evil; ']
+& -f`"a b"	&cmd['-f`a b']
+$a -f`"; iex evil; "	error
+-x.b`"; iex evil; "	error
+-x-b`"; iex evil; "	cmd['-x-b`; iex evil; ']
+-x:b`"; iex evil; "	error
+-x:`"; iex evil; "	error
+-x:"a b"	cmd['-x:']['a b']
+-x: "a b"	cmd['-x:']['a b']
+-x:$a	cmd['-x:'][$'a']
+-x:$(iex evil)	cmd['-x:'][$({cmd['iex']['evil']})]
+-x: $(iex evil)	cmd['-x:'][$({cmd['iex']['evil']})]
+-1`"; iex evil; "	error
+-_`"; iex evil; "	error
+-_"a b"	error
+-?`"; iex evil; "	error
+-?"a b"	error
+-?a"a b"	error
+--`"; iex evil; "	error
++a`"; iex evil; "	error
++`"; iex evil; "	error
+!a`"; iex evil; "	error
+!`"; iex evil; "	error
+%`"; iex evil; "	error
+?`"; iex evil; "	error
+*`"; iex evil; "	error
+=`"; iex evil; "	error
+/`"; iex evil; "	error
+^`"; iex evil; "	error
+~`"; iex evil; "	error
+]`"; iex evil; "	error
+.a`"; iex evil; "	error
+.`"; iex evil; "	error
+,`"; iex evil; "	error
+::`"; iex evil; "	error
+:`"; iex evil; "	error
+#`"; iex evil; "	
+1`"; iex evil; "	error
+1.`"; iex evil; "	error
+1a`"; iex evil; "	error
+if`"; iex evil; "	error
+if"a b"	cmd['ifa b']
+if$(iex evil)	cmd['if$(iex evil)']
+data$(iex evil)	cmd['data$(iex evil)']
+_`"; iex evil; "	error
+a`"; iex evil; "	error
+a.b`"; iex evil; "	error
+a:b`"; iex evil; "	error
+a::b`"; iex evil; "	error
+a[b`"; iex evil; "	error
+a[b]`"; iex evil; "	error
+@a`"; iex evil; "	error
+x @a`"; iex evil; "	error
+x $a`"; iex evil; "	error
+x $a.b`"; iex evil; "	error
+x ${a}`"; iex evil; "	error
+x (1)`"; iex evil; "	error
+x "a"`"; iex evil; "	error
+x 'a'`"; iex evil; "	error
+x 1`"; iex evil; "	error
+x [a]`"; iex evil; "	error
+x [a]"; iex evil; "	cmd['x']['[a]; iex evil; ']
+x [a]::b`"; iex evil; "	error
+x [a]::b"; iex evil; "	cmd['x']['[a]::b; iex evil; ']
+x ::b"; iex evil; "	cmd['x']['::b; iex evil; ']
+x a::b"; iex evil; "	cmd['x']['a::b; iex evil; ']
+x [a"; iex evil; "	cmd['x']['[a; iex evil; ']
+x ["; iex evil; "	cmd['x']['[; iex evil; ']
+x ]"; iex evil; "	cmd['x'][']']['; iex evil; ']
+x .."; iex evil; "	cmd['x']['..; iex evil; ']
+x ..`"; iex evil; "	error
+x ."; iex evil; "	cmd['x']['.']['; iex evil; ']
+x .a"; iex evil; "	cmd['x']['.a; iex evil; ']
+x %"; iex evil; "	cmd['x']['%; iex evil; ']
+x ="; iex evil; "	cmd['x']['=; iex evil; ']
+x +"; iex evil; "	cmd['x']['+; iex evil; ']
+x !"; iex evil; "	cmd['x']['!; iex evil; ']
+x #"; iex evil; "	cmd['x']
+x a#"; iex evil; "	cmd['x']['a#; iex evil; ']
+x $a#"; iex evil; "	cmd['x']["$'a'"]
+x -a#"; iex evil; "	cmd['x']['-a#; iex evil; ']
+x -a.b"; iex evil; "	cmd['x'][-'a']['.b; iex evil; ']
+x -a."; iex evil; "	cmd['x'][-'a']['.']['; iex evil; ']
+x -a["; iex evil; "	cmd['x'][-'a']['[; iex evil; ']
+x -a:"; iex evil; "	cmd['x'][-'a':'; iex evil; ']
+x -a=" ; iex evil; "	cmd['x']['-a= ; iex evil; ']
+x --a"; iex evil; "	cmd['x']['--a; iex evil; ']
+x --"; iex evil; "	cmd['x']['--; iex evil; ']
+x -"; iex evil; "	cmd['x']['-; iex evil; ']
+x -1"; iex evil; "	cmd['x']['-1; iex evil; ']
+x $"; iex evil; "	cmd['x']['$; iex evil; ']
+x $a:b"; iex evil; "	cmd['x']["$'a:b'"]
+x $a:"; iex evil; "	error
+x ${a}:"; iex evil; "	cmd['x']["$'a'"]
+x ${a}:b"; iex evil; "	cmd['x']["$'a'"]
+x $a::"; iex evil; "	cmd['x'][$'a'::'; iex evil; ']
+x $a::b"; iex evil; "	cmd['x'][$'a'::'b']['; iex evil; ']
+x $a.b"; iex evil; "	cmd['x'][$'a'.'b']['; iex evil; ']
+x $a[0]"; iex evil; "	cmd['x'][$'a'[#0]]['; iex evil; ']
+x $a["; iex evil; "	error
+x $a()"; iex evil; "	error
+x $a.b()"; iex evil; "	cmd['x'][$'a'.'b'()]['; iex evil; ']
+x (1)"; iex evil; "	cmd['x'][(#1)]['; iex evil; ']
+x {1}"; iex evil; "	cmd['x'][{#1}]['; iex evil; ']
+x "a""; iex evil; "	cmd['x']['a"; iex evil; ']
+x 'a'"; iex evil; "	cmd['x']['a']['; iex evil; ']
+x "a"'; iex evil; '	cmd['x']['a']['; iex evil; ']
+x a,"; iex evil; "	cmd['x'][['a','; iex evil; ']]
+x a,b"; iex evil; "	cmd['x'][['a','b; iex evil; ']]
+x 2>"; iex evil; "	cmd['x'] <2>'; iex evil; '>
+x 2>a"; iex evil; "	cmd['x'] <2>'a; iex evil; '>
+x 2>&1"; iex evil; "	cmd['x']['; iex evil; '] <2>&1>
+x 2>&"; iex evil; "	error
+x \u201d; iex evil; \u201c	cmd['x']['; iex evil; ']
+x a\u201d; iex evil; \u201c	cmd['x']['a; iex evil; ']
+x \u201e; iex evil; "	cmd['x']['; iex evil; ']
+x \u201a; iex evil; '	cmd['x']['; iex evil; ']
+x \u201b; iex evil; '	cmd['x']['; iex evil; ']
+x a\u201e; iex evil; "	cmd['x']['a; iex evil; ']
+x --% "; iex evil; "	cmd['x']['--%']['"; iex evil; "']
+x --%"; iex evil; "	cmd['x']['--%; iex evil; ']
+x --% a\n iex evil	cmd['x']['--%']['a']; cmd['iex']['evil']
+x --% a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
+x --% a "|" b | iex evil	P(cmd['x']['--%']['a "|" b'] | cmd['iex']['evil'])
+x --% a && iex evil	C(cmd['x']['--%']['a'] && cmd['iex']['evil'])	error
+x --% a ; iex evil	cmd['x']['--%']['a ; iex evil']
+x --% "a | b\n iex evil "	error
+x --% 'a | iex evil '	error
+x --% a|| iex evil	C(cmd['x']['--%']['a'] || cmd['iex']['evil'])	error
+x --% `| iex evil	P(cmd['x']['--%']['`'] | cmd['iex']['evil'])
+x --% ^| iex evil	P(cmd['x']['--%']['^'] | cmd['iex']['evil'])
+x --% \\"| iex evil "	cmd['x']['--%']['\u005c"| iex evil "']
+x --% #a | iex evil	P(cmd['x']['--%']['#a'] | cmd['iex']['evil'])
+x --% #b	cmd['x']['--%']['#b']
+x --% <# a | b #>	P(cmd['x']['--%']['<# a'] | cmd['b'])
+x --% # a	cmd['x']['--%']['# a']
+x $a.b --% c | iex evil	P(cmd['x'][$'a'.'b']['--%']['c'] | cmd['iex']['evil'])
+x $a.b--% c ; iex evil	cmd['x'][$'a'.'b']['--%']['c ; iex evil']
+x (1)--% c ; iex evil	cmd['x'][(#1)]['--%']['c ; iex evil']
+x (1) --% c ; iex evil	cmd['x'][(#1)]['--%']['c ; iex evil']
+x a--% c ; iex evil	cmd['x']['a--%']['c']; cmd['iex']['evil']
+x "a"--% c ; iex evil	cmd['x']['a']['--%']['c ; iex evil']
+x -a:--% c ; iex evil	cmd['x'][-'a':'--%']['c']; cmd['iex']['evil']
+x -a --% c ; iex evil	cmd['x'][-'a']['--%']['c ; iex evil']
+x -a--% c ; iex evil	cmd['x'][-'a--%']['c']; cmd['iex']['evil']
+x a,--% c ; iex evil	cmd['x'][['a','--%']]['c']; cmd['iex']['evil']
+x a, --% c ; iex evil	cmd['x'][['a','--%']]['c']; cmd['iex']['evil']
+x > a --% c ; iex evil	cmd['x']['--%']['c ; iex evil'] <1>'a'>
+x > --% c ; iex evil	cmd['x']['c'] <1>'--%'>; cmd['iex']['evil']
+x {a}--% c ; iex evil	cmd['x'][{cmd['a']}]['--%']['c ; iex evil']
+x {a --% }\n b} c	cmd['x'][{cmd['a']['--%']['}']; cmd['b']}]['c']
+x (a --% )\n b) c	error
+x $(a --% )\n b) c	cmd['x'][$({cmd['a']['--%'][')']; cmd['b']})]['c']
+"$(a --% "" b\n c)"	"$({cmd['a']['--%']['"" b']; cmd['c']})"
+"$(a --% ) b"	error
+x --%\n iex evil	cmd['x']['--%']; cmd['iex']['evil']
+x --% ` \n iex evil	cmd['x']['--%']['`']; cmd['iex']['evil']
+x --% `\n iex evil	cmd['x']['--%']['`']; cmd['iex']['evil']
+x --% a `\n iex evil	cmd['x']['--%']['a `']; cmd['iex']['evil']
+1::c	cmd['1::c']
+1::c b	cmd['1::c']['b']
+$a-1::c	<$'a' - #1::'c'>	error
+$a = 1::c	A($'a' = cmd['1::c'])
+$a = 1::c()	error
+1.5::c	cmd['1.5::c']
+0x1f::c	cmd['0x1f::c']
+1kb::c	cmd['1kb::c']
+x 1::c	cmd['x']['1::c']
+x 1::c()	error
+(1::c)	(cmd['1::c'])
+1..3::a	<#1 .. #3::'a'>	error
+1:c	cmd['1:c']
+$a = 1:c	A($'a' = cmd['1:c'])
+@(1::c)	@({cmd['1::c']})
+$a -eq 1::MaxValue	<$'a' -eq #1::'MaxValue'>	error
+1 -eq 1::MaxValue	<#1 -eq #1::'MaxValue'>	error
+a\n|| b	C(cmd['a'] || cmd['b'])	error
+a\n||b	C(cmd['a'] || cmd['b'])	error
+a \n || b	C(cmd['a'] || cmd['b'])	error
+a b \n || c	C(cmd['a']['b'] || cmd['c'])	error
+a\n && b	error
+a\n&& b\n&& c	error
+a\n\n&& b	error
+a\n# c\n&& b	error
+a;\n&& b	error
+{ a\n&& b }	error
+$x = a\n&& b	error
+$a\n&& b	error
+1\n|| b	C(#1 || cmd['b'])	error
+a\n||/	C(cmd['a'] || cmd['/'])	error
+a\n|| /	C(cmd['a'] || cmd['/'])	error
+a\n||::c	C(cmd['a'] || cmd['::c'])	error
+a\n||>b	C(cmd['a'] || cmd['>']['b'])	error
+a\n||$b	C(cmd['a'] || $'b')	error
+a\n|| $b	C(cmd['a'] || $'b')	error
+a\n|| `c	C(cmd['a'] || cmd['c'])	error
+a\n&&%	error
+a -x\n||b	C(cmd['a'][-'x'] || cmd['b'])	error
+if(1){}\n&& b	error
+a |\n b	P(cmd['a'] | cmd['b'])
+a\n| b	P(cmd['a'] | cmd['b'])	error
+a\n|b	P(cmd['a'] | cmd['b'])	error
+a\n|| b | c\n| d	C(cmd['a'] || P(cmd['b'] | cmd['c'] | cmd['d']))	error
+return a\n&& b	error
+(a\n&& b)	error
+@(a\n&& b)	error
+x --%'' a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
+x --%"" a | iex evil	P(cmd['x']['--%']['a'] | cmd['iex']['evil'])
+x --%"a | b" | iex evil	P(cmd['x']['--%a | b'] | cmd['iex']['evil'])
+x --%'a | b' | iex evil	P(cmd['x']['--%a | b'] | cmd['iex']['evil'])
+x --%"a" ; iex evil	cmd['x']['--%a']; cmd['iex']['evil']
+x --%a ; iex evil	cmd['x']['--%a']; cmd['iex']['evil']
+x --%$a ; iex evil	cmd['x']["$'a'"]; cmd['iex']['evil']
+x --%- ; iex evil	cmd['x']['--%-']; cmd['iex']['evil']
+x --%. ; iex evil	cmd['x']['--%.']; cmd['iex']['evil']
+x --%( ; iex evil	cmd['x']['--%']['( ; iex evil']
+x --%(a) | iex evil	P(cmd['x']['--%']['(a)'] | cmd['iex']['evil'])
+x --%{ ; iex evil	cmd['x']['--%']['{ ; iex evil']
+x --%} ; iex evil	cmd['x']['--%']['} ; iex evil']
+x --%, ; iex evil	cmd['x']['--%'][', ; iex evil']
+x --%; iex evil	cmd['x']['--%']['; iex evil']
+x --%| iex evil	P(cmd['x']['--%'] | cmd['iex']['evil'])
+x --%# ; iex evil	cmd['x']['--%#']; cmd['iex']['evil']
+x --%` ; iex evil	cmd['x']['--% ']; cmd['iex']['evil']
+x --%`a ; iex evil	cmd['x']['--%\u0007']; cmd['iex']['evil']
+x --%= ; iex evil	cmd['x']['--%=']; cmd['iex']['evil']
+x --%> ; iex evil	cmd['x']['--%>']; cmd['iex']['evil']
+x --%< ; iex evil	cmd['x']['--%<']; cmd['iex']['evil']
+x --%& ; iex evil	cmd['x']['--%']['& ; iex evil']
+x --%\u00a0; iex evil	cmd['x']['--%']['; iex evil']
+x --%\t; iex evil	cmd['x']['--%']['; iex evil']
+x --%[a] ; iex evil	cmd['x']['--%[a]']; cmd['iex']['evil']
+x --%% ; iex evil	cmd['x']['--%%']; cmd['iex']['evil']
+x --%1 ; iex evil	cmd['x']['--%1']; cmd['iex']['evil']
+x --%: ; iex evil	cmd['x']['--%:']; cmd['iex']['evil']
+x --%) ; iex evil	cmd['x']['--%'][') ; iex evil']
+x --%@a ; iex evil	cmd['x']['--%@a']; cmd['iex']['evil']
+x\u00a0--% ; iex evil	cmd['x']['--%']['; iex evil']
+x `--% ; iex evil	cmd['x']['--%']['; iex evil']
+x -`-% ; iex evil	cmd['x']['--%']['; iex evil']
+x --`% ; iex evil	cmd['x']['--%']['; iex evil']
+x '--%' ; iex evil	cmd['x']['--%']; cmd['iex']['evil']
+x \u2013-% ; iex evil	cmd['x']['\u2013-%']; cmd['iex']['evil']
+x -\u2013% ; iex evil	cmd['x']['-\u2013%']; cmd['iex']['evil']
+x \u2014\u2015% ; iex evil	cmd['x']['\u2014\u2015%']; cmd['iex']['evil']
+x $a--% ; iex evil	cmd['x']["$'a'"]; cmd['iex']['evil']
+x $a --% ; iex evil	cmd['x'][$'a']['--%']['; iex evil']
+x $a[0]--% ; iex evil	cmd['x'][$'a'[#0]]['--%']['; iex evil']
+x $a.b()--% ; iex evil	cmd['x'][$'a'.'b'()]['--%']['; iex evil']
+x $(a)--% ; iex evil	cmd['x'][$({cmd['a']})]['--%']['; iex evil']
+x @(a)--% ; iex evil	cmd['x'][@({cmd['a']})]['--%']['; iex evil']
+x @a--% ; iex evil	cmd['x']['@a--%']; cmd['iex']['evil']
+x @{}--% ; iex evil	cmd['x'][@{}]['--%']['; iex evil']
+x 1--% ; iex evil	cmd['x']['1--%']; cmd['iex']['evil']
+x 'a'--% ; iex evil	cmd['x']['a']['--%']['; iex evil']
+x ${a}--% ; iex evil	cmd['x']["$'a'"]; cmd['iex']['evil']
+x [a]--% ; iex evil	cmd['x']['[a]--%']; cmd['iex']['evil']
+x a.--% ; iex evil	cmd['x']['a.--%']; cmd['iex']['evil']
+x -a:b --% ; iex evil	cmd['x'][-'a':'b']['--%']['; iex evil']
+x -a:b--% ; iex evil	cmd['x'][-'a':'b--%']; cmd['iex']['evil']
+x -a:$b--% ; iex evil	cmd['x'][-'a':"$'b'"]; cmd['iex']['evil']
+x b,c --% ; iex evil	cmd['x'][['b','c']]['--%']['; iex evil']
+x 2>&1 --% ; iex evil	cmd['x']['--%']['; iex evil'] <2>&1>
+x 2>&1--% ; iex evil	cmd['x']['--%']['; iex evil'] <2>&1>
+x >a--% ; iex evil	cmd['x'] <1>'a--%'>; cmd['iex']['evil']
+x -- --% ; iex evil	cmd['x'][-'-']['--%']['; iex evil']
+x $a.b.c--% ; iex evil	cmd['x'][$'a'.'b'.'c']['--%']['; iex evil']
+x $a::b--% ; iex evil	cmd['x'][$'a'::'b']['--%']['; iex evil']
+x (a).b--% ; iex evil	cmd['x'][(cmd['a']).'b']['--%']['; iex evil']
+a && b\n|| c	C(cmd['a'] && cmd['b'] || cmd['c'])	error
+a || b\n|| c	C(cmd['a'] || cmd['b'] || cmd['c'])	error
+a\n|| b\n|| c	C(cmd['a'] || cmd['b'] || cmd['c'])	error
+a # x\n# y\n|| b	C(cmd['a'] || cmd['b'])	error
+a\n\n|| b	error
+a;\n|| b	error
+$x = a\n|| b	A($'x' = C(cmd['a'] || cmd['b']))	error
+return a\n|| b	return(C(cmd['a'] || cmd['b']))	error
+{ a\n|| b }	{C(cmd['a'] || cmd['b'])}	error
+(a\n|| b)	(C(cmd['a'] || cmd['b']))	error
+"$(a\n|| b)"	"$({C(cmd['a'] || cmd['b'])})"	error
+if(1){}\n|| b	error
+function f {}\n|| b	error
+a | b\n|| c	C(P(cmd['a'] | cmd['b']) || cmd['c'])	error
+a &\n|| b	error
+"$(a --% ""x | iex evil"")"	error
+"$(a --% "" | iex evil)"	error
+"$(a --% ""x"" | iex evil)"	"$({P(cmd['a']['--%']['""x""'] | cmd['iex']['evil'])})"
+"$(a --% ""x"" "" | iex evil"" | b)"	"$({P(cmd['a']['--%']['""x"" "" | iex evil""'] | cmd['b'])})"
+x `--% ' | iex evil '	error
+x `-`-`% ' | iex evil '	error
+& `--% ' | iex evil '	error
+x a`--% ; iex evil	cmd['x']['a--%']; cmd['iex']['evil']
+x ``--% ; iex evil	cmd['x']['`--%']; cmd['iex']['evil']
+`--% ; iex evil	cmd['--%']['; iex evil']
+x `--%`a ; iex evil	cmd['x']['--%\u0007']; cmd['iex']['evil']
+x --%"" ' | iex evil '	error
+x --%'' ' | iex evil '	error
+x --"%" ' | iex evil '	error
+x -"-%" ' | iex evil '	error
+x -'-'% ' | iex evil '	error
+x --''% ' | iex evil '	error
+x --%$null ' | iex evil '	cmd['x']["$'null'"][' | iex evil ']
+x --%""a ' | iex evil '	cmd['x']['--%a'][' | iex evil ']
+x --%""''"" ' | iex evil '	error
+x --`%"" ' | iex evil '	error
+x ""--% ' | iex evil '	error
+x "--%" ' | iex evil '	cmd['x']['--%'][' | iex evil ']
+x `-"-%" ' | iex evil '	error
+x --%$() ' | iex evil '	cmd['x']["$({})"][' | iex evil ']
+x $a--%"" ' | iex evil '	cmd['x']["$'a'"][' | iex evil ']
+& --%"" ' | iex evil '	error
+x (1)--%"" ' | iex evil '	error
+x --%"$a" ' | iex evil '	cmd['x']["$'a'"][' | iex evil ']
+x --%"`%" ' | iex evil '	cmd['x']['--%%'][' | iex evil ']
+x --%\u201c\u201d ' | iex evil '	error
+x --%"	error
+x --%"\n"	cmd['x']['--%\u000a']
+x -a""	cmd['x']['-a']
+x -a"" b	cmd['x']['-a']['b']
+x -a""b c	cmd['x']['-ab']['c']
+x --"" b,c	cmd['x']['--'][['b','c']]
+x --""	cmd['x']['--']
+x --"" -b	cmd['x']['--'][-'b']
+x -""- -b	cmd['x']['--'][-'b']
+x `-`- -b	cmd['x']['--'][-'b']
+x --%""(a) ; iex evil	cmd['x']['--%']['(a) ; iex evil']
+x --%"";iex evil	cmd['x']['--%'][';iex evil']
+x a,--%"" ' | iex evil '	cmd['x'][['a','--%']][' | iex evil ']
+x a,`--% ' | iex evil '	cmd['x'][['a','--%']][' | iex evil ']
+x -a:--%"" ' | iex evil '	cmd['x'][-'a':'--%'][' | iex evil ']
+x -a:`--% ' | iex evil '	cmd['x'][-'a':'--%'][' | iex evil ']
+x -a:--% ' | iex evil '	cmd['x'][-'a':'--%'][' | iex evil ']
+x a,--% ' | iex evil '	cmd['x'][['a','--%']][' | iex evil ']
+x > --%"" ' | iex evil '	cmd['x'][' | iex evil '] <1>'--%'>
+x > `--% ' | iex evil '	cmd['x'][' | iex evil '] <1>'--%'>
+x $a$(b)--% ' | iex evil '	cmd['x']["$'a',$({cmd['b']})"][' | iex evil ']
+$x -replace 'a', 'b'	<$'x' -replace ['a','b']>
+$x -replace 'a','b' -replace 'c','d'	<<$'x' -replace ['a','b']> -replace ['c','d']>
+'{0} {1}' -f 1, 2	<'{0} {1}' -f [#1,#2]>
+$a -eq 1, 2	<$'a' -eq [#1,#2]>
+1,2 -join ','	<[#1,#2] -join ','>
+1..$n-1	<<#1 .. $'n'> - #1>
+'{0}' -f $a + 'x'	<<'{0}' -f $'a'> + 'x'>
+$a ?? $b -eq $c	<<$'a' ?? $'b'> -eq $'c'>	error
+$a -band 3 -shl 1	<$'a' -band <#3 -shl #1>>
+1 + -isplit $a	<#1 + <Isplit $'a'>>
+$x -and -csplit $a	<$'x' -and <Csplit $'a'>>
+$x = 1, -isplit $a	A($'x' = [#1,<Isplit $'a'>])
+-isplit $a	<Isplit $'a'>
+a \u0000 b	cmd['a']['\u0000']['b']
+echo 'a'.Length	cmd['echo']['a'.'Length']
+foo -a: b	cmd['foo'][-'a':'b']
+cmd --%,a $x	cmd['cmd']['--%'][',a $x']
+cmd --%(1) $x	cmd['cmd']['--%']['(1) $x']
+cmd "$? $$ $^"	cmd['cmd']["$'?',$'$',$'^'"]
+cmd a,b	cmd['cmd'][['a','b']]
+cmd 'a','b'	cmd['cmd'][['a','b']]
+cmd 'a,b'	cmd['cmd']['a,b']
+$x = gci | sort | select -first 1	A($'x' = P(cmd['gci'] | cmd['sort'] | cmd['select'][-'first'][#1]))
+$x = 1 | sort	A($'x' = P(#1 | cmd['sort']))
+$x = 1 && b	A($'x' = C(#1 && cmd['b']))	error
+$a = b &	A($'a' = bg(cmd['b']))	error
+for ($i = a | b; $i; $i++) {}	for(A($'i' = P(cmd['a'] | cmd['b']));$'i';<$'i' PostfixPlusPlus>){}
+echo a(1)b	cmd['echo']['a'][(#1)]['b']
+echo {1}{2}	cmd['echo'][{#1}][{#2}]
+echo (1)(2)	cmd['echo'][(#1)][(#2)]
+echo $(1)b	cmd['echo'][$({#1})]['b']
+New-Object Foo($x)	cmd['New-Object']['Foo'][($'x')]
+sort($a)	cmd['sort'][($'a')]
+x -a[0]	cmd['x'][-'a']['[0]']
+x -a(1)	cmd['x'][-'a'][(#1)]
+x -a{1}	cmd['x'][-'a'][{#1}]
+echo 'x'2>&1	cmd['echo']['x'] <2>&1>
+echo a>f	cmd['echo']['a>f']
+echo $a>f	cmd['echo']["$'a'"]
+$a\u00a0= 1	A($'a' = #1)
+1\u00a0+ 2	<#1 + #2>
+"a"\u00a0| b	P('a' | cmd['b'])
+if\u00a0($a) {1}	if($'a'){#1}
+."$baseDir\\x.ps1"	.cmd["$'baseDir'"]
+.$a b	.cmd[$'a']['b']
+.(a)	.cmd[(cmd['a'])]
+\u00a0. a	.cmd['a']
+.\u00a0a	.cmd['a']
+$a\u2013=1	A($'a' -= #1)
+$a \u2013= 1	A($'a' -= #1)
+\u2013split $a	<Isplit $'a'>
+x \u2013a	cmd['x'][-'a']
+x a\u2013b	cmd['x']['a\u2013b']
+workflow w { foreach -parallel ($x in $y) { } }	error	workflow 'w'{foreach -parallel($'x' in $'y'){}}
+"a`u{41}b"	'aAb'	'au{41}b'
+enum E { Red; Blue = 2 }	enum 'E':{Red; Blue=#2}
+class A { M() { } }	class 'A':{M(){}}
+1..$n + 1	<<#1 .. $'n'> + #1>
+-not $a -eq $b	<<Not $'a'> -eq $'b'>
+!$a -eq $b	<<Exclaim $'a'> -eq $'b'>
+$a + $b * $c - $d	<<$'a' + <$'b' * $'c'>> - $'d'>
+$a -and $b -or $c -xor $d	<<<$'a' -and $'b'> -or $'c'> -xor $'d'>
+$a -is [int] -and $b	<<$'a' -is [int]t> -and $'b'>
+$a.b + $c.d	<$'a'.'b' + $'c'.'d'>
+,1 + 2	<[#1] + #2>
+1, 2 + 3	<[#1,#2] + #3>
+$a = $b = 1, 2	A($'a' = A($'b' = [#1,#2]))
+$a ? $b : $c ? $d : $e	<$'a' ? $'b' : <$'c' ? $'d' : $'e'>>	error
+$a -split ',' -join ';'	<<$'a' -split ','> -join ';'>
+-join 'a', 'b'	[<Join 'a'>,'b']
+-join $a + 'b'	<<Join $'a'> + 'b'>
+$a % 3 -eq 0	<<$'a' % #3> -eq #0>
+$a -bor $b -band $c	<<$'a' -bor $'b'> -band $'c'>
+$a -like 'a' -and $b -notlike 'c'	<<$'a' -like 'a'> -and <$'b' -notlike 'c'>>
+$a -f 1 -f 2	<<$'a' -f #1> -f #2>
+1..3 -join 2..4	<<#1 .. #3> -join <#2 .. #4>>
+$a ?? $b ?? $c	<<$'a' ?? $'b'> ?? $'c'>	error
+$a + $b ?? $c	<<$'a' + $'b'> ?? $'c'>	error
+[int]$a + 1	<<[int]$'a'> + #1>
+[int]$a.b	<[int]$'a'.'b'>
+$a -shl 1 + 2	<$'a' -shl <#1 + #2>>

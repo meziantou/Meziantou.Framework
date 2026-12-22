@@ -176,4 +176,13 @@ public sealed class TextSpanTests
         Assert.True(span >= new TextSpan(5, 3));
         Assert.Equal(0, span.CompareTo(new TextSpan(5, 3)));
     }
+
+    [Fact]
+    public void Constructor_RejectsASpanThatEndsAfterTheLargestPosition()
+    {
+        Assert.Equal(int.MaxValue, new TextSpan(int.MaxValue, 0).End);
+        Assert.Equal(int.MaxValue, new TextSpan(int.MaxValue - 5, 5).End);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextSpan(int.MaxValue, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextSpan(1, int.MaxValue));
+    }
 }

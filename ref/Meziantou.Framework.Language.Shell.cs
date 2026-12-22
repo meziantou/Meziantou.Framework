@@ -32,6 +32,7 @@ namespace Meziantou.Framework.Language.Shell
     {
         public Meziantou.Framework.Language.Shell.ShellStatementSyntax Body { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public string? CommandText { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken DoKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ForKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken InKeyword { get => throw null; }
@@ -104,6 +105,8 @@ namespace Meziantou.Framework.Language.Shell
     public sealed class CmdParenthesizedBlockSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> LeadingElements { get => throw null; }
+        public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> LeadingRedirections { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> Redirections { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellStatementListSyntax Statements { get => throw null; }
@@ -111,7 +114,9 @@ namespace Meziantou.Framework.Language.Shell
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
+        public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithLeadingElements(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithRedirections(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax WithStatements(Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements) => throw null;
@@ -176,14 +181,17 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> Elements { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
         public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> NameParts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> elements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> elements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithElements(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> elements) => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithEqualsToken(Meziantou.Framework.Language.SyntaxToken equalsToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithNameParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts) => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
     }
@@ -192,6 +200,7 @@ namespace Meziantou.Framework.Language.Shell
     {
         public Meziantou.Framework.Language.Shell.ShellStatementListSyntax Body { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> HereDocuments { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> PatternSeparatorTokens { get => throw null; }
         public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> Patterns { get => throw null; }
@@ -199,8 +208,10 @@ namespace Meziantou.Framework.Language.Shell
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> patterns, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken terminatorToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax Update(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> patterns, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken terminatorToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithBody(Meziantou.Framework.Language.Shell.ShellStatementListSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithHereDocuments(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithPatterns(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> patterns) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax WithTerminatorToken(Meziantou.Framework.Language.SyntaxToken terminatorToken) => throw null;
@@ -211,6 +222,7 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken CaseKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> Clauses { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken EsacKeyword { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> HereDocuments { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken InKeyword { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellWordSyntax Subject { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SubjectTerminatorToken { get => throw null; }
@@ -218,9 +230,11 @@ namespace Meziantou.Framework.Language.Shell
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken subjectTerminatorToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken subjectTerminatorToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithCaseKeyword(Meziantou.Framework.Language.SyntaxToken caseKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithClauses(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithEsacKeyword(Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithHereDocuments(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithInKeyword(Meziantou.Framework.Language.SyntaxToken inKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithSubject(Meziantou.Framework.Language.Shell.ShellWordSyntax subject) => throw null;
         public Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax WithSubjectTerminatorToken(Meziantou.Framework.Language.SyntaxToken subjectTerminatorToken) => throw null;
@@ -286,6 +300,7 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.ShellStatementListSyntax Body { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken DoKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken DoneKeyword { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> HereDocuments { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken InKeyword { get => throw null; }
         public bool IsSelect { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> Items { get => throw null; }
@@ -297,10 +312,12 @@ namespace Meziantou.Framework.Language.Shell
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxTokenList additionalVariableTokens, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixForStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxTokenList additionalVariableTokens, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithAdditionalVariableTokens(Meziantou.Framework.Language.SyntaxTokenList additionalVariableTokens) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithBody(Meziantou.Framework.Language.Shell.ShellStatementListSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithDoKeyword(Meziantou.Framework.Language.SyntaxToken doKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithDoneKeyword(Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithHereDocuments(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithInKeyword(Meziantou.Framework.Language.SyntaxToken inKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithItems(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items) => throw null;
         public Meziantou.Framework.Language.Shell.PosixForStatementSyntax WithKeyword(Meziantou.Framework.Language.SyntaxToken keyword) => throw null;
@@ -313,22 +330,29 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.ShellStatementSyntax Body { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken FunctionKeyword { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> HereDocuments { get => throw null; }
         public bool IsAnonymous { get => throw null; }
         public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> NameParts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax Update(Meziantou.Framework.Language.SyntaxToken functionKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax body) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax Update(Meziantou.Framework.Language.SyntaxToken functionKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.Shell.ShellStatementSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithBody(Meziantou.Framework.Language.Shell.ShellStatementSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithFunctionKeyword(Meziantou.Framework.Language.SyntaxToken functionKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithHereDocuments(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithNameParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts) => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
     }
 
     public sealed class PosixHereDocumentSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
     {
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> BodyParts { get => throw null; }
+        public string BodyText { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken BodyToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken DelimiterToken { get => throw null; }
         public bool IsQuotedDelimiter { get => throw null; }
@@ -337,6 +361,8 @@ namespace Meziantou.Framework.Language.Shell
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax Update(Meziantou.Framework.Language.SyntaxToken bodyToken, Meziantou.Framework.Language.SyntaxToken delimiterToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax Update(Meziantou.Framework.Language.SyntaxToken bodyToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> bodyParts, Meziantou.Framework.Language.SyntaxToken delimiterToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax WithBodyParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> bodyParts) => throw null;
         public Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax WithBodyToken(Meziantou.Framework.Language.SyntaxToken bodyToken) => throw null;
         public Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax WithDelimiterToken(Meziantou.Framework.Language.SyntaxToken delimiterToken) => throw null;
     }
@@ -366,12 +392,15 @@ namespace Meziantou.Framework.Language.Shell
     {
         public Meziantou.Framework.Language.SyntaxToken Keyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxTokenList OptionTokens { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellStatementSyntax Statement { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxTokenList optionTokens, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
         public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax WithKeyword(Meziantou.Framework.Language.SyntaxToken keyword) => throw null;
         public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax WithOptionTokens(Meziantou.Framework.Language.SyntaxTokenList optionTokens) => throw null;
         public Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax WithStatement(Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
     }
 
@@ -462,6 +491,34 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
     }
 
+    public sealed class PowerShellAttributedExpressionSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
+    {
+        public Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax Attribute { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellExpressionSyntax Operand { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax Update(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax attribute, Meziantou.Framework.Language.Shell.ShellExpressionSyntax operand) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax WithAttribute(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax attribute) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax WithOperand(Meziantou.Framework.Language.Shell.ShellExpressionSyntax operand) => throw null;
+    }
+
+    public sealed class PowerShellBaseConstructorCallSyntax : Meziantou.Framework.Language.Shell.ShellSyntaxNode
+    {
+        public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> Arguments { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken BaseKeyword { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken ColonToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax Update(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken baseKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> arguments, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax WithArguments(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> arguments) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax WithBaseKeyword(Meziantou.Framework.Language.SyntaxToken baseKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax WithColonToken(Meziantou.Framework.Language.SyntaxToken colonToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
+    }
+
     public sealed class PowerShellBinaryExpressionSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
     {
         public Meziantou.Framework.Language.Shell.ShellExpressionSyntax Left { get => throw null; }
@@ -505,13 +562,16 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken DataKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList ParameterTokens { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellWordSyntax? SupportedCommands { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken dataKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken dataKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.Shell.ShellWordSyntax? supportedCommands, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax WithBody(Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax WithDataKeyword(Meziantou.Framework.Language.SyntaxToken dataKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax WithParameterTokens(Meziantou.Framework.Language.SyntaxTokenList parameterTokens) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax WithSupportedCommands(Meziantou.Framework.Language.Shell.ShellWordSyntax? supportedCommands) => throw null;
     }
 
     public sealed class PowerShellDoStatementSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
@@ -560,6 +620,20 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax WithCondition(Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax WithElseIfKeyword(Meziantou.Framework.Language.SyntaxToken elseIfKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
+    }
+
+    public sealed class PowerShellEnumMemberSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
+    {
+        public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
+        public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellExpressionSyntax? Value { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? value) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax WithEqualsToken(Meziantou.Framework.Language.SyntaxToken equalsToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax WithValue(Meziantou.Framework.Language.Shell.ShellExpressionSyntax? value) => throw null;
     }
 
     public sealed class PowerShellExpandableStringSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
@@ -616,16 +690,19 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken ForEachKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken InKeyword { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> Parameters { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellExpressionSyntax Variable { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken forEachKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.Shell.ShellSyntaxNode collection, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken forEachKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> parameters, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.Shell.ShellSyntaxNode collection, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithBody(Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithCollection(Meziantou.Framework.Language.Shell.ShellSyntaxNode collection) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithForEachKeyword(Meziantou.Framework.Language.SyntaxToken forEachKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithInKeyword(Meziantou.Framework.Language.SyntaxToken inKeyword) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithParameters(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> parameters) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax WithVariable(Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable) => throw null;
     }
 
@@ -779,15 +856,53 @@ namespace Meziantou.Framework.Language.Shell
     public sealed class PowerShellMemberAccessExpressionSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
     {
         public bool IsStatic { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellExpressionSyntax? MemberExpression { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MemberNameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OperatorToken { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellExpressionSyntax Target { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax Update(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken memberNameToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax Update(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken memberNameToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? memberExpression) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax WithMemberExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax? memberExpression) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax WithMemberNameToken(Meziantou.Framework.Language.SyntaxToken memberNameToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax WithOperatorToken(Meziantou.Framework.Language.SyntaxToken operatorToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax WithTarget(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target) => throw null;
+    }
+
+    public sealed class PowerShellMemberModifierSyntax : Meziantou.Framework.Language.Shell.ShellSyntaxNode
+    {
+        public Meziantou.Framework.Language.SyntaxToken Keyword { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax Update(Meziantou.Framework.Language.SyntaxToken keyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax WithKeyword(Meziantou.Framework.Language.SyntaxToken keyword) => throw null;
+    }
+
+    public sealed class PowerShellMethodDefinitionSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
+    {
+        public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax> Attributes { get => throw null; }
+        public Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax? BaseCall { get => throw null; }
+        public Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax Body { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken CloseParenToken { get => throw null; }
+        public bool IsHidden { get => throw null; }
+        public bool IsStatic { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> Modifiers { get => throw null; }
+        public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
+        public Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> Parameters { get => throw null; }
+        public Meziantou.Framework.Language.Shell.PowerShellTypeLiteralSyntax? ReturnType { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> parameters, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax? baseCall, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithBaseCall(Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax? baseCall) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithBody(Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithModifiers(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax WithParameters(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> parameters) => throw null;
     }
 
     public sealed class PowerShellNamedBlockSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
@@ -846,6 +961,26 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.PowerShellParenthesizedExpressionSyntax WithStatements(Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements) => throw null;
     }
 
+    public sealed class PowerShellPropertyDefinitionSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax
+    {
+        public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax> Attributes { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellExpressionSyntax? DefaultValue { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
+        public bool IsHidden { get => throw null; }
+        public bool IsStatic { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> Modifiers { get => throw null; }
+        public string Name { get => throw null; }
+        public Meziantou.Framework.Language.Shell.PowerShellTypeLiteralSyntax? Type { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellExpressionSyntax Variable { get => throw null; }
+        public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
+        public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax Update(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? defaultValue) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax WithDefaultValue(Meziantou.Framework.Language.Shell.ShellExpressionSyntax? defaultValue) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax WithEqualsToken(Meziantou.Framework.Language.SyntaxToken equalsToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax WithModifiers(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax WithVariable(Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable) => throw null;
+    }
+
     public sealed class PowerShellScriptBlockSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken CloseBraceToken { get => throw null; }
@@ -897,9 +1032,11 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken OpenParenToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList ParameterTokens { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SwitchKeyword { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxTokenList TrailingParameterTokens { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken switchKeyword, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax Update(Meziantou.Framework.Language.SyntaxToken switchKeyword, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxTokenList trailingParameterTokens, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithClauses(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax> clauses) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithCloseBraceToken(Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithCloseParenToken(Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
@@ -908,6 +1045,7 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithOpenParenToken(Meziantou.Framework.Language.SyntaxToken openParenToken) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithParameterTokens(Meziantou.Framework.Language.SyntaxTokenList parameterTokens) => throw null;
         public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithSwitchKeyword(Meziantou.Framework.Language.SyntaxToken switchKeyword) => throw null;
+        public Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax WithTrailingParameterTokens(Meziantou.Framework.Language.SyntaxTokenList trailingParameterTokens) => throw null;
     }
 
     public sealed class PowerShellTernaryExpressionSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
@@ -1054,12 +1192,15 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken EqualsToken { get => throw null; }
         public bool IsAppend { get => throw null; }
         public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> NameParts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellWordSyntax? Value { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
         public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax WithEqualsToken(Meziantou.Framework.Language.SyntaxToken equalsToken) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax WithNameParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts) => throw null;
         public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public Meziantou.Framework.Language.Shell.ShellAssignmentSyntax WithValue(Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
     }
@@ -1107,6 +1248,9 @@ namespace Meziantou.Framework.Language.Shell
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.ShellWordSyntax> Arguments { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.ShellAssignmentSyntax> Assignments { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> Elements { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxToken InvocationOperator { get => throw null; }
+        public Meziantou.Framework.Language.Shell.ShellWordSyntax? InvokedName { get => throw null; }
+        public string? InvokedNameValue { get => throw null; }
         public Meziantou.Framework.Language.Shell.ShellWordSyntax? Name { get => throw null; }
         public string? NameValue { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> Redirections { get => throw null; }
@@ -1313,10 +1457,13 @@ namespace Meziantou.Framework.Language.Shell
     public sealed class ShellRawExpressionSyntax : Meziantou.Framework.Language.Shell.ShellExpressionSyntax
     {
         public string Text { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> TextParts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax Update(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax Update(Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> textParts) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax WithTextParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> textParts) => throw null;
         public Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax WithTextToken(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
     }
 
@@ -1381,12 +1528,15 @@ namespace Meziantou.Framework.Language.Shell
 
     public class ShellSyntaxRewriter : Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<Meziantou.Framework.Language.SyntaxNode?>
     {
+        public override Meziantou.Framework.Language.SyntaxNode? Visit(Meziantou.Framework.Language.Shell.ShellSyntaxNode? node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitArithmeticExpansion(Meziantou.Framework.Language.Shell.PosixArithmeticExpansionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitArrayAssignment(Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitArrayLiteral(Meziantou.Framework.Language.Shell.PowerShellArrayLiteralSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAssignment(Meziantou.Framework.Language.Shell.ShellAssignmentSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAssignmentExpression(Meziantou.Framework.Language.Shell.PowerShellAssignmentExpressionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitAttribute(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitAttributedExpression(Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitBaseConstructorCall(Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitBinaryExpression(Meziantou.Framework.Language.Shell.PowerShellBinaryExpressionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitBinaryExpression(Meziantou.Framework.Language.Shell.ShellBinaryExpressionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitCaseClause(Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax node) => throw null;
@@ -1413,6 +1563,7 @@ namespace Meziantou.Framework.Language.Shell
         public override Meziantou.Framework.Language.SyntaxNode? VisitElseClause(Meziantou.Framework.Language.Shell.PosixElseClauseSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitElseIfClause(Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitEmbeddedExpression(Meziantou.Framework.Language.Shell.ShellEmbeddedExpressionSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitEnumMember(Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitEscapeSequence(Meziantou.Framework.Language.Shell.ShellEscapeSequenceSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitExpandableString(Meziantou.Framework.Language.Shell.PowerShellExpandableStringSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitExpressionStatement(Meziantou.Framework.Language.Shell.PowerShellExpressionStatementSyntax node) => throw null;
@@ -1436,6 +1587,8 @@ namespace Meziantou.Framework.Language.Shell
         public virtual Meziantou.Framework.Language.SyntaxList<TNode> VisitList<TNode>(Meziantou.Framework.Language.SyntaxList<TNode> list) where TNode : Meziantou.Framework.Language.Shell.ShellSyntaxNode => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitLiteralWordPart(Meziantou.Framework.Language.Shell.ShellLiteralWordPartSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitMemberAccess(Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitMemberModifier(Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitMethodDefinition(Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitNamedBlock(Meziantou.Framework.Language.Shell.PowerShellNamedBlockSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitOperandExpression(Meziantou.Framework.Language.Shell.ShellOperandExpressionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitParamBlock(Meziantou.Framework.Language.Shell.PowerShellParamBlockSyntax node) => throw null;
@@ -1451,6 +1604,7 @@ namespace Meziantou.Framework.Language.Shell
         public override Meziantou.Framework.Language.SyntaxNode? VisitPowerShellWhileStatement(Meziantou.Framework.Language.Shell.PowerShellWhileStatementSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitPrefixedStatement(Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitProcessSubstitution(Meziantou.Framework.Language.Shell.PosixProcessSubstitutionSyntax node) => throw null;
+        public override Meziantou.Framework.Language.SyntaxNode? VisitPropertyDefinition(Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitQuotedString(Meziantou.Framework.Language.Shell.ShellQuotedStringSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitRawExpression(Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax node) => throw null;
         public override Meziantou.Framework.Language.SyntaxNode? VisitRedirectedStatement(Meziantou.Framework.Language.Shell.PosixRedirectedStatementSyntax node) => throw null;
@@ -1512,6 +1666,8 @@ namespace Meziantou.Framework.Language.Shell
         public virtual void VisitAssignment(Meziantou.Framework.Language.Shell.ShellAssignmentSyntax node) { }
         public virtual void VisitAssignmentExpression(Meziantou.Framework.Language.Shell.PowerShellAssignmentExpressionSyntax node) { }
         public virtual void VisitAttribute(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax node) { }
+        public virtual void VisitAttributedExpression(Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax node) { }
+        public virtual void VisitBaseConstructorCall(Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax node) { }
         public virtual void VisitBinaryExpression(Meziantou.Framework.Language.Shell.PowerShellBinaryExpressionSyntax node) { }
         public virtual void VisitBinaryExpression(Meziantou.Framework.Language.Shell.ShellBinaryExpressionSyntax node) { }
         public virtual void VisitCaseClause(Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax node) { }
@@ -1539,6 +1695,7 @@ namespace Meziantou.Framework.Language.Shell
         public virtual void VisitElseIfClause(Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax node) { }
         public virtual void VisitEmbeddedExpression(Meziantou.Framework.Language.Shell.ShellEmbeddedExpressionSyntax node) { }
         public virtual void VisitEmptyStatement(Meziantou.Framework.Language.Shell.ShellEmptyStatementSyntax node) { }
+        public virtual void VisitEnumMember(Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax node) { }
         public virtual void VisitEscapeSequence(Meziantou.Framework.Language.Shell.ShellEscapeSequenceSyntax node) { }
         public virtual void VisitExpandableString(Meziantou.Framework.Language.Shell.PowerShellExpandableStringSyntax node) { }
         public virtual void VisitExpressionStatement(Meziantou.Framework.Language.Shell.PowerShellExpressionStatementSyntax node) { }
@@ -1558,6 +1715,8 @@ namespace Meziantou.Framework.Language.Shell
         public virtual void VisitLabeledStatement(Meziantou.Framework.Language.Shell.PowerShellLabeledStatementSyntax node) { }
         public virtual void VisitLiteralWordPart(Meziantou.Framework.Language.Shell.ShellLiteralWordPartSyntax node) { }
         public virtual void VisitMemberAccess(Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax node) { }
+        public virtual void VisitMemberModifier(Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax node) { }
+        public virtual void VisitMethodDefinition(Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax node) { }
         public virtual void VisitNamedBlock(Meziantou.Framework.Language.Shell.PowerShellNamedBlockSyntax node) { }
         public virtual void VisitOperandExpression(Meziantou.Framework.Language.Shell.ShellOperandExpressionSyntax node) { }
         public virtual void VisitParamBlock(Meziantou.Framework.Language.Shell.PowerShellParamBlockSyntax node) { }
@@ -1573,6 +1732,7 @@ namespace Meziantou.Framework.Language.Shell
         public virtual void VisitPowerShellWhileStatement(Meziantou.Framework.Language.Shell.PowerShellWhileStatementSyntax node) { }
         public virtual void VisitPrefixedStatement(Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax node) { }
         public virtual void VisitProcessSubstitution(Meziantou.Framework.Language.Shell.PosixProcessSubstitutionSyntax node) { }
+        public virtual void VisitPropertyDefinition(Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax node) { }
         public virtual void VisitQuotedString(Meziantou.Framework.Language.Shell.ShellQuotedStringSyntax node) { }
         public virtual void VisitRawExpression(Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax node) { }
         public virtual void VisitRedirectedStatement(Meziantou.Framework.Language.Shell.PosixRedirectedStatementSyntax node) { }
@@ -1611,6 +1771,8 @@ namespace Meziantou.Framework.Language.Shell
         public virtual TResult? VisitAssignment(Meziantou.Framework.Language.Shell.ShellAssignmentSyntax node) => throw null;
         public virtual TResult? VisitAssignmentExpression(Meziantou.Framework.Language.Shell.PowerShellAssignmentExpressionSyntax node) => throw null;
         public virtual TResult? VisitAttribute(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax node) => throw null;
+        public virtual TResult? VisitAttributedExpression(Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax node) => throw null;
+        public virtual TResult? VisitBaseConstructorCall(Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax node) => throw null;
         public virtual TResult? VisitBinaryExpression(Meziantou.Framework.Language.Shell.PowerShellBinaryExpressionSyntax node) => throw null;
         public virtual TResult? VisitBinaryExpression(Meziantou.Framework.Language.Shell.ShellBinaryExpressionSyntax node) => throw null;
         public virtual TResult? VisitCaseClause(Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax node) => throw null;
@@ -1638,6 +1800,7 @@ namespace Meziantou.Framework.Language.Shell
         public virtual TResult? VisitElseIfClause(Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax node) => throw null;
         public virtual TResult? VisitEmbeddedExpression(Meziantou.Framework.Language.Shell.ShellEmbeddedExpressionSyntax node) => throw null;
         public virtual TResult? VisitEmptyStatement(Meziantou.Framework.Language.Shell.ShellEmptyStatementSyntax node) => throw null;
+        public virtual TResult? VisitEnumMember(Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax node) => throw null;
         public virtual TResult? VisitEscapeSequence(Meziantou.Framework.Language.Shell.ShellEscapeSequenceSyntax node) => throw null;
         public virtual TResult? VisitExpandableString(Meziantou.Framework.Language.Shell.PowerShellExpandableStringSyntax node) => throw null;
         public virtual TResult? VisitExpressionStatement(Meziantou.Framework.Language.Shell.PowerShellExpressionStatementSyntax node) => throw null;
@@ -1657,6 +1820,8 @@ namespace Meziantou.Framework.Language.Shell
         public virtual TResult? VisitLabeledStatement(Meziantou.Framework.Language.Shell.PowerShellLabeledStatementSyntax node) => throw null;
         public virtual TResult? VisitLiteralWordPart(Meziantou.Framework.Language.Shell.ShellLiteralWordPartSyntax node) => throw null;
         public virtual TResult? VisitMemberAccess(Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax node) => throw null;
+        public virtual TResult? VisitMemberModifier(Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax node) => throw null;
+        public virtual TResult? VisitMethodDefinition(Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax node) => throw null;
         public virtual TResult? VisitNamedBlock(Meziantou.Framework.Language.Shell.PowerShellNamedBlockSyntax node) => throw null;
         public virtual TResult? VisitOperandExpression(Meziantou.Framework.Language.Shell.ShellOperandExpressionSyntax node) => throw null;
         public virtual TResult? VisitParamBlock(Meziantou.Framework.Language.Shell.PowerShellParamBlockSyntax node) => throw null;
@@ -1672,6 +1837,7 @@ namespace Meziantou.Framework.Language.Shell
         public virtual TResult? VisitPowerShellWhileStatement(Meziantou.Framework.Language.Shell.PowerShellWhileStatementSyntax node) => throw null;
         public virtual TResult? VisitPrefixedStatement(Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax node) => throw null;
         public virtual TResult? VisitProcessSubstitution(Meziantou.Framework.Language.Shell.PosixProcessSubstitutionSyntax node) => throw null;
+        public virtual TResult? VisitPropertyDefinition(Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax node) => throw null;
         public virtual TResult? VisitQuotedString(Meziantou.Framework.Language.Shell.ShellQuotedStringSyntax node) => throw null;
         public virtual TResult? VisitRawExpression(Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax node) => throw null;
         public virtual TResult? VisitRedirectedStatement(Meziantou.Framework.Language.Shell.PosixRedirectedStatementSyntax node) => throw null;
@@ -1730,13 +1896,16 @@ namespace Meziantou.Framework.Language.Shell
         public Meziantou.Framework.Language.SyntaxToken IntroducerToken { get => throw null; }
         public bool IsBraced { get => throw null; }
         public string Name { get => throw null; }
+        public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> NameParts { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpenBraceToken { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax Update(Meziantou.Framework.Language.SyntaxToken introducerToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax Update(Meziantou.Framework.Language.SyntaxToken introducerToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax WithCloseBraceToken(Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax WithIntroducerToken(Meziantou.Framework.Language.SyntaxToken introducerToken) => throw null;
+        public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax WithNameParts(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts) => throw null;
         public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax WithNameToken(Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax WithOpenBraceToken(Meziantou.Framework.Language.SyntaxToken openBraceToken) => throw null;
     }
@@ -1747,6 +1916,8 @@ namespace Meziantou.Framework.Language.Shell
 
     public sealed class ShellWordSyntax : Meziantou.Framework.Language.Shell.ShellSyntaxNode
     {
+        public bool HasUnquotedPattern { get => throw null; }
+        public bool IsArray { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> Parts { get => throw null; }
         public string? Value { get => throw null; }
         public override void Accept(Meziantou.Framework.Language.Shell.ShellSyntaxVisitor visitor) { }
@@ -1768,6 +1939,7 @@ namespace Meziantou.Framework.Language.Shell
         public static Meziantou.Framework.Language.Shell.CmdLabelStatementSyntax CmdLabelStatement(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken nameToken) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
+        public static Meziantou.Framework.Language.Shell.CmdParenthesizedBlockSyntax CmdParenthesizedBlock(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> leadingElements, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdSetStatementSyntax CmdSetStatement(Meziantou.Framework.Language.SyntaxToken setKeyword, Meziantou.Framework.Language.SyntaxToken switchToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdSetStatementSyntax CmdSetStatement(Meziantou.Framework.Language.SyntaxToken setKeyword, Meziantou.Framework.Language.SyntaxToken switchToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.CmdVariableReferenceSyntax CmdVariableReference(Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
@@ -1780,37 +1952,49 @@ namespace Meziantou.Framework.Language.Shell
         public static Meziantou.Framework.Language.Shell.ShellPipelineSyntax Pipeline(params Meziantou.Framework.Language.Shell.ShellStatementSyntax[] commands) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixArithmeticExpansionSyntax PosixArithmeticExpansion(Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax expression, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax PosixArrayAssignment(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> elements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixArrayAssignmentSyntax PosixArrayAssignment(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> elements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax PosixCaseClause(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> patterns, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken terminatorToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax PosixCaseClause(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> patterns, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken terminatorToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax PosixCaseStatement(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax PosixCaseStatement(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken subjectTerminatorToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixCaseStatementSyntax PosixCaseStatement(Meziantou.Framework.Language.SyntaxToken caseKeyword, Meziantou.Framework.Language.Shell.ShellWordSyntax subject, Meziantou.Framework.Language.SyntaxToken subjectTerminatorToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixCaseClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken esacKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixCompoundStatementSyntax PosixCompoundStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixDelimitedExpressionStatementSyntax PosixDelimitedExpressionStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax expression, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixElifClauseSyntax PosixElifClause(Meziantou.Framework.Language.SyntaxToken elifKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken thenKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixElseClauseSyntax PosixElseClause(Meziantou.Framework.Language.SyntaxToken elseKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixForStatementSyntax PosixForStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixForStatementSyntax PosixForStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxTokenList additionalVariableTokens, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixForStatementSyntax PosixForStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken variableToken, Meziantou.Framework.Language.SyntaxTokenList additionalVariableTokens, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> items, Meziantou.Framework.Language.SyntaxToken listTerminatorToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax PosixFunctionDefinition(Meziantou.Framework.Language.SyntaxToken functionKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax body) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixFunctionDefinitionSyntax PosixFunctionDefinition(Meziantou.Framework.Language.SyntaxToken functionKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax> hereDocuments, Meziantou.Framework.Language.Shell.ShellStatementSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax PosixHereDocument(Meziantou.Framework.Language.SyntaxToken bodyToken, Meziantou.Framework.Language.SyntaxToken delimiterToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixHereDocumentSyntax PosixHereDocument(Meziantou.Framework.Language.SyntaxToken bodyToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> bodyParts, Meziantou.Framework.Language.SyntaxToken delimiterToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixIfStatementSyntax PosixIfStatement(Meziantou.Framework.Language.SyntaxToken ifKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken thenKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PosixElifClauseSyntax> elifClauses, Meziantou.Framework.Language.Shell.PosixElseClauseSyntax? elseClause, Meziantou.Framework.Language.SyntaxToken fiKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax PosixPrefixedStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
+        public static Meziantou.Framework.Language.Shell.PosixPrefixedStatementSyntax PosixPrefixedStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxTokenList optionTokens, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixProcessSubstitutionSyntax PosixProcessSubstitution(Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixRedirectedStatementSyntax PosixRedirectedStatement(Meziantou.Framework.Language.Shell.ShellStatementSyntax statement, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.PosixWhileStatementSyntax PosixWhileStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.ShellStatementListSyntax body, Meziantou.Framework.Language.SyntaxToken doneKeyword) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellArrayLiteralSyntax PowerShellArrayLiteral(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> elements) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellAssignmentExpressionSyntax PowerShellAssignmentExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode value) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax PowerShellAttribute(Meziantou.Framework.Language.SyntaxToken openBracketToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> arguments, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxToken closeBracketToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellAttributedExpressionSyntax PowerShellAttributedExpression(Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax attribute, Meziantou.Framework.Language.Shell.ShellExpressionSyntax operand) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax PowerShellBaseConstructorCall(Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.SyntaxToken baseKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellExpressionSyntax> arguments, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellBinaryExpressionSyntax PowerShellBinaryExpression(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.Shell.ShellExpressionSyntax left, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax right) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellCastExpressionSyntax PowerShellCastExpression(Meziantou.Framework.Language.Shell.PowerShellTypeLiteralSyntax type, Meziantou.Framework.Language.Shell.ShellExpressionSyntax operand) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellCatchClauseSyntax PowerShellCatchClause(Meziantou.Framework.Language.SyntaxToken catchKeyword, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellTypeLiteralSyntax> typeFilters, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax PowerShellDataStatement(Meziantou.Framework.Language.SyntaxToken dataKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellDataStatementSyntax PowerShellDataStatement(Meziantou.Framework.Language.SyntaxToken dataKeyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.Shell.ShellWordSyntax? supportedCommands, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellDoStatementSyntax PowerShellDoStatement(Meziantou.Framework.Language.SyntaxToken doKeyword, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body, Meziantou.Framework.Language.SyntaxToken conditionKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellElseClauseSyntax PowerShellElseClause(Meziantou.Framework.Language.SyntaxToken elseKeyword, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellElseIfClauseSyntax PowerShellElseIfClause(Meziantou.Framework.Language.SyntaxToken elseIfKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax PowerShellEnumMember(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? value) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellExpandableStringSyntax PowerShellExpandableString(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> parts, Meziantou.Framework.Language.SyntaxToken closeToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellExpressionStatementSyntax PowerShellExpressionStatement(Meziantou.Framework.Language.Shell.ShellSyntaxNode expression, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellRedirectionSyntax> redirections) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellFinallyClauseSyntax PowerShellFinallyClause(Meziantou.Framework.Language.SyntaxToken finallyKeyword, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellFlowStatementSyntax PowerShellFlowStatement(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.Shell.ShellSyntaxNode? value) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax PowerShellForEachStatement(Meziantou.Framework.Language.SyntaxToken forEachKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.Shell.ShellSyntaxNode collection, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellForEachStatementSyntax PowerShellForEachStatement(Meziantou.Framework.Language.SyntaxToken forEachKeyword, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordSyntax> parameters, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken inKeyword, Meziantou.Framework.Language.Shell.ShellSyntaxNode collection, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellForStatementSyntax PowerShellForStatement(Meziantou.Framework.Language.SyntaxToken forKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode? initializer, Meziantou.Framework.Language.SyntaxToken firstSemicolonToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode? condition, Meziantou.Framework.Language.SyntaxToken secondSemicolonToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode? iterator, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellFunctionDefinitionSyntax PowerShellFunctionDefinition(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> parameters, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellHashEntrySyntax PowerShellHashEntry(Meziantou.Framework.Language.Shell.ShellSyntaxNode key, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode value, Meziantou.Framework.Language.SyntaxToken separatorToken) => throw null;
@@ -1821,15 +2005,20 @@ namespace Meziantou.Framework.Language.Shell
         public static Meziantou.Framework.Language.Shell.PowerShellLabeledStatementSyntax PowerShellLabeledStatement(Meziantou.Framework.Language.SyntaxToken labelToken, Meziantou.Framework.Language.Shell.ShellStatementSyntax statement) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellLiteralExpressionSyntax PowerShellLiteralExpression(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken token) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax PowerShellMemberAccessExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken memberNameToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax PowerShellMemberAccessExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax target, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.SyntaxToken memberNameToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? memberExpression) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellMemberModifierSyntax PowerShellMemberModifier(Meziantou.Framework.Language.SyntaxToken keyword) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax PowerShellMethodDefinition(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> parameters, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.Shell.PowerShellBaseConstructorCallSyntax? baseCall, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellNamedBlockSyntax PowerShellNamedBlock(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken keyword, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellParamBlockSyntax PowerShellParamBlock(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax> attributes, Meziantou.Framework.Language.SyntaxToken paramKeyword, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.PowerShellParameterSyntax> parameters, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellParameterSyntax PowerShellParameter(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellAttributeSyntax> attributes, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellSyntaxNode? defaultValue) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellParenthesizedExpressionSyntax PowerShellParenthesizedExpression(Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax PowerShellPropertyDefinition(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> modifiers, Meziantou.Framework.Language.Shell.ShellExpressionSyntax variable, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax? defaultValue) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax PowerShellScriptBlock(Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellSubExpressionSyntax PowerShellSubExpression(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken openToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken closeParenToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax PowerShellSwitchClause(Meziantou.Framework.Language.Shell.ShellSyntaxNode pattern, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax PowerShellSwitchClause(Meziantou.Framework.Language.Shell.ShellSyntaxNode pattern, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body, Meziantou.Framework.Language.SyntaxToken separatorToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax PowerShellSwitchStatement(Meziantou.Framework.Language.SyntaxToken switchKeyword, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.PowerShellSwitchStatementSyntax PowerShellSwitchStatement(Meziantou.Framework.Language.SyntaxToken switchKeyword, Meziantou.Framework.Language.SyntaxTokenList parameterTokens, Meziantou.Framework.Language.SyntaxToken openParenToken, Meziantou.Framework.Language.Shell.ShellStatementListSyntax condition, Meziantou.Framework.Language.SyntaxToken closeParenToken, Meziantou.Framework.Language.SyntaxTokenList trailingParameterTokens, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellSwitchClauseSyntax> clauses, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellTernaryExpressionSyntax PowerShellTernaryExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax condition, Meziantou.Framework.Language.SyntaxToken questionToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax whenTrue, Meziantou.Framework.Language.SyntaxToken colonToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax whenFalse) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellTrapStatementSyntax PowerShellTrapStatement(Meziantou.Framework.Language.SyntaxToken trapKeyword, Meziantou.Framework.Language.Shell.PowerShellTypeLiteralSyntax? typeFilter, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body) => throw null;
         public static Meziantou.Framework.Language.Shell.PowerShellTryStatementSyntax PowerShellTryStatement(Meziantou.Framework.Language.SyntaxToken tryKeyword, Meziantou.Framework.Language.Shell.PowerShellScriptBlockSyntax body, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.PowerShellCatchClauseSyntax> catchClauses, Meziantou.Framework.Language.Shell.PowerShellFinallyClauseSyntax? finallyClause) => throw null;
@@ -1845,6 +2034,7 @@ namespace Meziantou.Framework.Language.Shell
         public static bool RequiresQuoting(string text, Meziantou.Framework.Language.Shell.ShellDialect dialect) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellScriptSyntax Script(Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellAssignmentSyntax ShellAssignment(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
+        public static Meziantou.Framework.Language.Shell.ShellAssignmentSyntax ShellAssignment(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? value) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellBinaryExpressionSyntax ShellBinaryExpression(Meziantou.Framework.Language.Shell.ShellExpressionSyntax left, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax right) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellCommandSyntax ShellCommand(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellSyntaxNode> elements) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellCommandListSyntax ShellCommandList(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellStatementSyntax> pipelines) => throw null;
@@ -1860,12 +2050,14 @@ namespace Meziantou.Framework.Language.Shell
         public static Meziantou.Framework.Language.Shell.ShellPipelineSyntax ShellPipeline(Meziantou.Framework.Language.SyntaxToken bangToken, Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellStatementSyntax> commands) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellQuotedStringSyntax ShellQuotedString(Meziantou.Framework.Language.SyntaxToken openQuoteToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> parts, Meziantou.Framework.Language.SyntaxToken closeQuoteToken) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax ShellRawExpression(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.ShellRawExpressionSyntax ShellRawExpression(Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> textParts) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellRedirectionSyntax ShellRedirection(Meziantou.Framework.Language.SyntaxToken ioNumberToken, Meziantou.Framework.Language.SyntaxToken operatorToken, Meziantou.Framework.Language.Shell.ShellWordSyntax? target) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellScriptSyntax ShellScript(Meziantou.Framework.Language.Shell.ShellStatementListSyntax statements, Meziantou.Framework.Language.SyntaxToken endOfFileToken) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellSkippedTextSyntax ShellSkippedText(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellStatementListSyntax ShellStatementList(Meziantou.Framework.Language.SeparatedSyntaxList<Meziantou.Framework.Language.Shell.ShellStatementSyntax> statements) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellUnaryExpressionSyntax ShellUnaryExpression(Meziantou.Framework.Language.Shell.SyntaxKind kind, Meziantou.Framework.Language.SyntaxToken prefixOperatorToken, Meziantou.Framework.Language.Shell.ShellExpressionSyntax operand, Meziantou.Framework.Language.SyntaxToken postfixOperatorToken) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax ShellVariableReference(Meziantou.Framework.Language.SyntaxToken introducerToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
+        public static Meziantou.Framework.Language.Shell.ShellVariableReferenceSyntax ShellVariableReference(Meziantou.Framework.Language.SyntaxToken introducerToken, Meziantou.Framework.Language.SyntaxToken openBraceToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> nameParts, Meziantou.Framework.Language.SyntaxToken closeBraceToken) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellWordSyntax ShellWord(Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Shell.ShellWordPartSyntax> parts) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellSkippedTextSyntax SkippedText(string text) => throw null;
         public static Meziantou.Framework.Language.Shell.ShellStatementListSyntax StatementList(params Meziantou.Framework.Language.Shell.ShellStatementSyntax[] statements) => throw null;
@@ -2091,6 +2283,17 @@ namespace Meziantou.Framework.Language.Shell
         PowerShellWorkflowDefinition = 198,
         PosixRedirectedStatement = 199,
         SemicolonPipeToken = 200,
+        GreaterThanGreaterThanAmpersandToken = 201,
+        PowerShellAttributedExpression = 202,
+        PowerShellBaseConstructorCall = 203,
+        PowerShellEnumMember = 204,
+        PowerShellMemberModifier = 205,
+        PowerShellMethodDefinition = 206,
+        PowerShellParallelBlock = 207,
+        PowerShellPropertyDefinition = 208,
+        PowerShellSequenceBlock = 209,
+        DollarOpenBracketToken = 210,
+        DollarOpenBracePipeToken = 211,
     }
 
     public sealed class ZshAlwaysStatementSyntax : Meziantou.Framework.Language.Shell.ShellStatementSyntax

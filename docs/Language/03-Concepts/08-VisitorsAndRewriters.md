@@ -92,6 +92,37 @@ A rewriter keeps the nodes it does not change: when nothing below a node changed
 
 The `Visit…` methods of a rewriter return `SyntaxNode?`. Cast the result of `Visit` to the type you expect.
 
+Return `null` to remove an element of a list. In a separated list, the separator after the element goes with it, or the one before it for the last element, and so do their comments:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxRewriter_RemoveNulls;format=md-fenced-code-block;dedent=true -->
+```csharp
+private sealed class RemoveNulls : JsonSyntaxRewriter
+{
+    public override SyntaxNode? VisitJsonMember(JsonMemberSyntax node)
+        => node.Value.IsKind(SyntaxKind.JsonNullLiteral) ? null : base.VisitJsonMember(node);
+
+    public override SyntaxNode? VisitJsonLiteral(JsonLiteralSyntax node)
+        => node.IsKind(SyntaxKind.JsonNullLiteral) ? null : node;
+}
+```
+<!-- endref -->
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxTree_RemoveNullsUsage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var tree = JsonSyntaxTree.ParseText("""{ "a": 1, "b": null, "c": [null, 2] }""");
+
+var rewritten = new RemoveNulls().Visit(tree.GetRoot());
+
+Assert.Equal("""{ "a": 1, "c": [2] }""", rewritten?.ToFullString());
+```
+<!-- endref -->
+
+A part that has to be there, such as the value of a member, is kept when you return `null` for it. Returning a node that cannot be in the list throws an `InvalidOperationException`.
+
+## Deep trees
+
+Walkers and rewriters recurse. On a tree too deep for the stack, they throw an `InsufficientExecutionStackException`, which you can catch, rather than ending the process. A tree is as deep as the document nests, and also as a chain of operators is long: each `+` of `1+1+1…` in a shell script is a level. `DescendantNodes()` and the edits of [Editing trees](06-EditingTrees.md) do not recurse.
+
 ## Visit without recursing
 
 A visitor calls the method that matches the type of a node, and that is all: its [DefaultVisit](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor.DefaultVisit) does nothing. Use it when you decide which children to visit, or derive from [JsonSyntaxVisitor\<TResult\>](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor{TResult}) to return a value from each method.

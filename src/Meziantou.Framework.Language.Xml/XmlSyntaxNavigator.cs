@@ -1,11 +1,24 @@
+using System.Runtime.CompilerServices;
 using System.Xml;
 using System.Xml.XPath;
+using Green = Meziantou.Framework.Language.Xml.Syntax.InternalSyntax;
 
 namespace Meziantou.Framework.Language.Xml;
 
 /// <summary>
 /// <see cref="XPathNavigator"/> implementation backed directly by <see cref="XmlSyntaxNode"/> instances.
 /// </summary>
+/// <remarks>
+/// <para>
+/// It follows the data model of XPath 1.0: a namespace declaration is a namespace node rather than an attribute, text and
+/// CDATA sections next to each other are one text node, and neither the XML declaration, the document type declaration nor
+/// the whitespace around the root element is a node.
+/// </para>
+/// <para>
+/// The nodes are built once for each tree, on the first query, and never change after that, so moving is a matter of
+/// following a link and every navigator of a tree shares them.
+/// </para>
+/// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs" ref:region="XmlSyntaxNavigator_SelectSingleNode" ref:dedent="true">
 /// var document = XmlSyntaxTree.ParseText("&lt;root&gt;&lt;item&gt;value&lt;/item&gt;&lt;/root&gt;").GetRoot();
@@ -19,499 +32,795 @@ internal sealed class XmlSyntaxNavigator : XPathNavigator
     private const string XmlNamespaceUri = "http://www.w3.org/XML/1998/namespace";
     private const string XmlnsNamespaceUri = "http://www.w3.org/2000/xmlns/";
 
-    private readonly XmlNameTable _nameTable;
-    private readonly NavigatorNode _root;
+    /// <summary>The nodes of each tree a navigator was asked for, by its topmost node.</summary>
+    private static readonly ConditionalWeakTable<XmlSyntaxNode, NavigatorTree> Trees = [];
+
+    private readonly NavigatorTree _tree;
+
+    /// <summary>The current node, or the element that has the current namespace node.</summary>
     private NavigatorNode _current;
 
-    public XmlSyntaxNavigator(XmlDocumentSyntax document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
+    /// <summary>The namespace nodes being enumerated, when the current node is one of them.</summary>
+    private NavigatorNode[]? _namespaces;
+    private int _namespaceIndex;
 
-        _nameTable = new NameTable();
-        _root = CreateTree(document, _nameTable);
-        _current = _root;
+    /// <summary>Creates a navigator positioned on <paramref name="node"/>, or on the closest ancestor that is a node to XPath.</summary>
+    public XmlSyntaxNavigator(XmlSyntaxNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        var topmost = node;
+        while (topmost.Parent is { } parent)
+        {
+            topmost = parent;
+        }
+
+        _tree = Trees.GetValue(topmost, static topmost => new TreeBuilder().Build(topmost));
+        _current = _tree.Root;
+        if (!ReferenceEquals(node, topmost) || node is not XmlDocumentSyntax)
+        {
+            MoveToSyntaxNode(node);
+        }
     }
 
-    private XmlSyntaxNavigator(XmlNameTable nameTable, NavigatorNode root, NavigatorNode current)
+    private XmlSyntaxNavigator(XmlSyntaxNavigator other)
     {
-        _nameTable = nameTable;
-        _root = root;
-        _current = current;
+        _tree = other._tree;
+        _current = other._current;
+        _namespaces = other._namespaces;
+        _namespaceIndex = other._namespaceIndex;
     }
+
+    /// <summary>Gets the current node, which can be a namespace node.</summary>
+    private NavigatorNode Node => _namespaces is null ? _current : _namespaces[_namespaceIndex];
 
     public override string BaseURI => string.Empty;
-    public override bool IsEmptyElement => _current.NodeType == XPathNodeType.Element && _current.Children.Count == 0;
-    public override string LocalName => _current.LocalName;
-    public override string Name => _current.Name;
-    public override string NamespaceURI => _current.NamespaceUri;
-    public override XmlNameTable NameTable => _nameTable;
-    public override XPathNodeType NodeType => _current.NodeType;
-    public override string Prefix => _current.Prefix;
-    public override string Value => GetValue(_current);
-    public override string XmlLang => string.Empty;
-    public override object UnderlyingObject => _current.UnderlyingObject ?? this;
+    public override bool IsEmptyElement => Node.Syntax is XmlEmptyElementSyntax;
+    public override string LocalName => Node.LocalName;
+    public override string Name => Node.Name;
+    public override string NamespaceURI => Node.NamespaceUri;
+    public override XmlNameTable NameTable => _tree.NameTable;
+    public override XPathNodeType NodeType => Node.NodeType;
+    public override string Prefix => Node.Prefix;
+    public override string Value => GetValue(Node);
 
-    public override XPathNavigator Clone() => new XmlSyntaxNavigator(_nameTable, _root, _current);
+    /// <summary>Gets the syntax node this is a view of, which is the first one for a text written in several parts, and the declaration for a namespace.</summary>
+    public override object UnderlyingObject => Node.Syntax switch
+    {
+        XmlSyntaxNode node => node,
+        XmlSyntaxNode[] nodes => nodes[0],
+        _ => this,
+    };
+
+    /// <summary>Gets every syntax node the current node is a view of, in document order.</summary>
+    internal XmlSyntaxNode[] SyntaxNodes => Node.Syntax switch
+    {
+        XmlSyntaxNode node => [node],
+        XmlSyntaxNode[] nodes => nodes,
+        _ => [],
+    };
+
+    public override XPathNavigator Clone() => new XmlSyntaxNavigator(this);
 
     public override bool IsSamePosition(XPathNavigator other)
     {
         return other is XmlSyntaxNavigator navigator &&
-               ReferenceEquals(_root, navigator._root) &&
-               ReferenceEquals(_current, navigator._current);
+               ReferenceEquals(_current, navigator._current) &&
+               ReferenceEquals(Node, navigator.Node);
+    }
+
+    public override XmlNodeOrder ComparePosition(XPathNavigator? nav)
+    {
+        if (nav is not XmlSyntaxNavigator other || !ReferenceEquals(_tree, other._tree))
+            return XmlNodeOrder.Unknown;
+
+        // The namespace nodes of an element come after it and before its attributes
+        var order = _current.Order.CompareTo(other._current.Order);
+        if (order == 0)
+        {
+            order = (_namespaces is null, other._namespaces is null) switch
+            {
+                (true, true) => 0,
+                (true, false) => -1,
+                (false, true) => 1,
+                _ => Node.Order.CompareTo(other.Node.Order),
+            };
+        }
+
+        return order switch
+        {
+            < 0 => XmlNodeOrder.Before,
+            > 0 => XmlNodeOrder.After,
+            _ => XmlNodeOrder.Same,
+        };
     }
 
     public override bool MoveTo(XPathNavigator other)
     {
-        if (other is not XmlSyntaxNavigator navigator || !ReferenceEquals(_root, navigator._root))
+        if (other is not XmlSyntaxNavigator navigator || !ReferenceEquals(_tree, navigator._tree))
             return false;
 
         _current = navigator._current;
+        _namespaces = navigator._namespaces;
+        _namespaceIndex = navigator._namespaceIndex;
         return true;
     }
 
-    public override bool MoveToFirstAttribute()
-    {
-        if (_current.NodeType != XPathNodeType.Element || _current.Attributes.Count == 0)
-            return false;
+    public override bool MoveToFirstAttribute() => _namespaces is null && MoveToNode(_current.FirstAttribute);
 
-        _current = _current.Attributes[0];
-        return true;
-    }
+    public override bool MoveToNextAttribute() => _namespaces is null && _current.NodeType == XPathNodeType.Attribute && MoveToNode(_current.NextSibling);
 
-    public override bool MoveToNextAttribute()
-    {
-        if (_current.NodeType != XPathNodeType.Attribute || _current.Parent is null)
-            return false;
+    public override bool MoveToFirstChild() => _namespaces is null && MoveToNode(_current.FirstChild);
 
-        var siblings = _current.Parent.Attributes;
-        for (var i = 0; i < siblings.Count; i++)
-        {
-            if (!ReferenceEquals(siblings[i], _current))
-                continue;
+    public override bool MoveToFirst() => _namespaces is null && _current.NodeType != XPathNodeType.Attribute && MoveToNode(_current.Parent?.FirstChild);
 
-            if (i + 1 >= siblings.Count)
-                return false;
+    public override bool MoveToNext() => _namespaces is null && _current.NodeType != XPathNodeType.Attribute && MoveToNode(_current.NextSibling);
 
-            _current = siblings[i + 1];
-            return true;
-        }
+    public override bool MoveToPrevious() => _namespaces is null && MoveToNode(_current.PreviousSibling);
 
-        return false;
-    }
-
-    public override bool MoveToFirstChild()
-    {
-        if (_current.NodeType == XPathNodeType.Attribute || _current.Children.Count == 0)
-            return false;
-
-        _current = _current.Children[0];
-        return true;
-    }
-
-    public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope) => false;
     public override bool MoveToId(string id) => false;
 
-    public override bool MoveToNext()
+    public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope)
     {
-        if (_current.Parent is null || _current.NodeType == XPathNodeType.Attribute)
+        if (_namespaces is not null || _current.NodeType != XPathNodeType.Element)
             return false;
 
-        var siblings = _current.Parent.Children;
-        for (var i = 0; i < siblings.Count; i++)
-        {
-            if (!ReferenceEquals(siblings[i], _current))
-                continue;
+        var namespaces = _current.GetNamespaces(namespaceScope, _tree.XmlNamespace);
+        if (namespaces.Length == 0)
+            return false;
 
-            if (i + 1 >= siblings.Count)
-                return false;
-
-            _current = siblings[i + 1];
-            return true;
-        }
-
-        return false;
+        _namespaces = namespaces;
+        _namespaceIndex = 0;
+        return true;
     }
 
-    public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope) => false;
+    public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope)
+    {
+        if (_namespaces is null || _namespaceIndex + 1 >= _namespaces.Length)
+            return false;
+
+        // The namespace nodes an element declares come first, and the xml one last
+        var isInScope = namespaceScope switch
+        {
+            XPathNamespaceScope.Local => _namespaceIndex + 1 < _current.GetNamespaces(XPathNamespaceScope.Local, _tree.XmlNamespace).Length,
+            XPathNamespaceScope.ExcludeXml => !ReferenceEquals(_namespaces[_namespaceIndex + 1], _tree.XmlNamespace),
+            _ => true,
+        };
+        if (!isInScope)
+            return false;
+
+        _namespaceIndex++;
+        return true;
+    }
 
     public override bool MoveToParent()
     {
-        if (_current.Parent is null)
-            return false;
-
-        _current = _current.Parent;
-        return true;
-    }
-
-    public override bool MoveToPrevious()
-    {
-        if (_current.Parent is null || _current.NodeType == XPathNodeType.Attribute)
-            return false;
-
-        var siblings = _current.Parent.Children;
-        for (var i = 0; i < siblings.Count; i++)
+        if (_namespaces is not null)
         {
-            if (!ReferenceEquals(siblings[i], _current))
-                continue;
-
-            if (i == 0)
-                return false;
-
-            _current = siblings[i - 1];
+            _namespaces = null;
             return true;
         }
 
-        return false;
+        return MoveToNode(_current.Parent);
     }
 
-    public override void MoveToRoot() => _current = _root;
-
-    private static NavigatorNode CreateTree(XmlDocumentSyntax document, XmlNameTable nameTable)
+    public override void MoveToRoot()
     {
-        var root = new NavigatorNode(
-            nodeType: XPathNodeType.Root,
-            localName: string.Empty,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: string.Empty,
-            underlyingObject: document);
+        _namespaces = null;
+        _current = _tree.Root;
+    }
 
-        var namespaces = new Dictionary<string, string>(StringComparer.Ordinal)
+    private bool MoveToNode(NavigatorNode? node)
+    {
+        if (node is null)
+            return false;
+
+        _current = node;
+        return true;
+    }
+
+    private void MoveToSyntaxNode(XmlSyntaxNode node)
+    {
+        for (var current = node; current is not null; current = current.Parent)
+        {
+            if (_tree.Find(current) is not { } found)
+                continue;
+
+            _current = found;
+            break;
+        }
+
+        if (node is not XmlAttributeSyntax || ReferenceEquals(Node.Syntax, node) || !MoveToFirstNamespace(XPathNamespaceScope.Local))
+            return;
+
+        // The declaration of a namespace is not an attribute, but one of the namespaces of its element
+        do
+        {
+            if (ReferenceEquals(Node.Syntax, node))
+                return;
+        }
+        while (MoveToNextNamespace(XPathNamespaceScope.Local));
+
+        _ = MoveToParent();
+    }
+
+    private static string GetValue(NavigatorNode node)
+    {
+        if (node.NodeType is not (XPathNodeType.Root or XPathNodeType.Element))
+            return node.Value;
+
+        // Elements nest to any depth, so the tree is followed with its links rather than by recursion
+        string? single = null;
+        StringBuilder? builder = null;
+        var current = node;
+        while (true)
+        {
+            if (current.NodeType == XPathNodeType.Text)
+            {
+                if (single is null)
+                {
+                    single = current.Value;
+                }
+                else
+                {
+                    builder ??= new StringBuilder(single);
+                    builder.Append(current.Value);
+                }
+            }
+
+            if (current.FirstChild is { } child)
+            {
+                current = child;
+                continue;
+            }
+
+            while (!ReferenceEquals(current, node) && current.NextSibling is null)
+            {
+                current = current.Parent!;
+            }
+
+            if (ReferenceEquals(current, node))
+                return builder?.ToString() ?? single ?? string.Empty;
+
+            current = current.NextSibling!;
+        }
+    }
+
+    /// <summary>The nodes of one tree, which do not change once they are built.</summary>
+    private sealed class NavigatorTree(NavigatorNode root, NavigatorNode xmlNamespace, XmlNameTable nameTable)
+    {
+        private Dictionary<XmlSyntaxNode, NavigatorNode>? _nodes;
+
+        public NavigatorNode Root { get; } = root;
+        public NavigatorNode XmlNamespace { get; } = xmlNamespace;
+        public XmlNameTable NameTable { get; } = nameTable;
+
+        /// <summary>Finds the node that is a view of <paramref name="node"/>.</summary>
+        public NavigatorNode? Find(XmlSyntaxNode node)
+        {
+            // Only the queries that start below the root need it. Two threads may build it at once, and get the same content.
+            _nodes ??= IndexNodes(Root);
+
+            return _nodes.GetValueOrDefault(node);
+        }
+
+        private static Dictionary<XmlSyntaxNode, NavigatorNode> IndexNodes(NavigatorNode root)
+        {
+            var result = new Dictionary<XmlSyntaxNode, NavigatorNode>(ReferenceEqualityComparer.Instance);
+            var current = root;
+            while (true)
+            {
+                Add(result, current);
+                for (var attribute = current.FirstAttribute; attribute is not null; attribute = attribute.NextSibling)
+                {
+                    Add(result, attribute);
+                }
+
+                if (current.FirstChild is { } child)
+                {
+                    current = child;
+                    continue;
+                }
+
+                while (current is not null && (current.NextSibling is null || current.NodeType == XPathNodeType.Attribute))
+                {
+                    current = current.Parent;
+                }
+
+                if (current is null)
+                    return result;
+
+                current = current.NextSibling!;
+            }
+        }
+
+        private static void Add(Dictionary<XmlSyntaxNode, NavigatorNode> nodes, NavigatorNode node)
+        {
+            switch (node.Syntax)
+            {
+                case XmlSyntaxNode syntax:
+                    nodes.Add(syntax, node);
+                    break;
+
+                case XmlSyntaxNode[] parts:
+                    foreach (var part in parts)
+                    {
+                        nodes.Add(part, node);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>A node as XPath sees it, linked to those around it.</summary>
+    private sealed class NavigatorNode
+    {
+        public required XPathNodeType NodeType { get; init; }
+        public string LocalName { get; init; } = string.Empty;
+        public string Prefix { get; init; } = string.Empty;
+        public string NamespaceUri { get; init; } = string.Empty;
+        public string Value { get; init; } = string.Empty;
+
+        /// <summary>Gets the syntax node this is a view of, or an array of them, or <see langword="null"/>.</summary>
+        public object? Syntax { get; init; }
+
+        /// <summary>
+        /// Gets the position of the node in document order. Those of namespace nodes only compare with each other: they give
+        /// the order in which an element lists them, whichever of them it lists.
+        /// </summary>
+        public int Order { get; set; }
+
+        public NavigatorNode? Parent { get; init; }
+
+        /// <summary>Gets the namespaces in scope of an element, which it shares with its parent when it declares none.</summary>
+        public NamespaceScope? Namespaces { get; init; }
+
+        public NavigatorNode? FirstAttribute { get; set; }
+        public NavigatorNode? FirstChild { get; set; }
+        public NavigatorNode? NextSibling { get; set; }
+        public NavigatorNode? PreviousSibling { get; set; }
+
+        public string Name => Prefix.Length == 0 ? LocalName : Prefix + ":" + LocalName;
+
+        /// <summary>Gets the namespace nodes of an element: those it declares, then those it inherits, then the xml one.</summary>
+        public NavigatorNode[] GetNamespaces(XPathNamespaceScope scope, NavigatorNode xmlNamespace)
+        {
+            if (scope == XPathNamespaceScope.Local)
+                return Namespaces is null || ReferenceEquals(Namespaces, Parent?.Namespaces) ? [] : Namespaces.Declarations;
+
+            var includesXml = scope == XPathNamespaceScope.All;
+            if (Namespaces is null)
+                return includesXml ? [xmlNamespace] : [];
+
+            var result = Namespaces.GetInScope();
+
+            return includesXml ? [.. result, xmlNamespace] : result;
+        }
+    }
+
+    /// <summary>The namespaces an element declares, and through <paramref name="parent"/> those it inherits.</summary>
+    private sealed class NamespaceScope(NamespaceScope? parent, NavigatorNode[] declarations)
+    {
+        /// <summary>Past this many levels the namespaces in scope are computed each time, as keeping them for every level would take quadratic space.</summary>
+        private const int MaxCachedLevel = 16;
+
+        private readonly NamespaceScope? _parent = parent;
+        private readonly int _level = parent is null ? 0 : parent._level + 1;
+        private NavigatorNode[]? _inScope;
+
+        /// <summary>Gets the declarations of the element, those that remove a binding (<c>xmlns=""</c>) last.</summary>
+        public NavigatorNode[] Declarations { get; } = declarations;
+
+        /// <summary>Gets the namespaces in scope, without the xml one: the closest declaration of each prefix, unless it removes the binding.</summary>
+        public NavigatorNode[] GetInScope()
+        {
+            if (_inScope is not null)
+                return _inScope;
+
+            var prefixes = new HashSet<string>(StringComparer.Ordinal);
+            var result = new List<NavigatorNode>();
+            for (var scope = this; scope is not null; scope = scope._parent)
+            {
+                foreach (var declaration in scope.Declarations)
+                {
+                    if (prefixes.Add(declaration.LocalName) && declaration.Value.Length > 0)
+                    {
+                        result.Add(declaration);
+                    }
+                }
+            }
+
+            var inScope = result.ToArray();
+            if (_level <= MaxCachedLevel)
+            {
+                _inScope = inScope;
+            }
+
+            return inScope;
+        }
+    }
+
+    /// <summary>Builds the nodes of a tree.</summary>
+    private sealed class TreeBuilder
+    {
+        private readonly SynchronizedNameTable _nameTable = new();
+
+        /// <summary>The namespace each prefix is bound to where the builder is.</summary>
+        private readonly Dictionary<string, string> _bindings = new(StringComparer.Ordinal)
         {
             ["xml"] = XmlNamespaceUri,
             ["xmlns"] = XmlnsNamespaceUri,
         };
 
-        // The parser reads elements nested to any depth, so the tree is built with a stack of its own rather than by
-        // recursion. The children of a node are pushed last to first, so they are taken, and added, in document order.
-        var pending = new Stack<PendingNode>();
-        PushChildren(pending, root, document.Nodes, namespaces);
-        while (pending.TryPop(out var item))
+        private int _order;
+
+        /// <summary>The position of the first namespace node of the last scope. It decreases, as an element lists the closest declarations first.</summary>
+        private int _namespaceOrder;
+
+        public NavigatorTree Build(XmlSyntaxNode topmost)
         {
-            switch (item.Node)
+            var root = topmost is XmlAttributeSyntax attribute
+                ? CreateAttribute(parent: null, attribute, attribute.Name)
+                : BuildDocument(topmost);
+            var xmlNamespace = new NavigatorNode { NodeType = XPathNodeType.Namespace, LocalName = AddName("xml"), Value = AddName(XmlNamespaceUri), Order = int.MaxValue };
+
+            return new NavigatorTree(root, xmlNamespace, _nameTable);
+        }
+
+        private NavigatorNode BuildDocument(XmlSyntaxNode topmost)
+        {
+            var document = topmost as XmlDocumentSyntax;
+            var root = new NavigatorNode { NodeType = XPathNodeType.Root, Syntax = document, Order = _order++ };
+            var frame = new Frame(root, document?.Nodes ?? default, hiddenBindings: null);
+            if (document is null)
+            {
+                switch (topmost)
+                {
+                    case XmlElementStartTagSyntax startTag:
+                        _ = CreateElement(frame, startTag, startTag.Name, startTag.Attributes, content: default);
+                        return root;
+
+                    case XmlNodeSyntax node:
+                        // The document this node would be the only child of
+                        if (AddNode(frame, node) is not { } element)
+                        {
+                            AddText(frame);
+                            return root;
+                        }
+
+                        frame = element;
+                        break;
+
+                    default:
+                        return root;
+                }
+            }
+
+            // The parser reads elements nested to any depth, so the tree is built with a stack of its own rather than by
+            // recursion.
+            var pending = new Stack<Frame>();
+            while (true)
+            {
+                if (frame.Index < frame.Content.Count)
+                {
+                    var node = frame.Content[frame.Index];
+                    frame.Index++;
+                    if (AddNode(frame, node) is { } element)
+                    {
+                        pending.Push(frame);
+                        frame = element;
+                    }
+
+                    continue;
+                }
+
+                AddText(frame);
+                Unbind(frame);
+                if (!pending.TryPop(out frame))
+                    return root;
+            }
+        }
+
+        /// <summary>Adds the view of a node, and returns the content still to read when it is an element.</summary>
+        private Frame? AddNode(Frame frame, XmlNodeSyntax node)
+        {
+            switch (node)
             {
                 case XmlElementSyntax element:
-                    var elementNode = CreateElementNode(element, element.Name, element.Attributes, nameTable, item.Namespaces, out var contentNamespaces);
-                    AddChild(item.Parent, elementNode);
-                    PushChildren(pending, elementNode, element.Content, contentNamespaces);
-                    break;
+                    return CreateElement(frame, element, element.Name, element.Attributes, element.Content);
 
                 case XmlEmptyElementSyntax emptyElement:
-                    AddChild(item.Parent, CreateElementNode(emptyElement, emptyElement.Name, emptyElement.Attributes, nameTable, item.Namespaces, out _));
+                    Unbind(CreateElement(frame, emptyElement, emptyElement.Name, emptyElement.Attributes, content: default));
                     break;
 
-                default:
-                    AddChild(item.Parent, CreateLeafNode(item.Node));
+                case XmlTextSyntax text:
+                    if (frame.Node.NodeType != XPathNodeType.Root || !IsLayout(text.Text))
+                    {
+                        AppendText(frame, text, text.Value);
+                    }
+
+                    break;
+
+                case XmlCDataSectionSyntax cdataSection:
+                    AppendText(frame, cdataSection, Green.CharacterData.NormalizeLineBreaks(cdataSection.Text));
+                    break;
+
+                case XmlSkippedTextSyntax skippedText:
+                    AppendText(frame, skippedText, skippedText.Text);
+                    break;
+
+                case XmlCommentSyntax comment:
+                    AddText(frame);
+                    AddChild(frame, new NavigatorNode
+                    {
+                        NodeType = XPathNodeType.Comment,
+                        Value = Green.CharacterData.NormalizeLineBreaks(comment.Text),
+                        Syntax = comment,
+                        Parent = frame.Node,
+                        Order = _order++,
+                    });
+                    break;
+
+                case XmlProcessingInstructionSyntax processingInstruction:
+                    AddText(frame);
+                    AddChild(frame, new NavigatorNode
+                    {
+                        NodeType = XPathNodeType.ProcessingInstruction,
+                        LocalName = AddName(processingInstruction.Target),
+                        Value = Green.CharacterData.NormalizeLineBreaks(processingInstruction.Data ?? string.Empty),
+                        Syntax = processingInstruction,
+                        Parent = frame.Node,
+                        Order = _order++,
+                    });
                     break;
             }
+
+            return null;
         }
 
-        return root;
-
-        static void PushChildren(Stack<PendingNode> pending, NavigatorNode parent, SyntaxList<XmlNodeSyntax> children, IReadOnlyDictionary<string, string> namespaces)
+        /// <summary>Creates the view of an element and of its attributes, whichever kind of tag it is written with.</summary>
+        private Frame CreateElement(Frame parent, XmlSyntaxNode element, string name, SyntaxList<XmlAttributeSyntax> attributes, SyntaxList<XmlNodeSyntax> content)
         {
-            for (var i = children.Count - 1; i >= 0; i--)
+            AddText(parent);
+
+            // A name can use a prefix its own tag declares further on, so the declarations are read first
+            List<KeyValuePair<string, string?>>? hiddenBindings = null;
+            OrderedDictionary<string, NavigatorNode>? declarations = null;
+            foreach (var attribute in attributes)
             {
-                pending.Push(new PendingNode(parent, children[i], namespaces));
+                if (!TryGetDeclaredPrefix(attribute.Name, out var declaredPrefix))
+                    continue;
+
+                hiddenBindings ??= [];
+                hiddenBindings.Add(new(declaredPrefix, _bindings.GetValueOrDefault(declaredPrefix)));
+                _bindings[declaredPrefix] = attribute.Value;
+
+                // XPath always has the xml namespace, whether it is declared or not
+                if (declaredPrefix is "xml" or "xmlns")
+                    continue;
+
+                declarations ??= new(StringComparer.Ordinal);
+                declarations[declaredPrefix] = new NavigatorNode { NodeType = XPathNodeType.Namespace, LocalName = AddName(declaredPrefix), Value = AddName(attribute.Value), Syntax = attribute };
             }
-        }
-    }
 
-    /// <summary>Creates the node of anything but an element, none of which has children.</summary>
-    private static NavigatorNode? CreateLeafNode(XmlNodeSyntax node)
-    {
-        return node switch
-        {
-            XmlTextSyntax text => CreateTextNode(text),
-            XmlCommentSyntax comment => CreateCommentNode(comment),
-            XmlCDataSectionSyntax cdataSection => CreateCDataNode(cdataSection),
-            XmlProcessingInstructionSyntax processingInstruction => CreateProcessingInstructionNode(processingInstruction),
-            XmlDeclarationSyntax declaration => CreateDeclarationNode(declaration),
-            XmlSkippedTextSyntax skippedText => CreateSkippedTextNode(skippedText),
-            _ => null,
-        };
-    }
-
-    /// <summary>
-    /// Creates the node of an element and of its attributes, but not of its content, and gives the namespaces in scope
-    /// for its content: the inherited ones and those it declares.
-    /// </summary>
-    /// <remarks>
-    /// An element written with two tags and one written as a self-closing tag are different node types but the same
-    /// thing to XPath, so both arrive here.
-    /// </remarks>
-    private static NavigatorNode CreateElementNode(
-        XmlSyntaxNode element,
-        string name,
-        SyntaxList<XmlAttributeSyntax> attributes,
-        XmlNameTable nameTable,
-        IReadOnlyDictionary<string, string> inheritedNamespaces,
-        out IReadOnlyDictionary<string, string> contentNamespaces)
-    {
-        var localNamespaces = new Dictionary<string, string>(inheritedNamespaces, StringComparer.Ordinal);
-        foreach (var attribute in attributes)
-        {
-            if (TryGetNamespaceDeclaration(attribute, out var namespacePrefix, out var namespaceUri))
+            var namespaces = parent.Node.Namespaces;
+            if (declarations is not null)
             {
-                localNamespaces[namespacePrefix] = namespaceUri;
+                // Last to first, as System.Xml does: the consumers that copy an element write its namespaces in the opposite order
+                NavigatorNode[] scope = [.. declarations.Values.Reverse().OrderBy(declaration => declaration.Value.Length == 0)];
+                _namespaceOrder -= scope.Length;
+                for (var i = 0; i < scope.Length; i++)
+                {
+                    scope[i].Order = _namespaceOrder + i;
+                }
+
+                namespaces = new NamespaceScope(namespaces, scope);
             }
-        }
 
-        var (prefix, localName) = SplitName(name);
-        var result = new NavigatorNode(
-            nodeType: XPathNodeType.Element,
-            localName: AddName(nameTable, localName),
-            prefix: AddName(nameTable, prefix),
-            namespaceUri: AddName(nameTable, ResolveNamespaceUri(localNamespaces, prefix, isAttribute: false)),
-            value: string.Empty,
-            underlyingObject: element);
-
-        foreach (var attribute in attributes)
-        {
-            AddAttribute(result, CreateAttributeNode(attribute, nameTable, localNamespaces));
-        }
-
-        contentNamespaces = localNamespaces;
-        return result;
-    }
-
-    private static NavigatorNode CreateAttributeNode(XmlAttributeSyntax attribute, XmlNameTable nameTable, IReadOnlyDictionary<string, string> namespaces)
-    {
-        var (prefix, localName) = SplitName(attribute.Name);
-        var namespaceUri = ResolveNamespaceUri(namespaces, prefix, isAttribute: true);
-        if (string.Equals(attribute.Name, "xmlns", StringComparison.Ordinal) || string.Equals(prefix, "xmlns", StringComparison.Ordinal))
-        {
-            namespaceUri = XmlnsNamespaceUri;
-        }
-
-        return new NavigatorNode(
-            nodeType: XPathNodeType.Attribute,
-            localName: AddName(nameTable, localName),
-            prefix: AddName(nameTable, prefix),
-            namespaceUri: AddName(nameTable, namespaceUri),
-            value: attribute.Value,
-            underlyingObject: attribute);
-    }
-
-    private static NavigatorNode CreateTextNode(XmlTextSyntax text)
-    {
-        return new NavigatorNode(
-            nodeType: XPathNodeType.Text,
-            localName: string.Empty,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: text.Value,
-            underlyingObject: text);
-    }
-
-    private static NavigatorNode CreateCommentNode(XmlCommentSyntax comment)
-    {
-        return new NavigatorNode(
-            nodeType: XPathNodeType.Comment,
-            localName: string.Empty,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: NormalizeLineBreaks(comment.Text),
-            underlyingObject: comment);
-    }
-
-    private static NavigatorNode CreateCDataNode(XmlCDataSectionSyntax cdataSection)
-    {
-        return new NavigatorNode(
-            nodeType: XPathNodeType.Text,
-            localName: string.Empty,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: NormalizeLineBreaks(cdataSection.Text),
-            underlyingObject: cdataSection);
-    }
-
-    private static NavigatorNode CreateProcessingInstructionNode(XmlProcessingInstructionSyntax processingInstruction)
-    {
-        return new NavigatorNode(
-            nodeType: XPathNodeType.ProcessingInstruction,
-            localName: processingInstruction.Target,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: NormalizeLineBreaks(processingInstruction.Data ?? string.Empty),
-            underlyingObject: processingInstruction);
-    }
-
-    private static NavigatorNode CreateDeclarationNode(XmlDeclarationSyntax declaration)
-    {
-        var builder = new StringBuilder();
-        builder.Append("version=\"");
-        builder.Append(declaration.Version);
-        builder.Append('"');
-        if (declaration.Encoding is not null)
-        {
-            builder.Append(" encoding=\"");
-            builder.Append(declaration.Encoding);
-            builder.Append('"');
-        }
-
-        if (declaration.Standalone is not null)
-        {
-            builder.Append(" standalone=\"");
-            builder.Append(declaration.Standalone);
-            builder.Append('"');
-        }
-
-        return new NavigatorNode(
-            nodeType: XPathNodeType.ProcessingInstruction,
-            localName: "xml",
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: builder.ToString(),
-            underlyingObject: declaration);
-    }
-
-    private static NavigatorNode CreateSkippedTextNode(XmlSkippedTextSyntax skippedText)
-    {
-        return new NavigatorNode(
-            nodeType: XPathNodeType.Text,
-            localName: string.Empty,
-            prefix: string.Empty,
-            namespaceUri: string.Empty,
-            value: skippedText.Text,
-            underlyingObject: skippedText);
-    }
-
-    /// <summary>Normalizes line breaks the way an XML processor does before anything else reads the text.</summary>
-    private static string NormalizeLineBreaks(string text)
-        => text.Contains('\r', StringComparison.Ordinal) ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : text;
-
-    private static string GetValue(NavigatorNode node)
-    {
-        if (node.NodeType is not XPathNodeType.Root and not XPathNodeType.Element)
-            return node.Value;
-
-        // Elements nest to any depth, so the text below one is collected with a stack of its own rather than by
-        // recursion. The children of a node are pushed last to first, so the text comes out in document order.
-        var builder = new StringBuilder();
-        var pending = new Stack<NavigatorNode>();
-        PushChildren(pending, node);
-        while (pending.TryPop(out var current))
-        {
-            if (current.NodeType == XPathNodeType.Text)
+            var (prefix, localName) = SplitName(name);
+            var node = new NavigatorNode
             {
-                builder.Append(current.Value);
+                NodeType = XPathNodeType.Element,
+                LocalName = AddName(localName),
+                Prefix = AddName(prefix),
+                NamespaceUri = AddName(_bindings.GetValueOrDefault(prefix, string.Empty)),
+                Syntax = element,
+                Parent = parent.Node,
+                Namespaces = namespaces,
+                Order = _order++,
+            };
+            AddChild(parent, node);
+
+            NavigatorNode? previous = null;
+            foreach (var attribute in attributes)
+            {
+                if (TryGetDeclaredPrefix(attribute.Name, out _))
+                    continue;
+
+                var attributeNode = CreateAttribute(node, attribute, attribute.Name);
+                if (previous is null)
+                {
+                    node.FirstAttribute = attributeNode;
+                }
+                else
+                {
+                    previous.NextSibling = attributeNode;
+                }
+
+                previous = attributeNode;
+            }
+
+            return new Frame(node, content, hiddenBindings);
+        }
+
+        private NavigatorNode CreateAttribute(NavigatorNode? parent, XmlAttributeSyntax attribute, string name)
+        {
+            var (prefix, localName) = SplitName(name);
+
+            // The default namespace does not apply to attributes
+            var namespaceUri = prefix.Length > 0 ? _bindings.GetValueOrDefault(prefix, string.Empty) : name is "xmlns" ? XmlnsNamespaceUri : string.Empty;
+
+            return new NavigatorNode
+            {
+                NodeType = XPathNodeType.Attribute,
+                LocalName = AddName(localName),
+                Prefix = AddName(prefix),
+                NamespaceUri = AddName(namespaceUri),
+                Value = attribute.Value,
+                Syntax = attribute,
+                Parent = parent,
+                Order = _order++,
+            };
+        }
+
+        private static void AppendText(Frame frame, XmlSyntaxNode node, string value)
+        {
+            frame.Text ??= [];
+            frame.Text.Add((node, value));
+        }
+
+        /// <summary>Adds the text read since the last node: whatever it is written with, it is a single node, and there is none for an empty text.</summary>
+        private void AddText(Frame frame)
+        {
+            var text = frame.Text;
+            if (text is null)
+                return;
+
+            var value = text.Count == 1 ? text[0].Value : string.Concat(text.Select(part => part.Value));
+            if (value.Length > 0)
+            {
+                AddChild(frame, new NavigatorNode
+                {
+                    NodeType = XPathNodeType.Text,
+                    Value = value,
+                    Syntax = text.Count == 1 ? text[0].Node : text.Select(part => part.Node).ToArray(),
+                    Parent = frame.Node,
+                    Order = _order++,
+                });
+            }
+
+            frame.Text = null;
+        }
+
+        private static void AddChild(Frame frame, NavigatorNode child)
+        {
+            if (frame.LastChild is null)
+            {
+                frame.Node.FirstChild = child;
             }
             else
             {
-                PushChildren(pending, current);
+                frame.LastChild.NextSibling = child;
+                child.PreviousSibling = frame.LastChild;
             }
+
+            frame.LastChild = child;
         }
 
-        return builder.ToString();
-
-        static void PushChildren(Stack<NavigatorNode> pending, NavigatorNode parent)
+        /// <summary>Restores the bindings an element hid, last to first as it can declare the same prefix twice.</summary>
+        private void Unbind(Frame frame)
         {
-            for (var i = parent.Children.Count - 1; i >= 0; i--)
+            if (frame.HiddenBindings is not { } hiddenBindings)
+                return;
+
+            for (var i = hiddenBindings.Count - 1; i >= 0; i--)
             {
-                var child = parent.Children[i];
-                if (child.NodeType is XPathNodeType.Text or XPathNodeType.Element)
+                var (prefix, namespaceUri) = hiddenBindings[i];
+                if (namespaceUri is null)
                 {
-                    pending.Push(child);
+                    _bindings.Remove(prefix);
+                }
+                else
+                {
+                    _bindings[prefix] = namespaceUri;
                 }
             }
         }
-    }
 
-    private static void AddChild(NavigatorNode parent, NavigatorNode? child)
-    {
-        if (child is null)
-            return;
+        /// <summary>Atomizes a name: the consumers of a navigator compare the names of its table by reference.</summary>
+        private string AddName(string value) => value.Length == 0 ? string.Empty : _nameTable.Add(value);
 
-        child.Parent = parent;
-        parent.Children.Add(child);
-    }
+        private static bool IsLayout(string text) => !text.AsSpan().ContainsAnyExcept(" \t\r\n\uFEFF");
 
-    private static void AddAttribute(NavigatorNode parent, NavigatorNode attribute)
-    {
-        attribute.Parent = parent;
-        parent.Attributes.Add(attribute);
-    }
-
-    private static (string Prefix, string LocalName) SplitName(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-            return (string.Empty, string.Empty);
-
-        var separator = name.IndexOf(':', StringComparison.Ordinal);
-        if (separator <= 0 || separator >= name.Length - 1)
-            return (string.Empty, name);
-
-        return (name[..separator], name[(separator + 1)..]);
-    }
-
-    private static string AddName(XmlNameTable nameTable, string value)
-    {
-        if (value.Length == 0)
-            return string.Empty;
-
-        return nameTable.Add(value);
-    }
-
-    private static bool TryGetNamespaceDeclaration(XmlAttributeSyntax attribute, out string prefix, out string namespaceUri)
-    {
-        if (string.Equals(attribute.Name, "xmlns", StringComparison.Ordinal))
+        private static bool TryGetDeclaredPrefix(string name, out string prefix)
         {
+            const string Prefix = "xmlns:";
+            if (name is "xmlns")
+            {
+                prefix = string.Empty;
+                return true;
+            }
+
+            if (name.Length > Prefix.Length && name.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                prefix = name[Prefix.Length..];
+                return true;
+            }
+
             prefix = string.Empty;
-            namespaceUri = attribute.Value;
-            return true;
+            return false;
         }
 
-        const string XmlnsPrefix = "xmlns:";
-        if (attribute.Name.StartsWith(XmlnsPrefix, StringComparison.Ordinal) && attribute.Name.Length > XmlnsPrefix.Length)
+        private static (string Prefix, string LocalName) SplitName(string name)
         {
-            prefix = attribute.Name[XmlnsPrefix.Length..];
-            namespaceUri = attribute.Value;
-            return true;
+            var separator = name.IndexOf(':', StringComparison.Ordinal);
+            if (separator <= 0 || separator >= name.Length - 1)
+                return (string.Empty, name);
+
+            return (name[..separator], name[(separator + 1)..]);
         }
 
-        prefix = string.Empty;
-        namespaceUri = string.Empty;
-        return false;
+        /// <summary>A node whose content is being read.</summary>
+        private sealed class Frame(NavigatorNode node, SyntaxList<XmlNodeSyntax> content, List<KeyValuePair<string, string?>>? hiddenBindings)
+        {
+            public NavigatorNode Node { get; } = node;
+            public SyntaxList<XmlNodeSyntax> Content { get; } = content;
+            public List<KeyValuePair<string, string?>>? HiddenBindings { get; } = hiddenBindings;
+            public int Index { get; set; }
+            public NavigatorNode? LastChild { get; set; }
+
+            /// <summary>Gets the text read since the last child.</summary>
+            public List<(XmlSyntaxNode Node, string Value)>? Text { get; set; }
+        }
     }
 
-    private static string ResolveNamespaceUri(IReadOnlyDictionary<string, string> namespaces, string prefix, bool isAttribute)
+    /// <summary>A name table the navigators of a tree can share: anyone can add a name to it, from any thread.</summary>
+    private sealed class SynchronizedNameTable : XmlNameTable
     {
-        if (prefix.Length == 0)
-        {
-            if (isAttribute)
-                return string.Empty;
+        private readonly NameTable _nameTable = new();
+        private readonly Lock _lock = new();
 
-            return namespaces.TryGetValue(string.Empty, out var defaultNamespace) ? defaultNamespace : string.Empty;
+        public override string Add(char[] array, int offset, int length)
+        {
+            lock (_lock)
+            {
+                return _nameTable.Add(array, offset, length);
+            }
         }
 
-        return namespaces.TryGetValue(prefix, out var namespaceUri) ? namespaceUri : string.Empty;
-    }
-
-    /// <summary>A node of the document waiting to be added below <see cref="Parent"/>, with the namespaces in scope where it is.</summary>
-    private readonly record struct PendingNode(NavigatorNode Parent, XmlNodeSyntax Node, IReadOnlyDictionary<string, string> Namespaces);
-
-    private sealed class NavigatorNode
-    {
-        public NavigatorNode(XPathNodeType nodeType, string localName, string prefix, string namespaceUri, string value, object? underlyingObject)
+        public override string Add(string array)
         {
-            NodeType = nodeType;
-            LocalName = localName;
-            Prefix = prefix;
-            NamespaceUri = namespaceUri;
-            Value = value;
-            UnderlyingObject = underlyingObject;
+            lock (_lock)
+            {
+                return _nameTable.Add(array);
+            }
         }
 
-        public XPathNodeType NodeType { get; }
-        public string LocalName { get; }
-        public string Prefix { get; }
-        public string NamespaceUri { get; }
-        public string Value { get; }
-        public object? UnderlyingObject { get; }
-        public string Name => Prefix.Length == 0 ? LocalName : Prefix + ":" + LocalName;
-        public NavigatorNode? Parent { get; set; }
-        public List<NavigatorNode> Attributes { get; } = [];
-        public List<NavigatorNode> Children { get; } = [];
+        public override string? Get(char[] array, int offset, int length)
+        {
+            lock (_lock)
+            {
+                return _nameTable.Get(array, offset, length);
+            }
+        }
+
+        public override string? Get(string array)
+        {
+            lock (_lock)
+            {
+                return _nameTable.Get(array);
+            }
+        }
     }
 }

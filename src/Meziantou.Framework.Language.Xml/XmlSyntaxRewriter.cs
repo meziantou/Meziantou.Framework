@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
 
 namespace Meziantou.Framework.Language.Xml;
 
@@ -65,25 +66,11 @@ public class XmlSyntaxRewriter : XmlSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : XmlSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var visited = Visit(list[i]) as TNode;
-            if (rewritten is null && visited is not null && ReferenceEquals(visited, list[i]))
-                continue;
-
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
+        => SyntaxListRewriter.VisitList(list, Visit);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {

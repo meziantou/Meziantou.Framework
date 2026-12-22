@@ -37,6 +37,7 @@ public sealed class XmlEmptyElementSyntax : XmlNodeSyntax
 
     /// <summary>Returns this element renamed.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public XmlEmptyElementSyntax WithName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

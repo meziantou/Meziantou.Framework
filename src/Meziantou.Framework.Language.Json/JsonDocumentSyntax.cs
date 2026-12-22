@@ -21,7 +21,20 @@ public sealed class JsonDocumentSyntax : JsonSyntaxNode
     public SyntaxList<JsonValueSyntax> Values => new(GetRedAtZero(ref _values));
 
     /// <summary>Gets the root value, or <see langword="null"/> when the document has none.</summary>
-    public JsonValueSyntax? Value => Values.Count > 0 ? Values[0] : null;
+    /// <remarks>This is the first value the parser could read. <see cref="Values"/> also holds the text it had to skip.</remarks>
+    public JsonValueSyntax? Value
+    {
+        get
+        {
+            foreach (var value in Values)
+            {
+                if (value is not JsonSkippedTextSyntax)
+                    return value;
+            }
+
+            return null;
+        }
+    }
 
     public SyntaxToken EndOfFileToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 

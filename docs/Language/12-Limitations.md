@@ -7,10 +7,11 @@ description: What the language packages do not do, and what to use instead.
 
 The packages read the syntax of a document. They do not apply what it means:
 
-- **XML**: the parser checks that a document is well-formed, not that it is valid. It does not apply a DTD or a schema, and does not resolve entities other than the predefined ones and character references.
+- **XML**: the parser checks that a document is well-formed, not that it is valid. It does not apply a DTD or a schema, does not check the content of the markup declarations of a DTD, and does not resolve entities other than the predefined ones and character references. The formatter returns a document that has a diagnostic as it is. See [Diagnostics](05-Xml.md#diagnostics) and [What XPath sees](05-Xml.md#what-xpath-sees).
 - **CSS**: there is no grammar for the value of each property and no cascade. SCSS and Less are not supported.
 - **Regular expressions**: nothing matches text; use `System.Text.RegularExpressions`. Java, Python and Go patterns are not supported, and the [Net](cref:Meziantou.Framework.Language.Regex.RegexDialect.Net) dialect follows the current .NET release. See [Dialects](09-Regex/02-Dialects.md).
 - **Shell scripts**: nothing runs, and nothing is expanded: the value of a word that depends on a variable or a command substitution is `null`.
+- **PowerShell scripts**: the parser reports the errors of syntax, not the errors that need the meaning of the script, such as a type that does not exist, a command that a `data` section does not allow, or a method that does not return a value. The `configuration` keyword of DSC is read as a command.
 - **INI**: there is no escape sequence, no line continuation with `\`, and git subsections are plain section names. See [INI](06-Ini.md#limitations).
 
 ## Memory

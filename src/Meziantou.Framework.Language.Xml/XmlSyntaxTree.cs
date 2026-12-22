@@ -15,12 +15,11 @@ public sealed class XmlSyntaxTree : SyntaxTree
 {
     private readonly SourceText _text;
     private readonly XmlDocumentSyntax _root;
-    private readonly ImmutableArray<Diagnostic> _diagnostics;
+    private ImmutableArray<Diagnostic> _diagnostics;
 
-    private XmlSyntaxTree(SourceText text, Green.XmlDocumentSyntax green, ImmutableArray<Diagnostic> diagnostics)
+    private XmlSyntaxTree(SourceText text, Green.XmlDocumentSyntax green)
     {
         _text = text;
-        _diagnostics = diagnostics;
         _root = (XmlDocumentSyntax)green.CreateRed();
         _root.AttachToTree(this);
     }
@@ -33,7 +32,15 @@ public sealed class XmlSyntaxTree : SyntaxTree
     public new XmlDocumentSyntax GetRoot() => _root;
 
     /// <summary>Gets everything wrong with the document, in the order it appears in the text.</summary>
-    public override ImmutableArray<Diagnostic> GetDiagnostics() => _diagnostics;
+    public override ImmutableArray<Diagnostic> GetDiagnostics()
+    {
+        if (_diagnostics.IsDefault)
+        {
+            _diagnostics = base.GetDiagnostics();
+        }
+
+        return _diagnostics;
+    }
 
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static XmlSyntaxTree ParseText([StringSyntax(StringSyntaxAttribute.Xml)] string text) => ParseText(SourceText.From(text));
@@ -43,11 +50,11 @@ public sealed class XmlSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var parser = new Green.LanguageParser(text);
-        var root = parser.ParseDocument();
-
-        return new XmlSyntaxTree(text, root, parser.Diagnostics);
+        return new XmlSyntaxTree(text, new Green.LanguageParser(text).ParseDocument());
     }
+
+    /// <summary>Creates a tree over <paramref name="root"/>, which must be what parsing its text gives.</summary>
+    internal static XmlSyntaxTree Create(Green.XmlDocumentSyntax root) => new(SourceText.From(root.ToFullString()), root);
 
     /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
     public XmlSyntaxTree WithChanges(params TextChange[] changes) => WithChanges((IEnumerable<TextChange>)changes);
@@ -64,8 +71,17 @@ public sealed class XmlSyntaxTree : SyntaxTree
     /// Determines whether the two trees say the same thing, ignoring how they are laid out.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This compares the documents rather than their trees, because two documents that differ only in whitespace
     /// between tags have genuinely different trees: that whitespace is character data, not trivia.
+    /// </para>
+    /// <para>
+    /// Whitespace inside tags, and between the children of an element that contains no text, is ignored, unless the
+    /// element has <c>xml:space="preserve"</c>, or is inside an element whose whitespace counts. So are the XML declaration, the quotes around a value, and
+    /// the way a character is escaped. Everything else counts, including the prefix of a name, the order of the attributes, an entity
+    /// reference against the text it stands for, a CDATA section against text, and a self-closing tag against an empty element.
+    /// </para>
+    /// <para>When either document has a diagnostic, their texts are compared instead, any run of whitespace being the same as another.</para>
     /// </remarks>
     public bool IsEquivalentTo(XmlSyntaxTree? other)
     {
@@ -75,7 +91,10 @@ public sealed class XmlSyntaxTree : SyntaxTree
         if (string.Equals(_text.Text, other._text.Text, StringComparison.Ordinal))
             return true;
 
-        return string.Equals(Canonicalize(_text.Text), Canonicalize(other._text.Text), StringComparison.Ordinal);
+        if (_root.ContainsDiagnostics || other._root.ContainsDiagnostics)
+            return string.Equals(CollapseWhitespace(_text.Text), CollapseWhitespace(other._text.Text), StringComparison.Ordinal);
+
+        return XmlDocumentComparer.AreEquivalent(_root.Green, other._root.Green);
     }
 
     protected override SyntaxNode GetRootCore() => _root;
@@ -87,20 +106,6 @@ public sealed class XmlSyntaxTree : SyntaxTree
         ArgumentNullException.ThrowIfNull(root);
 
         return ParseText(root.ToFullString());
-    }
-
-    private static string Canonicalize(string text)
-    {
-        try
-        {
-            var document = System.Xml.Linq.XDocument.Parse(text, System.Xml.Linq.LoadOptions.PreserveWhitespace);
-
-            return document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
-        }
-        catch (System.Xml.XmlException)
-        {
-            return CollapseWhitespace(text);
-        }
     }
 
     private static string CollapseWhitespace(string text)

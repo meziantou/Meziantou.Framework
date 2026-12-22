@@ -70,7 +70,9 @@ Assert.Empty(tree.GetDiagnostics());
 ```
 <!-- endref -->
 
-The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length; building, walking and editing its tree do not recurse either.
+In a PowerShell script, a pair of parentheses or braces counts for one level, and so does the value of an assignment.
+
+The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length, and gives a tree as deep as the chain is long. `DescendantNodes()` and `ReplaceNode` do not recurse, so they work on it. A walker or a rewriter recurses, and throws an `InsufficientExecutionStackException` when the chain is too long for the stack: see [Deep trees](../03-Concepts/08-VisitorsAndRewriters.md#deep-trees).
 
 ## Diagnostics
 
@@ -83,11 +85,17 @@ A syntax error is reported, and parsing goes on at the next statement or at the 
 | `SHELL0003` | An unterminated string |
 | `SHELL0004` | A redirection without a target |
 | `SHELL0005` to `SHELL0007`, `SHELL0010` | An unterminated `${`, `$(` or backquote, `$((` or `((`, `[[` |
-| `SHELL0008`, `SHELL0009` | A missing `)` or `}` |
-| `SHELL0011` | A here-document without its closing delimiter (a warning: shells read it to the end of the input) |
+| `SHELL0008`, `SHELL0009` | A missing `)`, `}` or `]`, a `case` clause without a pattern |
+| `SHELL0011` | A here-document without its closing delimiter, or closed by the end of the substitution that holds it (a warning: shells read it to the end of the input) |
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, in `$(( ))` or `(( ))` (a warning: the shell only rejects it when it runs it), or a `for (( ))` header that does not have three expressions |
+| `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux (a warning, see [Line breaks](03-ReadingScripts.md#line-breaks-of-a-posix-script)) |
+| `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it, such as between `case x` and `in` |
 | `SHELL0020` to `SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
+| `SHELL0028` | PowerShell: a redirection that it rejects, such as `< file`, or two redirections of the same stream |
+| `SHELL0029` | PowerShell: a repeated key of a hash literal, `default` clause, or named block, or a `param` block in a function that has parameters after its name |
+| `SHELL0030` | PowerShell: an invalid `` `u{…} `` escape, or parentheses that are not balanced in the `$( )` of a string |
 | `SHELL0040`, `SHELL0041` | cmd: an incomplete `if` condition, a missing comparison operator |
 | `SHELL0100`, `SHELL0101` | Nesting deeper than [MaxRecursionDepth](cref:Meziantou.Framework.Language.Shell.ShellParseOptions.MaxRecursionDepth); content after the statement [ParseCommand](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.ParseCommand) read |

@@ -147,7 +147,9 @@ internal static class SyntaxTreeJsonWriter
 
         WriteSpan(writer, "span", node.Span, options);
         WriteSpan(writer, "fullSpan", node.FullSpan, options);
-        if (options.IncludeText)
+
+        // Each level repeats the text of the levels below it, so the output grows with the depth times the size of the text
+        if (options.IncludeNodeText)
         {
             writer.WriteString("text", node.ToFullString());
         }

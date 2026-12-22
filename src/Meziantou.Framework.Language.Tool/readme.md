@@ -61,7 +61,6 @@ The JSON is written on a single line. The document is the same shape for every l
     "type": "ShellCommandSyntax",
     "span": { "start": 0, "length": 7 },
     "fullSpan": { "start": 0, "length": 8 },
-    "text": "echo hi",
     "children": [
       { "kind": "IdentifierToken", "type": "SyntaxToken", "text": "echo",
         "span": { "start": 0, "length": 4 }, "fullSpan": { "start": 0, "length": 4 },
@@ -73,7 +72,7 @@ The JSON is written on a single line. The document is the same shape for every l
 
 `children` holds the node's nodes **and** tokens in source order, the way the tree itself stores them. A token is told apart by its `type`, which is always `SyntaxToken`; a node's `type` is its own class name.
 
-`span` and `fullSpan` differ the way they do everywhere in the tree: `fullSpan` covers the trivia, `span` does not. So a node's `text` — its full text — is sliced by `fullSpan`, while a token's `text` excludes its trivia and is sliced by `span`.
+`span` and `fullSpan` differ the way they do everywhere in the tree: `fullSpan` covers the trivia, `span` does not. A token's `text` excludes its trivia and is sliced by `span`. A node has no `text`, because it repeats the one of its tokens; `--node-text` adds it, with the trivia, and it is sliced by `fullSpan`.
 
 Empty collections and default values are left out, and `valueText` appears only when it differs from `text`.
 

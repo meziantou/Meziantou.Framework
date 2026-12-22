@@ -15,6 +15,9 @@ internal sealed class RarPpmdState
         _source = new InputSource(input);
     }
 
+    /// <summary>Gets the size of the memory of the model, which is kept for the next blocks.</summary>
+    public long MemoryUsage => _decoder.MemoryUsage;
+
     /// <summary>Starts a PPMd block: (re)creates the model when <paramref name="resetModel"/> is set, and initializes the range decoder.</summary>
     /// <exception cref="InvalidDataException">The block is invalid, or its model needs more memory than the maximum memory usage.</exception>
     public void Initialize(int maxOrder, int memorySize, bool resetModel)

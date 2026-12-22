@@ -8,14 +8,14 @@ internal sealed class RarPartsStream : ReadOnlyStreamBase
 {
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The archive owns the volumes")]
     private readonly IReadOnlyList<Stream> _volumes;
-    private readonly IReadOnlyList<RarDataPart> _parts;
-    private int _part = -1;
+    private readonly RarEntryData _data;
+    private int _nextPart;
     private BoundedReadStream? _current;
 
-    public RarPartsStream(IReadOnlyList<Stream> volumes, IReadOnlyList<RarDataPart> parts)
+    public RarPartsStream(IReadOnlyList<Stream> volumes, RarEntryData data)
     {
         _volumes = volumes;
-        _parts = parts;
+        _data = data;
     }
 
     protected override int ReadCore(Span<byte> buffer)
@@ -23,26 +23,52 @@ internal sealed class RarPartsStream : ReadOnlyStreamBase
         if (buffer.IsEmpty)
             return 0;
 
-        while (true)
+        while (_current is not null || MoveToNextPart())
         {
-            if (_current is not null)
-            {
-                var read = _current.Read(buffer);
-                if (read > 0)
-                    return read;
+            var read = _current!.Read(buffer);
+            if (read > 0)
+                return read;
 
-                if (_current.Remaining > 0)
-                    throw new InvalidDataException("The RAR archive is truncated.");
-            }
-
-            if (_part + 1 >= _parts.Count)
-                return 0;
-
-            _part++;
-            var part = _parts[_part];
-            _current?.Dispose();
-            _current = new BoundedReadStream(_volumes[part.Volume], part.Offset, part.Length);
+            CompletePart();
         }
+
+        return 0;
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (buffer.IsEmpty)
+            return 0;
+
+        while (_current is not null || MoveToNextPart())
+        {
+            var read = await _current!.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read > 0)
+                return read;
+
+            CompletePart();
+        }
+
+        return 0;
+    }
+
+    private bool MoveToNextPart()
+    {
+        if (_nextPart >= _data.PartCount)
+            return false;
+
+        var part = _data.GetPart(_nextPart++);
+        _current = new BoundedReadStream(_volumes[part.Volume], part.Offset, part.Length);
+        return true;
+    }
+
+    private void CompletePart()
+    {
+        if (_current!.Remaining > 0)
+            throw new InvalidDataException("The RAR archive is truncated.");
+
+        _current.Dispose();
+        _current = null;
     }
 
     protected override void Dispose(bool disposing)

@@ -95,6 +95,9 @@ internal abstract class RarUnpacker
 
     private protected RarBitReader Input { get; } = new();
 
+    /// <summary>Gets the size of the buffers whose size depends on the data, which the decoder keeps for the next files.</summary>
+    public virtual long MemoryUsage => Window.Length + (_filterBuffer?.Length ?? 0) + (_history?.MemoryUsage ?? 0);
+
     /// <summary>Gets a value indicating whether an error left the decoder in a state that cannot continue a solid stream.</summary>
     public bool IsBroken => _error is not null;
 

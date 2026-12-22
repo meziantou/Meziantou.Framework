@@ -32,10 +32,36 @@ Assert.True(File.Exists(Path.Combine(destination, "sub/dir1/file1.txt")));
 ```
 <!-- endref -->
 
-- [RarFile.OpenRead](cref:Meziantou.Framework.Compression.RarFile.OpenRead) finds the other volumes of a multi-volume archive next to the first one, named `name.part1.rar`, `name.part2.rar`, ... or `name.rar`, `name.r00`, `name.r01`, ...
 - A self-extracting archive (an executable followed by the archive) is read as an archive.
 - Entries are files, directories, symbolic links ([LinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.LinkTarget)), hard links and file copies ([HardLinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.HardLinkTarget)). The old versions of a file that RAR keeps with `-ver` are named `name;1`, `name;2`, ...
-- The entries of a solid archive are compressed together: read them in the order of the archive, as `ExtractToDirectory` does.
+- The entries of a solid archive are compressed together: read them in the order of the archive, as `ExtractToDirectory` does. When an entry is corrupted, the next entries of the same solid stream cannot be read either.
+- The target of a symbolic link of RAR 4 is the content of its entry, limited to 64 KiB.
+
+## Forward-only and asynchronous reading
+
+[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other from a stream that does not need to be seekable. [ArchiveReader.MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync) and the asynchronous methods of the content streams read the stream asynchronously. When `MoveToNextEntryAsync` is canceled, the position in the archive is unknown, and the reader cannot be used anymore.
+
+The constructor of `RarArchive` reads all the headers synchronously. The `OpenAsync` method of its entries reads the content asynchronously.
+
+## Multi-volume archives
+
+[RarFile.OpenRead](cref:Meziantou.Framework.Compression.RarFile.OpenRead) finds the other volumes next to the first one:
+
+| First volume | Next volumes |
+| --- | --- |
+| `name.part1.rar` | `name.part2.rar`, `name.part3.rar`, ... |
+| `name.part1.exe` (self-extracting archive) | `name.part2.rar`, `name.part3.rar`, ... |
+| `vol01.rar` | `vol02.rar`, `vol03.rar`, ... |
+| `name.rar` | `name.r00`, `name.r01`, ... |
+
+The archive tells which of the two schemes, a number in the name or in the extension, its volumes follow. For other names, or when the archive is not a file, set [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver).
+
+Open an archive from its first volume. An incomplete archive can be opened to read the entries that are in its volumes:
+
+- [IsFirstVolume](cref:Meziantou.Framework.Compression.RarArchive.IsFirstVolume) is `false` when the archive is opened from another volume. The entries that start in the previous volumes are not in `Entries`.
+- [IsNextVolumeMissing](cref:Meziantou.Framework.Compression.RarArchive.IsNextVolumeMissing) is `true` when the archive continues in a volume that is not found.
+
+In both cases, `ExtractToDirectory` throws an `InvalidDataException` before it writes a file. The forward-only reader throws an `InvalidDataException` when it reaches a missing volume. The volumes of RAR 2.x do not store whether another volume follows, unless an entry is split between them.
 
 ## Encrypted archives
 
@@ -54,10 +80,17 @@ foreach (var entry in archive.Entries)
 ```
 <!-- endref -->
 
-RAR5 archives check the password when an entry is opened, or when the archive is opened if its headers are encrypted. RAR 4 archives cannot check it: a wrong password is detected at the end of the content of an entry, from its CRC. Both throw an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException).
+A wrong password throws an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException):
+
+- when the archive is opened, if its headers are encrypted;
+- when an entry is opened, for a RAR5 archive that stores a password check, as RAR does;
+- while the content of an entry is read, or at its end from its CRC, for a RAR 4 archive, which cannot check the password. A corrupted entry cannot be told from a wrong password, so it throws the same exception. The entries of a solid archive that follow the first encrypted one depend on it, so they throw this exception too.
+
+Once the password is known to be right, a corrupted header throws an `InvalidDataException`.
 
 ## Limits
 
+- [ArchiveReaderOptions.MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxEntryCount) limits the number of entries, and [MaxKeyDerivationIterations](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxKeyDerivationIterations) limits the time spent to derive the keys of an encrypted archive: see [Untrusted archives](07-Security.md).
 - Creating RAR archives is not supported: the RAR compression format is proprietary.
 - The archives of RAR 1.5 and the encryption of RAR 2.0 throw a `NotSupportedException`, as the RAR 2.9 archives whose filters are not one of the standard filters of WinRAR.
 - The dictionary of a RAR5 entry can have up to 4 GiB, and more with the RAR 7 compression. Decoding an entry needs a window of the size of its dictionary, or of its content when it is smaller. When that is more than [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) (2 GiB by default), opening the entry throws an `InvalidDataException`: increase the limit to read it.

@@ -68,6 +68,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
         _ppmd = new RarPpmdState(Input, maxMemoryUsage);
     }
 
+    /// <inheritdoc/>
+    public override long MemoryUsage => base.MemoryUsage + _ppmd.MemoryUsage;
+
     private protected override void ResetState()
     {
         Array.Clear(_oldDistances);

@@ -1,4 +1,5 @@
 using System.Text;
+using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Rar;
 
 namespace Meziantou.Framework.Compression;
@@ -11,19 +12,24 @@ public sealed class RarArchiveEntry : ArchiveEntry
 {
     private const int MaxLinkTargetLength = 64 * 1024;
 
-    private readonly Func<RarArchiveEntry, Stream> _open;
-    private string? _linkTarget;
-    private byte[]? _linkTargetBytes;
-    private Exception? _linkTargetError;
+    private readonly IRarEntrySource _source;
 
-    internal RarArchiveEntry(RarEntryData data, RarArchive? archive, Func<RarArchiveEntry, Stream> open)
+    // The target of a symbolic link of RAR 1.5-4.x, once it is read
+    private LinkContent? _linkContent;
+
+    internal RarArchiveEntry(RarEntryData data, IRarEntrySource source)
     {
         Data = data;
-        Archive = archive;
-        _open = open;
+        _source = source;
     }
 
     internal RarEntryData Data { get; }
+
+    /// <summary>Gets or sets the index of the entry among the compressed entries of the archive.</summary>
+    internal int CompressedIndex { get; set; }
+
+    /// <summary>Gets or sets the index, among the compressed entries of the archive, of the first entry of the solid stream of the entry.</summary>
+    internal int SolidStreamStart { get; set; }
 
     private RarFileHeader Header => Data.Header;
 
@@ -31,7 +37,7 @@ public sealed class RarArchiveEntry : ArchiveEntry
     /// Gets the archive of the entry, or <see langword="null"/> for an entry of the forward-only reader (its content can
     /// be read only while it is the current entry of the reader).
     /// </summary>
-    public RarArchive? Archive { get; }
+    public RarArchive? Archive => _source as RarArchive;
 
     /// <summary>
     /// Gets the path of the entry in the archive, with <c>/</c> separators. A version of a file archived with the
@@ -119,12 +125,7 @@ public sealed class RarArchiveEntry : ArchiveEntry
             if (!Data.IsRar4Symlink)
                 return null;
 
-            if (_linkTargetBytes is null)
-            {
-                ReadLinkTarget();
-            }
-
-            return _linkTarget;
+            return ReadLinkTargetAsync(async: false, CancellationToken.None).GetCompletedResult();
         }
     }
 
@@ -138,50 +139,108 @@ public sealed class RarArchiveEntry : ArchiveEntry
     internal override bool IsHardLinkTargetCopied => Header.RedirectionType is RarRedirectionType.FileCopy;
 
     /// <inheritdoc/>
-    public override Stream Open()
+    public override Stream Open() => OpenAsync(async: false, CancellationToken.None).GetCompletedResult();
+
+    /// <inheritdoc/>
+    public override async Task<Stream> OpenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await OpenAsync(async: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<Stream> OpenAsync(bool async, CancellationToken cancellationToken)
     {
         // The content of a symbolic link of RAR 1.5-4.x is its target, which may be read already (or have failed to be read:
         // the forward-only reader reads the content once)
-        if (_linkTargetBytes is not null)
-            return new MemoryStream(_linkTargetBytes, writable: false);
+        if (_linkContent is null)
+            return await _source.OpenEntryAsync(this, async, cancellationToken).ConfigureAwait(false);
 
-        ThrowLinkTargetError();
-        return _open(this);
+        _linkContent.ThrowIfFailed(FullName);
+        return new MemoryStream(_linkContent.Bytes, writable: false);
     }
 
-    private void ReadLinkTarget()
+    internal override async ValueTask<string?> GetLinkTargetAsync(CancellationToken cancellationToken)
     {
-        ThrowLinkTargetError();
-        if (Header.UnpackedSize > MaxLinkTargetLength)
-            throw new InvalidDataException($"The target of the symbolic link '{FullName}' is too long.");
+        cancellationToken.ThrowIfCancellationRequested();
+        return Data.IsRar4Symlink ? await ReadLinkTargetAsync(async: true, cancellationToken).ConfigureAwait(false) : LinkTarget;
+    }
+
+    /// <summary>
+    /// Reads the target of a symbolic link of RAR 1.5-4.x asynchronously, so that <see cref="LinkTarget"/> does not read
+    /// the archive. The property throws the errors of the format.
+    /// </summary>
+    internal async ValueTask LoadLinkTargetAsync(CancellationToken cancellationToken)
+    {
+        if (!Data.IsRar4Symlink || Header.UnpackedSize > MaxLinkTargetLength)
+            return;
 
         try
         {
-            using var stream = _open(this);
-            using var buffer = new MemoryStream();
-            stream.CopyTo(buffer);
-            var bytes = buffer.ToArray();
-            _linkTarget = System.Text.Unicode.Utf8.IsValid(bytes) ? Encoding.UTF8.GetString(bytes) : Encoding.Latin1.GetString(bytes);
-            _linkTargetBytes = bytes;
+            await ReadLinkTargetAsync(async: true, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException or NotSupportedException)
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
         {
-            _linkTargetError = ex;
+        }
+    }
+
+    private async ValueTask<string> ReadLinkTargetAsync(bool async, CancellationToken cancellationToken)
+    {
+        if (_linkContent is not null)
+        {
+            _linkContent.ThrowIfFailed(FullName);
+            return _linkContent.Target;
+        }
+
+        if (Header.UnpackedSize > MaxLinkTargetLength)
+            throw CreateTooLongException();
+
+        try
+        {
+            var stream = await _source.OpenEntryAsync(this, async, cancellationToken).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                // The size may be unknown: read at most one byte more than the limit
+                using var content = new MemoryStream();
+                var buffer = new byte[4096];
+                int read;
+                while ((read = async ? await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) : stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    content.Write(buffer, 0, read);
+                    if (content.Length > MaxLinkTargetLength)
+                        throw CreateTooLongException();
+                }
+
+                _linkContent = new LinkContent(content.ToArray(), error: null);
+                return _linkContent.Target;
+            }
+        }
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
+        {
+            _linkContent = new LinkContent([], ex);
             throw;
         }
     }
 
-    private void ThrowLinkTargetError()
-    {
-        if (_linkTargetError is not { } error)
-            return;
+    private InvalidDataException CreateTooLongException() => new($"The target of the symbolic link '{FullName}' is longer than {MaxLinkTargetLength} bytes.");
 
-        var message = $"The content of the symbolic link '{FullName}' cannot be read. {error.Message}";
-        throw error switch
+    private sealed class LinkContent(byte[] bytes, Exception? error)
+    {
+        public byte[] Bytes { get; } = bytes;
+
+        public string Target { get; } = System.Text.Unicode.Utf8.IsValid(bytes) ? Encoding.UTF8.GetString(bytes) : Encoding.Latin1.GetString(bytes);
+
+        public void ThrowIfFailed(string name)
         {
-            NotSupportedException => new NotSupportedException(message, error),
-            ArchivePasswordException => new ArchivePasswordException(message, error),
-            _ => new InvalidDataException(message, error),
-        };
+            if (error is null)
+                return;
+
+            var message = $"The content of the symbolic link '{name}' cannot be read. {error.Message}";
+            throw error switch
+            {
+                NotSupportedException => new NotSupportedException(message, error),
+                ArchivePasswordException => new ArchivePasswordException(message, error),
+                _ => new InvalidDataException(message, error),
+            };
+        }
     }
 }

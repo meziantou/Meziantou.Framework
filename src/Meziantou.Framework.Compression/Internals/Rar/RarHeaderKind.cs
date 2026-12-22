@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Compression.Internals.Rar;
 
-internal enum RarHeaderKind
+internal enum RarHeaderKind : byte
 {
     Main,
     File,

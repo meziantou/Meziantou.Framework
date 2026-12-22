@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Rar;
 
 namespace Meziantou.Framework.Compression;
@@ -23,9 +25,12 @@ namespace Meziantou.Framework.Compression;
 /// }
 /// </code>
 /// </example>
-public sealed class RarArchive : Archive
+public sealed class RarArchive : Archive, IRarEntrySource
 {
     private const int MaxCommentLength = 1024 * 1024;
+
+    // The archive does not keep a decoder that uses more memory, unless the next entry of the solid stream needs its data
+    private const long MaxIdleDecoderMemory = 16 * 1024 * 1024;
 
     private readonly List<Stream> _volumes = [];
     private readonly bool _leaveOpen;
@@ -34,9 +39,17 @@ public sealed class RarArchive : Archive
     private readonly List<RarArchiveEntry> _entries = [];
     private readonly List<RarArchiveEntry> _compressedEntries = [];
 
-    // The decoder of the last entry of a solid stream read to its end, and the index of this entry in _compressedEntries
-    private RarUnpacker? _cachedUnpacker;
-    private int _cachedIndex = -1;
+    private readonly Func<int, bool, Stream?>? _volumeResolver;
+
+    // The last compressed entry whose stream was closed: the next entries of its solid stream continue from it, and the other
+    // ones reuse the buffers of its decoder
+    private LastEntry? _lastEntry;
+
+    // The last entry of a solid stream that could not be decoded: the next entries of the stream cannot be decoded either
+    private (int StreamStart, int Index, Exception Error)? _failure;
+
+    // The entry whose content each hard link shares, or null
+    private Dictionary<RarArchiveEntry, RarArchiveEntry?>? _hardLinkTargets;
 
     /// <summary>Opens a RAR archive from a seekable stream.</summary>
     /// <param name="stream">The first volume of the archive. It must be readable and seekable.</param>
@@ -47,13 +60,23 @@ public sealed class RarArchive : Archive
     /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
     /// <exception cref="NotSupportedException">The archive is a RAR 1.4 archive, or uses an encryption that is not supported.</exception>
     public RarArchive(Stream stream, ArchiveReaderOptions? options = null, bool leaveOpen = false)
+        : this(stream, options, leaveOpen, volumeResolver: null)
+    {
+    }
+
+    /// <param name="stream">The first volume of the archive.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open after the archive is disposed.</param>
+    /// <param name="volumeResolver">Finds a volume from its index and from whether the volumes are named <c>name.partN.rar</c> (or <c>name.rNN</c>), when <see cref="ArchiveReaderOptions.VolumeResolver"/> is <see langword="null"/>.</param>
+    internal RarArchive(Stream stream, ArchiveReaderOptions? options, bool leaveOpen, Func<int, bool, Stream?>? volumeResolver)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead || !stream.CanSeek)
             throw new ArgumentException("The stream must be readable and seekable. Use the forward-only reader for other streams.", nameof(stream));
 
         _options = options ?? new ArchiveReaderOptions();
-        _keys = new RarKeyStore(_options.Password);
+        _volumeResolver = _options.VolumeResolver is { } resolver ? (index, _) => resolver(index) : volumeResolver;
+        _keys = new RarKeyStore(_options.Password, _options.MaxKeyDerivationIterations);
         _leaveOpen = leaveOpen;
         _volumes.Add(stream);
         try
@@ -81,6 +104,20 @@ public sealed class RarArchive : Archive
 
     /// <summary>Gets a value indicating whether the archive is a volume of a multi-volume archive.</summary>
     public bool IsMultiVolume { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the archive was opened from its first volume, or is not a multi-volume archive. When it
+    /// is <see langword="false"/>, the entries that start in the previous volumes are not in <see cref="Entries"/>. The
+    /// volumes of RAR 2.x do not store it: it is <see langword="false"/> only when the volume starts with the rest of an entry.
+    /// </summary>
+    public bool IsFirstVolume { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the archive continues in a volume that was not found (see
+    /// <see cref="ArchiveReaderOptions.VolumeResolver"/>): the entries of the missing volumes are not in <see cref="Entries"/>.
+    /// The volumes of RAR 2.x may not store it when no entry is split between the last volume that was read and the next one.
+    /// </summary>
+    public bool IsNextVolumeMissing { get; private set; }
 
     /// <summary>Gets the number of volumes that were read.</summary>
     public int VolumeCount => _volumes.Count;
@@ -116,81 +153,101 @@ public sealed class RarArchive : Archive
         return new RarForwardReader(stream, options, leaveOpen);
     }
 
+    /// <summary>Gets the memory of the decoder that the archive keeps while no entry is open.</summary>
+    internal long IdleDecoderMemory => _lastEntry?.Decoded.Unpacker.MemoryUsage ?? 0;
+
     private protected override IReadOnlyList<ArchiveEntry> GetEntries() => _entries;
+
+    private protected override void ThrowIfIncomplete()
+    {
+        if (!IsFirstVolume)
+            throw new InvalidDataException("The RAR archive is not opened from its first volume: the entries that start in the previous volumes are missing.");
+
+        if (IsNextVolumeMissing)
+            throw new InvalidDataException($"The volume {VolumeCount + 1} of the RAR archive is missing.");
+    }
 
     private void Load()
     {
-        var volumeIndex = 0;
         RarEntryData? pending = null;
-        var seenFile = false;
-        while (true)
+        var isCommentRead = false;
+        RarMainHeader? previousMain = null;
+        for (var volumeIndex = 0; ; volumeIndex++)
         {
-            var input = new RarInput(_volumes[volumeIndex]);
-            var reader = new RarHeaderReader(input, _options, _keys);
+            var reader = new RarHeaderReader(new RarInput(_volumes[volumeIndex]), _options, _keys);
             reader.ReadSignatureAndMainHeader();
             var main = reader.MainHeader;
-            if (volumeIndex is 0)
+            if (previousMain is null)
             {
                 FormatVersion = reader.Format;
                 IsSolid = main.IsSolid;
                 IsMultiVolume = main.IsVolume;
                 Comment = main.OldComment;
+                isCommentRead = Comment is not null;
             }
-            else if (reader.Format != FormatVersion)
+            else
             {
-                throw new InvalidDataException("The volumes of the RAR archive have different formats.");
+                reader.CheckIsNextVolume(FormatVersion, previousMain);
             }
 
-            var hasNextVolume = false;
+            previousMain = main;
+            RarFileHeader? firstFile = null;
+            RarEndHeader? end = null;
             while (reader.ReadNext() is { } header)
             {
                 switch (header)
                 {
                     case RarFileHeader { Kind: RarHeaderKind.File } file:
-                        seenFile = true;
+                        firstFile ??= file;
+                        isCommentRead = true;
                         if (file.SplitBefore)
                         {
-                            if (pending is not null && pending.IsSplitAfter && string.Equals(pending.Header.Name, file.Name, StringComparison.Ordinal))
+                            // Otherwise, the entry starts in a volume that is not read: it is skipped
+                            if (pending is not null && pending.IsContinuedBy(file, volumeIndex))
                             {
                                 pending.AddPart(file);
-                                pending.Parts.Add(new RarDataPart(volumeIndex, file.DataOffset, file.DataSize));
                             }
 
-                            // Otherwise, the entry starts in a volume that is not read: it is skipped
                             break;
                         }
 
-                        pending = new RarEntryData(file);
-                        pending.Parts.Add(new RarDataPart(volumeIndex, file.DataOffset, file.DataSize));
-                        var entry = new RarArchiveEntry(pending, this, OpenEntry);
-                        _entries.Add(entry);
-                        if (pending.IsCompressed)
-                        {
-                            _compressedEntries.Add(entry);
-                        }
-
+                        pending = new RarEntryData(file, volumeIndex);
+                        AddEntry(pending);
                         break;
 
                     case RarFileHeader { Kind: RarHeaderKind.Service } service:
-                        if (!seenFile && Comment is null && string.Equals(service.Name, "CMT", StringComparison.Ordinal) && !service.SplitBefore)
+                        // The comment is before the files
+                        if (!isCommentRead && string.Equals(service.Name, "CMT", StringComparison.Ordinal) && !service.SplitBefore)
                         {
+                            isCommentRead = true;
                             Comment = ReadComment(service, volumeIndex);
                         }
 
                         break;
 
-                    case RarEndHeader end:
-                        hasNextVolume = end.HasNextVolume;
+                    case RarEndHeader endHeader:
+                        end = endHeader;
                         break;
                 }
             }
 
-            if (!main.IsVolume || (!hasNextVolume && pending?.IsSplitAfter is not true))
+            if (volumeIndex is 0)
+            {
+                IsFirstVolume = IsFirst(main, firstFile, end);
+            }
+
+            // The volumes of RAR 2.x have no end header: only the next volume tells that it exists
+            var isContinued = end?.HasNextVolume ?? false;
+            isContinued |= pending is { IsSplitAfter: true };
+            if (!main.IsVolume || (end is not null && !isContinued))
                 break;
 
-            var next = _options.VolumeResolver?.Invoke(volumeIndex + 1);
+            var next = _volumeResolver?.Invoke(volumeIndex + 1, main.NewVolumeNaming);
             if (next is null)
+            {
+                IsNextVolumeMissing = isContinued;
                 break;
+            }
 
             if (!next.CanRead || !next.CanSeek)
             {
@@ -199,7 +256,31 @@ public sealed class RarArchive : Archive
             }
 
             _volumes.Add(next);
-            volumeIndex++;
+        }
+    }
+
+    private static bool IsFirst(RarMainHeader main, RarFileHeader? firstFile, RarEndHeader? end)
+    {
+        if (!main.IsVolume || main.IsFirstVolume)
+            return true;
+
+        // RAR5 and RAR 3.0 to 4.x mark the first volume, RAR 2.x does not: it has no end header with the number of the volume
+        return main.VolumeNumber is null && end?.VolumeNumber is null && firstFile is null or { SplitBefore: false, UnpackVersion: < 29 };
+    }
+
+    private void AddEntry(RarEntryData data)
+    {
+        if (_entries.Count >= _options.MaxEntryCount)
+            throw new InvalidDataException($"The archive has more than the maximum number of entries ({_options.MaxEntryCount}).");
+
+        var entry = new RarArchiveEntry(data, this);
+        _entries.Add(entry);
+        if (data.IsCompressed)
+        {
+            var index = _compressedEntries.Count;
+            entry.CompressedIndex = index;
+            entry.SolidStreamStart = data.Header.IsSolid && index > 0 ? _compressedEntries[index - 1].SolidStreamStart : index;
+            _compressedEntries.Add(entry);
         }
     }
 
@@ -210,10 +291,9 @@ public sealed class RarArchive : Archive
 
         try
         {
-            var data = new RarEntryData(header);
-            data.Parts.Add(new RarDataPart(volumeIndex, header.DataOffset, header.DataSize));
+            var data = new RarEntryData(header, volumeIndex);
             var unpacker = data.IsCompressed ? RarDecoding.CreateUnpacker(header, _options.MaxMemoryUsage) : null;
-            using var stream = OpenContent(data, unpacker, solid: false);
+            using var stream = OpenContent(data, unpacker);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
             var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
@@ -236,13 +316,16 @@ public sealed class RarArchive : Archive
             var end = comment.IndexOf('\0', StringComparison.Ordinal);
             return end >= 0 ? comment[..end] : comment;
         }
-        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or ArchivePasswordException)
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
         {
             return null;
         }
     }
 
-    private Stream OpenEntry(RarArchiveEntry entry)
+    ValueTask<Stream> IRarEntrySource.OpenEntryAsync(RarArchiveEntry entry, bool async, CancellationToken cancellationToken) => OpenEntryAsync(entry, async, cancellationToken);
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The stream that is returned owns the other ones")]
+    private async ValueTask<Stream> OpenEntryAsync(RarArchiveEntry entry, bool async, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         var data = entry.Data;
@@ -252,15 +335,9 @@ public sealed class RarArchive : Archive
 
         if (header.RedirectionType is RarRedirectionType.HardLink or RarRedirectionType.FileCopy)
         {
-            var index = _entries.IndexOf(entry);
-            for (var i = index - 1; i >= 0; i--)
-            {
-                var target = _entries[i];
-                if (string.Equals(target.FullName, header.RedirectionTarget, StringComparison.Ordinal) && target.HardLinkTarget is null)
-                    return target.Open();
-            }
-
-            throw new InvalidDataException($"The target of the link '{entry.FullName}', '{header.RedirectionTarget}', is not an entry of the archive.");
+            _hardLinkTargets ??= FindHardLinkTargets();
+            var target = _hardLinkTargets[entry] ?? throw new InvalidDataException($"The target of the link '{entry.FullName}', '{header.RedirectionTarget}', is not an entry of the archive.");
+            return await OpenEntryAsync(target, async, cancellationToken).ConfigureAwait(false);
         }
 
         if (data.IsSplitAfter)
@@ -268,80 +345,116 @@ public sealed class RarArchive : Archive
 
         RarDecoding.CheckSupported(header);
         if (!data.IsCompressed)
-            return OpenContent(data, unpacker: null, solid: false);
+            return OpenContent(data, unpacker: null);
 
-        var position = _compressedEntries.IndexOf(entry);
-        var start = position;
-        while (start > 0 && _compressedEntries[start].Data.Header.IsSolid)
-        {
-            start--;
-        }
+        var position = entry.CompressedIndex;
+        var start = entry.SolidStreamStart;
+        if (_failure is { } failure && failure.StreamStart == start && failure.Index < position)
+            throw RarDecoding.CreateDependencyException(entry.FullName, failure.Error);
 
-        RarUnpacker unpacker;
-        int next;
-        var cached = _cachedUnpacker;
-        if (cached is not null && _cachedIndex >= start && _cachedIndex < position && !cached.IsBroken && cached.IsFileFinished && RarDecoding.IsCompatible(cached, header))
+        RarUnpacker? unpacker = null;
+        var passwordUnchecked = false;
+        var next = start;
+        if (_lastEntry is { } last)
         {
-            unpacker = cached;
-            next = _cachedIndex + 1;
+            _lastEntry = null;
+            unpacker = last.Decoded.Unpacker;
+            await using (last.Decoded.ConfigureAwait(false))
+            {
+                if (last.Index >= start && last.Index < position && !unpacker.IsBroken)
+                {
+                    // The caller may not have read the entry to its end
+                    await DrainAsync(last, async, cancellationToken).ConfigureAwait(false);
+                    passwordUnchecked = last.PasswordUnchecked;
+                    next = last.Index + 1;
+                }
+            }
         }
-        else
-        {
-            unpacker = RarDecoding.CreateUnpacker(header, _options.MaxMemoryUsage);
-            next = start;
-        }
-
-        _cachedUnpacker = null;
-        _cachedIndex = -1;
 
         // Decode the entries this one depends on
-        var solid = next != start;
         for (; next < position; next++)
         {
-            var previous = _compressedEntries[next].Data;
-            RarDecoding.CheckSupported(previous.Header);
-            if (!RarDecoding.IsCompatible(unpacker, previous.Header))
+            var previous = Open(next);
+            await using (previous.Decoded.ConfigureAwait(false))
             {
-                unpacker = RarDecoding.CreateUnpacker(previous.Header, _options.MaxMemoryUsage);
-                solid = false;
+                await DrainAsync(previous, async, cancellationToken).ConfigureAwait(false);
             }
-
-            using (var skipped = (RarUnpackStream)OpenDecoded(previous, unpacker, solid, out _, out _))
-            {
-                skipped.Drain();
-            }
-
-            solid = true;
         }
 
-        if (!RarDecoding.IsCompatible(unpacker, header))
-        {
-            unpacker = RarDecoding.CreateUnpacker(header, _options.MaxMemoryUsage);
-            solid = false;
-        }
+        var current = Open(position);
+        return new DecodedEntryStream(CreateVerifyingStream(data, new NonClosingStream(current.Decoded), current.HashKey, passwordUnchecked), isReading => Close(current, isReading));
 
-        return OpenContent(data, unpacker, solid, onCompleted: completed =>
+        LastEntry Open(int index)
         {
-            if (completed && !unpacker.IsBroken && unpacker.IsFileFinished)
-            {
-                _cachedUnpacker = unpacker;
-                _cachedIndex = position;
-            }
-        });
+            var part = _compressedEntries[index].Data;
+            RarDecoding.CheckSupported(part.Header);
+            passwordUnchecked |= part.HasUncheckedPassword;
+            var solid = index != start && RarDecoding.CanContinue(unpacker, part.Header);
+            unpacker = RarDecoding.GetUnpacker(unpacker, part.Header, _options.MaxMemoryUsage);
+            var decoded = (RarUnpackStream)OpenDecoded(part, unpacker, solid, out var hashKey);
+            return new LastEntry(decoded, index, passwordUnchecked, hashKey);
+        }
     }
 
-    private Stream OpenDecoded(RarEntryData data, RarUnpacker? unpacker, bool solid, out byte[]? hashKey, out bool passwordChecked)
+    private async ValueTask DrainAsync(LastEntry entry, bool async, CancellationToken cancellationToken)
+    {
+        var data = _compressedEntries[entry.Index];
+        try
+        {
+            await RarDecoding.DrainAsync(entry.Decoded, data.FullName, entry.PasswordUnchecked, async, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
+        {
+            _failure = (data.SolidStreamStart, entry.Index, ex);
+            throw;
+        }
+    }
+
+    /// <summary>Keeps the decoder of an entry whose stream is closed, unless it cannot be used again or it uses too much memory.</summary>
+    private void Close(LastEntry entry, bool isReading)
+    {
+        var next = entry.Index + 1;
+        var isContinued = next < _compressedEntries.Count && _compressedEntries[next].SolidStreamStart != next;
+        if (IsDisposed || isReading || (!isContinued && entry.Decoded.Unpacker.MemoryUsage > MaxIdleDecoderMemory))
+        {
+            entry.Decoded.Dispose();
+            return;
+        }
+
+        _lastEntry?.Decoded.Dispose();
+        _lastEntry = entry;
+    }
+
+    /// <summary>Finds, for each hard link and file copy, the last entry before it whose name is its target, and that has its own content.</summary>
+    private Dictionary<RarArchiveEntry, RarArchiveEntry?> FindHardLinkTargets()
+    {
+        var result = new Dictionary<RarArchiveEntry, RarArchiveEntry?>();
+        var entries = new Dictionary<string, RarArchiveEntry>(StringComparer.Ordinal);
+        foreach (var entry in _entries)
+        {
+            if (entry.HardLinkTarget is { } target)
+            {
+                result.Add(entry, entries.GetValueOrDefault(target));
+            }
+            else
+            {
+                entries[entry.FullName] = entry;
+            }
+        }
+
+        return result;
+    }
+
+    private Stream OpenDecoded(RarEntryData data, RarUnpacker? unpacker, bool solid, out byte[]? hashKey)
     {
         var header = data.Header;
-        Stream packed = new RarPartsStream(_volumes, data.Parts);
+        Stream packed = new RarPartsStream(_volumes, data);
         hashKey = null;
-        passwordChecked = false;
         try
         {
             if (header.IsEncrypted)
             {
                 packed = RarDecoding.Decrypt(packed, header, _keys, out hashKey);
-                passwordChecked = header.Encryption?.PasswordCheck is not null;
             }
 
             return RarDecoding.OpenDecoded(packed, header, unpacker, solid);
@@ -353,17 +466,15 @@ public sealed class RarArchive : Archive
         }
     }
 
-    private Stream OpenContent(RarEntryData data, RarUnpacker? unpacker, bool solid, Action<bool>? onCompleted = null)
+    private RarVerifyingStream OpenContent(RarEntryData data, RarUnpacker? unpacker)
     {
-        var header = data.Header;
-        var decoded = OpenDecoded(data, unpacker, solid, out var hashKey, out var passwordChecked);
-        Stream result = new RarVerifyingStream(decoded, header.Name, header.UnpackedSize, () => (data.Crc32, data.Blake2), data.Blake2 is not null, hashKey, header.IsEncrypted, passwordChecked);
-        if (onCompleted is not null)
-        {
-            result = new CompletionStream(result, decoded as RarUnpackStream, onCompleted);
-        }
+        var decoded = OpenDecoded(data, unpacker, solid: false, out var hashKey);
+        return CreateVerifyingStream(data, decoded, hashKey, data.HasUncheckedPassword);
+    }
 
-        return result;
+    private static RarVerifyingStream CreateVerifyingStream(RarEntryData data, Stream decoded, byte[]? hashKey, bool passwordUnchecked)
+    {
+        return new RarVerifyingStream(decoded, data.Header.Name, data.Header.UnpackedSize, () => (data.Crc32, data.Blake2), data.Blake2 is not null, hashKey, passwordUnchecked);
     }
 
     /// <inheritdoc/>
@@ -371,6 +482,8 @@ public sealed class RarArchive : Archive
     {
         if (disposing)
         {
+            _lastEntry?.Decoded.Dispose();
+            _lastEntry = null;
             DisposeVolumes();
         }
 
@@ -385,23 +498,33 @@ public sealed class RarArchive : Archive
         }
     }
 
-    /// <summary>Reports, when the content stream is disposed, whether the decoder finished the entry.</summary>
-    private sealed class CompletionStream(Stream inner, RarUnpackStream? unpackStream, Action<bool> onCompleted) : Internals.IO.ReadOnlyStreamBase
+    /// <summary>An entry being decoded: <paramref name="PasswordUnchecked"/> tells whether it depends on an encrypted entry whose password cannot be checked.</summary>
+    private sealed record LastEntry(RarUnpackStream Decoded, int Index, bool PasswordUnchecked, byte[]? HashKey);
+
+    /// <summary>The content of a compressed entry, whose decoder goes back to the archive when the stream is closed.</summary>
+    private sealed class DecodedEntryStream(RarVerifyingStream inner, Action<bool> close) : ReadOnlyStreamBase
     {
+        private bool _isReading;
         private bool _disposed;
-        private bool _ended;
 
         public override long Length => inner.Length;
 
-        protected override int ReadCore(Span<byte> buffer)
-        {
-            var read = inner.Read(buffer);
-            if (read is 0 && !buffer.IsEmpty)
-            {
-                _ended = true;
-            }
+        protected override int ReadCore(Span<byte> buffer) => inner.Read(buffer);
 
-            return read;
+        protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (_isReading)
+                throw new InvalidOperationException("Another read of the stream is pending.");
+
+            _isReading = true;
+            try
+            {
+                return await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _isReading = false;
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -409,22 +532,8 @@ public sealed class RarArchive : Archive
             if (disposing && !_disposed)
             {
                 _disposed = true;
-                var completed = false;
-                if (_ended && unpackStream is not null)
-                {
-                    // The content is read: decode the end of the compressed data so that the next entry of the solid stream can follow
-                    try
-                    {
-                        unpackStream.Drain();
-                        completed = unpackStream.IsCompleted;
-                    }
-                    catch (InvalidDataException)
-                    {
-                    }
-                }
-
                 inner.Dispose();
-                onCompleted(completed);
+                close(_isReading);
             }
 
             base.Dispose(disposing);

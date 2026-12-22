@@ -23,6 +23,9 @@ internal sealed class RarHistory
     /// <summary>Gets the absolute position of the first byte of the history. The older bytes than the capacity are lost.</summary>
     public long Start { get; }
 
+    /// <summary>Gets the size of the segments that are allocated.</summary>
+    public long MemoryUsage => _segments.Count(segment => segment is not null) * (long)_segmentSize;
+
     /// <summary>Sets the number of bytes that are kept, or keeps the current one when it is larger.</summary>
     public void SetCapacity(long capacity)
     {

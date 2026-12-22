@@ -16,12 +16,18 @@ internal sealed class RarHeaderReader
 
     private const int MaxRar5HeaderSize = 2 * 1024 * 1024;
 
+    private const string MissingMainHeader = "The RAR archive has no main header.";
+
     private readonly RarInput _input;
     private readonly ArchiveReaderOptions _options;
     private readonly RarKeyStore _keys;
     private long _nextHeaderPosition;
     private byte[]? _rar5HeaderKey;
     private bool _rar4HeadersEncrypted;
+
+    // Whether the password of the encrypted headers is known to be right: an invalid header is then a corrupted one
+    private bool _passwordVerified;
+    private bool _signatureRead;
     private bool _ended;
     private Exception? _error;
 
@@ -38,26 +44,37 @@ internal sealed class RarHeaderReader
 
     public RarInput Input => _input;
 
+    private bool HeadersEncrypted => _rar5HeaderKey is not null || _rar4HeadersEncrypted;
+
     /// <summary>Reads the signature and the main header of the volume.</summary>
     /// <exception cref="InvalidDataException">The stream is not a RAR archive.</exception>
     public void ReadSignatureAndMainHeader()
     {
-        if (_input.StartsWithOldSignature())
-            throw new NotSupportedException("The archives of RAR 1.4 and older are not supported.");
-
-        Format = _input.FindSignature(MaxSfxSize) ?? throw new InvalidDataException("The data are not a RAR archive.");
-        _nextHeaderPosition = _input.Position;
-        while (true)
+        if (!_signatureRead)
         {
-            var header = ReadNext() ?? throw new InvalidDataException("The RAR archive has no main header.");
-            if (header is RarMainHeader main)
-            {
-                MainHeader = main;
-                return;
-            }
+            _input.Fill(OldSignature.Length);
+            CheckOldSignature();
+            SetFormat(_input.FindSignature(MaxSfxSize));
+        }
 
-            if (header.Kind is not RarHeaderKind.Other)
-                throw new InvalidDataException("The RAR archive has no main header.");
+        while (!TrySetMainHeader(ReadNext()))
+        {
+        }
+    }
+
+    /// <summary>Reads the signature and the main header of the volume.</summary>
+    /// <exception cref="InvalidDataException">The stream is not a RAR archive.</exception>
+    public async ValueTask ReadSignatureAndMainHeaderAsync(CancellationToken cancellationToken)
+    {
+        if (!_signatureRead)
+        {
+            await _input.FillAsync(OldSignature.Length, cancellationToken).ConfigureAwait(false);
+            CheckOldSignature();
+            SetFormat(await _input.FindSignatureAsync(MaxSfxSize, cancellationToken).ConfigureAwait(false));
+        }
+
+        while (!TrySetMainHeader(await ReadNextAsync(cancellationToken).ConfigureAwait(false)))
+        {
         }
     }
 
@@ -67,52 +84,169 @@ internal sealed class RarHeaderReader
         if (_ended)
             return null;
 
-        // A header that could not be read may have been read in part: the position of the next one is unknown
-        if (_error is not null)
-        {
-            var message = "A previous header of the RAR archive could not be read. " + _error.Message;
-            throw _error switch
-            {
-                NotSupportedException => new NotSupportedException(message, _error),
-                ArchivePasswordException => new ArchivePasswordException(message, _error),
-                _ => new InvalidDataException(message, _error),
-            };
-        }
-
+        ThrowIfFailed();
         try
         {
-            return ReadNextCore();
+            if (!_input.Skip(GetLengthToSkip()))
+                return End();
+
+            var required = 0;
+            while (!TryGetHeaderLength(_input.Buffered, ref required))
+            {
+                if (!_input.Fill(required))
+                    return EndOfInput();
+            }
+
+            return _input.Fill(required) ? ReadBufferedHeader(required) : EndOfInput();
         }
-        catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException or NotSupportedException)
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
         {
             _error = ex;
             throw;
         }
     }
 
-    private RarHeader? ReadNextCore()
+    /// <summary>Reads the next header, skipping the data of the previous one. Returns <see langword="null"/> at the end of the volume.</summary>
+    public async ValueTask<RarHeader?> ReadNextAsync(CancellationToken cancellationToken)
     {
-        var position = _input.Position;
-        if (position < _nextHeaderPosition)
-        {
-            if (!_input.Skip(_nextHeaderPosition - position))
-            {
-                _ended = true;
-                return null;
-            }
-        }
-        else if (position > _nextHeaderPosition)
-        {
-            throw new InvalidOperationException("The data of the previous header were read too far.");
-        }
-
-        var header = Format is RarFormatVersion.Rar5 ? ReadRar5Header() : ReadRar4Header();
-        if (header is null)
-        {
-            _ended = true;
+        if (_ended)
             return null;
+
+        ThrowIfFailed();
+        try
+        {
+            if (!await _input.SkipAsync(GetLengthToSkip(), cancellationToken).ConfigureAwait(false))
+                return End();
+
+            var required = 0;
+            while (!TryGetHeaderLength(_input.Buffered, ref required))
+            {
+                if (!await _input.FillAsync(required, cancellationToken).ConfigureAwait(false))
+                    return EndOfInput();
+            }
+
+            return await _input.FillAsync(required, cancellationToken).ConfigureAwait(false) ? ReadBufferedHeader(required) : EndOfInput();
+        }
+        catch (Exception ex) when (RarDecoding.IsFormatException(ex))
+        {
+            _error = ex;
+            throw;
+        }
+    }
+
+    /// <summary>Checks that the volume, whose main header is read, is the one that follows another volume.</summary>
+    /// <param name="format">The format of the archive.</param>
+    /// <param name="previous">The main header of the previous volume.</param>
+    public void CheckIsNextVolume(RarFormatVersion format, RarMainHeader previous)
+    {
+        if (Format != format)
+            throw new InvalidDataException("The volumes of the RAR archive have different formats.");
+
+        if (!MainHeader.IsVolume || MainHeader.IsFirstVolume || (previous.VolumeNumber is { } number && MainHeader.VolumeNumber != number + 1))
+            throw new InvalidDataException("A volume of the RAR archive is not the one that follows the previous volume.");
+    }
+
+    private static ReadOnlySpan<byte> OldSignature => "RE~^"u8;
+
+    private void CheckOldSignature()
+    {
+        if (_input.Buffered.StartsWith(OldSignature))
+            throw new NotSupportedException("The archives of RAR 1.4 and older are not supported.");
+    }
+
+    private void SetFormat(RarFormatVersion? format)
+    {
+        Format = format ?? throw new InvalidDataException("The data are not a RAR archive.");
+        _nextHeaderPosition = _input.Position;
+        _signatureRead = true;
+    }
+
+    private bool TrySetMainHeader(RarHeader? header)
+    {
+        if (header is RarMainHeader main)
+        {
+            MainHeader = main;
+            return true;
         }
 
+        if (header is not { Kind: RarHeaderKind.Other })
+            throw new InvalidDataException(MissingMainHeader);
+
+        return false;
+    }
+
+    private void ThrowIfFailed()
+    {
+        // A header that could not be read may have been read in part: the position of the next one is unknown
+        if (_error is null)
+            return;
+
+        var message = "A previous header of the RAR archive could not be read. " + _error.Message;
+        throw _error switch
+        {
+            NotSupportedException => new NotSupportedException(message, _error),
+            ArchivePasswordException => new ArchivePasswordException(message, _error),
+            _ => new InvalidDataException(message, _error),
+        };
+    }
+
+    private long GetLengthToSkip()
+    {
+        var length = _nextHeaderPosition - _input.Position;
+        if (length < 0)
+            throw new InvalidOperationException("The data of the previous header were read too far.");
+
+        return length;
+    }
+
+    private RarHeader? End()
+    {
+        _ended = true;
+        return null;
+    }
+
+    private RarHeader? EndOfInput()
+    {
+        if (_input.Buffered.IsEmpty)
+            return End();
+
+        throw HeaderError("The RAR archive is truncated.");
+    }
+
+    private Exception HeaderError(string message)
+    {
+        return HeadersEncrypted && !_passwordVerified
+            ? new ArchivePasswordException(message + " The password may be wrong.")
+            : new InvalidDataException(message);
+    }
+
+    /// <summary>
+    /// Gets the length of a header, with its encryption and its padding, from its first bytes. Returns <see langword="false"/>
+    /// when more bytes are needed to know it: <paramref name="required"/> is then the number of bytes to buffer.
+    /// </summary>
+    private bool TryGetHeaderLength(ReadOnlySpan<byte> data, ref int required)
+    {
+        return (Format, HeadersEncrypted) switch
+        {
+            (RarFormatVersion.Rar5, false) => TryGetRar5HeaderLength(data, ref required),
+            (RarFormatVersion.Rar5, true) => TryGetEncryptedRar5HeaderLength(data, ref required),
+            (_, false) => TryGetRar4HeaderLength(data, ref required),
+            (_, true) => TryGetEncryptedRar4HeaderLength(data, ref required),
+        };
+    }
+
+    private RarHeader ReadBufferedHeader(int length)
+    {
+        var data = _input.Buffered[..length];
+        var header = (Format, HeadersEncrypted) switch
+        {
+            (RarFormatVersion.Rar5, false) => ReadRar5Header(data),
+            (RarFormatVersion.Rar5, true) => ReadEncryptedRar5Header(data),
+            (_, false) => ReadRar4Header(data),
+            (_, true) => ReadEncryptedRar4Header(data),
+        };
+
+        _input.Advance(length);
         header.DataOffset = _input.Position;
         if (header.DataSize < 0 || header.DataSize > long.MaxValue - header.DataOffset)
             throw new InvalidDataException("A header of the RAR archive has an invalid data size.");
@@ -126,97 +260,87 @@ internal sealed class RarHeaderReader
         return header;
     }
 
-    private Exception HeaderError(string message)
+    private static bool TryGetRar5HeaderLength(ReadOnlySpan<byte> data, ref int required)
     {
-        return _rar5HeaderKey is not null || _rar4HeadersEncrypted
-            ? new ArchivePasswordException(message + " The password may be wrong.")
-            : new InvalidDataException(message);
-    }
-
-    private RarHeader? ReadRar5Header()
-    {
-        byte[] header;
-        int vintLength;
-        uint crc;
-        if (_rar5HeaderKey is not null)
+        // The CRC-32, then the size of the rest of the header, a variable-length integer
+        ulong size = 0;
+        for (var i = 0; i < 10; i++)
         {
-            // AES is not available on the browser (WebAssembly)
-            if (OperatingSystem.IsBrowser())
-                throw new PlatformNotSupportedException("The encrypted headers of RAR archives are not supported on the browser.");
-
-            Span<byte> iv = stackalloc byte[16];
-            var read = _input.ReadAtMost(iv);
-            if (read is 0)
-                return null;
-
-            if (read < 16)
-                throw new InvalidDataException("The RAR archive is truncated.");
-
-            var first = new byte[16];
-            _input.ReadExactly(first);
-            using var aes = Aes.Create();
-            aes.Key = _rar5HeaderKey;
-            var plainFirst = aes.DecryptCbc(first, iv, PaddingMode.None);
-            crc = BinaryPrimitives.ReadUInt32LittleEndian(plainFirst);
-            var reader = new RarSpanReader(plainFirst.AsSpan(4));
-            var size = reader.ReadVInt();
-            vintLength = reader.Position;
-            if (size is 0 || size > MaxRar5HeaderSize)
-                throw HeaderError("A header of the RAR archive has an invalid size.");
-
-            var total = 4 + vintLength + (int)size;
-            var padded = (total + 15) & ~15;
-            var encrypted = new byte[padded];
-            first.CopyTo(encrypted, 0);
-            if (_input.ReadAtMost(encrypted.AsSpan(16)) != padded - 16)
-                throw HeaderError("The RAR archive is truncated.");
-
-            var plain = aes.DecryptCbc(encrypted, iv, PaddingMode.None);
-            header = plain.AsSpan(4, vintLength + (int)size).ToArray();
-        }
-        else
-        {
-            Span<byte> crcBytes = stackalloc byte[4];
-            var read = _input.ReadAtMost(crcBytes);
-            if (read is 0)
-                return null;
-
-            if (read < 4)
-                throw new InvalidDataException("The RAR archive is truncated.");
-
-            crc = BinaryPrimitives.ReadUInt32LittleEndian(crcBytes);
-            Span<byte> vint = stackalloc byte[10];
-            vintLength = 0;
-            ulong size = 0;
-            while (true)
+            if (data.Length <= 4 + i)
             {
-                if (vintLength == vint.Length)
-                    throw new InvalidDataException("A header of the RAR archive has an invalid size.");
-
-                var value = _input.ReadByte();
-                if (value < 0)
-                    throw new InvalidDataException("The RAR archive is truncated.");
-
-                vint[vintLength] = (byte)value;
-                size |= (ulong)(value & 0x7F) << (7 * vintLength);
-                vintLength++;
-                if ((value & 0x80) == 0)
-                    break;
+                required = 4 + i + 1;
+                return false;
             }
 
-            if (size is 0 || size > MaxRar5HeaderSize)
-                throw new InvalidDataException("A header of the RAR archive has an invalid size.");
+            var value = data[4 + i];
+            size |= (ulong)(value & 0x7F) << (7 * i);
+            if ((value & 0x80) == 0)
+            {
+                if (size is 0 or > MaxRar5HeaderSize)
+                    break;
 
-            header = new byte[vintLength + (int)size];
-            vint[..vintLength].CopyTo(header);
-            _input.ReadExactly(header.AsSpan(vintLength));
+                required = 4 + i + 1 + (int)size;
+                return true;
+            }
         }
 
-        if (System.IO.Hashing.Crc32.HashToUInt32(header) != crc)
+        throw new InvalidDataException("A header of the RAR archive has an invalid size.");
+    }
+
+    private bool TryGetEncryptedRar5HeaderLength(ReadOnlySpan<byte> data, ref int required)
+    {
+        // The IV, then the encrypted header, padded to a multiple of the size of a block
+        if (data.Length < 32)
+        {
+            required = 32;
+            return false;
+        }
+
+        try
+        {
+            TryGetRar5HeaderLength(DecryptHeader(_rar5HeaderKey!, data[..16], data.Slice(16, 16)), ref required);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw HeaderError(ex.Message);
+        }
+
+        required = 16 + AlignToBlock(required);
+        return true;
+    }
+
+    private RarHeader ReadRar5Header(ReadOnlySpan<byte> data)
+    {
+        if (System.IO.Hashing.Crc32.HashToUInt32(data[4..]) != BinaryPrimitives.ReadUInt32LittleEndian(data))
             throw HeaderError("The CRC of a header of the RAR archive does not match.");
 
-        return ParseRar5Header(header.AsSpan(vintLength));
+        var reader = new RarSpanReader(data[4..]);
+        reader.ReadVInt();
+        return ParseRar5Header(data[(4 + reader.Position)..]);
     }
+
+    private RarHeader ReadEncryptedRar5Header(ReadOnlySpan<byte> data)
+    {
+        var header = DecryptHeader(_rar5HeaderKey!, data[..16], data[16..]);
+        var length = 0;
+        TryGetRar5HeaderLength(header, ref length);
+        var result = ReadRar5Header(header.AsSpan(0, length));
+        _passwordVerified = true;
+        return result;
+    }
+
+    private static byte[] DecryptHeader(byte[] key, ReadOnlySpan<byte> iv, ReadOnlySpan<byte> data)
+    {
+        // AES is not available on the browser (WebAssembly)
+        if (OperatingSystem.IsBrowser())
+            throw new PlatformNotSupportedException("The encrypted headers of RAR archives are not supported on the browser.");
+
+        using var aes = Aes.Create();
+        aes.Key = key;
+        return aes.DecryptCbc(data, iv, PaddingMode.None);
+    }
+
+    private static int AlignToBlock(int length) => (length + 15) & ~15;
 
     private RarHeader ParseRar5Header(ReadOnlySpan<byte> header)
     {
@@ -243,13 +367,16 @@ internal sealed class RarHeaderReader
         {
             case 1:
                 {
+                    // The first volume has no number
                     var archiveFlags = reader.ReadVInt();
+                    var volumeNumber = (archiveFlags & 0x2) != 0 ? reader.ReadVInt() : 0;
                     return new RarMainHeader
                     {
                         Kind = RarHeaderKind.Main,
                         IsVolume = (archiveFlags & 0x1) != 0,
                         IsSolid = (archiveFlags & 0x4) != 0,
-                        IsFirstVolume = (archiveFlags & 0x2) == 0 || ReadVolumeNumber(ref reader) is 0,
+                        IsFirstVolume = volumeNumber is 0,
+                        VolumeNumber = volumeNumber,
                         NewVolumeNaming = true,
                         DataSize = (long)dataSize,
                     };
@@ -272,8 +399,6 @@ internal sealed class RarHeaderReader
             default:
                 return new RarHeader { Kind = RarHeaderKind.Other, DataSize = (long)dataSize };
         }
-
-        static ulong ReadVolumeNumber(ref RarSpanReader reader) => reader.ReadVInt();
     }
 
     private void ParseRar5Encryption(ref RarSpanReader reader)
@@ -295,8 +420,13 @@ internal sealed class RarHeaderReader
             throw new ArchivePasswordException("The headers of the RAR archive are encrypted and no password is provided.");
 
         var key = _keys.GetRar5Key(salt, kdfCount);
-        if (check is not null && RarKeyStore.IsPasswordCheckValid(check) && !check.AsSpan(0, 8).SequenceEqual(key.PasswordCheck))
-            throw new ArchivePasswordException("The password of the RAR archive is wrong.");
+        if (check is not null && RarKeyStore.IsPasswordCheckValid(check))
+        {
+            if (!check.AsSpan(0, 8).SequenceEqual(key.PasswordCheck))
+                throw new ArchivePasswordException("The password of the RAR archive is wrong.");
+
+            _passwordVerified = true;
+        }
 
         _rar5HeaderKey = key.Key;
     }
@@ -363,7 +493,12 @@ internal sealed class RarHeaderReader
             },
         };
 
-        ParseRar5Extra(extra, file);
+        // The service headers are ignored, but the one of the comment
+        if (!isService || name is "CMT")
+        {
+            ParseRar5Extra(extra, file);
+        }
+
         if (file.HostOperatingSystem is RarHostOperatingSystem.Windows)
         {
             name = name.Replace('\\', '/');
@@ -378,123 +513,148 @@ internal sealed class RarHeaderReader
         return file;
     }
 
+    /// <summary>
+    /// Reads the extra records of a file header. As in unrar, a record whose size is invalid ends the extra area: RAR 5.21
+    /// and earlier write a size that is 1 byte too small for the data of the service headers. A record that cannot be read
+    /// is ignored, except the encryption record, without which the content cannot be decrypted.
+    /// </summary>
     private static void ParseRar5Extra(ReadOnlySpan<byte> extra, RarFileHeader file)
     {
         var reader = new RarSpanReader(extra);
-        while (reader.Remaining > 0)
+        while (reader.Remaining >= 2)
         {
-            var size = reader.ReadVInt();
-            if (size is 0 || size > (ulong)reader.Remaining)
-                throw new InvalidDataException("An extra record of a header of the RAR archive is invalid.");
+            if (!reader.TryReadVInt(out var size) || size is 0 || size > (ulong)reader.Remaining)
+                return;
 
             var record = new RarSpanReader(reader.ReadBytes((int)size));
-            var type = record.ReadVInt();
-            switch (type)
+            if (!record.TryReadVInt(out var type))
+                return;
+
+            if (type is 1)
             {
-                case 1:
-                    {
-                        var version = record.ReadVInt();
-                        var flags = record.ReadVInt();
-                        var kdfCount = record.ReadByte();
-                        var salt = record.ReadBytes(16).ToArray();
-                        var iv = record.ReadBytes(16).ToArray();
-                        byte[]? check = null;
-                        if ((flags & 0x1) != 0)
-                        {
-                            var value = record.ReadBytes(12);
-                            if (RarKeyStore.IsPasswordCheckValid(value))
-                            {
-                                check = value[..8].ToArray();
-                            }
-                        }
+                ParseRar5EncryptionRecord(ref record, file);
+                continue;
+            }
 
-                        file.IsEncrypted = true;
-                        file.Encryption = version is 0
-                            ? new RarEncryption { IsRar5 = true, Salt = salt, Iv = iv, KdfCount = kdfCount, PasswordCheck = check, UseMac = (flags & 0x2) != 0 }
-                            : null;
-                        break;
+            try
+            {
+                ParseRar5OptionalRecord(type, ref record, file);
+            }
+            catch (InvalidDataException)
+            {
+            }
+        }
+    }
+
+    private static void ParseRar5EncryptionRecord(ref RarSpanReader record, RarFileHeader file)
+    {
+        file.IsEncrypted = true;
+        var version = record.ReadVInt();
+        if (version is not 0)
+            return;
+
+        var flags = record.ReadVInt();
+        var kdfCount = record.ReadByte();
+        var salt = record.ReadBytes(16).ToArray();
+        var iv = record.ReadBytes(16).ToArray();
+        byte[]? check = null;
+        if ((flags & 0x1) != 0)
+        {
+            var value = record.ReadBytes(12);
+            if (RarKeyStore.IsPasswordCheckValid(value))
+            {
+                check = value[..8].ToArray();
+            }
+        }
+
+        file.Encryption = new RarEncryption { IsRar5 = true, Salt = salt, Iv = iv, KdfCount = kdfCount, PasswordCheck = check, UseMac = (flags & 0x2) != 0 };
+    }
+
+    private static void ParseRar5OptionalRecord(ulong type, ref RarSpanReader record, RarFileHeader file)
+    {
+        switch (type)
+        {
+            case 2:
+                {
+                    var hashType = record.ReadVInt();
+                    if (hashType is 0)
+                    {
+                        file.Blake2 = record.ReadBytes(32).ToArray();
                     }
 
-                case 2:
-                    {
-                        var hashType = record.ReadVInt();
-                        if (hashType is 0)
-                        {
-                            file.Blake2 = record.ReadBytes(32).ToArray();
-                        }
+                    break;
+                }
 
-                        break;
+            case 3:
+                ParseRar5Times(ref record, file);
+                break;
+
+            case 4:
+                {
+                    record.ReadVInt();
+                    var version = record.ReadVInt();
+                    file.FileVersion = version > long.MaxValue ? long.MaxValue : (long)version;
+                    break;
+                }
+
+            case 5:
+                {
+                    var redirectionType = record.ReadVInt();
+                    record.ReadVInt();
+                    var nameLength = record.ReadVInt();
+                    if (nameLength > (ulong)record.Remaining)
+                        throw new InvalidDataException("A redirection record of the RAR archive is invalid.");
+
+                    var target = DecodeUtf8(record.ReadBytes((int)nameLength));
+                    if (redirectionType is >= 1 and <= 5)
+                    {
+                        file.RedirectionType = (RarRedirectionType)redirectionType;
+                        file.RedirectionTarget = redirectionType is 1 ? target : target.Replace('\\', '/');
                     }
 
-                case 3:
-                    {
-                        var flags = record.ReadVInt();
-                        var unix = (flags & 0x1) != 0;
-                        var times = new long[3];
-                        var present = new bool[3];
-                        for (var i = 0; i < 3; i++)
-                        {
-                            if ((flags & (0x2u << i)) != 0)
-                            {
-                                present[i] = true;
-                                times[i] = unix ? record.ReadUInt32() : (long)record.ReadUInt64();
-                            }
-                        }
+                    break;
+                }
+        }
+    }
 
-                        var nanoseconds = new uint[3];
-                        if (unix && (flags & 0x10) != 0)
-                        {
-                            for (var i = 0; i < 3; i++)
-                            {
-                                if (present[i])
-                                {
-                                    nanoseconds[i] = record.ReadUInt32();
-                                }
-                            }
-                        }
+    private static void ParseRar5Times(ref RarSpanReader record, RarFileHeader file)
+    {
+        // The modification, creation and last access times, then the nanoseconds of the Unix times
+        var flags = record.ReadVInt();
+        var unix = (flags & 0x1) != 0;
+        Span<long> times = stackalloc long[3];
+        for (var i = 0; i < 3; i++)
+        {
+            if ((flags & (0x2u << i)) != 0)
+            {
+                times[i] = unix ? record.ReadUInt32() : (long)record.ReadUInt64();
+            }
+        }
 
-                        for (var i = 0; i < 3; i++)
-                        {
-                            if (!present[i])
-                                continue;
+        Span<uint> nanoseconds = stackalloc uint[3];
+        nanoseconds.Clear();
+        if (unix && (flags & 0x10) != 0)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                if ((flags & (0x2u << i)) != 0)
+                {
+                    nanoseconds[i] = record.ReadUInt32();
+                }
+            }
+        }
 
-                            var time = unix ? FromUnixTime(times[i], nanoseconds[i]) : FromFileTime(times[i]);
-                            switch (i)
-                            {
-                                case 0: file.LastWriteTime = time; break;
-                                case 1: file.CreationTime = time; break;
-                                default: file.LastAccessTime = time; break;
-                            }
-                        }
+        for (var i = 0; i < 3; i++)
+        {
+            if ((flags & (0x2u << i)) == 0)
+                continue;
 
-                        break;
-                    }
-
-                case 4:
-                    {
-                        record.ReadVInt();
-                        var version = record.ReadVInt();
-                        file.FileVersion = version > long.MaxValue ? long.MaxValue : (long)version;
-                        break;
-                    }
-
-                case 5:
-                    {
-                        var redirectionType = record.ReadVInt();
-                        record.ReadVInt();
-                        var nameLength = record.ReadVInt();
-                        if (nameLength > (ulong)record.Remaining)
-                            throw new InvalidDataException("A redirection record of the RAR archive is invalid.");
-
-                        var target = DecodeUtf8(record.ReadBytes((int)nameLength));
-                        if (redirectionType is >= 1 and <= 5)
-                        {
-                            file.RedirectionType = (RarRedirectionType)redirectionType;
-                            file.RedirectionTarget = redirectionType is 1 ? target : target.Replace('\\', '/');
-                        }
-
-                        break;
-                    }
+            var time = unix ? FromUnixTime(times[i], nanoseconds[i]) : FromFileTime(times[i]);
+            switch (i)
+            {
+                case 0: file.LastWriteTime = time; break;
+                case 1: file.CreationTime = time; break;
+                default: file.LastAccessTime = time; break;
             }
         }
     }
@@ -517,70 +677,89 @@ internal sealed class RarHeaderReader
 
     private static string DecodeUtf8(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
 
-    private RarHeader? ReadRar4Header()
+    private static bool TryGetRar4HeaderLength(ReadOnlySpan<byte> data, ref int required)
     {
-        byte[] header;
-        if (_rar4HeadersEncrypted)
+        if (data.Length < 7)
         {
-            // AES is not available on the browser (WebAssembly)
-            if (OperatingSystem.IsBrowser())
-                throw new PlatformNotSupportedException("The encrypted headers of RAR archives are not supported on the browser.");
-
-            Span<byte> salt = stackalloc byte[8];
-            var read = _input.ReadAtMost(salt);
-            if (read < 8)
-                return null;
-
-            var (key, iv) = _keys.GetRar3Key(salt);
-            var first = new byte[16];
-            if (_input.ReadAtMost(first) < 16)
-                return null;
-
-            using var aes = Aes.Create();
-            aes.Key = key;
-            var plainFirst = aes.DecryptCbc(first, iv, PaddingMode.None);
-            var size = BinaryPrimitives.ReadUInt16LittleEndian(plainFirst.AsSpan(5));
-            if (size < 7)
-                throw HeaderError("A header of the RAR archive has an invalid size.");
-
-            var padded = (size + 15) & ~15;
-            var encrypted = new byte[padded];
-            first.CopyTo(encrypted, 0);
-            if (_input.ReadAtMost(encrypted.AsSpan(16)) != padded - 16)
-                throw HeaderError("The RAR archive is truncated.");
-
-            header = aes.DecryptCbc(encrypted, iv, PaddingMode.None).AsSpan(0, size).ToArray();
-        }
-        else
-        {
-            var start = new byte[7];
-            var read = _input.ReadAtMost(start);
-            if (read is 0)
-                return null;
-
-            if (read < 7)
-                throw new InvalidDataException("The RAR archive is truncated.");
-
-            var size = BinaryPrimitives.ReadUInt16LittleEndian(start.AsSpan(5));
-            if (size < 7)
-                throw new InvalidDataException("A header of the RAR archive has an invalid size.");
-
-            header = new byte[size];
-            start.CopyTo(header, 0);
-            _input.ReadExactly(header.AsSpan(7));
+            required = 7;
+            return false;
         }
 
+        required = BinaryPrimitives.ReadUInt16LittleEndian(data[5..]);
+        if (required < 7)
+            throw new InvalidDataException("A header of the RAR archive has an invalid size.");
+
+        return true;
+    }
+
+    private bool TryGetEncryptedRar4HeaderLength(ReadOnlySpan<byte> data, ref int required)
+    {
+        // The salt, then the encrypted header, padded to a multiple of the size of a block
+        if (data.Length < 24)
+        {
+            required = 24;
+            return false;
+        }
+
+        var (key, iv) = _keys.GetRar3Key(data[..8]);
+        try
+        {
+            TryGetRar4HeaderLength(DecryptHeader(key, iv, data.Slice(8, 16)), ref required);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw HeaderError(ex.Message);
+        }
+
+        required = 8 + AlignToBlock(required);
+        return true;
+    }
+
+    private RarHeader ReadEncryptedRar4Header(ReadOnlySpan<byte> data)
+    {
+        var (key, iv) = _keys.GetRar3Key(data[..8]);
+        var header = DecryptHeader(key, iv, data[8..]);
+        return ReadRar4Header(header.AsSpan(0, BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(5))));
+    }
+
+    /// <summary>Checks the CRC of a header, and throws when it does not match.</summary>
+    private void CheckRar4Crc(ReadOnlySpan<byte> header, byte type, ushort flags)
+    {
+        var expected = BinaryPrimitives.ReadUInt16LittleEndian(header);
+        if (ComputeCrc(header[2..GetRar4CrcLength(header, type, flags)]) == expected)
+        {
+            _passwordVerified = HeadersEncrypted;
+            return;
+        }
+
+        // The main header of the old archives may have a CRC of its fixed part only
+        if (type is 0x73 && header.Length >= 13 && ComputeCrc(header[2..13]) == expected)
+            return;
+
+        // RAR does not write the CRC of the old authenticity and signature headers, and the CRC of the old header of the
+        // Unix owner covers bytes that follow the header. With a password that is not verified yet, such a type is more
+        // likely the result of a wrong password.
+        if (!HeadersEncrypted || _passwordVerified)
+        {
+            if (type is 0x76 or 0x79)
+                return;
+
+            if (type is 0x77 && header.Length >= 13 && BinaryPrimitives.ReadUInt16LittleEndian(header[11..]) is 0x101)
+                return;
+        }
+
+        throw HeaderError("The CRC of a header of the RAR archive does not match.");
+
+        static ushort ComputeCrc(ReadOnlySpan<byte> data) => (ushort)System.IO.Hashing.Crc32.HashToUInt32(data);
+    }
+
+    private RarHeader ReadRar4Header(ReadOnlySpan<byte> header)
+    {
         var type = header[2];
-        var flags = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(3));
-        var expectedCrc = BinaryPrimitives.ReadUInt16LittleEndian(header);
-        if (type is 0x73 or 0x74 or 0x7A or 0x7B && (ushort)System.IO.Hashing.Crc32.HashToUInt32(header.AsSpan(2, GetRar4CrcLength(header, type, flags) - 2)) != expectedCrc)
-        {
-            // The main header of the old archives may have a CRC of its fixed part only
-            if (type is not 0x73 || header.Length < 13 || (ushort)System.IO.Hashing.Crc32.HashToUInt32(header.AsSpan(2, 11)) != expectedCrc)
-                throw HeaderError("The CRC of a header of the RAR archive does not match.");
-        }
+        var flags = BinaryPrimitives.ReadUInt16LittleEndian(header[3..]);
+        CheckRar4Crc(header, type, flags);
 
-        var reader = new RarSpanReader(header.AsSpan(7));
+        var reader = new RarSpanReader(header[7..]);
         switch (type)
         {
             case 0x73:
@@ -597,7 +776,7 @@ internal sealed class RarHeaderReader
 
                     if ((flags & 0x0002) != 0 && header.Length > 13)
                     {
-                        main.OldComment = ReadOldComment(header.AsSpan(13));
+                        main.OldComment = ReadOldComment(header[13..]);
                     }
 
                     if (main.HeadersEncrypted)
@@ -616,7 +795,24 @@ internal sealed class RarHeaderReader
                 return ParseRar4File(header, flags, isService: type is 0x7A);
 
             case 0x7B:
-                return new RarEndHeader { Kind = RarHeaderKind.End, HasNextVolume = (flags & 0x0001) != 0 };
+                {
+                    // The CRC of the archive, then the number of the volume, are optional
+                    int? volumeNumber = null;
+                    if ((flags & 0x0008) != 0)
+                    {
+                        if ((flags & 0x0002) != 0 && reader.Remaining >= 6)
+                        {
+                            reader.ReadUInt32();
+                        }
+
+                        if (reader.Remaining >= 2)
+                        {
+                            volumeNumber = reader.ReadUInt16();
+                        }
+                    }
+
+                    return new RarEndHeader { Kind = RarHeaderKind.End, HasNextVolume = (flags & 0x0001) != 0, VolumeNumber = volumeNumber };
+                }
 
             default:
                 {
@@ -632,20 +828,20 @@ internal sealed class RarHeaderReader
     }
 
     /// <summary>Gets the length of the part of a header its CRC covers: the file headers of RAR 1.5-2.x exclude the comment they contain.</summary>
-    private static int GetRar4CrcLength(byte[] header, byte type, ushort flags)
+    private static int GetRar4CrcLength(ReadOnlySpan<byte> header, byte type, ushort flags)
     {
         if (type is 0x74 && (flags & 0x0008) != 0 && header.Length >= 32)
         {
-            var length = 32 + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26)) + ((flags & 0x0100) != 0 ? 8 : 0);
+            var length = 32 + BinaryPrimitives.ReadUInt16LittleEndian(header[26..]) + ((flags & 0x0100) != 0 ? 8 : 0);
             return Math.Min(length, header.Length);
         }
 
         return header.Length;
     }
 
-    private RarFileHeader ParseRar4File(byte[] header, ushort flags, bool isService)
+    private RarFileHeader ParseRar4File(ReadOnlySpan<byte> header, ushort flags, bool isService)
     {
-        var reader = new RarSpanReader(header.AsSpan(7));
+        var reader = new RarSpanReader(header[7..]);
         long packedSize = reader.ReadUInt32();
         long unpackedSize = reader.ReadUInt32();
         var hostOs = reader.ReadByte();
@@ -799,7 +995,7 @@ internal sealed class RarHeaderReader
     }
 
     /// <summary>Decodes the comment of RAR 2.x stored in the main header (a comment block), or returns <see langword="null"/>.</summary>
-    private static string? ReadOldComment(ReadOnlySpan<byte> block)
+    private string? ReadOldComment(ReadOnlySpan<byte> block)
     {
         // HEAD_CRC, HEAD_TYPE (0x75), HEAD_FLAGS, HEAD_SIZE, UNP_SIZE, UNP_VER, METHOD, COMM_CRC
         if (block.Length < 13 || block[2] is not 0x75)
@@ -829,7 +1025,7 @@ internal sealed class RarHeaderReader
             if ((ushort)System.IO.Hashing.Crc32.HashToUInt32(content) != crc)
                 return null;
 
-            return Encoding.Latin1.GetString(content);
+            return DecodeOem(content);
         }
         catch (InvalidDataException)
         {

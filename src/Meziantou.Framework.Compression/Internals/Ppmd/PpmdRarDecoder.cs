@@ -18,6 +18,9 @@ internal sealed class PpmdRarDecoder
     private bool _modelValid;
     private bool _rangeDecoderInitialized;
 
+    /// <summary>Gets the size of the memory of the model, which is kept for the next blocks.</summary>
+    public long MemoryUsage => _capacity;
+
     /// <summary>
     /// Restarts the model when <paramref name="resetModel"/> is <see langword="true"/>, allocating its memory when the one of
     /// the previous models is too small, then initializes the range decoder by reading 4 bytes from <paramref name="source"/>.

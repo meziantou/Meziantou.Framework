@@ -57,6 +57,7 @@ public abstract class Archive : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfIncomplete();
         var extractor = new ArchiveExtractor(destinationDirectoryName, options, Format);
         if (options.MaxDegreeOfParallelism <= 1 || !TryExtractInParallel(extractor, options, CancellationToken.None))
         {
@@ -96,6 +97,7 @@ public abstract class Archive : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
         ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfIncomplete();
         var extractor = new ArchiveExtractor(destinationDirectoryName, options, Format);
         if (options.MaxDegreeOfParallelism <= 1 || !await TryExtractInParallelAsync(extractor, options, cancellationToken).ConfigureAwait(false))
         {
@@ -146,6 +148,11 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     }
 
     private protected abstract IReadOnlyList<ArchiveEntry> GetEntries();
+
+    /// <summary>Throws an <see cref="InvalidDataException"/> when a part of the archive is missing, so that extracting it does not omit entries without an error.</summary>
+    private protected virtual void ThrowIfIncomplete()
+    {
+    }
 
     /// <summary>
     /// Extracts every entry from several threads, as the remarks of <see cref="ArchiveExtractor"/> describe, or returns

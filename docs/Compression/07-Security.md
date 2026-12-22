@@ -80,4 +80,6 @@ The key derivation of 7z and RAR5 is slow on purpose, and its number of iteratio
 
 An archive can also ask for many derivations, one for each salt. [ArchiveReaderOptions.MaxKeyDerivationIterations](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxKeyDerivationIterations) limits the iterations of all the derivations of an archive. The keys of a 7z archive are kept, so each one is counted once. The default, 2<sup>30</sup>, is about 20 seconds of computation. 7-Zip uses a single key of 2<sup>19</sup> iterations for a whole archive: set a lower limit when a server opens the archives.
 
+A RAR archive can have a salt per entry. The default limit allows 32,768 different salts with the 2<sup>15</sup> iterations that RAR5 uses, which take a few minutes: lower it for the archives from untrusted sources. A derivation of RAR 4, whose number of iterations is fixed, also counts for 2<sup>15</sup> iterations. The entries that share a salt share a derivation.
+
 A wrong password throws an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException). The 7z format cannot tell a wrong password from corrupted data, so corrupted encrypted content also throws this exception. An archive that exceeds a limit throws an `InvalidDataException`, even with a password.

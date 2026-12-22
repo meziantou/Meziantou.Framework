@@ -7,9 +7,9 @@ public static class RarFile
 {
     /// <summary>
     /// Opens a RAR archive. When <see cref="ArchiveReaderOptions.VolumeResolver"/> is <see langword="null"/>, the volumes
-    /// of a multi-volume archive are found next to it: <c>name.part2.rar</c>, <c>name.part3.rar</c>, ... (keeping the
-    /// number of digits of the first volume, as in <c>name.part01.rar</c>), or <c>name.r00</c>, <c>name.r01</c>, ... for
-    /// the volumes of the old naming scheme that follow <c>name.rar</c>.
+    /// of a multi-volume archive are found next to it: <c>name.part2.rar</c>, <c>name.part3.rar</c>, ... after
+    /// <c>name.part1.rar</c> or <c>name.part1.exe</c> (a self-extracting archive), <c>vol02.rar</c>, <c>vol03.rar</c>, ...
+    /// after <c>vol01.rar</c>, or <c>name.r00</c>, <c>name.r01</c>, ... after <c>name.rar</c> with the old naming scheme.
     /// </summary>
     /// <param name="path">The path of the archive, the first volume of a multi-volume archive.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
@@ -20,16 +20,8 @@ public static class RarFile
     {
         ArgumentNullException.ThrowIfNull(path);
         var fullPath = Path.GetFullPath(path);
-        var effectiveOptions = new ArchiveReaderOptions
-        {
-            Password = options?.Password,
-            EntryNameEncoding = options?.EntryNameEncoding,
-            MaxMemoryUsage = options?.MaxMemoryUsage ?? new ArchiveReaderOptions().MaxMemoryUsage,
-            VolumeResolver = options?.VolumeResolver ?? (index => OpenVolume(fullPath, index)),
-        };
-
         var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return new RarArchive(stream, effectiveOptions, leaveOpen: false);
+        return new RarArchive(stream, options, leaveOpen: false, (index, newVolumeNaming) => OpenVolume(fullPath, index, newVolumeNaming));
     }
 
     /// <summary>
@@ -117,40 +109,90 @@ public static class RarFile
     }
 
     /// <summary>Gets the path of the volume <paramref name="index"/> (0 for the first one) of the archive whose first volume is <paramref name="path"/>.</summary>
-    internal static string GetVolumePath(string path, int index)
+    /// <param name="path">The path of the first volume.</param>
+    /// <param name="index">The index of the volume.</param>
+    /// <param name="newVolumeNaming"><see langword="true"/> for the names of RAR 3.0 and later, which number the volumes in the file name; <see langword="false"/> for the ones of the older versions, which number them in the extension.</param>
+    /// <returns>The path, or <see langword="null"/> when the name of the first volume has no number.</returns>
+    internal static string? GetVolumePath(string path, int index, bool newVolumeNaming)
     {
         if (index is 0)
             return path;
 
         var directory = Path.GetDirectoryName(path) ?? "";
         var fileName = Path.GetFileName(path);
-
-        // name.partN.rar: the number of the first volume is not always 1, and its width is kept
         var extension = Path.GetExtension(fileName);
         var stem = Path.GetFileNameWithoutExtension(fileName);
-        var partIndex = stem.LastIndexOf(".part", StringComparison.OrdinalIgnoreCase);
-        if (partIndex >= 0 && string.Equals(extension, ".rar", StringComparison.OrdinalIgnoreCase))
+        var isUpper = char.IsAsciiLetterUpper(extension.Length > 1 ? extension[1] : 'r');
+        if (newVolumeNaming)
         {
-            var digits = stem[(partIndex + 5)..];
-            if (digits.Length > 0 && digits.All(char.IsAsciiDigit) && long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var first))
+            if (!TryGetVolumeNumber(stem, out var start, out var length))
+                return null;
+
+            // Only the first volume of a self-extracting archive is an executable
+            if (extension is "." or "" || extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".sfx", StringComparison.OrdinalIgnoreCase))
             {
-                var number = (first + index).ToString(CultureInfo.InvariantCulture).PadLeft(digits.Length, '0');
-                return Path.Join(directory, stem[..(partIndex + 5)] + number + extension);
+                extension = isUpper ? ".RAR" : ".rar";
             }
+
+            // The number of the first volume is not always 1, and its width is kept
+            var number = long.Parse(stem.AsSpan(start, length), NumberStyles.None, CultureInfo.InvariantCulture) + index;
+            return Path.Join(directory, stem[..start] + number.ToString(CultureInfo.InvariantCulture).PadLeft(length, '0') + stem[(start + length)..] + extension);
         }
 
         // name.rar, name.r00, name.r01, ..., name.r99, name.s00, ...
         var volume = index - 1;
-        var letter = (char)((char.IsAsciiLetterUpper(extension.Length > 1 ? extension[1] : 'r') ? 'R' : 'r') + (volume / 100));
+        var letter = (char)((isUpper ? 'R' : 'r') + (volume / 100));
         return Path.Join(directory, stem + "." + letter + (volume % 100).ToString("00", CultureInfo.InvariantCulture));
     }
 
-    private static FileStream? OpenVolume(string path, int index)
+    /// <summary>
+    /// Finds the number of a volume in the name of a file, without its extension: the last number, as in <c>name.part1</c>
+    /// and <c>vol01</c>, or the first one of the last part of the name that has several, as in <c>name.part1of3</c>.
+    /// </summary>
+    private static bool TryGetVolumeNumber(string stem, out int start, out int length)
     {
-        var volumePath = GetVolumePath(path, index);
-        if (!File.Exists(volumePath))
-            return null;
+        // The rules are the ones of unrar
+        (start, length) = FindLastNumber(stem, stem.Length);
+        if (length is 0)
+            return false;
 
-        return new FileStream(volumePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var lastDot = stem.AsSpan(0, start).LastIndexOf('.');
+        if (lastDot >= 0)
+        {
+            var (previousStart, previousLength) = FindLastNumber(stem, start);
+            if (previousLength > 0 && previousStart > lastDot)
+            {
+                (start, length) = (previousStart, previousLength);
+            }
+        }
+
+        return length <= 18;
+
+        static (int Start, int Length) FindLastNumber(string value, int end)
+        {
+            while (end > 0 && !char.IsAsciiDigit(value[end - 1]))
+            {
+                end--;
+            }
+
+            var start = end;
+            while (start > 0 && char.IsAsciiDigit(value[start - 1]))
+            {
+                start--;
+            }
+
+            return (start, end - start);
+        }
+    }
+
+    private static FileStream? OpenVolume(string path, int index, bool newVolumeNaming)
+    {
+        // The archive tells how RAR named its volumes, but they may have been renamed
+        return OpenIfExists(GetVolumePath(path, index, newVolumeNaming)) ?? OpenIfExists(GetVolumePath(path, index, !newVolumeNaming));
+
+        static FileStream? OpenIfExists(string? path)
+        {
+            return File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+        }
     }
 }

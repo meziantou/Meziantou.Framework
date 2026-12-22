@@ -18,12 +18,22 @@ internal sealed class RarKeyStore
 
     private const int Rar3Rounds = 0x40000;
 
+    // The 2^18 SHA-1 rounds of RAR 2.9 take less time than 2^15 iterations of RAR5, which run HMAC-SHA256
+    private const long Rar3EquivalentIterations = 1L << 15;
+
+    private readonly long _maxIterations;
+
     private readonly Dictionary<string, (byte[] Key, byte[] Iv)> _rar3Keys = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Rar5Key> _rar5Keys = new(StringComparer.Ordinal);
 
-    public RarKeyStore(string? password)
+    private long _iterations;
+
+    /// <param name="password">The password of the archive, or <see langword="null"/>.</param>
+    /// <param name="maxIterations">The number of iterations that all the key derivations of the archive may use (<see cref="ArchiveReaderOptions.MaxKeyDerivationIterations"/>).</param>
+    public RarKeyStore(string? password, long maxIterations)
     {
         Password = password;
+        _maxIterations = maxIterations;
     }
 
     public string? Password { get; }
@@ -35,6 +45,7 @@ internal sealed class RarKeyStore
         var cacheKey = Convert.ToHexString(salt);
         if (!_rar3Keys.TryGetValue(cacheKey, out var result))
         {
+            UseIterations(Rar3EquivalentIterations);
             result = DeriveRar3Key(password, salt);
             _rar3Keys.Add(cacheKey, result);
         }
@@ -52,11 +63,20 @@ internal sealed class RarKeyStore
         var cacheKey = Convert.ToHexString(salt) + ":" + kdfCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (!_rar5Keys.TryGetValue(cacheKey, out var result))
         {
+            UseIterations(1L << kdfCount);
             result = DeriveRar5Key(password, salt, kdfCount);
             _rar5Keys.Add(cacheKey, result);
         }
 
         return result;
+    }
+
+    private void UseIterations(long count)
+    {
+        if (count > _maxIterations - _iterations)
+            throw new InvalidDataException($"The key derivations of the archive use more than the maximum number of iterations ({_maxIterations}).");
+
+        _iterations += count;
     }
 
     internal static (byte[] Key, byte[] Iv) DeriveRar3Key(string password, ReadOnlySpan<byte> salt)
@@ -141,13 +161,31 @@ internal sealed class RarKeyStore
         return digest;
     }
 
+    /// <summary>
+    /// Derives the 3 values of RAR5 from a password: PBKDF2 with N iterations (the key), N + 16 iterations (the hash key)
+    /// and N + 32 iterations (the password check value).
+    /// </summary>
+    /// <remarks>
+    /// The result of PBKDF2 is the XOR of the values U(1) to U(N), where U(i + 1) is the HMAC of U(i). So U(N) is the XOR of
+    /// the results of N and N - 1 iterations, and the 32 last iterations continue from it.
+    /// </remarks>
     internal static Rar5Key DeriveRar5Key(string password, ReadOnlySpan<byte> salt, int kdfCount)
     {
+        const int HashSize = 32;
         var passwordBytes = Encoding.UTF8.GetBytes(password);
         var iterations = 1 << kdfCount;
-        var key = Rfc2898DeriveBytes.Pbkdf2(passwordBytes, salt, iterations, HashAlgorithmName.SHA256, 32);
-        var hashKey = Rfc2898DeriveBytes.Pbkdf2(passwordBytes, salt, iterations + 16, HashAlgorithmName.SHA256, 32);
-        var checkValue = Rfc2898DeriveBytes.Pbkdf2(passwordBytes, salt, iterations + 32, HashAlgorithmName.SHA256, 32);
+        var key = Rfc2898DeriveBytes.Pbkdf2(passwordBytes, salt, iterations, HashAlgorithmName.SHA256, HashSize);
+        Span<byte> last = stackalloc byte[HashSize];
+        key.CopyTo(last);
+        if (iterations > 1)
+        {
+            Span<byte> previous = stackalloc byte[HashSize];
+            Rfc2898DeriveBytes.Pbkdf2(passwordBytes, salt, previous, iterations - 1, HashAlgorithmName.SHA256);
+            Xor(last, previous);
+        }
+
+        var hashKey = Continue(key, last, passwordBytes);
+        var checkValue = Continue(hashKey, last, passwordBytes);
         var passwordCheck = new byte[8];
         for (var i = 0; i < checkValue.Length; i++)
         {
@@ -155,6 +193,26 @@ internal sealed class RarKeyStore
         }
 
         return new Rar5Key(key, hashKey, passwordCheck);
+
+        static byte[] Continue(byte[] value, Span<byte> last, byte[] password)
+        {
+            var result = value.AsSpan().ToArray();
+            for (var i = 0; i < 16; i++)
+            {
+                HMACSHA256.HashData(password, last, last);
+                Xor(result, last);
+            }
+
+            return result;
+        }
+
+        static void Xor(Span<byte> value, ReadOnlySpan<byte> other)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                value[i] ^= other[i];
+            }
+        }
     }
 
     /// <summary>Checks that the 4 bytes after the 8 bytes of a password check value are its checksum, which tells a damaged value from a wrong password.</summary>

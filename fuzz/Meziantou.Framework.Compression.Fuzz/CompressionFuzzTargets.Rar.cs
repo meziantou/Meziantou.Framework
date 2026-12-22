@@ -568,10 +568,10 @@ public static partial class CompressionFuzzTargets
                 foreach (var entry in archive.Entries)
                 {
                     var header = entry.Data.Header;
-                    if (entry.IsEncrypted || !entry.Data.IsCompressed || entry.Data.Parts.Count is not 1 || header.UnpackedSize > RarMaxOutput || entry.IsSolid)
+                    if (entry.IsEncrypted || !entry.Data.IsCompressed || entry.Data.PartCount is not 1 || header.UnpackedSize > RarMaxOutput || entry.IsSolid)
                         continue;
 
-                    var part = entry.Data.Parts[0];
+                    var part = entry.Data.GetPart(0);
                     files.Add((entry.FullName, header, data.AsSpan((int)part.Offset, (int)part.Length).ToArray()));
                 }
             }

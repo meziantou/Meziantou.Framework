@@ -47,8 +47,9 @@ public sealed class ArchiveReaderOptions
 
     /// <summary>
     /// Gets or sets the total number of iterations that the key derivations of an encrypted 7z or RAR archive may use. Each
-    /// salt of the archive needs its own derivation, and the archive chooses the number of iterations. An archive that needs
-    /// more is rejected with an <see cref="InvalidDataException"/>. The default is 2<sup>30</sup>.
+    /// salt of the archive needs its own derivation, and the archive chooses the number of iterations; a derivation of
+    /// RAR 2.9-4.x counts for 2<sup>15</sup> iterations. An archive that needs more is rejected with an
+    /// <see cref="InvalidDataException"/>. The default is 2<sup>30</sup>.
     /// </summary>
     public long MaxKeyDerivationIterations { get; set; } = 1L << 30;
 

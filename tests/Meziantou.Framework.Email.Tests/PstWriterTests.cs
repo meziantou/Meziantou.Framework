@@ -465,7 +465,7 @@ public sealed class PstWriterTests
 
         // Read the identifiers without the library: the user root of the heap is the header of a B-tree of the properties, with one level
         var blocks = file.Reader.GetNode(item.NodeId)!.ReadDataBlocks();
-        Assert.True(blocks.Length > 1);
+        Assert.HasCountGreaterThan(1, blocks);
         var header = GetItem(BinaryPrimitives.ReadUInt32LittleEndian(blocks[0].AsSpan(4)));
         Assert.Equal([0xB5, 2, 6, 0], header[..4]);
         var records = GetItem(BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4)));
@@ -481,7 +481,7 @@ public sealed class PstWriterTests
             }
         }
 
-        Assert.True(usedBlocks.Count > 1);
+        Assert.HasCountGreaterThan(1, usedBlocks);
 
         byte[] GetItem(uint hid)
         {

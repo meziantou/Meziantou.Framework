@@ -812,7 +812,7 @@ public sealed class MimeMessageTests
     public void Address_FormatLocalPart(string address)
     {
         // An atom cannot contain these characters: the local part is written as a quoted string
-        var at = address.LastIndexOf('@');
+        var at = address.LastIndexOf('@', StringComparison.Ordinal);
         var expected = "\"" + address[..at].Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"" + address[at..];
         var formatted = new MailboxAddress(name: null, address).ToHeaderValue();
         Assert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)));

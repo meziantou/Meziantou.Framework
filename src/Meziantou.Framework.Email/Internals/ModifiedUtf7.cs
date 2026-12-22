@@ -62,7 +62,7 @@ internal static class ModifiedUtf7
                 continue;
             }
 
-            var end = value.IndexOf('-', position);
+            var end = value.IndexOf("-", position, StringComparison.Ordinal);
             if (end < 0)
             {
                 return false;

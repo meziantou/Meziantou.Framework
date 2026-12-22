@@ -203,7 +203,7 @@ public sealed class SmimeTests
 
         // The signature does not cover the headers: check that the signer is the sender the message shows
         var sender = message.From.Single();
-        Assert.True(signed.Signatures.All(signature => signature.MatchesAddress(sender)));
+        Assert.All(signed.Signatures, signature => signature.MatchesAddress(sender));
 
         // Only this content is signed
         Assert.Equal("Hello", ((MimePart)signed.Content).GetText());
@@ -279,7 +279,7 @@ public sealed class SmimeTests
         var result = Smime.Verify(message.Body, verifySignatureOnly: true);
         Assert.True(result.IsValid);
         Assert.Equal("Signed content", message.TextBody);
-        Assert.Single(message.Headers.Where(header => header.Name.Equals("MIME-Version", StringComparison.OrdinalIgnoreCase)));
+        Assert.Single(message.Headers, header => header.Name.Equals("MIME-Version", StringComparison.OrdinalIgnoreCase));
 
         // The signature does not cover a modified model
         email.TextBody = "Modified";
@@ -290,7 +290,7 @@ public sealed class SmimeTests
 
         email = EmailMessage.FromMapi(item);
         email.Attachments.Add(new EmailAttachment { FileName = "a.txt", ContentType = "text/plain", Content = "a"u8.ToArray() });
-        Assert.Equal(2, MimeMessage.Load(email.ToMime().ToByteArray()).Attachments.Count());
+        Assert.HasCount(2, MimeMessage.Load(email.ToMime().ToByteArray()).Attachments);
     }
 
     private static MapiMessageBuilder CreateSignedItem(string text)

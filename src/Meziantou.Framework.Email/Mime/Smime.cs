@@ -272,7 +272,7 @@ public static class Smime
         // RFC 8550 4.4.2 and 4.4.4: the usages of a certificate that has them must include signing, and protecting emails
         foreach (var extension in certificate.Extensions)
         {
-            if (extension is X509KeyUsageExtension keyUsage && (keyUsage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == 0)
+            if (extension is X509KeyUsageExtension keyUsage && (keyUsage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == X509KeyUsageFlags.None)
             {
                 return "The key usage of the certificate does not allow signatures.";
             }

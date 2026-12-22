@@ -527,7 +527,7 @@ public static class MailboxConverter
             var prefix = path.Length > 1 ? GetName(path[..^1]) + "." : "";
             while (Encoding.UTF8.GetByteCount(prefix) > MaxDirectoryNameSize - MinLevelSize)
             {
-                prefix = prefix[..(prefix.LastIndexOf('.', prefix.Length - 2) + 1)];
+                prefix = prefix[..(prefix.LastIndexOf(".", prefix.Length - 2, StringComparison.Ordinal) + 1)];
             }
 
             var baseName = prefix + EncodeLevel(GetFileName(path[^1]), MaxDirectoryNameSize - Encoding.UTF8.GetByteCount(prefix));

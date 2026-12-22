@@ -135,6 +135,8 @@ public sealed class RarArchiveEntry : ArchiveEntry
     /// </summary>
     public override string? HardLinkTarget => Header.RedirectionType is RarRedirectionType.HardLink or RarRedirectionType.FileCopy ? Header.RedirectionTarget : null;
 
+    internal override bool IsHardLinkTargetCopied => Header.RedirectionType is RarRedirectionType.FileCopy;
+
     /// <inheritdoc/>
     public override Stream Open()
     {

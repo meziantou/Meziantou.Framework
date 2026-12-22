@@ -60,6 +60,24 @@ public static class RarFile
     /// </summary>
     /// <param name="sourceArchiveFileName">The path of the archive, the first volume of a multi-volume archive.</param>
     /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="extractionOptions">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, ArchiveExtractionOptions extractionOptions, ArchiveReaderOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
+        ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(extractionOptions);
+        using var archive = OpenRead(sourceArchiveFileName, options);
+        archive.ExtractToDirectory(destinationDirectoryName, extractionOptions);
+    }
+
+    /// <summary>
+    /// Extracts the entries of a RAR archive to a directory. An entry whose path leaves the directory (<c>..</c>, a rooted
+    /// path, or a symbolic link that points outside of it) is rejected with an <see cref="IOException"/>.
+    /// </summary>
+    /// <param name="sourceArchiveFileName">The path of the archive, the first volume of a multi-volume archive.</param>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
     /// <param name="overwriteFiles"><see langword="true"/> to replace the existing files; <see langword="false"/> to throw an <see cref="IOException"/> when a file exists.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
@@ -72,6 +90,29 @@ public static class RarFile
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Extracts the entries of a RAR archive to a directory. An entry whose path leaves the directory (<c>..</c>, a rooted
+    /// path, or a symbolic link that points outside of it) is rejected with an <see cref="IOException"/>.
+    /// </summary>
+    /// <param name="sourceArchiveFileName">The path of the archive, the first volume of a multi-volume archive.</param>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="extractionOptions">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when every entry is extracted.</returns>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public static async Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, ArchiveExtractionOptions extractionOptions, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
+        ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(extractionOptions);
+        var archive = OpenRead(sourceArchiveFileName, options);
+        await using (archive.ConfigureAwait(false))
+        {
+            await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);
         }
     }
 

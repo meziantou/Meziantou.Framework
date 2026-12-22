@@ -42,12 +42,28 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     /// <param name="overwriteFiles"><see langword="true"/> to replace the existing files; <see langword="false"/> to throw an <see cref="IOException"/> when a file exists.</param>
     public void ExtractToDirectory(string destinationDirectoryName, bool overwriteFiles = false)
     {
+        ExtractToDirectory(destinationDirectoryName, new ArchiveExtractionOptions { OverwriteFiles = overwriteFiles });
+    }
+
+    /// <summary>
+    /// Extracts the entries of the archive to a directory. An entry whose path leaves the directory (<c>..</c>, a rooted
+    /// path, or a symbolic link that points outside of it) is rejected with an <see cref="IOException"/>.
+    /// </summary>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="options">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public void ExtractToDirectory(string destinationDirectoryName, ArchiveExtractionOptions options)
+    {
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var extractor = new ArchiveExtractor(destinationDirectoryName, overwriteFiles);
-        foreach (var entry in Entries)
+        var extractor = new ArchiveExtractor(destinationDirectoryName, options, Format);
+        if (options.MaxDegreeOfParallelism <= 1 || !TryExtractInParallel(extractor, options, CancellationToken.None))
         {
-            extractor.Extract(entry);
+            foreach (var entry in Entries)
+            {
+                extractor.Extract(entry);
+            }
         }
 
         extractor.Complete();
@@ -61,14 +77,32 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     /// <param name="overwriteFiles"><see langword="true"/> to replace the existing files; <see langword="false"/> to throw an <see cref="IOException"/> when a file exists.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that completes when every entry is extracted.</returns>
-    public async Task ExtractToDirectoryAsync(string destinationDirectoryName, bool overwriteFiles = false, CancellationToken cancellationToken = default)
+    public Task ExtractToDirectoryAsync(string destinationDirectoryName, bool overwriteFiles = false, CancellationToken cancellationToken = default)
+    {
+        return ExtractToDirectoryAsync(destinationDirectoryName, new ArchiveExtractionOptions { OverwriteFiles = overwriteFiles }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Extracts the entries of the archive to a directory. An entry whose path leaves the directory (<c>..</c>, a rooted
+    /// path, or a symbolic link that points outside of it) is rejected with an <see cref="IOException"/>.
+    /// </summary>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="options">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when every entry is extracted.</returns>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public async Task ExtractToDirectoryAsync(string destinationDirectoryName, ArchiveExtractionOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var extractor = new ArchiveExtractor(destinationDirectoryName, overwriteFiles);
-        foreach (var entry in Entries)
+        var extractor = new ArchiveExtractor(destinationDirectoryName, options, Format);
+        if (options.MaxDegreeOfParallelism <= 1 || !await TryExtractInParallelAsync(extractor, options, cancellationToken).ConfigureAwait(false))
         {
-            await extractor.ExtractAsync(entry, cancellationToken).ConfigureAwait(false);
+            foreach (var entry in Entries)
+            {
+                await extractor.ExtractAsync(entry, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         extractor.Complete();
@@ -112,6 +146,16 @@ public abstract class Archive : IDisposable, IAsyncDisposable
     }
 
     private protected abstract IReadOnlyList<ArchiveEntry> GetEntries();
+
+    /// <summary>
+    /// Extracts every entry from several threads, as the remarks of <see cref="ArchiveExtractor"/> describe, or returns
+    /// <see langword="false"/> without extracting any entry when the archive does not support it. The caller calls
+    /// <see cref="ArchiveExtractor.Complete"/>.
+    /// </summary>
+    private protected virtual bool TryExtractInParallel(ArchiveExtractor extractor, ArchiveExtractionOptions options, CancellationToken cancellationToken) => false;
+
+    /// <summary>The asynchronous version of <see cref="TryExtractInParallel"/>, which must not read the archive synchronously.</summary>
+    private protected virtual Task<bool> TryExtractInParallelAsync(ArchiveExtractor extractor, ArchiveExtractionOptions options, CancellationToken cancellationToken) => Task.FromResult(false);
 
     /// <summary>Updates the index of the names after an entry is added at the end of the archive.</summary>
     private protected void OnEntryAdded(ArchiveEntry entry)

@@ -397,6 +397,45 @@ public sealed class RarArchiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtractToDirectory_HardLinksAndFileCopies(bool isCopy)
+    {
+        var data = File.ReadAllBytes(GetPath("libarchive-rar5-hardlink.rar"));
+        if (isCopy)
+        {
+            // The redirection record of the second header, from the size of the record to the length of the name
+            var record = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x0C, 0x05, 0x04, 0x00, 0x08]);
+            data[record + 2] = 0x05;
+            const int HeaderStart = 0x3F;
+            const int HeaderEnd = 0x72;
+            System.IO.Hashing.Crc32.Hash(data.AsSpan(HeaderStart + 4, HeaderEnd - HeaderStart - 4), data.AsSpan(HeaderStart, 4));
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using (var archive = new RarArchive(new MemoryStream(data)))
+            {
+                archive.ExtractToDirectory(directory.FullName, new ArchiveExtractionOptions { MaxTotalSize = isCopy ? 10 : 5 });
+                if (isCopy)
+                {
+                    Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.FullName, new ArchiveExtractionOptions { MaxTotalSize = 9, OverwriteFiles = true }));
+                }
+            }
+
+            var link = Path.Combine(directory.FullName, "hardlink.txt");
+            Assert.Equal("1234\n", File.ReadAllText(link));
+            File.WriteAllText(Path.Combine(directory.FullName, "file.txt"), "changed");
+            Assert.Equal(isCopy ? "1234\n" : "changed", File.ReadAllText(link));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     internal static string ComputeSha256(ArchiveEntry entry)
     {
         using var stream = entry.Open();

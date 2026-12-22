@@ -164,6 +164,21 @@ public static class ArchiveFile
     /// <summary>Extracts an archive file of any supported format to a directory.</summary>
     /// <param name="sourceArchiveFileName">The path of the archive, or of its first volume.</param>
     /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="extractionOptions">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public static void ExtractToDirectory(string sourceArchiveFileName, string destinationDirectoryName, ArchiveExtractionOptions extractionOptions, ArchiveReaderOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
+        ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(extractionOptions);
+        using var archive = Open(sourceArchiveFileName, options);
+        archive.ExtractToDirectory(destinationDirectoryName, extractionOptions);
+    }
+
+    /// <summary>Extracts an archive file of any supported format to a directory.</summary>
+    /// <param name="sourceArchiveFileName">The path of the archive, or of its first volume.</param>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
     /// <param name="overwriteFiles"><see langword="true"/> to replace the existing files; <see langword="false"/> to throw an <see cref="IOException"/> when a file exists.</param>
     /// <param name="options">The options to read the archive.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
@@ -176,6 +191,26 @@ public static class ArchiveFile
         await using (archive.ConfigureAwait(false))
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, overwriteFiles, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Extracts an archive file of any supported format to a directory.</summary>
+    /// <param name="sourceArchiveFileName">The path of the archive, or of its first volume.</param>
+    /// <param name="destinationDirectoryName">The directory to extract to. It is created when it does not exist.</param>
+    /// <param name="extractionOptions">The options to extract the entries, such as the limits for an archive that is not trusted.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when every entry is extracted.</returns>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or it exceeds a limit of the options.</exception>
+    public static async Task ExtractToDirectoryAsync(string sourceArchiveFileName, string destinationDirectoryName, ArchiveExtractionOptions extractionOptions, ArchiveReaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceArchiveFileName);
+        ArgumentNullException.ThrowIfNull(destinationDirectoryName);
+        ArgumentNullException.ThrowIfNull(extractionOptions);
+        var archive = Open(sourceArchiveFileName, options);
+        await using (archive.ConfigureAwait(false))
+        {
+            await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);
         }
     }
 

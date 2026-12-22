@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
@@ -84,8 +83,8 @@ public sealed class JpegXlDecoderTests
     }
 
     /// <summary>
-    /// A tree shared by many channels that have far fewer samples than it has nodes: preparing the tree of each channel would
-    /// take some 50 times as long as reading the tree. It takes 2 to 3 times as long to decode them all.
+    /// A tree shared by many channels that have far fewer samples than it has nodes: copying it for each channel would take
+    /// some 50 times as long as reading it.
     /// </summary>
     [Fact]
     public void ATreeIsNotCopiedForChannelsSmallerThanIt()
@@ -95,33 +94,22 @@ public sealed class JpegXlDecoderTests
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(ATreeIsNotCopiedForChannelsSmallerThanIt));
         var stream = new JpegXlHandwrittenCodestream();
         stream.WriteTree(depth: 17);
-        var tree = stream.ToArray();
         stream.WriteBits(0b0011, 4);
         stream.WriteSamples(packedValue: 14, Side * Side * Channels);
         var data = stream.ToArray();
-
-        // The best of a few measures: the first one compiles the code
-        var ratio = double.PositiveInfinity;
-        for (var i = 0; i < 5 && ratio > 15; i++)
+        var reader = new JpegXlBitReader(data, 0, data.Length);
+        using var globalTree = JpegXlMaTree.Read(reader, scope, maxNodeCount: 1 << 20);
+        using var image = new JpegXlModularImage(8);
+        for (var channel = 0; channel < Channels; channel++)
         {
-            var start = Stopwatch.GetTimestamp();
-            var reader = new JpegXlBitReader(data, 0, data.Length);
-            using var globalTree = JpegXlMaTree.Read(reader, scope, maxNodeCount: 1 << 20);
-            var readTime = Stopwatch.GetElapsedTime(start);
-
-            using var image = new JpegXlModularImage(8);
-            for (var channel = 0; channel < Channels; channel++)
-            {
-                image.AddChannel(Side, Side, 0, 0);
-            }
-
-            start = Stopwatch.GetTimestamp();
-            JpegXlModularDecoder.Decode(reader, image, streamIndex: 0, globalTree, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
-            ratio = Math.Min(ratio, Stopwatch.GetElapsedTime(start) / readTime);
-            Assert.Equal(7, image.Channels[^1].Samples[^1]);
+            image.AddChannel(Side, Side, 0, 0);
         }
 
-        Assert.True(ratio <= 15, $"The channels take {ratio} times as long as the tree of {tree.Length} bytes.");
+        JpegXlModularDecoder.CopiedNodesOnCurrentThread = 0;
+        JpegXlModularDecoder.Decode(reader, image, streamIndex: 0, globalTree, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+        Assert.Equal(7, image.Channels[^1].Samples[^1]);
+        Assert.True(globalTree.NodeCount > 1 << 17);
+        Assert.True(JpegXlModularDecoder.CopiedNodesOnCurrentThread <= globalTree.NodeCount, $"{JpegXlModularDecoder.CopiedNodesOnCurrentThread} nodes are copied for a tree of {globalTree.NodeCount} nodes.");
     }
 
     /// <summary>
@@ -161,6 +149,7 @@ public sealed class JpegXlDecoderTests
 
     /// <summary>Successive decisions on a property are searched: the search gives the leaf of the walk, on trees of every shape.</summary>
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void TheSearchOfATreeGivesTheLeafOfTheWalk()
     {
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSearchOfATreeGivesTheLeafOfTheWalk));
@@ -320,6 +309,7 @@ public sealed class JpegXlDecoderTests
 
     /// <summary>The frames received at once are read from where they are: what follows them is not moved for each of them.</summary>
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void DiscardingWhatIsReadMovesEachByteAtMostOnce()
     {
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(DiscardingWhatIsReadMovesEachByteAtMostOnce));

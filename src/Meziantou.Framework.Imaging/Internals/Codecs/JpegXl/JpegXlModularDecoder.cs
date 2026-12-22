@@ -1352,6 +1352,19 @@ internal static class JpegXlModularDecoder
     private static int Sample(uint token, long multiplier, long guess) => (int)(((long)JpegXlBitReader.UnpackSigned(token) * multiplier) + guess);
 
     /// <summary>
+    /// Gets or sets, on the current thread, the nodes copied for the channels (<see cref="Specialize"/>): the tests use it to
+    /// check that a tree is not copied for the channels that have fewer samples than it has nodes.
+    /// </summary>
+    internal static long CopiedNodesOnCurrentThread
+    {
+        get => s_copiedNodes;
+        set => s_copiedNodes = value;
+    }
+
+    [ThreadStatic]
+    private static long s_copiedNodes;
+
+    /// <summary>
     /// Copies the part of a tree that the samples of one channel of one sub-bitstream can reach: the decisions on the two
     /// properties that are constant for them (the channel and the sub-bitstream) are replaced with the child they select.
     /// </summary>
@@ -1376,6 +1389,7 @@ internal static class JpegXlModularDecoder
             destination[i] = node;
         }
 
+        s_copiedNodes += count;
         return count;
 
         static int Resolve(ReadOnlySpan<JpegXlMaTreeNode> source, int index, int channelIndex, int streamIndex)

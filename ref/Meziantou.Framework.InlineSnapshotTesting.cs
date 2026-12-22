@@ -61,7 +61,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting
         public static Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder WithSettings(System.Action<Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings>? configure) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Method)]
+    [System.AttributeUsage(System.AttributeTargets.Method /* 64 */)]
     public sealed class InlineSnapshotAssertionAttribute : System.Attribute
     {
         public string ParameterName { get => throw null; }
@@ -70,6 +70,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting
 
     public sealed class InlineSnapshotAssertionException : Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotException
     {
+        public InlineSnapshotAssertionException() { }
         public InlineSnapshotAssertionException(string message) { }
         public InlineSnapshotAssertionException(string message, System.Exception innerException) { }
     }
@@ -85,6 +86,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting
 
     public class InlineSnapshotException : System.Exception
     {
+        public InlineSnapshotException() { }
         public InlineSnapshotException(string message) { }
         public InlineSnapshotException(string? message, System.Exception? innerException) { }
     }
@@ -227,6 +229,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting.Serialization
 
     public sealed class JsonSnapshotSerializer : Meziantou.Framework.InlineSnapshotTesting.Serialization.SnapshotSerializer
     {
+        public JsonSnapshotSerializer() { }
         public JsonSnapshotSerializer(System.Text.Json.JsonSerializerOptions options) { }
         public override string Serialize(object? value) => throw null;
     }

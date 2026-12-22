@@ -8,6 +8,9 @@ namespace Meziantou.Framework.PublicApiGenerator;
 
 internal sealed partial class PublicApiMetadataReader
 {
+    // An invalid type can inherit from itself
+    private const int MaxBaseTypeDepth = 256;
+
     private const string NullableAttributeFullName = "System.Runtime.CompilerServices.NullableAttribute";
     private const string NullableContextAttributeFullName = "System.Runtime.CompilerServices.NullableContextAttribute";
     private const string TupleElementNamesAttributeFullName = "System.Runtime.CompilerServices.TupleElementNamesAttribute";
@@ -89,7 +92,7 @@ internal sealed partial class PublicApiMetadataReader
     private bool IsNonPublicFieldOrProperty(TypeDefinitionHandle typeDefinitionHandle, string memberName)
     {
         var handle = (EntityHandle)typeDefinitionHandle;
-        while (TryGetDefinitionInAssembly(handle, out var currentHandle))
+        for (var depth = 0; depth < MaxBaseTypeDepth && TryGetDefinitionInAssembly(handle, out var currentHandle); depth++)
         {
             var typeDefinition = _metadataReader.GetTypeDefinition(currentHandle);
             var isFound = false;
@@ -164,7 +167,7 @@ internal sealed partial class PublicApiMetadataReader
     private static string GetAttributeSortText(PublicApiAttribute attribute)
     {
         var writer = new DeclarationWriter("\n", textOnly: true);
-        CSharpCompilableFormatter.WriteAttributeContent(writer, attribute);
+        CSharpCompilableFormatter.Unscoped.WriteAttributeContent(writer, attribute);
         return writer.GetText();
     }
 
@@ -190,12 +193,7 @@ internal sealed partial class PublicApiMetadataReader
 
     private bool TryDecodeAttributeArguments(CustomAttribute attribute, out ImmutableArray<PublicApiAttributeArgument> constructorArguments, out ImmutableArray<PublicApiAttributeNamedArgument> namedArguments)
     {
-        CustomAttributeValue<RawType> value;
-        try
-        {
-            value = attribute.DecodeValue(_typeProvider);
-        }
-        catch (BadImageFormatException)
+        if (!_customAttributeDecoder.TryDecode(attribute, out var value))
         {
             constructorArguments = [];
             namedArguments = [];
@@ -214,9 +212,6 @@ internal sealed partial class PublicApiMetadataReader
 
     private PublicApiAttributeArgument ConvertAttributeArgument(CustomAttributeTypedArgument<RawType> argument)
     {
-        if (argument.Value is CustomAttributeTypedArgument<RawType> boxedValue)
-            return ConvertAttributeArgument(boxedValue);
-
         var type = TypeReferenceBuilder.Build(argument.Type);
         switch (argument.Value)
         {
@@ -230,7 +225,7 @@ internal sealed partial class PublicApiMetadataReader
         if (argument.Type is RawType.Array)
             return new PublicApiAttributeArgument(type, PublicApiAttributeArgumentKind.Array, value: null);
 
-        if (_typeProvider.IsSystemType(argument.Type))
+        if (argument.Type is RawType.Named namedType && namedType.IsSystemType("Type"))
             return new PublicApiAttributeArgument(type, PublicApiAttributeArgumentKind.Type, value: null);
 
         if (argument.Value is not null && GetTypeDefinition(argument.Type) is { } definition && IsEnumType(definition))
@@ -271,14 +266,25 @@ internal sealed partial class PublicApiMetadataReader
         if (!EnumMetadata.TryGetValueBits(value, out var valueBits))
             return [];
 
-        EnumMetadata? enumMetadata = null;
-        if (TryGetTypeDefinition(enumType, out var typeDefinitionHandle))
+        var key = (enumType.AssemblyName, enumType.FullName);
+        if (!_enums.TryGetValue(key, out var enumMetadata))
         {
-            enumMetadata = EnumMetadata.Create(_metadataReader, typeDefinitionHandle);
+            enumMetadata = FindTypeDefinition(enumType) is { } definition ? EnumMetadata.Create(definition.Module.Reader, definition.Handle) : null;
+            _enums.Add(key, enumMetadata);
         }
 
-        enumMetadata ??= EnumMetadata.FromReferencedAssembly(_assemblyDirectory, enumType.AssemblyName, enumType.FullName);
         return enumMetadata?.GetMemberNames(valueBits) ?? [];
+    }
+
+    // Finds a type declared in the assembly, or in an assembly it references
+    private (MetadataModule Module, TypeDefinitionHandle Handle)? FindTypeDefinition(RawType.Named type)
+    {
+        if (TryGetTypeDefinition(type, out var typeDefinitionHandle))
+            return (_assemblyResolver.MainModule, typeDefinitionHandle);
+
+        // The name of a type serialized in an attribute has no assembly when the type is declared in the assembly, or in the core library
+        var assemblyName = type.AssemblyName ?? _coreLibraryName;
+        return assemblyName is null ? null : _assemblyResolver.FindType(assemblyName, type.FullName);
     }
 
     // A constant of an enum type, or of a nullable enum type, is stored as its underlying value.
@@ -298,30 +304,14 @@ internal sealed partial class PublicApiMetadataReader
             : [];
     }
 
-    private PrimitiveTypeCode GetUnderlyingEnumType(RawType type)
+    // Returns null when the enum cannot be found
+    private PrimitiveTypeCode? GetUnderlyingEnumType(RawType type)
     {
-        _enumUnderlyingTypes ??= BuildEnumUnderlyingTypeMap();
-        return GetTypeDefinition(type) is { } definition && _enumUnderlyingTypes.TryGetValue(definition.FullName, out var typeCode)
-            ? typeCode
-            : PrimitiveTypeCode.Int32;
-    }
+        if (GetTypeDefinition(type) is not { } definition || FindTypeDefinition(definition) is not { } result)
+            return null;
 
-    private Dictionary<string, PrimitiveTypeCode> BuildEnumUnderlyingTypeMap()
-    {
-        var result = new Dictionary<string, PrimitiveTypeCode>(StringComparer.Ordinal);
-        foreach (var typeDefinitionHandle in _metadataReader.TypeDefinitions)
-        {
-            var typeDefinition = _metadataReader.GetTypeDefinition(typeDefinitionHandle);
-            if (!string.Equals(GetTypeFullName(typeDefinition.BaseType), "System.Enum", StringComparison.Ordinal))
-                continue;
-
-            if (EnumMetadata.TryGetUnderlyingType(_metadataReader, typeDefinition, out var typeCode))
-            {
-                result.TryAdd(GetTypeDefinitionFullName(typeDefinitionHandle), typeCode);
-            }
-        }
-
-        return result;
+        var reader = result.Module.Reader;
+        return EnumMetadata.TryGetUnderlyingType(reader, reader.GetTypeDefinition(result.Handle), out var typeCode) ? typeCode : null;
     }
 
     private NullableMetadataInfo GetNullableMetadataInfo(
@@ -476,18 +466,13 @@ internal sealed partial class PublicApiMetadataReader
             if (!string.Equals(GetAttributeTypeFullName(attribute), DynamicAttributeFullName, StringComparison.Ordinal))
                 continue;
 
-            try
-            {
-                var value = attribute.DecodeValue(_typeProvider);
-                if (value.FixedArguments is [{ Value: ImmutableArray<CustomAttributeTypedArgument<RawType>> flags }])
-                    return [.. flags.Select(static flag => flag.Value is true)];
-
-                return [.. Enumerable.Repeat(false, dynamicIndex), true];
-            }
-            catch (BadImageFormatException)
-            {
+            if (!_customAttributeDecoder.TryDecode(attribute, out var value))
                 return default;
-            }
+
+            if (value.FixedArguments is [{ Value: ImmutableArray<CustomAttributeTypedArgument<RawType>> flags }])
+                return [.. flags.Select(static flag => flag.Value is true)];
+
+            return [.. Enumerable.Repeat(false, dynamicIndex), true];
         }
 
         return default;
@@ -506,19 +491,22 @@ internal sealed partial class PublicApiMetadataReader
             if (!string.Equals(GetAttributeTypeFullName(attribute), DecimalConstantAttributeFullName, StringComparison.Ordinal))
                 continue;
 
+            if (!_customAttributeDecoder.TryDecode(attribute, out var attributeValue))
+                return false;
+
+            var arguments = attributeValue.FixedArguments;
+            if (arguments.Length != 5 || arguments[0].Value is not byte scale || arguments[1].Value is not byte sign || arguments.Skip(2).Any(static argument => argument.Value is not (int or uint)))
+                return false;
+
             try
             {
-                var arguments = attribute.DecodeValue(_typeProvider).FixedArguments;
-                if (arguments.Length != 5 || arguments[0].Value is not byte scale || arguments[1].Value is not byte sign)
-                    return false;
-
                 var high = unchecked((int)Convert.ToInt64(arguments[2].Value, CultureInfo.InvariantCulture));
                 var middle = unchecked((int)Convert.ToInt64(arguments[3].Value, CultureInfo.InvariantCulture));
                 var low = unchecked((int)Convert.ToInt64(arguments[4].Value, CultureInfo.InvariantCulture));
                 value = new decimal(low, middle, high, sign != 0, scale);
                 return true;
             }
-            catch (Exception ex) when (ex is BadImageFormatException or ArgumentOutOfRangeException)
+            catch (ArgumentOutOfRangeException)
             {
                 return false;
             }
@@ -546,49 +534,43 @@ internal sealed partial class PublicApiMetadataReader
 
     internal static ImmutableArray<string?> DecodeTupleElementNames(BlobReader blobReader)
     {
-        try
-        {
-            if (blobReader.ReadUInt16() != 1)
-                return default;
-
-            var count = blobReader.ReadInt32();
-            if (count < 0)
-                return default;
-
-            var builder = ImmutableArray.CreateBuilder<string?>(count);
-            for (var i = 0; i < count; i++)
-            {
-                builder.Add(blobReader.ReadSerializedString());
-            }
-
-            return builder.MoveToImmutable();
-        }
-        catch (BadImageFormatException)
-        {
+        if (blobReader.ReadUInt16() != 1)
             return default;
+
+        // Each name needs at least one byte
+        var count = blobReader.ReadInt32();
+        if (count < 0 || count > blobReader.RemainingBytes)
+            throw new BadImageFormatException("The number of names of a TupleElementNamesAttribute is invalid.");
+
+        var builder = ImmutableArray.CreateBuilder<string?>(count);
+        for (var i = 0; i < count; i++)
+        {
+            builder.Add(blobReader.ReadSerializedString());
         }
+
+        return builder.MoveToImmutable();
     }
 
     private object? DecodeConstantValue(Constant constant)
     {
-        var value = _metadataReader.GetBlobBytes(constant.Value);
-        var span = value.AsSpan();
+        // The strings are read as is, as they can contain unpaired surrogates
+        var blobReader = _metadataReader.GetBlobReader(constant.Value);
         return constant.TypeCode switch
         {
             ConstantTypeCode.NullReference => null,
-            ConstantTypeCode.Boolean => span[0] != 0,
-            ConstantTypeCode.Char => (char)BinaryPrimitives.ReadUInt16LittleEndian(span),
-            ConstantTypeCode.SByte => unchecked((sbyte)span[0]),
-            ConstantTypeCode.Byte => span[0],
-            ConstantTypeCode.Int16 => BinaryPrimitives.ReadInt16LittleEndian(span),
-            ConstantTypeCode.UInt16 => BinaryPrimitives.ReadUInt16LittleEndian(span),
-            ConstantTypeCode.Int32 => BinaryPrimitives.ReadInt32LittleEndian(span),
-            ConstantTypeCode.UInt32 => BinaryPrimitives.ReadUInt32LittleEndian(span),
-            ConstantTypeCode.Int64 => BinaryPrimitives.ReadInt64LittleEndian(span),
-            ConstantTypeCode.UInt64 => BinaryPrimitives.ReadUInt64LittleEndian(span),
-            ConstantTypeCode.Single => BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(span)),
-            ConstantTypeCode.Double => BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(span)),
-            ConstantTypeCode.String => Encoding.Unicode.GetString(value),
+            ConstantTypeCode.Boolean => blobReader.ReadByte() != 0,
+            ConstantTypeCode.Char => blobReader.ReadChar(),
+            ConstantTypeCode.SByte => blobReader.ReadSByte(),
+            ConstantTypeCode.Byte => blobReader.ReadByte(),
+            ConstantTypeCode.Int16 => blobReader.ReadInt16(),
+            ConstantTypeCode.UInt16 => blobReader.ReadUInt16(),
+            ConstantTypeCode.Int32 => blobReader.ReadInt32(),
+            ConstantTypeCode.UInt32 => blobReader.ReadUInt32(),
+            ConstantTypeCode.Int64 => blobReader.ReadInt64(),
+            ConstantTypeCode.UInt64 => blobReader.ReadUInt64(),
+            ConstantTypeCode.Single => blobReader.ReadSingle(),
+            ConstantTypeCode.Double => blobReader.ReadDouble(),
+            ConstantTypeCode.String => blobReader.ReadUTF16(blobReader.RemainingBytes & ~1),
             _ => null,
         };
     }

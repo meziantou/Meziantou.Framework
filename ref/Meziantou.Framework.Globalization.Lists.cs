@@ -10,6 +10,7 @@ namespace Meziantou.Framework.Globalization
         public string Locale { get => throw null; }
         public Meziantou.Framework.Globalization.ListStyle Style { get => throw null; }
         public Meziantou.Framework.Globalization.ListType Type { get => throw null; }
+        internal ListFormatter() { }
         public string Format(System.Collections.Generic.IEnumerable<string> items) => throw null;
         public string Format(params System.ReadOnlySpan<string> items) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Globalization.ListPart> FormatToParts(System.Collections.Generic.IEnumerable<string> items) => throw null;

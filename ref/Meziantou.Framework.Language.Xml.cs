@@ -123,6 +123,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken StartQuoteToken { get => throw null; }
         public string Value { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ValueToken { get => throw null; }
+        internal XmlAttributeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlAttributeSyntax Update(Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken equalsToken, Meziantou.Framework.Language.SyntaxToken startQuoteToken, Meziantou.Framework.Language.SyntaxToken valueToken, Meziantou.Framework.Language.SyntaxToken endQuoteToken) => throw null;
@@ -141,6 +142,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken StartCDataToken { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
+        internal XmlCDataSectionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlCDataSectionSyntax Update(Meziantou.Framework.Language.SyntaxToken startCDataToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken endCDataToken) => throw null;
@@ -156,6 +158,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken StartCommentToken { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
+        internal XmlCommentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlCommentSyntax Update(Meziantou.Framework.Language.SyntaxToken startCommentToken, Meziantou.Framework.Language.SyntaxToken textToken, Meziantou.Framework.Language.SyntaxToken endCommentToken) => throw null;
@@ -176,6 +179,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken StartDeclarationToken { get => throw null; }
         public string Version { get => throw null; }
         public Meziantou.Framework.Language.Xml.XmlAttributeSyntax? VersionAttribute { get => throw null; }
+        internal XmlDeclarationSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlAttributeSyntax? GetAttribute(string name) => throw null;
@@ -192,6 +196,7 @@ namespace Meziantou.Framework.Language.Xml
     {
         public Meziantou.Framework.Language.SyntaxToken EndOfFileToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Xml.XmlNodeSyntax> Nodes { get => throw null; }
+        internal XmlDocumentSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentSyntax NormalizeWhitespace() => throw null;
@@ -210,6 +215,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken StartDocumentTypeToken { get => throw null; }
         public string? Value { get => throw null; }
+        internal XmlDocumentTypeSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlDocumentTypeSyntax Update(Meziantou.Framework.Language.SyntaxToken startDocumentTypeToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken contentToken, Meziantou.Framework.Language.SyntaxToken greaterThanToken) => throw null;
@@ -228,6 +234,7 @@ namespace Meziantou.Framework.Language.Xml
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList SkippedTokens { get => throw null; }
+        internal XmlElementEndTagSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlElementEndTagSyntax Update(Meziantou.Framework.Language.SyntaxToken lessThanSlashToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxTokenList skippedTokens, Meziantou.Framework.Language.SyntaxToken greaterThanToken) => throw null;
@@ -245,6 +252,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken LessThanToken { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
+        internal XmlElementStartTagSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlElementStartTagSyntax Update(Meziantou.Framework.Language.SyntaxToken lessThanToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxList<Meziantou.Framework.Language.Xml.XmlAttributeSyntax> attributes, Meziantou.Framework.Language.SyntaxToken greaterThanToken) => throw null;
@@ -261,6 +269,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.Xml.XmlElementEndTagSyntax? EndTag { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.Xml.XmlElementStartTagSyntax StartTag { get => throw null; }
+        internal XmlElementSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlAttributeSyntax? GetAttribute(string name) => throw null;
@@ -281,6 +290,7 @@ namespace Meziantou.Framework.Language.Xml
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken SlashGreaterThanToken { get => throw null; }
+        internal XmlEmptyElementSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlAttributeSyntax? GetAttribute(string name) => throw null;
@@ -319,6 +329,7 @@ namespace Meziantou.Framework.Language.Xml
 
     public abstract class XmlNodeSyntax : Meziantou.Framework.Language.Xml.XmlSyntaxNode
     {
+        internal XmlNodeSyntax() { }
     }
 
     public sealed class XmlProcessingInstructionSyntax : Meziantou.Framework.Language.Xml.XmlNodeSyntax
@@ -329,6 +340,7 @@ namespace Meziantou.Framework.Language.Xml
         public Meziantou.Framework.Language.SyntaxToken NameToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken StartProcessingInstructionToken { get => throw null; }
         public string Target { get => throw null; }
+        internal XmlProcessingInstructionSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlProcessingInstructionSyntax Update(Meziantou.Framework.Language.SyntaxToken startProcessingInstructionToken, Meziantou.Framework.Language.SyntaxToken nameToken, Meziantou.Framework.Language.SyntaxToken dataToken, Meziantou.Framework.Language.SyntaxToken endProcessingInstructionToken) => throw null;
@@ -344,6 +356,7 @@ namespace Meziantou.Framework.Language.Xml
     {
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTokenList Tokens { get => throw null; }
+        internal XmlSkippedTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlSkippedTextSyntax Update(Meziantou.Framework.Language.SyntaxTokenList tokens) => throw null;
@@ -353,6 +366,7 @@ namespace Meziantou.Framework.Language.Xml
     public abstract class XmlSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Language.Xml.XmlSyntaxNode? Parent { get => throw null; }
+        internal XmlSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor);
         public virtual System.Xml.XPath.XPathNavigator CreateNavigator() => throw null;
@@ -393,6 +407,7 @@ namespace Meziantou.Framework.Language.Xml
     public sealed class XmlSyntaxTree : Meziantou.Framework.Language.SyntaxTree
     {
         public override string? FilePath { get => throw null; }
+        internal XmlSyntaxTree() { }
         public override System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Diagnostic> GetDiagnostics() => throw null;
         public new Meziantou.Framework.Language.Xml.XmlDocumentSyntax GetRoot() => throw null;
         protected override Meziantou.Framework.Language.SyntaxNode GetRootCore() => throw null;
@@ -447,7 +462,7 @@ namespace Meziantou.Framework.Language.Xml
     public class XmlSyntaxWalker : Meziantou.Framework.Language.Xml.XmlSyntaxVisitor
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
-        public XmlSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public XmlSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public override void DefaultVisit(Meziantou.Framework.Language.Xml.XmlSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
         public virtual void VisitTrivia(Meziantou.Framework.Language.SyntaxTrivia trivia) { }
@@ -458,6 +473,7 @@ namespace Meziantou.Framework.Language.Xml
         public string Text { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TextToken { get => throw null; }
         public string Value { get => throw null; }
+        internal XmlTextSyntax() { }
         public override void Accept(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Language.Xml.XmlSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Language.Xml.XmlTextSyntax Update(Meziantou.Framework.Language.SyntaxToken textToken) => throw null;

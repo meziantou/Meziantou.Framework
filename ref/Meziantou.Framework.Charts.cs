@@ -203,6 +203,7 @@ namespace Meziantou.Framework.Charts
 
     public abstract class ColorScale
     {
+        internal ColorScale() { }
     }
 
     public sealed class ColorScheme
@@ -239,6 +240,7 @@ namespace Meziantou.Framework.Charts
         public System.Func<double, string>? TickFormat { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<double>? Ticks { get => throw null; set { } }
         public bool? Zero { get => throw null; set { } }
+        internal ContinuousScale() { }
     }
 
     public sealed class ContourMark<T> : Meziantou.Framework.Charts.Mark<T>
@@ -257,6 +259,7 @@ namespace Meziantou.Framework.Charts
     public abstract class Coordinates
     {
         public bool Transposed { get => throw null; set { } }
+        internal Coordinates() { }
     }
 
     public sealed class CumulativeTransform : Meziantou.Framework.Charts.Transform
@@ -395,6 +398,7 @@ namespace Meziantou.Framework.Charts
         public System.Func<Meziantou.Framework.Charts.HierarchyNode<T>, string?>? Label { get => throw null; set { } }
         public Meziantou.Framework.Charts.HierarchyNode<T> Root { get => throw null; }
         public System.Func<Meziantou.Framework.Charts.HierarchyNode<T>, string?>? Title { get => throw null; set { } }
+        internal HierarchyMark() { }
     }
 
     public sealed class HierarchyNode<T>
@@ -408,6 +412,7 @@ namespace Meziantou.Framework.Charts
         public Meziantou.Framework.Charts.HierarchyNode<T>? Parent { get => throw null; }
         public string Path { get => throw null; }
         public double Value { get => throw null; }
+        internal HierarchyNode() { }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Charts.HierarchyNode<T>> Ancestors() => throw null;
         public Meziantou.Framework.Charts.HierarchyNode<T> Count() => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Charts.HierarchyNode<T>> Descendants() => throw null;
@@ -493,6 +498,7 @@ namespace Meziantou.Framework.Charts
         public string? CssClass { get => throw null; set { } }
         public double Opacity { get => throw null; set { } }
         public bool UseSecondaryYScale { get => throw null; set { } }
+        internal Mark() { }
     }
 
     public abstract class Mark<T> : Meziantou.Framework.Charts.Mark
@@ -508,6 +514,7 @@ namespace Meziantou.Framework.Charts
         public double? StrokeWidth { get => throw null; set { } }
         public System.Func<T, string?>? Title { get => throw null; set { } }
         public Meziantou.Framework.Charts.Transform? Transform { get => throw null; set { } }
+        internal Mark() { }
     }
 
     public sealed class NetworkMark<T> : Meziantou.Framework.Charts.Mark<T>
@@ -663,6 +670,7 @@ namespace Meziantou.Framework.Charts
         public System.Collections.Generic.IReadOnlyList<double> Coefficients { get => throw null; }
         public int Degree { get => throw null; }
         public double RSquared { get => throw null; }
+        internal RegressionResult() { }
         public double Evaluate(double x) => throw null;
         public override string ToString() => throw null;
     }
@@ -688,7 +696,7 @@ namespace Meziantou.Framework.Charts
 
     public sealed class RuleXMark : Meziantou.Framework.Charts.RuleXMark<double>
     {
-        public RuleXMark(params double[] values) { }
+        public RuleXMark(params double[] values) : base(default(System.Collections.Generic.IEnumerable<double>), default(System.Func<double, object>)) { }
     }
 
     public class RuleXMark<T> : Meziantou.Framework.Charts.Mark<T>
@@ -703,7 +711,7 @@ namespace Meziantou.Framework.Charts
 
     public sealed class RuleYMark : Meziantou.Framework.Charts.RuleYMark<double>
     {
-        public RuleYMark(params double[] values) { }
+        public RuleYMark(params double[] values) : base(default(System.Collections.Generic.IEnumerable<double>), default(System.Func<double, object>)) { }
     }
 
     public class RuleYMark<T> : Meziantou.Framework.Charts.Mark<T>
@@ -740,6 +748,7 @@ namespace Meziantou.Framework.Charts
     public abstract class Scale
     {
         public bool Reverse { get => throw null; set { } }
+        internal Scale() { }
     }
 
     public sealed class SequentialColorScale : Meziantou.Framework.Charts.ColorScale
@@ -825,6 +834,7 @@ namespace Meziantou.Framework.Charts
 
     public abstract class Transform
     {
+        internal Transform() { }
     }
 
     public sealed class TreeLayout

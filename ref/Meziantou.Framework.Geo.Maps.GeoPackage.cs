@@ -13,6 +13,7 @@ namespace Meziantou.Framework.Geo.Maps.GeoPackage
     {
         public static Meziantou.Framework.Geo.Maps.GeoPackage.GeoPackageMapFormat Instance { get => throw null; }
         public override string Name { get => throw null; }
+        internal GeoPackageMapFormat() { }
         public override string GetPath(string directory, string region) => throw null;
         public override Meziantou.Framework.Geo.Maps.Map Open(string path) => throw null;
         public override bool TryGetRegion(string path, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? region) => throw null;

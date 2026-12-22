@@ -66,6 +66,7 @@ namespace Meziantou.Framework
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.TextDiffHierarchyEntry> Entries { get => throw null; }
         public bool HasDifferences { get => throw null; }
+        internal TextDiffHierarchyResult() { }
     }
 
     public enum TextDiffOperation
@@ -93,6 +94,7 @@ namespace Meziantou.Framework
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.TextDiffEntry> Entries { get => throw null; }
         public bool HasDifferences { get => throw null; }
+        internal TextDiffResult() { }
         public override string ToString() => throw null;
     }
 
@@ -108,6 +110,7 @@ namespace Meziantou.Framework
         public string OursText { get => throw null; }
         public string? Text { get => throw null; }
         public string TheirsText { get => throw null; }
+        internal TextMergeChunk() { }
         public override string ToString() => throw null;
     }
 
@@ -140,6 +143,7 @@ namespace Meziantou.Framework
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.TextMergeChunk> Chunks { get => throw null; }
         public bool HasConflicts { get => throw null; }
         public string Text { get => throw null; }
+        internal TextMergeResult() { }
         public override string ToString() => throw null;
     }
 
@@ -153,6 +157,7 @@ namespace Meziantou.Framework
     public sealed class UnifiedDiffApplyException : System.Exception
     {
         public int HunkIndex { get => throw null; }
+        public UnifiedDiffApplyException() { }
         public UnifiedDiffApplyException(string message) { }
         public UnifiedDiffApplyException(string message, System.Exception innerException) { }
     }
@@ -162,6 +167,7 @@ namespace Meziantou.Framework
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.UnifiedDiffHunk> Hunks { get => throw null; }
         public string NewFileName { get => throw null; }
         public string OldFileName { get => throw null; }
+        internal UnifiedDiffFile() { }
         public string Apply(string text) => throw null;
         public override string ToString() => throw null;
     }
@@ -174,6 +180,7 @@ namespace Meziantou.Framework
         public int OldLineCount { get => throw null; }
         public int OldStart { get => throw null; }
         public string? SectionHeading { get => throw null; }
+        internal UnifiedDiffHunk() { }
         public override string ToString() => throw null;
     }
 

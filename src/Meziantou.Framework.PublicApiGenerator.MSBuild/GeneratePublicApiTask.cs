@@ -109,38 +109,45 @@ public sealed class GeneratePublicApiTask : Microsoft.Build.Utilities.Task
             options.ExcludedAssemblyReferences.Add(pattern);
         }
 
+        try
+        {
+            GenerateFiles(assemblySources, options);
+        }
+        catch (Exception ex) when (PublicApiErrors.TryGetMessage(ex, out var message))
+        {
+            Log.LogError("{0}", message);
+        }
+
+        return !Log.HasLoggedErrors;
+    }
+
+    private void GenerateFiles(List<AssemblySource> assemblySources, PublicApiOptions options)
+    {
+        var outputPath = GetFullPath(OutputPath);
+        var files = PublicApi.Generate(assemblySources, options);
         if (options.FileLayout is PublicApiFileLayout.SingleFile)
         {
-            var files = PublicApi.Generate(assemblySources, options);
             if (files.Count != 1)
             {
                 Log.LogError("Expected a single generated file when using {0} layout.", nameof(PublicApiFileLayout.SingleFile));
-                return false;
             }
-
-            var outputFilePath = GetFullPath(OutputPath);
-            if (VerifyNoChange)
+            else if (VerifyNoChange)
             {
-                LogValidationErrors(ValidateSingleFile(files[0], outputFilePath));
-                return !Log.HasLoggedErrors;
+                LogValidationErrors(PublicApiFileSystem.ValidateFile(files[0], outputPath));
             }
-
-            outputFilePath.CreateParentDirectory();
-            File.WriteAllText(outputFilePath, files[0].Content);
-            return !Log.HasLoggedErrors;
+            else
+            {
+                PublicApiFileSystem.WriteFile(files[0], outputPath);
+            }
         }
-
-        var outputDirectoryPath = GetFullPath(OutputPath);
-        if (VerifyNoChange)
+        else if (VerifyNoChange)
         {
-            var files = PublicApi.Generate(assemblySources, options);
-            LogValidationErrors(ValidateDirectory(files, outputDirectoryPath));
-            return !Log.HasLoggedErrors;
+            LogValidationErrors(PublicApiFileSystem.ValidateDirectory(files, outputPath));
         }
-
-        Directory.CreateDirectory(outputDirectoryPath);
-        PublicApi.GenerateToDirectory(assemblySources, outputDirectoryPath, options);
-        return !Log.HasLoggedErrors;
+        else
+        {
+            PublicApiFileSystem.WriteToDirectory(files, outputPath, options.DeleteUnexpectedFiles);
+        }
     }
 
     // In multithreaded builds, tasks share the process, so the current directory is not the project directory
@@ -156,81 +163,7 @@ public sealed class GeneratePublicApiTask : Microsoft.Build.Utilities.Task
     {
         foreach (var error in errors)
         {
-            Log.LogError(error);
+            Log.LogError("{0}", error);
         }
-    }
-
-    [SuppressMessage("MSBuild.TaskAuthoring", "MSBuildTask0003", Justification = "Relative paths are resolved against ProjectDirectory, which the package targets always set. TaskEnvironment requires MSBuild 18 and the task still supports MSBuild 17.")]
-    private static List<string> ValidateSingleFile(PublicApiFile expectedFile, FullPath outputFilePath)
-    {
-        var errors = new List<string>();
-        if (!File.Exists(outputFilePath))
-        {
-            errors.Add($"Expected file '{outputFilePath}' does not exist.");
-            return errors;
-        }
-
-        var actualContent = File.ReadAllText(outputFilePath);
-        if (!AreContentsEqual(expectedFile.Content, actualContent))
-        {
-            errors.Add($"File '{outputFilePath}' is out of date.");
-        }
-
-        return errors;
-    }
-
-    [SuppressMessage("MSBuild.TaskAuthoring", "MSBuildTask0003", Justification = "Relative paths are resolved against ProjectDirectory, which the package targets always set. TaskEnvironment requires MSBuild 18 and the task still supports MSBuild 17.")]
-    private static List<string> ValidateDirectory(IReadOnlyList<PublicApiFile> expectedFiles, FullPath outputDirectoryPath)
-    {
-        var errors = new List<string>();
-        var comparer = GetRelativePathComparer();
-        var expectedFilesByRelativePath = expectedFiles
-            .GroupBy(file => file.RelativePath, comparer)
-            .ToDictionary(group => group.Key, group => group.Last(), comparer);
-
-        foreach (var expectedFile in expectedFilesByRelativePath.Values)
-        {
-            var outputFilePath = outputDirectoryPath / expectedFile.RelativePath;
-            if (!File.Exists(outputFilePath))
-            {
-                errors.Add($"Expected file '{outputFilePath}' does not exist.");
-                continue;
-            }
-
-            var actualContent = File.ReadAllText(outputFilePath);
-            if (!AreContentsEqual(expectedFile.Content, actualContent))
-            {
-                errors.Add($"File '{outputFilePath}' is out of date.");
-            }
-        }
-
-        if (Directory.Exists(outputDirectoryPath))
-        {
-            foreach (var outputFilePath in Directory.EnumerateFiles(outputDirectoryPath, "*", SearchOption.AllDirectories).Select(FullPath.FromPath))
-            {
-                var relativePath = outputFilePath.MakePathRelativeTo(outputDirectoryPath);
-                if (!expectedFilesByRelativePath.ContainsKey(relativePath))
-                {
-                    errors.Add($"Unexpected file '{outputFilePath}' exists in the output directory.");
-                }
-            }
-        }
-
-        return errors;
-    }
-
-    private static bool AreContentsEqual(string expected, string actual)
-    {
-        return string.Equals(NormalizeLineEndings(expected), NormalizeLineEndings(actual), StringComparison.Ordinal);
-    }
-
-    private static string NormalizeLineEndings(string value)
-    {
-        return value.ReplaceLineEndings("\n");
-    }
-
-    private static StringComparer GetRelativePathComparer()
-    {
-        return OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
     }
 }

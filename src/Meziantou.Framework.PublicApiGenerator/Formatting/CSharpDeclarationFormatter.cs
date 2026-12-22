@@ -169,7 +169,7 @@ internal sealed class CSharpDeclarationFormatter
                 break;
         }
 
-        writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(type.Name), symbol: type);
+        writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeTypeName(type.Name), symbol: type);
         WriteGenericParameterList(writer, type.GenericParameters);
         if (type.TypeKind == PublicApiTypeKind.Delegate)
         {
@@ -226,6 +226,19 @@ internal sealed class CSharpDeclarationFormatter
             WriteKeyword(writer, "new");
         }
 
+        if (CSharpSyntaxFacts.TryGetFixedBuffer(field, out var bufferElementType, out var bufferLength))
+        {
+            WriteKeyword(writer, "unsafe");
+            WriteKeyword(writer, "fixed");
+            WriteTypeReference(writer, bufferElementType);
+            writer.Space();
+            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(field.Name), symbol: field);
+            writer.Punctuation("[");
+            writer.Write(PublicApiDeclarationSegmentKind.NumericLiteral, bufferLength.ToString(CultureInfo.InvariantCulture));
+            writer.Punctuation("]");
+            return;
+        }
+
         if (field.IsConst)
         {
             WriteKeyword(writer, "const");
@@ -278,11 +291,7 @@ internal sealed class CSharpDeclarationFormatter
         WriteRefKind(writer, property.RefKind, isReturn: true);
         WriteTypeReference(writer, property.Type);
         writer.Space();
-        if (property.IsExplicitInterfaceImplementation)
-        {
-            WriteExplicitInterfaceName(writer, property);
-        }
-
+        WriteExplicitInterfaceName(writer, property);
         if (property.IsIndexer)
         {
             writer.Write(PublicApiDeclarationSegmentKind.Identifier, "this", symbol: property);
@@ -290,7 +299,7 @@ internal sealed class CSharpDeclarationFormatter
         }
         else
         {
-            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(property.Name)), symbol: property);
+            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(property)), symbol: property);
         }
 
         writer.Space();
@@ -332,12 +341,8 @@ internal sealed class CSharpDeclarationFormatter
         WriteKeyword(writer, "event");
         WriteTypeReference(writer, @event.Type);
         writer.Space();
-        if (@event.IsExplicitInterfaceImplementation)
-        {
-            WriteExplicitInterfaceName(writer, @event);
-        }
-
-        writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(@event.Name)), symbol: @event);
+        WriteExplicitInterfaceName(writer, @event);
+        writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(@event)), symbol: @event);
     }
 
     private void WriteMethod(DeclarationWriter writer, PublicApiMethod method)
@@ -348,7 +353,7 @@ internal sealed class CSharpDeclarationFormatter
         if (method.MethodKind == PublicApiMethodKind.Destructor)
         {
             writer.Punctuation("~");
-            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(declaringType.Name), symbol: method);
+            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeTypeName(declaringType.Name), symbol: method);
             writer.Punctuation("()");
             return;
         }
@@ -356,17 +361,23 @@ internal sealed class CSharpDeclarationFormatter
         WriteMemberModifiers(writer, method, method.IsReadOnly);
         if (method.MethodKind == PublicApiMethodKind.Constructor)
         {
-            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(declaringType.Name), symbol: method);
+            writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeTypeName(declaringType.Name), symbol: method);
             WriteParameterList(writer, method.Parameters, "(", ")", method.Assembly);
             return;
         }
 
-        var operatorToken = GetOperatorToken(method);
-        if (method.MethodKind == PublicApiMethodKind.Conversion && operatorToken is not null)
+        var isChecked = false;
+
+        // Static classes cannot declare operators, except in extension blocks
+        var operatorToken = method.MethodKind is PublicApiMethodKind.Operator or PublicApiMethodKind.Conversion && (!declaringType.IsStatic || method.ExtensionBlock is not null)
+            ? CSharpSyntaxFacts.GetOperatorToken(GetSimpleMemberName(method), out isChecked)
+            : null;
+        if (operatorToken is "implicit" or "explicit")
         {
-            WriteKeyword(writer, method.Name is "op_Implicit" ? "implicit" : "explicit");
+            WriteKeyword(writer, operatorToken);
+            WriteExplicitInterfaceName(writer, method);
             WriteKeyword(writer, "operator");
-            if (method.Name is "op_CheckedExplicit")
+            if (isChecked)
             {
                 WriteKeyword(writer, "checked");
             }
@@ -377,10 +388,11 @@ internal sealed class CSharpDeclarationFormatter
         {
             WriteReturnType(writer, method);
             writer.Space();
+            WriteExplicitInterfaceName(writer, method);
             if (operatorToken is not null)
             {
                 WriteKeyword(writer, "operator");
-                if (method.Name.StartsWith("op_Checked", StringComparison.Ordinal))
+                if (isChecked)
                 {
                     WriteKeyword(writer, "checked");
                 }
@@ -389,12 +401,7 @@ internal sealed class CSharpDeclarationFormatter
             }
             else
             {
-                if (method.IsExplicitInterfaceImplementation)
-                {
-                    WriteExplicitInterfaceName(writer, method);
-                }
-
-                writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(method.Name)), symbol: method);
+                writer.Write(PublicApiDeclarationSegmentKind.Identifier, CSharpIdentifierHelper.EscapeIdentifier(GetSimpleMemberName(method)), symbol: method);
                 WriteGenericParameterList(writer, method.GenericParameters);
             }
         }
@@ -403,18 +410,11 @@ internal sealed class CSharpDeclarationFormatter
         WriteConstraints(writer, method.GenericParameters);
     }
 
-    private static string? GetOperatorToken(PublicApiMethod method)
-    {
-        // Static classes cannot declare operators, except in extension blocks
-        if (method.MethodKind is not (PublicApiMethodKind.Operator or PublicApiMethodKind.Conversion) || (method.DeclaringType!.IsStatic && method.ExtensionBlock is null))
-            return null;
-
-        var name = method.Name.StartsWith("op_Checked", StringComparison.Ordinal) ? "op_" + method.Name["op_Checked".Length..] : method.Name;
-        return CSharpSyntaxFacts.GetOperatorToken(name);
-    }
-
     private void WriteExplicitInterfaceName(DeclarationWriter writer, PublicApiMember member)
     {
+        if (!member.IsExplicitInterfaceImplementation)
+            return;
+
         if (member.ExplicitInterfaceImplementations.Length > 0)
         {
             WriteTypeReference(writer, member.ExplicitInterfaceImplementations[0].ContainingType);
@@ -430,8 +430,16 @@ internal sealed class CSharpDeclarationFormatter
         }
     }
 
-    private static string GetSimpleMemberName(string name)
+    private static string GetSimpleMemberName(PublicApiMember member)
     {
+        if (!member.IsExplicitInterfaceImplementation)
+            return member.Name;
+
+        // The name of an explicit implementation is free in metadata
+        if (member.ExplicitInterfaceImplementations is [var reference, ..])
+            return reference.Name;
+
+        var name = member.Name;
         var separatorIndex = name.LastIndexOf(".", StringComparison.Ordinal);
         return separatorIndex < 0 ? name : name[(separatorIndex + 1)..];
     }
@@ -440,6 +448,16 @@ internal sealed class CSharpDeclarationFormatter
     {
         if (member.IsExplicitInterfaceImplementation)
         {
+            if (member.IsStatic)
+            {
+                WriteKeyword(writer, "static");
+            }
+
+            if (member.IsAbstract)
+            {
+                WriteKeyword(writer, "abstract");
+            }
+
             if (member.RequiresUnsafe)
             {
                 WriteKeyword(writer, "unsafe");
@@ -449,7 +467,7 @@ internal sealed class CSharpDeclarationFormatter
         }
 
         var isInterface = member.DeclaringType!.TypeKind == PublicApiTypeKind.Interface;
-        if (!(isInterface && member.IsAbstract && !member.IsStatic))
+        if (!(isInterface && member.IsAbstract && !member.IsStatic && member.Accessibility == PublicApiAccessibility.Public))
         {
             WriteKeyword(writer, CSharpSyntaxFacts.GetAccessibilityText(member.Accessibility));
         }
@@ -473,6 +491,11 @@ internal sealed class CSharpDeclarationFormatter
             else if (member.IsStatic && member.IsVirtual)
             {
                 WriteKeyword(writer, "virtual");
+            }
+            else if (!member.IsStatic && !member.IsAbstract && !member.IsVirtual)
+            {
+                // The instance members of an interface are virtual by default
+                WriteKeyword(writer, "sealed");
             }
         }
         else if (member.IsAbstract)
@@ -601,7 +624,7 @@ internal sealed class CSharpDeclarationFormatter
                 WriteKeyword(writer, "in");
             }
 
-            writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeIdentifier(genericParameter.Name));
+            writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeTypeName(genericParameter.Name));
         });
         writer.Punctuation(">");
     }
@@ -667,7 +690,7 @@ internal sealed class CSharpDeclarationFormatter
             writer.Space();
             writer.Keyword("where");
             writer.Space();
-            writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeIdentifier(genericParameter.Name));
+            writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeTypeName(genericParameter.Name));
             writer.Space();
             writer.Punctuation(":");
             writer.Space();
@@ -684,7 +707,7 @@ internal sealed class CSharpDeclarationFormatter
                 break;
 
             case PublicApiTypeParameterReference typeParameter:
-                writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeIdentifier(typeParameter.Name), typeParameter);
+                writer.Write(PublicApiDeclarationSegmentKind.TypeParameterName, CSharpIdentifierHelper.EscapeTypeName(typeParameter.Name), typeParameter);
                 WriteNullableAnnotation(writer, type);
                 break;
 
@@ -702,23 +725,15 @@ internal sealed class CSharpDeclarationFormatter
             case PublicApiFunctionPointerTypeReference functionPointer:
                 writer.Keyword("delegate");
                 writer.Punctuation("*");
-                var callingConvention = functionPointer.CallingConvention switch
-                {
-                    PublicApiCallingConvention.Managed => null,
-                    PublicApiCallingConvention.CDecl => "Cdecl",
-                    PublicApiCallingConvention.StdCall => "Stdcall",
-                    PublicApiCallingConvention.ThisCall => "Thiscall",
-                    PublicApiCallingConvention.FastCall => "Fastcall",
-                    _ => string.Empty,
-                };
-                if (callingConvention is not null)
+                if (functionPointer.CallingConvention != PublicApiCallingConvention.Managed)
                 {
                     writer.Space();
                     writer.Keyword("unmanaged");
-                    if (callingConvention.Length > 0)
+                    var callingConventions = CSharpSyntaxFacts.GetCallingConventionNames(functionPointer);
+                    if (!callingConventions.IsEmpty)
                     {
                         writer.Punctuation("[");
-                        writer.Write(PublicApiDeclarationSegmentKind.Text, callingConvention);
+                        writer.Write(PublicApiDeclarationSegmentKind.Text, string.Join(", ", callingConventions));
                         writer.Punctuation("]");
                     }
                 }
@@ -776,11 +791,11 @@ internal sealed class CSharpDeclarationFormatter
         {
             WriteNamedTypeReference(writer, type.ContainingType);
             writer.Punctuation(".");
-            writer.Write(PublicApiDeclarationSegmentKind.TypeName, CSharpIdentifierHelper.EscapeIdentifier(type.Name), type);
+            writer.Write(PublicApiDeclarationSegmentKind.TypeName, CSharpIdentifierHelper.EscapeTypeName(type.Name), type);
         }
         else
         {
-            var name = _options.QualifyTypeNames && type.Namespace.Length > 0 ? type.Namespace + "." + CSharpIdentifierHelper.EscapeIdentifier(type.Name) : CSharpIdentifierHelper.EscapeIdentifier(type.Name);
+            var name = _options.QualifyTypeNames && type.Namespace.Length > 0 ? CSharpIdentifierHelper.EscapeNamespace(type.Namespace) + "." + CSharpIdentifierHelper.EscapeTypeName(type.Name) : CSharpIdentifierHelper.EscapeTypeName(type.Name);
             writer.Write(PublicApiDeclarationSegmentKind.TypeName, name, type);
         }
 
@@ -826,9 +841,8 @@ internal sealed class CSharpDeclarationFormatter
                 return;
             }
 
-            writer.Punctuation("(");
-            WriteTypeReference(writer, enumType);
-            writer.Punctuation(")");
+            WriteEnumCast(writer, enumType, value);
+            return;
         }
 
         var text = CSharpLiteralFormatter.Format(value);
@@ -840,6 +854,14 @@ internal sealed class CSharpDeclarationFormatter
         };
 
         writer.Write(kind, text);
+    }
+
+    private void WriteEnumCast(DeclarationWriter writer, PublicApiTypeReference enumType, object value)
+    {
+        writer.Punctuation("(");
+        WriteTypeReference(writer, enumType);
+        writer.Punctuation(")");
+        writer.Write(PublicApiDeclarationSegmentKind.NumericLiteral, CSharpLiteralFormatter.FormatEnumValue(value));
     }
 
     private static ImmutableArray<string> GetEnumMemberNames(PublicApiType? enumType, object value)
@@ -899,7 +921,7 @@ internal sealed class CSharpDeclarationFormatter
             return [];
 
         var filter = _options.AttributeFilter;
-        return attributes.Where(attribute => filter is null ? CSharpSyntaxFacts.IsDisplayedAttribute(attribute, PublicApiDeclarationStyle.Declaration) : filter(attribute));
+        return attributes.Where(attribute => filter is null ? CSharpSyntaxFacts.IsDisplayedAttribute(attribute) : filter(attribute));
     }
 
     public void WriteAttribute(DeclarationWriter writer, PublicApiAttribute attribute, string? target)
@@ -913,7 +935,7 @@ internal sealed class CSharpDeclarationFormatter
         }
 
         var attributeType = attribute.AttributeType;
-        var name = attributeType.Name.EndsWith("Attribute", StringComparison.Ordinal) ? attributeType.Name[..^"Attribute".Length] : attributeType.Name;
+        var name = CSharpSyntaxFacts.GetAttributeName(attributeType.Name);
         if (attributeType.ContainingType is not null)
         {
             WriteNamedTypeReference(writer, attributeType.ContainingType);
@@ -921,7 +943,7 @@ internal sealed class CSharpDeclarationFormatter
         }
         else if (_options.QualifyTypeNames && attributeType.Namespace.Length > 0)
         {
-            name = attributeType.Namespace + "." + name;
+            name = CSharpIdentifierHelper.EscapeNamespace(attributeType.Namespace) + "." + name;
         }
 
         writer.Write(PublicApiDeclarationSegmentKind.TypeName, name, attributeType);
@@ -945,7 +967,7 @@ internal sealed class CSharpDeclarationFormatter
             foreach (var argument in attribute.NamedArguments)
             {
                 WriteSeparator(writer, ref isFirst);
-                writer.Write(PublicApiDeclarationSegmentKind.MemberName, argument.Name);
+                writer.Write(PublicApiDeclarationSegmentKind.MemberName, CSharpIdentifierHelper.EscapeIdentifier(argument.Name));
                 WriteAssignment(writer);
                 WriteAttributeArgument(writer, argument.Value);
             }
@@ -995,15 +1017,12 @@ internal sealed class CSharpDeclarationFormatter
                 {
                     WriteTypeReference(writer, argument.Type);
                     writer.Punctuation(".");
-                    writer.Write(PublicApiDeclarationSegmentKind.MemberName, memberName);
+                    writer.Write(PublicApiDeclarationSegmentKind.MemberName, CSharpIdentifierHelper.EscapeIdentifier(memberName));
                 }, separator: " | ");
                 break;
 
             case PublicApiAttributeArgumentKind.Enum:
-                writer.Punctuation("(");
-                WriteTypeReference(writer, argument.Type);
-                writer.Punctuation(")");
-                WriteConstant(writer, argument.Value, type: null, assembly: null);
+                WriteEnumCast(writer, argument.Type, argument.Value);
                 break;
 
             default:

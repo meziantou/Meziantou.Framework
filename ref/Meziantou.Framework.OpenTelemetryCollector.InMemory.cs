@@ -46,20 +46,24 @@ namespace Meziantou.Framework.OpenTelemetryCollector.InMemory
         public Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryItemType ItemType { get => throw null; }
         public string Method { get => throw null; }
         public System.DateTimeOffset ReceivedAt { get => throw null; }
+        internal OpenTelemetryItem() { }
     }
 
     public sealed class OpenTelemetryLogsItem : Meziantou.Framework.OpenTelemetryCollector.InMemory.OpenTelemetryItem
     {
         public OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest Request { get => throw null; }
+        internal OpenTelemetryLogsItem() { }
     }
 
     public sealed class OpenTelemetryMetricsItem : Meziantou.Framework.OpenTelemetryCollector.InMemory.OpenTelemetryItem
     {
         public OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest Request { get => throw null; }
+        internal OpenTelemetryMetricsItem() { }
     }
 
     public sealed class OpenTelemetryTracesItem : Meziantou.Framework.OpenTelemetryCollector.InMemory.OpenTelemetryItem
     {
         public OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest Request { get => throw null; }
+        internal OpenTelemetryTracesItem() { }
     }
 }

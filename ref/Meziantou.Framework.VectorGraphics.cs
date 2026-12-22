@@ -11,6 +11,7 @@ namespace Meziantou.Framework.VectorGraphics
     {
         public static Meziantou.Framework.VectorGraphics.AfmTextMeasurer Default { get => throw null; }
         public string FontFamily { get => throw null; }
+        internal AfmTextMeasurer() { }
         public Meziantou.Framework.VectorGraphics.TextMetrics Measure(string text, Meziantou.Framework.VectorGraphics.SceneFont font) => throw null;
     }
 
@@ -19,6 +20,7 @@ namespace Meziantou.Framework.VectorGraphics
         public static Meziantou.Framework.VectorGraphics.ContextPaint Fill { get => throw null; }
         public bool IsStroke { get => throw null; }
         public static Meziantou.Framework.VectorGraphics.ContextPaint Stroke { get => throw null; }
+        internal ContextPaint() { }
     }
 
     public sealed class FontFaceTextMeasurer : Meziantou.Framework.VectorGraphics.ITextMeasurer
@@ -57,6 +59,7 @@ namespace Meziantou.Framework.VectorGraphics
     public sealed class PathBuilder
     {
         public bool IsEmpty { get => throw null; }
+        public PathBuilder() { }
         public PathBuilder(int capacity) { }
         public Meziantou.Framework.VectorGraphics.PathBuilder AddCircle(double centerX, double centerY, double radius) => throw null;
         public Meziantou.Framework.VectorGraphics.PathBuilder AddEllipse(double centerX, double centerY, double radiusX, double radiusY) => throw null;
@@ -112,6 +115,7 @@ namespace Meziantou.Framework.VectorGraphics
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.PathCommand> Commands { get => throw null; }
         public bool IsEmpty { get => throw null; }
+        internal PathData() { }
         public double GetLength() => throw null;
         public Meziantou.Framework.VectorGraphics.PathPoint GetPointAtLength(double distance) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.PathPoint> GetVertices() => throw null;
@@ -426,6 +430,7 @@ namespace Meziantou.Framework.VectorGraphics
         public double Opacity { get => throw null; set { } }
         public string? Tooltip { get => throw null; set { } }
         public Meziantou.Framework.VectorGraphics.SceneTransform? Transform { get => throw null; set { } }
+        internal SceneElement() { }
         public Meziantou.Framework.VectorGraphics.SceneBounds? GetBounds(System.Func<Meziantou.Framework.VectorGraphics.SceneText, Meziantou.Framework.VectorGraphics.SceneBounds?> measureText, bool applyClips = true) => throw null;
         public static bool IsValidDataAttributeName([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? name) => throw null;
         public static bool IsValidId([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? id) => throw null;
@@ -441,6 +446,7 @@ namespace Meziantou.Framework.VectorGraphics
 
     public abstract class SceneFilter
     {
+        internal SceneFilter() { }
     }
 
     public enum SceneFilterColorSpace
@@ -497,6 +503,7 @@ namespace Meziantou.Framework.VectorGraphics
     {
         public Meziantou.Framework.VectorGraphics.SceneFilterColorSpace ColorSpace { get => throw null; init { } }
         public Meziantou.Framework.VectorGraphics.SceneBounds? Subregion { get => throw null; init { } }
+        internal SceneFilterPrimitive() { }
     }
 
     public sealed class SceneFloodPrimitive : Meziantou.Framework.VectorGraphics.SceneFilterPrimitive
@@ -554,6 +561,7 @@ namespace Meziantou.Framework.VectorGraphics
         public double UnderlinePosition { get => throw null; }
         public double UnderlineThickness { get => throw null; }
         public int Weight { get => throw null; }
+        internal SceneFontFace() { }
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.SceneFontFace> Load(System.IO.Stream stream) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.SceneFontFace> Load(System.ReadOnlySpan<byte> data) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.SceneFontFace> Load(string path) => throw null;
@@ -594,6 +602,7 @@ namespace Meziantou.Framework.VectorGraphics
         public Meziantou.Framework.VectorGraphics.SceneGradientSpread Spread { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.SceneGradientStop> Stops { get => throw null; }
         public Meziantou.Framework.VectorGraphics.SceneTransform? Transform { get => throw null; init { } }
+        internal SceneGradientPaint() { }
     }
 
     public enum SceneGradientSpread
@@ -653,6 +662,7 @@ namespace Meziantou.Framework.VectorGraphics
 
     public abstract class SceneLightSource
     {
+        internal SceneLightSource() { }
     }
 
     public sealed class SceneLine : Meziantou.Framework.VectorGraphics.SceneShape
@@ -747,6 +757,7 @@ namespace Meziantou.Framework.VectorGraphics
 
     public abstract class ScenePaint
     {
+        internal ScenePaint() { }
         public static implicit operator Meziantou.Framework.VectorGraphics.ScenePaint(Meziantou.Framework.VectorGraphics.SceneColor color) => throw null;
     }
 
@@ -800,6 +811,7 @@ namespace Meziantou.Framework.VectorGraphics
         public System.Collections.Generic.IReadOnlyList<double>? StrokeDashArray { get => throw null; set { } }
         public double StrokeDashOffset { get => throw null; set { } }
         public double StrokeWidth { get => throw null; set { } }
+        internal SceneShape() { }
     }
 
     public sealed class SceneSpecularLightingPrimitive : Meziantou.Framework.VectorGraphics.SceneFilterPrimitive
@@ -935,6 +947,7 @@ namespace Meziantou.Framework.VectorGraphics
         public double Offset { get => throw null; }
         public double Slope { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<double> Values { get => throw null; }
+        internal SceneTransferFunction() { }
         public static Meziantou.Framework.VectorGraphics.SceneTransferFunction CreateDiscrete(params System.ReadOnlySpan<double> values) => throw null;
         public static Meziantou.Framework.VectorGraphics.SceneTransferFunction CreateGamma(double amplitude, double exponent, double offset) => throw null;
         public static Meziantou.Framework.VectorGraphics.SceneTransferFunction CreateLinear(double slope, double intercept) => throw null;

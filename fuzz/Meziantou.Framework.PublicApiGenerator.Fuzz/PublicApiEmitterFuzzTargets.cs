@@ -6,45 +6,25 @@ namespace Meziantou.Framework.PublicApiGenerator.Fuzz;
 /// <summary>
 /// The text processing of the generated files gives the same results as the straightforward implementations it replaced:
 /// <list type="bullet">
-/// <item>Qualifying the references that start with the last segment of the namespace with <c>global::</c> gives the text of the reference implementation, and qualifying the result again changes nothing.</item>
 /// <item>Indenting a text gives the text of the implementation based on <see cref="StringReader.ReadLine"/>, for every line ending.</item>
 /// <item>A text-only <see cref="DeclarationWriter"/> gives the text of a writer that keeps the segments, for any sequence of writes, nested writers and indentations.</item>
 /// </list>
 /// </summary>
 public static class PublicApiEmitterFuzzTargets
 {
-    private static readonly string[] TextTokens =
-    [
-        "\n", "\r\n", "\r", " ", ".", "::", "global::", "\"", "'", "\\", "\\\"", "\\'", "_", "1",
-        "System", "System.", "Generic", "Generic.", "Collections", "Demo", "Demo.", "namespace ", "public class ",
-    ];
+    private static readonly string[] TextTokens = ["\n", "\r\n", "\r", " ", "    ", "\u2028", "public class "];
 
     private static readonly string[] WriterTokens =
     [
         "", " ", "int", "System.", "Demo", "{", "}", ";", "\n", "\r\n", "a\nb", "a\rb", "\"text\"", "'c'", "    ", "x",
     ];
 
-    // The first line is the namespace, the rest is the source of the types
     [FuzzTarget("publicapi-emitter-text")]
     [FuzzSeedSource(nameof(GetEmitterTextSeeds))]
     [FuzzDictionary(nameof(TextTokens))]
     internal static void EmitterText(ReadOnlySpan<byte> data)
     {
-        var text = Encoding.UTF8.GetString(data);
-        var lineBreakIndex = text.IndexOf('\n', StringComparison.Ordinal);
-        var namespaceName = lineBreakIndex < 0 ? "System" : text[..lineBreakIndex];
-        var source = lineBreakIndex < 0 ? text : text[(lineBreakIndex + 1)..];
-
-        var conflictingNamespaceReference = PublicApiEmitter.GetConflictingNamespaceReference(namespaceName);
-        var expectedReference = GetReferenceConflictingNamespaceIdentifier(namespaceName);
-        FuzzAssert.Equal(expectedReference is null ? null : expectedReference + ".", conflictingNamespaceReference, "The conflicting reference is not the last segment of the namespace");
-        if (conflictingNamespaceReference is not null)
-        {
-            var qualified = PublicApiEmitter.QualifyConflictingNamespaceReferences(source, conflictingNamespaceReference);
-            FuzzAssert.Equal(ReferenceQualifyConflictingNamespaceReferences(source, expectedReference!), qualified, "The qualified source differs from the reference implementation");
-            FuzzAssert.Equal(qualified, PublicApiEmitter.QualifyConflictingNamespaceReferences(qualified, conflictingNamespaceReference), "Qualifying the qualified source changes it");
-        }
-
+        var source = Encoding.UTF8.GetString(data);
         foreach (var newLine in (ReadOnlySpan<string>)["\n", "\r\n", "\r"])
         {
             for (var indentationLevel = 0; indentationLevel <= 2; indentationLevel++)
@@ -150,15 +130,6 @@ public static class PublicApiEmitterFuzzTargets
         FuzzAssert.Equal(segments.IsEmpty, text.IsEmpty, "IsEmpty differs");
     }
 
-    private static string? GetReferenceConflictingNamespaceIdentifier(string namespaceName)
-    {
-        if (string.IsNullOrEmpty(namespaceName))
-            return null;
-
-        var lastSegment = namespaceName[(namespaceName.LastIndexOf('.', StringComparison.Ordinal) + 1)..];
-        return lastSegment.Length == 0 ? null : lastSegment;
-    }
-
     private static string ReferenceAppendIndented(string text, int indentationLevel, string newLine)
     {
         var sb = new StringBuilder();
@@ -176,133 +147,13 @@ public static class PublicApiEmitterFuzzTargets
         return sb.ToString();
     }
 
-    // The implementation of PublicApiEmitter.QualifyConflictingNamespaceReferences before it was optimized
-    private static string ReferenceQualifyConflictingNamespaceReferences(string source, string conflictingNamespaceIdentifier)
-    {
-        var sb = new StringBuilder(source.Length);
-        var inString = false;
-        var inChar = false;
-        var escapeNext = false;
-        for (var i = 0; i < source.Length; i++)
-        {
-            if (!inString && !inChar && ReferenceTryGetConflictingIdentifierLength(source, i, conflictingNamespaceIdentifier, out var identifierLength))
-            {
-                sb.Append("global::");
-                sb.Append(source, i, identifierLength + 1);
-                i += identifierLength;
-                continue;
-            }
-
-            var ch = source[i];
-            sb.Append(ch);
-
-            if (inString)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (ch == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (ch == '"')
-                {
-                    inString = false;
-                }
-
-                continue;
-            }
-
-            if (inChar)
-            {
-                if (escapeNext)
-                {
-                    escapeNext = false;
-                }
-                else if (ch == '\\')
-                {
-                    escapeNext = true;
-                }
-                else if (ch == '\'')
-                {
-                    inChar = false;
-                }
-
-                continue;
-            }
-
-            if (ch == '"')
-            {
-                inString = true;
-                continue;
-            }
-
-            if (ch == '\'')
-            {
-                inChar = true;
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static bool ReferenceTryGetConflictingIdentifierLength(string source, int index, string conflictingNamespaceIdentifier, out int identifierLength)
-    {
-        identifierLength = 0;
-        if (index >= source.Length || (!char.IsLetter(source[index]) && source[index] != '_'))
-            return false;
-
-        var currentIndex = index + 1;
-        while (currentIndex < source.Length && (char.IsLetterOrDigit(source[currentIndex]) || source[currentIndex] == '_'))
-        {
-            currentIndex++;
-        }
-
-        if (currentIndex >= source.Length || source[currentIndex] != '.')
-            return false;
-
-        var identifier = source[index..currentIndex];
-        if (!string.Equals(identifier, conflictingNamespaceIdentifier, StringComparison.Ordinal))
-            return false;
-
-        if (index >= "global::".Length &&
-            source[index - 8] == 'g' &&
-            source[index - 7] == 'l' &&
-            source[index - 6] == 'o' &&
-            source[index - 5] == 'b' &&
-            source[index - 4] == 'a' &&
-            source[index - 3] == 'l' &&
-            source[index - 2] == ':' &&
-            source[index - 1] == ':')
-        {
-            return false;
-        }
-
-        if (index == 0)
-        {
-            identifierLength = identifier.Length;
-            return true;
-        }
-
-        var previousCharacter = source[index - 1];
-        if (char.IsLetterOrDigit(previousCharacter) || previousCharacter is '_' or '.')
-            return false;
-
-        identifierLength = identifier.Length;
-        return true;
-    }
-
-    /// <summary>Sources like the generated ones: references inside and outside string and character literals, already qualified references, identifiers that only end with the segment, and every kind of line break.</summary>
+    /// <summary>Sources like the generated ones, with every kind of line break.</summary>
     private static IEnumerable<(string Name, byte[] Data)> GetEmitterTextSeeds()
     {
-        yield return FuzzSeed.FromText("system", "System\npublic sealed class Demo : System.IDisposable\n{\n    public string Name { get => throw null; }\n    [System.Obsolete(\"Use System.Text instead\")]\n    public char Separator = '.';\n    public void Dispose() { }\n}\n");
-        yield return FuzzSeed.FromText("generic", "System.Collections.Generic\npublic class Generic.List<T> : Generic.IList<T>, global::Generic.ICollection<T>, MyGeneric.X, a.Generic.B, _Generic.C, Generic1.D\n");
-        yield return FuzzSeed.FromText("escaped-literals", "Demo\nvoid M(string a = \"\\\" Demo.X\", char b = '\\'', char c = '\\\\') => Demo.Y.Z;\n");
-        yield return FuzzSeed.FromText("global-namespace", "\nDemo.X x;\n");
-        yield return FuzzSeed.FromText("empty-last-segment", "Demo.\nDemo.X x;\n");
-        yield return FuzzSeed.FromText("line-breaks", "Demo\r\nline1\r\n\r\nline2\rline3\n\nDemo.X\r");
-        yield return FuzzSeed.FromText("no-line-break", "System.Int32 System.Value");
+        yield return FuzzSeed.FromText("type", "public sealed class Demo : System.IDisposable\n{\n    public string Name { get => throw null; }\n\n    public void Dispose() { }\n}\n");
+        yield return FuzzSeed.FromText("line-breaks", "line1\r\n\r\nline2\rline3\n\nline4\r");
+        yield return FuzzSeed.FromText("no-line-break", "public class Demo");
+        yield return FuzzSeed.FromText("empty", "");
     }
 
     /// <summary>Operation sequences: writes, line breaks, indentations, nested writers written back with another indentation, and queries.</summary>

@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Collections.Concurrent
         public int Count { get => throw null; }
         public bool IsEmpty { get => throw null; }
         public bool IsReadOnly { get => throw null; }
+        public ConcurrentHashSet() { }
         public ConcurrentHashSet(System.Collections.Generic.IEqualityComparer<T> equalityComparer) { }
         public bool Add(T value) => throw null;
         void System.Collections.Generic.ICollection<T>.Add(T item) { }
@@ -54,6 +55,7 @@ namespace Meziantou.Framework.Collections.Concurrent
         object? System.Collections.IList.this[int index] { get => throw null; set { } }
         public bool SupportRangeNotifications { get => throw null; set { } }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        public ConcurrentObservableCollection() { }
         public ConcurrentObservableCollection(System.Threading.SynchronizationContext synchronizationContext) { }
         public void Add(T item) { }
         int System.Collections.IList.Add(object? value) => throw null;
@@ -94,6 +96,7 @@ namespace Meziantou.Framework.Collections.Concurrent
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
         public T this[int index] { get => throw null; set { } }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        public SynchronizedList() { }
         public SynchronizedList(System.Collections.Generic.IEnumerable<T>? items = null) { }
         public SynchronizedList(System.ReadOnlySpan<T> items) { }
         public SynchronizedList(int capacity) { }
@@ -128,6 +131,7 @@ namespace Meziantou.Framework.Threading
     [System.Diagnostics.DebuggerDisplay("Signaled: {_signaled}")]
     public sealed class AsyncLock
     {
+        public AsyncLock() { }
         public AsyncLock(bool allowInliningAwaiters) { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.Threading.AsyncLock.AsyncLockLease> LockAsync() => throw null;
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.Threading.AsyncLock.AsyncLockLease> LockAsync(System.Threading.CancellationToken cancellationToken) => throw null;
@@ -152,6 +156,7 @@ namespace Meziantou.Framework.Threading
 
     public sealed class KeyedAsyncLock<TKey> where TKey : notnull
     {
+        public KeyedAsyncLock() { }
         public KeyedAsyncLock(System.Collections.Generic.IEqualityComparer<TKey>? comparer) { }
         public System.Threading.Tasks.ValueTask<Meziantou.Framework.Threading.KeyedAsyncLock<TKey>.KeyedAsyncLockLease> LockAsync(TKey key, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public readonly struct KeyedAsyncLockLease : System.IDisposable
@@ -162,6 +167,7 @@ namespace Meziantou.Framework.Threading
 
     public sealed class KeyedLock<TKey> where TKey : notnull
     {
+        public KeyedLock() { }
         public KeyedLock(System.Collections.Generic.IEqualityComparer<TKey>? comparer) { }
         public System.IDisposable Lock(TKey key) => throw null;
     }
@@ -173,6 +179,7 @@ namespace Meziantou.Framework.Threading
 
     public sealed class MixedConsumerProducerContext<T>
     {
+        internal MixedConsumerProducerContext() { }
         public void Enqueue(T item) { }
         public System.Threading.Tasks.ValueTask EnqueueAsync(T item, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public bool TryEnqueue(T item) => throw null;
@@ -192,6 +199,7 @@ namespace Meziantou.Framework.Threading
         public int QueueCount { get => throw null; }
         public System.TimeSpan WaitTimeout { get => throw null; set { } }
         public System.Exception? WorkerException { get => throw null; }
+        public MonoThreadedTaskScheduler() { }
         public MonoThreadedTaskScheduler(string? threadName) { }
         public void Dispose() { }
         protected override System.Collections.Generic.IEnumerable<System.Threading.Tasks.Task> GetScheduledTasks() => throw null;

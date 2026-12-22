@@ -109,6 +109,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.ByteSize Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.ByteSize Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
         public static Meziantou.Framework.ByteSize Parse(string text, System.IFormatProvider? formatProvider) => throw null;
+        static Meziantou.Framework.ByteSize System.IUtf8SpanParsable<Meziantou.Framework.ByteSize>.Parse(System.ReadOnlySpan<byte> s, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.ByteSize Subtract(Meziantou.Framework.ByteSize other) => throw null;
         public override string ToString() => throw null;
         public string ToString(Meziantou.Framework.ByteSizeUnit unit) => throw null;
@@ -122,6 +123,7 @@ namespace Meziantou.Framework
         public static bool TryParse(string text, out Meziantou.Framework.ByteSize result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.ByteSize result) => throw null;
         public static bool TryParse(string? text, System.IFormatProvider? formatProvider, out Meziantou.Framework.ByteSize result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.ByteSize>.TryParse(System.ReadOnlySpan<byte> s, System.IFormatProvider? provider, out Meziantou.Framework.ByteSize result) => throw null;
         public static Meziantou.Framework.ByteSize operator +(Meziantou.Framework.ByteSize value1, Meziantou.Framework.ByteSize value2) => throw null;
         public static Meziantou.Framework.ByteSize operator /(Meziantou.Framework.ByteSize value, long divisor) => throw null;
         public static bool operator ==(Meziantou.Framework.ByteSize value1, Meziantou.Framework.ByteSize value2) => throw null;

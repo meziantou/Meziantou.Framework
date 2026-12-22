@@ -53,6 +53,7 @@ namespace Meziantou.Extensions.Logging.InMemory
         public string Message { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<object?> Scopes { get => throw null; }
         public object? State { get => throw null; }
+        internal InMemoryLogEntry() { }
         public System.Collections.Generic.IEnumerable<object?> GetAllParameterValues(string name) => throw null;
         public override string ToString() => throw null;
         public bool TryGetParameterValue(string name, out object? value) => throw null;
@@ -61,6 +62,7 @@ namespace Meziantou.Extensions.Logging.InMemory
     public class InMemoryLogger : Meziantou.Extensions.Logging.InMemory.IInMemoryLogger, Microsoft.Extensions.Logging.ILogger
     {
         public Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection Logs { get => throw null; }
+        internal InMemoryLogger() { }
         public System.IDisposable? BeginScope<TState>(TState state) where TState : notnull => throw null;
         public static Meziantou.Extensions.Logging.InMemory.IInMemoryLogger CreateLogger(string category, Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection? logs = null, Microsoft.Extensions.Logging.IExternalScopeProvider? scopeProvider = null, System.TimeProvider? timeProvider = null) => throw null;
         public static Meziantou.Extensions.Logging.InMemory.IInMemoryLogger<T> CreateLogger<T>(Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection? logs = null, Microsoft.Extensions.Logging.IExternalScopeProvider? scopeProvider = null, System.TimeProvider? timeProvider = null) => throw null;
@@ -71,6 +73,7 @@ namespace Meziantou.Extensions.Logging.InMemory
     public sealed class InMemoryLoggerProvider : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ISupportExternalScope, System.IDisposable
     {
         public Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection Logs { get => throw null; }
+        public InMemoryLoggerProvider() { }
         public InMemoryLoggerProvider(Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection? logs) { }
         public InMemoryLoggerProvider(Microsoft.Extensions.Logging.IExternalScopeProvider? scopeProvider) { }
         public InMemoryLoggerProvider(System.TimeProvider? timeProvider) { }

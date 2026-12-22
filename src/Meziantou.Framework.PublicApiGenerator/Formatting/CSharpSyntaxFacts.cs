@@ -1,9 +1,13 @@
+using System.Collections.Immutable;
+
 namespace Meziantou.Framework.PublicApiGenerator;
 
 internal static class CSharpSyntaxFacts
 {
     private const string CompilerGeneratedRefStructObsoleteMessage = "Types with embedded references are not supported in this version of your compiler.";
     private const string CompilerGeneratedRequiredMembersObsoleteMessage = "Constructors of types with required members are not supported in this version of your compiler.";
+
+    private const string FixedBufferAttributeFullName = "System.Runtime.CompilerServices.FixedBufferAttribute";
 
     // Attributes that only matter to the compiler or to the runtime, or that are represented by the C# syntax
     private static readonly HashSet<string> IrrelevantAttributes = new(StringComparer.Ordinal)
@@ -58,7 +62,7 @@ internal static class CSharpSyntaxFacts
         "System.Runtime.CompilerServices.SkipLocalsInitAttribute",
     };
 
-    // Attributes that are represented with the C# syntax: tuple element names, dynamic, nint and decimal default values.
+    // Attributes that are represented with the C# syntax: tuple element names, dynamic, nint, decimal default values and fixed-size buffers.
     // The compiler rejects most of them when they are written explicitly.
     private static readonly HashSet<string> SyntaxAttributes = new(StringComparer.Ordinal)
     {
@@ -66,6 +70,7 @@ internal static class CSharpSyntaxFacts
         "System.Runtime.CompilerServices.DynamicAttribute",
         "System.Runtime.CompilerServices.NativeIntegerAttribute",
         "System.Runtime.CompilerServices.DecimalConstantAttribute",
+        FixedBufferAttributeFullName,
     };
 
     // Attributes that are not written by default, but that PublicApiOptions.IncludeAllAttributes writes
@@ -87,8 +92,7 @@ internal static class CSharpSyntaxFacts
     // Whether PublicApiOptions.IncludeAllAttributes writes an attribute that is not written by default: the ones of AdditionalAttributes,
     // and the ones of the other namespaces than System. Nested and generic attribute types are not supported. An attribute declared in the
     // assembly is written only when the API files declare what its usage needs (isUsableOutsideAssembly): a public type, a public constructor,
-    // and public fields and setters for the named arguments. The visibility of the types of other assemblies is not known from metadata,
-    // so both readers write these attributes.
+    // and public fields and setters for the named arguments. The visibility of the types of other assemblies is not checked.
     public static bool IsAdditionalAttribute(string attributeFullName, bool isNestedOrGeneric, bool isDeclaredInAssembly, Func<bool> isUsableOutsideAssembly)
     {
         if (AdditionalAttributes.Contains(attributeFullName))
@@ -100,7 +104,7 @@ internal static class CSharpSyntaxFacts
         return !isDeclaredInAssembly || isUsableOutsideAssembly();
     }
 
-    public static bool IsDisplayedAttribute(PublicApiAttribute attribute, PublicApiDeclarationStyle style)
+    public static bool IsDisplayedAttribute(PublicApiAttribute attribute)
     {
         var attributeType = attribute.AttributeType;
         if (attributeType.ContainingType is not null || !attributeType.TypeArguments.IsEmpty)
@@ -116,9 +120,8 @@ internal static class CSharpSyntaxFacts
         if (SyntaxAttributes.Contains(fullName))
             return false;
 
-        // The Compilable style has always written the attribute the compiler adds to the constructors of types with required members
         return !IsCompilerGeneratedObsoleteAttribute(attribute, CompilerGeneratedRefStructObsoleteMessage) &&
-               !(style == PublicApiDeclarationStyle.Declaration && IsCompilerGeneratedObsoleteAttribute(attribute, CompilerGeneratedRequiredMembersObsoleteMessage));
+               !IsCompilerGeneratedObsoleteAttribute(attribute, CompilerGeneratedRequiredMembersObsoleteMessage);
     }
 
     private static bool IsCompilerGeneratedObsoleteAttribute(PublicApiAttribute attribute, string compilerMessage)
@@ -133,7 +136,22 @@ internal static class CSharpSyntaxFacts
                arguments[1].Value is true;
     }
 
-    public static string? GetOperatorToken(string methodName)
+    /// <param name="methodName">The name of a method in metadata.</param>
+    /// <param name="isChecked">Whether the method is a checked operator (e.g. <c>op_CheckedAddition</c>).</param>
+    public static string? GetOperatorToken(string methodName, out bool isChecked)
+    {
+        const string CheckedPrefix = "op_Checked";
+        if (methodName.StartsWith(CheckedPrefix, StringComparison.Ordinal))
+        {
+            isChecked = true;
+            return GetOperatorToken("op_" + methodName[CheckedPrefix.Length..]);
+        }
+
+        isChecked = false;
+        return GetOperatorToken(methodName);
+    }
+
+    private static string? GetOperatorToken(string methodName)
     {
         return methodName switch
         {
@@ -180,6 +198,53 @@ internal static class CSharpSyntaxFacts
             "op_IncrementAssignment" => "++",
             "op_DecrementAssignment" => "--",
             _ => null,
+        };
+    }
+
+    /// <summary>Gets the escaped name of an attribute type, without its suffix. The compiler adds the suffix to an identifier only when it is not escaped with <c>@</c>.</summary>
+    public static string GetAttributeName(string typeName)
+    {
+        const string Suffix = "Attribute";
+        if (typeName.EndsWith(Suffix, StringComparison.Ordinal))
+        {
+            var name = typeName[..^Suffix.Length];
+            if (CSharpIdentifierHelper.IsValidIdentifier(name) && CSharpIdentifierHelper.EscapeTypeName(name) == name)
+                return name;
+        }
+
+        return CSharpIdentifierHelper.GetValidTypeName(typeName);
+    }
+
+    /// <summary>Gets the element type and the length of a fixed-size buffer. The compiler generates the type of its field.</summary>
+    public static bool TryGetFixedBuffer(PublicApiField field, [NotNullWhen(true)] out PublicApiTypeReference? elementType, out int length)
+    {
+        foreach (var attribute in field.Attributes)
+        {
+            if (string.Equals(attribute.AttributeType.FullName, FixedBufferAttributeFullName, StringComparison.Ordinal) &&
+                attribute.ConstructorArguments is [{ Value: PublicApiTypeReference typeArgument }, { Value: int lengthArgument }])
+            {
+                elementType = typeArgument;
+                length = lengthArgument;
+                return true;
+            }
+        }
+
+        elementType = null;
+        length = 0;
+        return false;
+    }
+
+    /// <summary>Gets the names written between brackets after <c>unmanaged</c>. It is empty when the platform selects the calling convention.</summary>
+    public static ImmutableArray<string> GetCallingConventionNames(PublicApiFunctionPointerTypeReference type)
+    {
+        return type.CallingConvention switch
+        {
+            PublicApiCallingConvention.CDecl => ["Cdecl"],
+            PublicApiCallingConvention.StdCall => ["Stdcall"],
+            PublicApiCallingConvention.ThisCall => ["Thiscall"],
+            PublicApiCallingConvention.FastCall => ["Fastcall"],
+            PublicApiCallingConvention.Unmanaged => type.CallingConventionModifiers,
+            _ => [],
         };
     }
 

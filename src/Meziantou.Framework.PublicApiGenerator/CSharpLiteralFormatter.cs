@@ -25,6 +25,13 @@ internal static class CSharpLiteralFormatter
         };
     }
 
+    /// <summary>Formats the value that follows a cast to an enum type. The compiler reads <c>(Type)-1</c> as a subtraction.</summary>
+    public static string FormatEnumValue(object value)
+    {
+        var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
+        return text.StartsWith('-', StringComparison.Ordinal) ? "(" + text + ")" : text;
+    }
+
     public static string FormatString(string value)
     {
         var sb = new StringBuilder(value.Length + 2);

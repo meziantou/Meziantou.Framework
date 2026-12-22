@@ -8,6 +8,7 @@ namespace Meziantou.Framework.BloomFilters
 {
     public closed class BlockedBloomFilter
     {
+        internal BlockedBloomFilter() { }
         public static Meziantou.Framework.BloomFilters.BlockedBloomFilterAdler32 CreateAdler32(Meziantou.Framework.BloomFilters.BlockedBloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.BlockedBloomFilterCrc32 CreateCrc32(Meziantou.Framework.BloomFilters.BlockedBloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.BlockedBloomFilterCrc64 CreateCrc64(Meziantou.Framework.BloomFilters.BlockedBloomFilterSize size) => throw null;
@@ -27,6 +28,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterAdler32 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterAdler32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -51,6 +53,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterCrc32 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterCrc32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -75,6 +78,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterCrc64 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterCrc64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -109,6 +113,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterXXHash128 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterXXHash128() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -135,6 +140,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterXXHash3 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterXXHash3() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -159,6 +165,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterXXHash32 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterXXHash32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -185,6 +192,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BlockedBloomFilterXXHash64 : Meziantou.Framework.BloomFilters.BlockedBloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BlockedBloomFilterXXHash64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -211,6 +219,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public closed class BloomFilter
     {
+        internal BloomFilter() { }
         public static Meziantou.Framework.BloomFilters.BloomFilterAdler32 CreateAdler32(Meziantou.Framework.BloomFilters.BloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.BloomFilterCrc32 CreateCrc32(Meziantou.Framework.BloomFilters.BloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.BloomFilterCrc64 CreateCrc64(Meziantou.Framework.BloomFilters.BloomFilterSize size) => throw null;
@@ -230,6 +239,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterAdler32 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterAdler32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -254,6 +264,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterCrc32 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterCrc32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -278,6 +289,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterCrc64 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterCrc64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -310,6 +322,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterXXHash128 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterXXHash128() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -336,6 +349,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterXXHash3 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterXXHash3() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -360,6 +374,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterXXHash32 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterXXHash32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -386,6 +401,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class BloomFilterXXHash64 : Meziantou.Framework.BloomFilters.BloomFilter, Meziantou.Framework.BloomFilters.IBloomFilter
     {
+        internal BloomFilterXXHash64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -412,6 +428,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public closed class CountingBloomFilter
     {
+        internal CountingBloomFilter() { }
         public static Meziantou.Framework.BloomFilters.CountingBloomFilterAdler32 CreateAdler32(Meziantou.Framework.BloomFilters.CountingBloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.CountingBloomFilterCrc32 CreateCrc32(Meziantou.Framework.BloomFilters.CountingBloomFilterSize size) => throw null;
         public static Meziantou.Framework.BloomFilters.CountingBloomFilterCrc64 CreateCrc64(Meziantou.Framework.BloomFilters.CountingBloomFilterSize size) => throw null;
@@ -429,6 +446,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterAdler32 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterAdler32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -473,6 +491,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterCrc32 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterCrc32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -517,6 +536,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterCrc64 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterCrc64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -569,6 +589,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterXXHash128 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterXXHash128() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -617,6 +638,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterXXHash3 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterXXHash3() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -661,6 +683,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterXXHash32 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterXXHash32() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }
@@ -709,6 +732,7 @@ namespace Meziantou.Framework.BloomFilters
 
     public sealed class CountingBloomFilterXXHash64 : Meziantou.Framework.BloomFilters.CountingBloomFilter, Meziantou.Framework.BloomFilters.ICountingBloomFilter
     {
+        internal CountingBloomFilterXXHash64() { }
         public void Add(System.Guid value) { }
         public void Add(System.Int128 value) { }
         public void Add(System.ReadOnlySpan<byte> value) { }

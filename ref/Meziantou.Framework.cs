@@ -374,6 +374,7 @@ namespace Meziantou.Framework
         [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, "Value")]
         public bool HasValue { get => throw null; }
         public T Value { get => throw null; }
+        public Optional() { }
         public Optional(T value) { }
         public void Deconstruct(out bool hasValue, out T value) => throw null;
         public bool Equals(Meziantou.Framework.Optional<T> other) => throw null;
@@ -703,7 +704,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.StringExtensions.LineSplitEnumerator SplitLines(this string str) => throw null;
         public static Meziantou.Framework.StringExtensions.LineSplitEnumerator SplitLines(this System.ReadOnlySpan<char> str, Meziantou.Framework.LineBreakMode lineBreakMode) => throw null;
         public static Meziantou.Framework.StringExtensions.LineSplitEnumerator SplitLines(this string str, Meziantou.Framework.LineBreakMode lineBreakMode) => throw null;
-        public ref struct LineSplitEntry
+        public readonly ref struct LineSplitEntry
         {
             public System.ReadOnlySpan<char> Line { get => throw null; }
             public System.ReadOnlySpan<char> Separator { get => throw null; }
@@ -801,6 +802,7 @@ namespace Meziantou.Framework.Collections
         public int Count { get => throw null; }
         bool System.Collections.Generic.ICollection<T>.IsReadOnly { get => throw null; }
         public T this[int index] { get => throw null; }
+        public AppendOnlyCollection() { }
         public AppendOnlyCollection(int capacity) { }
         public void Add(T item) { }
         void System.Collections.Generic.ICollection<T>.Clear() { }
@@ -912,7 +914,6 @@ namespace Meziantou.Framework.Collections
     }
 
     [System.Diagnostics.DebuggerDisplay("Length = {Length}")]
-    [System.Diagnostics.DebuggerTypeProxy(typeof(Meziantou.Framework.Collections.ImmutableEquatableArray<>.DebugView))]
     [System.Runtime.CompilerServices.CollectionBuilder(typeof(Meziantou.Framework.Collections.ImmutableEquatableArray), "Create")]
     public sealed class ImmutableEquatableArray<T> : System.Collections.Generic.ICollection<T>, System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IList<T>, System.Collections.Generic.IReadOnlyCollection<T>, System.Collections.Generic.IReadOnlyList<T>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IEquatable<Meziantou.Framework.Collections.ImmutableEquatableArray<T>> where T : System.IEquatable<T>
     {
@@ -924,12 +925,13 @@ namespace Meziantou.Framework.Collections
         bool System.Collections.Generic.ICollection<T>.IsReadOnly { get => throw null; }
         bool System.Collections.IList.IsReadOnly { get => throw null; }
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
-        public ref T this[int index] { get => throw null; }
+        public ref readonly T this[int index] { get => throw null; }
         T System.Collections.Generic.IList<T>.this[int index] { get => throw null; set { } }
         T System.Collections.Generic.IReadOnlyList<T>.this[int index] { get => throw null; }
         object? System.Collections.IList.this[int index] { get => throw null; set { } }
         public int Length { get => throw null; }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        internal ImmutableEquatableArray() { }
         void System.Collections.Generic.ICollection<T>.Add(T item) { }
         int System.Collections.IList.Add(object? value) => throw null;
         void System.Collections.Generic.ICollection<T>.Clear() { }
@@ -956,7 +958,7 @@ namespace Meziantou.Framework.Collections
         public static bool operator !=(Meziantou.Framework.Collections.ImmutableEquatableArray<T>? left, Meziantou.Framework.Collections.ImmutableEquatableArray<T>? right) => throw null;
         public struct Enumerator
         {
-            public readonly ref T Current { get => throw null; }
+            public readonly ref readonly T Current { get => throw null; }
             public bool MoveNext() => throw null;
         }
     }
@@ -971,46 +973,46 @@ namespace Meziantou.Framework.Collections
     }
 
     [System.Diagnostics.DebuggerDisplay("Count = {Count}")]
-    [System.Diagnostics.DebuggerTypeProxy(typeof(Meziantou.Framework.Collections.ImmutableEquatableDictionary<,>.DebugView))]
     public sealed class ImmutableEquatableDictionary<TKey, TValue> : System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>, System.Collections.Generic.IDictionary<TKey, TValue>, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>, System.Collections.Generic.IReadOnlyCollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>, System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.IEquatable<Meziantou.Framework.Collections.ImmutableEquatableDictionary<TKey, TValue>> where TKey : System.IEquatable<TKey> where TValue : System.IEquatable<TValue>
     {
         public int Count { get => throw null; }
         public static Meziantou.Framework.Collections.ImmutableEquatableDictionary<TKey, TValue> Empty { get => throw null; }
         bool System.Collections.IDictionary.IsFixedSize { get => throw null; }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.IsReadOnly { get => throw null; }
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.IsReadOnly { get => throw null; }
         bool System.Collections.IDictionary.IsReadOnly { get => throw null; }
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
         public TValue this[TKey key] { get => throw null; }
-        TValue System.Collections.Generic.IDictionary<TKey,TValue>.this[TKey key] { get => throw null; set { } }
+        TValue System.Collections.Generic.IDictionary<TKey, TValue>.this[TKey key] { get => throw null; set { } }
         object? System.Collections.IDictionary.this[object key] { get => throw null; set { } }
         public System.Collections.Generic.Dictionary<TKey, TValue>.KeyCollection Keys { get => throw null; }
-        System.Collections.Generic.ICollection<TKey> System.Collections.Generic.IDictionary<TKey,TValue>.Keys { get => throw null; }
-        System.Collections.Generic.IEnumerable<TKey> System.Collections.Generic.IReadOnlyDictionary<TKey,TValue>.Keys { get => throw null; }
+        System.Collections.Generic.ICollection<TKey> System.Collections.Generic.IDictionary<TKey, TValue>.Keys { get => throw null; }
+        System.Collections.Generic.IEnumerable<TKey> System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>.Keys { get => throw null; }
         System.Collections.ICollection System.Collections.IDictionary.Keys { get => throw null; }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
         public System.Collections.Generic.Dictionary<TKey, TValue>.ValueCollection Values { get => throw null; }
-        System.Collections.Generic.ICollection<TValue> System.Collections.Generic.IDictionary<TKey,TValue>.Values { get => throw null; }
-        System.Collections.Generic.IEnumerable<TValue> System.Collections.Generic.IReadOnlyDictionary<TKey,TValue>.Values { get => throw null; }
+        System.Collections.Generic.ICollection<TValue> System.Collections.Generic.IDictionary<TKey, TValue>.Values { get => throw null; }
+        System.Collections.Generic.IEnumerable<TValue> System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>.Values { get => throw null; }
         System.Collections.ICollection System.Collections.IDictionary.Values { get => throw null; }
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.Add(System.Collections.Generic.KeyValuePair<TKey, TValue> item) { }
-        void System.Collections.Generic.IDictionary<TKey,TValue>.Add(TKey key, TValue value) { }
+        internal ImmutableEquatableDictionary() { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.Add(System.Collections.Generic.KeyValuePair<TKey, TValue> item) { }
+        void System.Collections.Generic.IDictionary<TKey, TValue>.Add(TKey key, TValue value) { }
         void System.Collections.IDictionary.Add(object key, object? value) { }
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.Clear() { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.Clear() { }
         void System.Collections.IDictionary.Clear() { }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.Contains(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.Contains(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
         bool System.Collections.IDictionary.Contains(object key) => throw null;
         public bool ContainsKey(TKey key) => throw null;
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.CopyTo(System.Collections.Generic.KeyValuePair<TKey, TValue>[] array, int arrayIndex) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.CopyTo(System.Collections.Generic.KeyValuePair<TKey, TValue>[] array, int arrayIndex) { }
         void System.Collections.ICollection.CopyTo(System.Array array, int index) { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Collections.ImmutableEquatableDictionary<TKey, TValue>? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public System.Collections.Generic.Dictionary<TKey, TValue>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey,TValue>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>.GetEnumerator() => throw null;
         System.Collections.IDictionaryEnumerator System.Collections.IDictionary.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public override int GetHashCode() => throw null;
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.Remove(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
-        bool System.Collections.Generic.IDictionary<TKey,TValue>.Remove(TKey key) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.Remove(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
+        bool System.Collections.Generic.IDictionary<TKey, TValue>.Remove(TKey key) => throw null;
         void System.Collections.IDictionary.Remove(object key) { }
         public bool TryGetValue(TKey key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TValue value) => throw null;
         public static bool operator ==(Meziantou.Framework.Collections.ImmutableEquatableDictionary<TKey, TValue>? left, Meziantou.Framework.Collections.ImmutableEquatableDictionary<TKey, TValue>? right) => throw null;
@@ -1025,7 +1027,6 @@ namespace Meziantou.Framework.Collections
     }
 
     [System.Diagnostics.DebuggerDisplay("Count = {Count}")]
-    [System.Diagnostics.DebuggerTypeProxy(typeof(Meziantou.Framework.Collections.ImmutableEquatableSet<>.DebugView))]
     [System.Runtime.CompilerServices.CollectionBuilder(typeof(Meziantou.Framework.Collections.ImmutableEquatableSet), "Create")]
     public sealed class ImmutableEquatableSet<T> : System.Collections.Generic.ICollection<T>, System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IReadOnlyCollection<T>, System.Collections.Generic.IReadOnlySet<T>, System.Collections.Generic.ISet<T>, System.Collections.ICollection, System.Collections.IEnumerable, System.IEquatable<Meziantou.Framework.Collections.ImmutableEquatableSet<T>> where T : System.IEquatable<T>
     {
@@ -1034,6 +1035,7 @@ namespace Meziantou.Framework.Collections
         bool System.Collections.Generic.ICollection<T>.IsReadOnly { get => throw null; }
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        internal ImmutableEquatableSet() { }
         void System.Collections.Generic.ICollection<T>.Add(T item) { }
         bool System.Collections.Generic.ISet<T>.Add(T item) => throw null;
         void System.Collections.Generic.ICollection<T>.Clear() { }
@@ -1105,6 +1107,7 @@ namespace Meziantou.Framework.Collections
         public System.Collections.Generic.IReadOnlyCollection<TValue> this[TKey key] { get => throw null; }
         public System.Collections.Generic.IEnumerable<TKey> Keys { get => throw null; }
         public System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyCollection<TValue>> Values { get => throw null; }
+        public MultiValueDictionary() { }
         public MultiValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, System.Collections.Generic.IReadOnlyCollection<TValue>>> enumerable) { }
         public MultiValueDictionary(System.Collections.Generic.IEqualityComparer<TKey>? comparer) { }
         public MultiValueDictionary(int capacity) { }
@@ -1117,7 +1120,7 @@ namespace Meziantou.Framework.Collections
         public bool ContainsKey(TKey key) => throw null;
         public bool ContainsValue(TValue value) => throw null;
         public Meziantou.Framework.Collections.MultiValueDictionary<TKey, TValue>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, System.Collections.Generic.IReadOnlyCollection<TValue>>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey,System.Collections.Generic.IReadOnlyCollection<TValue>>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, System.Collections.Generic.IReadOnlyCollection<TValue>>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, System.Collections.Generic.IReadOnlyCollection<TValue>>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public bool Remove(TKey key) => throw null;
         public bool Remove(TKey key, TValue value) => throw null;
@@ -1152,6 +1155,7 @@ namespace Meziantou.Framework.Collections
         bool System.Collections.Generic.ICollection<T>.IsReadOnly { get => throw null; }
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        public SkipList() { }
         public SkipList(System.Collections.Generic.IComparer<T>? comparer) { }
         public SkipList(System.Collections.Generic.IEnumerable<T> collection) { }
         public SkipList(System.Collections.Generic.IEnumerable<T> collection, System.Collections.Generic.IComparer<T>? comparer) { }
@@ -1184,6 +1188,7 @@ namespace Meziantou.Framework.Collections
         bool System.Collections.ICollection.IsSynchronized { get => throw null; }
         public T this[int index] { get => throw null; }
         object System.Collections.ICollection.SyncRoot { get => throw null; }
+        public SortedList() { }
         public SortedList(System.Collections.Generic.IComparer<T>? comparer) { }
         public SortedList(int capacity) { }
         public SortedList(int capacity, System.Collections.Generic.IComparer<T>? comparer) { }
@@ -1223,11 +1228,12 @@ namespace Meziantou.Framework.Collections
     {
         public int Count { get => throw null; }
         public bool IgnoreCase { get => throw null; }
+        public Trie() { }
         public Trie(bool ignoreCase) { }
         public void Add(string key, TValue value) { }
         public bool ContainsKey(string key) => throw null;
         public Meziantou.Framework.Collections.Trie<TValue>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String,TValue>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, TValue>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public bool Remove(string key) => throw null;
         public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, TValue>> StartsWith(string prefix) => throw null;
@@ -1246,14 +1252,15 @@ namespace Meziantou.Framework.Collections
     {
         public System.Collections.Generic.IEqualityComparer<TKey> Comparer { get => throw null; }
         public int Count { get => throw null; }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.IsReadOnly { get => throw null; }
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.IsReadOnly { get => throw null; }
         public TValue this[TKey key] { get => throw null; set { } }
         public Meziantou.Framework.Collections.UnsafeListDictionary<TKey, TValue>.KeyCollection Keys { get => throw null; }
-        System.Collections.Generic.ICollection<TKey> System.Collections.Generic.IDictionary<TKey,TValue>.Keys { get => throw null; }
-        System.Collections.Generic.IEnumerable<TKey> System.Collections.Generic.IReadOnlyDictionary<TKey,TValue>.Keys { get => throw null; }
+        System.Collections.Generic.ICollection<TKey> System.Collections.Generic.IDictionary<TKey, TValue>.Keys { get => throw null; }
+        System.Collections.Generic.IEnumerable<TKey> System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>.Keys { get => throw null; }
         public Meziantou.Framework.Collections.UnsafeListDictionary<TKey, TValue>.ValueCollection Values { get => throw null; }
-        System.Collections.Generic.ICollection<TValue> System.Collections.Generic.IDictionary<TKey,TValue>.Values { get => throw null; }
-        System.Collections.Generic.IEnumerable<TValue> System.Collections.Generic.IReadOnlyDictionary<TKey,TValue>.Values { get => throw null; }
+        System.Collections.Generic.ICollection<TValue> System.Collections.Generic.IDictionary<TKey, TValue>.Values { get => throw null; }
+        System.Collections.Generic.IEnumerable<TValue> System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>.Values { get => throw null; }
+        public UnsafeListDictionary() { }
         public UnsafeListDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>> items) { }
         public UnsafeListDictionary(System.Collections.Generic.IEqualityComparer<TKey>? comparer) { }
         public UnsafeListDictionary(int capacity) { }
@@ -1265,9 +1272,9 @@ namespace Meziantou.Framework.Collections
         public void Clear() { }
         public bool Contains(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
         public bool ContainsKey(TKey key) => throw null;
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey,TValue>>.CopyTo(System.Collections.Generic.KeyValuePair<TKey, TValue>[] array, int arrayIndex) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<TKey, TValue>>.CopyTo(System.Collections.Generic.KeyValuePair<TKey, TValue>[] array, int arrayIndex) { }
         public System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<TKey, TValue>>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey,TValue>>.GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
         public bool Remove(System.Collections.Generic.KeyValuePair<TKey, TValue> item) => throw null;
         public bool Remove(TKey key) => throw null;
@@ -1276,6 +1283,7 @@ namespace Meziantou.Framework.Collections
         {
             public int Count { get => throw null; }
             bool System.Collections.Generic.ICollection<TKey>.IsReadOnly { get => throw null; }
+            internal KeyCollection() { }
             void System.Collections.Generic.ICollection<TKey>.Add(TKey item) { }
             void System.Collections.Generic.ICollection<TKey>.Clear() { }
             public bool Contains(TKey item) => throw null;
@@ -1297,6 +1305,7 @@ namespace Meziantou.Framework.Collections
         {
             public int Count { get => throw null; }
             bool System.Collections.Generic.ICollection<TValue>.IsReadOnly { get => throw null; }
+            internal ValueCollection() { }
             void System.Collections.Generic.ICollection<TValue>.Add(TValue item) { }
             void System.Collections.Generic.ICollection<TValue>.Clear() { }
             public bool Contains(TValue item) => throw null;
@@ -1318,9 +1327,10 @@ namespace Meziantou.Framework.Collections
 }
 namespace Meziantou.Framework.DataAnnotations
 {
-    [System.AttributeUsage(System.AttributeTargets.Property)]
+    [System.AttributeUsage(System.AttributeTargets.Property /* 128 */)]
     public sealed class AbsoluteUriAttribute : System.ComponentModel.DataAnnotations.ValidationAttribute
     {
+        public AbsoluteUriAttribute() { }
         public AbsoluteUriAttribute(string errorMessage) { }
         public override bool IsValid(object? value) => throw null;
         protected override System.ComponentModel.DataAnnotations.ValidationResult? IsValid(object? value, System.ComponentModel.DataAnnotations.ValidationContext validationContext) => throw null;
@@ -1329,9 +1339,10 @@ namespace Meziantou.Framework.DataAnnotations
     public sealed class CollectionItemsValidationResult : System.ComponentModel.DataAnnotations.ValidationResult
     {
         public System.Collections.Generic.IReadOnlyList<System.ComponentModel.DataAnnotations.ValidationResult> Errors { get => throw null; }
+        internal CollectionItemsValidationResult() : base(default(System.ComponentModel.DataAnnotations.ValidationResult)) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property)]
+    [System.AttributeUsage(System.AttributeTargets.Property /* 128 */)]
     [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The Type of instance cannot be statically discovered and the Type's properties can be trimmed.")]
     public sealed class ValidateCollectionItemsAttribute : System.ComponentModel.DataAnnotations.ValidationAttribute
     {
@@ -1344,6 +1355,7 @@ namespace Meziantou.Framework.Diagnostics
     public sealed class ActivityEventArgs : System.EventArgs
     {
         public System.Diagnostics.Activity Activity { get => throw null; }
+        internal ActivityEventArgs() { }
     }
 
     public sealed class ScopedActivityListener : System.IDisposable
@@ -1351,6 +1363,7 @@ namespace Meziantou.Framework.Diagnostics
         public System.Collections.Generic.IReadOnlyCollection<System.Diagnostics.Activity> Activities { get => throw null; }
         public event System.EventHandler<Meziantou.Framework.Diagnostics.ActivityEventArgs>? ActivityStarted;
         public event System.EventHandler<Meziantou.Framework.Diagnostics.ActivityEventArgs>? ActivityStopped;
+        public ScopedActivityListener() { }
         public ScopedActivityListener(Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions? options) { }
         public void Dispose() { }
         public System.Collections.Generic.IAsyncEnumerable<System.Diagnostics.Activity> GetActivitiesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] System.Threading.CancellationToken cancellationToken = default) => throw null;

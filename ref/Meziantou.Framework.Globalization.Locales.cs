@@ -28,6 +28,7 @@ namespace Meziantou.Framework.Globalization
         public string? Script { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> TimeZones { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<System.DayOfWeek> Weekend { get => throw null; }
+        internal Locale() { }
         public static Meziantou.Framework.Globalization.Locale Get(System.Globalization.CultureInfo culture) => throw null;
         public static Meziantou.Framework.Globalization.Locale Get(string name) => throw null;
         public Meziantou.Framework.Globalization.Locale Maximize() => throw null;

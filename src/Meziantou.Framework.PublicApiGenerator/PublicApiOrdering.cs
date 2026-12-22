@@ -4,7 +4,6 @@ namespace Meziantou.Framework.PublicApiGenerator;
 
 // The order of the members, the attributes and the constraints of a declaration.
 // It only depends on the declarations themselves, so the output does not change when a declaration is moved in the source code.
-// The model read from metadata and the text built from reflection must use the same order.
 internal static class PublicApiOrdering
 {
     private const string OperatorPrefix = "op_";
@@ -19,11 +18,11 @@ internal static class PublicApiOrdering
         return member switch
         {
             PublicApiField field => new MemberSortKey(MemberSortKind.Field, field.Name),
-            PublicApiProperty property => new MemberSortKey(MemberSortKind.Property, property.Name, parameterCount: property.Parameters.Length, signature: GetSignatureSortText(property.Parameters)),
-            PublicApiEvent @event => new MemberSortKey(MemberSortKind.Event, @event.Name),
+            PublicApiProperty property => new MemberSortKey(MemberSortKind.Property, GetSortedName(property), parameterCount: property.Parameters.Length, signature: GetSignatureSortText(property.Parameters)),
+            PublicApiEvent @event => new MemberSortKey(MemberSortKind.Event, GetSortedName(@event)),
             PublicApiMethod method => new MemberSortKey(
                 GetMethodSortKind(method.MethodKind),
-                method.MethodKind == PublicApiMethodKind.Constructor ? string.Empty : method.Name,
+                method.MethodKind == PublicApiMethodKind.Constructor ? string.Empty : GetSortedName(method),
                 method.GenericParameters.Length,
                 method.Parameters.Length,
                 GetSignatureSortText(method.Parameters),
@@ -32,9 +31,12 @@ internal static class PublicApiOrdering
         };
     }
 
-    public static MemberSortKind GetOperatorSortKind(string metadataName)
+    // The name of an explicit implementation is free in metadata, so the name of the implemented member is used
+    private static string GetSortedName(PublicApiMember member)
     {
-        return metadataName is "op_Implicit" or "op_Explicit" or "op_CheckedExplicit" ? MemberSortKind.Conversion : MemberSortKind.Operator;
+        return member.IsExplicitInterfaceImplementation && member.ExplicitInterfaceImplementations is [var reference, ..]
+            ? GetTypeSortText(reference.ContainingType) + "." + reference.Name
+            : member.Name;
     }
 
     private static MemberSortKind GetMethodSortKind(PublicApiMethodKind methodKind)
@@ -53,7 +55,7 @@ internal static class PublicApiOrdering
     public static string GetTypeSortText(PublicApiTypeReference type)
     {
         var writer = new DeclarationWriter("\n", textOnly: true);
-        CSharpCompilableFormatter.WriteTypeReference(writer, type, includeNullableAnnotations: true);
+        CSharpCompilableFormatter.Unscoped.WriteTypeReference(writer, type, includeNullableAnnotations: true);
         return writer.GetText();
     }
 
@@ -65,7 +67,12 @@ internal static class PublicApiOrdering
         return string.Join(", ", parameters.Select(static parameter => GetRefKindSortText(parameter.RefKind) + GetTypeSortText(parameter.Type)));
     }
 
-    public static string GetRefKindSortText(PublicApiRefKind refKind)
+    public static string GetSignatureSortText(ImmutableArray<PublicApiConstructorParameter> parameters)
+    {
+        return string.Join(", ", parameters.Select(static parameter => GetRefKindSortText(parameter.RefKind) + GetTypeSortText(parameter.Type)));
+    }
+
+    private static string GetRefKindSortText(PublicApiRefKind refKind)
     {
         return refKind switch
         {
@@ -76,9 +83,6 @@ internal static class PublicApiOrdering
             _ => string.Empty,
         };
     }
-
-    // A value passed to a ref or an out parameter must be a variable, so "default(T)" cannot be used
-    public static bool RequiresVariable(string refKindSortText) => refKindSortText is "ref " or "out ";
 
     /// <summary>Compares the constructors of a base type, to select the one called by the constructors of the derived types.</summary>
     public static int CompareBaseConstructors((bool RequiresVariable, int ParameterCount, string Signature) x, (bool RequiresVariable, int ParameterCount, string Signature) y)

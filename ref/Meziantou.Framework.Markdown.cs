@@ -19,6 +19,7 @@ namespace Meziantou.Framework.Markdown
     {
         public string Label { get => throw null; }
         public string Title { get => throw null; }
+        internal MarkdownAbbreviationDefinitionSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -28,6 +29,7 @@ namespace Meziantou.Framework.Markdown
     {
         public Meziantou.Framework.Markdown.MarkdownAbbreviationDefinitionSyntax? Definition { get => throw null; }
         public string Label { get => throw null; }
+        internal MarkdownAbbreviationSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -38,6 +40,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken KindToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
+        internal MarkdownAlertSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -74,6 +77,7 @@ namespace Meziantou.Framework.Markdown
         public bool IsExtended { get => throw null; }
         public bool IsMarkdigAutolink { get => throw null; }
         public string Text { get => throw null; }
+        internal MarkdownAutolinkSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -82,12 +86,14 @@ namespace Meziantou.Framework.Markdown
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
+        internal MarkdownBlockQuoteSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
 
     public abstract class MarkdownBlockSyntax : Meziantou.Framework.Markdown.MarkdownSyntaxNode
     {
+        internal MarkdownBlockSyntax() { }
         public Meziantou.Framework.Markdown.MarkdownGenericAttributes GetGenericAttributes() => throw null;
         public Meziantou.Framework.Markdown.MarkdownBlockSyntax WithGenericAttributes(Meziantou.Framework.Markdown.MarkdownGenericAttributes? attributes) => throw null;
     }
@@ -102,6 +108,7 @@ namespace Meziantou.Framework.Markdown
         public string? Language { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> LineTokens { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningFenceToken { get => throw null; }
+        internal MarkdownCodeBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -111,6 +118,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownCodeSpanSyntax : Meziantou.Framework.Markdown.MarkdownInlineSyntax
     {
         public string Code { get => throw null; }
+        internal MarkdownCodeSpanSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -132,6 +140,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.SyntaxToken ClosingFenceToken { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningFenceToken { get => throw null; }
+        internal MarkdownCustomContainerSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -141,6 +150,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownDefinitionTermSyntax> Terms { get => throw null; }
+        internal MarkdownDefinitionItemSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -148,6 +158,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownDefinitionListSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownDefinitionItemSyntax> Items { get => throw null; }
+        internal MarkdownDefinitionListSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -155,6 +166,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownDefinitionTermSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
     {
         public Meziantou.Framework.Language.ChildSyntaxList Inlines { get => throw null; }
+        internal MarkdownDefinitionTermSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -173,6 +185,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken EndOfFileToken { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Markdown.MarkdownLinkReferenceDefinitionSyntax> LinkReferenceDefinitions { get => throw null; }
+        internal MarkdownDocumentSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public int FindClosestLine(int line) => throw null;
@@ -207,6 +220,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNodeOrToken> Inlines { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningDelimiterToken { get => throw null; }
         public Meziantou.Framework.Markdown.MarkdownEmphasisExtraStyle Style { get => throw null; }
+        internal MarkdownEmphasisExtraSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -217,6 +231,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNodeOrToken> Inlines { get => throw null; }
         public bool IsStrong { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningDelimiterToken { get => throw null; }
+        internal MarkdownEmphasisSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -244,6 +259,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> Markers { get => throw null; }
         public string Name { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> Texts { get => throw null; }
+        internal MarkdownExtensionBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -256,6 +272,7 @@ namespace Meziantou.Framework.Markdown
         public string Name { get => throw null; }
         public string Text { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> Texts { get => throw null; }
+        internal MarkdownExtensionInlineSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -309,7 +326,7 @@ namespace Meziantou.Framework.Markdown
         Blocks = 1,
     }
 
-    public ref struct MarkdownFencedBlockContext
+    public readonly ref struct MarkdownFencedBlockContext
     {
         public System.ReadOnlySpan<char> Info { get => throw null; }
         public int LineCount { get => throw null; }
@@ -335,6 +352,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownFigureCaptionSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
     {
         public Meziantou.Framework.Language.ChildSyntaxList Inlines { get => throw null; }
+        internal MarkdownFigureCaptionSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -345,6 +363,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ClosingFenceToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningFenceToken { get => throw null; }
+        internal MarkdownFigureSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -353,6 +372,7 @@ namespace Meziantou.Framework.Markdown
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
+        internal MarkdownFooterSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -361,6 +381,7 @@ namespace Meziantou.Framework.Markdown
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownBlockSyntax> Blocks { get => throw null; }
         public string Label { get => throw null; }
+        internal MarkdownFootnoteDefinitionSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -369,6 +390,7 @@ namespace Meziantou.Framework.Markdown
     {
         public Meziantou.Framework.Markdown.MarkdownFootnoteDefinitionSyntax? Definition { get => throw null; }
         public string Label { get => throw null; }
+        internal MarkdownFootnoteReferenceSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -405,6 +427,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> LineTokens { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningFenceToken { get => throw null; }
         public string Yaml { get => throw null; }
+        internal MarkdownFrontMatterSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -433,6 +456,7 @@ namespace Meziantou.Framework.Markdown
         public string? Id { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<System.Collections.Generic.KeyValuePair<string, string?>> Properties { get => throw null; }
         public Meziantou.Framework.Markdown.MarkdownSyntaxNode? Target { get => throw null; }
+        internal MarkdownGenericAttributesSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -444,6 +468,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Markdown.MarkdownSyntaxTree Content { get => throw null; }
         public int RowSpan { get => throw null; }
         public string Text { get => throw null; }
+        internal MarkdownGridTableCell() { }
         public int MapPosition(int position) => throw null;
         public Meziantou.Framework.Language.TextSpan MapSpan(Meziantou.Framework.Language.TextSpan span) => throw null;
     }
@@ -452,12 +477,14 @@ namespace Meziantou.Framework.Markdown
     {
         public Meziantou.Framework.Markdown.MarkdownTableAlignment Alignment { get => throw null; }
         public float Width { get => throw null; }
+        internal MarkdownGridTableColumn() { }
     }
 
     public sealed class MarkdownGridTableRow
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownGridTableCell> Cells { get => throw null; }
         public bool IsHeader { get => throw null; }
+        internal MarkdownGridTableRow() { }
     }
 
     public sealed class MarkdownGridTableSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
@@ -465,6 +492,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownGridTableColumn> Columns { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> LineTokens { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownGridTableRow> Rows { get => throw null; }
+        internal MarkdownGridTableSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -478,6 +506,7 @@ namespace Meziantou.Framework.Markdown
         public int Level { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken UnderlineToken { get => throw null; }
+        internal MarkdownHeadingSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -488,6 +517,7 @@ namespace Meziantou.Framework.Markdown
     {
         public string Html { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> LineTokens { get => throw null; }
+        internal MarkdownHtmlBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -532,6 +562,7 @@ namespace Meziantou.Framework.Markdown
     {
         public bool IsPlainText { get => throw null; }
         public Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions Options { get => throw null; }
+        internal MarkdownHtmlWriter() { }
         public void EnsureNewLine() { }
         public void WriteAttributeValue(System.ReadOnlySpan<char> value) { }
         public void WriteAttributes(Meziantou.Framework.Markdown.MarkdownSyntaxNode node, string? classes = null) { }
@@ -566,6 +597,7 @@ namespace Meziantou.Framework.Markdown
 
     public abstract class MarkdownInlineSyntax : Meziantou.Framework.Markdown.MarkdownSyntaxNode
     {
+        internal MarkdownInlineSyntax() { }
         public override string GetPlainText() => throw null;
     }
 
@@ -590,6 +622,7 @@ namespace Meziantou.Framework.Markdown
         public string IssueNumber { get => throw null; }
         public string ProjectKey { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken ReferenceToken { get => throw null; }
+        internal MarkdownJiraLinkSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -608,6 +641,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.SyntaxToken DestinationToken { get => throw null; }
         public string Label { get => throw null; }
         public string? Title { get => throw null; }
+        internal MarkdownLinkReferenceDefinitionSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -626,6 +660,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Markdown.MarkdownLinkKind LinkKind { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNodeOrToken> Text { get => throw null; }
         public string? Title { get => throw null; }
+        internal MarkdownLinkSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public Meziantou.Framework.Markdown.MarkdownLinkSyntax WithDestination(string destination) => throw null;
@@ -639,6 +674,7 @@ namespace Meziantou.Framework.Markdown
         public bool IsTask { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken MarkerToken { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken TaskListItemMarkerToken { get => throw null; }
+        internal MarkdownListItemSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -651,6 +687,7 @@ namespace Meziantou.Framework.Markdown
         public char MarkerCharacter { get => throw null; }
         public Meziantou.Framework.Markdown.MarkdownOrderedListStyle? OrderedStyle { get => throw null; }
         public int? StartNumber { get => throw null; }
+        internal MarkdownListSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -661,6 +698,7 @@ namespace Meziantou.Framework.Markdown
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> LineTokens { get => throw null; }
         public string Math { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningFenceToken { get => throw null; }
+        internal MarkdownMathBlockSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -671,6 +709,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.TextSpan FormulaSpan { get => throw null; }
         public string? Math { get => throw null; }
         public int MathPosition { get => throw null; }
+        public MarkdownMathException() { }
         public MarkdownMathException(string? message) { }
         public MarkdownMathException(string? message, System.Exception? innerException) { }
     }
@@ -680,6 +719,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.SyntaxToken ClosingDelimiterToken { get => throw null; }
         public string Math { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningDelimiterToken { get => throw null; }
+        internal MarkdownMathInlineSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -746,6 +786,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownParagraphSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
     {
         public Meziantou.Framework.Language.ChildSyntaxList Inlines { get => throw null; }
+        internal MarkdownParagraphSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -796,6 +837,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownRawHtmlSyntax : Meziantou.Framework.Markdown.MarkdownInlineSyntax
     {
         public string Html { get => throw null; }
+        internal MarkdownRawHtmlSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -818,6 +860,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.SyntaxToken ClosingDelimiterToken { get => throw null; }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNodeOrToken> Inlines { get => throw null; }
         public Meziantou.Framework.Language.SyntaxToken OpeningDelimiterToken { get => throw null; }
+        internal MarkdownStrikethroughSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -825,12 +868,14 @@ namespace Meziantou.Framework.Markdown
     public abstract class MarkdownSyntaxExtension
     {
         public string Name { get => throw null; }
+        internal MarkdownSyntaxExtension() { }
         public virtual object? CreateState() => throw null;
     }
 
     public abstract class MarkdownSyntaxNode : Meziantou.Framework.Language.SyntaxNode
     {
         public new Meziantou.Framework.Markdown.MarkdownSyntaxNode? Parent { get => throw null; }
+        internal MarkdownSyntaxNode() { }
         public abstract void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor);
         public abstract TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor);
         public virtual string GetPlainText() => throw null;
@@ -849,6 +894,7 @@ namespace Meziantou.Framework.Markdown
     {
         public override string? FilePath { get => throw null; }
         public Meziantou.Framework.Markdown.MarkdownParseOptions Options { get => throw null; }
+        internal MarkdownSyntaxTree() { }
         public new Meziantou.Framework.Markdown.MarkdownDocumentSyntax GetRoot() => throw null;
         protected override Meziantou.Framework.Language.SyntaxNode GetRootCore() => throw null;
         public override Meziantou.Framework.Language.SourceText GetText() => throw null;
@@ -973,7 +1019,7 @@ namespace Meziantou.Framework.Markdown
     {
         protected Meziantou.Framework.Language.SyntaxWalkerDepth Depth { get => throw null; }
         protected bool VisitsGridTableCells { get => throw null; }
-        public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node) { }
+        public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth = Meziantou.Framework.Language.SyntaxWalkerDepth.Node /* 0 */) { }
         public MarkdownSyntaxWalker(Meziantou.Framework.Language.SyntaxWalkerDepth depth, bool visitGridTableCells) { }
         public override void DefaultVisit(Meziantou.Framework.Markdown.MarkdownSyntaxNode node) { }
         public virtual void VisitToken(Meziantou.Framework.Language.SyntaxToken token) { }
@@ -991,6 +1037,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownTableCellSyntax : Meziantou.Framework.Markdown.MarkdownSyntaxNode
     {
         public Meziantou.Framework.Language.ChildSyntaxList Inlines { get => throw null; }
+        internal MarkdownTableCellSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -1003,6 +1050,7 @@ namespace Meziantou.Framework.Markdown
         public bool IsDelimiter { get => throw null; }
         public bool IsHeader { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.SyntaxToken> PipeTokens { get => throw null; }
+        internal MarkdownTableRowSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;
@@ -1015,6 +1063,7 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Markdown.MarkdownTableRowSyntax? HeaderRow { get => throw null; }
         public bool IsPipeTable { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownTableRowSyntax> Rows { get => throw null; }
+        internal MarkdownTableSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
     }
@@ -1022,6 +1071,7 @@ namespace Meziantou.Framework.Markdown
     public sealed class MarkdownThematicBreakSyntax : Meziantou.Framework.Markdown.MarkdownBlockSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken BreakToken { get => throw null; }
+        internal MarkdownThematicBreakSyntax() { }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
         public override string GetPlainText() => throw null;

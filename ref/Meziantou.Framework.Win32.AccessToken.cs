@@ -7,6 +7,7 @@ namespace Meziantou.Framework.Win32
     [System.Runtime.Versioning.SupportedOSPlatform("windows5.1.2600")]
     public sealed class AccessToken : System.IDisposable
     {
+        internal AccessToken() { }
         public void DisableAllPrivileges() { }
         public void DisablePrivilege(string privilegeName) { }
         public void Dispose() { }
@@ -110,6 +111,7 @@ namespace Meziantou.Framework.Win32
         public string FullName { get => throw null; }
         public string? Name { get => throw null; }
         public string Sid { get => throw null; }
+        internal SecurityIdentifier() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Win32.SecurityIdentifier? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Win32.SecurityIdentifier FromWellKnown(Meziantou.Framework.Win32.WellKnownSidType type) => throw null;
@@ -156,18 +158,21 @@ namespace Meziantou.Framework.Win32
     public sealed class TokenEntry
     {
         public Meziantou.Framework.Win32.SecurityIdentifier Sid { get => throw null; }
+        internal TokenEntry() { }
     }
 
     public sealed class TokenGroupEntry
     {
         public Meziantou.Framework.Win32.GroupSidAttributes Attributes { get => throw null; }
         public Meziantou.Framework.Win32.SecurityIdentifier Sid { get => throw null; }
+        internal TokenGroupEntry() { }
     }
 
     public sealed class TokenPrivilegeEntry
     {
         public Meziantou.Framework.Win32.PrivilegeAttribute Attributes { get => throw null; }
         public string Name { get => throw null; }
+        internal TokenPrivilegeEntry() { }
         public override string ToString() => throw null;
     }
 

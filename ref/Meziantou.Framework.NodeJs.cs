@@ -4,9 +4,9 @@
 
 namespace Meziantou.Framework.NodeJs
 {
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.NodeJs.Internal.NodeJsArgumentConverter<Meziantou.Framework.NodeJs.JSCallback>))]
     public sealed class JSCallback
     {
+        internal JSCallback() { }
         public static Meziantou.Framework.NodeJs.JSCallback Create(System.Action<System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement>> callback) => throw null;
         public static Meziantou.Framework.NodeJs.JSCallback Create(System.Func<System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement>, System.Text.Json.Nodes.JsonNode?> callback) => throw null;
         public static Meziantou.Framework.NodeJs.JSCallback Create(System.Func<System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement>, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonNode?>> callback) => throw null;
@@ -15,10 +15,10 @@ namespace Meziantou.Framework.NodeJs
         public static implicit operator System.Text.Json.Nodes.JsonNode?(Meziantou.Framework.NodeJs.JSCallback? value) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.NodeJs.Internal.NodeJsArgumentConverter<Meziantou.Framework.NodeJs.JSReference>))]
     public sealed class JSReference : System.IAsyncDisposable, System.IDisposable
     {
         public Meziantou.Framework.NodeJs.NodeJsHost Host { get => throw null; }
+        internal JSReference() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.NodeJs.JSReference> CreateInstanceAsync(string? memberName, System.Collections.Generic.IReadOnlyList<System.Text.Json.Nodes.JsonNode?>? arguments = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("JSON serialization and deserialization might require types that cannot be statically analyzed and might need runtime code generation. Use the overload that takes a JsonTypeInfo instead.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("JSON serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes a JsonTypeInfo instead.")]
@@ -54,11 +54,11 @@ namespace Meziantou.Framework.NodeJs
         public static implicit operator System.Text.Json.Nodes.JsonNode?(Meziantou.Framework.NodeJs.JSReference? value) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.NodeJs.Internal.NodeJsArgumentConverter<Meziantou.Framework.NodeJs.JSValue>))]
     public sealed class JSValue
     {
         public static Meziantou.Framework.NodeJs.JSValue Null { get => throw null; }
         public static Meziantou.Framework.NodeJs.JSValue Undefined { get => throw null; }
+        internal JSValue() { }
         public static Meziantou.Framework.NodeJs.JSValue BigInt(System.Numerics.BigInteger value) => throw null;
         public static Meziantou.Framework.NodeJs.JSValue Boolean(bool value) => throw null;
         public static Meziantou.Framework.NodeJs.JSValue Date(System.DateTime value) => throw null;
@@ -96,6 +96,7 @@ namespace Meziantou.Framework.NodeJs
         public string? JavaScriptErrorCode { get => throw null; }
         public string? JavaScriptErrorName { get => throw null; }
         public string? JavaScriptStack { get => throw null; }
+        public NodeJsException() { }
         public NodeJsException(string message) { }
         public NodeJsException(string message, System.Exception innerException) { }
     }
@@ -104,6 +105,7 @@ namespace Meziantou.Framework.NodeJs
     {
         public string NodeVersion { get => throw null; }
         public int ProcessId { get => throw null; }
+        internal NodeJsHost() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.NodeJs.JSReference> CreateInstanceAsync(string module, string? exportName, System.Collections.Generic.IReadOnlyList<System.Text.Json.Nodes.JsonNode?>? arguments = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("JSON serialization and deserialization might require types that cannot be statically analyzed and might need runtime code generation. Use the overload that takes a JsonTypeInfo instead.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("JSON serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes a JsonTypeInfo instead.")]
@@ -168,6 +170,7 @@ namespace Meziantou.Framework.NodeJs
     public sealed class NodeJsHostPool : System.IAsyncDisposable
     {
         public int Size { get => throw null; }
+        internal NodeJsHostPool() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.NodeJs.JSReference> CreateInstanceAsync(string module, string? exportName, System.Collections.Generic.IReadOnlyList<System.Text.Json.Nodes.JsonNode?>? arguments = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("JSON serialization and deserialization might require types that cannot be statically analyzed and might need runtime code generation. Use the overload that takes a JsonTypeInfo instead.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("JSON serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes a JsonTypeInfo instead.")]

@@ -30,6 +30,7 @@ namespace Meziantou.Framework.Win32
         public string? HostUrl { get => throw null; }
         public string? ReferrerUrl { get => throw null; }
         public Meziantou.Framework.Win32.UrlZone Zone { get => throw null; }
+        internal ZoneIdentifier() { }
         public static Meziantou.Framework.Win32.ZoneIdentifier Parse(string content) => throw null;
     }
 }

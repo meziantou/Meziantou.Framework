@@ -6,6 +6,7 @@ namespace Meziantou.Framework.Http
 {
     public sealed class HstsClientHandler : System.Net.Http.DelegatingHandler
     {
+        public HstsClientHandler() { }
         public HstsClientHandler(Meziantou.Framework.Http.HstsDomainPolicyCollection configuration) { }
         public HstsClientHandler(System.Net.Http.HttpMessageHandler innerHandler) { }
         public HstsClientHandler(System.Net.Http.HttpMessageHandler? innerHandler, Meziantou.Framework.Http.HstsDomainPolicyCollection configuration) { }
@@ -19,6 +20,7 @@ namespace Meziantou.Framework.Http
         public string Host { get => throw null; }
         public bool IncludeSubdomains { get => throw null; }
         public bool IsPreloaded { get => throw null; }
+        internal HstsDomainPolicy() { }
         public override string ToString() => throw null;
     }
 

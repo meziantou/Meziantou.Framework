@@ -35,7 +35,8 @@ public sealed class PublicApiType : PublicApiSymbol
         PublicApiMethod? delegateInvokeMethod,
         PublicApiNamedTypeReference? enumUnderlyingType,
         ImmutableArray<PublicApiTypeReference> unionCaseTypes,
-        ImmutableArray<PublicApiExtensionBlock> extensionBlocks)
+        ImmutableArray<PublicApiExtensionBlock> extensionBlocks,
+        PublicApiTypeReference? inlineArrayElementType)
         : base(MetadataNameHelper.RemoveGenericArity(metadataName), accessibility, attributes, origin)
     {
         Namespace = @namespace;
@@ -58,6 +59,7 @@ public sealed class PublicApiType : PublicApiSymbol
         EnumUnderlyingType = enumUnderlyingType;
         UnionCaseTypes = unionCaseTypes;
         ExtensionBlocks = extensionBlocks;
+        InlineArrayElementType = inlineArrayElementType;
     }
 
     public override PublicApiSymbolKind Kind => PublicApiSymbolKind.Type;
@@ -134,6 +136,12 @@ public sealed class PublicApiType : PublicApiSymbol
 
     /// <summary>Gets the C# 14 extension blocks declared by a static class. Their members are not part of <see cref="Members"/>, which contains their implementation methods.</summary>
     public ImmutableArray<PublicApiExtensionBlock> ExtensionBlocks { get; }
+
+    /// <summary>Gets the type of the elements of an inline array (a struct with the <c>InlineArrayAttribute</c>), or <see langword="null"/> for the other types.</summary>
+    public PublicApiTypeReference? InlineArrayElementType { get; }
+
+    // The parameters of the constructor of the base type that the constructors must call explicitly
+    internal ImmutableArray<PublicApiConstructorParameter>? BaseConstructorParameters { get; init; }
 
     /// <summary>Enumerates the type and all its nested types, recursively.</summary>
     public IEnumerable<PublicApiType> GetTypeAndNestedTypes()

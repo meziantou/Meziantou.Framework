@@ -127,6 +127,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     public sealed class WasiException : System.Exception
     {
         public Meziantou.Framework.WasmEngine.Wasi.WasiErrno Errno { get => throw null; }
+        public WasiException() { }
         public WasiException(Meziantou.Framework.WasmEngine.Wasi.WasiErrno errno) { }
         public WasiException(string message) { }
         public WasiException(Meziantou.Framework.WasmEngine.Wasi.WasiErrno errno, string message) { }
@@ -136,6 +137,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     public sealed class WasiExitException : System.Exception
     {
         public int ExitCode { get => throw null; }
+        public WasiExitException() { }
         public WasiExitException(int exitCode) { }
         public WasiExitException(string message) { }
         public WasiExitException(string message, System.Exception? innerException) { }
@@ -304,6 +306,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     public sealed class WasiInMemoryTcpListener : System.IDisposable
     {
         public System.Net.IPEndPoint LocalEndPoint { get => throw null; }
+        internal WasiInMemoryTcpListener() { }
         public System.Threading.Tasks.ValueTask<System.IO.Stream> AcceptAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public void Dispose() { }
     }

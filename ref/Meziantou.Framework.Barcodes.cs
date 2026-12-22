@@ -21,6 +21,7 @@ namespace Meziantou.Framework.Barcodes
         public string Text { get => throw null; }
         public Meziantou.Framework.Barcodes.BarcodeType Type { get => throw null; }
         public int Width { get => throw null; }
+        internal Barcode() { }
         public static Meziantou.Framework.Barcodes.Barcode CreateCodabar(string data, char startCharacter = 'A', char stopCharacter = 'B') => throw null;
         public static Meziantou.Framework.Barcodes.Barcode CreateCode128(string data) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode CreateCode39(string data, bool includeChecksum = false) => throw null;
@@ -45,6 +46,7 @@ namespace Meziantou.Framework.Barcodes
         public bool this[int row, int column] { get => throw null; }
         public Meziantou.Framework.Barcodes.Barcode2DType Type { get => throw null; }
         public int Width { get => throw null; }
+        internal Barcode2D() { }
         public static Meziantou.Framework.Barcodes.Barcode2D CreateAztec(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.AztecOptions? options = null) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreateAztec(string data, Meziantou.Framework.Barcodes.AztecOptions? options = null) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreateDataMatrix(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.DataMatrixOptions? options = null) => throw null;
@@ -70,6 +72,7 @@ namespace Meziantou.Framework.Barcodes
         public bool IsGs1 { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.Barcodes.Barcode2DType Type { get => throw null; }
+        internal Barcode2DDecodeResult() { }
         public override string ToString() => throw null;
     }
 
@@ -117,6 +120,7 @@ namespace Meziantou.Framework.Barcodes
         public long Start { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.Barcodes.BarcodeType Type { get => throw null; }
+        internal BarcodeDecodeResult() { }
         public override string ToString() => throw null;
     }
 
@@ -274,6 +278,7 @@ namespace Meziantou.Framework.Barcodes
         public Meziantou.Framework.Barcodes.QRCodeType Type { get => throw null; }
         public int Version { get => throw null; }
         public int Width { get => throw null; }
+        internal QRCode() { }
         public static Meziantou.Framework.Barcodes.QRCode Create(System.Collections.Generic.IEnumerable<Meziantou.Framework.Barcodes.QRCodeSegment> segments, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel = Meziantou.Framework.Barcodes.ErrorCorrectionLevel.M) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode Create(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel = Meziantou.Framework.Barcodes.ErrorCorrectionLevel.M) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode Create(string data, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel = Meziantou.Framework.Barcodes.ErrorCorrectionLevel.M) => throw null;
@@ -314,6 +319,7 @@ namespace Meziantou.Framework.Barcodes
         public string Text { get => throw null; }
         public Meziantou.Framework.Barcodes.QRCodeType Type { get => throw null; }
         public int Version { get => throw null; }
+        internal QRCodeDecodeResult() { }
         public override string ToString() => throw null;
     }
 
@@ -370,6 +376,7 @@ namespace Meziantou.Framework.Barcodes
         public int? EciAssignmentNumber { get => throw null; }
         public Meziantou.Framework.Barcodes.QRCodeSegmentMode Mode { get => throw null; }
         public string? Text { get => throw null; }
+        internal QRCodeSegment() { }
         public static Meziantou.Framework.Barcodes.QRCodeSegment CreateAlphanumeric(string text) => throw null;
         public static Meziantou.Framework.Barcodes.QRCodeSegment CreateByte(System.ReadOnlySpan<byte> data) => throw null;
         public static Meziantou.Framework.Barcodes.QRCodeSegment CreateByte(string text) => throw null;
@@ -392,6 +399,7 @@ namespace Meziantou.Framework.Barcodes
         public int Count { get => throw null; }
         public int Index { get => throw null; }
         public byte Parity { get => throw null; }
+        internal QRCodeStructuredAppend() { }
         public override string ToString() => throw null;
     }
 

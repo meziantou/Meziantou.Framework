@@ -28,7 +28,7 @@ Meziantou.Framework.PublicApiGenerator.Tool \
   --omit-auto-generated-comment
 ```
 
-When using multiple `--input` values, you can use `tfm=path` to set the target framework explicitly, or use plain paths and let the tool infer target frameworks from assembly metadata (`TargetFrameworkAttribute`).
+When using multiple `--input` values, you can use `tfm=path` to set the target framework explicitly, or use plain paths and let the tool infer target frameworks from assembly metadata (`TargetFrameworkAttribute` and `TargetPlatformAttribute`).
 
 `--output` is the output directory option.
 

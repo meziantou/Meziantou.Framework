@@ -6,15 +6,20 @@ namespace Meziantou.Framework.PublicApiGenerator;
 /// </summary>
 internal sealed class PublicApiTypeReferenceComparer : IEqualityComparer<PublicApiTypeReference>
 {
-    public static PublicApiTypeReferenceComparer Default { get; } = new(ignoreNullability: false);
+    public static PublicApiTypeReferenceComparer Default { get; } = new(ignoreNullability: false, ignoreTupleElementNames: false);
 
-    public static PublicApiTypeReferenceComparer IgnoreNullability { get; } = new(ignoreNullability: true);
+    public static PublicApiTypeReferenceComparer IgnoreNullability { get; } = new(ignoreNullability: true, ignoreTupleElementNames: false);
+
+    /// <summary>Gets a comparer that ignores what is not part of the identity of a type: the nullable annotations and the names of the tuple elements.</summary>
+    public static PublicApiTypeReferenceComparer Identity { get; } = new(ignoreNullability: true, ignoreTupleElementNames: true);
 
     private readonly bool _ignoreNullability;
+    private readonly bool _ignoreTupleElementNames;
 
-    private PublicApiTypeReferenceComparer(bool ignoreNullability)
+    private PublicApiTypeReferenceComparer(bool ignoreNullability, bool ignoreTupleElementNames)
     {
         _ignoreNullability = ignoreNullability;
+        _ignoreTupleElementNames = ignoreTupleElementNames;
     }
 
     public bool Equals(PublicApiTypeReference? x, PublicApiTypeReference? y)
@@ -106,7 +111,7 @@ internal sealed class PublicApiTypeReferenceComparer : IEqualityComparer<PublicA
         if (!Equals(x.ContainingType, y.ContainingType))
             return false;
 
-        if (!x.TupleElementNames.SequenceEqual(y.TupleElementNames, StringComparer.Ordinal))
+        if (!_ignoreTupleElementNames && !x.TupleElementNames.SequenceEqual(y.TupleElementNames, StringComparer.Ordinal))
             return false;
 
         for (var i = 0; i < x.TypeArguments.Length; i++)
@@ -121,6 +126,7 @@ internal sealed class PublicApiTypeReferenceComparer : IEqualityComparer<PublicA
     private bool EqualsFunctionPointer(PublicApiFunctionPointerTypeReference x, PublicApiFunctionPointerTypeReference y)
     {
         if (x.CallingConvention != y.CallingConvention ||
+            !x.CallingConventionModifiers.SequenceEqual(y.CallingConventionModifiers, StringComparer.Ordinal) ||
             x.ReturnRefKind != y.ReturnRefKind ||
             x.Parameters.Length != y.Parameters.Length ||
             !Equals(x.ReturnType, y.ReturnType))

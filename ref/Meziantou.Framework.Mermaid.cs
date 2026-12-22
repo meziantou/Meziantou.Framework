@@ -16,6 +16,7 @@ namespace Meziantou.Framework.Mermaid
         public Meziantou.Framework.VectorGraphics.ITextMeasurer? TextMeasurer { get => throw null; set { } }
         public Meziantou.Framework.Diagrams.DiagramTheme Theme { get => throw null; set { } }
         public string? Title { get => throw null; set { } }
+        internal MermaidChart() { }
         public Meziantou.Framework.VectorGraphics.Scene CreateScene(Meziantou.Framework.VectorGraphics.ITextMeasurer? textMeasurer = null) => throw null;
         public Meziantou.Framework.Charts.Plot ToPlot() => throw null;
         public string ToSvg(Meziantou.Framework.VectorGraphics.SvgRenderOptions? options = null) => throw null;
@@ -29,6 +30,7 @@ namespace Meziantou.Framework.Mermaid
         public string DiagramType { get => throw null; }
         public static System.Collections.Generic.IReadOnlyList<string> SupportedDiagramTypes { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Mermaid.MermaidWarning> Warnings { get => throw null; }
+        internal MermaidDocument() { }
         public static Meziantou.Framework.Mermaid.MermaidDocument Parse(string text, Meziantou.Framework.Mermaid.MermaidParseOptions? options = null) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Mermaid.MermaidDocument? document) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? text, Meziantou.Framework.Mermaid.MermaidParseOptions? options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Mermaid.MermaidDocument? document, out Meziantou.Framework.Mermaid.MermaidParseError error) => throw null;
@@ -54,6 +56,7 @@ namespace Meziantou.Framework.Mermaid
     public sealed class MermaidParseException : System.Exception
     {
         public Meziantou.Framework.Mermaid.MermaidParseError Error { get => throw null; }
+        public MermaidParseException() { }
         public MermaidParseException(Meziantou.Framework.Mermaid.MermaidParseError error) { }
         public MermaidParseException(string message) { }
         public MermaidParseException(string message, System.Exception? innerException) { }
@@ -420,5 +423,6 @@ namespace Meziantou.Framework.Mermaid
     {
         public string? Name { get => throw null; set { } }
         public System.Collections.Generic.IList<double> Values { get => throw null; }
+        internal XyChartSeries() { }
     }
 }

@@ -39,6 +39,7 @@ namespace Meziantou.Framework.CodeOwners
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.CodeOwners.CodeOwner> Owners { get => throw null; }
         public string Pattern { get => throw null; }
         public Meziantou.Framework.CodeOwners.CodeOwnersSection? Section { get => throw null; }
+        internal CodeOwnersEntry() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.CodeOwners.CodeOwnersEntry? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -51,6 +52,7 @@ namespace Meziantou.Framework.CodeOwners
     public sealed class CodeOwnersFile
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.CodeOwners.CodeOwnersEntry> Entries { get => throw null; }
+        internal CodeOwnersFile() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.CodeOwners.CodeOwnersEntry> FindEntries(string path) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.CodeOwners.CodeOwner> GetOwners(string path) => throw null;
         public static Meziantou.Framework.CodeOwners.CodeOwnersFile Parse(System.ReadOnlySpan<char> content, Meziantou.Framework.CodeOwners.CodeOwnersDialect dialect) => throw null;
@@ -87,6 +89,7 @@ namespace Meziantou.Framework.CodeOwners
     public sealed class CodeOwnersParseException : System.Exception
     {
         public Meziantou.Framework.CodeOwners.CodeOwnersParseError Error { get => throw null; }
+        public CodeOwnersParseException() { }
         public CodeOwnersParseException(string? message) { }
         public CodeOwnersParseException(string? message, System.Exception? innerException) { }
     }
@@ -99,6 +102,7 @@ namespace Meziantou.Framework.CodeOwners
         public bool IsOptional { get => throw null; }
         public string Name { get => throw null; }
         public int RequiredReviewerCount { get => throw null; }
+        internal CodeOwnersSection() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.CodeOwners.CodeOwnersSection? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;

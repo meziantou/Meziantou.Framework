@@ -90,7 +90,7 @@ internal struct TypeReferenceBuilder
                         parameters.Add(new PublicApiFunctionPointerParameter(refKind, Convert(parameterType)));
                     }
 
-                    return new PublicApiFunctionPointerTypeReference(GetCallingConvention(signature.Header.CallingConvention), returnType, returnRefKind, parameters.MoveToImmutable());
+                    return new PublicApiFunctionPointerTypeReference(GetCallingConvention(signature.Header.CallingConvention), returnType, returnRefKind, parameters.MoveToImmutable(), GetCallingConventionModifiers(signature.ReturnType));
                 }
 
             case RawType.GenericInstance genericInstance:
@@ -289,6 +289,13 @@ internal struct TypeReferenceBuilder
             2 => PublicApiNullableAnnotation.Annotated,
             _ => PublicApiNullableAnnotation.Oblivious,
         };
+    }
+
+    private static ImmutableArray<string> GetCallingConventionModifiers(RawType returnType)
+    {
+        return returnType is RawType.ByReference byReference
+            ? [.. returnType.CallingConventions, .. byReference.ElementType.CallingConventions]
+            : returnType.CallingConventions;
     }
 
     private static PublicApiRefKind GetFunctionPointerRefKind(RawType type, bool isReturnType)

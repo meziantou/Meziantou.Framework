@@ -92,6 +92,7 @@ namespace Meziantou.Framework.Tds.Handler
         public bool IsSspiContinuationNeeded { get => throw null; }
         public System.ReadOnlyMemory<byte> SspiToken { get => throw null; }
         public System.Security.Claims.ClaimsPrincipal? UserContext { get => throw null; }
+        internal TdsAuthenticationResult() { }
         public static Meziantou.Framework.Tds.Handler.TdsAuthenticationResult ContinueSspi(System.ReadOnlyMemory<byte> sspiToken) => throw null;
         public static Meziantou.Framework.Tds.Handler.TdsAuthenticationResult Fail(string message, uint errorNumber = 18456U, byte errorState = 1, byte errorClass = 14) => throw null;
         public static Meziantou.Framework.Tds.Handler.TdsAuthenticationResult Success(string? database = null, System.Security.Claims.ClaimsPrincipal? userContext = null) => throw null;
@@ -122,6 +123,7 @@ namespace Meziantou.Framework.Tds.Handler
     public sealed class TdsBulkLoadResult
     {
         public Meziantou.Framework.Tds.Handler.TdsQueryError? Error { get => throw null; }
+        internal TdsBulkLoadResult() { }
         public static Meziantou.Framework.Tds.Handler.TdsBulkLoadResult FromError(Meziantou.Framework.Tds.Handler.TdsQueryError error) => throw null;
         public static Meziantou.Framework.Tds.Handler.TdsBulkLoadResult Success() => throw null;
     }
@@ -327,6 +329,9 @@ namespace Meziantou.Framework.Tds.QueryEngine
         public System.Collections.Generic.IDictionary<string, Meziantou.Framework.Tds.QueryEngine.TdsQueryScalarFunction> ScalarFunctions { get => throw null; }
         public System.Collections.Generic.IDictionary<string, System.Delegate> StoredProcedures { get => throw null; }
         public System.Collections.Generic.IDictionary<string, System.Xml.Schema.XmlSchemaSet> XmlSchemaCollections { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("The query engine compiles LINQ expression trees and creates projection types and generic instantiations at run time.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The query engine translates SQL into LINQ expression trees and reads the members of the query roots and stored procedures with reflection.")]
+        public TdsQueryEngineOptions() { }
         public Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions AddQueryRoot<T>(string name, System.Func<Meziantou.Framework.Tds.Handler.TdsQueryContext, System.Linq.IQueryable<T>> queryFactory) => throw null;
         public Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions AddQueryRoot<T>(string name, System.Func<Meziantou.Framework.Tds.Handler.TdsQueryContext, System.Linq.IQueryable<T>> queryFactory, Meziantou.Framework.Tds.QueryEngine.TdsQueryRootWriteHandlers<T> writeHandlers) => throw null;
         public Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions AddScalarFunction(string name, Meziantou.Framework.Tds.QueryEngine.TdsQueryScalarFunction function) => throw null;

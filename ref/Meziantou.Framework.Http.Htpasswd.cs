@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Http
         public bool AllowPlaintextPasswords { get => throw null; }
         public int Count { get => throw null; }
         public System.Collections.Generic.ICollection<string> Usernames { get => throw null; }
+        internal HtpasswdFile() { }
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(string file) => throw null;
         public static System.Threading.Tasks.Task<Meziantou.Framework.Http.HtpasswdFile> LoadAsync(System.IO.TextReader file, System.Threading.CancellationToken cancellationToken) => throw null;

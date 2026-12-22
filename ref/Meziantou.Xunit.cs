@@ -13,6 +13,7 @@ namespace Meziantou.Xunit
         protected abstract bool InvertCondition { get; }
         public Meziantou.Xunit.TestOperatingSystems OperatingSystem { get => throw null; set { } }
         public Meziantou.Xunit.WindowsGroups WindowsGroup { get => throw null; set { } }
+        protected ConditionalTestAttributeBase() { }
         protected ConditionalTestAttributeBase(Meziantou.Xunit.TestGlobalizationMode globalizationMode) { }
         protected ConditionalTestAttributeBase(Meziantou.Xunit.TestOperatingSystems operatingSystem) { }
         protected ConditionalTestAttributeBase(Meziantou.Xunit.WindowsGroups windowsGroup) { }
@@ -27,20 +28,22 @@ namespace Meziantou.Xunit
         GitHubActions = 1,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method /* 68 */, AllowMultiple = false, Inherited = true)]
     public sealed class RunIfAttribute : Meziantou.Xunit.ConditionalTestAttributeBase
     {
         protected override bool InvertCondition { get => throw null; }
+        public RunIfAttribute() { }
         public RunIfAttribute(Meziantou.Xunit.TestGlobalizationMode globalizationMode) { }
         public RunIfAttribute(Meziantou.Xunit.TestOperatingSystems operatingSystem) { }
         public RunIfAttribute(Meziantou.Xunit.WindowsGroups windowsGroup) { }
         public RunIfAttribute(Meziantou.Xunit.TestOperatingSystems operatingSystem, Meziantou.Xunit.TestGlobalizationMode globalizationMode) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method /* 68 */, AllowMultiple = false, Inherited = true)]
     public sealed class SkipIfAttribute : Meziantou.Xunit.ConditionalTestAttributeBase
     {
         protected override bool InvertCondition { get => throw null; }
+        public SkipIfAttribute() { }
         public SkipIfAttribute(Meziantou.Xunit.TestGlobalizationMode globalizationMode) { }
         public SkipIfAttribute(Meziantou.Xunit.TestOperatingSystems operatingSystem) { }
         public SkipIfAttribute(Meziantou.Xunit.WindowsGroups windowsGroup) { }

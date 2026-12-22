@@ -1,24 +1,10 @@
 <Project>
-  <PropertyGroup>
-    <_PublicApiGeneratorTaskAssemblyPath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tasks', 'Meziantou.Framework.PublicApiGenerator.MSBuild.dll'))</_PublicApiGeneratorTaskAssemblyPath>
-    <_PublicApiGeneratorResolvedOutputPath Condition="'$(PublicApiGeneratorOutputPath)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublicApiGeneratorOutputPath)'))</_PublicApiGeneratorResolvedOutputPath>
-    <_PublicApiGeneratorEnabled Condition="'$(PublicApiGeneratorGenerateOnBuild)' == 'true' or '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true'">true</_PublicApiGeneratorEnabled>
-  </PropertyGroup>
-
-  <UsingTask TaskName="Meziantou.Framework.PublicApiGenerator.MSBuild.GeneratePublicApiTask"
-             AssemblyFile="$(_PublicApiGeneratorTaskAssemblyPath)"
-             Condition="Exists('$(_PublicApiGeneratorTaskAssemblyPath)')" />
-
-  <Target Name="_PublicApiGeneratorValidateConfiguration"
-          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(PublicApiGeneratorOutputPath)' == ''"
-           Text="The 'PublicApiGeneratorOutputPath' property must be set when 'PublicApiGeneratorGenerateOnBuild' or 'PublicApiGeneratorVerifyNoChangeOnBuild' is true." />
-  </Target>
+  <Import Project="Meziantou.Framework.PublicApiGenerator.MSBuild.Common.targets" />
 
   <Target Name="_PublicApiGeneratorGetBuildOutput"
           DependsOnTargets="_PublicApiGeneratorValidateConfiguration"
           Returns="@(_PublicApiGeneratorBuildOutput)"
-          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(TargetFramework)' != '' and Exists('$(TargetPath)')">
+          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(TargetFramework)' != '' and Exists('$(TargetPath)')">
     <ItemGroup>
       <_PublicApiGeneratorBuildOutput Include="$(TargetPath)">
         <TargetFramework>$(TargetFramework)</TargetFramework>
@@ -29,7 +15,7 @@
   <Target Name="GeneratePublicApiOnBuild"
           AfterTargets="Build"
           DependsOnTargets="_PublicApiGeneratorValidateConfiguration"
-          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetFrameworks)' == '' and '$(TargetFramework)' != '' and Exists('$(TargetPath)')">
+          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetFrameworks)' == '' and '$(TargetFramework)' != '' and Exists('$(TargetPath)')">
     <ItemGroup>
       <_PublicApiGeneratorAssembly Include="$(TargetPath)">
         <TargetFramework>$(TargetFramework)</TargetFramework>
@@ -48,5 +34,28 @@
                            VerifyNoChange="$(PublicApiGeneratorVerifyNoChangeOnBuild)"
                            DeleteUnexpectedFiles="$(PublicApiGeneratorDeleteUnexpectedFiles)"
                            ProjectDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+  <!--
+    The files of a multi-targeted project are only checked by the build of all its target frameworks. When only one of them is built (dotnet build -f),
+    the build of the project that dispatches to the target frameworks is not started: asking this project tells the two cases apart.
+    A graph build starts it after the builds of the target frameworks.
+  -->
+  <Target Name="_PublicApiGeneratorWarnNotVerified"
+          AfterTargets="Build"
+          Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetFrameworks)' != '' and '$(TargetFramework)' != '' and '$(IsGraphBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)"
+             Targets="_PublicApiGeneratorGetIsOuterBuildUsed"
+             RemoveProperties="TargetFramework">
+      <Output TaskParameter="TargetOutputs" PropertyName="_PublicApiGeneratorIsOuterBuildUsed" />
+    </MSBuild>
+
+    <Warning Condition="'$(_PublicApiGeneratorIsOuterBuildUsed)' != 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' != 'true'"
+             Code="MFPG0001"
+             Text="$(_PublicApiGeneratorUnsupportedMSBuildMessage)" />
+
+    <Warning Condition="'$(_PublicApiGeneratorIsOuterBuildUsed)' != 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' == 'true'"
+             Code="MFPG0002"
+             Text="The public API files are not checked: only the target framework '$(TargetFramework)' is built, and the files describe all the target frameworks of the project. Build the project without setting the target framework to check them." />
   </Target>
 </Project>

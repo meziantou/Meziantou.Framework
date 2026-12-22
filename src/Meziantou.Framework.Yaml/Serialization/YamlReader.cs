@@ -507,11 +507,69 @@ public sealed class YamlReader : YamlReaderWriterBase
         var comparer = Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         discriminatorValue = null;
 
-        var node = new RecordedNode(new List<ParsingEvent>(Math.Max(_recordedEventCount, 4)));
+        // A node inside a buffered node is a part of its events: they are not copied again at each level
+        if (_state.TryGetCurrentRecordedMapping(out var recorded))
+        {
+            return CreateRecordedNodeReader(SliceRecordedMapping(recorded, comparer, discriminatorPropertyName, removeTag, ref discriminatorValue));
+        }
+
+        var node = new RecordedNode(new RecordedEvents(new List<ParsingEvent>(Math.Max(_recordedEventCount, 4))));
         RecordBufferedNode(node, comparer, discriminatorPropertyName, removeTag, ref discriminatorValue);
-        _recordedEventCount = node.Events.Count;
+        node.End = node.Recording.Events.Count;
+        _recordedEventCount = node.End;
         return CreateRecordedNodeReader(node);
     }
+
+    /// <summary>
+    /// Gets the part of a buffered node that contains the current mapping, without its type discriminator and, when
+    /// requested, its tag, and advances past the mapping. Only the entries of the mapping are visited, not their content.
+    /// </summary>
+    private RecordedNode SliceRecordedMapping(RecordedNode node, StringComparer keyComparer, string? discriminatorPropertyName, bool removeTag, ref string? discriminatorValue)
+    {
+        var events = node.Recording.Events;
+        var skippedEntry = -1;
+        var index = node.Start + 1;
+        while (discriminatorPropertyName is not null && events[index] is not MappingEnd)
+        {
+            // An entry that an enclosing polymorphic type removed, in this same mapping
+            if (node.IsSkippedEntry(index))
+            {
+                index += 2;
+                continue;
+            }
+
+            if (events[index] is Scalar key && keyComparer.Equals(key.Value, discriminatorPropertyName))
+            {
+                if (events[index + 1] is not Scalar discriminator)
+                {
+                    _state.MoveInRecordedNode(index + 1);
+                    throw YamlThrowHelper.ThrowExpectedDiscriminatorScalar(this, discriminatorPropertyName);
+                }
+
+                discriminatorValue = discriminator.Value;
+                skippedEntry = index;
+                break;
+            }
+
+            index = node.Recording.GetEnd(node.Recording.GetEnd(index));
+        }
+
+        var root = node.Root;
+        if (removeTag && root is { Tag: not null })
+        {
+            root = CreateUntaggedMappingStart(root);
+        }
+
+        _state.MoveInRecordedNode(node.End);
+        return node with
+        {
+            Root = root,
+            SkippedEntries = skippedEntry < 0 ? node.SkippedEntries : [.. node.SkippedEntries, skippedEntry],
+        };
+    }
+
+    private static MappingStart CreateUntaggedMappingStart(MappingStart mappingStart)
+        => new(mappingStart.Anchor, tag: null, isImplicit: true, mappingStart.Style, mappingStart.Start, mappingStart.End) { IsTagResolved = true };
 
     /// <summary>Creates a reader that reads the events of a node again, sharing the reference anchor state of this reader.</summary>
     private YamlReader CreateRecordedNodeReader(RecordedNode node)
@@ -545,7 +603,7 @@ public sealed class YamlReader : YamlReaderWriterBase
             throw YamlThrowHelper.ThrowUnexpectedToken(this);
         }
 
-        var events = node.Events;
+        var events = node.Recording.Events;
         var referenceReader = _state.ReferenceReader;
         var isRootMapping = TokenType == YamlTokenType.StartMapping;
         var findsDiscriminator = isRootMapping && discriminatorPropertyName is not null;
@@ -586,7 +644,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 case YamlTokenType.StartMapping:
                     if (depth == 0 && removeTag && parsingEvent is MappingStart { Tag: not null } mappingStart)
                     {
-                        parsingEvent = new MappingStart(mappingStart.Anchor, tag: null, isImplicit: true, mappingStart.Style, mappingStart.Start, mappingStart.End) { IsTagResolved = true };
+                        parsingEvent = CreateUntaggedMappingStart(mappingStart);
                     }
 
                     depth++;
@@ -609,7 +667,7 @@ public sealed class YamlReader : YamlReaderWriterBase
             {
                 // The anchors that follow the node are read before the node is read again: a merge key of the node merges the
                 // mapping its alias refers to here
-                (node.Aliases ??= []).Add(new RecordedAlias(events.Count, _state.GetAliasedMapping(Alias!)));
+                (node.Recording.Aliases ??= []).Add(new RecordedAlias(events.Count, _state.GetAliasedMapping(Alias!)));
             }
 
             events.Add(parsingEvent);
@@ -887,7 +945,7 @@ public sealed class YamlReader : YamlReaderWriterBase
             _allowAliases = allowAliases;
             _recordMappings = referenceReader is not null && allowAliases;
             _replays = new Stack<ReplayFrame>();
-            _replays.Push(new ReplayFrame(node.Events, declaresAnchors: true) { Aliases = node.Aliases });
+            _replays.Push(new ReplayFrame(node));
         }
 
         // The source of the current token when it comes from the source, which a reader of recorded events never reads
@@ -912,7 +970,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         public void Replay(IReadOnlyList<ParsingEvent> events)
         {
             _replays ??= new Stack<ReplayFrame>();
-            _replays.Push(new ReplayFrame(events, declaresAnchors: false));
+            _replays.Push(new ReplayFrame(events));
             Read();
         }
 
@@ -921,7 +979,12 @@ public sealed class YamlReader : YamlReaderWriterBase
             while (_replays is { Count: > 0 })
             {
                 var frame = _replays.Peek();
-                if (frame.Index < frame.Events.Count)
+                while (frame.Node is not null && frame.Node.IsSkippedEntry(frame.Index))
+                {
+                    frame.Index += 2;
+                }
+
+                if (frame.Index < frame.End)
                 {
                     if (frame.Aliases is { } aliases && frame.AliasIndex < aliases.Count && aliases[frame.AliasIndex].EventIndex == frame.Index)
                     {
@@ -929,7 +992,8 @@ public sealed class YamlReader : YamlReaderWriterBase
                         _bufferedAliasMapping = aliases[frame.AliasIndex++].Mapping;
                     }
 
-                    current = frame.Events[frame.Index++];
+                    current = frame.Node is { Root: { } root } && frame.Index == frame.Node.Start ? root : frame.Events[frame.Index];
+                    frame.Index++;
                     declaresAnchors = frame.DeclaresAnchors;
                     return true;
                 }
@@ -940,6 +1004,44 @@ public sealed class YamlReader : YamlReaderWriterBase
             current = null;
             declaresAnchors = false;
             return false;
+        }
+
+        /// <summary>Gets the part of a buffered node that is the current mapping, when it is read from a buffered node.</summary>
+        public bool TryGetCurrentRecordedMapping([NotNullWhen(true)] out RecordedNode? node)
+        {
+            if (TokenType is YamlTokenType.StartMapping && _replays is { Count: > 0 } && _replays.Peek() is { Node: { } frameNode } frame && frame.Index > frameNode.Start)
+            {
+                var start = frame.Index - 1;
+                if (start == frameNode.Start)
+                {
+                    node = frameNode with { Root = frameNode.Root ?? (MappingStart)frame.Events[start] };
+                    return true;
+                }
+
+                node = new RecordedNode(frameNode.Recording)
+                {
+                    Start = start,
+                    End = frameNode.Recording.GetEnd(start),
+                    Root = (MappingStart)frame.Events[start],
+                };
+                return true;
+            }
+
+            node = null;
+            return false;
+        }
+
+        /// <summary>Moves to the event at <paramref name="index"/> of the buffered node that is read.</summary>
+        public void MoveInRecordedNode(int index)
+        {
+            var frame = _replays!.Peek();
+            frame.Index = index;
+            if (frame.Aliases is not null)
+            {
+                frame.AliasIndex = frame.Node!.Recording.GetAliasIndex(index);
+            }
+
+            Read();
         }
 
         public YamlTokenType TokenType { get; private set; }
@@ -1387,28 +1489,126 @@ public sealed class YamlReader : YamlReaderWriterBase
             }
         }
 
-        private sealed class ReplayFrame(IReadOnlyList<ParsingEvent> events, bool declaresAnchors)
+        private sealed class ReplayFrame
         {
-            public IReadOnlyList<ParsingEvent> Events { get; } = events;
+            /// <summary>Creates the frame of a merged mapping.</summary>
+            public ReplayFrame(IReadOnlyList<ParsingEvent> events)
+            {
+                Events = events;
+                End = events.Count;
+            }
+
+            /// <summary>Creates the frame of a buffered node.</summary>
+            public ReplayFrame(RecordedNode node)
+            {
+                Node = node;
+                Events = node.Recording.Events;
+                Index = node.Start;
+                End = node.End;
+                Aliases = node.Recording.Aliases;
+                AliasIndex = node.Recording.GetAliasIndex(node.Start);
+            }
+
+            public RecordedNode? Node { get; }
+
+            public IReadOnlyList<ParsingEvent> Events { get; }
 
             // The events of a buffered node declare their anchors; the events of a merged mapping keep naming its node
-            public bool DeclaresAnchors { get; } = declaresAnchors;
+            public bool DeclaresAnchors => Node is not null;
 
             public int Index { get; set; }
 
+            /// <summary>Gets the index that follows the last event.</summary>
+            public int End { get; }
+
             // The aliases of a buffered node, in the order of their events, and the next one
-            public List<RecordedAlias>? Aliases { get; init; }
+            public List<RecordedAlias>? Aliases { get; }
 
             public int AliasIndex { get; set; }
         }
     }
 
-    /// <summary>The events of a buffered node, and the mapping each of its aliases referred to when the node was read.</summary>
-    internal sealed class RecordedNode(List<ParsingEvent> events)
+    /// <summary>A buffered node: all the events of a recording, or the ones of a node that it contains.</summary>
+    internal sealed record RecordedNode(RecordedEvents Recording)
     {
+        /// <summary>Gets the index of the first event of the node.</summary>
+        public int Start { get; init; }
+
+        /// <summary>Gets or sets the index that follows the last event of the node.</summary>
+        public int End { get; set; }
+
+        /// <summary>Gets the start of the mapping, when it is not the recorded one.</summary>
+        public MappingStart? Root { get; init; }
+
+        /// <summary>Gets the indexes of the keys of the type discriminators that were removed from the mapping.</summary>
+        public int[] SkippedEntries { get; init; } = [];
+
+        // A mapping has a discriminator for each polymorphic type it was read as, so there are a few of them at most
+        public bool IsSkippedEntry(int index) => Array.IndexOf(SkippedEntries, index) >= 0;
+    }
+
+    /// <summary>The events of a node, and the mapping each of its aliases referred to when the node was read.</summary>
+    internal sealed class RecordedEvents(List<ParsingEvent> events)
+    {
+        private int[]? _ends;
+
         public List<ParsingEvent> Events { get; } = events;
 
         public List<RecordedAlias>? Aliases { get; set; }
+
+        /// <summary>Gets the index that follows the node that starts at <paramref name="index"/>.</summary>
+        public int GetEnd(int index)
+        {
+            if (Events[index] is not (MappingStart or SequenceStart))
+                return index + 1;
+
+            return (_ends ??= ComputeEnds())[index];
+        }
+
+        private int[] ComputeEnds()
+        {
+            var ends = new int[Events.Count];
+            var starts = new Stack<int>();
+            for (var i = 0; i < ends.Length; i++)
+            {
+                switch (Events[i])
+                {
+                    case MappingStart or SequenceStart:
+                        starts.Push(i);
+                        break;
+
+                    case MappingEnd or SequenceEnd:
+                        ends[starts.Pop()] = i + 1;
+                        break;
+                }
+            }
+
+            return ends;
+        }
+
+        /// <summary>Gets the index in <see cref="Aliases"/> of the first alias at or after an event.</summary>
+        public int GetAliasIndex(int eventIndex)
+        {
+            if (Aliases is null)
+                return 0;
+
+            var low = 0;
+            var high = Aliases.Count;
+            while (low < high)
+            {
+                var middle = (low + high) >>> 1;
+                if (Aliases[middle].EventIndex < eventIndex)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
     }
 
     internal readonly record struct RecordedAlias(int EventIndex, YamlReferenceReader.MappingRecording? Mapping);

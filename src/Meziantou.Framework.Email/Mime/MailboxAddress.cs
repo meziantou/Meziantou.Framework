@@ -200,6 +200,13 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
             }
         }
 
+        // A comment in the domain cannot be quoted, and a reader skips it: the address is written as it is read
+        var tokenizer = new MimeTokenizer(address + ">");
+        if (tokenizer.TryReadAddress(inAngleBrackets: true, out var result) && tokenizer.IsAtEnd)
+        {
+            return result;
+        }
+
         return address;
     }
 

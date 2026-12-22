@@ -707,6 +707,26 @@ public sealed class MimeMessageTests
     }
 
     [Fact]
+    public void ContentType_ParametersKeepTheirOrder()
+    {
+        var contentType = MimeContentType.Parse("text/plain; name=a; filename*=utf-8''%C3%A9; charset=x; title*0=b; NAME*=utf-8''c; title*1=d");
+        string[] expected = ["name=c", "filename=é", "charset=x", "title=bd"];
+        Assert.Equal(expected, contentType.Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+        Assert.Equal(expected, MimeContentType.Parse(contentType.ToString()).Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+    }
+
+    [Theory]
+    [InlineData("alice@example.com(comment)", "alice@example.com")]
+    [InlineData("alice@example.com(a).org", "alice@example.com.org")]
+    [InlineData("alice(comment)@example.com", "\"alice(comment)\"@example.com")]
+    public void MailboxAddress_InvalidAddressWithCommentIsWrittenAsItIsRead(string address, string expected)
+    {
+        var formatted = new MailboxAddress(name: null, address).ToHeaderValue();
+        Assert.Equal(expected, Assert.Single(MailboxAddress.ParseList(formatted)).Address);
+        Assert.Equal(formatted, MailboxAddress.FormatList(MailboxAddress.ParseList(formatted)));
+    }
+
+    [Fact]
     public void ContentType_FormatNonAscii()
     {
         var contentType = new MimeContentType("text", "plain") { Name = "résumé.txt" };

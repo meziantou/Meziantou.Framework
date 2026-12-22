@@ -6,9 +6,10 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Parses and formats the parameters of Content-Type and Content-Disposition ([RFC 2045] 5.1, [RFC 2231]).</summary>
 internal static class MimeParameters
 {
-    /// <summary>Parses the parameters that follow the value, after the first ';'. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded.</summary>
+    /// <summary>Parses the parameters that follow the value, after the first ';', in the order in which their names first appear. Continuations and charsets ([RFC 2231]) are resolved, and encoded words ([RFC 2047]) are decoded.</summary>
     public static Dictionary<string, string> Parse(ref MimeTokenizer tokenizer)
     {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var simple = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var sections = new Dictionary<string, SortedDictionary<int, (string Value, bool Encoded)>>(StringComparer.OrdinalIgnoreCase);
         while (!tokenizer.IsAtEnd)
@@ -39,6 +40,7 @@ internal static class MimeParameters
             if (star < 0)
             {
                 simple.TryAdd(name, value);
+                result.TryAdd(name, "");
                 continue;
             }
 
@@ -56,6 +58,7 @@ internal static class MimeParameters
             {
                 parts = [];
                 sections[baseName] = parts;
+                result.TryAdd(baseName, "");
             }
 
             if (parts.Count < 1000)
@@ -64,15 +67,17 @@ internal static class MimeParameters
             }
         }
 
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in simple)
+        {
+            if (!sections.ContainsKey(name))
+            {
+                result[name] = MimeEncoding.DecodeHeaderValue(value);
+            }
+        }
+
         foreach (var (name, parts) in sections)
         {
             result[name] = Combine(parts);
-        }
-
-        foreach (var (name, value) in simple)
-        {
-            result.TryAdd(name, MimeEncoding.DecodeHeaderValue(value));
         }
 
         return result;

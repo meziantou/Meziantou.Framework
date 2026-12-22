@@ -9,6 +9,9 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// is flattened the first time its characters are read. A rope read by index is flattened in a buffer that has room
 /// after its characters: when the leftmost part of a rope read by index is such a string, its other parts are appended
 /// to the same buffer, so appending a character and reading one in a loop does not copy the string again and again.
+/// A long part of a string (<see cref="Slice"/>) is a slice, which refers to the characters of the string without copying
+/// them, so consuming the start of a string in a loop does not copy the rest of it each time either. The functions that
+/// read the characters with <see cref="AsSpan()"/> or <see cref="GetSegment"/> do not copy them; <see cref="ToString"/> does, once.
 /// </summary>
 [DebuggerDisplay("{ToString()}")]
 internal sealed class JsString : JsCell, IEquatable<JsString>
@@ -18,6 +21,13 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
 
     // Concatenations shorter than this are flattened immediately
     private const int MinRopeLength = 64;
+
+    // A shorter part of a string is copied: the copy costs about as much as the slice
+    internal const int MinSliceLength = 256;
+
+    // A slice keeps the whole string alive: it has at least the length of the string divided by this. A shorter part is
+    // copied. Consuming a string from its start copies it each time its length is divided by this, a linear cost overall
+    internal const int MaxSliceRetentionFactor = 2;
 
     // Hashing or comparing a string of this length or more counts work
     private const int LongLength = 1 << 12;
@@ -30,7 +40,8 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     private string? _value;
 
     // The JsString on the left of a concatenation that is not flattened, or the StringBuffer whose first Length characters
-    // are the characters of the string (when _value is set too, the buffer is kept for the concatenations that extend it)
+    // are the characters of the string (when _value is set too, the buffer is kept for the concatenations that extend it),
+    // or the .NET string whose Length characters at _offset are the characters of the string (a slice that is not flattened)
     private object? _source;
 
     // The string on the right of a concatenation that is not flattened
@@ -38,6 +49,8 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
 
     // The hash code, or 0 when it is not computed yet
     private int _hashCode;
+
+    private readonly int _offset;
 
     private JsString(string value)
         : base(JsValueKind.String)
@@ -54,6 +67,14 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         Length = left.Length + right.Length;
     }
 
+    private JsString(string source, int offset, int length)
+        : base(JsValueKind.String)
+    {
+        _source = source;
+        _offset = offset;
+        Length = length;
+    }
+
     public int Length { get; }
 
     public bool IsEmpty => Length == 0;
@@ -66,10 +87,61 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
                 return value[index];
 
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Length, nameof(index));
-            var buffer = _source as StringBuffer ?? FlattenToBuffer();
-            return buffer.Chars[index];
+            if (_source is StringBuffer buffer)
+                return buffer.Chars[index];
+
+            if (_source is string source)
+                return source[_offset + index];
+
+            return FlattenToBuffer().Chars[index];
         }
     }
+
+    /// <summary>
+    /// Gets a part of the string: a slice, which shares its characters, when the part is long and is a large part of the
+    /// characters it keeps alive; a copy otherwise. A slice of a slice refers to the characters of the original string.
+    /// </summary>
+    public JsString Slice(int start, int length)
+    {
+        if (length == Length)
+            return this;
+
+        if (length == 0)
+            return Empty;
+
+        GetSegment(out var text, out var offset);
+        if (length >= MinSliceLength && (long)length * MaxSliceRetentionFactor >= text.Length)
+            return new JsString(text, offset + start, length);
+
+        JsEngine.EnsureCurrentCanAllocate((long)length * sizeof(char));
+        return Create(text.Substring(offset + start, length));
+    }
+
+    /// <summary>Gets the characters of the string as a part of a .NET string: a slice is not flattened.</summary>
+    public void GetSegment(out string text, out int offset)
+    {
+        if (_value is null && _source is string source)
+        {
+            text = source;
+            offset = _offset;
+            return;
+        }
+
+        text = ToString();
+        offset = 0;
+    }
+
+    /// <summary>Gets the characters of the string: a slice is not flattened.</summary>
+    public ReadOnlySpan<char> AsSpan()
+    {
+        if (TryGetFlatChars(out var chars))
+            return chars;
+
+        return ToString();
+    }
+
+    /// <summary>Gets a part of the characters of the string: a slice is not flattened.</summary>
+    public ReadOnlySpan<char> AsSpan(int start, int length) => AsSpan().Slice(start, length);
 
     public static JsString Create(string value)
     {
@@ -270,7 +342,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         }
     }
 
-    /// <summary>Gets the characters of a string that is not a rope.</summary>
+    /// <summary>Gets the characters of a string that is not a rope (a slice is not flattened).</summary>
     private bool TryGetFlatChars(out ReadOnlySpan<char> chars)
     {
         if (_value is { } value)
@@ -282,6 +354,12 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
         if (_source is StringBuffer buffer)
         {
             chars = buffer.Chars.AsSpan(0, Length);
+            return true;
+        }
+
+        if (_source is string source)
+        {
+            chars = source.AsSpan(_offset, Length);
             return true;
         }
 
@@ -308,7 +386,10 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             JsEngine.CountCurrentWork(Length);
         }
 
-        return string.Equals(ToString(), other.ToString(), StringComparison.Ordinal);
+        if (_value is { } value && other._value is { } otherValue)
+            return string.Equals(value, otherValue, StringComparison.Ordinal);
+
+        return AsSpan().SequenceEqual(other.AsSpan());
     }
 
     public override bool Equals([NotNullWhen(true)] object? obj) => obj is JsString other && Equals(other);
@@ -322,7 +403,7 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
             JsEngine.CountCurrentWork(Length);
         }
 
-        var hashCode = string.GetHashCode(ToString(), StringComparison.Ordinal);
+        var hashCode = string.GetHashCode(AsSpan(), StringComparison.Ordinal);
         _hashCode = hashCode == 0 ? 1 : hashCode;
         return _hashCode;
     }

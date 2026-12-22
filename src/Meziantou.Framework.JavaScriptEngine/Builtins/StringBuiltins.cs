@@ -40,7 +40,7 @@ internal static class StringBuiltins
         new("toString", 0, (f, t, a, _) => JsValue.FromJsString(ThisStringValue(t, "toString"))),
         new("toUpperCase", 0, (f, t, a, _) => StringOperations.ToUpperCase(ThisToString(t, "toUpperCase"))),
         new("toWellFormed", 0, (f, t, a, _) => StringOperations.ToWellFormed(ThisToString(t, "toWellFormed"))),
-        new("trim", 0, (f, t, a, _) => StringOperations.Trim(ThisToString(t, "trim"), start: true, end: true)),
+        new("trim", 0, (f, t, a, _) => JsValue.FromJsString(StringOperations.Trim(ThisToJsString(t, "trim"), start: true, end: true))),
     ];
 
     private static readonly BuiltinMethodTable PrototypeMethods2 =
@@ -59,8 +59,8 @@ internal static class StringBuiltins
 
         prototype.DefineBuiltIn("constructor", constructor);
         realm.DefineMethods(prototype, PrototypeMethods);
-        var trimEnd = realm.DefineEagerMethod(prototype, "trimEnd", 0, (f, t, a, _) => StringOperations.Trim(ThisToString(t, "trimEnd"), start: false, end: true));
-        var trimStart = realm.DefineEagerMethod(prototype, "trimStart", 0, (f, t, a, _) => StringOperations.Trim(ThisToString(t, "trimStart"), start: true, end: false));
+        var trimEnd = realm.DefineEagerMethod(prototype, "trimEnd", 0, (f, t, a, _) => JsValue.FromJsString(StringOperations.Trim(ThisToJsString(t, "trimEnd"), start: false, end: true)));
+        var trimStart = realm.DefineEagerMethod(prototype, "trimStart", 0, (f, t, a, _) => JsValue.FromJsString(StringOperations.Trim(ThisToJsString(t, "trimStart"), start: true, end: false)));
         realm.DefineMethods(prototype, PrototypeMethods2);
 
         // Annex B (https://tc39.es/ecma262/#sec-additional-properties-of-the-string.prototype-object)
@@ -295,7 +295,7 @@ internal static class StringBuiltins
     /// <summary>String.prototype.endsWith(searchString [, endPosition])</summary>
     private static JsValue EndsWith(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "endsWith");
+        var s = ThisToJsString(thisValue, "endsWith");
         var searchString = ToSearchString(Arg(arguments, 0), "endsWith");
         var length = s.Length;
         var endPosition = Arg(arguments, 1);
@@ -314,21 +314,21 @@ internal static class StringBuiltins
     /// <summary>String.prototype.includes(searchString [, position])</summary>
     private static JsValue Includes(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "includes");
+        var s = ThisToJsString(thisValue, "includes");
         var searchString = ToSearchString(Arg(arguments, 0), "includes");
         var position = JsOperations.ToIntegerOrInfinity(Arg(arguments, 1));
         var start = Clamp(position, 0, s.Length);
-        return StringSearch.IndexOf(s, searchString, start) >= 0;
+        return IndexOf(s, searchString, start) >= 0;
     }
 
     /// <summary>String.prototype.indexOf(searchString [, position])</summary>
     private static JsValue IndexOf(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "indexOf");
+        var s = ThisToJsString(thisValue, "indexOf");
         var searchString = JsOperations.ToString(Arg(arguments, 0));
         var position = JsOperations.ToIntegerOrInfinity(Arg(arguments, 1));
         var start = Clamp(position, 0, s.Length);
-        return StringSearch.IndexOf(s, searchString, start);
+        return IndexOf(s, searchString, start);
     }
 
     /// <summary>String.prototype.isWellFormed()</summary>
@@ -340,7 +340,7 @@ internal static class StringBuiltins
     /// <summary>String.prototype.lastIndexOf(searchString [, position])</summary>
     private static JsValue LastIndexOf(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "lastIndexOf");
+        var s = ThisToJsString(thisValue, "lastIndexOf");
         var searchString = JsOperations.ToString(Arg(arguments, 0));
         var numberPosition = JsOperations.ToNumber(Arg(arguments, 1));
         var position = double.IsNaN(numberPosition) ? double.PositiveInfinity : JsOperations.ToIntegerOrInfinity(numberPosition);
@@ -353,7 +353,16 @@ internal static class StringBuiltins
         if (searchLength == 0)
             return start;
 
-        return StringSearch.LastIndexOf(s, 0, start + searchLength, searchString);
+        s.GetSegment(out var text, out var offset);
+        var index = StringSearch.LastIndexOf(text, offset, offset + start + searchLength, searchString);
+        return index < 0 ? -1 : index - offset;
+    }
+
+    private static int IndexOf(JsString str, string searchString, int start)
+    {
+        str.GetSegment(out var text, out var offset);
+        var index = StringSearch.IndexOf(text, offset + start, offset + str.Length, searchString);
+        return index < 0 ? -1 : index - offset;
     }
 
     /// <summary>String.prototype.localeCompare(that): without ECMA-402, the NFC normalizations are compared by code units.</summary>
@@ -451,7 +460,7 @@ internal static class StringBuiltins
     /// <summary>String.prototype.slice(start, end)</summary>
     private static JsValue Slice(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "slice");
+        var s = ThisToJsString(thisValue, "slice");
         var length = s.Length;
         var from = RelativeIndex(JsOperations.ToIntegerOrInfinity(Arg(arguments, 0)), length);
         var endArgument = Arg(arguments, 1);
@@ -459,7 +468,7 @@ internal static class StringBuiltins
         if (from >= to)
             return JsValue.FromJsString(JsString.Empty);
 
-        return s[from..to];
+        return JsValue.FromJsString(s.Slice(from, to - from));
     }
 
     /// <summary>The resolution of a relative index: negative values count from the end, the result is clamped to [0, length].</summary>
@@ -474,7 +483,7 @@ internal static class StringBuiltins
     /// <summary>String.prototype.startsWith(searchString [, position])</summary>
     private static JsValue StartsWith(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "startsWith");
+        var s = ThisToJsString(thisValue, "startsWith");
         var searchString = ToSearchString(Arg(arguments, 0), "startsWith");
         var position = JsOperations.ToIntegerOrInfinity(Arg(arguments, 1));
         var start = Clamp(position, 0, s.Length);
@@ -490,7 +499,7 @@ internal static class StringBuiltins
     /// <summary>String.prototype.substring(start, end)</summary>
     private static JsValue Substring(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "substring");
+        var s = ThisToJsString(thisValue, "substring");
         var length = s.Length;
         var intStart = JsOperations.ToIntegerOrInfinity(Arg(arguments, 0));
         var endArgument = Arg(arguments, 1);
@@ -499,13 +508,13 @@ internal static class StringBuiltins
         var finalEnd = Clamp(intEnd, 0, length);
         var from = Math.Min(finalStart, finalEnd);
         var to = Math.Max(finalStart, finalEnd);
-        return s[from..to];
+        return JsValue.FromJsString(s.Slice(from, to - from));
     }
 
     /// <summary>String.prototype.substr(start, length) (Annex B)</summary>
     private static JsValue Substr(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        var s = ThisToString(thisValue, "substr");
+        var s = ThisToJsString(thisValue, "substr");
         var size = s.Length;
         var intStart = RelativeIndex(JsOperations.ToIntegerOrInfinity(Arg(arguments, 0)), size);
         var lengthArgument = Arg(arguments, 1);
@@ -515,7 +524,7 @@ internal static class StringBuiltins
         if (intStart >= intEnd)
             return JsValue.FromJsString(JsString.Empty);
 
-        return s[intStart..intEnd];
+        return JsValue.FromJsString(s.Slice(intStart, intEnd - intStart));
     }
 
     // The HTML methods of Annex B

@@ -140,8 +140,9 @@ internal static class StringOperations
     }
 
     /// <summary>TrimString(string, where) with the WhiteSpace and LineTerminator code points.</summary>
-    public static string Trim(string value, bool start, bool end)
+    public static JsString Trim(JsString str, bool start, bool end)
     {
+        var value = str.AsSpan();
         var first = 0;
         if (start)
         {
@@ -160,7 +161,7 @@ internal static class StringOperations
             }
         }
 
-        return first == 0 && last == value.Length ? value : value[first..last];
+        return str.Slice(first, last - first);
     }
 
     /// <summary>Normalizes a string (NFC, NFD, NFKC or NFKD) with the normalization of Meziantou.Framework.Unicode.</summary>

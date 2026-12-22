@@ -483,4 +483,63 @@ public sealed class StringBuiltinsTests
         Assert.Equal(IntPtr.Size == 8 ? 56 : 32, GC.GetAllocatedBytesForCurrentThread() - start);
         GC.KeepAlive(str);
     }
+
+    [Fact]
+    public void Slice_SharesTheCharactersOfALongString()
+    {
+        var text = string.Concat(Enumerable.Range(0, 1000).Select(i => (char)('a' + (i % 26))));
+        var str = JsString.Create(text);
+        Assert.Same(str, str.Slice(0, text.Length));
+        Assert.Same(JsString.Empty, str.Slice(500, 0));
+
+        // A slice of a slice refers to the original string
+        var slice = str.Slice(100, 850).Slice(10, 800);
+        slice.GetSegment(out var segment, out var offset);
+        Assert.Same(text, segment);
+        Assert.Equal(110, offset);
+        Assert.Equal(800, slice.Length);
+        Assert.Equal(text[110], slice[0]);
+        Assert.Equal(text[909], slice[799]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => slice[800]);
+
+        // The same characters give the same hash code, and the comparison does not flatten the slice
+        var copy = JsString.Create(text.Substring(110, 800));
+        Assert.True(slice.Equals(copy) && copy.Equals(slice));
+        Assert.Equal(copy.GetHashCode(), slice.GetHashCode());
+        Assert.NotEqual(str.Slice(111, 800), slice);
+        slice.GetSegment(out segment, out _);
+        Assert.Same(text, segment);
+
+        // Once flattened, a slice does not keep the original string alive
+        Assert.Equal(text.Substring(110, 800), slice.ToString());
+        slice.GetSegment(out segment, out offset);
+        Assert.Same(slice.ToString(), segment);
+        Assert.Equal(0, offset);
+        Assert.Equal(text[110], slice[0]);
+    }
+
+    [Theory]
+    [InlineData(1000, 499, false)]
+    [InlineData(1000, 500, true)]
+    [InlineData(300, 255, false)]
+    [InlineData(300, 256, true)]
+    [InlineData(1_000_000, 300, false)]
+    public void Slice_DoesNotKeepAMuchLongerStringAlive(int length, int sliceLength, bool isShared)
+    {
+        var text = new string('a', length);
+
+        // The rule applies to the original string, not to the slice that is sliced
+        var slice = JsString.Create(text).Slice(1, length - 1).Slice(0, sliceLength);
+        slice.GetSegment(out var segment, out _);
+        Assert.HasCount(isShared ? length : sliceLength, segment);
+    }
+
+    [Fact]
+    public void FlatteningASlice_ChecksTheMemoryLimit()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("var s = 'abcd'.repeat(1000000); for (var i = 1; i < 1000; i++) s.slice(i).toUpperCase()"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+    }
 }

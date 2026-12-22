@@ -1438,6 +1438,17 @@ internal sealed class GeneratedPublicFieldPayload
     public int F;
 }
 
+internal sealed class GeneratedLongTuplePayload
+{
+    public (int A, int B, int C, int D, int E, int F, int G, string H, int I) Long { get; set; }
+
+    public ValueTuple<int> Single { get; set; }
+
+    public List<(int, int)>? List { get; set; }
+
+    public (int, int)? Nullable { get; set; }
+}
+
 internal sealed class GeneratedValueTuplePayload
 {
     public (int A, string B) Value { get; set; }
@@ -1462,6 +1473,8 @@ internal sealed partial class TestYamlSerializerContextWithBuildTimeReadOptions 
 }
 
 [YamlSerializable(typeof(GeneratedValueTuplePayload))]
+[YamlSerializable(typeof(GeneratedLongTuplePayload))]
+[YamlSerializable(typeof((int, int)))]
 internal sealed partial class TestYamlSerializerContextWithValueTuple : YamlSerializerContext
 {
 }
@@ -4178,10 +4191,21 @@ extra_list:
 
         var payload = new GeneratedValueTuplePayload { Value = (1, "x") };
 
-        Assert.Equal("Value: {}\n", YamlSerializer.Serialize(payload, CreateOptions(includeFields: false)));
+        Assert.Equal("Value:\n  Item1: 1\n  Item2: x\n", YamlSerializer.Serialize(payload, CreateOptions(includeFields: false)));
         Assert.Equal("Value:\n  Item1: 1\n  Item2: x\n", YamlSerializer.Serialize(payload, CreateOptions(includeFields: true)));
-        Assert.Equal(default((int, string)), YamlSerializer.Deserialize<GeneratedValueTuplePayload>("Value:\n  Item1: 2\n  Item2: y\n", CreateOptions(includeFields: false))!.Value);
+        Assert.Equal((2, "y"), YamlSerializer.Deserialize<GeneratedValueTuplePayload>("Value:\n  Item1: 2\n  Item2: y\n", CreateOptions(includeFields: false))!.Value);
         Assert.Equal((2, "y"), YamlSerializer.Deserialize<GeneratedValueTuplePayload>("Value:\n  Item1: 2\n  Item2: y\n", CreateOptions(includeFields: true))!.Value);
+
+        // The elements after the seventh one are in the tuple of the field 'Rest'
+        const string LongYaml = "Long:\n  Item1: 1\n  Item2: 2\n  Item3: 3\n  Item4: 4\n  Item5: 5\n  Item6: 6\n  Item7: 7\n  Rest:\n    Item1: eight\n    Item2: 9\nSingle:\n  Item1: 1\nList:\n  - Item1: 1\n    Item2: 2\nNullable:\n  Item1: 3\n  Item2: 4\n";
+        var longPayload = new GeneratedLongTuplePayload { Long = (1, 2, 3, 4, 5, 6, 7, "eight", 9), Single = new(1), List = [(1, 2)], Nullable = (3, 4) };
+        var roundTrip = YamlSerializer.Deserialize<GeneratedLongTuplePayload>(LongYaml, CreateOptions(includeFields: false))!;
+        Assert.Equal(LongYaml, YamlSerializer.Serialize(longPayload, CreateOptions(includeFields: false)));
+        Assert.Equal(longPayload.Long, roundTrip.Long);
+        Assert.Equal(longPayload.Single, roundTrip.Single);
+        Assert.Equal(longPayload.List, roundTrip.List!);
+        Assert.Equal(longPayload.Nullable, roundTrip.Nullable);
+        Assert.Equal("Item1: 1\nItem2: 2\n", YamlSerializer.Serialize((1, 2), CreateOptions(includeFields: false)));
     }
 }
 

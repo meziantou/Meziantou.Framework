@@ -128,3 +128,25 @@ internal enum Level
 Two members cannot have the same name, ignoring the case, unless they have the same value: reading or writing such an enum throws an `InvalidOperationException`, and the source generator reports the `MFY027` diagnostic. This includes a name set with the attribute that is the name of a member without it.
 
 When reading, the name is matched ignoring the case, and a number is accepted as the numeric value of the member.
+
+A combination of the members of a `[Flags]` enum is written with their names, separated by commas:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlEnumMemberNameTests.cs;region=YamlEnumMemberNameAttribute_Flags;format=md-fenced-code-block;dedent=true -->
+```csharp
+[Flags]
+internal enum Permissions
+{
+    None = 0,
+
+    [YamlEnumMemberName("can-read")]
+    Read = 1,
+
+    [YamlEnumMemberName("can-write")]
+    Write = 2,
+
+    Delete = 4,
+}
+```
+<!-- endref -->
+
+`Permissions.Read | Permissions.Delete` is written `can-read, Delete`. The names of the members in C#, such as `Read, Delete`, are read too. When a custom name of the enum contains a comma, a combination is written as a number.

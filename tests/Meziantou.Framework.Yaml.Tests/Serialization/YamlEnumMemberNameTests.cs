@@ -182,6 +182,107 @@ public sealed class YamlEnumMemberNameTests
         Assert.Equal([Color.Green], Deserialize<List<Color>>("- FOREST-GREEN\n", useSourceGeneration)!);
     }
 
+    #region YamlEnumMemberNameAttribute_Flags
+    [Flags]
+    internal enum Permissions
+    {
+        None = 0,
+
+        [YamlEnumMemberName("can-read")]
+        Read = 1,
+
+        [YamlEnumMemberName("can-write")]
+        Write = 2,
+
+        Delete = 4,
+    }
+    #endregion
+
+    [Flags]
+    internal enum AmbiguousPermissions : sbyte
+    {
+        [YamlEnumMemberName("read, all")]
+        Read = 1,
+
+        [YamlEnumMemberName("write")]
+        Write = 2,
+
+        High = sbyte.MinValue,
+    }
+
+    internal sealed class PermissionsModel
+    {
+        public Permissions Value { get; set; }
+
+        public Permissions? Nullable { get; set; }
+
+        public List<Permissions>? List { get; set; }
+
+        public Dictionary<Permissions, int>? Keys { get; set; }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CombinedFlags_UseTheCustomNames(bool useSourceGeneration)
+    {
+        const Permissions Combined = Permissions.Read | Permissions.Write | Permissions.Delete;
+        var model = new PermissionsModel { Value = Combined, Nullable = Combined, List = [Combined], Keys = new() { [Combined] = 1 } };
+
+        var yaml = Serialize(model, useSourceGeneration);
+        var roundTrip = Deserialize<PermissionsModel>(yaml, useSourceGeneration)!;
+
+        Assert.Equal("Value: can-read, can-write, Delete\nNullable: can-read, can-write, Delete\nList:\n  - can-read, can-write, Delete\nKeys:\n  can-read, can-write, Delete: 1\n", yaml);
+        Assert.Equal(Combined, roundTrip.Value);
+        Assert.Equal(Combined, roundTrip.Nullable);
+        Assert.Equal([Combined], roundTrip.List!);
+        Assert.Equal(1, roundTrip.Keys![Combined]);
+        Assert.Equal("can-read, can-write\n", Serialize(Permissions.Read | Permissions.Write, useSourceGeneration));
+    }
+
+    [Theory]
+    [InlineData("can-read, can-write", 3)]
+    [InlineData("CAN-WRITE,can-read", 3)]
+    [InlineData("Read, can-write , delete", 7)]
+    [InlineData("Read, Write", 3)]
+    [InlineData("3", 3)]
+    [InlineData("can-read", 1)]
+    [InlineData("can-read, unknown", null)]
+    [InlineData("can-read,", null)]
+    [InlineData("can-read, 2", null)]
+    public void CombinedFlags_AreReadFromTheirNames(string text, int? expected)
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            if (expected is null)
+            {
+                Assert.Throws<YamlException>(() => Deserialize<Permissions>(text, useSourceGeneration));
+                Assert.Throws<YamlException>(() => Deserialize<PermissionsModel>("Value: " + text, useSourceGeneration));
+            }
+            else
+            {
+                Assert.Equal((Permissions)expected.Value, Deserialize<Permissions>(text, useSourceGeneration));
+                Assert.Equal((Permissions)expected.Value, Deserialize<PermissionsModel>("Value: " + text, useSourceGeneration)!.Value);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CombinedFlags_WhoseNamesContainAComma_RoundTrip(bool useSourceGeneration)
+    {
+        for (var i = sbyte.MinValue; i <= -125; i++)
+        {
+            var value = (AmbiguousPermissions)i;
+            Assert.Equal(value, Deserialize<AmbiguousPermissions>(Serialize(value, useSourceGeneration), useSourceGeneration));
+        }
+
+        Assert.Equal("3\n", Serialize(AmbiguousPermissions.Read | AmbiguousPermissions.Write, useSourceGeneration));
+        Assert.Equal(AmbiguousPermissions.Read, Deserialize<AmbiguousPermissions>("read, all", useSourceGeneration));
+        Assert.Equal(AmbiguousPermissions.Write | AmbiguousPermissions.High, Deserialize<AmbiguousPermissions>("write, High", useSourceGeneration));
+    }
+
     [Theory, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     [InlineData(false)]
     [InlineData(true)]
@@ -253,6 +354,9 @@ internal sealed class ColorCollectionsModel
 [YamlSerializable(typeof(Color))]
 [YamlSerializable(typeof(Color?))]
 [YamlSerializable(typeof(List<Color>))]
+[YamlSerializable(typeof(YamlEnumMemberNameTests.Permissions))]
+[YamlSerializable(typeof(YamlEnumMemberNameTests.PermissionsModel))]
+[YamlSerializable(typeof(YamlEnumMemberNameTests.AmbiguousPermissions))]
 internal sealed partial class EnumMemberNameContext : YamlSerializerContext
 {
     public EnumMemberNameContext()

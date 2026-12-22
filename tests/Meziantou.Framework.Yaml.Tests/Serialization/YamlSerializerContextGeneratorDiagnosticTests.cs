@@ -1783,6 +1783,10 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 public Dictionary<Item, int>? ItemKeys { get; set; }
 
                 public List<BitArray>? Tables { get; set; }
+
+                public Range Range { get; set; }
+
+                public Index? Index { get; set; }
             }
 
             [YamlSerializable(typeof(Model))]
@@ -1800,7 +1804,9 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         var members = diagnostics.Where(static diagnostic => diagnostic.Id == "MFY002").Select(static diagnostic => diagnostic.GetMessage()).ToArray();
         var types = diagnostics.Where(static diagnostic => diagnostic.Id == "MFY007").Select(static diagnostic => diagnostic.GetMessage()).ToArray();
 
-        Assert.HasCount(5, members);
+        Assert.HasCount(7, members);
+        Assert.Contains(members, static message => message.Contains("'Range'", StringComparison.Ordinal));
+        Assert.Contains(members, static message => message.Contains("'Index'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'List'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'Type'", StringComparison.Ordinal));
         Assert.Contains(members, static message => message.Contains("'Callback'", StringComparison.Ordinal));

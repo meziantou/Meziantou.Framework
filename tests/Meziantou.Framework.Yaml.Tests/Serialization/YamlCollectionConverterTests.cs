@@ -405,6 +405,20 @@ public sealed class YamlCollectionConverterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Pairs_RejectANullScalar(bool useSourceGeneration)
+    {
+        foreach (var yaml in new[] { "~", "null", "" })
+        {
+            Assert.Throws<YamlException>(() => Deserialize<KeyValuePair<string, int>>("--- " + yaml + "\n", useSourceGeneration));
+            Assert.Throws<YamlException>(() => Deserialize<System.Numerics.Complex>("--- " + yaml + "\n", useSourceGeneration));
+        }
+
+        Assert.Throws<YamlException>(() => Deserialize<CollectionConverterModel>("Pairs: [~]\n", useSourceGeneration));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void KeyValuePair_HonorsTheDuplicateAndUnmappedKeyPolicies(bool useSourceGeneration)
     {
         const string Duplicate = "Key: alpha\nValue: 1\nValue: 2\nKey: beta\n";
@@ -682,6 +696,9 @@ public sealed class YamlCollectionConverterTests
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<System.Collections.ArrayList>("- 1\n"));
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(new System.Collections.Hashtable { ["a"] = 1 }));
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(typeof(int)));
+        Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(1..5));
+        Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<Range>("Start: {Value: 1}\n"));
+        Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize<Index?>(^1));
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize<Func<int>>(() => 1));
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(new UnsupportedCollectionModel()));
         Assert.Throws<NotSupportedException>(() => YamlSerializer.Deserialize<IAsyncEnumerable<int>>("- 1\n"));

@@ -26,12 +26,7 @@ internal abstract class YamlComplexConverterBase<TComplex, TPart> : YamlConverte
             return (TComplex)rootAliasValue!;
         }
 
-        if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
-        {
-            reader.Read();
-            return default;
-        }
-
+        // A null scalar cannot be read into a value type, as for any other non-nullable value type
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
             throw YamlThrowHelper.ThrowExpectedMapping(reader);

@@ -21,12 +21,7 @@ internal sealed class YamlKeyValuePairConverter<TKey, TValue> : YamlConverter<Ke
             return (KeyValuePair<TKey, TValue>)rootAliasValue!;
         }
 
-        if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
-        {
-            reader.Read();
-            return default;
-        }
-
+        // A null scalar cannot be read into a value type, as for any other non-nullable value type
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
             throw YamlThrowHelper.ThrowExpectedMapping(reader);

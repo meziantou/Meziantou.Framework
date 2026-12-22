@@ -1827,7 +1827,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                         continue;
                     }
 
-                    var canRead = IsIncluded(field) || (options.IncludeFields && field.IsPublic);
+                    // The elements of a tuple are fields: without them, its content would be lost
+                    var canRead = IsIncluded(field) || ((options.IncludeFields || IsValueTuple(currentType)) && field.IsPublic);
                     if (canRead)
                     {
                         AddDiscoveredMember(discoveredMembers, discoveredMemberIndexByName, field, isIgnored: GetIgnoreCondition(field, type) == YamlIgnoreCondition.Always);
@@ -3455,6 +3456,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
     {
         return Attribute.IsDefined(member, typeof(YamlIncludeAttribute), inherit: true);
     }
+
+    private static bool IsValueTuple(Type type)
+        => type.IsGenericType && type.IsValueType && typeof(System.Runtime.CompilerServices.ITuple).IsAssignableFrom(type) && type.Assembly == typeof(ValueTuple).Assembly;
 
     /// <summary>Gets the type hierarchy of <paramref name="type"/>, from its base-most type down to <paramref name="type"/> itself.</summary>
     private static List<Type> GetTypeHierarchy(Type type)

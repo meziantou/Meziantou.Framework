@@ -16,6 +16,7 @@ description: The scalar types, collections and dictionaries the serializer handl
 | Collections | arrays, `List<>`, `HashSet<>`, `ImmutableArray<>`, `ImmutableList<>`, `ImmutableHashSet<>`, `FrozenSet<>`, `Queue<>`, `Stack<>`, `ConcurrentQueue<>`, `ConcurrentStack<>`, `ConcurrentBag<>`, `ArraySegment<>`, and the interfaces `IEnumerable<>`, `ICollection<>`, `IList<>`, `IReadOnlyCollection<>`, `IReadOnlyList<>`, `ISet<>`, `IReadOnlySet<>` |
 | Dictionaries | `Dictionary<,>`, `OrderedDictionary<,>`, `FrozenDictionary<,>`, `IDictionary<,>`, `IReadOnlyDictionary<,>` |
 | Pairs | `KeyValuePair<,>`, written as a mapping with a `Key` and a `Value` entry |
+| Tuples | `ValueTuple<>`, such as `(int, string)`, written as a mapping with an `Item1`, `Item2`… entry for each element, whatever the names of the elements in C# |
 | Complex numbers | `Complex`; on .NET 11, `Complex<T>` whose parts are a `float`, `double`, `Half`, `BFloat16`, `Decimal32`, `Decimal64` or `Decimal128`; written as a mapping with a `Real` and an `Imaginary` entry |
 | Untyped | `object`, `object[]`, `List<object>`, `Dictionary<string, object>` |
 | Documents | any node of the [document object model](../05-DocumentObjectModel.md) ([YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), [YamlSequence](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence), [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue), …); a collection key, such as `[a, b]: c`, is written as an explicit key (`? key`) |
@@ -29,6 +30,7 @@ A few details of the scalar types:
 - `double`, `float` and `Half` are always written so that they are read back as floating-point numbers: a whole number keeps a fraction (`3.0`), and the special values are `.inf`, `-.inf` and `.nan`. `decimal` keeps the exact text of its value.
 - A complex number is a mapping, such as `{Real: 1.5, Imaginary: -2.0}`, whose entry names follow the [naming policy](04-MembersAndNames.md). Its parts are written like any value of their type, so they can be `.nan` or `.inf`. A missing entry is zero, and an unknown entry, such as the `Magnitude` and the `Phase` that earlier versions wrote for `Complex`, is skipped.
 - `Uri` is written with its original string and read as a relative or absolute URI. `CultureInfo` is written with its name. `Version` and `BigInteger` are written with their text, and `Rune` as a one-character scalar.
+- The numeric types read the hexadecimal, octal and binary integers, such as `0x10`, including `double`, `float` and `decimal`.
 - All the integer types read the same forms: `Int128`, `UInt128` and `BigInteger` read the hexadecimal and octal integers, and follow the tags and the rules of the [schema](11-Schemas.md), like `int` does.
 - The keys of a dictionary whose key type is `object` can have several types. Writing it throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when two keys are read back as the same one, such as `1` and `1L`.
 - A string that would be read back as another type, such as `true` or `123`, is quoted: see [Quoting](05-OutputFormat.md#strings-that-look-like-other-values).
@@ -41,7 +43,7 @@ A stack is written from its top and read back in the same order.
 
 A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of the table. Another key type throws a `NotSupportedException`, unless a [custom converter](07-CustomConverters.md) handles it: the converter then writes and reads the keys, and must write a scalar. A source-generated context does not support these key types. A custom converter registered for a supported key type converts the values of the dictionary, not its keys.
 
-The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot be serialized, such as `Type`, delegates and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being written as a mapping of their properties that could not be read back. The source generator reports them at build time.
+The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot be serialized, such as `Type`, delegates, `Range`, `Index` and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being written as a mapping of their properties that could not be read back. A [custom converter](07-CustomConverters.md) can handle them. The source generator reports them at build time.
 
 ## Untyped values
 

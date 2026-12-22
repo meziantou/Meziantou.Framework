@@ -106,6 +106,62 @@ public sealed class YamlUntypedObjectTests
         Assert.Equal("b", mapping[System.Numerics.BigInteger.Parse("18446744073709551617", CultureInfo.InvariantCulture)]);
     }
 
+    // The two halves of the bits of these keys give the same value when they are combined with a xor, as the hash code of
+    // the numbers of .NET does
+    [Theory]
+    [InlineData("double")]
+    [InlineData("long")]
+    [InlineData("ulong")]
+    public void DeserializeObject_KeysChosenToCollide_HaveDistinctHashCodes(string type)
+    {
+        const int Count = 1000;
+        var bits = Enumerable.Range(1, Count).Select(i => 0x4000_0000u + (uint)i).Select(static high => ((ulong)high << 32) | (high ^ 0x1234_5678u));
+        var keys = type switch
+        {
+            "double" => bits.Select(static value => (object)BitConverter.UInt64BitsToDouble(value)),
+            "long" => bits.Select(static value => (object)(long)value),
+            _ => bits.Select(static value => (object)(value | (1UL << 63))),
+        };
+        Assert.Single(keys.Select(static key => key.GetHashCode()).Distinct());
+
+        var yaml = string.Concat(keys.Select(static key => ((IFormattable)key).ToString(format: null, CultureInfo.InvariantCulture) + ": 1\n"));
+        var mapping = Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object>(yaml));
+
+        Assert.HasCount(Count, mapping);
+        Assert.True(mapping.Keys.Select(mapping.Comparer.GetHashCode).Distinct().Count() > Count - 10);
+        Assert.All(keys, key => Assert.True(mapping.ContainsKey(key)));
+    }
+
+    [Fact]
+    public void DeserializeObject_EqualNumericKeys_HaveTheSameHashCode()
+    {
+        var mapping = Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object>("{0.0: zero, .nan: nan, -1: negative}"));
+
+        Assert.Equal("zero", mapping[-0.0]);
+        Assert.Equal("nan", mapping[BitConverter.UInt64BitsToDouble(0x7FF8_0000_0000_0001)]);
+        Assert.Equal("negative", mapping[-1]);
+        Assert.Equal("negative", mapping[-1L]);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<object>("{0.0: a, -0.0: b}"));
+    }
+
+    [Theory]
+    [InlineData("0x", 16, 4)]
+    [InlineData("0o", 8, 3)]
+    [InlineData("0b", 2, 1)]
+    public void DeserializeObject_LongPrefixedInteger_AllocatesLinearly(string prefix, int numberBase, int bitsPerDigit)
+    {
+        const int Digits = 100_000;
+        var yaml = prefix + new string((char)('0' + Math.Min(numberBase, 10) - 1), Digits);
+        YamlSerializer.Deserialize<object>(yaml);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var value = YamlSerializer.Deserialize<object>(yaml);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal((long)Digits * bitsPerDigit, Assert.IsType<System.Numerics.BigInteger>(value).GetBitLength());
+        Assert.True(allocated < 40L * Digits, $"{allocated} bytes allocated");
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("Null")]

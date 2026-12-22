@@ -153,6 +153,13 @@ public static class YamlScalar
             return false;
         }
 
+        // The parser of .NET does not read the integers with a base prefix
+        if (HasBasePrefix(value))
+        {
+            result = default;
+            return TryParseBigInteger(value, out var integer) && TryConvertToDecimal(integer, out result);
+        }
+
         return decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
     }
 
@@ -305,7 +312,25 @@ public static class YamlScalar
             return false;
         }
 
+        // The parser of .NET does not read the integers with a base prefix
+        if (HasBasePrefix(value))
+        {
+            result = default;
+            return TryParseBigInteger(value, out var integer) && TryConvertInteger(integer, out result);
+        }
+
         return T.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+    }
+
+    // "0x", "0o" or "0b", after an optional sign
+    private static bool HasBasePrefix(ReadOnlySpan<char> value)
+    {
+        if (value.Length > 0 && value[0] is '+' or '-')
+        {
+            value = value[1..];
+        }
+
+        return value is ['0', 'x' or 'o' or 'b', ..];
     }
 
     // The scalars that GetScalarChars reads without allocating: the numbers and the keywords are short
@@ -1132,8 +1157,17 @@ public static class YamlScalar
             }
 
             // An integer can be written in a base that the parser of the target type does not read: its value is converted
-            if (value is int or long or ulong or System.Numerics.BigInteger)
-                return TryConvertInteger((IFormattable)value, out result);
+            switch (value)
+            {
+                case int intValue:
+                    return TryConvertInteger(intValue, out result);
+                case long longValue:
+                    return TryConvertInteger(longValue, out result);
+                case ulong ulongValue:
+                    return TryConvertInteger(ulongValue, out result);
+                case System.Numerics.BigInteger bigInteger:
+                    return TryConvertInteger(bigInteger, out result);
+            }
 
             // The schema resolves the other numbers to a double, which cannot represent every value of the target type and
             // would be rounded twice: the text is parsed by the target type.
@@ -1147,9 +1181,20 @@ public static class YamlScalar
     }
 
     // The decimal digits are parsed by the target type, which rounds the integer once, whatever its magnitude
-    private static bool TryConvertInteger<T>(IFormattable value, out T result)
+    private static bool TryConvertInteger<T>(System.Numerics.BigInteger value, out T result)
         where T : struct, IFloatingPointIeee754<T>
-        => T.TryParse(value.ToString(format: null, CultureInfo.InvariantCulture), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    {
+        // Every type overflows far below this magnitude (the largest Decimal128 is less than 2^20414), so the decimal digits
+        // of a huge integer, which are slow to compute, are not needed
+        const int MaxBitLength = 32_768;
+        if (value.GetBitLength() > MaxBitLength)
+        {
+            result = value.Sign < 0 ? T.NegativeInfinity : T.PositiveInfinity;
+            return true;
+        }
+
+        return T.TryParse(value.ToString(CultureInfo.InvariantCulture), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    }
 
     /// <summary>
     /// Parses the current scalar token as an enum value: the name of a member, whatever its case, or a number in the range
@@ -1189,6 +1234,138 @@ public static class YamlScalar
             return text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] is '+' or '-');
         }
     }
+
+    /// <summary>
+    /// Parses the current scalar token as a value of an enum with the <see cref="FlagsAttribute"/> whose members have custom
+    /// YAML names. Besides the forms of <see cref="TryParseEnum{TEnum}(YamlReader, out TEnum)"/>, a combination of members
+    /// separated by commas can use the custom names. The names are matched ignoring the case.
+    /// </summary>
+    /// <typeparam name="TEnum">The enum type to parse.</typeparam>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    /// <param name="customNames">The values that have a custom name, and their names.</param>
+    /// <param name="result">The parsed enum value.</param>
+    /// <remarks>
+    /// This method is part of the infrastructure used by the source generator and reflection-based serialization.
+    /// It is not intended to be used directly.
+    /// </remarks>
+    public static bool TryParseEnumFlags<TEnum>(YamlReader reader, ReadOnlySpan<KeyValuePair<TEnum, string>> customNames, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        return TryParseCustomFlags(reader.ScalarValue, customNames, out result) || TryParseEnum(reader, out result);
+    }
+
+    private static bool TryParseCustomFlags<TEnum>(ReadOnlySpan<char> text, ReadOnlySpan<KeyValuePair<TEnum, string>> customNames, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        result = default;
+        if (!text.Contains(','))
+            return false;
+
+        var bits = 0UL;
+        foreach (var range in text.Split(','))
+        {
+            var name = text[range].Trim();
+            if (!TryGetValue(name, customNames, out var value))
+                return false;
+
+            bits |= GetEnumBits(value);
+        }
+
+        result = (TEnum)Enum.ToObject(typeof(TEnum), bits);
+        return true;
+
+        static bool TryGetValue(ReadOnlySpan<char> name, ReadOnlySpan<KeyValuePair<TEnum, string>> customNames, out TEnum value)
+        {
+            foreach (var (customValue, customName) in customNames)
+            {
+                if (name.Equals(customName, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = customValue;
+                    return true;
+                }
+            }
+
+            // Enum.TryParse also reads numbers, which cannot be a part of a combination
+            value = default;
+            return name.Length > 0 && !char.IsAsciiDigit(name[0]) && name[0] is not ('+' or '-') &&
+                (Enum.TryParse(name, ignoreCase: false, out value) || Enum.TryParse(name, ignoreCase: true, out value));
+        }
+    }
+
+    /// <summary>
+    /// Formats a value of an enum with the <see cref="FlagsAttribute"/> that has no custom YAML name itself, but whose members
+    /// can have one: a combination of members is written with their names, separated by commas.
+    /// </summary>
+    /// <typeparam name="TEnum">The enum type to format.</typeparam>
+    /// <param name="value">The value to format.</param>
+    /// <param name="customNames">The values that have a custom name, and their names.</param>
+    /// <returns>The names of the members, or a number when the value is not a combination of members, or when the names cannot be separated by commas.</returns>
+    /// <remarks>
+    /// This method is part of the infrastructure used by the source generator and reflection-based serialization.
+    /// It is not intended to be used directly.
+    /// </remarks>
+    public static string FormatEnumFlags<TEnum>(TEnum value, ReadOnlySpan<KeyValuePair<TEnum, string>> customNames)
+        where TEnum : struct, Enum
+    {
+        var text = FormatEnumName(value);
+        if (!text.Contains(',', StringComparison.Ordinal))
+            return text;
+
+        // "a, b" would be ambiguous if a name contained a comma, and the spaces around the names are ignored
+        foreach (var (_, customName) in customNames)
+        {
+            if (customName.Length == 0 || customName.Contains(',', StringComparison.Ordinal) || customName.AsSpan().Trim().Length != customName.Length)
+                return FormatEnumNumber(value);
+        }
+
+        var names = text.Split(", ");
+        for (var i = 0; i < names.Length; i++)
+        {
+            var member = Enum.Parse<TEnum>(names[i]);
+
+            // The last name wins when several members have the same value, as when the value is written alone
+            for (var j = customNames.Length - 1; j >= 0; j--)
+            {
+                if (EqualityComparer<TEnum>.Default.Equals(customNames[j].Key, member))
+                {
+                    names[i] = customNames[j].Value;
+                    break;
+                }
+            }
+        }
+
+        return string.Join(", ", names);
+    }
+
+    internal static string FormatEnumName<TEnum>(TEnum value)
+        where TEnum : struct, Enum
+    {
+        var name = value.ToString();
+        if (name.Length == 0 || char.IsAsciiDigit(name[0]) || char.IsLetter(name[0]) || name[0] == '_' || char.GetUnicodeCategory(name[0]) == UnicodeCategory.LetterNumber)
+            return name;
+
+        // A value without a name is formatted as a number, and the negative sign of the current culture is not
+        // always '-' (ar-SA prefixes it with a directional mark), so the number is formatted with the invariant culture.
+        return FormatEnumNumber(value);
+    }
+
+    private static string FormatEnumNumber<TEnum>(TEnum value)
+        where TEnum : struct, Enum
+        => IsSignedEnum<TEnum>()
+            ? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
+            : Convert.ToUInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+
+    private static ulong GetEnumBits<TEnum>(TEnum value)
+        where TEnum : struct, Enum
+        => IsSignedEnum<TEnum>()
+            ? unchecked((ulong)Convert.ToInt64(value, CultureInfo.InvariantCulture))
+            : Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+
+    private static bool IsSignedEnum<TEnum>()
+        where TEnum : struct, Enum
+        => Type.GetTypeCode(typeof(TEnum)) is TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64;
 
     private static bool TryParseEnumNumber<TEnum>(YamlReader reader, out TEnum result)
         where TEnum : struct, Enum
@@ -1549,7 +1726,7 @@ public static class YamlScalar
             _ => CoreSchema.Instance,
         };
 
-    private static bool IsIntegral(object? value) => value is int or long or ulong;
+    private static bool IsIntegral(object? value) => value is int or long or ulong or System.Numerics.BigInteger;
 
     private static bool TryConvertToInt64(object? value, out long result)
     {
@@ -1767,7 +1944,7 @@ public static class YamlScalar
                 return false;
         }
 
-        System.Numerics.BigInteger magnitude = 0;
+        System.Numerics.BigInteger magnitude;
         if (numberBase == 10)
         {
             if (!System.Numerics.BigInteger.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out magnitude))
@@ -1775,7 +1952,6 @@ public static class YamlScalar
         }
         else
         {
-            // The digits are accumulated by chunks that fit in a ulong, so a long scalar takes few big integer operations
             var bitsPerDigit = numberBase switch
             {
                 16 => 4,
@@ -1783,21 +1959,68 @@ public static class YamlScalar
                 _ => 1,
             };
 
-            var digitsPerChunk = 63 / bitsPerDigit;
-            while (value.Length > 0)
-            {
-                var length = Math.Min(digitsPerChunk, value.Length);
-                if (!TryParseUInt64Base(value[..length], numberBase, out var chunk))
-                    return false;
-
-                magnitude = (magnitude << (length * bitsPerDigit)) | chunk;
-                value = value[length..];
-            }
+            if (!TryParsePowerOfTwoBase(value, bitsPerDigit, out magnitude))
+                return false;
         }
 
         result = negative ? -magnitude : magnitude;
         return true;
     }
+
+    // Each digit is a fixed number of bits, so the bytes of the integer are filled from its last digit, and the integer is
+    // created once: the time is linear in the number of digits
+    private static bool TryParsePowerOfTwoBase(ReadOnlySpan<char> digits, int bitsPerDigit, out System.Numerics.BigInteger result)
+    {
+        result = default;
+        var byteCount = (((long)digits.Length * bitsPerDigit) + 7) / 8;
+
+        // The length of a big integer is limited to 2^31 - 1 bits
+        if (byteCount > int.MaxValue / 8)
+            return false;
+
+        var buffer = ArrayPool<byte>.Shared.Rent((int)byteCount);
+        try
+        {
+            var written = 0;
+            var pending = 0;
+            var pendingBits = 0;
+            for (var i = digits.Length - 1; i >= 0; i--)
+            {
+                var digit = HexDigit(digits[i]);
+                if (digit >= 1 << bitsPerDigit)
+                    return false;
+
+                pending |= digit << pendingBits;
+                pendingBits += bitsPerDigit;
+                if (pendingBits >= 8)
+                {
+                    buffer[written++] = (byte)pending;
+                    pending >>= 8;
+                    pendingBits -= 8;
+                }
+            }
+
+            if (pendingBits > 0)
+            {
+                buffer[written++] = (byte)pending;
+            }
+
+            result = new System.Numerics.BigInteger(buffer.AsSpan(0, written), isUnsigned: true);
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static int HexDigit(char c) => c switch
+    {
+        >= '0' and <= '9' => c - '0',
+        >= 'a' and <= 'f' => c - 'a' + 10,
+        >= 'A' and <= 'F' => c - 'A' + 10,
+        _ => int.MaxValue,
+    };
 
     private static bool TryParseUInt64Base(ReadOnlySpan<char> value, int numberBase, out ulong result)
     {

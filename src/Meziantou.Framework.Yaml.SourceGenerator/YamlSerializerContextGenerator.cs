@@ -791,6 +791,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             return "asynchronous sequences cannot be serialized synchronously. Materialize the sequence into a List<T> first.";
         }
 
+        // Their properties have no setter, so their content would be lost
+        if (KnownTypes.IsType(named, knownTypes.Range) || KnownTypes.IsType(named, knownTypes.Index))
+        {
+            return "its members are read-only, so it could not be read back. Use a custom converter.";
+        }
+
         if ((IsNonGenericEnumerableInterface(named) || named.AllInterfaces.Any(IsNonGenericEnumerableInterface)) && IsDeclaredInSystemNamespace(named))
         {
             return "this collection type is not supported. Use a supported collection such as List<T>, Dictionary<TKey, TValue>, or an array.";
@@ -2736,6 +2742,9 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         };
     }
 
+    private static bool IsValueTuple(INamedTypeSymbol? type)
+        => type is { Name: "ValueTuple", IsGenericType: true, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
+
     private static MemberModel CreateMemberModel(KnownTypes knownTypes, ISymbol member, INamedTypeSymbol declaringType, YamlNamingPolicy? propertyNamingPolicy, UnsafeAccessorRegistry accessors)
     {
         var serializedName = GetSerializedMemberName(knownTypes, member, declaringType, propertyNamingPolicy);
@@ -2753,7 +2762,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var isIgnoredOnRead = memberIgnoreCondition == IgnoreWhenReading;
         var isInitOnly = member is IPropertySymbol property && IsInitOnlyProperty(property);
         var hasIncludeAttribute = HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
-        var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !hasIncludeAttribute;
+        // The elements of a tuple are fields that are always serialized: without them, its content would be lost
+        var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !IsValueTuple(member.ContainingType) && !hasIncludeAttribute;
         var isReadOnlyProperty = member is IPropertySymbol && !IsWritableMember(knownTypes, member);
         var isReadOnlyField = member is IFieldSymbol { IsReadOnly: true };
         var disallowNull = IsNonNullableReferenceType(type);
@@ -3097,7 +3107,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         return null;
     }
 
-    private static void EmitEnumWriteSwitch(StringBuilder builder, List<(string Member, string Scalar)> names, string valueExpression, string indent)
+    private static void EmitEnumWriteSwitch(StringBuilder builder, ITypeSymbol enumType, List<(string Member, string Scalar)> names, string valueExpression, string indent)
     {
         builder.Append(indent).Append("switch (").Append(valueExpression).AppendLine(")");
         builder.Append(indent).AppendLine("{");
@@ -3106,9 +3116,33 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             builder.Append(indent).Append("    case ").Append(member).Append(": writer.WriteString(").Append(ToLiteral(scalar)).AppendLine("); break;");
         }
 
-        builder.Append(indent).Append("    default: writer.WriteScalar(FormatYamlEnumName(").Append(valueExpression).AppendLine(")); break;");
+        builder.Append(indent).Append("    default: writer.WriteScalar(").Append(GetFormatEnumExpression(enumType, names, valueExpression)).AppendLine("); break;");
         builder.Append(indent).AppendLine("}");
     }
+
+    /// <summary>Gets the expression formatting an enum value that has no custom name: the members of a combination of flags can have one.</summary>
+    private static string GetFormatEnumExpression(ITypeSymbol enumType, List<(string Member, string Scalar)> names, string valueExpression)
+        => IsFlagsEnum(enumType)
+            ? "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.FormatEnumFlags(" + valueExpression + ", " + GetEnumNamesExpression(enumType, names) + ")"
+            : "FormatYamlEnumName(" + valueExpression + ")";
+
+    /// <summary>Gets the call that parses an enum value, up to its <c>out</c> argument.</summary>
+    private static string GetTryParseEnumExpression(KnownTypes knownTypes, ITypeSymbol enumType)
+    {
+        var enumTypeName = enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        return IsFlagsEnum(enumType) && GetEnumCustomNames(knownTypes, enumType) is { } names
+            ? "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnumFlags<" + enumTypeName + ">(reader, " + GetEnumNamesExpression(enumType, names) + ", "
+            : "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<" + enumTypeName + ">(reader, ";
+    }
+
+    private static string GetEnumNamesExpression(ITypeSymbol enumType, List<(string Member, string Scalar)> names)
+    {
+        var pairTypeName = "global::System.Collections.Generic.KeyValuePair<" + enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ", string>";
+        return "new " + pairTypeName + "[] { " + string.Join(", ", names.Select(name => "new " + pairTypeName + "(" + name.Member + ", " + ToLiteral(name.Scalar) + ")")) + " }";
+    }
+
+    private static bool IsFlagsEnum(ITypeSymbol enumType)
+        => enumType.GetAttributes().Any(static attribute => attribute.AttributeClass is { Name: "FlagsAttribute", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } });
 
     private static void EmitEnumReadChain(
         StringBuilder builder,
@@ -3621,6 +3655,12 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 {
                     // A named tuple element (e.g. 'A' in '(int A, string B)') only exists at compile time; reflection sees ItemN.
                     if (field.CorrespondingTupleField is { } tupleField && !SymbolEqualityComparer.Default.Equals(tupleField, field))
+                    {
+                        continue;
+                    }
+
+                    // The elements after the seventh one are in the tuple of the 'Rest' field.
+                    if (IsValueTuple(current) && field.Name.StartsWith("Item", StringComparison.Ordinal) && field.Name is not ("Item1" or "Item2" or "Item3" or "Item4" or "Item5" or "Item6" or "Item7"))
                     {
                         continue;
                     }

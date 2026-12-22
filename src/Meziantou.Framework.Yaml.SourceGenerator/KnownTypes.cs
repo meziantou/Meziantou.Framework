@@ -88,6 +88,8 @@ internal sealed class KnownTypes
         YamlConverterAttribute = GetSerializationType(compilation, "YamlConverterAttribute");
         YamlDerivedTypeAttribute = GetSerializationType(compilation, "YamlDerivedTypeAttribute");
         YamlDerivedTypeMappingAttribute = GetSerializationType(compilation, "YamlDerivedTypeMappingAttribute");
+        Range = compilation.GetBestTypeByMetadataName("System.Range");
+        Index = compilation.GetBestTypeByMetadataName("System.Index");
         YamlEnumMemberNameAttribute = GetSerializationType(compilation, "YamlEnumMemberNameAttribute");
         YamlExtensionDataAttribute = GetSerializationType(compilation, "YamlExtensionDataAttribute");
         YamlIgnoreAttribute = GetSerializationType(compilation, "YamlIgnoreAttribute");
@@ -183,6 +185,10 @@ internal sealed class KnownTypes
     public INamedTypeSymbol? YamlConverterAttribute { get; }
     public INamedTypeSymbol? YamlDerivedTypeAttribute { get; }
     public INamedTypeSymbol? YamlDerivedTypeMappingAttribute { get; }
+    public INamedTypeSymbol? Range { get; }
+
+    public INamedTypeSymbol? Index { get; }
+
     public INamedTypeSymbol? YamlEnumMemberNameAttribute { get; }
     public INamedTypeSymbol? YamlExtensionDataAttribute { get; }
     public INamedTypeSymbol? YamlIgnoreAttribute { get; }

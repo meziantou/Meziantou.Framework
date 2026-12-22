@@ -476,7 +476,7 @@ public sealed partial class YamlSerializerContextGenerator
         {
             if (GetEnumCustomNames(knownTypes, enumType) is { } enumNames)
             {
-                EmitEnumWriteSwitch(builder, enumNames, "value", "        ");
+                EmitEnumWriteSwitch(builder, enumType, enumNames, "value", "        ");
             }
             else
             {
@@ -847,7 +847,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.Append(indent).Append("    case ").Append(member).Append(": writer.WritePropertyName(").Append(ToLiteral(scalar)).AppendLine("); break;");
                 }
 
-                builder.Append(indent).AppendLine("    default: writer.WritePropertyName(FormatYamlEnumName(pair.Key)); break;");
+                builder.Append(indent).Append("    default: writer.WritePropertyName(").Append(GetFormatEnumExpression(enumType, enumNames, "pair.Key")).AppendLine("); break;");
                 builder.Append(indent).AppendLine("}");
             }
             else
@@ -3831,7 +3831,7 @@ public sealed partial class YamlSerializerContextGenerator
                 }
             }
 
-            builder.Append("        if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(typeName).AppendLine(">(reader, out var parsed))");
+            builder.Append("        if (").Append(GetTryParseEnumExpression(knownTypes, enumType)).AppendLine("out var parsed))");
             builder.AppendLine("        {");
             builder.AppendLine("            reader.Read();");
             builder.AppendLine("            return parsed;");
@@ -4197,11 +4197,7 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        {");
             builder.Append("            return global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.CastAliasValue<").Append(typeName).AppendLine(">(reader, rootAliasValue);");
             builder.AppendLine("        }");
-            builder.AppendLine("        if (reader.TokenType == global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar && global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull(reader))");
-            builder.AppendLine("        {");
-            builder.AppendLine("            reader.Read();");
-            builder.AppendLine("            return default;");
-            builder.AppendLine("        }");
+            // A null scalar cannot be read into a value type, as for any other non-nullable value type
             builder.AppendLine("        if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.StartMapping)");
             builder.AppendLine("        {");
             builder.AppendLine("            throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedMapping(reader);");
@@ -4803,7 +4799,7 @@ public sealed partial class YamlSerializerContextGenerator
         {
             if (member.EnumCustomNames is { } enumNames)
             {
-                EmitEnumWriteSwitch(builder, enumNames, valueExpression, indent);
+                EmitEnumWriteSwitch(builder, enumType, enumNames, valueExpression, indent);
             }
             else
             {
@@ -5497,7 +5493,6 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (member.Type is INamedTypeSymbol enumType && enumType.TypeKind == TypeKind.Enum)
         {
-            var enumTypeName = member.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             builder.AppendLine("                if (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.Scalar)");
             builder.AppendLine("                {");
             builder.AppendLine("                    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedScalar(reader);");
@@ -5506,7 +5501,7 @@ public sealed partial class YamlSerializerContextGenerator
 
             void EmitDefaultEnumRead()
             {
-                builder.Append("                if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
+                builder.Append("                if (").Append(GetTryParseEnumExpression(knownTypes, enumType)).AppendLine("out var parsedEnum))");
                 builder.AppendLine("                {");
                 builder.Append("                    ").Append(member.AssignExpression("parsedEnum")).AppendLine(";");
                 builder.AppendLine("                    reader.Read();");
@@ -6478,7 +6473,7 @@ public sealed partial class YamlSerializerContextGenerator
         {
             if (GetEnumCustomNames(knownTypes, named) is { } enumNames)
             {
-                EmitEnumWriteSwitch(builder, enumNames, valueExpression, indent);
+                EmitEnumWriteSwitch(builder, named, enumNames, valueExpression, indent);
             }
             else
             {
@@ -6784,7 +6779,7 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append(indent).Append("var enumText = ").Append(textExpression).AppendLine(" ?? string.Empty;");
             builder.Append(indent).Append(enumTypeName).Append(' ').Append(valueVarName).AppendLine(";");
             EmitEnumCustomNameReadConditions(knownTypes, builder, named, "enumText", valueVarName, indent);
-            builder.Append(indent).Append("if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
+            builder.Append(indent).Append("if (").Append(GetTryParseEnumExpression(knownTypes, named)).AppendLine("out var parsedEnum))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).Append("    ").Append(valueVarName).AppendLine(" = parsedEnum;");
             builder.Append(indent).AppendLine("}");
@@ -7110,10 +7105,9 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (typeSymbol is INamedTypeSymbol named && named.TypeKind == TypeKind.Enum)
         {
-            var enumTypeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             builder.Append(indent).Append("var enumText = ").Append(textExpression).AppendLine(" ?? string.Empty;");
             EmitEnumCustomNameReadConditions(knownTypes, builder, named, "enumText", targetExpression, indent);
-            builder.Append(indent).Append("if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
+            builder.Append(indent).Append("if (").Append(GetTryParseEnumExpression(knownTypes, named)).AppendLine("out var parsedEnum))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).Append("    ").Append(targetExpression).AppendLine(" = parsedEnum;");
             builder.Append(indent).AppendLine("}");

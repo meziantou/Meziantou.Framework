@@ -177,7 +177,38 @@ The `Name` of the attribute is the name of the class, or the `Symbol.toStringTag
 
 ### Inheritance
 
-A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an override runs when a script calls the method of the base class. The public members of the base classes that are not exported are members of the derived class.
+A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an override runs when a script calls the method of the base class. The public members of the base classes that are not exported are members of the derived class, except the members of the classes of .NET: a class derived from `Exception` does not give its `StackTrace`, `Data` or `Source` to the scripts. [BaseClassMembers](cref:Meziantou.Framework.JavaScriptEngine.JsExportAttribute.BaseClassMembers) changes the base classes whose members are exposed:
+
+| Value | Members of the non-exported base classes |
+| --- | --- |
+| [Default](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.Default) | The members of all the base classes, except the ones of .NET: the classes of other assemblies in the `System` and `Microsoft` namespaces, and in the namespaces they contain. |
+| [None](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.None) | None: the scripts see only the members of the class itself. |
+| [All](cref:Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers.All) | The members of all the base classes, including the ones of .NET. Check what they give to the scripts before you use it with untrusted code. |
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsExportGeneratorTests.cs;region=JavaScriptEngine_ExportBaseClassMembersDeclaration;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The scripts see "line" and "message": the other members of Exception are not exposed
+[JsExport]
+public sealed partial class OrderException(string message, int line) : Exception(message)
+{
+    public int Line => line;
+
+    [JsName("message")]
+    public override string Message => base.Message;
+}
+
+// The scripts see the members of ObservableCollection<int> too: "items.add(1)", "items.count"
+[JsExport(BaseClassMembers = JsBaseClassMembers.All)]
+public sealed partial class OrderItems : ObservableCollection<int>
+{
+    public int Sum() => Enumerable.Sum(this);
+}
+```
+<!-- endref -->
+
+- To expose one member of a base class whose members are left out, override it with `[JsName]`, as `Message` in the example. When it is not virtual, declare a member that calls it.
+- You cannot add an attribute to the members of a base class of another assembly, so the ones that cannot be exposed are left out without an error: the members whose type is not supported, the generic methods, and the overloads of a method when several of them could be exposed.
+- An error about a member of another assembly, such as the name of a member of your class that is also the name of a member of the base class, is reported on the exported class.
 
 An override has the attributes of the member that it overrides, unless it has its own:
 

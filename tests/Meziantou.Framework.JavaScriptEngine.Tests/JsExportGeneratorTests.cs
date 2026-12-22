@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine.SourceGeneration;
 using Microsoft.CodeAnalysis;
@@ -479,6 +480,138 @@ public sealed class JsExportGeneratorTests
         Assert.Contains("return new global::ErrorType(", errorType, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BaseClassOfDotNet_MembersAreNotExposedByDefault()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("error", realm.FromDotNet(new OrderException("the reason", 3)));
+            realm.GlobalObject.SetProperty("items", realm.FromDotNet(new OrderItems { 1, 2 }));
+            realm.GlobalObject.SetProperty("fullError", realm.FromDotNet(new FullException()));
+            realm.GlobalObject.SetProperty("own", realm.FromDotNet(new OwnMembers()));
+        }
+
+        realm.Execute("const names = value => Object.getOwnPropertyNames(Object.getPrototypeOf(value)).sort().join()");
+        Assert.Equal("constructor,line,message", realm.Execute("names(error)").AsString());
+        Assert.Equal("the reason|3|undefined", realm.Execute("[error.message, error.line, typeof error.stackTrace].join('|')").AsString());
+
+        // The supported members of .NET: neither CopyTo and GetEnumerator, nor the events
+        var itemNames = realm.Execute("names(items)").AsString().Split(',');
+        Assert.True(itemNames.Order(StringComparer.Ordinal).SequenceEqual(itemNames.Union(["add", "clear", "constructor", "contains", "count", "indexOf", "insert", "move", "remove", "removeAt", "sum"], StringComparer.Ordinal).Order(StringComparer.Ordinal), StringComparer.Ordinal), string.Join(',', itemNames));
+        Assert.DoesNotContain("copyTo", itemNames);
+        Assert.DoesNotContain("getEnumerator", itemNames);
+        Assert.Equal("6|3|false", realm.Execute("items.add(4); items.remove(1); [items.sum(), items.add(-3) ?? items.count, items.contains(1)].join('|')").AsString());
+
+        var fullErrorNames = realm.Execute("names(fullError)").AsString().Split(',');
+        Assert.Contains("stackTrace", fullErrorNames);
+        Assert.Contains("message", fullErrorNames);
+        Assert.DoesNotContain("innerException", fullErrorNames);
+        Assert.DoesNotContain("targetSite", fullErrorNames);
+        Assert.DoesNotContain("getType", fullErrorNames);
+
+        // None: the members of the class, and the overrides with [JsName]
+        Assert.Equal("constructor,own,renamed", realm.Execute("names(own)").AsString());
+        Assert.Equal("own|derived", realm.Execute("[own.own(), own.renamed()].join('|')").AsString());
+    }
+
+    [Fact]
+    public void Generator_BaseClassOfAnotherAssembly_UnsupportedMembersAreLeftOut()
+    {
+        const string Library = """
+            using Meziantou.Framework.JavaScriptEngine;
+
+            namespace Library;
+
+            public class Base
+            {
+                public int Supported => 1;
+
+                public System.Guid Unsupported => default;
+
+                public void Generic<T>() { }
+
+                public void Overload(int value) { }
+
+                public void Overload(string value) { }
+
+                public void Overload(double value) { }
+
+                // Only one of the overloads can be exposed
+                public void Write(System.ReadOnlySpan<char> value) { }
+
+                public void Write(string value) { }
+
+                // The name of a built-in property
+                public int Constructor => 1;
+
+                [JsIgnore]
+                public int Ignored => 1;
+
+                public int Taken => 1;
+            }
+            """;
+        const string Source = """
+            using Meziantou.Framework.JavaScriptEngine;
+
+            [JsExport]
+            public partial class A : Library.Base { ADDITIONAL_MEMBERS }
+            """;
+
+        var result = RunGenerator(Source.Replace("ADDITIONAL_MEMBERS", "", StringComparison.Ordinal), Library);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.OutputDiagnostics.Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        var generated = Assert.Single(result.GeneratedSources);
+        foreach (var name in (string[])["supported", "write", "taken"])
+        {
+            Assert.Contains("\"" + name + "\"", generated, StringComparison.Ordinal);
+        }
+
+        foreach (var name in (string[])["unsupported", "generic", "overload", "constructor", "ignored"])
+        {
+            Assert.DoesNotContain("\"" + name + "\"", generated, StringComparison.Ordinal);
+        }
+
+        // The diagnostic is on the exported class, not in the other assembly
+        result = RunGenerator(Source.Replace("ADDITIONAL_MEMBERS", "[JsName(\"taken\")] public int Other => 1;", StringComparison.Ordinal), Library);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("MFJS004", diagnostic.Id);
+        Assert.Contains("'Library.Base.Taken'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.True(diagnostic.Location.IsInSource);
+        Assert.Equal("A", diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan));
+    }
+
+    [Theory]
+    [InlineData("", "own,project,library")]
+    [InlineData("(BaseClassMembers = JsBaseClassMembers.Default)", "own,project,library")]
+    [InlineData("(BaseClassMembers = JsBaseClassMembers.None)", "own")]
+    [InlineData("(BaseClassMembers = JsBaseClassMembers.All)", "own,project,library,hResult")]
+    public void Generator_BaseClassMembers(string arguments, string expectedNames)
+    {
+        const string Library = "namespace Library; public class LibraryException : System.Exception { public int Library => 1; }";
+        var source = $$"""
+            using Meziantou.Framework.JavaScriptEngine;
+
+            public class ProjectException : Library.LibraryException { public int Project => 1; }
+
+            [JsExport{{arguments}}]
+            public partial class A : ProjectException { public int Own => 1; }
+            """;
+
+        var result = RunGenerator(source, Library);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        var generated = Assert.Single(result.GeneratedSources);
+        var names = expectedNames.Split(',');
+        foreach (var name in (string[])["own", "project", "library", "hResult"])
+        {
+            Assert.Equal(names.Contains(name, StringComparer.Ordinal), generated.Contains("\"" + name + "\"", StringComparison.Ordinal), name);
+        }
+    }
+
 #if NET11_0_OR_GREATER
     [Fact]
     public void Generator_Ieee754Types_AreConverted()
@@ -521,10 +654,18 @@ public sealed class JsExportGeneratorTests
         Assert.All(outputs, output => Assert.True(output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, output.Reason.ToString()));
     }
 
-    private static GeneratorTestResult RunGenerator(string source)
+    private static GeneratorTestResult RunGenerator(string source, string? librarySource = null)
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
         var compilation = CreateCompilation(source, parseOptions);
+        if (librarySource is not null)
+        {
+            using var stream = new MemoryStream();
+            var emitResult = CreateCompilation(librarySource, parseOptions).WithAssemblyName("Library").Emit(stream);
+            Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+            compilation = compilation.AddReferences(MetadataReference.CreateFromImage(stream.ToArray()));
+        }
+
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new JsExportGenerator().AsSourceGenerator()], parseOptions: parseOptions);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var generatorDiagnostics);
 
@@ -668,4 +809,50 @@ public partial class IgnoredOverridesExportedIntermediate : IgnoredOverridesExpo
 public sealed partial class IgnoredOverridesOfExportedIntermediate : IgnoredOverridesExportedIntermediate
 {
     public override string Delete() => "derived";
+}
+
+#pragma warning disable CA1032 // Implement standard exception constructors: the scripts use a single constructor
+#region JavaScriptEngine_ExportBaseClassMembersDeclaration
+// The scripts see "line" and "message": the other members of Exception are not exposed
+[JsExport]
+public sealed partial class OrderException(string message, int line) : Exception(message)
+{
+    public int Line => line;
+
+    [JsName("message")]
+    public override string Message => base.Message;
+}
+
+// The scripts see the members of ObservableCollection<int> too: "items.add(1)", "items.count"
+[JsExport(BaseClassMembers = JsBaseClassMembers.All)]
+public sealed partial class OrderItems : ObservableCollection<int>
+{
+    public int Sum() => Enumerable.Sum(this);
+}
+#endregion
+
+[JsExport(BaseClassMembers = JsBaseClassMembers.All)]
+public sealed partial class FullException : Exception
+{
+}
+#pragma warning restore CA1032
+
+public class OwnMembersBase
+{
+    public string Inherited() => "base";
+
+    public virtual string Overridden() => "base";
+
+    public virtual string Renamed() => "base";
+}
+
+[JsExport(BaseClassMembers = JsBaseClassMembers.None)]
+public sealed partial class OwnMembers : OwnMembersBase
+{
+    public string Own() => "own";
+
+    public override string Overridden() => "derived";
+
+    [JsName("renamed")]
+    public override string Renamed() => "derived";
 }

@@ -148,7 +148,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
             }
         }
 
-        var model = CreateTypeModel(type, className, knownTypes, diagnostics);
+        var model = CreateTypeModel(type, className, typeLocation, knownTypes, diagnostics);
         if (!type.IsStatic && !type.IsAbstract)
         {
             model.Constructor = SelectConstructor(type, typeLocation, knownTypes, diagnostics);
@@ -163,7 +163,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
     }
 
     // The class without its constructor
-    private static TypeModel CreateTypeModel(INamedTypeSymbol type, string className, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
+    private static TypeModel CreateTypeModel(INamedTypeSymbol type, string className, Location? typeLocation, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
         // The members of the non-exported base classes are members of the class: the nearest exported base class defines its own
         var walkedTypes = new List<INamedTypeSymbol> { type };
@@ -180,7 +180,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
 
         var model = new TypeModel(type, className, exportedBase);
-        CollectMembers(model, walkedTypes, knownTypes, diagnostics);
+        CollectMembers(model, walkedTypes, typeLocation, knownTypes, diagnostics);
         return model;
     }
 
@@ -267,15 +267,15 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static void CollectMembers(TypeModel model, List<INamedTypeSymbol> walkedTypes, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
+    private static void CollectMembers(TypeModel model, List<INamedTypeSymbol> walkedTypes, Location? typeLocation, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
-        var instanceNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        var staticNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var instanceNames = new Dictionary<string, UsedName>(StringComparer.Ordinal);
+        var staticNames = new Dictionary<string, UsedName>(StringComparer.Ordinal);
         if (!model.Type.IsStatic)
         {
             // The built-in properties of a class
-            instanceNames.Add("constructor", "the 'constructor' property of the prototype");
-            staticNames.Add("prototype", "the 'prototype' property of the constructor");
+            instanceNames.Add("constructor", new UsedName("the 'constructor' property of the prototype", IsExternal: false, Member: null));
+            staticNames.Add("prototype", new UsedName("the 'prototype' property of the constructor", IsExternal: false, Member: null));
         }
 
         // A member of a derived class hides the members of its base classes that have the same name
@@ -288,15 +288,22 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         // The declarations of the accessors that an override hides with [JsIgnore]
         var ignoredAccessors = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var exportedBaseMembers = new ExportedBaseMembers(model.ExportedBase, knownTypes);
+        var baseClassMembers = knownTypes.GetBaseClassMembers(model.Type);
         foreach (var walkedType in walkedTypes)
         {
+            // An override with [JsName] still exposes a member of a base class that is left out
+            if (!ReferenceEquals(walkedType, model.Type) && (baseClassMembers is BaseClassMembers.None || (baseClassMembers is BaseClassMembers.Default && IsDotNetType(walkedType))))
+                continue;
+
+            // The user cannot add an attribute to the members of another assembly: the ones that cannot be exposed are left out
+            var isExternal = IsExternal(walkedType);
             var declaredNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var member in walkedType.GetMembers())
             {
                 if (member.IsImplicitlyDeclared || member is not (IMethodSymbol { MethodKind: MethodKind.Ordinary } or IPropertySymbol { IsIndexer: false } or IFieldSymbol))
                     continue;
 
-                var location = member.Locations.FirstOrDefault();
+                var location = GetLocation(member);
                 var original = GetOriginalDefinition(member);
                 if (knownTypes.HasIgnoreAttribute(member))
                 {
@@ -369,23 +376,55 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 }
 
                 jsName ??= ToCamelCase(member.Name);
-                var memberModel = CreateMember(model.Type, member, jsName, location, ignoredAccessors, knownTypes, diagnostics);
+                var memberModel = CreateMember(model.Type, member, jsName, location, ignoredAccessors, knownTypes, isExternal ? [] : diagnostics);
                 if (memberModel is null)
                     continue;
 
                 var names = member.IsStatic ? staticNames : instanceNames;
                 if (names.TryGetValue(jsName, out var existing))
                 {
-                    diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, jsName, member.ToDisplayString(), existing));
+                    if (isExternal && (existing.IsExternal || existing.Member is null))
+                    {
+                        // The overloads of a method of another assembly are left out: none of them is the one to expose
+                        if (existing.Member is not null)
+                        {
+                            model.Members.Remove(existing.Member);
+                            names[jsName] = existing with { Member = null };
+                        }
+
+                        continue;
+                    }
+
+                    diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, jsName, member.ToDisplayString(), existing.Description));
                     continue;
                 }
 
-                names.Add(jsName, "'" + member.ToDisplayString() + "'");
+                names.Add(jsName, new UsedName("'" + member.ToDisplayString() + "'", isExternal, memberModel));
                 model.Members.Add(memberModel);
             }
 
             hiddenNames.UnionWith(declaredNames);
         }
+
+        bool IsExternal(ISymbol symbol) => !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, model.Type.ContainingAssembly);
+
+        // The classes of .NET: their members (the stack trace of an exception, the site of a component) are not written for scripts
+        bool IsDotNetType(INamedTypeSymbol type)
+        {
+            if (!IsExternal(type))
+                return false;
+
+            var rootNamespace = type.ContainingNamespace;
+            while (rootNamespace is { IsGlobalNamespace: false, ContainingNamespace.IsGlobalNamespace: false })
+            {
+                rootNamespace = rootNamespace.ContainingNamespace;
+            }
+
+            return rootNamespace is { Name: "System" or "Microsoft" };
+        }
+
+        // A diagnostic about a member of another assembly is on the exported class
+        Location? GetLocation(ISymbol symbol) => IsExternal(symbol) ? typeLocation : symbol.Locations.FirstOrDefault();
 
         void AddIgnoredAccessors(IPropertySymbol property, Location? location)
         {
@@ -399,7 +438,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                     && exportedBaseMembers.Find(GetOriginalDefinition(property)) is { } exposedMember
                     && (accessor.MethodKind == MethodKind.PropertyGet || exposedMember.HasSetter))
                 {
-                    diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, accessor.Locations.FirstOrDefault() ?? location, "JsIgnore", accessor.ToDisplayString(), GetExportedBaseReason(exposedMember, "Mark the accessor of this member with [JsIgnore] instead.")));
+                    diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, GetLocation(accessor) ?? location, "JsIgnore", accessor.ToDisplayString(), GetExportedBaseReason(exposedMember, "Mark the accessor of this member with [JsIgnore] instead.")));
                 }
             }
         }
@@ -1115,6 +1154,14 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         };
     }
 
+    // The values of Meziantou.Framework.JavaScriptEngine.JsBaseClassMembers
+    private enum BaseClassMembers
+    {
+        Default = 0,
+        None = 1,
+        All = 2,
+    }
+
     private enum MemberKind
     {
         Method,
@@ -1145,6 +1192,9 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         public List<MemberModel> Members { get; } = [];
     }
 
+    // A name of the JavaScript class, with the member that has it (null for a built-in property, or for members left out)
+    private sealed record UsedName(string Description, bool IsExternal, MemberModel? Member);
+
     // The members that the exported base classes define on their prototypes: a derived class cannot hide or rename them
     private sealed class ExportedBaseMembers(INamedTypeSymbol? exportedBase, KnownTypes knownTypes)
     {
@@ -1161,7 +1211,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 var ignoredDiagnostics = new List<DiagnosticInfo>();
                 for (var current = exportedBase; current is not null;)
                 {
-                    var model = CreateTypeModel(current, current.Name, knownTypes, ignoredDiagnostics);
+                    var model = CreateTypeModel(current, current.Name, typeLocation: null, knownTypes, ignoredDiagnostics);
                     foreach (var member in model.Members)
                     {
                         var key = GetOriginalDefinition(member.Symbol);
@@ -1241,6 +1291,23 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         public bool HasIgnoreAttribute(ISymbol symbol) => HasAttribute(symbol, _ignoreAttribute);
 
         public bool HasConstructorAttribute(ISymbol symbol) => HasAttribute(symbol, _constructorAttribute);
+
+        public BaseClassMembers GetBaseClassMembers(INamedTypeSymbol type)
+        {
+            foreach (var attribute in type.GetAttributes())
+            {
+                if (!SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, _exportAttribute))
+                    continue;
+
+                foreach (var argument in attribute.NamedArguments)
+                {
+                    if (argument.Key == "BaseClassMembers" && argument.Value.Value is int value)
+                        return (BaseClassMembers)value;
+                }
+            }
+
+            return BaseClassMembers.Default;
+        }
 
         public bool TryGetJsName(ISymbol symbol, out string? name)
         {

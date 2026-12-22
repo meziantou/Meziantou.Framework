@@ -753,7 +753,7 @@ internal sealed partial class LanguageParser
     // Speculation.
     // ------------------------------------------------------------------------------------------------------------
 
-    private ResetPoint Mark() => new(_index, _limit, _depth, _pending.Count, _failure);
+    private ResetPoint Mark() => new(_index, _limit, _depth, _pending.Count, _failure, _selectorContext);
 
     private void Reset(ResetPoint point)
     {
@@ -762,6 +762,7 @@ internal sealed partial class LanguageParser
         _depth = point.Depth;
         _pending.RemoveRange(point.PendingCount, _pending.Count - point.PendingCount);
         _failure = point.Failure;
+        _selectorContext = point.SelectorContext;
     }
 
     /// <summary>Records why the grammar being tried does not match, keeping the first reason, and returns <see langword="null"/>.</summary>
@@ -787,7 +788,7 @@ internal sealed partial class LanguageParser
     /// <summary>A function or a block already read as a component value, with what its content depends on.</summary>
     private readonly record struct ParsedValue(GreenNode Node, int Close, int Depth);
 
-    private readonly record struct ResetPoint(int Index, int Limit, int Depth, int PendingCount, PendingDiagnostic? Failure);
+    private readonly record struct ResetPoint(int Index, int Limit, int Depth, int PendingCount, PendingDiagnostic? Failure, SelectorContext SelectorContext);
 
     // ------------------------------------------------------------------------------------------------------------
     // Diagnostics.

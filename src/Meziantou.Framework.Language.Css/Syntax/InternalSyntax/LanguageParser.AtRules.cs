@@ -547,10 +547,13 @@ internal sealed partial class LanguageParser
         var open = EatToken();
         var savedLimit = _limit;
         _limit = close;
+        var savedContext = _selectorContext;
+        _selectorContext = _selectorContext with { ElementsOnly = "@scope" };
         var selectors = ParseSelectorList(relative ? SelectorListMode.Relative : SelectorListMode.Complex);
         if (selectors is null)
             return null;
 
+        _selectorContext = savedContext;
         _limit = savedLimit;
         return new CssScopeBoundarySyntax(open, selectors, EatToken());
     }

@@ -297,9 +297,9 @@ public sealed class CssSyntaxTreeTests
         "@supports font-format(woff2) {}",
         "@container style(--x) and style((--y: 1) or (--z)) {}",
         "@container scroll-state(stuck: top) {}",
-        ":host-context(.dark) ::cue(b) ::picker(select) ::scroll-button(*) :heading(1, 2) {}",
+        ":host-context(.dark) ::cue(b), ::picker(select), ::scroll-button(*), :heading(1, 2) {}",
         ":nth-col(odd) :nth-last-of-type(3n) :nth-of-type(+n-1) {}",
-        "::view-transition-old(card) ::view-transition-new(.a.b) ::view-transition-image-pair(*) {}",
+        "::view-transition-old(card), ::view-transition-new(.a.b), ::view-transition-image-pair(*) {}",
         ":unknown-function(a b c) ::unknown-element {}",
         "a { @unknown { b: c } }",
         "@unknown { a: b; c { d: e } }",
@@ -344,10 +344,12 @@ public sealed class CssSyntaxTreeTests
         "@supports font-format(woff2) {}",
         "@container style(--x) and style((--y: 1) or (--z)) {}",
         "@container scroll-state(stuck: top) {}",
-        ":host-context(.dark) ::cue(b) ::picker(select) ::scroll-button(*) :heading(1, 2) {}",
+        ":host-context(.dark) ::cue(b), ::picker(select), ::scroll-button(*), :heading(1, 2) {}",
         ":nth-col(odd) :nth-last-of-type(3n) :nth-of-type(+n-1) {}",
-        "::view-transition-old(card) ::view-transition-new(.a.b) ::view-transition-image-pair(*) {}",
+        "::view-transition-old(card), ::view-transition-new(.a.b), ::view-transition-image-pair(*) {}",
         "div& {}",
+        "a::before::marker, ::part(x)::before, ::slotted(a)::after, ::details-content::before, ::picker(select)::before, ::column::scroll-marker {}",
+        "a:hover ::before, ::before, b, ::-webkit-foo::before, ::-webkit-foo b, :nth-child(1 of :has(b)), a:has(b) c:has(d), :not(:has(a)):is(b) {}",
         "&.a {}",
         "a { color: red !important }",
         ":is() :where() {}",
@@ -418,6 +420,31 @@ public sealed class CssSyntaxTreeTests
     [InlineData("#1a {}", "CSS0026@0:3")]
     [InlineData("a:hoverr {}", "CSS0028@2:6")]
     [InlineData("a::befor {}", "CSS0028@3:5")]
+    [InlineData("a::befor b {}", "CSS0028@3:5")]
+    [InlineData("a:first, a:left, a:right {}", "CSS0028@2:5 CSS0028@11:4 CSS0028@19:5")]
+    [InlineData("a:not(::before) {}", "CSS0031@8:6")]
+    [InlineData("a:not(b:before) {}", "CSS0031@8:6")]
+    [InlineData("a:not(::-webkit-foo) {}", "CSS0031@8:11")]
+    [InlineData("a:is(::before) {}", "CSS0030@5:8")]
+    [InlineData("a:where(b, ::part(x)) {}", "CSS0030@11:9")]
+    [InlineData("a:not(:is(::before)) {}", "CSS0030@10:8")]
+    [InlineData("a:has(::before) {}", "CSS0031@8:6")]
+    [InlineData(":host(::before) {}", "CSS0031@8:6")]
+    [InlineData("::slotted(a::before) {}", "CSS0031@13:6")]
+    [InlineData("::cue(::before) {}", "CSS0031@8:6")]
+    [InlineData("@scope (a::before) {}", "CSS0031@11:6")]
+    [InlineData("a:has(:has(b)) {} b::before, c:has(d) {}", "CSS0031@7:4")]
+    [InlineData("a:is(::before, :has(:has(b))), b::before, c:has(d) {}", "CSS0030@5:8 CSS0030@15:13")]
+    [InlineData("a:has(:not(:has(b))) {}", "CSS0031@12:4")]
+    [InlineData("a:has(:is(:has(b))) {}", "CSS0030@10:7")]
+    [InlineData("a::before b {}", "CSS0031@10:1")]
+    [InlineData("a:before > b {}", "CSS0031@9:1")]
+    [InlineData("a::part(x) + b {}", "CSS0031@11:1")]
+    [InlineData("a { &::after b {} }", "CSS0031@13:1")]
+    [InlineData("a::before::before {}", "CSS0031@11:6")]
+    [InlineData("a:before:after {}", "CSS0031@9:5")]
+    [InlineData("a::selection::part(x) {}", "CSS0031@14:5")]
+    [InlineData("a::before::marker::marker {}", "CSS0031@19:6")]
     [InlineData(":is(a, 1b) {}", "CSS0030@7:2")]
     [InlineData(":is(:is(a b!)) {}", "CSS0030@8:4")]
     [InlineData(":not() {}", "CSS0020@5:0")]
@@ -541,8 +568,8 @@ public sealed class CssSyntaxTreeTests
             "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : part( NameList[label active] )] FunctionalPseudoElementSelector[: : slotted( CompoundSelector[TypeSelector[span] ClassSelector[. x]] )] FunctionalPseudoClassSelector[: host( CompoundSelector[ClassSelector[. dark]] )]]]]]",
             DumpPrelude("::part(label active)::slotted(span.x):host(.dark) {}"));
         Assert.Equal(
-            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group( ViewTransitionPartSelector[* ClassSelector[. card]] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: lang( NameList[en , \"fr\"] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: dir( NameList[rtl] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: state( NameList[checked] )]]]]]",
-            DumpPrelude("::view-transition-group(*.card) :lang(en, \"fr\") :dir(rtl) :state(checked) {}"));
+            "SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoElementSelector[: : view-transition-group( ViewTransitionPartSelector[* ClassSelector[. card]] )]]]] , ComplexSelector[ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: lang( NameList[en , \"fr\"] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: dir( NameList[rtl] )]]] ComplexSelectorPart[CompoundSelector[FunctionalPseudoClassSelector[: state( NameList[checked] )]]]]]",
+            DumpPrelude("::view-transition-group(*.card), :lang(en, \"fr\") :dir(rtl) :state(checked) {}"));
     }
 
     [Fact]

@@ -24,6 +24,13 @@ internal sealed partial class LanguageParser
         Forgiving,
     }
 
+    /// <summary>What the functions around a selector exclude from it.</summary>
+    /// <param name="ElementsOnly">The innermost construct whose selectors cannot hold a pseudo-element, such as <c>:not()</c>, or <see langword="null"/>.</param>
+    /// <param name="IsInHas">Whether the selector is in <c>:has()</c>, which cannot hold another one, however deep.</param>
+    private readonly record struct SelectorContext(string? ElementsOnly, bool IsInHas);
+
+    private SelectorContext _selectorContext;
+
     private CssSelectorListSyntax? ParseSelectorList(SelectorListMode mode)
     {
         var items = RentList();
@@ -104,13 +111,15 @@ internal sealed partial class LanguageParser
             combinator = ParseCombinator();
         }
 
-        var compound = ParseCompoundSelector();
+        var compound = ParseCompoundSelector(out var pseudoElement);
         if (compound is null)
             return null;
 
         parts.Add(new CssComplexSelectorPartSyntax(combinator, compound));
         while (!AtEnd && CurrentKind != SyntaxKind.CommaToken)
         {
+            var partIndex = _index;
+            var previousPseudoElement = pseudoElement;
             combinator = null;
             if (IsCombinatorStart())
             {
@@ -121,9 +130,13 @@ internal sealed partial class LanguageParser
                 return Fail<CssComplexSelectorSyntax>(_index, CssDiagnosticDescriptors.UnexpectedSelectorToken, Current.Text);
             }
 
-            compound = ParseCompoundSelector();
+            compound = ParseCompoundSelector(out pseudoElement);
             if (compound is null)
                 return null;
+
+            // No pseudo-element has an internal structure that a combinator could go through. An unknown one may.
+            if (previousPseudoElement is not null && KnownNames.IsPseudoElement(previousPseudoElement))
+                return Fail<CssComplexSelectorSyntax>(partIndex, CssDiagnosticDescriptors.MisplacedPseudo, "No combinator can follow the pseudo-element '::" + previousPseudoElement + "'");
 
             parts.Add(new CssComplexSelectorPartSyntax(combinator, compound));
         }
@@ -150,17 +163,19 @@ internal sealed partial class LanguageParser
         };
     }
 
-    private CssCompoundSelectorSyntax? ParseCompoundSelector()
+    /// <summary>Parses a compound selector.</summary>
+    /// <param name="pseudoElement">The name of its last pseudo-element, or <see langword="null"/> when it has none.</param>
+    private CssCompoundSelectorSyntax? ParseCompoundSelector(out string? pseudoElement)
     {
         var selectors = RentList();
-        var afterPseudoElement = false;
+        pseudoElement = null;
         while (!AtEnd && (selectors.Count == 0 || !HasWhitespaceBefore(_index)))
         {
             var kind = CurrentKind;
             if (kind == SyntaxKind.BarToken && KindAt(_index + 1) == SyntaxKind.BarToken && !HasWhitespaceBefore(_index + 1))
                 break;
 
-            if (afterPseudoElement && kind is SyntaxKind.IdentToken or SyntaxKind.AsteriskToken or SyntaxKind.BarToken or SyntaxKind.HashToken or SyntaxKind.DotToken or SyntaxKind.OpenBracketToken or SyntaxKind.AmpersandToken)
+            if (pseudoElement is not null && kind is SyntaxKind.IdentToken or SyntaxKind.AsteriskToken or SyntaxKind.BarToken or SyntaxKind.HashToken or SyntaxKind.DotToken or SyntaxKind.OpenBracketToken or SyntaxKind.AmpersandToken)
                 return Fail<CssCompoundSelectorSyntax>(_index, CssDiagnosticDescriptors.InvalidCompoundOrder, "Only pseudo-classes and pseudo-elements can follow a pseudo-element.");
 
             GreenNode? selector;
@@ -195,8 +210,7 @@ internal sealed partial class LanguageParser
                     break;
 
                 case SyntaxKind.ColonToken:
-                    selector = ParsePseudoSelector(out var isPseudoElement);
-                    afterPseudoElement |= isPseudoElement;
+                    selector = ParsePseudoSelector(ref pseudoElement);
                     break;
 
                 case SyntaxKind.AmpersandToken:
@@ -315,9 +329,10 @@ internal sealed partial class LanguageParser
         return new CssAttributeSelectorSyntax(open, prefix, name, operatorPrefix, equals, value, modifier, EatToken());
     }
 
-    private GreenNode? ParsePseudoSelector(out bool isPseudoElement)
+    /// <summary>Parses a pseudo-class or a pseudo-element.</summary>
+    /// <param name="pseudoElement">The name of the last pseudo-element of the compound selector, which this one replaces when it is a pseudo-element.</param>
+    private GreenNode? ParsePseudoSelector(ref string? pseudoElement)
     {
-        isPseudoElement = false;
         var colon = EatToken();
         GreenToken? secondColon = null;
         if (CurrentKind == SyntaxKind.ColonToken && !HasWhitespaceBefore(_index))
@@ -336,7 +351,10 @@ internal sealed partial class LanguageParser
         {
             case SyntaxKind.IdentToken:
                 var name = Current.ValueText;
-                isPseudoElement = secondColon is not null || SyntaxFacts.IsLegacyPseudoElement(name);
+                var isPseudoElement = secondColon is not null || SyntaxFacts.IsLegacyPseudoElement(name);
+                if (isPseudoElement && !CheckPseudoElement(name, ref pseudoElement))
+                    return null;
+
                 if (!SyntaxFacts.IsVendorPrefixed(name))
                 {
                     if (secondColon is not null ? !SyntaxFacts.IsKnownPseudoElement(name) : !SyntaxFacts.IsKnownPseudoClass(name) && !SyntaxFacts.IsLegacyPseudoElement(name))
@@ -349,12 +367,33 @@ internal sealed partial class LanguageParser
                 return new CssPseudoSelectorSyntax(kind, colon, secondColon, EatToken());
 
             case SyntaxKind.FunctionToken:
-                isPseudoElement = secondColon is not null;
+                if (secondColon is not null && !CheckPseudoElement(Current.ValueText, ref pseudoElement))
+                    return null;
+
                 return ParseFunctionalPseudoSelector(colon, secondColon);
 
             default:
                 return Fail<GreenNode>(_index, CssDiagnosticDescriptors.UnexpectedSelectorToken, Current.Text);
         }
+    }
+
+    /// <summary>Checks that a pseudo-element can be where the current token names it, recording a failure when it cannot.</summary>
+    private bool CheckPseudoElement(string name, ref string? previous)
+    {
+        if (_selectorContext.ElementsOnly is { } construct)
+        {
+            Fail<GreenNode>(_index, CssDiagnosticDescriptors.MisplacedPseudo, "A pseudo-element is not allowed in '" + construct + "'");
+            return false;
+        }
+
+        if (previous is not null && !KnownNames.CanFollowPseudoElement(previous, name))
+        {
+            Fail<GreenNode>(_index, CssDiagnosticDescriptors.MisplacedPseudo, "The pseudo-element '::" + name + "' cannot follow '::" + previous + "'");
+            return false;
+        }
+
+        previous = name;
+        return true;
     }
 
     private CssFunctionalPseudoSelectorSyntax? ParseFunctionalPseudoSelector(GreenToken colon, GreenToken? secondColon)
@@ -372,6 +411,20 @@ internal sealed partial class LanguageParser
         var isPseudoElement = secondColon is not null;
         var displayName = (isPseudoElement ? "::" : ":") + function.ValueText + "()";
         var savedLimit = _limit;
+        var savedContext = _selectorContext;
+        if (isPseudoElement ? name is "slotted" or "cue" or "cue-region" : name is "is" or "where" or "not" or "has" or "current" or "past" or "future" or "host" or "host-context")
+        {
+            if (!isPseudoElement && name == "has")
+            {
+                if (_selectorContext.IsInHas)
+                    return Fail<CssFunctionalPseudoSelectorSyntax>(functionIndex, CssDiagnosticDescriptors.MisplacedPseudo, "':has()' is not allowed in ':has()'");
+
+                _selectorContext = _selectorContext with { IsInHas = true };
+            }
+
+            _selectorContext = _selectorContext with { ElementsOnly = displayName };
+        }
+
         _limit = close;
         _depth++;
 
@@ -415,6 +468,7 @@ internal sealed partial class LanguageParser
 
         _depth--;
         _limit = savedLimit;
+        _selectorContext = savedContext;
         var kind = isPseudoElement ? SyntaxKind.FunctionalPseudoElementSelector : SyntaxKind.FunctionalPseudoClassSelector;
         return new CssFunctionalPseudoSelectorSyntax(kind, colon, secondColon, function, argument, EatToken());
 
@@ -426,7 +480,7 @@ internal sealed partial class LanguageParser
         if (AtEnd)
             return Fail<CssCompoundSelectorSyntax>(_index, CssDiagnosticDescriptors.ExpectedSelector);
 
-        return ParseCompoundSelector();
+        return ParseCompoundSelector(out _);
     }
 
     /// <summary>Keeps the argument of a pseudo-class or pseudo-element this parser does not know as plain values, and reports the name.</summary>

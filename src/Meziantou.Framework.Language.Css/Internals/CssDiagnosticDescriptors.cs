@@ -40,6 +40,8 @@ internal static class CssDiagnosticDescriptors
     public static readonly DiagnosticDescriptor InvalidPseudoArgument = Error("CSS0029", "Invalid pseudo-class argument", "Invalid argument for '{0}': {1}.");
     public static readonly DiagnosticDescriptor IgnoredForgivingSelector = Warning("CSS0030", "Selector ignored", "This selector does not parse, so it matches nothing: {0}");
 
+    public static readonly DiagnosticDescriptor MisplacedPseudo = Error("CSS0031", "Misplaced pseudo-class or pseudo-element", "{0}.");
+
     public static readonly DiagnosticDescriptor InvalidPrelude = Error("CSS0040", "Invalid prelude", "Invalid prelude for '@{0}': {1}.");
     public static readonly DiagnosticDescriptor InvalidMediaQuery = Error("CSS0041", "Invalid media query", "This media query does not parse, so it matches nothing: {0}.");
     public static readonly DiagnosticDescriptor MixedAndOr = Error("CSS0042", "'and' and 'or' mixed", "'and' and 'or' cannot be mixed without parentheses.");

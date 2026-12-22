@@ -838,6 +838,12 @@ internal static class TomlReflectionTypeInfoResolver
         private readonly List<MemberModel> _members;
         private readonly Dictionary<string, int> _indexByName;
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByNameLookup;
+
+        // The names of the members as the last document wrote them, when they are case-insensitive, and the member after the last one
+        // found: the tables of an array usually have the same keys in the same order. The threads that read a value at the same time
+        // share them, which only makes the hints less useful: a name is always compared before its member is used.
+        private readonly string?[]? _namesInDocument;
+        private int _expectedMember;
         private TomlTypeInfo?[]? _memberTypeInfos;
         private readonly ConstructorInfo? _constructor;
         private ConstructorInvoker? _constructorInvoker;
@@ -877,6 +883,7 @@ internal static class TomlReflectionTypeInfoResolver
                 _members.Count,
                 _nameComparer);
             _indexByNameLookup = _indexByName.GetAlternateLookup<ReadOnlySpan<char>>();
+            _namesInDocument = options.PropertyNameCaseInsensitive ? new string?[_members.Count] : null;
 
             _extensionDataIndex = -1;
             _extensionDataValueType = null;
@@ -1524,9 +1531,10 @@ internal static class TomlReflectionTypeInfoResolver
         {
             try
             {
-                if (_constructor is not null && _constructor.GetParameters().Length == 0)
+                if (_constructor is not null && _parameters.Length == 0)
                 {
-                    return _constructor.Invoke(BindingFlags.DoNotWrapExceptions, binder: null, Array.Empty<object>(), culture: null)!;
+                    var invoker = _constructorInvoker ??= ConstructorInvoker.Create(_constructor);
+                    return invoker.Invoke();
                 }
 
                 return Activator.CreateInstance(Type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DoNotWrapExceptions, binder: null, args: null, culture: null)!;
@@ -2090,15 +2098,34 @@ internal static class TomlReflectionTypeInfoResolver
             }
         }
 
-        // The name of the current property and the index of its member, or -1. With a case-sensitive comparison, a name without
-        // escape sequences is looked up without allocating a string: the key of the member is the same string.
+        // The name of the current property and the index of its member, or -1. A name without escape sequences is looked up without
+        // allocating a string: the key of the member is the same string, or the names of the previous document are, when they
+        // are not written with the case of the member.
         private int FindMember(TomlReader reader, out string name)
         {
-            if (!Options.PropertyNameCaseInsensitive && reader.TryGetRawPropertyName(out var utf8) && utf8.Length <= MaxStackallocPropertyNameLength)
+            if (reader.TryGetRawPropertyName(out var utf8) && utf8.Length <= MaxStackallocPropertyNameLength)
             {
                 Span<char> chars = stackalloc char[MaxStackallocPropertyNameLength];
-                var length = Encoding.UTF8.GetChars(utf8, chars);
-                if (_indexByNameLookup.TryGetValue(chars[..length], out var key, out var index))
+                chars = chars[..Encoding.UTF8.GetChars(utf8, chars)];
+                if (_namesInDocument is { } names)
+                {
+                    var expectedMember = _expectedMember;
+                    if ((uint)expectedMember < (uint)names.Length && names[expectedMember] is { } expectedName && chars.SequenceEqual(expectedName))
+                    {
+                        _expectedMember = expectedMember + 1;
+                        name = expectedName;
+                        return expectedMember;
+                    }
+
+                    if (_indexByNameLookup.TryGetValue(chars, out _, out var member))
+                    {
+                        name = names[member] is { } previousName && chars.SequenceEqual(previousName) ? previousName : reader.PropertyName!;
+                        names[member] = name;
+                        _expectedMember = member + 1;
+                        return member;
+                    }
+                }
+                else if (_indexByNameLookup.TryGetValue(chars, out var key, out var index))
                 {
                     name = key;
                     return index;

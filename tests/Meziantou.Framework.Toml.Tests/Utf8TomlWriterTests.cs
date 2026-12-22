@@ -207,6 +207,218 @@ public sealed class Utf8TomlWriterTests
         Assert.Equal(buffer.WrittenCount, writer.BytesCommitted);
     }
 
+    [Fact]
+    public void CallThatThrows_WritesNothing()
+    {
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteStringValue("x\uD800"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteStringValue("x\uD800", TomlStringStyle.MultilineLiteral));
+        AssertWritesNothing<ArgumentException>(isValue: true, writer => writer.WriteStringValue([(byte)'x', 0xFF]));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("[1, "));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("1\nc = 2"));
+        AssertWritesNothing<TomlException>(isValue: true, writer => writer.WriteRawValue("[1] 2"));
+        AssertWritesNothing<TomlException>(isValue: false, writer => writer.WritePropertyName("k\uD800"));
+        AssertWritesNothing<ArgumentException>(isValue: false, writer => writer.WritePropertyName([(byte)'x', 0xFF]));
+        AssertWritesNothing<TomlException>(isValue: false, writer => writer.WriteDottedPropertyName("ok", "\uD800"));
+        AssertWritesNothing<ArgumentNullException>(isValue: false, writer => writer.WriteDottedPropertyName("ok", null!));
+        AssertWritesNothing<InvalidOperationException>(isValue: false, writer => writer.WriteIntegerValue(1));
+        AssertWritesNothing<InvalidOperationException>(isValue: false, writer => writer.WriteStartArray());
+
+        static void AssertWritesNothing<TException>(bool isValue, Action<Utf8TomlWriter> write)
+            where TException : Exception
+        {
+            Assert.Equal(WriteDocument(_ => { }), WriteDocument(writer => Assert.Throws<TException>(() => write(writer))));
+
+            string WriteDocument(Action<Utf8TomlWriter> writeInvalid)
+            {
+                var toml = Write(writer =>
+                {
+                    // In the root table, with and without a previous key, then in an inline table
+                    for (var i = 0; i < 2; i++)
+                    {
+                        WriteProperty(writer, "root" + i);
+                    }
+
+                    writer.WritePropertyName("inline");
+                    writer.WriteStartInlineTable();
+                    for (var i = 0; i < 2; i++)
+                    {
+                        WriteProperty(writer, "key" + i);
+                    }
+
+                    writer.WriteEndInlineTable();
+                });
+                TomlDocument.Parse(toml).Dispose();
+                return toml;
+
+                void WriteProperty(Utf8TomlWriter writer, string name)
+                {
+                    if (!isValue)
+                    {
+                        writeInvalid(writer);
+                    }
+
+                    writer.WritePropertyName(name);
+                    if (isValue)
+                    {
+                        writeInvalid(writer);
+                    }
+
+                    writer.WriteIntegerValue(1);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ArrayElementThatThrows_WritesNothing()
+    {
+        var toml = Write(writer =>
+        {
+            writer.WritePropertyName("a");
+            writer.WriteStartArray();
+            Assert.Throws<TomlException>(() => writer.WriteStringValue("\uD800"));
+            writer.WriteIntegerValue(1);
+            Assert.Throws<TomlException>(() => writer.WriteStringValue("\uD800"));
+            Assert.Throws<TomlException>(() => writer.WriteRawValue("]"));
+            writer.WriteIntegerValue(2);
+            writer.WriteEndArray();
+        });
+
+        Assert.Equal("a = [1, 2]\n", toml);
+    }
+
+    [Fact]
+    public void HeaderThatThrows_WritesNothing()
+    {
+        var toml = Write(writer =>
+        {
+            Assert.Throws<TomlException>(() => writer.WriteTableHeader("t", "\uD800"));
+            writer.WritePropertyName("a");
+            writer.WriteIntegerValue(1);
+            Assert.Throws<TomlException>(() => writer.WriteTableHeader("t", "\uD800"));
+            Assert.Throws<ArgumentException>(() => writer.WriteTableHeader([(byte)'t', 0xFF]));
+            Assert.Throws<ArgumentNullException>(() => writer.WriteArrayOfTablesHeader("t", null!));
+            writer.WritePropertyName("b");
+            writer.WriteIntegerValue(2);
+            writer.WriteTableHeader("t");
+            writer.WritePropertyName("c");
+            writer.WriteIntegerValue(3);
+        });
+
+        Assert.Equal("a = 1\nb = 2\n[t]\nc = 3\n", toml);
+    }
+
+    [Fact]
+    public void ContainerDeeperThanMaxDepth_WritesNothing()
+    {
+        var toml = Write(
+            writer =>
+            {
+                writer.WritePropertyName("a");
+                writer.WriteStartArray();
+                writer.WriteIntegerValue(1);
+                Assert.Throws<TomlException>(() => writer.WriteStartArray());
+                Assert.Throws<TomlException>(() => writer.WriteStartInlineTable());
+                Assert.Throws<TomlException>(() => writer.WriteRawValue("[]"));
+                writer.WriteIntegerValue(2);
+                writer.WriteEndArray();
+            },
+            new Utf8TomlWriterOptions { MaxDepth = 2 });
+
+        Assert.Equal("a = [1, 2]\n", toml);
+    }
+
+    [Theory]
+    [InlineData(0, 63, 0, true)]
+    [InlineData(0, 64, 0, false)]
+    [InlineData(40, 23, 0, true)]
+    [InlineData(40, 24, 0, false)]
+    [InlineData(40, 40, 0, false)]
+    [InlineData(0, 99, 100, true)]
+    [InlineData(0, 100, 100, false)]
+    [InlineData(50, 49, 100, true)]
+    [InlineData(50, 50, 100, false)]
+    public void WriteRawValue_MaxDepth_AppliesToTheWholeDocument(int arrayCount, int rawArrayCount, int maxDepth, bool isValid)
+    {
+        var rawValue = new string('[', rawArrayCount) + "1" + new string(']', rawArrayCount);
+        var toml = Write(
+            writer =>
+            {
+                writer.WritePropertyName("a");
+                for (var i = 0; i < arrayCount; i++)
+                {
+                    writer.WriteStartArray();
+                }
+
+                if (isValid)
+                {
+                    writer.WriteRawValue(rawValue);
+                }
+                else
+                {
+                    Assert.Throws<TomlException>(() => writer.WriteRawValue(rawValue));
+                    writer.WriteIntegerValue(1);
+                }
+
+                for (var i = 0; i < arrayCount; i++)
+                {
+                    writer.WriteEndArray();
+                }
+            },
+            new Utf8TomlWriterOptions { MaxDepth = maxDepth });
+
+        TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = maxDepth }).Dispose();
+    }
+
+    [Theory]
+    [InlineData("[1, [2, {a = [3]}], 4]", true)]
+    [InlineData("{a = [1], b = {}}", true)]
+    [InlineData("[] ", false)]
+    [InlineData("[[]", false)]
+    [InlineData("{a = [}", false)]
+    [InlineData("[1], 2", false)]
+    [InlineData("[1]\n", false)]
+    public void WriteRawValue_Containers_AreValidated(string value, bool isValid)
+    {
+        using var writer = new Utf8TomlWriter(new ArrayBufferWriter<byte>());
+        writer.WritePropertyName("a");
+        if (isValid)
+        {
+            writer.WriteRawValue(value);
+        }
+        else
+        {
+            Assert.Throws<TomlException>(() => writer.WriteRawValue(value));
+        }
+    }
+
+    [Fact]
+    public async Task Dispose_StreamThatFails_ThrowsOnce()
+    {
+        var writer = new Utf8TomlWriter(new FailingStream());
+        writer.WritePropertyName("a");
+        writer.WriteIntegerValue(1);
+        Assert.Throws<IOException>(() => writer.Dispose());
+        writer.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => writer.WritePropertyName("b"));
+
+        writer = new Utf8TomlWriter(new FailingStream());
+        writer.WritePropertyName("a");
+        writer.WriteIntegerValue(1);
+        await Assert.ThrowsAsync<IOException>(async () => await writer.DisposeAsync());
+        await writer.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => writer.WritePropertyName("b"));
+    }
+
+    private sealed class FailingStream : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException();
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException();
+    }
+
     private sealed class AsyncOnlyStream : MemoryStream
     {
         private bool _isAsync;

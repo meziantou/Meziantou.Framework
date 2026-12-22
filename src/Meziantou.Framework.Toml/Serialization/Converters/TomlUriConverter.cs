@@ -29,6 +29,7 @@ internal sealed class TomlUriConverter : TomlConverter<Uri>
 
     public override void Write(TomlWriter writer, Uri value)
     {
-        writer.WriteStringValue(value.ToString());
+        // ToString unescapes some characters to display the URI, so its text can be another URI
+        writer.WriteStringValue(value.OriginalString);
     }
 }

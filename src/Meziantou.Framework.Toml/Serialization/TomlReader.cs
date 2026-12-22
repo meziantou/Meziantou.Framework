@@ -23,9 +23,13 @@ public sealed class TomlReader
     private int _depth;
     private readonly TomlSerializationOperationState _operationState;
 
-    // The document read by the reader, walked in tree order
-    private readonly TomlDocument? _document;
+    // The document read by the reader, walked in tree order from a row: the root table, or a captured value
+    private readonly TomlDocument _document;
     private readonly bool _ownsDocument;
+    private readonly int _rootRow;
+
+    // A key of the root that is not returned, such as the discriminator of a polymorphic value
+    private readonly string? _filteredPropertyName;
     private readonly bool _captureTrivia;
     private Frame[] _frames = [];
     private int _frameCount;
@@ -37,17 +41,6 @@ public sealed class TomlReader
     // The values read by user converters, innermost last, to check that each converter reads exactly its value
     private List<ConverterValue>? _converterValues;
 
-    // A captured value: the buffered tokens are _buffer[_bufferStart.._bufferEnd], shared with the reader it was captured
-    // from. The reader returns a StartDocument token before them and an EndDocument token after them.
-    private readonly TomlReaderToken[]? _buffer;
-    private readonly int[]? _bufferContainerEnds;
-    private readonly int _bufferStart;
-    private readonly int _bufferEnd;
-    private bool _bufferStarted;
-    private bool _bufferEnded;
-    private readonly string? _filteredPropertyName;
-    private int _bufferIndex;
-    private int _bufferDepth;
     private string? _currentRawText;
 
     private string? _currentPropertyName;
@@ -65,28 +58,15 @@ public sealed class TomlReader
     private TomlTriviaMetadata[]? _previousTrailingTrivia;
     private TomlTokenType _tokenType;
 
-    private TomlReader(TomlDocument document, bool ownsDocument, TomlSerializerOptions options, TomlSerializationOperationState operationState)
+    private TomlReader(TomlDocument document, bool ownsDocument, TomlSerializerOptions options, TomlSerializationOperationState operationState, int rootRow = TomlDocument.RootRow, string? filteredPropertyName = null)
     {
         _document = document;
         _ownsDocument = ownsDocument;
+        _rootRow = rootRow;
+        _filteredPropertyName = filteredPropertyName;
         _options = options;
         _operationState = operationState ?? throw new ArgumentNullException(nameof(operationState));
         _captureTrivia = options.MetadataStore is not null;
-        _tokenType = TomlTokenType.None;
-        _currentSpanComputed = true;
-        _currentTriviaComputed = true;
-    }
-
-    private TomlReader(TomlReaderBuffer buffer, string? filteredPropertyName)
-    {
-        _buffer = buffer.Tokens;
-        _bufferContainerEnds = buffer.ContainerEnds;
-        _bufferStart = buffer.Start;
-        _bufferEnd = buffer.Start + buffer.Count;
-        _filteredPropertyName = filteredPropertyName;
-        _bufferIndex = buffer.Start;
-        _options = buffer.Options;
-        _operationState = buffer.OperationState;
         _tokenType = TomlTokenType.None;
         _currentSpanComputed = true;
         _currentTriviaComputed = true;
@@ -139,10 +119,14 @@ public sealed class TomlReader
         return new TomlReader(document, ownsDocument, options, operationState);
     }
 
-    internal static TomlReader Create(TomlReaderBuffer buffer, string? filteredPropertyName = null)
+    // A reader of a captured value, positioned on its first token. It returns the value between a StartDocument and an EndDocument
+    // token.
+    internal static TomlReader Create(TomlCapturedValue value, string? filteredPropertyName = null)
     {
-        ArgumentNullException.ThrowIfNull(buffer);
-        return new TomlReader(buffer, filteredPropertyName);
+        var reader = new TomlReader(value.Document, ownsDocument: false, value.Options, value.OperationState, value.Row, filteredPropertyName);
+        reader.Read(); // StartDocument
+        reader.Read(); // The first token of the value
+        return reader;
     }
 
     /// <summary>
@@ -162,15 +146,18 @@ public sealed class TomlReader
                 return null;
             }
 
-            if (_currentPropertyName is null && _document is not null && _currentRow >= 0)
+            if (_currentPropertyName is null)
             {
-                ref var row = ref _document.GetRow(_currentRow);
-                _currentPropertyName = Utf8TomlStringDecoder.GetString(_document.GetKeySpan(row), row.KeyFlags);
+                ref var key = ref CurrentKey;
+                _currentPropertyName = Utf8TomlStringDecoder.GetString(_document.GetKeySpan(key), key.KeyFlags);
             }
 
             return _currentPropertyName;
         }
     }
+
+    // The key of the current property
+    private ref TomlDocument.KeyData CurrentKey => ref _document.GetKey(_document.GetRow(_currentRow));
 
     /// <summary>
     /// Gets the optional source name associated with the TOML payload (for example, a file path).
@@ -188,9 +175,7 @@ public sealed class TomlReader
     /// Gets the position of the reader on the current token. Unlike <see cref="CurrentSpan"/>, it does not compute the location
     /// of the token, so it is cheap to get before reading a value, to report its errors.
     /// </summary>
-    public TomlReaderState CurrentState => _buffer is not null ? new(_tokenType, _currentSpan, CurrentPosition, this) : new(_tokenType, CurrentPosition, this, _currentRow, _currentSource);
-
-    private int CurrentPosition => _buffer is not null ? _bufferIndex : _tokenIndex;
+    public TomlReaderState CurrentState => new(_tokenType, _tokenIndex, this, _currentRow, _currentSource);
 
     /// <summary>
     /// Gets the current line number (1-based).
@@ -402,73 +387,17 @@ public sealed class TomlReader
 
     private bool ReadCore()
     {
-        _previousTrailingTrivia = _captureTrivia || _buffer is not null ? CurrentTrailingTrivia : null;
+        _previousTrailingTrivia = _captureTrivia ? CurrentTrailingTrivia : null;
         _currentPropertyName = null;
         _currentString = null;
         _currentRawText = null;
         _hasDateTime = false;
         _currentIsInline = false;
         _currentFlags = Utf8TomlTokenFlags.None;
-        if (_buffer is not null)
-        {
-            return ReadBuffered();
-        }
-
         return ReadDocument();
     }
 
-    private bool ReadBuffered()
-    {
-        if (!_bufferStarted)
-        {
-            _bufferStarted = true;
-            ApplyBufferedToken(DocumentToken(TomlTokenType.StartDocument));
-            return true;
-        }
-
-        while (true)
-        {
-            if (_bufferIndex >= _bufferEnd)
-            {
-                if (!_bufferEnded)
-                {
-                    _bufferEnded = true;
-                    ApplyBufferedToken(DocumentToken(TomlTokenType.EndDocument));
-                    return true;
-                }
-
-                _tokenType = TomlTokenType.EndDocument;
-                _currentSpan = null;
-                _currentLeadingTrivia = null;
-                _currentTrailingTrivia = null;
-                return false;
-            }
-
-            var token = _buffer![_bufferIndex++];
-            if (token.TokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-            {
-                _bufferDepth++;
-            }
-            else if (token.TokenType is TomlTokenType.EndTable or TomlTokenType.EndArray)
-            {
-                _bufferDepth--;
-            }
-
-            if (_filteredPropertyName is not null &&
-                token.TokenType == TomlTokenType.PropertyName &&
-                _bufferDepth == 1 &&
-                string.Equals(token.PropertyName, _filteredPropertyName, StringComparison.Ordinal))
-            {
-                SkipBufferedValue();
-                continue;
-            }
-
-            ApplyBufferedToken(token);
-            return true;
-        }
-    }
-
-    // Walks the document: StartDocument, the root table, then EndDocument. A table is StartTable, a PropertyName and a value
+    // Walks the document: StartDocument, the root table or the captured value, then EndDocument. A table is StartTable, a PropertyName and a value
     // for each key, then EndTable. An array (an array of tables too) is StartArray, its elements, then EndArray.
     private bool ReadDocument()
     {
@@ -484,15 +413,16 @@ public sealed class TomlReader
                 return true;
 
             case DocumentPhase.Root:
-                _phase = DocumentPhase.Values;
-                PushFrame(TomlDocument.RootRow);
-                SetToken(TomlTokenType.StartTable, TomlDocument.RootRow, TokenSource.ContainerStart);
+                EmitValue(_rootRow);
+
+                // A captured value can be a scalar
+                _phase = _frameCount > 0 ? DocumentPhase.Values : DocumentPhase.End;
                 return true;
 
             case DocumentPhase.Values:
             {
                 ref var frame = ref _frames[_frameCount - 1];
-                ref var row = ref document!.GetRow(frame.Row);
+                ref var row = ref document.GetRow(frame.Row);
                 var isTable = row.Kind is TomlDocument.RowKind.Table or TomlDocument.RowKind.InlineTable;
                 if (isTable && frame.Pending >= 0)
                 {
@@ -502,12 +432,22 @@ public sealed class TomlReader
                     return true;
                 }
 
-                if (frame.Next >= 0)
+                while (frame.Next >= 0)
                 {
                     var child = frame.Next;
-                    frame.Next = document.GetRow(child).NextSibling;
+                    ref var childRow = ref document.GetRow(child);
+                    frame.Next = childRow.NextSibling;
                     if (isTable)
                     {
+                        if (_filteredPropertyName is not null && _frameCount == 1)
+                        {
+                            ref var key = ref document.GetKey(childRow);
+                            if (Utf8TomlStringDecoder.ValueEquals(document.GetKeySpan(key), key.KeyFlags, _filteredPropertyName.AsSpan()))
+                            {
+                                continue;
+                            }
+                        }
+
                         frame.Pending = child;
                         SetToken(TomlTokenType.PropertyName, child, TokenSource.Key);
                     }
@@ -550,7 +490,7 @@ public sealed class TomlReader
 
     private void EmitValue(int index)
     {
-        ref var row = ref _document!.GetRow(index);
+        ref var row = ref _document.GetRow(index);
         switch (row.Kind)
         {
             case TomlDocument.RowKind.Table:
@@ -599,7 +539,7 @@ public sealed class TomlReader
             Array.Resize(ref _frames, Math.Max(8, _frames.Length * 2));
         }
 
-        _frames[_frameCount++] = new Frame(row, _document!.GetRow(row).FirstChild);
+        _frames[_frameCount++] = new Frame(row, _document.GetContainer(_document.GetRow(row)).FirstChild);
     }
 
     // Returns the pooled memory of the document, once the operation reported its errors
@@ -607,7 +547,7 @@ public sealed class TomlReader
     {
         if (_ownsDocument)
         {
-            _document?.Dispose();
+            _document.Dispose();
         }
     }
 
@@ -624,16 +564,17 @@ public sealed class TomlReader
 
     internal TomlSourceSpan? ComputeSpan(int rowIndex, TokenSource source)
     {
-        if (_document is not { } document || rowIndex < 0)
+        if (rowIndex < 0)
         {
             return null;
         }
 
+        var document = _document;
         ref var row = ref document.GetRow(rowIndex);
         switch (source)
         {
             case TokenSource.Key:
-                return document.GetSourceSpan(row.KeyTokenStart, row.KeyTokenStart + row.KeyTokenLength - 1);
+                return GetKeySourceSpan(document, row);
 
             case TokenSource.Value:
                 return document.GetSourceSpan(row.Token.Start, row.Token.Start + row.Token.Length - 1);
@@ -651,7 +592,7 @@ public sealed class TomlReader
                 }
 
                 // A table or an array of tables defined by a header or a dotted key: the key that opens it
-                return document.GetSourceSpan(row.KeyTokenStart, row.KeyTokenStart + row.KeyTokenLength - 1);
+                return GetKeySourceSpan(document, row);
 
             case TokenSource.ContainerEnd:
                 if (row.Kind is TomlDocument.RowKind.InlineTable or TomlDocument.RowKind.Array)
@@ -660,11 +601,22 @@ public sealed class TomlReader
                     return document.GetSourceSpan(end, end);
                 }
 
-                var sectionEnd = row.SectionEnd >= 0 ? row.SectionEnd : document.Buffer.Length;
+                var sectionEnd = document.GetContainer(row).SectionEnd;
+                if (sectionEnd < 0)
+                {
+                    sectionEnd = document.Buffer.Length;
+                }
+
                 return document.GetSourceSpan(sectionEnd, sectionEnd);
 
             default:
                 return null;
+        }
+
+        static TomlSourceSpan GetKeySourceSpan(TomlDocument document, in TomlDocument.Row row)
+        {
+            ref var key = ref document.GetKey(row);
+            return document.GetSourceSpan(key.KeyTokenStart, key.KeyTokenStart + key.KeyTokenLength - 1);
         }
     }
 
@@ -678,11 +630,12 @@ public sealed class TomlReader
         _currentTriviaComputed = true;
         _currentLeadingTrivia = null;
         _currentTrailingTrivia = null;
-        if (!_captureTrivia || _document is not { } document || _currentRow < 0)
+        if (!_captureTrivia || _currentRow < 0)
         {
             return;
         }
 
+        var document = _document;
         var buffer = document.Buffer;
         ref var row = ref document.GetRow(_currentRow);
         switch (_currentSource)
@@ -691,27 +644,29 @@ public sealed class TomlReader
             {
                 // The comments and the blank lines of a header are before the header, and those of a key are before the key
                 var isHeader = row.Kind is TomlDocument.RowKind.ArrayOfTables || (row.Kind == TomlDocument.RowKind.Table && row.Token.Type == Utf8TomlTokenType.TableHeader);
+                ref var key = ref document.GetKey(row);
                 TomlTriviaMetadata[]? leading = null;
-                if (row.TriviaStart >= 0)
+                if (key.TriviaStart >= 0)
                 {
-                    var end = isHeader ? row.Token.Start : row.KeyTokenStart;
-                    leading = TomlTriviaScanner.GetLeading(buffer, row.TriviaStart, end, skipEndOfPreviousLine: row.TriviaStart > document.ByteOrderMarkLength);
+                    var end = isHeader ? row.Token.Start : key.KeyTokenStart;
+                    leading = TomlTriviaScanner.GetLeading(buffer, key.TriviaStart, end, skipEndOfPreviousLine: key.TriviaStart > document.ByteOrderMarkLength);
                 }
 
                 // A later element of an array of tables has no key of its own: the comments of its header go to its first key
                 if (row.Parent >= 0)
                 {
                     var element = document.GetRow(row.Parent);
-                    if (element.Kind == TomlDocument.RowKind.Table && element.Token.Type == Utf8TomlTokenType.ArrayOfTablesHeader && element.FirstChild == _currentRow &&
-                        element.Parent >= 0 && document.GetRow(element.Parent).FirstChild != row.Parent)
+                    if (element.Kind == TomlDocument.RowKind.Table && element.Token.Type == Utf8TomlTokenType.ArrayOfTablesHeader && document.GetContainer(element).FirstChild == _currentRow &&
+                        element.Parent >= 0 && document.GetContainer(document.GetRow(element.Parent)).FirstChild != row.Parent)
                     {
+                        var elementTriviaStart = document.GetKey(element).TriviaStart;
                         var headerTrivia = new List<TomlTriviaMetadata>();
-                        if (element.TriviaStart >= 0 && TrimLeadingNewLines(TomlTriviaScanner.GetLeading(buffer, element.TriviaStart, element.Token.Start, skipEndOfPreviousLine: true)) is { } headerLeading)
+                        if (elementTriviaStart >= 0 && TrimLeadingNewLines(TomlTriviaScanner.GetLeading(buffer, elementTriviaStart, element.Token.Start, skipEndOfPreviousLine: true)) is { } headerLeading)
                         {
                             headerTrivia.AddRange(headerLeading);
                         }
 
-                        if (GetHeaderTrailingTrivia(buffer, element) is { } headerTrailing)
+                        if (GetHeaderTrailingTrivia(buffer, document.GetKey(element)) is { } headerTrailing)
                         {
                             foreach (var trivia in headerTrailing)
                             {
@@ -742,7 +697,7 @@ public sealed class TomlReader
 
             // The comment after a header
             case TokenSource.ContainerStart when row.Token.Type is Utf8TomlTokenType.TableHeader or Utf8TomlTokenType.ArrayOfTablesHeader && row.Kind is TomlDocument.RowKind.Table or TomlDocument.RowKind.ArrayOfTables:
-                _currentTrailingTrivia = GetHeaderTrailingTrivia(buffer, row);
+                _currentTrailingTrivia = GetHeaderTrailingTrivia(buffer, document.GetKey(row));
                 break;
 
             case TokenSource.ContainerEnd when row.Kind is TomlDocument.RowKind.InlineTable or TomlDocument.RowKind.Array:
@@ -750,16 +705,15 @@ public sealed class TomlReader
                 break;
 
             // The comments after the last key of the document
-            case TokenSource.ContainerEnd when row.Kind == TomlDocument.RowKind.Table && row.SectionEnd == buffer.Length && row.SectionLastTokenEnd >= 0:
-                _currentLeadingTrivia = TomlTriviaScanner.GetLeading(buffer, row.SectionLastTokenEnd, row.SectionEnd, skipEndOfPreviousLine: row.SectionLastTokenEnd > document.ByteOrderMarkLength);
+            case TokenSource.ContainerEnd when row.Kind == TomlDocument.RowKind.Table && document.GetContainer(row) is { SectionLastTokenEnd: >= 0 } container && container.SectionEnd == buffer.Length:
+                _currentLeadingTrivia = TomlTriviaScanner.GetLeading(buffer, container.SectionLastTokenEnd, container.SectionEnd, skipEndOfPreviousLine: container.SectionLastTokenEnd > document.ByteOrderMarkLength);
                 break;
         }
     }
 
-
-    private static TomlTriviaMetadata[]? GetHeaderTrailingTrivia(ReadOnlySpan<byte> buffer, in TomlDocument.Row row)
+    private static TomlTriviaMetadata[]? GetHeaderTrailingTrivia(ReadOnlySpan<byte> buffer, in TomlDocument.KeyData key)
     {
-        var headerEnd = row.KeyTokenStart + row.KeyTokenLength;
+        var headerEnd = key.KeyTokenStart + key.KeyTokenLength;
         while (headerEnd < buffer.Length && buffer[headerEnd] is (byte)' ' or (byte)'\t')
         {
             headerEnd++;
@@ -790,11 +744,12 @@ public sealed class TomlReader
 
         return start == trivia.Length ? null : start == 0 ? trivia : trivia[start..];
     }
-    // The current table or array of the document as a node, read without the tokens of its content, which are skipped. A
-    // captured value, or the metadata store, needs the tokens.
+
+    // The current table or array of the document as a node, read without the tokens of its content, which are skipped. The metadata
+    // store, or a table without one of its keys, needs the tokens.
     internal bool TryReadNode([NotNullWhen(true)] out Nodes.TomlNode? node)
     {
-        if (_document is null || _currentSource != TokenSource.ContainerStart || _metadataCaptures is { Count: > 0 } || _options.MetadataStore is not null)
+        if (_currentSource != TokenSource.ContainerStart || (_filteredPropertyName is not null && _currentRow == _rootRow) || _metadataCaptures is { Count: > 0 } || _options.MetadataStore is not null)
         {
             node = null;
             return false;
@@ -819,13 +774,13 @@ public sealed class TomlReader
             return false;
         }
 
-        if (_currentPropertyName is not null || _document is null)
+        if (_currentPropertyName is not null)
         {
-            return string.Equals(PropertyName, expected, StringComparison.Ordinal);
+            return string.Equals(_currentPropertyName, expected, StringComparison.Ordinal);
         }
 
-        ref var row = ref _document.GetRow(_currentRow);
-        return Utf8TomlStringDecoder.ValueEquals(_document.GetKeySpan(row), row.KeyFlags, expected.AsSpan());
+        ref var key = ref CurrentKey;
+        return Utf8TomlStringDecoder.ValueEquals(_document.GetKeySpan(key), key.KeyFlags, expected.AsSpan());
     }
 
     /// <summary>
@@ -840,24 +795,19 @@ public sealed class TomlReader
             return false;
         }
 
-        if (_currentPropertyName is not null || _document is null)
-        {
-            return PropertyName is { } name && Utf8TomlStringDecoder.ValueEquals(utf8Expected, Utf8TomlTokenFlags.RawValue, name.AsSpan());
-        }
-
-        ref var row = ref _document.GetRow(_currentRow);
-        return Utf8TomlStringDecoder.ValueEquals(_document.GetKeySpan(row), row.KeyFlags, utf8Expected);
+        ref var key = ref CurrentKey;
+        return Utf8TomlStringDecoder.ValueEquals(_document.GetKeySpan(key), key.KeyFlags, utf8Expected);
     }
 
     // The UTF-8 bytes of the current property name when they are its value (no escape sequence), read without allocating a string
     internal bool TryGetRawPropertyName(out ReadOnlySpan<byte> utf8)
     {
-        if (_tokenType == TomlTokenType.PropertyName && _currentPropertyName is null && _document is not null && _currentRow >= 0)
+        if (_tokenType == TomlTokenType.PropertyName && _currentPropertyName is null)
         {
-            ref var row = ref _document.GetRow(_currentRow);
-            if (Utf8TomlStringDecoder.IsRaw(row.KeyFlags))
+            ref var key = ref CurrentKey;
+            if (Utf8TomlStringDecoder.IsRaw(key.KeyFlags))
             {
-                utf8 = _document.GetKeySpan(row);
+                utf8 = _document.GetKeySpan(key);
                 return true;
             }
         }
@@ -882,15 +832,9 @@ public sealed class TomlReader
             return false;
         }
 
-        if (_document is null || _currentRow < 0)
-        {
-            hash = ComputePropertyNameHash(Encoding.UTF8.GetBytes(PropertyName ?? string.Empty));
-            return true;
-        }
-
-        ref var row = ref _document.GetRow(_currentRow);
-        var raw = _document.GetKeySpan(row);
-        if ((row.KeyFlags & Utf8TomlTokenFlags.RawValue) != Utf8TomlTokenFlags.None)
+        ref var key = ref CurrentKey;
+        var raw = _document.GetKeySpan(key);
+        if ((key.KeyFlags & Utf8TomlTokenFlags.RawValue) != Utf8TomlTokenFlags.None)
         {
             hash = ComputePropertyNameHash(raw);
             return true;
@@ -905,7 +849,7 @@ public sealed class TomlReader
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rented);
+            TomlBufferPool.Return(rented, raw.Length);
         }
     }
 
@@ -936,53 +880,6 @@ public sealed class TomlReader
         return hash & PropertyNameHashMask;
     }
 
-    private static TomlReaderToken DocumentToken(TomlTokenType tokenType)
-        => new(tokenType, span: null, rawText: null, leadingTrivia: null, trailingTrivia: null, propertyName: null, stringValue: null, data: 0, flags: Utf8TomlTokenFlags.None, isInline: false, dateTime: default, hasDateTime: false);
-
-    private void ApplyBufferedToken(TomlReaderToken token)
-    {
-        if (token.TokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-        {
-            TomlDepthHelper.EnsureSufficientExecutionStack(token.Span);
-        }
-
-        _tokenType = token.TokenType;
-        _currentSpan = token.Span;
-        _currentSpanComputed = true;
-        _currentRawText = token.RawText;
-        _currentLeadingTrivia = token.LeadingTrivia;
-        _currentTrailingTrivia = token.TrailingTrivia;
-        _currentTriviaComputed = true;
-        _currentPropertyName = token.PropertyName;
-        _currentString = token.StringValue;
-        _currentData = token.Data;
-        _currentFlags = token.Flags;
-        _currentIsInline = token.IsInline;
-        _currentDateTime = token.DateTime;
-        _hasDateTime = token.HasDateTime;
-    }
-
-    private void SkipBufferedValue()
-    {
-        if (_bufferIndex >= _bufferEnd)
-        {
-            return;
-        }
-
-        _bufferIndex = GetBufferedValueEnd(_bufferIndex);
-    }
-
-    // The index after the buffered value that starts at the index
-    private int GetBufferedValueEnd(int index)
-    {
-        if (_buffer![index].TokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-        {
-            return Math.Min(_bufferContainerEnds![index] + 1, _bufferEnd);
-        }
-
-        return index + 1;
-    }
-
     /// <summary>
     /// Skips the current value.
     /// </summary>
@@ -994,19 +891,10 @@ public sealed class TomlReader
             return;
         }
 
-        // The end token of a buffered container is read like any other token, so the depth and the metadata captures are
-        // updated as if the tokens in between were read
-        if (_buffer is not null && _bufferIndex > _bufferStart && _bufferContainerEnds![_bufferIndex - 1] is var endIndex &&
-            endIndex >= _bufferIndex && endIndex < _bufferEnd && _buffer[endIndex].TokenType is TomlTokenType.EndArray or TomlTokenType.EndTable)
-        {
-            _bufferIndex = endIndex;
-            Read();
-            Read();
-            return;
-        }
-
-        // The children of a container of the document are skipped by moving to its end
-        if (_document is not null && _metadataCaptures is not { Count: > 0 } && _frameCount > 0 && _frames[_frameCount - 1].Row == _currentRow)
+        // The content of the container is skipped by moving to its end, unless its metadata is captured, which needs its tokens. The
+        // end token is read like any other, so the depths and the metadata captures of the containing tables are updated as if the
+        // tokens in between were read.
+        if (_frameCount > 0 && _frames[_frameCount - 1].Row == _currentRow && (_metadataCaptures is not { Count: > 0 } captures || captures[^1].Depth < _depth))
         {
             ref var frame = ref _frames[_frameCount - 1];
             frame.Next = -1;
@@ -1050,12 +938,6 @@ public sealed class TomlReader
             return _currentString;
         }
 
-        if (_document is null || _currentRow < 0)
-        {
-            _currentString = string.Empty;
-            return _currentString;
-        }
-
         ref var row = ref _document.GetRow(_currentRow);
         _currentString = Utf8TomlStringDecoder.GetString(_document.GetValueSpan(row), row.Token.Flags);
         return _currentString;
@@ -1070,38 +952,34 @@ public sealed class TomlReader
     /// <exception cref="TomlException">The current token does not have a source span.</exception>
     public string GetRawText()
     {
-        if (_buffer is not null)
-        {
-            if (_currentSpan is null)
-            {
-                throw CreateException("The current token does not have a source span.");
-            }
-
-            return _currentRawText ?? string.Empty;
-        }
-
         if (_currentRawText is not null)
         {
             return _currentRawText;
         }
 
-        if (_document is not { } document || _currentRow < 0)
+        if (_currentRow < 0)
         {
             throw CreateException("The current token does not have a source span.");
         }
 
-        ref var row = ref document.GetRow(_currentRow);
-        var buffer = document.Buffer;
+        ref var row = ref _document.GetRow(_currentRow);
+        var buffer = _document.Buffer;
         _currentRawText = _currentSource switch
         {
-            TokenSource.Key => Encoding.UTF8.GetString(buffer.Slice(row.KeyTokenStart, row.KeyTokenLength)),
+            TokenSource.Key => GetKeyText(_document, row),
             TokenSource.Value => Encoding.UTF8.GetString(buffer.Slice(row.Token.Start, row.Token.Length)),
             _ when row.Kind is TomlDocument.RowKind.InlineTable or TomlDocument.RowKind.Array => Encoding.UTF8.GetString(buffer.Slice(row.Token.Start, row.Token.Length)),
-            _ when row.KeyTokenLength > 0 => Encoding.UTF8.GetString(buffer.Slice(row.KeyTokenStart, row.KeyTokenLength)),
-            _ => string.Empty,
+            _ => GetKeyText(_document, row),
         };
 
         return _currentRawText;
+
+        // It is empty for the root table
+        static string GetKeyText(TomlDocument document, in TomlDocument.Row row)
+        {
+            ref var key = ref document.GetKey(row);
+            return Encoding.UTF8.GetString(document.Buffer.Slice(key.KeyTokenStart, key.KeyTokenLength));
+        }
     }
 
     /// <summary>
@@ -1147,15 +1025,7 @@ public sealed class TomlReader
         }
 
         // Parse the literal rather than the double, which would lose digits
-        if (_document is { } document && _currentRow >= 0)
-        {
-            ref var row = ref document.GetRow(_currentRow);
-            if (Utf8TomlReader.TryGetDecimal(document.Buffer, row.Token, out var value))
-            {
-                return value;
-            }
-        }
-        else if (TomlNumberParser.TryParseDecimal(Encoding.UTF8.GetBytes(GetRawText()), _currentFlags, out var value))
+        if (Utf8TomlReader.TryGetDecimal(_document.Buffer, _document.GetRow(_currentRow).Token, out var value))
         {
             return value;
         }
@@ -1186,10 +1056,9 @@ public sealed class TomlReader
             throw CreateException($"Expected token {TomlTokenType.DateTime} but was {_tokenType}.");
         }
 
-        if (!_hasDateTime && _document is { } document && _currentRow >= 0)
+        if (!_hasDateTime)
         {
-            ref var row = ref document.GetRow(_currentRow);
-            _hasDateTime = Utf8TomlReader.TryGetTomlDateTime(document.Buffer, row.Token, out _currentDateTime);
+            _hasDateTime = Utf8TomlReader.TryGetTomlDateTime(_document.Buffer, _document.GetRow(_currentRow).Token, out _currentDateTime);
         }
 
         if (!_hasDateTime)
@@ -1264,7 +1133,7 @@ public sealed class TomlReader
     }
 
     internal bool IsStateUnchanged(TomlReaderState state)
-        => _tokenType == state.TokenType && CurrentPosition == state.Position && ReferenceEquals(state.Reader, this);
+        => _tokenType == state.TokenType && _tokenIndex == state.Position && ReferenceEquals(state.Reader, this);
 
     [RequiresUnreferencedCode(TomlTypeInfoResolverPipeline.ReflectionBasedSerializationMessage)]
     [RequiresDynamicCode(TomlTypeInfoResolverPipeline.ReflectionBasedSerializationMessage)]
@@ -1273,113 +1142,18 @@ public sealed class TomlReader
         return _operationState.ResolveTypeInfo(type);
     }
 
-    internal TomlReaderBuffer CaptureCurrentValueToBuffer()
+    // Moves the reader past the current value, which can be read later. The document already contains the value, so nothing is
+    // copied, and the values nested in a captured value can be captured too.
+    internal TomlCapturedValue CaptureCurrentValue()
     {
-        if (_buffer is not null)
+        if (_currentSource is not (TokenSource.Value or TokenSource.ContainerStart))
         {
-            return CaptureCurrentBufferedValueToBuffer();
+            throw new InvalidOperationException("Cannot capture before the reader is positioned on a value.");
         }
 
-        var tokens = new List<TomlReaderToken>();
-        AddCurrentToken(tokens);
-
-        if (_tokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-        {
-            var depth = 1;
-            while (depth > 0)
-            {
-                if (!Read())
-                {
-                    break;
-                }
-
-                AddCurrentToken(tokens);
-
-                if (_tokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-                {
-                    depth++;
-                }
-                else if (_tokenType is TomlTokenType.EndTable or TomlTokenType.EndArray)
-                {
-                    depth--;
-                }
-            }
-
-            Read(); // advance past container end
-        }
-        else
-        {
-            Read();
-        }
-
-        return new TomlReaderBuffer(tokens.ToArray(), 0, tokens.Count, _options, _operationState);
-    }
-
-    private TomlReaderBuffer CaptureCurrentBufferedValueToBuffer()
-    {
-        var currentIndex = _bufferIndex - 1;
-        if (currentIndex < _bufferStart || currentIndex >= _bufferEnd)
-        {
-            throw new InvalidOperationException("Cannot capture before the buffered reader is positioned on a value.");
-        }
-
-        var endExclusive = GetBufferedValueEnd(currentIndex);
-
-        // The captured value shares the tokens: copying them at every nested level would be quadratic
-        var buffer = new TomlReaderBuffer(_buffer!, currentIndex, endExclusive - currentIndex, _options, _operationState, _bufferContainerEnds);
-
-        if (_buffer![currentIndex].TokenType is TomlTokenType.StartTable or TomlTokenType.StartArray)
-        {
-            if (endExclusive - 1 > currentIndex && _buffer[endExclusive - 1].TokenType is TomlTokenType.EndTable or TomlTokenType.EndArray)
-            {
-                // The end token is read like any other, so the depths and the metadata captures are updated as if the tokens
-                // of the value were read
-                _bufferIndex = endExclusive - 1;
-                Read(); // the end of the value
-                Read(); // advance past the captured value
-                return buffer;
-            }
-
-            // The value has no end token: restore the depth of its parent, which the start token increased
-            _bufferDepth--;
-            _depth--;
-            if (_converterValues is { Count: > 0 })
-            {
-                EndConverterValues();
-            }
-        }
-
-        _bufferIndex = endExclusive;
-        Read(); // advance past the captured value
-
-        return buffer;
-    }
-
-    private void AddCurrentToken(List<TomlReaderToken> tokens)
-    {
-        string? rawText = null;
-        if (_tokenType is TomlTokenType.PropertyName or TomlTokenType.String or TomlTokenType.Integer or TomlTokenType.Float or TomlTokenType.Boolean or TomlTokenType.DateTime or TomlTokenType.StartTable or TomlTokenType.StartArray)
-        {
-            rawText = _document is not null && _currentRow >= 0 ? GetRawText() : null;
-        }
-
-        var stringValue = _tokenType == TomlTokenType.String ? GetString() : null;
-        var propertyName = _tokenType == TomlTokenType.PropertyName ? PropertyName : null;
-        var dateTime = _tokenType == TomlTokenType.DateTime ? GetTomlDateTime() : default;
-
-        tokens.Add(new TomlReaderToken(
-            _tokenType,
-            CurrentSpan,
-            rawText,
-            CurrentLeadingTrivia,
-            CurrentTrailingTrivia,
-            propertyName,
-            stringValue,
-            _currentData,
-            _currentFlags,
-            _currentIsInline,
-            dateTime,
-            _tokenType == TomlTokenType.DateTime));
+        var value = new TomlCapturedValue(_document, _currentRow, _options, _operationState);
+        Skip();
+        return value;
     }
 
     private enum DocumentPhase : byte

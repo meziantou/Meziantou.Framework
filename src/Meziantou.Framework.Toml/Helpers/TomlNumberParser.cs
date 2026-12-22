@@ -231,7 +231,7 @@ internal static class TomlNumberParser
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, text.Length);
             }
         }
     }
@@ -260,7 +260,7 @@ internal static class TomlNumberParser
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, text.Length);
             }
         }
     }

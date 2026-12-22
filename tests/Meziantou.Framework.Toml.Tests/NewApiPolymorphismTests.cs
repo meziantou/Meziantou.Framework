@@ -572,6 +572,47 @@ public class NewApiPolymorphismTests
     }
 
     [Theory]
+    [InlineData("kind = \"dog\", Name = \"Rex\", GoodBoy = true")]
+    [InlineData("Name = \"Rex\", GoodBoy = true, kind = \"dog\"")]
+    [InlineData("Name = \"Rex\", \"kin\\u0064\" = \"d\\u006Fg\", GoodBoy = true")]
+    public void Deserialize_DiscriminatorPosition_DoesNotMatter(string content)
+    {
+        var zoo = TomlSerializer.Deserialize<Zoo>($"Main = {{ {content} }}\nAnimals = [{{ {content} }}, {{ {content} }}]");
+
+        Assert.All([zoo!.Main, .. zoo.Animals], animal =>
+        {
+            var dog = Assert.IsType<Dog>(animal);
+            Assert.Equal("Rex", dog.Name);
+            Assert.True(dog.GoodBoy);
+        });
+        Assert.HasCount(2, zoo.Animals);
+    }
+
+    // The values of a long line were located by counting the characters from its start
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deserialize_LongLine(bool withMetadata)
+    {
+        const int Count = 100_000;
+        var options = new TomlSerializerOptions { MetadataStore = withMetadata ? new TomlMetadataStore() : null };
+        var builder = new System.Text.StringBuilder("Extra = { ");
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Append('k').Append(i).Append(" = 1, ");
+        }
+
+        builder.Append("last = 1 }\nkind = \"leaf\"\nValue = \"a\"\n");
+
+        var node = TomlSerializer.Deserialize<NestedPolymorphicNode>(builder.ToString(), options);
+        Assert.Equal("a", node!.Value);
+
+        var table = TomlSerializer.Deserialize<Nodes.TomlTable>(builder.ToString(), options);
+        Assert.HasCount(Count + 1, (Nodes.TomlTable)table!["Extra"]!);
+    }
+
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Deserialize_NestedPolymorphicValues_SkipTheContainersBeforeTheDiscriminator(bool withMetadata)

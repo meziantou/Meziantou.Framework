@@ -159,6 +159,10 @@ public sealed record TomlSerializerOptions
     /// The length is a number of characters for a <see cref="string"/> or a <see cref="System.IO.TextReader"/>, and a number of
     /// bytes for a <see cref="System.IO.Stream"/>, which is read no further than the limit. Longer input throws a
     /// <see cref="TomlException"/>. A value of <c>0</c>, the default, means no limit.
+    /// <para>
+    /// Reading a document takes pooled memory for each key and value: about 10 times the length of a usual input, and up to 200
+    /// times when the keys and values are very short.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Value is less than 0.</exception>
     public int MaxInputLength

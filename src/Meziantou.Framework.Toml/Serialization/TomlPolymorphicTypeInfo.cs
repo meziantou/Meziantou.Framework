@@ -245,37 +245,33 @@ public sealed class TomlPolymorphicTypeInfo<TBase> : TomlTypeInfo<TBase>
             return _baseTypeInfo.Read(reader);
         }
 
-        var tableStartSpan = reader.CurrentSpan;
+        var tableStart = reader.CurrentState;
         var diagnosticCount = reader.OperationState.DiagnosticCount;
-        var buffer = reader.CaptureCurrentValueToBuffer();
+        var table = reader.CaptureCurrentValue();
         try
         {
-            return ReadBufferedValue(buffer, tableStartSpan);
+            return ReadCapturedValue(table, tableStart);
         }
         catch (TomlException ex) when (reader.OperationState.TryRecordErrorOfReadValue(ex))
         {
             // The value was read completely from the reader, so the table that contains it continues with its next value
-            throw TomlException.CreateRecordedValueError(reader.OperationState.Diagnostics!, diagnosticCount, tableStartSpan);
+            throw TomlException.CreateRecordedValueError(reader.OperationState.Diagnostics!, diagnosticCount, tableStart.Span);
         }
     }
 
-    private TBase? ReadBufferedValue(TomlReaderBuffer buffer, TomlSourceSpan? tableStartSpan)
+    private TBase? ReadCapturedValue(TomlCapturedValue table, TomlReaderState tableStart)
     {
-        if (!TryReadDiscriminator(buffer, out var discriminator, out var discriminatorSpan, out var discriminatorMetadata))
+        if (!TomlDiscriminator.TryRead(table, _discriminatorPropertyName, out var discriminator))
         {
             // No discriminator found - try default derived type first
             if (_defaultDerivedTypeInfo is not null)
             {
-                var defaultReader = TomlReader.Create(buffer);
-                defaultReader.Read(); // StartDocument
-                defaultReader.Read(); // value start
-                return (TBase?)_defaultDerivedTypeInfo.ReadAsObject(defaultReader);
+                return (TBase?)_defaultDerivedTypeInfo.ReadAsObject(TomlReader.Create(table));
             }
 
-            var span = tableStartSpan ?? GetTableSpan(buffer);
-            if (typeof(TBase).IsInterface || typeof(TBase).IsAbstract)
+            if (typeof(TBase).IsInterface || typeof(TBase).IsAbstract || _baseTypeInfo is null)
             {
-                if (span is { } tableSpan)
+                if (tableStart.Span is { } tableSpan)
                 {
                     throw new TomlException(tableSpan, $"Missing discriminator key '{_discriminatorPropertyName}' when deserializing '{typeof(TBase).FullName}'.");
                 }
@@ -283,25 +279,12 @@ public sealed class TomlPolymorphicTypeInfo<TBase> : TomlTypeInfo<TBase>
                 throw new TomlException($"Missing discriminator key '{_discriminatorPropertyName}' when deserializing '{typeof(TBase).FullName}'.");
             }
 
-            if (_baseTypeInfo is null)
-            {
-                if (span is { } locatedSpan)
-                {
-                    throw new TomlException(locatedSpan, $"Missing discriminator key '{_discriminatorPropertyName}' when deserializing '{typeof(TBase).FullName}'.");
-                }
-
-                throw new TomlException($"Missing discriminator key '{_discriminatorPropertyName}' when deserializing '{typeof(TBase).FullName}'.");
-            }
-
-            var fallbackReader = TomlReader.Create(buffer);
-            fallbackReader.Read(); // StartDocument
-            fallbackReader.Read(); // value start
-            return _baseTypeInfo.Read(fallbackReader);
+            return _baseTypeInfo.Read(TomlReader.Create(table));
         }
 
         TomlTypeInfo targetTypeInfo;
 
-        if (_derivedTypeInfoByDiscriminator.TryGetValue(discriminator, out var derivedTypeInfo))
+        if (_derivedTypeInfoByDiscriminator.TryGetValue(discriminator.Value, out var derivedTypeInfo))
         {
             targetTypeInfo = derivedTypeInfo;
         }
@@ -316,96 +299,16 @@ public sealed class TomlPolymorphicTypeInfo<TBase> : TomlTypeInfo<TBase>
         }
         else
         {
-            if ((discriminatorSpan ?? tableStartSpan) is { } span)
+            if (discriminator.State.Span is { } span)
             {
-                throw new TomlException(span, $"Unknown discriminator '{discriminator.ToPrintableInputText()}' when deserializing '{typeof(TBase).FullName}'.");
+                throw new TomlException(span, $"Unknown discriminator '{discriminator.Value.ToPrintableInputText()}' when deserializing '{typeof(TBase).FullName}'.");
             }
 
-            throw new TomlException($"Unknown discriminator '{discriminator.ToPrintableInputText()}' when deserializing '{typeof(TBase).FullName}'.");
+            throw new TomlException($"Unknown discriminator '{discriminator.Value.ToPrintableInputText()}' when deserializing '{typeof(TBase).FullName}'.");
         }
 
-        var payloadReader = TomlReader.Create(buffer, _discriminatorPropertyName);
-        payloadReader.Read(); // StartDocument
-        payloadReader.Read(); // value start
-        var result = targetTypeInfo.ReadAsObject(payloadReader);
-        TomlPropertyMetadataCapture.AttachDiscriminatorMetadata(Options, result, _discriminatorPropertyName, discriminatorMetadata);
+        var result = targetTypeInfo.ReadAsObject(TomlReader.Create(table, _discriminatorPropertyName));
+        TomlPropertyMetadataCapture.AttachDiscriminatorMetadata(Options, result, _discriminatorPropertyName, discriminator.Metadata);
         return (TBase?)result;
-    }
-
-    private bool TryReadDiscriminator(TomlReaderBuffer buffer, out string discriminator, out TomlSourceSpan? discriminatorSpan, out TomlPropertyMetadata? discriminatorMetadata)
-    {
-        discriminator = string.Empty;
-        discriminatorSpan = null;
-        discriminatorMetadata = null;
-        var found = false;
-
-        var reader = TomlReader.Create(buffer);
-        reader.Read(); // StartDocument
-        reader.Read(); // value start
-        if (reader.TokenType != TomlTokenType.StartTable)
-        {
-            return false;
-        }
-
-        reader.Read();
-        while (reader.TokenType != TomlTokenType.EndTable)
-        {
-            if (reader.TokenType != TomlTokenType.PropertyName)
-            {
-                reader.Skip();
-                continue;
-            }
-
-            var name = reader.PropertyName ?? string.Empty;
-            var nameSpan = reader.CurrentSpan;
-            var leadingTrivia = reader.CurrentLeadingTrivia;
-            reader.Read(); // value
-            if (string.Equals(name, _discriminatorPropertyName, StringComparison.Ordinal))
-            {
-                if (reader.TokenType != TomlTokenType.String)
-                {
-                    throw reader.CreateException($"Discriminator key '{_discriminatorPropertyName}' must be a string.");
-                }
-
-                discriminatorSpan = reader.CurrentSpan;
-                discriminator = reader.GetString();
-                found = true;
-                if (Options.MetadataStore is not null)
-                {
-                    discriminatorMetadata = TomlPropertyMetadataCapture.Create(nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
-                }
-
-                // A later discriminator replaces this one, like any other duplicate key
-                if (Options.DuplicateKeyHandling != TomlDuplicateKeyHandling.LastWins)
-                {
-                    return true;
-                }
-            }
-
-            reader.Skip();
-        }
-
-        return found;
-    }
-
-    private static TomlSourceSpan? GetTableSpan(TomlReaderBuffer buffer)
-    {
-        foreach (var token in buffer.Span)
-        {
-            if (token.TokenType == TomlTokenType.StartTable && token.Span is { } span)
-            {
-                return span;
-            }
-        }
-
-        foreach (var token in buffer.Span)
-        {
-            if (token.TokenType == TomlTokenType.EndTable && token.Span is { } span)
-            {
-                return span;
-            }
-        }
-
-        return null;
     }
 }

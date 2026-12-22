@@ -42,15 +42,11 @@ internal static partial class XmlDocReferenceUpdater
 
     /// <summary>Updates all the references contained in the documentation comments of a C# file.</summary>
     /// <param name="filePath">Path of the file containing the references</param>
-    /// <param name="content">Content of the file</param>
+    /// <param name="content">Content of the file, or of a part of the file</param>
     /// <param name="defaultEol">End of line option to use when the reference does not specify one</param>
-    public static Task<UpdateResult> UpdateAsync(string filePath, string content, EndOfLineOption defaultEol, CancellationToken cancellationToken)
-    {
-        return UpdateAsync(filePath, content, defaultEol, FileDownloader.DownloadFileAsync, Console.Out, Console.Error, cancellationToken);
-    }
-
     /// <param name="loadContent">Gets the content of a referenced file from the path of the file containing the reference and the reference</param>
-    internal static async Task<UpdateResult> UpdateAsync(string filePath, string content, EndOfLineOption defaultEol, Func<string, string, CancellationToken, Task<string>> loadContent, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    /// <param name="precedingLineCount">Number of lines of the file before <paramref name="content"/>, when it is a part of the file</param>
+    public static async Task<UpdateResult> UpdateAsync(string filePath, string content, EndOfLineOption defaultEol, Func<string, string, CancellationToken, Task<string>> loadContent, TextWriter output, TextWriter error, CancellationToken cancellationToken, int precedingLineCount = 0)
     {
         if (!content.Contains(NamespaceUri, StringComparison.Ordinal))
             return new UpdateResult(content, 0, false);
@@ -58,7 +54,7 @@ internal static partial class XmlDocReferenceUpdater
         var result = new StringBuilder(content.Length);
         var block = new List<DocLine>();
         var blockLineNumber = 0;
-        var lineNumber = 0;
+        var lineNumber = precedingLineCount;
         var referenceCount = 0;
         var hasErrors = false;
         foreach (var (line, eol) in content.SplitLines())
@@ -252,7 +248,7 @@ internal static partial class XmlDocReferenceUpdater
         {
             if (SupportedOptions.Contains(name))
             {
-                match.ApplyOption(name, value.Trim(), strict: true);
+                match.ApplyOption(name, value.Trim());
             }
             else
             {

@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Meziantou.FileReferencer;
 
 internal sealed record ReferenceMatch(string Reference, string Indentation)
@@ -20,18 +18,12 @@ internal sealed record ReferenceMatch(string Reference, string Indentation)
     public string? SourceLink { get; set; }
     public List<string> Errors { get; } = [];
 
-    internal static ReferenceMatch Create(Match match)
+    internal static ReferenceMatch Create(string reference, string indentation, IEnumerable<KeyValuePair<string, string>> options)
     {
-        var reference = match.Groups[Regexes.ReferenceGroupName].Value;
-        var indentation = match.Groups[Regexes.IndentationGroupName].Value;
         var result = new ReferenceMatch(reference, indentation);
-        var optionsName = match.Groups["name"];
-        var optionsValue = match.Groups["value"];
-        for (int i = 0; i < optionsName.Captures.Count; i++)
+        foreach (var (name, value) in options)
         {
-            var name = optionsName.Captures[i].Value.Trim();
-            var value = optionsValue.Captures[i].Value.Trim();
-            result.ApplyOption(name, value, strict: false);
+            result.ApplyOption(name, value);
         }
 
         if (result.Format is ReferenceFormat.XmlDocCode)
@@ -43,19 +35,18 @@ internal sealed record ReferenceMatch(string Reference, string Indentation)
         return result;
     }
 
-    /// <summary>Applies an option of the reference.</summary>
-    /// <param name="strict">When <see langword="true"/>, unknown options and invalid values of the <c>eol</c>, <c>indent</c>, and <c>trim-final-lines</c> options are reported as errors instead of being ignored.</param>
-    internal void ApplyOption(string name, string value, bool strict)
+    /// <summary>Applies an option of the reference. Unknown options and invalid values are added to <see cref="Errors"/>.</summary>
+    internal void ApplyOption(string name, string value)
     {
         if (name == "eol")
         {
-            if (Enum.TryParse<EndOfLineOption>(value, ignoreCase: true, out var eol) && (!strict || Enum.GetNames<EndOfLineOption>().Contains(value, StringComparer.OrdinalIgnoreCase)))
+            if (EndOfLineOptionParser.TryParse(value, out var eol))
             {
                 EndOfLine = eol;
             }
-            else if (strict)
+            else
             {
-                Errors.Add($"Invalid eol value '{value}'. Expected 'asis', 'auto', 'cr', 'lf', or 'crlf'.");
+                Errors.Add($"Invalid eol value '{value}'. Expected {EndOfLineOptionParser.ExpectedValues}.");
             }
         }
         else if (name == "indent")
@@ -64,7 +55,7 @@ internal sealed record ReferenceMatch(string Reference, string Indentation)
             {
                 UpdateIndentation = indent;
             }
-            else if (strict)
+            else
             {
                 Errors.Add($"Invalid indent value '{value}'. Expected 'true' or 'false'.");
             }
@@ -75,7 +66,7 @@ internal sealed record ReferenceMatch(string Reference, string Indentation)
             {
                 TrimFinalEmptyLines = trimEndLines;
             }
-            else if (strict)
+            else
             {
                 Errors.Add($"Invalid trim-final-lines value '{value}'. Expected 'true' or 'false'.");
             }
@@ -154,7 +145,7 @@ internal sealed record ReferenceMatch(string Reference, string Indentation)
                 Errors.Add($"Invalid source-link '{value}'. Expected 'auto' or an absolute http(s) URL.");
             }
         }
-        else if (strict)
+        else
         {
             Errors.Add($"Unknown option '{name}'.");
         }

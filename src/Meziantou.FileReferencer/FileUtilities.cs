@@ -34,45 +34,31 @@ internal static class FileUtilities
         }
     }
 
-    public static Encoding GetEncoding(string path)
+    /// <summary>Gets the text of a file. The bytes that are not valid in the encoding of the file are replaced.</summary>
+    public static string Decode(ReadOnlySpan<byte> bytes, out Encoding encoding)
     {
-        var fs = File.OpenRead(path);
-        try
-        {
-            return GetEncoding(fs);
-        }
-        finally
-        {
-            fs.Dispose();
-        }
+        encoding = GetEncoding(bytes);
+        return encoding.GetString(bytes[encoding.Preamble.Length..]);
     }
 
-    public static Encoding GetEncoding(Stream stream)
+    /// <summary>Gets the bytes of a text file, including the byte order mark of the encoding.</summary>
+    public static byte[] Encode(string content, Encoding encoding)
     {
-        var bom = new byte[4];
-        var readCount = stream.ReadAtLeast(bom, 4, throwOnEndOfStream: false);
+        return [.. encoding.Preamble, .. encoding.GetBytes(content)];
+    }
 
-        if (readCount >= 3 && bom is [0x2b, 0x2f, 0x76, ..])
-#pragma warning disable SYSLIB0001 // Type or member is obsolete
-            return Encoding.UTF7;
-#pragma warning restore SYSLIB0001
-
-        if (readCount >= 3 && bom is [0xef, 0xbb, 0xbf, ..])
-            return Encoding.UTF8;
-
-        // The UTF-32 little-endian BOM starts with the UTF-16 little-endian BOM
-        if (readCount >= 4 && bom is [0xff, 0xfe, 0, 0])
-            return Encoding.UTF32;
-
-        if (readCount >= 4 && bom is [0, 0, 0xfe, 0xff])
-            return new UTF32Encoding(bigEndian: true, byteOrderMark: true);
-
-        if (readCount >= 2 && bom is [0xff, 0xfe, ..])
-            return Encoding.Unicode; //UTF-16LE
-
-        if (readCount >= 2 && bom is [0xfe, 0xff, ..])
-            return Encoding.BigEndianUnicode; //UTF-16BE
-
-        return Encoding.Default;
+    /// <summary>Gets the encoding from the byte order mark of the file. A file without a byte order mark is in UTF-8.</summary>
+    private static Encoding GetEncoding(ReadOnlySpan<byte> bytes)
+    {
+        // The UTF-32 little-endian byte order mark starts with the UTF-16 little-endian one
+        return bytes switch
+        {
+            [0xef, 0xbb, 0xbf, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            [0xff, 0xfe, 0, 0, ..] => new UTF32Encoding(bigEndian: false, byteOrderMark: true),
+            [0, 0, 0xfe, 0xff, ..] => new UTF32Encoding(bigEndian: true, byteOrderMark: true),
+            [0xff, 0xfe, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            [0xfe, 0xff, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+        };
     }
 }

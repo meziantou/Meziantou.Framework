@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Meziantou.FileReferencer;
 
-[SuppressMessage("Security", "MA0009:Add regex evaluation timeout", Justification = "The tool only processes files that the user chooses, one line at a time")]
-internal static partial class ReferenceRenderer
+internal static class ReferenceRenderer
 {
     private static readonly Dictionary<string, string> LanguageByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,12 +55,6 @@ internal static partial class ReferenceRenderer
         [".yml"] = "yaml",
     };
 
-    [GeneratedRegex(@"^\s*#region(?:\s+(?<name>.*?))?\s*$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
-    private static partial Regex RegionStartRegex { get; }
-
-    [GeneratedRegex(@"^\s*#endregion\b", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
-    private static partial Regex RegionEndRegex { get; }
-
     /// <summary>
     /// Generates the content to insert between the reference markers.
     /// </summary>
@@ -71,14 +62,9 @@ internal static partial class ReferenceRenderer
     /// <param name="match">The reference</param>
     /// <param name="markerEol">End of line of the start marker</param>
     /// <param name="defaultEol">End of line option to use when the reference does not specify one</param>
-    /// <exception cref="ReferenceException">The reference is invalid</exception>
-    public static Task<string> RenderAsync(string filePath, ReferenceMatch match, string markerEol, EndOfLineOption defaultEol, CancellationToken cancellationToken)
-    {
-        return RenderAsync(filePath, match, markerEol, defaultEol, FileDownloader.DownloadFileAsync, cancellationToken);
-    }
-
     /// <param name="loadContent">Gets the content of a referenced file from the path of the file containing the reference and the reference</param>
-    internal static async Task<string> RenderAsync(string filePath, ReferenceMatch match, string markerEol, EndOfLineOption defaultEol, Func<string, string, CancellationToken, Task<string>> loadContent, CancellationToken cancellationToken)
+    /// <exception cref="ReferenceException">The reference is invalid</exception>
+    public static async Task<string> RenderAsync(string filePath, ReferenceMatch match, string markerEol, EndOfLineOption defaultEol, Func<string, string, CancellationToken, Task<string>> loadContent, CancellationToken cancellationToken)
     {
         if (markerEol.Length == 0)
         {
@@ -123,21 +109,19 @@ internal static partial class ReferenceRenderer
         // Match indentation (e.g. json, yaml, markdown lists)
         var updateIndentation = (match.UpdateIndentation ?? true) && !string.IsNullOrEmpty(match.Indentation);
         var result = new StringBuilder();
+        var previousEol = markerEol;
         foreach (var line in output)
         {
+            var text = line.Text;
             if (updateIndentation)
             {
-                if (!string.IsNullOrWhiteSpace(line.Text))
-                {
-                    result.Append(match.Indentation).Append(line.Text);
-                }
-            }
-            else
-            {
-                result.Append(line.Text);
+                text = string.IsNullOrWhiteSpace(text) ? "" : match.Indentation + text;
             }
 
-            result.Append(line.Eol);
+            // A line feed that follows a carriage return would be a part of the same end of line, instead of an empty line
+            var eol = previousEol == "\r" && text.Length == 0 && line.Eol == "\n" ? "\r\n" : line.Eol;
+            result.Append(text).Append(eol);
+            previousEol = eol;
         }
 
         return result.ToString();
@@ -220,8 +204,7 @@ internal static partial class ReferenceRenderer
             var startIndex = -1;
             for (var i = 0; i < lines.Count; i++)
             {
-                var regionMatch = RegionStartRegex.Match(lines[i].Text);
-                if (regionMatch.Success && regionMatch.Groups["name"].Value == regionName)
+                if (TryGetRegionName(lines[i].Text, out var name) && name.SequenceEqual(regionName))
                 {
                     if (startIndex >= 0)
                         throw new ReferenceException(string.Create(CultureInfo.InvariantCulture, $"The region '{regionName}' is ambiguous: it is defined multiple times in '{match.Reference}' (lines {startIndex + 1} and {i + 1})."));
@@ -236,11 +219,11 @@ internal static partial class ReferenceRenderer
             var depth = 1;
             for (var i = startIndex + 1; i < lines.Count; i++)
             {
-                if (RegionStartRegex.IsMatch(lines[i].Text))
+                if (TryGetRegionName(lines[i].Text, out _))
                 {
                     depth++;
                 }
-                else if (RegionEndRegex.IsMatch(lines[i].Text))
+                else if (IsRegionEnd(lines[i].Text))
                 {
                     depth--;
                     if (depth == 0)
@@ -256,6 +239,31 @@ internal static partial class ReferenceRenderer
         }
 
         return (lines, null);
+    }
+
+    private static bool TryGetRegionName(string line, out ReadOnlySpan<char> name)
+    {
+        const string Directive = "#region";
+        name = line.AsSpan().TrimStart();
+        if (!name.StartsWith(Directive, StringComparison.Ordinal))
+            return false;
+
+        name = name[Directive.Length..];
+        if (!name.IsEmpty && !char.IsWhiteSpace(name[0]))
+            return false;
+
+        name = name.Trim();
+        return true;
+    }
+
+    private static bool IsRegionEnd(string line)
+    {
+        const string Directive = "#endregion";
+        var text = line.AsSpan().TrimStart();
+        if (!text.StartsWith(Directive, StringComparison.Ordinal))
+            return false;
+
+        return text.Length == Directive.Length || !(char.IsLetterOrDigit(text[Directive.Length]) || text[Directive.Length] == '_');
     }
 
     private static List<SourceLine> Dedent(List<SourceLine> lines)

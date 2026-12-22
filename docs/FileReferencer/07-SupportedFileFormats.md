@@ -68,6 +68,8 @@ Used in: `.cs`
 #endregion
 ````
 
+The referenced file can contain regions, when each `#region` has its `#endregion`.
+
 ## C# XML Documentation Comments (`///`)
 
 Used in: `.cs`

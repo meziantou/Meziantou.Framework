@@ -7,6 +7,9 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
 {
     private readonly List<MimeHeader> _headers = [];
 
+    /// <summary>Gets a number that changes when the headers do, so that the writer knows whether a message that was read was modified.</summary>
+    internal int Version { get; private set; }
+
     /// <summary>Gets the number of headers.</summary>
     public int Count => _headers.Count;
 
@@ -36,6 +39,7 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
     {
         ArgumentNullException.ThrowIfNull(header);
         _headers.Add(header);
+        MarkAsChanged();
     }
 
     /// <summary>Adds a header whose value is a text, encoded when it is not ASCII.</summary>
@@ -53,6 +57,7 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
         if (header is not null)
         {
             _headers.Insert(index < 0 ? _headers.Count : Math.Min(index, _headers.Count), header);
+            MarkAsChanged();
         }
     }
 
@@ -64,12 +69,33 @@ public sealed class MimeHeaderCollection : IReadOnlyList<MimeHeader>
     /// <summary>Removes the headers with a name.</summary>
     /// <param name="name">The name of the headers.</param>
     /// <returns>The number of headers removed.</returns>
-    public int RemoveAll(string name) => _headers.RemoveAll(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    public int RemoveAll(string name)
+    {
+        var count = _headers.RemoveAll(header => header.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (count > 0)
+        {
+            MarkAsChanged();
+        }
+
+        return count;
+    }
 
     /// <summary>Removes a header.</summary>
     /// <param name="header">The header.</param>
     /// <returns><see langword="true"/> when the collection contained the header.</returns>
-    public bool Remove(MimeHeader header) => _headers.Remove(header);
+    public bool Remove(MimeHeader header)
+    {
+        if (!_headers.Remove(header))
+        {
+            return false;
+        }
+
+        MarkAsChanged();
+        return true;
+    }
+
+    /// <summary>Makes the writer format the message again, rather than write the bytes it was read from.</summary>
+    internal void MarkAsChanged() => Version++;
 
     /// <inheritdoc />
     public IEnumerator<MimeHeader> GetEnumerator() => _headers.GetEnumerator();

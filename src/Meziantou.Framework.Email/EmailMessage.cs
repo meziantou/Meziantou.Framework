@@ -30,6 +30,16 @@ public sealed class EmailMessage
         "From", "Sender", "Reply-To", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "MIME-Version", "Importance", "X-Priority", "Keywords",
     };
 
+    // The other headers whose value is a list of addresses ([RFC 5322] 3.6.6, [RFC 8098] 2.1, and the ones of mail clients).
+    // Return-Path is not one: it can be an empty path.
+    private static readonly HashSet<string> AddressHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Resent-From", "Resent-Sender", "Resent-To", "Resent-Cc", "Resent-Bcc", "Resent-Reply-To", "Disposition-Notification-To", "Return-Receipt-To", "Errors-To", "Mail-Followup-To", "Mail-Reply-To", "Apparently-To",
+    };
+
+    // The signed entity of an Outlook item, which is the body of the MIME message unless the model is modified
+    private SignedEntity? _signedEntity;
+
     /// <summary>Gets or sets the subject.</summary>
     public string? Subject { get; set; }
 
@@ -88,7 +98,7 @@ public sealed class EmailMessage
     /// <summary>Gets the attachments.</summary>
     public IList<EmailAttachment> Attachments { get; } = [];
 
-    /// <summary>Gets the other headers, such as Received or List-Id, with their decoded values.</summary>
+    /// <summary>Gets the other headers, such as Received or List-Id, with their decoded values. The value of a header with addresses, such as Resent-To, is a list that <see cref="MailboxAddress.ParseList"/> reads: a display name is quoted when it needs it.</summary>
     public IList<KeyValuePair<string, string>> Headers { get; } = [];
 
     /// <summary>Creates the model of a MIME message. A <c>winmail.dat</c> attachment (<c>application/ms-tnef</c>) is replaced by the attachments of the Outlook item it contains, and gives the bodies the message does not have; a malformed one is kept as an attachment.</summary>
@@ -155,7 +165,7 @@ public sealed class EmailMessage
         {
             if (!MappedHeaders.Contains(header.Name))
             {
-                result.Headers.Add(new(header.Name, header.Value));
+                result.Headers.Add(new(header.Name, GetDecodedValue(header)));
             }
         }
 
@@ -197,7 +207,11 @@ public sealed class EmailMessage
         return result;
     }
 
-    /// <summary>Creates a MIME message: a text and an HTML alternative, the inline attachments related to the HTML body, and the other attachments.</summary>
+    /// <summary>
+    /// Creates a MIME message: a text and an HTML alternative, the inline attachments related to the HTML body, and the other
+    /// attachments. The body of a clear-signed Outlook item (S/MIME) is its signed entity, with its original bytes, unless the
+    /// bodies or the attachments were modified since <see cref="FromMapi"/>.
+    /// </summary>
     /// <returns>The MIME message.</returns>
     public MimeMessage ToMime() => ToMime(depth: 0);
 
@@ -206,7 +220,7 @@ public sealed class EmailMessage
         var message = new MimeMessage();
         foreach (var (name, value) in Headers)
         {
-            message.Headers.Add(name, value);
+            message.Headers.Add(CreateHeader(name, value));
         }
 
         message.From = From is null ? [] : [From];
@@ -228,6 +242,12 @@ public sealed class EmailMessage
         if (Importance != EmailImportance.Normal)
         {
             message.Headers.Set("Importance", Importance == EmailImportance.High ? "high" : "low");
+        }
+
+        if (_signedEntity?.GetBody(this) is { } signedBody)
+        {
+            message.Body = signedBody;
+            return message;
         }
 
         // multipart/mixed( multipart/related( multipart/alternative(text, html), inline... ), attachments... )
@@ -381,11 +401,11 @@ public sealed class EmailMessage
         if (message.TransportMessageHeaders is { } transportHeaders)
         {
             var position = 0;
-            foreach (var header in MimeParser.ReadHeaders(Encoding.UTF8.GetBytes(transportHeaders + "\r\n\r\n"), ref position, allowMboxFromLine: false))
+            foreach (var header in MimeParser.ReadHeaders(Encoding.UTF8.GetBytes(transportHeaders + "\r\n\r\n"), ref position))
             {
                 if (!MappedHeaders.Contains(header.Name) && !header.Name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase))
                 {
-                    result.Headers.Add(new(header.Name, header.Value));
+                    result.Headers.Add(new(header.Name, GetDecodedValue(header)));
                 }
             }
         }
@@ -402,6 +422,11 @@ public sealed class EmailMessage
                 Content = embedded is null ? attachment.GetContent() : default,
                 EmbeddedMessage = embedded is null ? null : FromMapi(embedded),
             });
+        }
+
+        if (string.Equals(message.MessageClass, "IPM.Note.SMIME.MultipartSigned", StringComparison.OrdinalIgnoreCase) && result.Attachments is [{ EmbeddedMessage: null } signed])
+        {
+            result._signedEntity = new SignedEntity(signed, signed.Content, signed.ContentType, result.TextBody, result.HtmlBody, result.CalendarBody);
         }
 
         return result;
@@ -448,7 +473,7 @@ public sealed class EmailMessage
         builder.BodyHtml = HtmlBody;
         builder.Importance = (MapiImportance)Importance;
         builder.Categories = Categories.Count == 0 ? (meeting is null ? null : builder.Categories) : [.. Categories];
-        builder.TransportMessageHeaders = Headers.Count == 0 ? null : string.Concat(Headers.Select(header => header.Key + ": " + header.Value + "\r\n"));
+        builder.TransportMessageHeaders = Headers.Count == 0 ? null : string.Concat(Headers.Select(header => CreateHeader(header.Key, header.Value)).Select(header => header.Name + ": " + header.RawValue + "\r\n"));
 
         if (RtfBody is not null)
         {
@@ -531,6 +556,12 @@ public sealed class EmailMessage
         {
             var slash = attachment.ContentType.IndexOf('/', StringComparison.Ordinal);
             var contentType = slash > 0 ? new MimeContentType(attachment.ContentType[..slash], attachment.ContentType[(slash + 1)..]) : new MimeContentType("application", "octet-stream");
+            if (MimeContentType.Parse(contentType.ToString()).IsMimeType("multipart", "*"))
+            {
+                // A multipart cannot be encoded in base64 ([RFC 2045] 6.4), and has no parts without its boundary
+                contentType = new MimeContentType("application", "octet-stream");
+            }
+
             if (attachment.FileName is not null)
             {
                 contentType.Name = attachment.FileName;
@@ -546,6 +577,18 @@ public sealed class EmailMessage
         entity.ContentId = attachment.ContentId;
         return entity;
     }
+
+    /// <summary>Returns the decoded value of a header, in which the addresses can still be told apart: <c>=?utf-8?Q?Smith=2C_John?= &lt;john@example.com&gt;</c> is <c>"Smith, John" &lt;john@example.com&gt;</c>.</summary>
+    private static string GetDecodedValue(MimeHeader header) =>
+        TryGetAddresses(header.Name, header.RawValue) is { } addresses ? MailboxAddress.FormatDecodedList(addresses) : header.Value;
+
+    /// <summary>Creates a header from its decoded value. It is on one line, so that a value cannot add another header.</summary>
+    private static MimeHeader CreateHeader(string name, string value) =>
+        TryGetAddresses(name, value) is { } addresses ? MimeHeader.CreateRaw(name, MailboxAddress.FormatList(addresses)) : MimeHeader.Create(name, value);
+
+    /// <summary>Returns the addresses of a header, or <see langword="null"/> when it is not a list of addresses: it is then kept as a text.</summary>
+    private static IReadOnlyList<MailboxAddress>? TryGetAddresses(string name, string value) =>
+        AddressHeaders.Contains(name) && MailboxAddress.ParseList(value) is { Count: > 0 } addresses && addresses.All(address => address.Address.Contains('@', StringComparison.Ordinal)) ? addresses : null;
 
     private static EmailImportance ParseImportance(string? importance, string? priority)
     {
@@ -584,6 +627,46 @@ public sealed class EmailMessage
         foreach (var item in items)
         {
             list.Add(item);
+        }
+    }
+
+    /// <summary>
+    /// The signed entity of a clear-signed Outlook item ([MS-OXOSMIME] 2.1.3.1): the content of its only attachment, a
+    /// <c>multipart/signed</c>, and the model it was read with. The bodies of the item are copies of the ones of the entity.
+    /// </summary>
+    private sealed record SignedEntity(EmailAttachment Attachment, ReadOnlyMemory<byte> Content, string ContentType, string? TextBody, string? HtmlBody, string? CalendarBody)
+    {
+        /// <summary>Returns the entity as the body of a message, or <see langword="null"/> when the model was modified or the attachment is not a signed entity.</summary>
+        public MimeMultipart? GetBody(EmailMessage message)
+        {
+            if (message.Attachments is not [{ EmbeddedMessage: null } attachment] || !ReferenceEquals(attachment, Attachment) || !attachment.Content.Equals(Content) || attachment.ContentType != ContentType
+                || message.TextBody != TextBody || message.HtmlBody != HtmlBody || message.CalendarBody != CalendarBody)
+            {
+                return null;
+            }
+
+            MimeEntity entity;
+            try
+            {
+                entity = MimeParser.ParseEntity(Content, MimeReadOptions.Default);
+            }
+            catch (EmailResourceLimitException)
+            {
+                return null;
+            }
+
+            if (entity is not MimeMultipart { Parts.Count: >= 2 } multipart || !multipart.ContentType.IsMimeType("multipart", "signed"))
+            {
+                return null;
+            }
+
+            // The other headers, such as MIME-Version, are the ones of the message
+            foreach (var header in multipart.Headers.Where(header => !header.Name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                multipart.Headers.Remove(header);
+            }
+
+            return multipart;
         }
     }
 }

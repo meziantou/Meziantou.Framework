@@ -5,6 +5,10 @@ description: Read the mbox files of the folders of Thunderbird, their .msf summa
 
 Thunderbird stores a local folder in an mbox file (read with [MboxReader](cref:Meziantou.Framework.Email.Storage.MboxReader)), and its summary next to it, in a file with the same name and the `.msf` extension: the headers it shows in the list of messages, the flags, and the position of each message in the mbox file. The summary is a Mork database, a text format of Mozilla.
 
+## Deleted messages
+
+Thunderbird does not remove a deleted message from the mbox file until the folder is compacted: it only sets a flag in the `X-Mozilla-Status` header of the message. [MboxMessage.ThunderbirdFlags](cref:Meziantou.Framework.Email.Storage.MboxMessage.ThunderbirdFlags) reads the flags of a message, or is `null` when it does not have them. Skip the messages with the flag [Expunged](cref:Meziantou.Framework.Email.Storage.ThunderbirdMessageFlags.Expunged) to read the messages Thunderbird shows. The [converter](06-Conversion.md) skips them by default.
+
 ## Summaries
 
 [ThunderbirdSummary.ReadMessages](cref:Meziantou.Framework.Email.Storage.ThunderbirdSummary.ReadMessages) reads the messages of a summary: their subject, sender, recipients, identifiers, dates, [flags](cref:Meziantou.Framework.Email.Storage.ThunderbirdMessageFlags), size and [Offset](cref:Meziantou.Framework.Email.Storage.ThunderbirdMessageSummary.Offset) in the mbox file:

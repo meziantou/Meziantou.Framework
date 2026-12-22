@@ -4,6 +4,7 @@ namespace Meziantou.Framework.Email;
 public sealed class EmailAttachment
 {
     /// <summary>Gets or sets the file name.</summary>
+    /// <remarks>The name of an attachment that was read is the one the sender wrote. It is not a safe file name: it can contain directory separators, <c>..</c>, a drive or characters that a file name cannot have. Do not combine it with a path without checking it.</remarks>
     public string? FileName { get; set; }
 
     /// <summary>Gets or sets the MIME type of the content, such as <c>image/png</c>.</summary>

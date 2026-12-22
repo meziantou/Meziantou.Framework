@@ -5,6 +5,9 @@ namespace Meziantou.Framework.Email.Internals;
 /// <summary>Reads the lexical tokens of structured header fields ([RFC 5322] 3.2): comments, quoted strings, atoms.</summary>
 internal ref struct MimeTokenizer
 {
+    /// <summary>The number of characters in which an address is searched with its strict syntax: longer than any address, so that a header with many invalid addresses takes a linear time.</summary>
+    private const int MaxAddressLength = 1024;
+
     private readonly ReadOnlySpan<char> _text;
 
     public MimeTokenizer(ReadOnlySpan<char> text)
@@ -32,29 +35,242 @@ internal ref struct MimeTokenizer
             }
             else if (c == '(')
             {
-                var depth = 0;
-                while (Position < _text.Length)
-                {
-                    c = _text[Position++];
-                    if (c == '\\' && Position < _text.Length)
-                    {
-                        Position++;
-                    }
-                    else if (c == '(')
-                    {
-                        depth++;
-                    }
-                    else if (c == ')' && --depth == 0)
-                    {
-                        break;
-                    }
-                }
+                TrySkipComment();
             }
             else
             {
                 break;
             }
         }
+    }
+
+    /// <summary>Skips a comment, or the rest of the text when it does not end. The tokenizer is on the opening parenthesis.</summary>
+    private bool TrySkipComment()
+    {
+        var depth = 0;
+        while (Position < _text.Length)
+        {
+            var c = _text[Position++];
+            if (c == '\\' && Position < _text.Length)
+            {
+                Position++;
+            }
+            else if (c == '(')
+            {
+                depth++;
+            }
+            else if (c == ')' && --depth == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Reads an address ([RFC 5322] 3.4.1): atoms and quoted strings separated by dots, <c>@</c>, then atoms separated by dots or
+    /// a literal between brackets. The whitespace and the comments around the tokens are skipped, and the tokens are kept as they
+    /// are written, with the quotes. Moves the position only when an address is read.
+    /// </summary>
+    /// <param name="inAngleBrackets"><see langword="true"/> to read an address that ends with <c>&gt;</c>, which is consumed, and that an obsolete route can precede; <see langword="false"/> to read an address that ends with <c>,</c>, <c>;</c> or the text.</param>
+    /// <param name="address">The address.</param>
+    /// <returns><see langword="true"/> when an address is read.</returns>
+    public bool TryReadAddress(bool inAngleBrackets, out string address)
+    {
+        address = "";
+        var remaining = Remaining;
+        var isTruncated = remaining.Length > MaxAddressLength;
+        var tokenizer = new MimeTokenizer(isTruncated ? remaining[..MaxAddressLength] : remaining);
+        if (inAngleBrackets && !tokenizer.TrySkipRoute())
+        {
+            return false;
+        }
+
+        var builder = new StringBuilder();
+        if (!tokenizer.TryReadDotted(builder, allowQuotedStrings: true) || !tokenizer.TryConsume('@'))
+        {
+            return false;
+        }
+
+        builder.Append('@');
+        if (!tokenizer.TryReadDomain(builder))
+        {
+            return false;
+        }
+
+        tokenizer.SkipCfws();
+        if (inAngleBrackets ? !tokenizer.TryConsume('>') : tokenizer.IsAtEnd ? isTruncated : tokenizer.Current is not (',' or ';'))
+        {
+            return false;
+        }
+
+        Position += tokenizer.Position;
+        address = builder.ToString();
+        return true;
+    }
+
+    /// <summary>Skips an obsolete route before an address: <c>@a,@b:</c>.</summary>
+    private bool TrySkipRoute()
+    {
+        SkipCfws();
+        if (IsAtEnd || Current is not ('@' or ','))
+        {
+            return true;
+        }
+
+        while (!TryConsume(':'))
+        {
+            if (TryConsume(','))
+            {
+                continue;
+            }
+
+            if (!TryConsume('@') || !TryReadDomain(new StringBuilder()))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool TryReadDomain(StringBuilder builder)
+    {
+        SkipCfws();
+        if (IsAtEnd || Current != '[')
+        {
+            return TryReadDotted(builder, allowQuotedStrings: false);
+        }
+
+        var start = Position++;
+        while (Position < _text.Length)
+        {
+            var c = _text[Position++];
+            if (c == ']')
+            {
+                builder.Append(_text[start..Position]);
+                return true;
+            }
+
+            if (c is '[' or '\\' or '(' or ')' or '<' or '>' || char.IsWhiteSpace(c) || char.IsControl(c))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryReadDotted(StringBuilder builder, bool allowQuotedStrings)
+    {
+        while (true)
+        {
+            SkipCfws();
+            var start = Position;
+            if (allowQuotedStrings && !IsAtEnd && Current == '"')
+            {
+                if (!TrySkipQuotedString())
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                while (!IsAtEnd && IsAtomCharacter(Current))
+                {
+                    Position++;
+                }
+            }
+
+            if (Position == start)
+            {
+                return false;
+            }
+
+            builder.Append(_text[start..Position]);
+            if (!TryConsume('.'))
+            {
+                return true;
+            }
+
+            builder.Append('.');
+        }
+    }
+
+    private bool TrySkipQuotedString()
+    {
+        Position++;
+        while (Position < _text.Length)
+        {
+            var c = _text[Position++];
+            if (c == '"')
+            {
+                return true;
+            }
+
+            if (c == '\\' && Position < _text.Length)
+            {
+                c = _text[Position++];
+            }
+
+            // The line and paragraph separators are line breaks for the writer
+            if ((char.IsControl(c) && c != '\t') || c is '\u2028' or '\u2029')
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns whether a character can be in an atom ([RFC 5322] 3.2.3), or in an internationalized one ([RFC 6532] 3.2).</summary>
+    public static bool IsAtomCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c) && !"()<>[]:;@\\,.\"".Contains(c, StringComparison.Ordinal);
+
+    /// <summary>Returns the last comment of a text, without its parentheses and with its quoted pairs resolved, or <see langword="null"/> when it has none. The parentheses of the quoted strings and of the nested comments are part of them.</summary>
+    public static string? GetLastComment(ReadOnlySpan<char> text)
+    {
+        var start = -1;
+        var end = -1;
+        var tokenizer = new MimeTokenizer(text);
+        while (!tokenizer.IsAtEnd)
+        {
+            if (tokenizer.Current == '"')
+            {
+                tokenizer.ReadQuotedString();
+            }
+            else if (tokenizer.Current == '(')
+            {
+                var position = tokenizer.Position;
+                if (tokenizer.TrySkipComment())
+                {
+                    start = position + 1;
+                    end = tokenizer.Position - 1;
+                }
+            }
+            else
+            {
+                tokenizer.Position++;
+            }
+        }
+
+        if (start < 0)
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(end - start);
+        for (var i = start; i < end; i++)
+        {
+            if (text[i] == '\\' && i + 1 < end)
+            {
+                i++;
+            }
+
+            builder.Append(text[i]);
+        }
+
+        return builder.ToString();
     }
 
     public bool TryConsume(char c)

@@ -254,8 +254,10 @@ namespace Meziantou.Framework.Email
     public sealed class MimeReadOptions
     {
         public int MaxDepth { get => throw null; set { } }
+        public int MaxHeaders { get => throw null; set { } }
         public int MaxParts { get => throw null; set { } }
         public long MaxSize { get => throw null; set { } }
+        public int MaxTotalParts { get => throw null; set { } }
     }
 
     [System.Runtime.Versioning.UnsupportedOSPlatform("browser")]

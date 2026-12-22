@@ -9,7 +9,7 @@ public sealed class SmimeSignedContent
         Signatures = signatures;
     }
 
-    /// <summary>Gets the signed content: the first part of a <c>multipart/signed</c>, or the entity inside an opaque signature.</summary>
+    /// <summary>Gets the signed content: the first part of a <c>multipart/signed</c>, or the entity inside an opaque signature. Only this entity is covered by the signatures: the headers of the message, such as From and Subject, are not.</summary>
     public MimeEntity Content { get; }
 
     /// <summary>Gets the signatures, one per signer.</summary>

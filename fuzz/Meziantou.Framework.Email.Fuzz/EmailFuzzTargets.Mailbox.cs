@@ -22,7 +22,13 @@ public static partial class EmailFuzzTargets
         "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n", "< <(a=c)>", "(80=", "(^80=", "(^80^81)", "[1:^80", "{1:^80 {(k^81:c)(s=9)}", "@$${1{@", "@$$}1}@", "@$$}~~}@", "$C3$A9", "\\)", "\\\n",
     ];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMboxSeeds() => GetMailboxSeeds(".mbox", prefix: true);
+    private static readonly string[] MaildirNameTokens = ["2,", "1,", "2,FS", "&", "&-", "-", "&AMk-", "&ZeVnLIqe-", ",", "\u00C9", "\u65E5", "."];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMboxSeeds() =>
+    [
+        .. GetMailboxSeeds(".mbox", prefix: true),
+        FuzzSeed.FromText("byte-order-mark", [0], "\uFEFFFrom alice@example.com Thu Jan  1 00:00:00 2026\nSubject: One\n\nBody\n\nFrom - Thu Jan  1 00:00:00 2026\nX-Mozilla-Status: 0009\nX-Mozilla-Status2: 10000000\nSubject: Two\n\nBody\n"),
+    ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetMailboxEmlxSeeds() => GetMailboxSeeds(".emlx", prefix: false);
 
@@ -48,6 +54,7 @@ public static partial class EmailFuzzTargets
             {
                 FuzzAssert.True(message.Offset >= 0 && message.Offset < data.Length, "The offset of a message is outside the file");
                 _ = message.Message.Subject;
+                _ = message.ThunderbirdFlags;
             }
         }
         catch (EmailException)
@@ -72,6 +79,48 @@ public static partial class EmailFuzzTargets
         {
             FuzzAssert.True(copies[i].Content.Span.SequenceEqual(NormalizeMboxLines(messages[i].Content.Span)), "A message written in an mbox file reads back differently");
         }
+    }
+
+    /// <summary>
+    /// The names of a Maildir folder: new flags keep the letters the library does not know, and the name of a folder is encoded
+    /// and decoded without loss. The first byte is the flags, and the others the information of a file and the name of a folder.
+    /// </summary>
+    [FuzzTarget("maildir-names")]
+    [FuzzSeedSource(nameof(GetMaildirNameSeeds))]
+    [FuzzDictionary(nameof(MaildirNameTokens))]
+    internal static void MaildirNames(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
+        const string FlagLetters = "DFPRST";
+        var text = FuzzText.Decode(data[1..]);
+        var flags = (MaildirFlags)(data[0] % 64);
+        var info = MaildirFolder.FormatInfo(text, flags);
+        FuzzAssert.True(info.StartsWith("2,", StringComparison.Ordinal), "The information of a file has no version");
+        FuzzAssert.Equal(flags, MaildirFolder.ParseFlags(info.AsSpan(2)), "The flags of a file differ");
+        FuzzAssert.Equal(string.Concat(info.Skip(2).Distinct().Order()), info[2..], "The letters of a file are not sorted, or one is repeated");
+        IEnumerable<char> expected = text.StartsWith("2,", StringComparison.Ordinal) ? text[2..].Where(char.IsAsciiLetter).Except(FlagLetters).Order() : [];
+        FuzzAssert.Equal(string.Concat(expected), string.Concat(info.Skip(2).Except(FlagLetters)), "The other letters of a file differ");
+        FuzzAssert.Equal(info, MaildirFolder.FormatInfo(info, flags), "The same flags change the information of a file");
+
+        var name = MaildirFolder.EncodeFolderName(text);
+        FuzzAssert.True(name.All(c => c is >= ' ' and <= '~'), "The name of a folder is not printable ASCII");
+        FuzzAssert.Equal(text, MaildirFolder.DecodeFolderName(name), "The name of a folder does not round trip");
+        var decoded = MaildirFolder.DecodeFolderName(text);
+        FuzzAssert.True(decoded == text || MaildirFolder.EncodeFolderName(decoded) == text, "The decoded name of a folder has another encoding");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMaildirNameSeeds()
+    {
+        yield return FuzzSeed.FromText("keywords", [16], "2,FSab");
+        yield return FuzzSeed.FromText("experimental", [1], "1,experimental");
+        yield return FuzzSeed.FromText("accents", [0], "\u00C9t\u00E9.R&D");
+        yield return FuzzSeed.FromText("encoded", [0], "~peter/mail/&U,BTFw-/&ZeVnLIqe-");
+        yield return FuzzSeed.FromText("invalid", [0], "&AMk&-&AGE-&A-");
+        yield return FuzzSeed.FromText("emoji", [63], "a\U0001F600b");
     }
 
     [FuzzTarget("emlx-read")]

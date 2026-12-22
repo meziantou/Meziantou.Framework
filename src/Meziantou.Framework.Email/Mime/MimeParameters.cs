@@ -123,32 +123,58 @@ internal static class MimeParameters
         return MimeEncoding.DecodeText(bytes.ToArray(), charset);
     }
 
-    /// <summary>Formats parameters: quoted when needed, encoded as UTF-8 ([RFC 2231]) when they are not ASCII.</summary>
+    /// <summary>Formats parameters: quoted when needed, encoded as UTF-8 ([RFC 2231]) when they are not ASCII, and in several sections when they do not fit on a line.</summary>
     public static void Format(StringBuilder builder, IEnumerable<KeyValuePair<string, string>> parameters)
     {
         foreach (var (name, value) in parameters)
         {
             builder.Append("; ");
             // A value that looks like an encoded word is encoded too, as readers decode encoded words in parameters
-            if (MimeEncoding.IsPrintableAscii(value) && !value.Contains("=?", StringComparison.Ordinal))
+            if (MimeEncoding.IsPrintableAscii(value) && !value.Contains("=?", StringComparison.Ordinal) && MimeTokenizer.Quote(value) is var quoted && !MimeEncoding.HasLongWord(quoted))
             {
-                builder.Append(name).Append('=').Append(MimeTokenizer.Quote(value));
+                builder.Append(name).Append('=').Append(quoted);
+                continue;
+            }
+
+            var encoded = Encode(value);
+            if (encoded.Length <= MimeEncoding.MaxUnbrokenLength)
+            {
+                builder.Append(name).Append("*=utf-8''").Append(encoded);
+                continue;
+            }
+
+            var position = 0;
+            for (var section = 0; position < encoded.Length; section++)
+            {
+                var end = Math.Min(position + MimeEncoding.MaxUnbrokenLength, encoded.Length);
+                if (end < encoded.Length)
+                {
+                    // Each section is decoded alone: an encoded byte (%C3) is not split
+                    end -= encoded[end - 1] == '%' ? 1 : encoded[end - 2] == '%' ? 2 : 0;
+                }
+
+                builder.Append(section == 0 ? "" : "; ").Append(name).Append('*').Append(section.ToString(CultureInfo.InvariantCulture)).Append("*=").Append(section == 0 ? "utf-8''" : "");
+                builder.Append(encoded, position, end - position);
+                position = end;
+            }
+        }
+    }
+
+    private static string Encode(string value)
+    {
+        var builder = new StringBuilder(value.Length * 3);
+        foreach (var b in Encoding.UTF8.GetBytes(value))
+        {
+            if (b is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)'-' or (byte)'.' or (byte)'_')
+            {
+                builder.Append((char)b);
             }
             else
             {
-                builder.Append(name).Append("*=utf-8''");
-                foreach (var b in Encoding.UTF8.GetBytes(value))
-                {
-                    if (b is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)'-' or (byte)'.' or (byte)'_')
-                    {
-                        builder.Append((char)b);
-                    }
-                    else
-                    {
-                        builder.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
-                    }
-                }
+                builder.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
             }
         }
+
+        return builder.ToString();
     }
 }

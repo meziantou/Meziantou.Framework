@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
@@ -33,6 +34,8 @@ public static class Smime
     private const string SignedDataOid = "1.2.840.113549.1.7.2";
     private const string EnvelopedDataOid = "1.2.840.113549.1.7.3";
     private const string AuthEnvelopedDataOid = "1.2.840.113549.1.9.16.1.23";
+    private const string EmailProtectionOid = "1.3.6.1.5.5.7.3.4";
+    private const string AnyExtendedKeyUsageOid = "2.5.29.37.0";
 
     /// <summary>Returns the S/MIME structure of an entity, from its content type, and from the content of its signature or encryption when the content type does not say it.</summary>
     /// <param name="entity">The entity, such as the body of a message.</param>
@@ -75,21 +78,45 @@ public static class Smime
                 _ => SmimeFormat.None,
             };
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (IsCmsException(ex))
         {
             return SmimeFormat.None;
         }
     }
 
-    /// <summary>Checks the signatures of a signed entity, and returns its content.</summary>
+    /// <summary>
+    /// Checks the signatures of a signed entity, and returns its content. The signatures cover only <see cref="SmimeSignedContent.Content"/>,
+    /// not the headers of the message. A valid signature does not tell that the signer is the sender of the message: compare the
+    /// address of the From header with the certificate (<see cref="SmimeSignature.MatchesAddress"/>).
+    /// </summary>
     /// <param name="entity">A clear-signed or opaque-signed entity (see <see cref="GetFormat"/>).</param>
-    /// <param name="verifySignatureOnly"><see langword="false"/> to also check the certificates of the signers: their chain of trust, their validity and their usage; <see langword="true"/> to check only that the content was signed by the keys of the certificates.</param>
+    /// <param name="verifySignatureOnly"><see langword="false"/> to also check the certificates of the signers: their chain of trust up to a root the system trusts, their validity, their revocation (online) and their usage, which must allow signing emails; <see langword="true"/> to check only that the content was signed by the keys of the certificates.</param>
     /// <param name="extraStore">Certificates used to find the certificates of the signers and to build their chains, or <see langword="null"/>.</param>
     /// <param name="options">The options to read the content of an opaque signature, or <see langword="null"/> for the default options.</param>
     /// <returns>The content and the result of the verification of each signature.</returns>
     /// <exception cref="InvalidOperationException">The entity is not signed.</exception>
-    /// <exception cref="InvalidEmailDataException">The signature is malformed.</exception>
-    public static SmimeSignedContent Verify(MimeEntity entity, bool verifySignatureOnly = false, X509Certificate2Collection? extraStore = null, MimeReadOptions? options = null)
+    /// <exception cref="InvalidEmailDataException">The signature is malformed, or the <c>multipart/signed</c> does not have exactly two parts, a content and its signature.</exception>
+    public static SmimeSignedContent Verify(MimeEntity entity, bool verifySignatureOnly = false, X509Certificate2Collection? extraStore = null, MimeReadOptions? options = null) =>
+        Verify(entity, new CertificateValidation(CheckCertificate: !verifySignatureOnly, ChainPolicy: null), extraStore, options);
+
+    /// <summary>
+    /// Checks the signatures of a signed entity and the certificates of the signers with a chain policy, such as one that trusts
+    /// the root of a company or that does not check the revocation online, and returns its content.
+    /// </summary>
+    /// <param name="entity">A clear-signed or opaque-signed entity (see <see cref="GetFormat"/>).</param>
+    /// <param name="chainPolicy">The policy to build the chains of the certificates. It is not modified. The usage of the certificates is checked too: they must allow signing emails.</param>
+    /// <param name="extraStore">Certificates used to find the certificates of the signers and to build their chains, or <see langword="null"/>.</param>
+    /// <param name="options">The options to read the content of an opaque signature, or <see langword="null"/> for the default options.</param>
+    /// <returns>The content and the result of the verification of each signature.</returns>
+    /// <exception cref="InvalidOperationException">The entity is not signed.</exception>
+    /// <exception cref="InvalidEmailDataException">The signature is malformed, or the <c>multipart/signed</c> does not have exactly two parts, a content and its signature.</exception>
+    public static SmimeSignedContent Verify(MimeEntity entity, X509ChainPolicy chainPolicy, X509Certificate2Collection? extraStore = null, MimeReadOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(chainPolicy);
+        return Verify(entity, new CertificateValidation(CheckCertificate: true, chainPolicy), extraStore, options);
+    }
+
+    private static SmimeSignedContent Verify(MimeEntity entity, CertificateValidation validation, X509Certificate2Collection? extraStore, MimeReadOptions? options)
     {
         ArgumentNullException.ThrowIfNull(entity);
         options ??= MimeReadOptions.Default;
@@ -97,12 +124,12 @@ public static class Smime
         switch (GetFormat(entity))
         {
             case SmimeFormat.ClearSigned:
-                return VerifyDetached((MimeMultipart)entity, verifySignatureOnly, extraStore);
+                return VerifyDetached((MimeMultipart)entity, validation, extraStore);
 
             case SmimeFormat.OpaqueSigned:
                 var cms = new SignedCms();
                 Decode(() => cms.Decode(((MimePart)entity).GetContent()));
-                return new SmimeSignedContent(MimeParser.ParseEntity(cms.ContentInfo.Content, options), CheckSignatures(cms, verifySignatureOnly, extraStore));
+                return new SmimeSignedContent(MimeParser.ParseEntity(cms.ContentInfo.Content, options), CheckSignatures(cms, validation, extraStore));
 
             default:
                 throw new InvalidOperationException("The entity is not signed with S/MIME: it is not a multipart/signed or an application/pkcs7-mime of signed data.");
@@ -135,9 +162,19 @@ public static class Smime
 
         var cms = new EnvelopedCms();
         Decode(() => cms.Decode(content));
-        cms.Decrypt(certificates);
+        try
+        {
+            cms.Decrypt(certificates);
+        }
+        catch (Exception ex) when (ex is not CryptographicException && IsCmsException(ex))
+        {
+            throw new CryptographicException("The content cannot be decrypted.", ex);
+        }
+
         return MimeParser.ParseEntity(cms.ContentInfo.Content, options ?? MimeReadOptions.Default);
     }
+
+    private static bool IsSignature(MimeContentType contentType) => contentType.IsMimeType("application", "pkcs7-signature") || contentType.IsMimeType("application", "x-pkcs7-signature");
 
     private static bool IsPkcs7Mime(MimeContentType contentType) => contentType.IsMimeType("application", "pkcs7-mime") || contentType.IsMimeType("application", "x-pkcs7-mime");
 
@@ -147,25 +184,25 @@ public static class Smime
         {
             return ContentInfo.GetContentType(content).Value;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (IsCmsException(ex))
         {
             return null;
         }
     }
 
-    private static SmimeSignedContent VerifyDetached(MimeMultipart multipart, bool verifySignatureOnly, X509Certificate2Collection extraStore)
+    private static SmimeSignedContent VerifyDetached(MimeMultipart multipart, CertificateValidation validation, X509Certificate2Collection extraStore)
     {
-        // RFC 1847 2.1: two parts, the content then the signature
-        if (multipart.Parts is not [var content, MimePart signature, ..])
+        // RFC 1847 2.1: exactly two parts, the content then the signature. The signature does not cover another part, which a
+        // client would show with the signed content
+        if (multipart.Parts is not [var content, MimePart signature] || !IsSignature(signature.ContentType))
         {
-            throw new InvalidEmailDataException("The multipart/signed entity does not have a content and a signature.");
+            throw new InvalidEmailDataException("The multipart/signed entity does not have exactly two parts, a content and an S/MIME signature.");
         }
 
         var signatureBytes = signature.GetContent();
-        // The bytes the content was read from: writing it back can remove white space the signature covers, such as the
-        // white space after a boundary delimiter
-        var signed = content.RawData is { } raw ? raw.ToArray() : Serialize(content);
-        var signatures = VerifyDetached(signed, signatureBytes, verifySignatureOnly, extraStore);
+        // The bytes the content was read from, unless it was modified since
+        var signed = Serialize(content);
+        var signatures = VerifyDetached(signed, signatureBytes, validation, extraStore);
         if (!signatures.All(signature => signature.IsValid))
         {
             // RFC 8551 3.1.1: the content is signed in its canonical form, with CRLF line breaks; a message stored with LF
@@ -173,7 +210,7 @@ public static class Smime
             var canonical = Canonicalize(signed);
             if (canonical.Length != signed.Length)
             {
-                var canonicalSignatures = VerifyDetached(canonical, signatureBytes, verifySignatureOnly, extraStore);
+                var canonicalSignatures = VerifyDetached(canonical, signatureBytes, validation, extraStore);
                 if (canonicalSignatures.Count(signature => signature.IsValid) > signatures.Count(signature => signature.IsValid))
                 {
                     signatures = canonicalSignatures;
@@ -184,14 +221,14 @@ public static class Smime
         return new SmimeSignedContent(content, signatures);
     }
 
-    private static List<SmimeSignature> VerifyDetached(byte[] content, byte[] signature, bool verifySignatureOnly, X509Certificate2Collection extraStore)
+    private static List<SmimeSignature> VerifyDetached(byte[] content, byte[] signature, CertificateValidation validation, X509Certificate2Collection extraStore)
     {
         var cms = new SignedCms(new ContentInfo(content), detached: true);
         Decode(() => cms.Decode(signature));
-        return CheckSignatures(cms, verifySignatureOnly, extraStore);
+        return CheckSignatures(cms, validation, extraStore);
     }
 
-    private static List<SmimeSignature> CheckSignatures(SignedCms cms, bool verifySignatureOnly, X509Certificate2Collection extraStore)
+    private static List<SmimeSignature> CheckSignatures(SignedCms cms, CertificateValidation validation, X509Certificate2Collection extraStore)
     {
         var result = new List<SmimeSignature>();
         foreach (var signer in cms.SignerInfos)
@@ -199,9 +236,13 @@ public static class Smime
             string? error = null;
             try
             {
-                signer.CheckSignature(extraStore, verifySignatureOnly);
+                signer.CheckSignature(extraStore, verifySignatureOnly: validation.ChainPolicy is not null || !validation.CheckCertificate);
+                if (validation.CheckCertificate)
+                {
+                    error = CheckCertificate(cms, signer, validation.ChainPolicy, extraStore);
+                }
             }
-            catch (CryptographicException ex)
+            catch (Exception ex) when (IsCmsException(ex))
             {
                 error = ex.Message;
             }
@@ -213,6 +254,50 @@ public static class Smime
         }
 
         return result;
+    }
+
+    /// <summary>Returns why the certificate of a signer cannot be trusted to sign emails, or <see langword="null"/>.</summary>
+    /// <param name="cms">The signature.</param>
+    /// <param name="signer">The signer.</param>
+    /// <param name="chainPolicy">The policy to build the chain of the certificate, or <see langword="null"/> when it was already checked.</param>
+    /// <param name="extraStore">The certificates of the caller.</param>
+    private static string? CheckCertificate(SignedCms cms, SignerInfo signer, X509ChainPolicy? chainPolicy, X509Certificate2Collection extraStore)
+    {
+        var certificate = signer.Certificate ?? FindCertificate(signer, extraStore);
+        if (certificate is null)
+        {
+            return "The certificate of the signer is not known.";
+        }
+
+        // RFC 8550 4.4.2 and 4.4.4: the usages of a certificate that has them must include signing, and protecting emails
+        foreach (var extension in certificate.Extensions)
+        {
+            if (extension is X509KeyUsageExtension keyUsage && (keyUsage.KeyUsages & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) == 0)
+            {
+                return "The key usage of the certificate does not allow signatures.";
+            }
+
+            if (extension is X509EnhancedKeyUsageExtension enhancedKeyUsage && !enhancedKeyUsage.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value is EmailProtectionOid or AnyExtendedKeyUsageOid))
+            {
+                return "The extended key usage of the certificate does not allow signing emails.";
+            }
+        }
+
+        if (chainPolicy is null)
+        {
+            return null;
+        }
+
+        using var chain = new X509Chain { ChainPolicy = chainPolicy.Clone() };
+        chain.ChainPolicy.ExtraStore.AddRange(cms.Certificates);
+        chain.ChainPolicy.ExtraStore.AddRange(extraStore);
+        if (chain.Build(certificate))
+        {
+            return null;
+        }
+
+        var status = string.Join(' ', chain.ChainStatus.Select(status => status.StatusInformation.Trim()).Where(information => information.Length > 0).Distinct(StringComparer.Ordinal));
+        return status.Length > 0 ? status : "The chain of the certificate is not valid.";
     }
 
     private static DateTimeOffset? GetSigningTime(SignerInfo signer)
@@ -234,7 +319,7 @@ public static class Smime
         {
             return getValue();
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (IsCmsException(ex))
         {
             return default;
         }
@@ -259,13 +344,16 @@ public static class Smime
         {
             decode();
         }
-        catch (CryptographicException ex)
+        catch (Exception ex) when (IsCmsException(ex))
         {
             throw new InvalidEmailDataException("The S/MIME content is not valid CMS data.", ex);
         }
     }
 
-    /// <summary>Returns the bytes of an entity as it is written, for an entity that was not read from a message.</summary>
+    /// <summary>Returns whether an exception is the one of a malformed CMS content, or of an algorithm that .NET does not support: it does not wrap all of them in a <see cref="CryptographicException"/>.</summary>
+    private static bool IsCmsException(Exception exception) => exception is CryptographicException or ArgumentException or NotSupportedException or AsnContentException;
+
+    /// <summary>Returns the bytes of an entity as it is written.</summary>
     private static byte[] Serialize(MimeEntity entity)
     {
         using var stream = new MemoryStream();
@@ -288,4 +376,9 @@ public static class Smime
 
         return [.. result];
     }
+
+    /// <summary>What a verification checks besides the signatures.</summary>
+    /// <param name="CheckCertificate">Whether the certificates of the signers are checked.</param>
+    /// <param name="ChainPolicy">The policy to build their chains, or <see langword="null"/> for the one of the system.</param>
+    private readonly record struct CertificateValidation(bool CheckCertificate, X509ChainPolicy? ChainPolicy);
 }

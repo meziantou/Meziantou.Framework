@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Email;
 /// <summary>A MIME entity: a leaf part (<see cref="MimePart"/>), a multipart (<see cref="MimeMultipart"/>) or an embedded message (<see cref="MimeMessagePart"/>).</summary>
 public abstract class MimeEntity
 {
+    private ReadOnlyMemory<byte>? _source;
+    private int _sourceHeadersVersion;
+
     private protected MimeEntity()
     {
     }
@@ -40,9 +43,50 @@ public abstract class MimeEntity
     /// <summary>Gets the content type an entity has when it has no Content-Type header: <c>text/plain</c>, or <c>message/rfc822</c> in a <c>multipart/digest</c>.</summary>
     internal MimeContentType DefaultContentType { get; set; } = new("text", "plain");
 
-    /// <summary>Gets or sets the bytes the entity was read from, with its headers, when it is a part of a multipart or an entity read alone: S/MIME checks a signature on them, as writing the entity can change white space the signature covers.</summary>
+    /// <summary>Gets or sets the bytes the entity was read from, with its headers, when it is a part of a multipart or an entity read alone. An entity that was not modified is written with them, as a signature covers its exact bytes.</summary>
     internal ReadOnlyMemory<byte>? RawData { get; set; }
 
+    /// <summary>Gets whether the entity was read and not modified since: its headers, its content and its descendants.</summary>
+    internal bool IsUnchanged => _source is not null && !AreHeadersChanged && IsContentUnchanged;
+
+    /// <summary>Gets whether the headers were modified since the entity was read.</summary>
+    private protected bool AreHeadersChanged => Headers.Version != _sourceHeadersVersion;
+
+    /// <summary>Gets whether the content of an entity that was read is still the one of its source, for its current headers.</summary>
+    private protected abstract bool IsContentUnchanged { get; }
+
+    /// <summary>Sets the bytes the content was read from, encoded and without the headers, once the entity is read.</summary>
+    internal virtual void SetSource(ReadOnlyMemory<byte> content)
+    {
+        _source = content;
+        _sourceHeadersVersion = Headers.Version;
+    }
+
     /// <summary>Writes the entity: its headers and its content.</summary>
-    internal abstract void WriteTo(Stream stream);
+    internal void WriteTo(Stream stream)
+    {
+        if (RawData is { } raw && IsUnchanged)
+        {
+            stream.Write(raw.Span);
+            return;
+        }
+
+        WriteHeadersAndContentTo(stream);
+    }
+
+    /// <summary>Writes the headers, the empty line that ends them and the content, after the headers of the message for its body: <see cref="RawData"/> may not have the empty line.</summary>
+    internal void WriteHeadersAndContentTo(Stream stream)
+    {
+        if (_source is { } source && IsContentUnchanged)
+        {
+            Internals.MimeWriter.WriteHeaders(stream, Headers);
+            stream.Write(source.Span);
+            return;
+        }
+
+        FormatTo(stream);
+    }
+
+    /// <summary>Writes the headers and the content of a new or modified entity.</summary>
+    private protected abstract void FormatTo(Stream stream);
 }

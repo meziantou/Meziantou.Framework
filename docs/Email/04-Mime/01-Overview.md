@@ -25,7 +25,9 @@ foreach (var attachment in message.Attachments.OfType<MimePart>())
 
 ## Headers and addresses
 
-[Headers](cref:Meziantou.Framework.Email.MimeMessage.Headers) are the headers of the message in their order, and the members of the message read the common ones: [From](cref:Meziantou.Framework.Email.MimeMessage.From), [To](cref:Meziantou.Framework.Email.MimeMessage.To), [Subject](cref:Meziantou.Framework.Email.MimeMessage.Subject), [Date](cref:Meziantou.Framework.Email.MimeMessage.Date), [MessageId](cref:Meziantou.Framework.Email.MimeMessage.MessageId)... The values are decoded: the encoded words of [RFC 2047] (`=?utf-8?B?...?=`), the headers in UTF-8 ([RFC 6532]), the dates of [RFC 5322] and their obsolete forms, the groups and the comments of the address lists.
+[Headers](cref:Meziantou.Framework.Email.MimeMessage.Headers) are the headers of the message in their order, and the members of the message read the common ones: [From](cref:Meziantou.Framework.Email.MimeMessage.From), [To](cref:Meziantou.Framework.Email.MimeMessage.To), [Subject](cref:Meziantou.Framework.Email.MimeMessage.Subject), [Date](cref:Meziantou.Framework.Email.MimeMessage.Date), [MessageId](cref:Meziantou.Framework.Email.MimeMessage.MessageId)... The values are decoded: the encoded words of [RFC 2047] (`=?utf-8?B?...?=`), the headers in UTF-8 ([RFC 6532]), the dates of [RFC 5322] and their obsolete forms, the groups and the comments of the address lists. The bytes of a character that a sender split between two encoded words are joined. A UTF-8 byte order mark before the first header is skipped.
+
+A [MailboxAddress](cref:Meziantou.Framework.Email.MailboxAddress) keeps the quotes of an address whose local part is a quoted string: the [Address](cref:Meziantou.Framework.Email.MailboxAddress.Address) of `"john doe"@example.com` is `"john doe"@example.com`, with or without angle brackets in the header. An address that does not follow the syntax of [RFC 5322] is read as email clients do, without its whitespace. The [Name](cref:Meziantou.Framework.Email.MailboxAddress.Name) is free text that the sender chooses, and can look like another address: show the address with it.
 
 ## Parts
 
@@ -37,9 +39,25 @@ foreach (var attachment in message.Attachments.OfType<MimePart>())
 
 [TextBody](cref:Meziantou.Framework.Email.MimeMessage.TextBody) and [HtmlBody](cref:Meziantou.Framework.Email.MimeMessage.HtmlBody) are the first text and HTML parts that are not attachments, and [Attachments](cref:Meziantou.Framework.Email.MimeMessage.Attachments) are the other leaves, including the inline images of an HTML body. The parameters of [MimeContentType](cref:Meziantou.Framework.Email.MimeContentType) and [MimeContentDisposition](cref:Meziantou.Framework.Email.MimeContentDisposition), such as the file names, are decoded from [RFC 2231] (`filename*=utf-8''...`) and from the encoded words some clients use.
 
+> The [FileName](cref:Meziantou.Framework.Email.MimePart.FileName) of a part is the one the sender wrote. It can contain directory separators, `..` or a drive: do not combine it with a path to save the attachment. Choose the name of the file yourself, or keep only valid characters and check that the full path is in the folder you expect.
+
 ## Malformed messages
 
-The reader does not reject a malformed message: it reads what it can, as email clients do. A line that is not a header ends the headers, a multipart without its close delimiter ends at the end of the message, a multipart without a boundary has its content in its [Preamble](cref:Meziantou.Framework.Email.MimeMultipart.Preamble), and an unknown charset is read as UTF-8, or Latin-1 when the bytes are not UTF-8. [MimeReadOptions](cref:Meziantou.Framework.Email.MimeReadOptions) limits the depth of the tree, the number of parts and the size of a message read from a stream.
+The reader does not reject a malformed message: it reads what it can, as email clients do. A line that is not a header ends the headers, a multipart without its close delimiter ends at the end of the message, a multipart without a boundary has its content in its [Preamble](cref:Meziantou.Framework.Email.MimeMultipart.Preamble), and an unknown charset is read as UTF-8, or Latin-1 when the bytes are not UTF-8. A text declared as UTF-8 with a few invalid bytes, such as a text cut in the middle of a character, is read as UTF-8 with replacement characters (U+FFFD); it is read as Latin-1 when most of its characters that are not ASCII are invalid.
+
+## Limits
+
+[MimeReadOptions](cref:Meziantou.Framework.Email.MimeReadOptions) limits what the reader accepts. A message over a limit throws an [EmailResourceLimitException](cref:Meziantou.Framework.Email.EmailResourceLimitException), except for the depth: a deeper entity is read as a leaf part, with its bytes.
+
+| Option | Limit |
+| --- | --- |
+| [MaxDepth](cref:Meziantou.Framework.Email.MimeReadOptions.MaxDepth) | The depth of the tree of parts, embedded messages included |
+| [MaxParts](cref:Meziantou.Framework.Email.MimeReadOptions.MaxParts) | The number of parts of each multipart |
+| [MaxTotalParts](cref:Meziantou.Framework.Email.MimeReadOptions.MaxTotalParts) | The number of entities of the whole message: its parts and the ones of its embedded messages |
+| [MaxHeaders](cref:Meziantou.Framework.Email.MimeReadOptions.MaxHeaders) | The number of headers of the message, of each part and of each embedded message |
+| [MaxSize](cref:Meziantou.Framework.Email.MimeReadOptions.MaxSize) | The size of a message read from a stream or a file |
+
+The default values accept any usual message. Lower them for a service that reads the messages of unknown senders.
 
 [RFC 2045]: https://www.rfc-editor.org/rfc/rfc2045
 [RFC 2047]: https://www.rfc-editor.org/rfc/rfc2047

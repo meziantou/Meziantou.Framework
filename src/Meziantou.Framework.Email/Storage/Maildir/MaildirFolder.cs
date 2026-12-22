@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Email.Internals;
 
 namespace Meziantou.Framework.Email.Storage;
 
@@ -39,6 +40,24 @@ public sealed class MaildirFolder
     /// <summary>Gets the character between the unique name of a message and its information when the folder writes a file name: <c>:</c>, or <c>!</c> on Windows, where a file name cannot contain <c>:</c>. The reader accepts <c>:</c>, <c>!</c> and <c>;</c>.</summary>
     public static char InfoSeparator => OperatingSystem.IsWindows() ? '!' : ':';
 
+    /// <summary>Decodes the name of a subfolder from modified UTF-7 ([RFC 3501] 5.1.3), the encoding of the names in most mail servers: <c>&amp;AMk-t&amp;AOk-</c> is <c>Été</c>.</summary>
+    /// <param name="name">The name of a subfolder, as <see cref="EnumerateFolders"/> returns it.</param>
+    /// <returns>The text of the name, or <paramref name="name"/> when it is not in modified UTF-7, such as a name in UTF-8.</returns>
+    public static string DecodeFolderName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return ModifiedUtf7.TryDecode(name, out var text) ? text : name;
+    }
+
+    /// <summary>Encodes the name of a subfolder in modified UTF-7 ([RFC 3501] 5.1.3), the encoding of the names in most mail servers: <c>Été</c> is <c>&amp;AMk-t&amp;AOk-</c>.</summary>
+    /// <param name="text">The text of the name.</param>
+    /// <returns>The name, to use with <see cref="CreateFolder"/>. The dots, which separate the levels, and the other printable ASCII characters are kept as they are.</returns>
+    public static string EncodeFolderName(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return ModifiedUtf7.Encode(text);
+    }
+
     /// <summary>Opens a folder.</summary>
     /// <param name="path">The path of the directory.</param>
     /// <returns>The folder.</returns>
@@ -69,7 +88,7 @@ public sealed class MaildirFolder
     }
 
     /// <summary>Returns the subfolders (Maildir++): the subdirectories whose names start with a dot, such as <c>.Sent</c> or <c>.Archive.2026</c>.</summary>
-    /// <returns>The names of the subfolders, without their first dot, and their folders.</returns>
+    /// <returns>The names of the subfolders, without their first dot, and their folders. The names are the ones of the directories: see <see cref="DecodeFolderName"/>.</returns>
     public IEnumerable<(string Name, MaildirFolder Folder)> EnumerateFolders()
     {
         foreach (var directory in Directory.EnumerateDirectories(FullPath, ".*").Order(StringComparer.Ordinal))
@@ -83,7 +102,7 @@ public sealed class MaildirFolder
     }
 
     /// <summary>Creates a subfolder (Maildir++), or opens it when it exists.</summary>
-    /// <param name="name">The name of the subfolder, such as <c>Sent</c>; the levels are separated by dots (<c>Archive.2026</c>).</param>
+    /// <param name="name">The name of the subfolder, such as <c>Sent</c>; the levels are separated by dots (<c>Archive.2026</c>). It is the name of the directory: use <see cref="EncodeFolderName"/> for a name that is not ASCII, as mail servers do.</param>
     /// <returns>The subfolder.</returns>
     public MaildirFolder CreateFolder(string name)
     {
@@ -141,14 +160,14 @@ public sealed class MaildirFolder
         return new MaildirMessage(this, destination, isNew);
     }
 
-    /// <summary>Sets the flags of a message: moves its file to <c>cur</c>, with the flags in its name.</summary>
+    /// <summary>Sets the flags of a message: moves its file to <c>cur</c>, with the flags in its name. The letters that <see cref="MaildirFlags"/> does not have, such as the keywords (<c>a</c> to <c>z</c>) of Dovecot, are kept.</summary>
     /// <param name="message">The message.</param>
     /// <param name="flags">The flags.</param>
     /// <returns>The message, with its new path.</returns>
     public MaildirMessage SetFlags(MaildirMessage message, MaildirFlags flags)
     {
         CheckFolder(message);
-        var destination = Path.Combine(FullPath, "cur", message.Key + InfoSeparator + "2," + FormatFlags(flags));
+        var destination = Path.Combine(FullPath, "cur", message.Key + InfoSeparator + FormatInfo(message.Info, flags));
         if (!string.Equals(destination, message.FullPath, StringComparison.Ordinal))
         {
             File.Move(message.FullPath, destination);
@@ -242,6 +261,18 @@ public sealed class MaildirFolder
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>Returns the information of the name of a file with new flags: the letters of the previous one that are not flags the library knows are kept, in ASCII order as the specification requires.</summary>
+    internal static string FormatInfo(string? previous, MaildirFlags flags)
+    {
+        IEnumerable<char> letters = FormatFlags(flags);
+        if (previous is not null && previous.StartsWith("2,", StringComparison.Ordinal))
+        {
+            letters = letters.Concat(previous.Skip(2).Where(c => char.IsAsciiLetter(c) && ParseFlags([c]) == MaildirFlags.None)).Distinct().Order();
+        }
+
+        return "2," + string.Concat(letters);
     }
 
     /// <summary>Returns a unique name: the time, the microseconds (6 digits, so that the names sort in the order of the messages), the process and a counter, then the host (<c>1767254400.M012345P4242Q1.host</c>).</summary>

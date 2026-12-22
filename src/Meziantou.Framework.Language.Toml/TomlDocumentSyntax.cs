@@ -28,7 +28,7 @@ public sealed class TomlDocumentSyntax : TomlSyntaxNode
     public SyntaxToken EndOfFileToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
     /// <summary>Gets the key/value pairs of the root table: the ones before the first table header.</summary>
-    public ImmutableArray<TomlPropertySyntax> RootProperties 
+    public ImmutableArray<TomlPropertySyntax> RootProperties
     {
         get
         {

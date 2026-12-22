@@ -20,8 +20,21 @@ internal static class PdfImageDecoder
     // The samples of an image of several components, unpacked
     private const long MaxSamples = 256_000_000;
 
-    public static DecodedImage? Decode(PdfStream stream, PdfDictionary? resources, RenderCache cache)
+    // The pixels an image can declare when its data holds less than a quarter of them (LacksData)
+    private const long MaxPixelsWithoutData = 16L * 1024 * 1024;
+
+    public static DecodedImage? Decode(PdfStream stream, PdfDictionary? resources, RenderCache cache) => Decode(stream, resources, cache, checkData: false, out _);
+
+    /// <summary>Decodes an image XObject.</summary>
+    /// <param name="stream">The image.</param>
+    /// <param name="resources">The resources the image is painted with.</param>
+    /// <param name="cache">The cache, which owns the decoded image.</param>
+    /// <param name="checkData">Whether an image that <see cref="LacksData"/> is not decoded.</param>
+    /// <param name="lacksData">Whether the image is not decoded because it <see cref="LacksData"/>.</param>
+    /// <returns>The image, or <see langword="null"/> when it has no pixels or lacks data.</returns>
+    public static DecodedImage? Decode(PdfStream stream, PdfDictionary? resources, RenderCache cache, bool checkData, out bool lacksData)
     {
+        lacksData = false;
         var dictionary = stream.Dictionary;
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);
         var last = filters.Count > 0 ? filters[^1].Value : null;
@@ -34,11 +47,16 @@ internal static class PdfImageDecoder
         }
 
         data = stream.GetDecodedData();
-        return DecodeSamples(data, dictionary, resources, cache);
+        return DecodeSamples(data, dictionary, resources, cache, checkData, out lacksData);
     }
 
-    public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache)
+    public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache) => DecodeInline(inline, encoded, resources, limits, cache, checkData: false, out _);
+
+    /// <summary>Decodes an inline image, as <see cref="Decode(PdfStream, PdfDictionary?, RenderCache, bool, out bool)"/>.</summary>
+    public static DecodedImage? DecodeInline(PdfDictionary inline, ReadOnlyMemory<byte> encoded, PdfDictionary? resources, PdfDecodeLimits limits, RenderCache cache, bool checkData, out bool lacksData)
     {
+        lacksData = false;
+
         // The abbreviations of inline images (8.9.7)
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in inline)
@@ -67,7 +85,18 @@ internal static class PdfImageDecoder
         if (stopBeforeImage)
             return DecodeCompressed(data, dictionary, resources, cache, isJpx: last == "JPXDecode");
 
-        return DecodeSamples(data, dictionary, resources, cache);
+        return DecodeSamples(data, dictionary, resources, cache, checkData, out lacksData);
+    }
+
+    /// <summary>
+    /// Indicates whether an image declares many more pixels than its data holds. The missing samples are 0, so a few bytes
+    /// can declare an image of <see cref="MaxPixels"/>: writing it again would take gigabytes for pixels that are not in the
+    /// file (fuzz regression). A damaged image that is small, or that keeps a quarter of its data, is not concerned.
+    /// </summary>
+    private static bool LacksData(byte[] data, int width, int height, int bitsPerPixel)
+    {
+        var rowBytes = (((long)width * bitsPerPixel) + 7) / 8;
+        return (long)width * height > MaxPixelsWithoutData && data.Length < rowBytes * height / 4;
     }
 
     /// <summary>
@@ -264,8 +293,9 @@ internal static class PdfImageDecoder
         static byte ToByte(double value) => (byte)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), 0, 255);
     }
 
-    private static DecodedImage? DecodeSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache)
+    private static DecodedImage? DecodeSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool checkData, out bool lacksData)
     {
+        lacksData = false;
         var width = (int)Math.Clamp(dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
         var height = (int)Math.Clamp(dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
         if (width == 0 || height == 0)
@@ -282,6 +312,10 @@ internal static class PdfImageDecoder
         var interpolate = dictionary.GetBoolean(PdfName.Create("Interpolate"));
         if (isStencil)
         {
+            lacksData = checkData && LacksData(data, width, height, bitsPerPixel: 1);
+            if (lacksData)
+                return null;
+
             // A stencil mask: with the default decode array, a sample of 0 marks the painted area (8.9.6.2)
             var decode = RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode));
             var paintedValue = decode is { Length: >= 2 } && decode[0] > decode[1] ? 1 : 0;
@@ -304,6 +338,10 @@ internal static class PdfImageDecoder
         var colorSpace = colorSpaceObject is null ? RenderColorSpace.Gray : RenderColorSpace.Read(colorSpaceObject, resources, cache);
         var components = colorSpace.ComponentCount;
         if (components == 0)
+            return null;
+
+        lacksData = checkData && LacksData(data, width, height, components * bitsPerComponent);
+        if (lacksData)
             return null;
 
         var decodeArray = RenderFunction.ReadNumbers(dictionary.Get<PdfArray>(PdfNames.Decode));

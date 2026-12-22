@@ -54,6 +54,8 @@ Assert.Equal("/a+b/giu", tree.GetRoot().ToFullString());
 ```
 <!-- endref -->
 
+`//` is reported as `REGEX0210`: it starts a comment in JavaScript, where an empty regular expression is written `/(?:)/`.
+
 ## Find the parts of a pattern
 
 A pattern has one root, a [RegexPatternSyntax](cref:Meziantou.Framework.Language.Regex.RegexPatternSyntax). Reach its groups, classes and atoms through the tree:
@@ -100,7 +102,7 @@ The identifiers are grouped by what they are about:
 | `REGEX0070` to `REGEX0075` | JavaScript: class set operations, class strings and modifiers |
 | `REGEX0090` to `REGEX0093` | PCRE: backtracking verbs, callouts, lookbehinds and conditions |
 | `REGEX0110`, `REGEX0111` | POSIX: bracket expressions and intervals |
-| `REGEX0200` and up | The parser itself: nesting deeper than [MaxRecursionDepth](cref:Meziantou.Framework.Language.Regex.RegexParseOptions.MaxRecursionDepth), and the flags and delimiters of a JavaScript literal |
+| `REGEX0200` and up | The parser itself: nesting deeper than [MaxRecursionDepth](cref:Meziantou.Framework.Language.Regex.RegexParseOptions.MaxRecursionDepth), and the flags, the delimiters and the empty body of a JavaScript literal |
 
 The message says what was found; test the [Id](cref:Meziantou.Framework.Language.Diagnostic.Id) in code. See [Diagnostics](../03-Concepts/05-Diagnostics.md).
 

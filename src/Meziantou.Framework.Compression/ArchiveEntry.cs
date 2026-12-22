@@ -48,9 +48,20 @@ public abstract class ArchiveEntry
 
     /// <summary>
     /// Gets the path, in the archive, of the entry whose content this entry shares (a hard link of tar or RAR, a file copy of
-    /// RAR), or <see langword="null"/>. Extracting the entry copies the file extracted for the target.
+    /// RAR), or <see langword="null"/>. Extracting the archive creates a hard link to the file extracted for the target, or
+    /// copies it for a file copy of RAR and on the file systems that do not support the hard links.
     /// </summary>
     public virtual string? HardLinkTarget => null;
+
+    /// <summary>Gets a value indicating whether the entry is a copy of <see cref="HardLinkTarget"/>, and not a link to it.</summary>
+    internal virtual bool IsHardLinkTargetCopied => false;
+
+    /// <summary>Gets <see cref="LinkTarget"/>, which is the content of the entry in some formats.</summary>
+    internal virtual ValueTask<string?> GetLinkTargetAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(LinkTarget);
+    }
 
     /// <summary>Gets a value indicating whether the content of the entry is encrypted.</summary>
     public virtual bool IsEncrypted => false;
@@ -86,7 +97,11 @@ public abstract class ArchiveEntry
         return Task.FromResult(Open());
     }
 
-    /// <summary>Extracts the content of the entry to a file, and sets its last write time.</summary>
+    /// <summary>Extracts the content of the entry to a file, and sets its last write time and, on Unix, its permissions.</summary>
+    /// <remarks>
+    /// The content is written to a temporary file of the same directory, which replaces an existing file once the content is
+    /// verified: the existing file is not changed when the content is invalid.
+    /// </remarks>
     /// <param name="destinationFileName">The path of the file to create.</param>
     /// <param name="overwrite"><see langword="true"/> to replace an existing file; <see langword="false"/> to throw an <see cref="IOException"/> when the file exists.</param>
     public void ExtractToFile(string destinationFileName, bool overwrite = false)
@@ -95,7 +110,11 @@ public abstract class ArchiveEntry
         ArchiveExtractor.ExtractFile(this, Path.GetFullPath(destinationFileName), overwrite);
     }
 
-    /// <summary>Extracts the content of the entry to a file, and sets its last write time.</summary>
+    /// <summary>Extracts the content of the entry to a file, and sets its last write time and, on Unix, its permissions.</summary>
+    /// <remarks>
+    /// The content is written to a temporary file of the same directory, which replaces an existing file once the content is
+    /// verified: the existing file is not changed when the content is invalid.
+    /// </remarks>
     /// <param name="destinationFileName">The path of the file to create.</param>
     /// <param name="overwrite"><see langword="true"/> to replace an existing file; <see langword="false"/> to throw an <see cref="IOException"/> when the file exists.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>

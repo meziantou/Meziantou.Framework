@@ -5,8 +5,8 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 /// <summary>A block of the data that <see cref="Lzma2BlockCompressor"/> compresses, and the result.</summary>
 internal sealed class Lzma2Block : IDisposable
 {
-    /// <summary>Gets the data of the block.</summary>
-    public SegmentedBuffer Input { get; } = new();
+    /// <summary>Gets or sets the data of the block.</summary>
+    public SegmentedBuffer Input { get; set; } = new();
 
     /// <summary>Gets the LZMA2 chunks of the block, without the end of the stream.</summary>
     public SegmentedBuffer Output { get; } = new();

@@ -1,22 +1,46 @@
 using System.Buffers.Binary;
-using System.Text;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
 /// <summary>
 /// Parses the headers of a 7z archive. Every count is checked against the bytes that remain before anything is allocated
-/// for it, so that a small corrupted header cannot allocate much memory.
+/// for it, so that a small corrupted header cannot allocate much memory. The headers are compressed, and a bit can declare a
+/// file, so the memory of the objects created from them is also counted, and limited.
 /// </summary>
 internal sealed class SevenZipHeaderReader
 {
+    // The approximate size of the objects created for a file (with its entry, and its values in the arrays of the headers), a
+    // name, a folder, and a coder
+    private const int FileMemory = 256;
+    private const int NameMemory = 32;
+    private const int FolderMemory = 512;
+    private const int CoderMemory = 128;
+
     private readonly byte[] _data;
+    private readonly long _maxMemoryUsage;
+    private readonly int _maxEntryCount;
+    private long _memoryUsage;
     private int _position;
     private int _end;
 
-    public SevenZipHeaderReader(byte[] data)
+    /// <param name="data">The headers.</param>
+    /// <param name="maxMemoryUsage">The maximum size of the objects created from the headers.</param>
+    /// <param name="maxEntryCount">The maximum number of files.</param>
+    public SevenZipHeaderReader(byte[] data, long maxMemoryUsage = long.MaxValue, int maxEntryCount = int.MaxValue)
     {
         _data = data;
         _end = data.Length;
+        _maxMemoryUsage = maxMemoryUsage;
+        _maxEntryCount = maxEntryCount;
+    }
+
+    /// <summary>Counts the memory of objects before they are created.</summary>
+    private void AddMemoryUsage(long count, int size)
+    {
+        _memoryUsage += count * size;
+        if (_memoryUsage > _maxMemoryUsage)
+            throw new InvalidDataException($"The files and the folders of the 7z archive need more than the {_maxMemoryUsage} bytes of memory allowed by MaxMemoryUsage.");
     }
 
     private int Remaining => _end - _position;
@@ -111,6 +135,18 @@ internal sealed class SevenZipHeaderReader
             throw new InvalidDataException($"The headers of the 7z archive are corrupted: property 0x{propertyId:X2} expected, 0x{id:X2} found.");
     }
 
+    /// <summary>
+    /// Rejects a property that is found again. An archive has each property once; a repeated one takes a few bytes of the
+    /// headers, but its values are read again for all the folders or the files.
+    /// </summary>
+    private static void EnsureNotRepeated(ref bool found)
+    {
+        if (found)
+            throw new InvalidDataException("The headers of the 7z archive have a repeated property.");
+
+        found = true;
+    }
+
     private void SkipData()
     {
         var size = ReadNumber();
@@ -175,9 +211,11 @@ internal sealed class SevenZipHeaderReader
     /// <summary>Reads a header (after <see cref="SevenZipPropertyId.Header"/>).</summary>
     public SevenZipDatabase ReadHeader(long dataOffset, long streamLength)
     {
+        var database = new SevenZipDatabase();
         var id = ReadNumber();
         if (id == SevenZipPropertyId.ArchiveProperties)
         {
+            var start = _position;
             while (true)
             {
                 var type = ReadNumber();
@@ -187,17 +225,19 @@ internal sealed class SevenZipHeaderReader
                 SkipData();
             }
 
+            database.ArchiveProperties = _data.AsSpan(start, _position - start).ToArray();
             id = ReadNumber();
         }
 
         if (id == SevenZipPropertyId.AdditionalStreamsInfo)
         {
+            database.HasUnsupportedProperties = true;
+
             // The data of the "external" properties, which this reader does not support: they are rejected where they are used
             _ = ReadStreamsInfo();
             id = ReadNumber();
         }
 
-        var database = new SevenZipDatabase();
         StreamsInfo? streams = null;
         if (id == SevenZipPropertyId.MainStreamsInfo)
         {
@@ -299,6 +339,7 @@ internal sealed class SevenZipHeaderReader
         result.PackPosition = ReadSize();
         var count = ReadCount(Remaining);
         var sizesRead = false;
+        var crcsRead = false;
         while (true)
         {
             var id = ReadNumber();
@@ -307,6 +348,7 @@ internal sealed class SevenZipHeaderReader
 
             if (id == SevenZipPropertyId.Size)
             {
+                EnsureNotRepeated(ref sizesRead);
                 var sizes = new long[count];
                 long total = 0;
                 for (var i = 0; i < count; i++)
@@ -318,10 +360,11 @@ internal sealed class SevenZipHeaderReader
                 }
 
                 result.PackSizes = sizes;
-                sizesRead = true;
             }
             else if (id == SevenZipPropertyId.Crc)
             {
+                EnsureNotRepeated(ref crcsRead);
+
                 // The CRCs of the packed streams are not checked: the CRCs of the content are
                 _ = ReadDigests(count);
             }
@@ -343,6 +386,7 @@ internal sealed class SevenZipHeaderReader
         if (external is not 0)
             throw new NotSupportedException("The folders of the 7z archive are stored in an additional stream, which is not supported.");
 
+        AddMemoryUsage(count, FolderMemory);
         for (var i = 0; i < count; i++)
         {
             result.Folders.Add(ReadFolder());
@@ -360,6 +404,7 @@ internal sealed class SevenZipHeaderReader
             folder.UnpackSizes = sizes;
         }
 
+        var crcsRead = false;
         while (true)
         {
             var id = ReadNumber();
@@ -368,6 +413,7 @@ internal sealed class SevenZipHeaderReader
 
             if (id == SevenZipPropertyId.Crc)
             {
+                EnsureNotRepeated(ref crcsRead);
                 var crcs = ReadDigests(count);
                 for (var i = 0; i < count; i++)
                 {
@@ -387,6 +433,7 @@ internal sealed class SevenZipHeaderReader
         if (coderCount is 0)
             throw new InvalidDataException("A folder of the 7z archive has no coders.");
 
+        AddMemoryUsage(coderCount, CoderMemory);
         var coders = new SevenZipCoder[coderCount];
         var inStreamCount = 0;
         for (var i = 0; i < coderCount; i++)
@@ -422,7 +469,11 @@ internal sealed class SevenZipHeaderReader
             byte[] properties = [];
             if ((flags & 0x20) is not 0)
             {
-                var size = ReadCount(Remaining);
+                var size = ReadCount(Array.MaxLength);
+                if (size > Remaining)
+                    throw Truncated();
+
+                AddMemoryUsage(size, sizeof(byte));
                 properties = _data.AsSpan(_position, size).ToArray();
                 _position += size;
             }
@@ -532,12 +583,14 @@ internal sealed class SevenZipHeaderReader
         var folders = result.Folders;
         var counts = new int[folders.Count];
         Array.Fill(counts, 1);
+        var countsRead = false;
         ulong id;
         while (true)
         {
             id = ReadNumber();
             if (id == SevenZipPropertyId.NumUnpackStream)
             {
+                EnsureNotRepeated(ref countsRead);
                 long total = 0;
                 for (var i = 0; i < counts.Length; i++)
                 {
@@ -588,10 +641,12 @@ internal sealed class SevenZipHeaderReader
         }
 
         var crcs = new uint?[sizes.Count];
+        var crcsRead = false;
         while (id != SevenZipPropertyId.End)
         {
             if (id == SevenZipPropertyId.Crc)
             {
+                EnsureNotRepeated(ref crcsRead);
                 var unknown = 0;
                 for (var i = 0; i < folders.Count; i++)
                 {
@@ -647,6 +702,11 @@ internal sealed class SevenZipHeaderReader
     {
         var streamCount = streams?.SubStreamSizes.Length ?? 0;
         var fileCount = ReadCount(streamCount + (8L * Remaining));
+        if (fileCount > _maxEntryCount)
+            throw new InvalidDataException($"The 7z archive has {fileCount} entries, more than the {_maxEntryCount} entries allowed by MaxEntryCount.");
+
+        AddMemoryUsage(fileCount, FileMemory);
+        var propertiesRead = new bool[SevenZipPropertyId.WinAttributes + 1];
         bool[]? emptyStream = null;
         bool[]? emptyFile = null;
         bool[]? anti = null;
@@ -666,6 +726,11 @@ internal sealed class SevenZipHeaderReader
             var size = ReadNumber();
             if (size > (ulong)Remaining)
                 throw Truncated();
+
+            if (type is >= SevenZipPropertyId.EmptyStream and <= SevenZipPropertyId.WinAttributes)
+            {
+                EnsureNotRepeated(ref propertiesRead[type]);
+            }
 
             var end = _position + (int)size;
             var savedEnd = _end;
@@ -715,7 +780,14 @@ internal sealed class SevenZipHeaderReader
                         attributes = ReadAttributes(fileCount);
                         break;
 
-                    // kStartPos, kDummy (padding), kComment and the unknown properties are skipped
+                    case SevenZipPropertyId.Dummy:
+                        // Padding
+                        break;
+
+                    default:
+                        // kStartPos, kComment and the unknown properties are skipped
+                        database.HasUnsupportedProperties = true;
+                        break;
                 }
             }
             finally
@@ -725,6 +797,10 @@ internal sealed class SevenZipHeaderReader
 
             _position = end;
         }
+
+        // The number of files without content is known only after EmptyStream, which comes first
+        if ((emptyFile is not null && emptyFile.Length != emptyStreamCount) || (anti is not null && anti.Length != emptyStreamCount))
+            throw new InvalidDataException("The headers of the 7z archive describe the empty files before they tell which files are empty.");
 
         if (fileCount - emptyStreamCount != streamCount)
             throw new InvalidDataException($"The 7z archive has {fileCount - emptyStreamCount} files with content, but its folders have {streamCount}.");
@@ -787,25 +863,45 @@ internal sealed class SevenZipHeaderReader
         var names = new string[count];
         for (var i = 0; i < count; i++)
         {
-            var start = _position;
-            while (true)
-            {
-                if (Remaining < 2)
-                    throw Truncated();
+            // 7-Zip writes '/' separators on every platform, and '\' is a character of the name on Linux and macOS
+            var remaining = _data.AsSpan(_position, Remaining & ~1);
+            var length = AsChars(remaining).IndexOf('\0');
+            if (length < 0)
+                throw Truncated();
 
-                var c = _data[_position] | (_data[_position + 1] << 8);
-                _position += 2;
-                if (c is 0)
-                    break;
-            }
-
-            var name = Encoding.Unicode.GetString(_data, start, _position - start - 2);
-
-            // 7-Zip on Windows may store the paths with backslashes
-            names[i] = name.Replace('\\', '/');
+            AddMemoryUsage(length + (NameMemory / sizeof(char)), sizeof(char));
+            names[i] = DecodeUtf16(remaining[..(length * sizeof(char))]);
+            _position += (length + 1) * sizeof(char);
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// Creates a string from little-endian UTF-16 code units. They are copied as they are: a file name of Windows can have
+    /// lone surrogates, which <see cref="System.Text.Encoding.Unicode"/> replaces.
+    /// </summary>
+    internal static string DecodeUtf16(ReadOnlySpan<byte> data)
+    {
+        if (BitConverter.IsLittleEndian)
+            return new string(AsChars(data));
+
+        var chars = new char[data.Length / sizeof(char)];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = (char)BinaryPrimitives.ReadUInt16LittleEndian(data[(i * sizeof(char))..]);
+        }
+
+        return new string(chars);
+    }
+
+    private static ReadOnlySpan<char> AsChars(ReadOnlySpan<byte> data)
+    {
+        unsafe
+        {
+            // The names can be at an odd offset: the supported processors read unaligned characters
+            return MemoryMarshal.Cast<byte, char>(data);
+        }
     }
 
     private long?[] ReadTimes(int count)

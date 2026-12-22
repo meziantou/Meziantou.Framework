@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Text;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -15,10 +14,20 @@ internal sealed class SevenZipHeaderWriter
     /// Writes a header. The files with content must be in the order of the folders, and each folder must have
     /// <see cref="SevenZipFolder.UnpackStreamCount"/> of them.
     /// </summary>
-    public static byte[] WriteHeader(long packPosition, IReadOnlyList<SevenZipFolder> folders, IReadOnlyList<SevenZipFileItem> files)
+    /// <param name="packPosition">The position of the first packed stream, after the signature header.</param>
+    /// <param name="folders">The folders.</param>
+    /// <param name="files">The files.</param>
+    /// <param name="archiveProperties">The properties of the archive to copy from another archive, with their end marker, or an empty array.</param>
+    public static byte[] WriteHeader(long packPosition, IReadOnlyList<SevenZipFolder> folders, IReadOnlyList<SevenZipFileItem> files, byte[] archiveProperties)
     {
         var writer = new SevenZipHeaderWriter();
         writer.WriteByte(SevenZipPropertyId.Header);
+        if (archiveProperties.Length > 0)
+        {
+            writer.WriteByte(SevenZipPropertyId.ArchiveProperties);
+            writer.WriteBytes(archiveProperties);
+        }
+
         if (folders.Count > 0)
         {
             var streamFiles = files.Where(file => file.HasStream).ToList();
@@ -231,8 +240,15 @@ internal sealed class SevenZipHeaderWriter
             writer.WriteByte(0); // Not external
             foreach (var file in files)
             {
-                writer.WriteBytes(Encoding.Unicode.GetBytes(file.Name));
-                writer.WriteBytes([0, 0]);
+                // The code units, not Encoding.Unicode: a name can have a lone surrogate, as on NTFS
+                var name = writer._output.GetSpan((file.Name.Length + 1) * 2);
+                for (var i = 0; i < file.Name.Length; i++)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(name[(i * 2)..], file.Name[i]);
+                }
+
+                BinaryPrimitives.WriteUInt16LittleEndian(name[(file.Name.Length * 2)..], 0);
+                writer._output.Advance((file.Name.Length + 1) * 2);
             }
         });
 

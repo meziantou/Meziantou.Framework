@@ -1,7 +1,6 @@
 // The lzip format (https://www.nongnu.org/lzip/manual/lzip_manual.html#File-format).
 using System.Buffers.Binary;
 using System.IO.Hashing;
-using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -10,12 +9,11 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 /// with the CRC32 and the size of the data and the size of the member. Data after the last member that does not start
 /// with the magic bytes of a member is ignored, like lzip does.
 /// </summary>
-internal sealed class LZipReader : ReadOnlyStreamBase
+internal sealed class LZipReader : LzmaInputDecoderStream
 {
     public const int HeaderSize = 6;
     public const int TrailerSize = 20;
 
-    private readonly LzmaInputBuffer _input;
     private readonly Crc32 _crc = new();
     private LzmaDecoderStream? _member;
     private long _memberStart;
@@ -25,9 +23,9 @@ internal sealed class LZipReader : ReadOnlyStreamBase
     private bool _disposed;
     private readonly long _maxMemoryUsage;
 
-    public LZipReader(Stream input, bool leaveOpen, long maxMemoryUsage = long.MaxValue)
+    public LZipReader(LzmaInputBuffer input, long maxMemoryUsage)
+        : base(input)
     {
-        _input = new LzmaInputBuffer(input, leaveOpen);
         _maxMemoryUsage = maxMemoryUsage;
     }
 
@@ -68,7 +66,7 @@ internal sealed class LZipReader : ReadOnlyStreamBase
         return bestValue;
     }
 
-    public override int Read(Span<byte> buffer)
+    internal override int Decode(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)
@@ -78,13 +76,16 @@ internal sealed class LZipReader : ReadOnlyStreamBase
         {
             if (_member is not null)
             {
-                var read = _member.Read(buffer);
+                var read = _member.Decode(buffer);
                 if (read > 0)
                 {
                     _crc.Append(buffer[..read]);
                     _dataSize += read;
                     return read;
                 }
+
+                if (read == NeedsInput || !Input.IsBuffered(TrailerSize))
+                    return NeedsInput;
 
                 EndMember();
                 continue;
@@ -95,13 +96,19 @@ internal sealed class LZipReader : ReadOnlyStreamBase
 
             if (!_firstMember)
             {
+                if (!Input.IsBuffered(Magic.Length))
+                    return NeedsInput;
+
                 // A member follows, or the data ends (trailing data that is not a member is ignored)
-                if (!_input.Fill(Magic.Length) || !_input.Buffer.AsSpan(_input.Position, Magic.Length).SequenceEqual(Magic))
+                if (!Input.AvailableSpan.StartsWith(Magic))
                 {
                     _end = true;
                     return 0;
                 }
             }
+
+            if (!Input.IsBuffered(HeaderSize))
+                return NeedsInput;
 
             StartMember();
         }
@@ -109,10 +116,9 @@ internal sealed class LZipReader : ReadOnlyStreamBase
 
     private void StartMember()
     {
-        _memberStart = _input.TotalConsumed;
-        Span<byte> header = stackalloc byte[HeaderSize];
-        _input.ReadExactly(header);
-        if (!header[..4].SequenceEqual(Magic))
+        _memberStart = Input.TotalConsumed;
+        var header = Input.ReadExactly(HeaderSize);
+        if (!header.StartsWith(Magic))
             throw new InvalidDataException("The data is not in the lzip format.");
 
         if (header[4] != 1)
@@ -122,25 +128,24 @@ internal sealed class LZipReader : ReadOnlyStreamBase
         if (dictionarySize == 0)
             throw new InvalidDataException("The lzip data is corrupt: the dictionary size is invalid.");
 
+        _member = new LzmaDecoderStream(Input, lc: 3, lp: 0, pb: 2, dictionarySize, outputLength: -1, _maxMemoryUsage);
         _firstMember = false;
         _crc.Reset();
         _dataSize = 0;
-        _member = new LzmaDecoderStream(_input, lc: 3, lp: 0, pb: 2, dictionarySize, outputLength: -1, _maxMemoryUsage);
     }
 
     private void EndMember()
     {
         _member!.Dispose();
         _member = null;
-        Span<byte> trailer = stackalloc byte[TrailerSize];
-        _input.ReadExactly(trailer);
+        var trailer = Input.ReadExactly(TrailerSize);
         if (BinaryPrimitives.ReadUInt32LittleEndian(trailer) != _crc.GetCurrentHashAsUInt32())
             throw new InvalidDataException("The lzip data is corrupt: the CRC32 does not match the data.");
 
         if (BinaryPrimitives.ReadUInt64LittleEndian(trailer[4..]) != (ulong)_dataSize)
             throw new InvalidDataException("The lzip data is corrupt: the data size does not match the data.");
 
-        if (BinaryPrimitives.ReadUInt64LittleEndian(trailer[12..]) != (ulong)(_input.TotalConsumed - _memberStart))
+        if (BinaryPrimitives.ReadUInt64LittleEndian(trailer[12..]) != (ulong)(Input.TotalConsumed - _memberStart))
             throw new InvalidDataException("The lzip data is corrupt: the member size does not match the member.");
     }
 
@@ -150,7 +155,6 @@ internal sealed class LZipReader : ReadOnlyStreamBase
         {
             _disposed = true;
             _member?.Dispose();
-            _input.Dispose();
         }
 
         base.Dispose(disposing);

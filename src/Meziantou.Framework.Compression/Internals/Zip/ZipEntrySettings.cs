@@ -29,4 +29,7 @@ internal sealed class ZipEntrySettings
 
     /// <summary>Gets or sets the length of the content when it is known before it is written, or -1.</summary>
     public long KnownLength { get; set; } = -1;
+
+    /// <summary>Gets or sets the maximum number of threads that compress the content, or -1 for the number of processors.</summary>
+    public int MaxDegreeOfParallelism { get; set; } = 1;
 }

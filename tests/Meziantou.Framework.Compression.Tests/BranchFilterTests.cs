@@ -111,9 +111,107 @@ public sealed class BranchFilterTests
         Assert.Equal(LzmaCodecTests.ReadTestData("filter-input.bin"), LzmaCodecTests.ReadAll(stream));
     }
 
+    public static TheoryData<string> XzFilters => ["x86", "arm", "armthumb", "arm64", "powerpc", "ia64", "sparc", "riscv", "delta"];
+
+    private static XzFilter GetXzFilter(string name, byte[] xzFile) => name switch
+    {
+        "x86" => XzFilter.X86,
+        "arm" => XzFilter.Arm,
+        "armthumb" => XzFilter.ArmThumb,
+        "arm64" => XzFilter.Arm64,
+        "powerpc" => XzFilter.PowerPC,
+        "ia64" => XzFilter.IA64,
+        "sparc" => XzFilter.Sparc,
+        "riscv" => XzFilter.RiscV,
+        _ => XzFilter.Delta(xzFile[16] + 1),
+    };
+
+    [Theory]
+    [MemberData(nameof(XzFilters))]
+    public void XzStream_FilterMatchesXz(string name)
+    {
+        var input = LzmaCodecTests.ReadTestData("filter-input.bin");
+        var file = LzmaCodecTests.ReadTestData($"xz-filter-{name}.xz");
+        using var output = new MemoryStream();
+        using (var stream = new XzStream(output, new XzCompressionOptions { Filters = [GetXzFilter(name, file)] }, leaveOpen: true))
+        {
+            stream.Write(input);
+        }
+
+        // The flags of the block, the ID and the properties of the filter, then the filtered data
+        var compressed = output.ToArray();
+        var flagsLength = 3 + file[15];
+        Assert.Equal(file.AsSpan(13, flagsLength).ToArray(), compressed.AsSpan(13, flagsLength).ToArray());
+        Assert.Equal(GetFilteredData(file), GetFilteredData(compressed));
+
+        output.Position = 0;
+        using var decompress = new XzStream(output, CompressionMode.Decompress);
+        Assert.Equal(input, LzmaCodecTests.ReadAll(decompress));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(100)]
+    [InlineData(256)]
+    public void Delta_RoundTrip(int distance)
+    {
+        var data = LzmaCodecTests.CreateRandom(20_000, seed: distance);
+        var expected = data.Select((value, index) => (byte)(value - (index >= distance ? data[index - distance] : 0))).ToArray();
+        foreach (var writeSize in new[] { 1, 7, 255, 4099, data.Length })
+        {
+            using var output = new MemoryStream();
+            using (var encoder = new DeltaEncoderStream(output, distance, leaveOpen: true))
+            {
+                for (var i = 0; i < data.Length; i += writeSize)
+                {
+                    encoder.Write(data.AsSpan(i, Math.Min(writeSize, data.Length - i)));
+                }
+            }
+
+            Assert.Equal(expected, output.ToArray());
+        }
+
+        using var decoder = new DeltaDecoderStream(new MemoryStream(expected), distance, leaveOpen: false);
+        Assert.Equal(data, LzmaCodecTests.ReadAll(decoder, readSize: 1000));
+    }
+
+    [Fact]
+    public async Task Delta_EveryDistance()
+    {
+        // The reads end in the middle of the vectors and of the distances
+        var data = GetDifferentialData("random");
+        data = data[..Math.Min(data.Length, 3000)];
+        foreach (var distance in Enumerable.Range(1, 40).Concat([63, 64, 65, 255, 256]))
+        {
+            var expected = data.ToArray();
+            for (var i = distance; i < expected.Length; i++)
+            {
+                expected[i] += expected[i - distance];
+            }
+
+            foreach (var readSize in (int[])[1, 15, 16, 17, 33, 100, 5000])
+            {
+                using (var decoder = new DeltaDecoderStream(new MemoryStream(data), distance, leaveOpen: false))
+                {
+                    Assert.Equal(expected, LzmaCodecTests.ReadAll(decoder, readSize));
+                }
+
+                await using var asyncDecoder = new DeltaDecoderStream(BZip2StreamTests.CreateAsyncOnlyReadStream(data, 77), distance, leaveOpen: false);
+                Assert.Equal(expected, await BZip2StreamTests.ReadAllAsync(asyncDecoder, readSize));
+            }
+        }
+    }
+
     [Fact]
     public void Delta_InvalidDistance()
     {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaEncoderStream(new MemoryStream(), 0, leaveOpen: false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaEncoderStream(new MemoryStream(), 257, leaveOpen: false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XzFilter.Delta(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XzFilter.Delta(257));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaDecoderStream(new MemoryStream(), 0, leaveOpen: false));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaDecoderStream(new MemoryStream(), 257, leaveOpen: false));
     }

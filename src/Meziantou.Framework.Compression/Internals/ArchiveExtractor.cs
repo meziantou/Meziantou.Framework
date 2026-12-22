@@ -1,9 +1,19 @@
+using System.Buffers;
+using Meziantou.Framework.Compression.Internals.IO;
+
 namespace Meziantou.Framework.Compression.Internals;
 
 /// <summary>
-/// Extracts entries under a directory, rejecting the entries whose path or link target leaves it. The times of the
-/// directories are set by <see cref="Complete"/>, once their content is written.
+/// Extracts entries under a directory, rejecting the entries whose path or link target leaves it. The permissions and the
+/// times of the directories are set by <see cref="Complete"/>, once their content is written.
 /// </summary>
+/// <remarks>
+/// The entries are extracted in order by a single thread, except by an archive that extracts the content of its files from
+/// several threads. This archive calls <see cref="Extract(ArchiveEntry)"/> for the directories, then
+/// <see cref="ExtractFile(ArchiveEntry, Func{Stream}, CancellationToken)"/>, the only method that can be called from several
+/// threads at the same time, for the files, then <see cref="Extract(ArchiveEntry)"/> for the links. No link is created
+/// while files are written, as a file could then be written through a link created after its path is checked.
+/// </remarks>
 internal sealed class ArchiveExtractor
 {
     // The paths are compared ordinally on every platform, even where the file system ignores the case: they all start
@@ -11,14 +21,43 @@ internal sealed class ArchiveExtractor
     // would accept a sibling directory of the root on a case-sensitive volume ("../OUT/evil" from "/tmp/out").
     private const StringComparison PathComparison = StringComparison.Ordinal;
 
-    private readonly string _root;
-    private readonly bool _overwrite;
-    private readonly List<(string Path, DateTimeOffset Time)> _directoryTimes = [];
+    private const int BufferSize = 81920;
 
-    public ArchiveExtractor(string destinationDirectoryName, bool overwrite)
+    // Windows follows at most 63 links in a path
+    private const int MaxLinkDepth = 63;
+
+    private const UnixFileMode OwnerPermissions = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    private readonly string _root;
+    private readonly string _rootPrefix;
+    private readonly bool _overwrite;
+    private readonly int _maxEntryCount;
+    private readonly long _maxTotalSize;
+    private readonly Func<ArchiveEntry, string?>? _entryPathSelector;
+    private readonly Lock _entryPathSelectorLock = new();
+    private readonly List<(string Path, DateTimeOffset? LastWriteTime, UnixFileMode? Permissions)> _directories = [];
+
+    // The links created as links to files, on Windows
+    private readonly List<(string Path, string Target)> _fileLinks = [];
+
+    // The paths of the extracted files, by the path that corresponds to their name in the archive (the same one, unless the
+    // paths come from the selector), or null when the archive has no hard link
+    private readonly Dictionary<string, string>? _extractedFiles;
+
+    private int _entryCount;
+    private long _totalSize;
+
+    public ArchiveExtractor(string destinationDirectoryName, ArchiveExtractionOptions options, ArchiveFormat format)
     {
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectoryName));
-        _overwrite = overwrite;
+
+        // The root of a drive or of the file system keeps its separator
+        _rootPrefix = Path.EndsInDirectorySeparator(_root) ? _root : _root + Path.DirectorySeparatorChar;
+        _overwrite = options.OverwriteFiles;
+        _maxEntryCount = options.MaxEntryCount;
+        _maxTotalSize = options.MaxTotalSize;
+        _entryPathSelector = options.EntryPathSelector;
+        _extractedFiles = format is ArchiveFormat.Tar or ArchiveFormat.Rar ? new(StringComparer.Ordinal) : null;
         Directory.CreateDirectory(_root);
     }
 
@@ -34,7 +73,6 @@ internal sealed class ArchiveExtractor
             return;
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (entry.LinkTarget is { } target)
         {
             CreateSymbolicLink(path, target);
@@ -43,16 +81,22 @@ internal sealed class ArchiveExtractor
 
         if (entry.HardLinkTarget is { } hardLinkTarget)
         {
-            CopyHardLink(entry, path, hardLinkTarget);
-            return;
+            if (!TryCreateHardLink(entry, path, hardLinkTarget, out var source))
+            {
+                ExtractFile(entry, () => OpenCopySource(source, useAsync: false), path, _overwrite, this, CancellationToken.None);
+            }
+        }
+        else
+        {
+            ExtractFile(entry, entry.Open, path, _overwrite, this, CancellationToken.None);
         }
 
-        DeleteExistingLink(path);
-        ExtractFile(entry, path, _overwrite);
+        AddExtractedFile(entry, path);
     }
 
     public async Task ExtractAsync(ArchiveEntry entry, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var path = GetDestinationPath(entry);
         if (path is null)
             return;
@@ -63,8 +107,7 @@ internal sealed class ArchiveExtractor
             return;
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (entry.LinkTarget is { } target)
+        if (await entry.GetLinkTargetAsync(cancellationToken).ConfigureAwait(false) is { } target)
         {
             CreateSymbolicLink(path, target);
             return;
@@ -72,54 +115,167 @@ internal sealed class ArchiveExtractor
 
         if (entry.HardLinkTarget is { } hardLinkTarget)
         {
-            CopyHardLink(entry, path, hardLinkTarget);
-            return;
+            if (!TryCreateHardLink(entry, path, hardLinkTarget, out var source))
+            {
+                await ExtractFileAsync(entry, _ => Task.FromResult<Stream>(OpenCopySource(source, useAsync: true)), path, _overwrite, this, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await ExtractFileAsync(entry, entry.OpenAsync, path, _overwrite, this, cancellationToken).ConfigureAwait(false);
         }
 
-        DeleteExistingLink(path);
-        await ExtractFileAsync(entry, path, _overwrite, cancellationToken).ConfigureAwait(false);
+        AddExtractedFile(entry, path);
     }
 
+    /// <summary>
+    /// Extracts an entry that is a file (neither a directory nor a link) from a stream of its content. This method can be
+    /// called from several threads at the same time, when no other method of the instance runs.
+    /// </summary>
+    public void ExtractFile(ArchiveEntry entry, Func<Stream> open, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = GetDestinationPath(entry);
+        if (path is null)
+            return;
+
+        ExtractFile(entry, open, path, _overwrite, this, cancellationToken);
+    }
+
+    /// <summary>Sets the metadata that depend on the other entries, once every entry is extracted.</summary>
     public void Complete()
     {
-        // Deepest first, so that setting the time of a directory does not change the time of its parent afterwards
-        for (var i = _directoryTimes.Count - 1; i >= 0; i--)
-        {
-            var (path, time) = _directoryTimes[i];
-            TrySetLastWriteTime(path, time, isDirectory: true);
-        }
-    }
+        // Creating a link changes the time of its directory
+        ReplaceLinksToDirectories();
 
-    public static void ExtractFile(ArchiveEntry entry, string path, bool overwrite)
-    {
-        using (var source = entry.Open())
-        using (var destination = new FileStream(path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0))
+        // Deepest first: the permissions of a directory can prevent the access to the ones it contains. The sort is stable, so
+        // the last entry of a directory wins.
+        foreach (var (path, lastWriteTime, permissions) in _directories.OrderByDescending(directory => directory.Path.AsSpan().Count(Path.DirectorySeparatorChar)))
         {
-            source.CopyTo(destination);
-        }
+            // The metadata of a link would be set on its target
+            if (!ExtractedFile.TryGetAttributes(path, out var attributes) || ExtractedFile.IsLink(path, attributes))
+                continue;
 
-        SetMetadata(entry, path);
-    }
-
-    public static async Task ExtractFileAsync(ArchiveEntry entry, string path, bool overwrite, CancellationToken cancellationToken)
-    {
-        var source = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using (source.ConfigureAwait(false))
-        {
-            var destination = new FileStream(path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, useAsync: true);
-            await using (destination.ConfigureAwait(false))
+            if (lastWriteTime is { } time)
             {
-                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                ExtractedFile.TrySetLastWriteTime(value => Directory.SetLastWriteTimeUtc(path, value), time);
+            }
+
+            if (permissions is { } mode)
+            {
+                TrySetPermissions(path, mode);
             }
         }
 
-        SetMetadata(entry, path);
+        _directories.Clear();
     }
 
-    /// <summary>Gets the full path of an entry under the root, or <see langword="null"/> for the entry of the root itself.</summary>
+    /// <summary>Extracts the content of an entry to a path that the caller chose. The content is written to the target of an existing link.</summary>
+    public static void ExtractFile(ArchiveEntry entry, string path, bool overwrite)
+    {
+        ExtractFile(entry, entry.Open, ResolveLink(path, overwrite), overwrite, extractor: null, CancellationToken.None);
+    }
+
+    /// <summary>Extracts the content of an entry to a path that the caller chose. The content is written to the target of an existing link.</summary>
+    public static Task ExtractFileAsync(ArchiveEntry entry, string path, bool overwrite, CancellationToken cancellationToken)
+    {
+        return ExtractFileAsync(entry, entry.OpenAsync, ResolveLink(path, overwrite), overwrite, extractor: null, cancellationToken);
+    }
+
+    /// <summary>Replaces the characters that Windows does not allow in the name of a file. A <c>:</c> would write to an alternate data stream of another file.</summary>
+    internal static string ReplaceInvalidWindowsCharacters(string path)
+    {
+        return string.Create(path.Length, path, static (span, path) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = path[i] is < ' ' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : path[i];
+            }
+        });
+    }
+
+    private static void ExtractFile(ArchiveEntry entry, Func<Stream> open, string path, bool overwrite, ArchiveExtractor? extractor, CancellationToken cancellationToken)
+    {
+        using var file = new ExtractedFile(entry, path, overwrite, allowDevice: extractor is null);
+        using (var source = open())
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+            try
+            {
+                var count = source.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+                var isCompleted = count < buffer.Length;
+                extractor?.AddBytes(count);
+                extractor?.CreateParentDirectory(path);
+                var destination = file.Create(isCompleted, useAsync: false);
+                destination.Write(buffer, 0, count);
+                while (!isCompleted)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    count = source.Read(buffer, 0, buffer.Length);
+                    extractor?.AddBytes(count);
+                    destination.Write(buffer, 0, count);
+                    isCompleted = count is 0;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        file.Commit();
+    }
+
+    private static async Task ExtractFileAsync(ArchiveEntry entry, Func<CancellationToken, Task<Stream>> open, string path, bool overwrite, ArchiveExtractor? extractor, CancellationToken cancellationToken)
+    {
+        using var file = new ExtractedFile(entry, path, overwrite, allowDevice: extractor is null);
+        var source = await open(cancellationToken).ConfigureAwait(false);
+        await using (source.ConfigureAwait(false))
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+            try
+            {
+                var count = await source.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+                var isCompleted = count < buffer.Length;
+                extractor?.AddBytes(count);
+                extractor?.CreateParentDirectory(path);
+                var destination = file.Create(isCompleted, useAsync: true);
+                await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                while (!isCompleted)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    count = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    extractor?.AddBytes(count);
+                    await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    isCompleted = count is 0;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        file.Commit();
+    }
+
+    /// <summary>Counts bytes before they are written. The instance can be used from several threads.</summary>
+    private void AddBytes(int count)
+    {
+        if (Interlocked.Add(ref _totalSize, count) > _maxTotalSize)
+            throw new InvalidDataException($"The content of the archive is larger than the maximum size, {_maxTotalSize} bytes.");
+    }
+
+    /// <summary>Gets the full path of an entry under the root, or <see langword="null"/> for an entry to skip or the entry of the root itself.</summary>
     private string? GetDestinationPath(ArchiveEntry entry)
     {
-        var name = entry.FullName;
+        var name = GetEntryName(entry);
+        if (name is null)
+            return null;
+
+        if (Interlocked.Increment(ref _entryCount) > _maxEntryCount)
+            throw new InvalidDataException($"The archive has more entries than the maximum, {_maxEntryCount}.");
+
         if (name.Contains('\0', StringComparison.Ordinal))
             throw new IOException($"The name of the entry '{name}' contains a null character.");
 
@@ -130,7 +286,7 @@ internal sealed class ArchiveExtractor
         if (Path.IsPathRooted(relative))
             throw new IOException($"The entry '{name}' has a rooted path, which would be extracted outside of the destination directory.");
 
-        var path = Path.GetFullPath(Path.Join(_root, relative));
+        var path = GetFullPath(relative);
 
         // The root itself, such as the "./" entry of a tar archive created from a directory
         if (string.Equals(Path.TrimEndingDirectorySeparator(path), _root, PathComparison))
@@ -141,6 +297,28 @@ internal sealed class ArchiveExtractor
 
         EnsureNoLinkInPath(path, name);
         return path;
+    }
+
+    private string? GetEntryName(ArchiveEntry entry)
+    {
+        if (_entryPathSelector is null)
+            return entry.FullName;
+
+        // The function of the caller does not have to support several threads
+        lock (_entryPathSelectorLock)
+        {
+            return _entryPathSelector(entry);
+        }
+    }
+
+    private string GetFullPath(string relativePath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            relativePath = ReplaceInvalidWindowsCharacters(relativePath);
+        }
+
+        return Path.GetFullPath(Path.Join(_root, relativePath));
     }
 
     /// <summary>
@@ -160,56 +338,140 @@ internal sealed class ArchiveExtractor
         }
     }
 
-    /// <summary>Deletes a link at the path of a file to extract, so that the file replaces the link instead of being written to its target.</summary>
-    private void DeleteExistingLink(string path)
-    {
-        if (new FileInfo(path).LinkTarget is null)
-            return;
-
-        if (!_overwrite)
-            throw new IOException($"The file '{path}' already exists.");
-
-        File.Delete(path);
-    }
-
-    private bool IsUnderRoot(string path)
-    {
-        return path.Length > _root.Length
-            && path.StartsWith(_root, PathComparison)
-            && (path[_root.Length] == Path.DirectorySeparatorChar || path[_root.Length] == Path.AltDirectorySeparatorChar);
-    }
+    private bool IsUnderRoot(string path) => path.Length > _rootPrefix.Length && path.StartsWith(_rootPrefix, PathComparison);
 
     private bool IsRootOrUnderRoot(string path)
     {
         return IsUnderRoot(path) || string.Equals(Path.TrimEndingDirectorySeparator(path), _root, PathComparison);
     }
 
+    private void CreateParentDirectory(string path)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        if (directory.Length > _root.Length)
+        {
+            Directory.CreateDirectory(directory);
+        }
+    }
+
     private void CreateDirectory(ArchiveEntry entry, string path)
     {
-        Directory.CreateDirectory(path);
-        if (entry.LastWriteTime is { } time)
+        CreateParentDirectory(path);
+        if (ExtractedFile.TryGetAttributes(path, out var attributes) && ExtractedFile.IsLink(path, attributes))
         {
-            _directoryTimes.Add((path, time));
+            // The metadata of the entry are not for the target of an existing link to a directory
+            Directory.CreateDirectory(path);
+            return;
+        }
+
+        var permissions = OperatingSystem.IsWindows() ? null : ExtractedFile.GetPermissions(entry);
+        if (!OperatingSystem.IsWindows() && permissions is { } mode)
+        {
+            // Never more accessible than at the end, but the entries of the directory can be created
+            Directory.CreateDirectory(path, mode | OwnerPermissions);
+            var currentMode = File.GetUnixFileMode(path);
+            if (!currentMode.HasFlag(OwnerPermissions))
+            {
+                TrySetPermissions(path, currentMode | OwnerPermissions);
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(path);
+        }
+
+        if (entry.LastWriteTime is not null || permissions is not null)
+        {
+            _directories.Add((path, entry.LastWriteTime, permissions));
         }
     }
 
     private void CreateSymbolicLink(string path, string target)
     {
+        if (target.Length is 0 || target.Contains('\0', StringComparison.Ordinal))
+            throw new IOException($"The symbolic link '{path}' points to an invalid path, '{target}'.");
+
         var normalizedTarget = target.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
         if (Path.IsPathRooted(normalizedTarget))
             throw new IOException($"The symbolic link '{path}' points to an absolute path, '{target}'.");
 
+        if (OperatingSystem.IsWindows())
+        {
+            // As the names of the entries it can point to
+            normalizedTarget = ReplaceInvalidWindowsCharacters(normalizedTarget);
+        }
+
+        CreateParentDirectory(path);
         EnsureLinkTargetIsUnderRoot(path, normalizedTarget, target);
 
-        if (File.Exists(path) || Directory.Exists(path))
+        var isDirectory = IsLinkToDirectory(path, normalizedTarget);
+        if (ExtractedFile.TryGetAttributes(path, out var attributes))
         {
             if (!_overwrite)
                 throw new IOException($"The file '{path}' already exists.");
 
-            File.Delete(path);
+            // EnsureLinkTargetIsUnderRoot relies on it
+            if (attributes.HasFlag(FileAttributes.Directory) && !ExtractedFile.IsLink(path, attributes))
+                throw new IOException($"The symbolic link '{path}' cannot be extracted, because a directory has the same path.");
+
+            // Ensures that a link can be created (Windows requires a privilege) before deleting the existing file
+            var temporaryPath = ExtractedFile.GetTemporaryPath(path);
+            CreateSymbolicLink(temporaryPath, normalizedTarget, isDirectory);
+            ExtractedFile.DeleteFileOrLink(temporaryPath);
+            ExtractedFile.DeleteFileOrLink(path);
         }
 
-        File.CreateSymbolicLink(path, normalizedTarget);
+        CreateSymbolicLink(path, normalizedTarget, isDirectory);
+        if (OperatingSystem.IsWindows() && !isDirectory)
+        {
+            _fileLinks.Add((path, normalizedTarget));
+        }
+    }
+
+    private static void CreateSymbolicLink(string path, string target, bool isDirectory)
+    {
+        if (isDirectory)
+        {
+            Directory.CreateSymbolicLink(path, target);
+        }
+        else
+        {
+            File.CreateSymbolicLink(path, target);
+        }
+    }
+
+    /// <summary>Windows has links to files and links to directories. The other systems do not make a difference.</summary>
+    private static bool IsLinkToDirectory(string path, string target) => OperatingSystem.IsWindows() && Directory.Exists(Path.Join(Path.GetDirectoryName(path), target));
+
+    /// <summary>
+    /// Replaces the links to files whose target is a directory that was extracted after them. Their targets do not change, so
+    /// the checks done when they were created stay valid.
+    /// </summary>
+    private void ReplaceLinksToDirectories()
+    {
+        // A link that points to another link to a directory is known as such once the other one is replaced
+        for (var depth = 0; depth < MaxLinkDepth && _fileLinks.Count > 0; depth++)
+        {
+            var count = _fileLinks.RemoveAll(link =>
+            {
+                if (!IsLinkToDirectory(link.Path, link.Target))
+                    return false;
+
+                // A later entry may have replaced the link
+                if (string.Equals(new FileInfo(link.Path).LinkTarget, link.Target, StringComparison.Ordinal))
+                {
+                    ExtractedFile.DeleteFileOrLink(link.Path);
+                    Directory.CreateSymbolicLink(link.Path, link.Target);
+                }
+
+                return true;
+            });
+
+            if (count is 0)
+                break;
+        }
+
+        _fileLinks.Clear();
     }
 
     /// <summary>
@@ -253,75 +515,126 @@ internal sealed class ArchiveExtractor
         }
     }
 
-    private void CopyHardLink(ArchiveEntry entry, string path, string target)
+    private void AddExtractedFile(ArchiveEntry entry, string path)
     {
-        var relative = target.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
-        if (relative.Length is 0 || Path.IsPathRooted(relative))
-            throw new IOException($"The hard link '{entry.FullName}' points to an invalid path, '{target}'.");
+        if (_extractedFiles is null)
+            return;
 
-        var source = Path.GetFullPath(Path.Join(_root, relative));
-        if (!IsUnderRoot(source))
-            throw new IOException($"The hard link '{entry.FullName}' points outside of the destination directory, to '{target}'.");
+        if (_entryPathSelector is null)
+        {
+            _extractedFiles[path] = path;
+        }
+        else if (!entry.FullName.Contains('\0', StringComparison.Ordinal))
+        {
+            // This path is only a key: the selector can extract an entry whose name is not valid
+            _extractedFiles[GetFullPath(entry.FullName.Replace('/', Path.DirectorySeparatorChar))] = path;
+        }
+    }
 
+    /// <summary>
+    /// Creates a hard link to a file extracted before. Returns <see langword="false"/> when the content of
+    /// <paramref name="source"/> must be copied instead: the entry is a copy, the file system does not support the links, or
+    /// the file was not created by this extraction (a change of the link would change a file that the caller had before).
+    /// </summary>
+    private bool TryCreateHardLink(ArchiveEntry entry, string path, string target, out string source)
+    {
+        source = GetHardLinkSource(entry, target, out var isExtracted);
         EnsureNoLinkInPath(source, entry.FullName);
         if (new FileInfo(source).LinkTarget is not null)
             throw new IOException($"The hard link '{entry.FullName}' points to the link '{target}'.");
 
-        DeleteExistingLink(path);
-
         if (!File.Exists(source))
             throw new IOException($"The hard link '{entry.FullName}' points to '{target}', which is not extracted before it.");
 
-        File.Copy(source, path, _overwrite);
-        SetMetadata(entry, path);
-    }
-
-    private static void SetMetadata(ArchiveEntry entry, string path)
-    {
-        if (!OperatingSystem.IsWindows() && entry.UnixFileMode is { } mode)
+        var exists = ExtractedFile.TryGetAttributes(path, out var attributes);
+        if (exists)
         {
-            // Only the permission bits: the setuid, setgid and sticky bits are not restored
-            var permissions = mode & (System.IO.UnixFileMode)0x1FF;
-            if (permissions is not System.IO.UnixFileMode.None)
-            {
-                try
-                {
-                    File.SetUnixFileMode(path, permissions);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                }
-            }
+            if (!_overwrite)
+                throw new IOException($"The file '{path}' already exists.");
+
+            if (attributes.HasFlag(FileAttributes.Directory) && !ExtractedFile.IsLink(path, attributes))
+                throw new IOException($"The hard link '{path}' cannot be extracted, because a directory has the same path.");
         }
 
-        if (entry.LastWriteTime is { } time)
-        {
-            TrySetLastWriteTime(path, time, isDirectory: false);
-        }
-    }
+        if (!isExtracted || entry.IsHardLinkTargetCopied)
+            return false;
 
-    private static void TrySetLastWriteTime(string path, DateTimeOffset time, bool isDirectory)
-    {
+        // The permissions and the time of the link are the ones of its target: they are the same file
+        CreateParentDirectory(path);
+        if (!exists)
+            return HardLink.TryCreate(path, source);
+
+        var temporaryPath = ExtractedFile.GetTemporaryPath(path);
+        if (!HardLink.TryCreate(temporaryPath, source))
+            return false;
+
         try
         {
-            if (isDirectory)
+            if (OperatingSystem.IsWindows() && ExtractedFile.IsLink(path, attributes))
             {
-                Directory.SetLastWriteTimeUtc(path, time.UtcDateTime);
+                // Windows does not replace a link to a directory
+                ExtractedFile.DeleteFileOrLink(path);
             }
-            else
-            {
-                File.SetLastWriteTimeUtc(path, time.UtcDateTime);
-            }
+
+            File.Move(temporaryPath, path, overwrite: true);
         }
-        catch (ArgumentOutOfRangeException)
+        finally
         {
-            // A time the file system cannot represent
+            // On Unix, a rename does nothing when the two paths are already links to the same file
+            ExtractedFile.TryDelete(temporaryPath);
         }
-        catch (IOException)
+
+        return true;
+    }
+
+    private string GetHardLinkSource(ArchiveEntry entry, string target, out bool isExtracted)
+    {
+        // A name of the archive, as the ones of the entries
+        var relative = target.Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+        if (relative.Length is 0 || relative.Contains('\0', StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            throw new IOException($"The hard link '{entry.FullName}' points to an invalid path, '{target}'.");
+
+        var source = GetFullPath(relative);
+        isExtracted = _extractedFiles is not null && _extractedFiles.TryGetValue(source, out _);
+        if (_entryPathSelector is not null)
         {
+            if (!isExtracted)
+                throw new IOException($"The hard link '{entry.FullName}' points to '{target}', which is not extracted before it.");
+
+            return _extractedFiles![source];
         }
-        catch (UnauthorizedAccessException)
+
+        if (!IsUnderRoot(source))
+            throw new IOException($"The hard link '{entry.FullName}' points outside of the destination directory, to '{target}'.");
+
+        return source;
+    }
+
+    private static FileStream OpenCopySource(string path, bool useAsync) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, useAsync);
+
+    /// <summary>Gets the target of an existing link that <see cref="ArchiveEntry.ExtractToFile"/> replaces the content of.</summary>
+    private static string ResolveLink(string path, bool overwrite)
+    {
+        if (!overwrite)
+            return path;
+
+        // The link is not followed to a device such as a terminal: the device is opened through the link
+        var file = new FileInfo(path);
+        return file.LinkTarget is null || ExtractedFile.IsDevicePath(path) ? path : file.ResolveLinkTarget(returnFinalTarget: true)!.FullName;
+    }
+
+    private static void TrySetPermissions(string path, UnixFileMode permissions)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        try
         {
+            File.SetUnixFileMode(path, permissions);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file system that does not support the permissions, or a directory of another user
         }
     }
 }

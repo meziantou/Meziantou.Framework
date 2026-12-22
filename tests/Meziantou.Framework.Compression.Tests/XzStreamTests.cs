@@ -245,6 +245,223 @@ public sealed class XzStreamTests
     }
 
     [Fact]
+    public void Flush_InputWhoseLastPositionsAreNotSorted()
+    {
+        using var output = new MemoryStream();
+        using (var stream = new XzStream(output, new XzCompressionOptions { Preset = 6, DictionarySize = 4096 }, leaveOpen: true))
+        {
+            stream.Write("abbbbbabaabbbbbb"u8);
+            stream.Flush();
+            stream.Write("abbbbabbababb"u8);
+        }
+
+        Assert.Equal("abbbbbabaabbbbbbabbbbabbababb"u8.ToArray(), Decompress(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(4, 1)]
+    [InlineData(6, 1)]
+    [InlineData(6, 3)]
+    [InlineData(9, 1)]
+    public void Flush_LowEntropyData(int preset, int maxDegreeOfParallelism)
+    {
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var data = LzmaCodecTests.CreateLowEntropyData(20_000, seed);
+            var options = new XzCompressionOptions { Preset = preset, DictionarySize = 1 << 20, BlockSize = seed * 2000, MaxDegreeOfParallelism = maxDegreeOfParallelism, Extreme = seed % 2 == 0 };
+            using var output = new MemoryStream();
+            using (var stream = new XzStream(output, options, leaveOpen: true))
+            {
+                LzmaCodecTests.WriteWithFlushes(stream, data, maxInterval: 500, seed, stream.Flush);
+            }
+
+            Assert.Equal(data, Decompress(output.ToArray()));
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 30_001)]
+    [InlineData(4, 30_001)]
+    public void Filters_RoundTrip(int maxDegreeOfParallelism, long blockSize)
+    {
+        byte[] data = [.. LzmaCodecTests.ReadTestData("filter-input.bin"), .. LzmaCodecTests.CreateText(100_000), .. LzmaCodecTests.ReadTestData("filter-input.bin")];
+        IReadOnlyList<XzFilter>[] filters = [[], [XzFilter.X86], [XzFilter.Delta(256)], [XzFilter.Arm64, XzFilter.Delta(4)], [XzFilter.Delta(2), XzFilter.RiscV, XzFilter.X86]];
+        foreach (var filter in filters)
+        {
+            var options = new XzCompressionOptions { Preset = 1, Filters = filter, MaxDegreeOfParallelism = maxDegreeOfParallelism, BlockSize = blockSize };
+            Assert.Equal(data, Decompress(Compress(data, options, writeSize: 7777)));
+            Assert.Empty(Decompress(Compress([], options)));
+        }
+    }
+
+    [Fact]
+    public void Filters_Flush()
+    {
+        // The branch filters keep the last bytes until they know the rest of the instruction: the data is written as a block
+        var data = LzmaCodecTests.ReadTestData("filter-input.bin");
+        IReadOnlyList<XzFilter>[] filters = [[XzFilter.X86], [XzFilter.IA64], [XzFilter.Delta(4)], [XzFilter.Delta(4), XzFilter.Arm]];
+        foreach (var filter in filters)
+        {
+            using var output = new MemoryStream();
+            using (var stream = new XzStream(output, new XzCompressionOptions { Filters = filter }, leaveOpen: true))
+            {
+                for (var i = 0; i < data.Length; i += 333)
+                {
+                    var count = Math.Min(333, data.Length - i);
+                    stream.Write(data, i, count);
+                    stream.Flush();
+
+                    using var partial = new XzStream(new MemoryStream(output.ToArray()), CompressionMode.Decompress);
+                    var buffer = new byte[i + count];
+                    partial.ReadExactly(buffer);
+                    Assert.Equal(data.AsSpan(0, i + count), buffer);
+                }
+
+                stream.Flush();
+            }
+
+            Assert.Equal(data, Decompress(output.ToArray()));
+        }
+    }
+
+    [Fact]
+    public void Filters_ImproveTheCompression()
+    {
+        #region XzStream_Filters
+        // 16-bit samples: a value is close to the previous one, 2 bytes before
+        var samples = new byte[20_000];
+        for (var i = 0; i < samples.Length; i += 2)
+        {
+            BitConverter.TryWriteBytes(samples.AsSpan(i), (short)(10_000 * Math.Sin(i / 1000.0)));
+        }
+
+        var options = new XzCompressionOptions { Filters = [XzFilter.Delta(2)] };
+        using var compressed = new MemoryStream();
+        using (var xz = new XzStream(compressed, options, leaveOpen: true))
+        {
+            xz.Write(samples);
+        }
+        #endregion
+
+        Assert.Equal(samples, Decompress(compressed.ToArray()));
+        Assert.InRange(compressed.Length, 1, Compress(samples, new XzCompressionOptions()).Length / 2);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task Async_BaseStreamWithoutSynchronousCalls(int maxDegreeOfParallelism)
+    {
+        var data = LzmaCodecTests.CreateRandom(300_000);
+        using var output = new MemoryStream();
+        await using (var stream = new XzStream(LzmaCodecTests.CreateAsyncOnlyWriteStream(output), new XzCompressionOptions { BlockSize = 70_000, MaxDegreeOfParallelism = maxDegreeOfParallelism }))
+        {
+            Assert.Equal(0, output.Length);
+            await stream.FlushAsync();
+            Assert.Equal(12, output.Length);
+            await stream.WriteAsync(data.AsMemory(0, 200_000));
+            await stream.FlushAsync();
+            Assert.InRange(output.Length, 200_000, data.Length);
+            await stream.WriteAsync(data.AsMemory(200_000));
+        }
+
+        Assert.Equal(data, Decompress(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void LargeWrite_IsCopiedToTheBaseStreamByParts(int maxDegreeOfParallelism)
+    {
+        var data = LzmaCodecTests.CreateRandom(10_000_000);
+        using var output = new LzmaCodecTests.MaxWriteLengthStream();
+        using (var stream = new XzStream(output, new XzCompressionOptions { Preset = 0, BlockSize = 500_000, MaxDegreeOfParallelism = maxDegreeOfParallelism }, leaveOpen: true))
+        {
+            stream.Write(data);
+        }
+
+        Assert.InRange(output.MaxWriteLength, 1, 1 << 20);
+        Assert.Equal(data, Decompress(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    public async Task FailedWrite_DoesNotCompleteTheData(int maxDegreeOfParallelism, bool async)
+    {
+        // The base stream works again after the error: the data must not look complete. Up to 16 compressed blocks wait for a
+        // slower one with 4 threads: there are enough blocks for the write that fails to be in the first call
+        var data = LzmaCodecTests.CreateRandom(2_500_000);
+        using var output = new FailingOnceStream(failingWrite: 3);
+        var stream = new XzStream(output, new XzCompressionOptions { Preset = 0, BlockSize = 100_000, MaxDegreeOfParallelism = maxDegreeOfParallelism }, leaveOpen: true);
+        if (async)
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await stream.WriteAsync(data));
+            await Assert.ThrowsAsync<IOException>(async () => await stream.WriteAsync(data));
+            await Assert.ThrowsAsync<IOException>(() => stream.FlushAsync());
+            await stream.DisposeAsync();
+        }
+        else
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => stream.Write(data));
+            Assert.Throws<IOException>(() => stream.Write(data));
+            Assert.Throws<IOException>(() => stream.Flush());
+            stream.Dispose();
+        }
+
+        Assert.Throws<InvalidDataException>(() => Decompress(output.ToArray()));
+    }
+
+    [Fact]
+    public async Task CanceledWrite()
+    {
+        using var output = new MemoryStream();
+        await using (var stream = new XzStream(output, CompressionMode.Compress, leaveOpen: true))
+        {
+            // A write that does not start does not change the data
+            await stream.WriteAsync(new byte[10]);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await stream.WriteAsync(new byte[10], new CancellationToken(canceled: true)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream.FlushAsync(new CancellationToken(canceled: true)));
+        }
+
+        Assert.Equal(new byte[10], Decompress(output.ToArray()));
+    }
+
+    /// <summary>A stream one of whose writes fails.</summary>
+    private sealed class FailingOnceStream(int failingWrite) : MemoryStream
+    {
+        private int _writes;
+
+        private void CountWrite()
+        {
+            if (++_writes == failingWrite)
+                throw new UnauthorizedAccessException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            CountWrite();
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            CountWrite();
+            base.Write(buffer);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            Write(buffer.Span);
+        }
+    }
+
+    [Fact]
     public void StreamProperties()
     {
         using var output = new MemoryStream();
@@ -285,6 +502,10 @@ public sealed class XzStreamTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.Check = (XzCheck)42);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = -2);
+        Assert.Throws<ArgumentNullException>(() => options.Filters = null!);
+        Assert.Throws<ArgumentException>(() => options.Filters = [null!]);
+        Assert.Throws<ArgumentException>(() => options.Filters = [XzFilter.X86, XzFilter.X86, XzFilter.X86, XzFilter.X86]);
+        Assert.Empty(options.Filters);
         Assert.Equal(1, options.MaxDegreeOfParallelism);
         Assert.Equal(6, options.Preset);
         Assert.Equal(XzCheck.Crc64, options.Check);

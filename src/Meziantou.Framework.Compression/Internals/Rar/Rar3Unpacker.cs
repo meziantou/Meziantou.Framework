@@ -20,6 +20,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
     private const int MaxPrograms = 1024;
     private const int MaxSymbolsWithoutOutput = 100_000;
 
+    // Starting a PPMd model takes much longer than decoding the 8 bytes that ask for it
+    private const int MaxModelsWithoutOutput = 100;
+
     private static readonly byte[] LengthBases = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224];
     private static readonly byte[] LengthBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5];
     private static readonly byte[] ShortBases = [0, 4, 8, 16, 32, 64, 128, 192];
@@ -43,6 +46,15 @@ internal sealed class Rar3Unpacker : RarUnpacker
     private bool _needTables;
     private int _lastProgram;
     private int _symbolsWithoutOutput;
+    private int _modelsWithoutOutput;
+    private long _lastModelPosition;
+
+    // The code of a filter, read in several times when its bytes are not buffered yet
+    private byte[] _filterCode = [];
+    private byte[] _filterProgram = [];
+    private int _filterFlags;
+    private int _filterCodeLength;
+    private int _filterCodeRead;
 
     // PPMd
     private readonly RarPpmdState _ppmd;
@@ -55,6 +67,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
     {
         _ppmd = new RarPpmdState(Input, maxMemoryUsage);
     }
+
+    /// <inheritdoc/>
+    public override long MemoryUsage => base.MemoryUsage + _ppmd.MemoryUsage;
 
     private protected override void ResetState()
     {
@@ -76,6 +91,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
     {
         _needTables = !solid || !_tablesRead;
         _symbolsWithoutOutput = 0;
+        _modelsWithoutOutput = 0;
+        _filterCodeLength = 0;
+        _filterCodeRead = 0;
     }
 
     private protected override void Decode(long limit)
@@ -93,6 +111,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
             ReadTables();
         }
 
+        if (_filterCodeRead < _filterCodeLength && (!ContinueFilter() || IsFilterQueueFull))
+            return;
+
         var position = DecodedPosition;
         var window = Window;
         var mask = WindowMask;
@@ -100,6 +121,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
         {
             while (position < limit)
             {
+                if (input.MustCheck && input.NeedsInput)
+                    break;
+
                 if (_ppmBlock)
                 {
                     // The range decoder reads ahead: the last symbols are decoded after the end of the input
@@ -121,10 +145,13 @@ internal sealed class Rar3Unpacker : RarUnpacker
                     }
 
                     position = DecodedPosition;
+                    if (_filterCodeRead < _filterCodeLength || IsFilterQueueFull)
+                        break;
+
                     continue;
                 }
 
-                if (input.IsEndOfStream)
+                if (input.MustCheck && input.IsEndOfStream)
                 {
                     FileEnded = true;
                     break;
@@ -210,7 +237,9 @@ internal sealed class Rar3Unpacker : RarUnpacker
                 else if (symbol == 257)
                 {
                     DecodedPosition = position;
-                    ReadFilterFromLz(input, position);
+                    if (!ReadFilter() || IsFilterQueueFull)
+                        break;
+
                     continue;
                 }
                 else if (symbol == 258)
@@ -244,8 +273,7 @@ internal sealed class Rar3Unpacker : RarUnpacker
 
                 _lastDistance = distance;
                 _lastLength = (uint)length;
-                CheckDistance(distance, position);
-                CopyMatch(window, mask, position, length, (int)distance);
+                CopyMatch(window, mask, position, length, distance);
                 position += length;
             }
         }
@@ -285,7 +313,7 @@ internal sealed class Rar3Unpacker : RarUnpacker
                 return false;
 
             case 3:
-                ReadFilter(_ppmd.DecodeSymbol, DecodedPosition);
+                ReadFilter();
                 return true;
 
             case 4:
@@ -319,8 +347,7 @@ internal sealed class Rar3Unpacker : RarUnpacker
 
     private void WriteMatch(int length, uint distance)
     {
-        CheckDistance(distance, DecodedPosition);
-        CopyMatch(Window, WindowMask, DecodedPosition, length, (int)distance);
+        CopyMatch(Window, WindowMask, DecodedPosition, length, distance);
         DecodedPosition += length;
     }
 
@@ -353,6 +380,15 @@ internal sealed class Rar3Unpacker : RarUnpacker
                 if (maxOrder is 1)
                     throw new InvalidDataException("The PPMd block of the compressed data is invalid.");
 
+                if (_lastModelPosition != DecodedPosition)
+                {
+                    _modelsWithoutOutput = 0;
+                }
+
+                if (++_modelsWithoutOutput > MaxModelsWithoutOutput)
+                    throw new InvalidDataException("The PPMd data of the compressed data do not produce any output.");
+
+                _lastModelPosition = DecodedPosition;
                 _ppmd.Initialize(maxOrder, (maxMegabytes + 1) << 20, resetModel: true);
                 _ppmValid = true;
             }
@@ -444,39 +480,60 @@ internal sealed class Rar3Unpacker : RarUnpacker
         _tablesRead = true;
     }
 
-    private void ReadFilterFromLz(RarBitReader input, long position)
-    {
-        ReadFilter(() => (int)input.ReadBits(8), position);
-    }
+    /// <summary>Reads a byte of the code of a filter, from the PPMd symbols or the LZ bits.</summary>
+    private int ReadFilterByte() => _ppmBlock ? _ppmd.DecodeSymbol() : (int)Input.ReadBits(8);
 
-    /// <summary>Reads the code of a filter (its flags, its length and its data) from the LZ bits or the PPMd symbols.</summary>
-    private void ReadFilter(Func<int> readByte, long position)
+    /// <summary>
+    /// Starts to read the code of a filter (its flags, its length and its data), and reads the part of it that is buffered.
+    /// Returns <see langword="false"/> when the rest must be read with <see cref="ContinueFilter"/>, before the next symbol.
+    /// </summary>
+    private bool ReadFilter()
     {
-        var flags = readByte();
+        var flags = ReadFilterByte();
         var length = (flags & 7) + 1;
         if (length is 7)
         {
-            length = readByte() + 7;
+            length = ReadFilterByte() + 7;
         }
         else if (length is 8)
         {
-            length = readByte() << 8;
-            length |= readByte();
+            length = ReadFilterByte() << 8;
+            length |= ReadFilterByte();
         }
 
         if (length is 0)
             throw new InvalidDataException("A filter of the compressed data is empty.");
 
-        var code = new byte[length];
-        for (var i = 0; i < length; i++)
+        if (_filterCode.Length < length)
         {
-            code[i] = (byte)readByte();
+            _filterCode = new byte[Math.Max(length, Math.Min(ushort.MaxValue, _filterCode.Length * 2))];
         }
 
-        ParseFilter(code, flags, position);
+        _filterFlags = flags;
+        _filterCodeLength = length;
+        _filterCodeRead = 0;
+        return ContinueFilter();
     }
 
-    private void ParseFilter(byte[] code, int flags, long position)
+    /// <summary>Reads the rest of the code of a filter, then queues it. Returns <see langword="false"/> when the input must be filled first.</summary>
+    private bool ContinueFilter()
+    {
+        while (_filterCodeRead < _filterCodeLength)
+        {
+            if (Input.NeedsInput)
+                return false;
+
+            _filterCode[_filterCodeRead++] = (byte)ReadFilterByte();
+        }
+
+        var code = _filterCode.AsSpan(0, _filterCodeLength);
+        _filterCodeLength = 0;
+        _filterCodeRead = 0;
+        ParseFilter(code, _filterFlags, DecodedPosition);
+        return true;
+    }
+
+    private void ParseFilter(ReadOnlySpan<byte> code, int flags, long position)
     {
         var reader = new RarMemoryBitReader(code);
         int programIndex;
@@ -542,7 +599,12 @@ internal sealed class Rar3Unpacker : RarUnpacker
             if (codeLength is 0 || codeLength >= 0x10000)
                 throw new InvalidDataException("A filter of the compressed data has an invalid program.");
 
-            var bytecode = new byte[codeLength];
+            if (_filterProgram.Length < codeLength)
+            {
+                _filterProgram = new byte[Math.Max((int)codeLength, Math.Min(ushort.MaxValue, _filterProgram.Length * 2))];
+            }
+
+            var bytecode = _filterProgram.AsSpan(0, (int)codeLength);
             for (var i = 0; i < bytecode.Length; i++)
             {
                 bytecode[i] = (byte)reader.ReadBits(8);
@@ -599,7 +661,7 @@ internal sealed class Rar3Unpacker : RarUnpacker
         AddFilter(filter);
     }
 
-    private static RarFilterType IdentifyProgram(byte[] bytecode)
+    private static RarFilterType IdentifyProgram(ReadOnlySpan<byte> bytecode)
     {
         byte xor = 0;
         for (var i = 1; i < bytecode.Length; i++)

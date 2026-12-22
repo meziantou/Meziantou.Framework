@@ -27,7 +27,11 @@ The archives are made by 7-Zip 26.06 (`7zz`, macOS arm64) from a directory whose
 | `deflate64.7z` | `7zz a deflate64.7z -m0=Deflate64 FILES` |
 | `delta.7z` | `7zz a delta.7z -m0=Delta:4 -m1=LZMA2 FILES` |
 | `filter-<f>.7z` | `7zz a filter-<f>.7z -m0=<F> -m1=LZMA2 app.exe hello.txt`, for `<F>` in BCJ, PPC, IA64, ARM, ARMT, SPARC, ARM64, RISCV |
+| `swap2.7z`, `swap4.7z` | `7zz a swap<n>.7z -m0=SWAP<n> -m1=LZMA2 app.exe hello.txt` |
 | `bcj2.7z` | `7zz a bcj2.7z -m0=BCJ2 -m1=LZMA -m2=LZMA -m3=LZMA -mb0:1 -mb0s1:2 -mb0s2:3 app.exe` |
+| `bcj2-encrypted.7z` | `7zz a bcj2-encrypted.7z -m0=BCJ2 -m1=LZMA -m2=LZMA -m3=LZMA -mb0:1 -mb0s1:2 -mb0s2:3 -ppassword app.exe` |
+| `no-name.7z` | `7zz a no-name.7z -si < hello.txt`: the archive has no names |
+| `backslash.7z` | `7zz a backslash.7z 'dir\file.txt'`, a file with the content of `hello.txt` whose name contains a backslash |
 | `nonsolid.7z` | `7zz a nonsolid.7z -ms=off FILES` |
 | `headers-uncompressed.7z` | `7zz a headers-uncompressed.7z -mhc=off FILES` |
 | `encrypted.7z` | `7zz a encrypted.7z -ppassword FILES` |

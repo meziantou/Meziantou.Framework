@@ -26,7 +26,8 @@ internal sealed class Rar5Unpacker : RarUnpacker
     private bool _tablesRead;
     private bool _extendedDistances;
 
-    // The current block: the bit position of its end, and the bit position from which the end must be checked
+    // The current block: the bit position of its end, and the bit position from which the end of the block or of the buffered
+    // input must be checked
     private bool _hasBlock;
     private bool _lastBlock;
     private bool _tablePresent;
@@ -59,7 +60,6 @@ internal sealed class Rar5Unpacker : RarUnpacker
         _hasBlock = false;
         _lastBlock = false;
         _blockEnd = 0;
-        _blockCheck = 0;
     }
 
     private protected override void Decode(long limit)
@@ -68,14 +68,23 @@ internal sealed class Rar5Unpacker : RarUnpacker
         var window = Window;
         var mask = WindowMask;
         var position = DecodedPosition;
+        SetBlockCheck();
         try
         {
             while (position < limit)
             {
-                if (input.BitPosition >= _blockCheck && !NextBlock())
+                if (input.BitPosition >= _blockCheck)
                 {
-                    FileEnded = true;
-                    break;
+                    if (input.NeedsInput)
+                        break;
+
+                    if (!NextBlock())
+                    {
+                        FileEnded = true;
+                        break;
+                    }
+
+                    continue;
                 }
 
                 var slot = _main.Decode(input);
@@ -132,8 +141,7 @@ internal sealed class Rar5Unpacker : RarUnpacker
                     _oldDistances[1] = _oldDistances[0];
                     _oldDistances[0] = distance;
                     _lastLength = (uint)length;
-                    CheckDistance(distance, position);
-                    CopyMatch(window, mask, position, length, (int)distance);
+                    CopyMatch(window, mask, position, length, distance);
                     position += length;
                     continue;
                 }
@@ -142,6 +150,9 @@ internal sealed class Rar5Unpacker : RarUnpacker
                 {
                     DecodedPosition = position;
                     ReadFilter(input, position);
+                    if (IsFilterQueueFull)
+                        break;
+
                     continue;
                 }
 
@@ -150,8 +161,7 @@ internal sealed class Rar5Unpacker : RarUnpacker
                     if (_lastLength is not 0)
                     {
                         var distance = _oldDistances[0];
-                        CheckDistance(distance, position);
-                        CopyMatch(window, mask, position, (int)_lastLength, (int)distance);
+                        CopyMatch(window, mask, position, (int)_lastLength, distance);
                         position += _lastLength;
                     }
 
@@ -169,8 +179,7 @@ internal sealed class Rar5Unpacker : RarUnpacker
                     _oldDistances[0] = distance;
                     var length = SlotToLength(input, _repeat.Decode(input));
                     _lastLength = (uint)length;
-                    CheckDistance(distance, position);
-                    CopyMatch(window, mask, position, length, (int)distance);
+                    CopyMatch(window, mask, position, length, distance);
                     position += length;
                 }
             }
@@ -230,38 +239,40 @@ internal sealed class Rar5Unpacker : RarUnpacker
         }
     }
 
-    /// <summary>Moves to the next block when the current one ends; returns <see langword="false"/> at the end of the last block.</summary>
+    /// <summary>Reads the header and the tables of the next block when the current one ends; returns <see langword="false"/> at the end of the last block.</summary>
     private bool NextBlock()
     {
         var input = Input;
-        while (!_hasBlock || input.BitPosition >= _blockEnd)
+        if (_hasBlock)
         {
-            if (_hasBlock && _lastBlock)
+            if (_lastBlock)
                 return false;
 
-            if (_hasBlock && input.BitPosition > _blockEnd + 64)
+            if (input.BitPosition > _blockEnd + 64)
                 throw new InvalidDataException("A block of the compressed data is longer than its declared size.");
-
-            if (!_hasBlock && input.IsEndOfStream)
-            {
-                // A file whose compressed data are empty
-                return false;
-            }
-
-            ReadBlockHeader(input);
-            if (_tablePresent)
-            {
-                ReadTables(input);
-            }
-            else if (!_tablesRead)
-            {
-                throw new InvalidDataException("A block of the compressed data has no Huffman tables.");
-            }
+        }
+        else if (input.IsEndOfStream)
+        {
+            // A file whose compressed data are empty
+            return false;
         }
 
-        _blockCheck = _blockEnd;
+        ReadBlockHeader(input);
+        if (_tablePresent)
+        {
+            ReadTables(input);
+        }
+        else if (!_tablesRead)
+        {
+            throw new InvalidDataException("A block of the compressed data has no Huffman tables.");
+        }
+
+        SetBlockCheck();
         return true;
     }
+
+    /// <summary>Sets the position from which the decoder checks whether the block ends or the input must be filled, at once.</summary>
+    private void SetBlockCheck() => _blockCheck = _hasBlock ? Math.Min(_blockEnd, Input.CheckBitPosition) : 0;
 
     private void ReadBlockHeader(RarBitReader input)
     {

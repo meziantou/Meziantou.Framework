@@ -114,6 +114,52 @@ public sealed class LZipStreamTests
     }
 
     [Fact]
+    public void Members_AreEncodedAsSeparateFiles()
+    {
+        // The encoder is reused: a member does not depend on the previous ones
+        byte[] data = [.. LzmaCodecTests.CreateText(80_000), .. LzmaCodecTests.CreateRandom(30_000), .. LzmaCodecTests.CreateText(45_000, seed: 1)];
+        var options = new LZipCompressionOptions { DictionarySize = 1 << 14 };
+        byte[] expected = [.. data.Chunk(30_000).SelectMany(chunk => Compress(chunk, options))];
+        options.MemberSize = 30_000;
+        Assert.Equal(expected, Compress(data, options, writeSize: 999));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public void Flush_LowEntropyData(int preset)
+    {
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var data = LzmaCodecTests.CreateLowEntropyData(20_000, seed);
+            using var output = new MemoryStream();
+            using (var stream = new LZipStream(output, new LZipCompressionOptions { Preset = preset, DictionarySize = 4096, MemberSize = seed * 1000 }, leaveOpen: true))
+            {
+                LzmaCodecTests.WriteWithFlushes(stream, data, maxInterval: 500, seed, stream.Flush);
+            }
+
+            Assert.Equal(data, Decompress(output.ToArray()));
+        }
+    }
+
+    [Fact]
+    public async Task Async_BaseStreamWithoutSynchronousCalls()
+    {
+        var data = LzmaCodecTests.CreateRandom(300_000);
+        using var output = new MemoryStream();
+        await using (var stream = new LZipStream(LzmaCodecTests.CreateAsyncOnlyWriteStream(output), new LZipCompressionOptions { DictionarySize = 1 << 16, MemberSize = 110_000 }))
+        {
+            Assert.Equal(0, output.Length);
+            await stream.WriteAsync(data.AsMemory(0, 200_000));
+            await stream.FlushAsync();
+            Assert.InRange(output.Length, 65_536, data.Length);
+            await stream.WriteAsync(data.AsMemory(200_000));
+        }
+
+        Assert.Equal(data, Decompress(output.ToArray()));
+    }
+
+    [Fact]
     public void DictionarySize_Coding()
     {
         Assert.Equal(1u << 12, LZipReader.DecodeDictionarySize(12));

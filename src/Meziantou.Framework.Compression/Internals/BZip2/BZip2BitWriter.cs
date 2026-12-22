@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 
 namespace Meziantou.Framework.Compression.Internals.BZip2;
 
@@ -45,6 +46,32 @@ internal sealed class BZip2BitWriter
 
     /// <summary>Removes the bits written since the call to <see cref="Save"/> that returned <paramref name="state"/>.</summary>
     public void Restore((int Length, ulong Bits, int BitCount) state) => (_length, _bits, _bitCount) = state;
+
+    /// <summary>Writes the bits of another writer, which does not change.</summary>
+    public void Append(BZip2BitWriter other)
+    {
+        var data = other._buffer.AsSpan(0, other._length);
+        while (data.Length >= sizeof(uint))
+        {
+            Write(32, BinaryPrimitives.ReadUInt32BigEndian(data));
+            data = data[sizeof(uint)..];
+        }
+
+        foreach (var value in data)
+        {
+            Write(8, value);
+        }
+
+        Write(other._bitCount, (uint)other._bits);
+    }
+
+    /// <summary>Removes all the bits.</summary>
+    public void Clear()
+    {
+        _length = 0;
+        _bits = 0;
+        _bitCount = 0;
+    }
 
     /// <summary>Writes the whole bytes to <paramref name="output"/>; the bits of an incomplete byte stay in the writer.</summary>
     public void WriteTo(Stream output)

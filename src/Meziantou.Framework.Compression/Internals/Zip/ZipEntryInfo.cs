@@ -50,7 +50,18 @@ internal sealed class ZipEntryInfo
 
     public long LocalHeaderOffset { get; set; }
 
+    /// <summary>Gets or sets the position of the next local header, which the compressed data cannot reach.</summary>
+    public long MaxDataEnd { get; set; } = long.MaxValue;
+
     public uint DiskNumber { get; set; }
+
+    /// <summary>Checks that the compressed data end before the next entry: the lengths of the local header, which are only read with the content, can move them into it.</summary>
+    /// <exception cref="InvalidDataException">The entry shares data with the next one.</exception>
+    public void ThrowIfOverlapping(long dataStart)
+    {
+        if (CompressedSize > MaxDataEnd - dataStart)
+            throw new InvalidDataException($"The zip entry '{FullName}' overlaps the next one: the archive is corrupted or malicious.");
+    }
 
     public int ExternalAttributes { get; set; }
 

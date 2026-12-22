@@ -7,6 +7,8 @@ namespace Meziantou.Framework.Compression.Internals.BZip2;
 /// <summary>The constants of the bzip2 format, and its CRC-32 (the polynomial 0x04C11DB7, most significant bit first).</summary>
 internal static class BZip2Constants
 {
+    /// <summary>The length of the header of a stream: "BZh" and the size of the blocks.</summary>
+    public const int StreamHeaderLength = 4;
     public const int BlockSizeUnit = 100_000;
     public const int MaxGroups = 6;
     public const int MinGroups = 2;

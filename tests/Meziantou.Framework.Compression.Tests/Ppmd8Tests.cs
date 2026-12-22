@@ -64,6 +64,21 @@ public sealed class Ppmd8Tests
         Assert.Equal(expected, result.ToArray());
     }
 
+    [Theory]
+    [InlineData("text-o8.ppmd8", "text", 1)]
+    [InlineData("ab-o16-cutoff.ppmd8", "two-letters", 100)]
+    [InlineData("ab-o16-restart.ppmd8", "two-letters", 0)]
+    public async Task Decode_AsyncOnlyStream(string fileName, string kind, int maxReadLength)
+    {
+        var (order, memorySize, restoreMethod, packed) = ReadFixture(fileName);
+        var expected = CreateData(kind);
+        foreach (var outputLength in (long[])[-1, expected.Length])
+        {
+            await using var decoder = new Ppmd8DecoderStream(BZip2StreamTests.CreateAsyncOnlyReadStream(packed, maxReadLength), order, memorySize, restoreMethod, outputLength, maxMemoryUsage: 1 << 30, leaveOpen: false);
+            Assert.Equal(expected, await BZip2StreamTests.ReadAllAsync(decoder));
+        }
+    }
+
     [Fact]
     public void Decode_LongerThanTheData()
     {
@@ -143,6 +158,51 @@ public sealed class Ppmd8Tests
         var packed = Encode(data, order, memorySize, restoreMethod);
         Assert.Equal(data, Decode(packed, order, memorySize, restoreMethod, data.Length));
         Assert.Equal(data, Decode(packed, order, memorySize, restoreMethod, outputLength: -1));
+    }
+
+    [Theory]
+    [InlineData("random", 2)]
+    [InlineData("random", 16)]
+    [InlineData("two-letters", 16)]
+    [InlineData("text", 8)]
+    public void Encode_SmallestMemory_CutOff_RoundTrip(string kind, int order)
+    {
+        // The contexts that are never cut off can fill such a small memory: the model restarts
+        const uint MemorySize = Ppmd8Model.MinMemorySize;
+        var data = CreateData(kind);
+        var packed = Encode(data, order, MemorySize, Ppmd8Model.RestoreMethodCutOff);
+        Assert.Equal(data, Decode(packed, order, MemorySize, Ppmd8Model.RestoreMethodCutOff, data.Length));
+    }
+
+    [Fact]
+    public void MemoryPool_SameResultAsNewMemory()
+    {
+        var pool = new PpmdMemoryPool();
+        foreach (var (kind, order, memorySize, restoreMethod) in ((string, int, uint, int)[])[("text", 8, 1 << 20, 0), ("two-letters", 16, 1 << 16, 1), ("random", 16, 1 << 18, 0), ("two-letters", 5, 1 << 17, 1)])
+        {
+            var data = CreateData(kind);
+            using var output = new MemoryStream();
+            using (var encoder = new Ppmd8EncoderStream(output, order, memorySize, restoreMethod, leaveOpen: true, pool))
+            {
+                encoder.Write(data);
+            }
+
+            Assert.Equal(Encode(data, order, memorySize, restoreMethod), output.ToArray());
+            using var decoder = new Ppmd8DecoderStream(new MemoryStream(output.ToArray()), order, memorySize, restoreMethod, data.Length, maxMemoryUsage: 1 << 20, leaveOpen: false, pool);
+            Assert.Equal(data, LzmaCodecTests.ReadAll(decoder));
+        }
+    }
+
+    [Fact]
+    public void Encode_WriteFails_DoesNotFinishTheStream()
+    {
+        using var output = new MemoryStream();
+        var encoder = new Ppmd8EncoderStream(new BZip2StreamTests.FailOnceStream(output, failingWrite: 0), 6, 1 << 16, Ppmd8Model.RestoreMethodRestart, leaveOpen: true);
+        Assert.Throws<IOException>(() => encoder.Write(Ppmd7Tests.CreateRandomData(30_000, seed: 2)));
+        Assert.Throws<IOException>(() => encoder.Flush());
+        var length = output.Length;
+        encoder.Dispose();
+        Assert.Equal(length, output.Length);
     }
 
     [Fact]

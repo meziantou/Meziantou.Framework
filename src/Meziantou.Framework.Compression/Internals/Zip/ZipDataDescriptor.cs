@@ -11,8 +11,14 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ZipDataDescriptor(uint Crc, long CompressedSize, long UncompressedSize)
 {
-    /// <summary>The longest descriptor (a signature and 64-bit sizes) and the signature that follows it.</summary>
-    public const int MaxLookahead = 4 + 4 + 16 + 4;
+    /// <summary>The length of the shortest descriptor: no signature, and 32-bit sizes.</summary>
+    public const int MinLength = 4 + 8;
+
+    /// <summary>The length of the longest descriptor: a signature, and 64-bit sizes.</summary>
+    public const int MaxLength = 4 + 4 + 16;
+
+    /// <summary>The longest descriptor and the signature that follows it.</summary>
+    public const int MaxLookahead = MaxLength + 4;
 
     /// <summary>
     /// Matches a data descriptor at the start of <paramref name="data"/>, for a content of <paramref name="compressedSize"/>

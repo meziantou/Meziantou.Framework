@@ -1,4 +1,3 @@
-using System.Formats.Tar;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Tar;
@@ -6,29 +5,25 @@ namespace Meziantou.Framework.Compression.Internals.Tar;
 /// <summary>Reads a tar archive forward only, from a stream that may be compressed and not seekable.</summary>
 internal sealed class TarForwardReader : ArchiveReader
 {
+    private const int DrainBufferLength = 64 * 1024;
+
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
-    private readonly TarReader _reader;
-#if !NET11_0_OR_GREATER
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A view of _stream, which holds no resource of its own")]
-    private readonly TarHeaderCheckingStream _headerChecker;
-#endif
-    private TarEntry? _current;
+    private readonly TarHeaderReader _reader;
+    private readonly List<NonClosingStream> _openStreams = [];
     private int _generation;
 
-    public TarForwardReader(Stream stream, bool leaveOpen, CompressionFormat compressionFormat)
+    /// <param name="stream">The archive, decompressed.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the reader is disposed.</param>
+    /// <param name="compressionFormat">The compression of the archive.</param>
+    /// <param name="options">The options to read the archive.</param>
+    public TarForwardReader(Stream stream, bool leaveOpen, CompressionFormat compressionFormat, ArchiveReaderOptions options)
+        : base(options)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
         CompressionFormat = compressionFormat;
-#if NET11_0_OR_GREATER
-        _reader = new TarReader(stream, leaveOpen: true);
-#else
-        // The reader of .NET 10 allocates the content of a metadata entry before reading it, whatever its size. The headers
-        // are checked while the reader reads them: the content of the entries is read between two of them.
-        _headerChecker = new TarHeaderCheckingStream(stream) { IsReadingHeaders = false };
-        _reader = new TarReader(_headerChecker, leaveOpen: true);
-#endif
+        _reader = new TarHeaderReader(stream, options.MaxMemoryUsage);
     }
 
     public override ArchiveFormat Format => ArchiveFormat.Tar;
@@ -37,150 +32,77 @@ internal sealed class TarForwardReader : ArchiveReader
 
     private protected override ArchiveEntry? ReadNextEntry()
     {
-        while (true)
+        InvalidateOpenStreams();
+        var header = _reader.ReadNext();
+        if (header is not null)
+            return CreateEntry(header);
+
+        // The checksum of the compressed data is after the end of the archive: tar has no checksum of the contents, so
+        // the data are read to their end to check it
+        if (CompressionFormat is not CompressionFormat.None)
         {
-            _generation++;
-            try
+            var buffer = new byte[DrainBufferLength];
+            while (_stream.Read(buffer, 0, buffer.Length) > 0)
             {
-#if NET11_0_OR_GREATER
-                _current = _reader.GetNextEntry(copyData: false);
-#else
-                // On a stream that is not seekable, the reader skips the rest of the content of the previous entry by reading
-                // it, by blocks that can be one record: the content is skipped before the headers are checked
-                if (!_stream.CanSeek && _current?.DataStream is { } data)
-                {
-                    data.CopyTo(Stream.Null);
-                }
-
-                _headerChecker.IsReadingHeaders = true;
-                try
-                {
-                    _current = _reader.GetNextEntry(copyData: false);
-                }
-                finally
-                {
-                    _headerChecker.IsReadingHeaders = false;
-                }
-#endif
             }
-            catch (FormatException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (ObjectDisposedException)
-            {
-                throw;
-            }
-            catch (InvalidOperationException ex)
-            {
-                // An extended attributes header larger than allowed, or a time (mtime, atime, ctime) out of the range of a date (fuzz regressions)
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (OverflowException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (ArgumentOutOfRangeException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (EndOfStreamException ex)
-            {
-                throw new InvalidDataException("The tar archive is truncated.", ex);
-            }
-
-            if (_current is null)
-                return null;
-
-            var generation = _generation;
-            var current = _current;
-            var adapter = TarEntryAdapter.Create(current, _ => Open(current, generation));
-            if (adapter is not null)
-                return adapter;
         }
+
+        return null;
     }
 
     private protected override async ValueTask<ArchiveEntry?> ReadNextEntryAsync(CancellationToken cancellationToken)
     {
-        while (true)
+        InvalidateOpenStreams();
+        var header = await _reader.ReadNextAsync(cancellationToken).ConfigureAwait(false);
+        if (header is not null)
+            return CreateEntry(header);
+
+        if (CompressionFormat is not CompressionFormat.None)
         {
-            _generation++;
-            try
+            var buffer = new byte[DrainBufferLength];
+            while (await _stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) > 0)
             {
-#if NET11_0_OR_GREATER
-                _current = await _reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false);
-#else
-                if (!_stream.CanSeek && _current?.DataStream is { } data)
-                {
-                    await data.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
-                }
-
-                _headerChecker.IsReadingHeaders = true;
-                try
-                {
-                    _current = await _reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    _headerChecker.IsReadingHeaders = false;
-                }
-#endif
             }
-            catch (FormatException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (ObjectDisposedException)
-            {
-                throw;
-            }
-            catch (InvalidOperationException ex)
-            {
-                // An extended attributes header larger than allowed, or a time (mtime, atime, ctime) out of the range of a date (fuzz regressions)
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (OverflowException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (ArgumentOutOfRangeException ex)
-            {
-                throw new InvalidDataException("The tar archive is corrupted.", ex);
-            }
-            catch (EndOfStreamException ex)
-            {
-                throw new InvalidDataException("The tar archive is truncated.", ex);
-            }
-
-            if (_current is null)
-                return null;
-
-            var generation = _generation;
-            var current = _current;
-            var adapter = TarEntryAdapter.Create(current, _ => Open(current, generation));
-            if (adapter is not null)
-                return adapter;
         }
+
+        return null;
     }
 
-    private Stream Open(TarEntry entry, int generation)
+    private TarEntryAdapter CreateEntry(TarEntryHeader header)
+    {
+        var generation = _generation;
+        return new TarEntryAdapter(header, header => Open(header, generation));
+    }
+
+    private ChecksumVerifyingStream Open(TarEntryHeader header, int generation)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (generation != _generation)
             throw new InvalidOperationException("The reader moved past this entry: its content can no longer be read.");
 
-        if (entry.DataStream is not { } data)
-            return TarEntryAdapter.EmptyStream();
+        // The archive may be truncated: the length of the content is checked
+        var content = new NonClosingStream(_reader.OpenCurrentContent());
+        _openStreams.Add(content);
+        return new ChecksumVerifyingStream(content, header.Length, expectedCrc: null, encrypted: false);
+    }
 
-        // The content stream of TarReader ends with the archive stream, without an error, when the archive is truncated
-        return new ChecksumVerifyingStream(new NonClosingStream(data), entry.Length, expectedCrc: null, encrypted: false);
+    /// <summary>The streams of the current entry read the stream of the archive, which moves to the next entry.</summary>
+    private void InvalidateOpenStreams()
+    {
+        _generation++;
+        foreach (var stream in _openStreams)
+        {
+            stream.Dispose();
+        }
+
+        _openStreams.Clear();
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            _reader.Dispose();
+            InvalidateOpenStreams();
             if (!_leaveOpen)
             {
                 _stream.Dispose();
@@ -188,5 +110,16 @@ internal sealed class TarForwardReader : ArchiveReader
         }
 
         base.Dispose(disposing);
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        InvalidateOpenStreams();
+        if (!_leaveOpen)
+        {
+            await _stream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 }

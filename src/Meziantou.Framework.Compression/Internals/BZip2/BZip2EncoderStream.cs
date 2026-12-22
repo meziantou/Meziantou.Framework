@@ -1,46 +1,65 @@
-using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Hashing;
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.BZip2;
 
 /// <summary>
 /// Encodes bzip2 data, as bzip2 does: the runs of 4 to 255 equal bytes are shortened, the blocks are compressed by
-/// <see cref="BZip2BlockCompressor"/>, and the stream ends with its combined CRC when the encoder is disposed.
+/// <see cref="BZip2BlockEncoder"/>, and the stream ends with its combined CRC when the encoder is disposed.
 /// </summary>
+/// <remarks>
+/// The blocks can be compressed on several threads. They are written in their order, by the thread that writes to the encoder,
+/// and the output does not depend on the number of threads.
+/// </remarks>
+[SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The constructor does not enable the workers on the browser")]
 internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
 {
-    // As 7-Zip, the smaller blocks are not split
-    private const int MinSplitLength = 1024;
+    // The tables of the compression of a block of 100 kB: 4 bytes per position for the suffix array, as many for its temporary
+    // arrays, 2 for the text, 2 for the symbols, and 1 for the last column. The size is doubled for the periodic blocks.
+    private const int MemoryPerBlockSizeUnit = 2 * 13 * BZip2Constants.BlockSizeUnit;
 
     private readonly Stream _output;
     private readonly bool _leaveOpen;
     private readonly int _blockSize100k;
     private readonly bool _randomize;
     private readonly int _passes;
-    private byte[] _block;
     private readonly int _maxBlockLength;
     private readonly BZip2BitWriter _writer = new();
-    private readonly BZip2BlockCompressor _compressor = new();
-    private int _blockLength;
     private readonly Crc32 _blockCrc = new(BZip2Constants.CrcParameters);
-    private readonly Crc32 _partCrc = new(BZip2Constants.CrcParameters);
+    private BZip2Block _block;
     private uint _streamCrc;
     private int _runByte = -1;
     private int _runLength;
     private bool _headerWritten;
+    private ExceptionDispatchInfo? _failure;
     private bool _disposed;
+
+    // The number of threads that compress blocks: the calling thread is one of them when it waits for a block
+    private readonly int _maxThreads;
+
+    /// <summary>The blocks not written yet, in their order. Only the calling thread uses it.</summary>
+    private readonly Queue<BZip2Block> _pending = new();
+
+    /// <summary>The blocks to fill again. Only the calling thread uses it.</summary>
+    private readonly Stack<BZip2Block> _freeBlocks = new();
+
+    /// <summary>Protects the fields below, and <see cref="BZip2Block.IsCompleted"/>. It is pulsed when a block is compressed.</summary>
+    private readonly object _lock = new();
+    private readonly Queue<BZip2Block> _waiting = new();
+    private readonly Stack<BZip2BlockEncoder> _encoders = new();
+    private readonly List<Task> _workers = [];
+    private int _activeWorkers;
 
     /// <param name="output">The stream the compressed data are written to.</param>
     /// <param name="blockSize100k">The size of the blocks, in hundreds of kB (1 to 9).</param>
     /// <param name="leaveOpen">Whether <paramref name="output"/> stays open when the encoder is disposed.</param>
     /// <param name="randomize">Whether the blocks are randomized as bzip2 0.9.0 did (to test the decoders).</param>
-    /// <param name="passes">
-    /// The number of passes of 7-Zip. From 2, the blocks are compressed with every number of Huffman tables, and also as two
-    /// halves with one pass less: the smallest result is kept.
-    /// </param>
-    public BZip2EncoderStream(Stream output, int blockSize100k, bool leaveOpen, bool randomize = false, int passes = 1)
+    /// <param name="passes">The number of passes of 7-Zip (see <see cref="BZip2BlockEncoder"/>).</param>
+    /// <param name="maxDegreeOfParallelism">The maximum number of threads that compress blocks, or -1 for the number of processors.</param>
+    public BZip2EncoderStream(Stream output, int blockSize100k, bool leaveOpen, bool randomize = false, int passes = 1, int maxDegreeOfParallelism = 1)
     {
         // The blocks are randomized before they are split
         if (randomize && passes > 1)
@@ -51,19 +70,49 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
         _blockSize100k = blockSize100k;
         _randomize = randomize;
         _passes = passes;
-
-        // The rented array can be longer than the block
-        var blockSize = blockSize100k * BZip2Constants.BlockSizeUnit;
-        _block = ArrayPool<byte>.Shared.Rent(blockSize);
+        _maxThreads = GetThreadCount(maxDegreeOfParallelism, blockSize100k);
 
         // As bzip2, the block ends when it has fewer than 19 free bytes: a run takes at most 5 bytes
+        var blockSize = blockSize100k * BZip2Constants.BlockSizeUnit;
         _maxBlockLength = blockSize - 19;
+        _block = new BZip2Block(blockSize);
     }
+
+    /// <summary>Limits the number of threads to the ones whose tables fit in about half of the memory available to the process, but at least 1.</summary>
+    private static int GetThreadCount(int maxDegreeOfParallelism, int blockSize100k)
+    {
+        if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
+            return 1;
+
+        var threads = maxDegreeOfParallelism is -1 ? Environment.ProcessorCount : maxDegreeOfParallelism;
+        if (threads <= 1)
+            return 1;
+
+        var maxThreads = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2 / (MemoryPerBlockSizeUnit * blockSize100k);
+        return (int)Math.Clamp(maxThreads, 1, threads);
+    }
+
+    /// <summary>Gets the maximum number of threads that compress blocks, including the calling thread.</summary>
+    public int MaxThreads => _maxThreads;
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _failure?.Throw();
+        try
+        {
+            WriteCore(buffer);
+        }
+        catch (Exception ex)
+        {
+            // The output may contain a part of a block, and the encoder does not know which one: the stream cannot be finished
+            _failure = ExceptionDispatchInfo.Capture(ex);
+            throw;
+        }
+    }
 
+    private void WriteCore(ReadOnlySpan<byte> buffer)
+    {
         // A block holds consecutive bytes of the input, and the run in progress at the end of a call goes to the block in progress
         // (a block ends only after a run is added): the CRC of the block is computed on the input, which is faster than per run
         var hashed = 0;
@@ -81,12 +130,12 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
             if (runByte >= 0)
             {
                 AddRun((byte)runByte, runLength);
-                if (_blockLength >= _maxBlockLength)
+                if (_block.Length >= _maxBlockLength)
                 {
                     // The block ends with the run that ends before this byte
                     _blockCrc.Append(buffer[hashed..i]);
                     hashed = i;
-                    CompressBlock();
+                    EndBlock(isLast: false);
                 }
             }
 
@@ -99,118 +148,173 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
         _runLength = runLength;
     }
 
+    /// <summary>Writes the blocks that are full. The block in progress ends when it is full, or when the encoder is disposed.</summary>
+    public override void Flush()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _failure?.Throw();
+        try
+        {
+            WriteBlocks(waitForAll: true);
+            _output.Flush();
+        }
+        catch (Exception ex)
+        {
+            _failure = ExceptionDispatchInfo.Capture(ex);
+            throw;
+        }
+    }
+
     private void AddRun(byte value, int length)
     {
         var block = _block;
+        var data = block.Data;
         if (length < 4)
         {
-            block.AsSpan(_blockLength, length).Fill(value);
-            _blockLength += length;
+            data.AsSpan(block.Length, length).Fill(value);
+            block.Length += length;
             return;
         }
 
-        block.AsSpan(_blockLength, 4).Fill(value);
-        block[_blockLength + 4] = (byte)(length - 4);
-        _blockLength += 5;
+        data.AsSpan(block.Length, 4).Fill(value);
+        data[block.Length + 4] = (byte)(length - 4);
+        block.Length += 5;
     }
 
-    private void CompressBlock()
+    private void EndBlock(bool isLast)
     {
-        WriteHeader();
-        if (_blockLength is 0)
+        var block = _block;
+        if (block.Length is 0)
             return;
 
-        var crc = _blockCrc.GetCurrentHashAsUInt32();
-        if (_randomize)
-        {
-            Randomize();
-        }
-
-        CompressBlock(_block.AsSpan(0, _blockLength), crc, _passes);
-        _writer.WriteTo(_output);
-        _blockLength = 0;
+        block.Crc = _blockCrc.GetCurrentHashAsUInt32();
         _blockCrc.Reset();
-    }
-
-    /// <summary>Compresses a part of the block as one block, or as several ones when they are smaller.</summary>
-    private void CompressBlock(ReadOnlySpan<byte> block, uint crc, int passes)
-    {
-        var splitSize = long.MaxValue;
-        var streamCrc = _streamCrc;
-        var start = _writer.Save();
-        if (passes > 1 && block.Length >= MinSplitLength && FindSplit(block) is var split && split < block.Length)
+        if (_maxThreads is 1 || (isLast && _pending.Count is 0))
         {
-            CompressBlock(block[..split], ComputeCrc(block[..split]), passes - 1);
-            CompressBlock(block[split..], ComputeCrc(block[split..]), passes - 1);
-            splitSize = _writer.GetBitCountSince(start);
-        }
-
-        if (_compressor.Analyze(block, optimizeTableCount: _passes > 1) >= splitSize)
+            // There is no other block to compress at the same time
+            Compress(block);
+            WriteBlock(block);
+            block.Reset();
             return;
-
-        _writer.Restore(start);
-        _streamCrc = BitOperations.RotateLeft(streamCrc, 1) ^ crc;
-        _compressor.Write(crc, _randomize, _writer);
-    }
-
-    /// <summary>Finds where the second half of a block can start: not inside a run, nor between a run and its length.</summary>
-    private static int FindSplit(ReadOnlySpan<byte> block)
-    {
-        var split = block.Length / 2;
-        while (split < block.Length && (block[split] == block[split - 1] || block[split - 1] == block[split - 2]))
-        {
-            split++;
         }
 
-        return split;
-    }
-
-    /// <summary>Computes the CRC of the bytes a block decompresses to, whose runs of 4 bytes are followed by the number of bytes to repeat.</summary>
-    private uint ComputeCrc(ReadOnlySpan<byte> block)
-    {
-        _partCrc.Reset();
-        var hashed = 0;
-        var runLength = 1;
-        Span<byte> run = stackalloc byte[byte.MaxValue];
-        for (var i = 1; i < block.Length; i++)
+        _pending.Enqueue(block);
+        _block = _freeBlocks.TryPop(out var free) ? free : new BZip2Block(_blockSize100k * BZip2Constants.BlockSizeUnit);
+        lock (_lock)
         {
-            runLength = block[i] == block[i - 1] ? runLength + 1 : 1;
-            if (runLength is 4)
-            {
-                _partCrc.Append(block[hashed..(i + 1)]);
-                i++;
-                run[..block[i]].Fill(block[i - 1]);
-                _partCrc.Append(run[..block[i]]);
-                hashed = i + 1;
+            _waiting.Enqueue(block);
 
-                // The next byte starts a run, even when it is equal to the length
-                i++;
-                runLength = 1;
+            // The calling thread fills the next blocks, then compresses blocks too when it must wait
+            if (_activeWorkers < _maxThreads - 1)
+            {
+                _activeWorkers++;
+                _workers.RemoveAll(static task => task.IsCompleted);
+                _workers.Add(Task.Run(RunWorker));
             }
         }
 
-        _partCrc.Append(block[hashed..]);
-        return _partCrc.GetCurrentHashAsUInt32();
+        WriteBlocks(waitForAll: false);
     }
 
-    private void Randomize()
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReleaseBlocks disposes the blocks")]
+    private void RunWorker()
     {
-        var countdown = 0;
-        var index = 0;
-        for (var i = 0; i < _blockLength; i++)
+        while (true)
         {
-            if (countdown is 0)
+            BZip2Block? block;
+            lock (_lock)
             {
-                countdown = BZip2Constants.RandomNumbers[index];
-                index = (index + 1) & 511;
+                if (!_waiting.TryDequeue(out block))
+                {
+                    _activeWorkers--;
+                    return;
+                }
             }
 
-            countdown--;
-            if (countdown is 1)
-            {
-                _block[i] ^= 1;
-            }
+            Compress(block);
         }
+    }
+
+    private void Compress(BZip2Block block)
+    {
+        BZip2BlockEncoder? encoder;
+        lock (_lock)
+        {
+            _encoders.TryPop(out encoder);
+        }
+
+        try
+        {
+            encoder ??= new BZip2BlockEncoder(_randomize, _passes);
+            encoder.Encode(block);
+        }
+        catch (Exception ex)
+        {
+            block.Exception = ExceptionDispatchInfo.Capture(ex);
+        }
+
+        lock (_lock)
+        {
+            if (encoder is not null)
+            {
+                _encoders.Push(encoder);
+            }
+
+            block.IsCompleted = true;
+            Monitor.PulseAll(_lock);
+        }
+    }
+
+    /// <summary>
+    /// Writes the first blocks that are compressed. When there are too many pending blocks, or when all of them must be written,
+    /// the calling thread compresses the blocks that wait, then waits for the workers.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReleaseBlocks disposes the blocks")]
+    private void WriteBlocks(bool waitForAll)
+    {
+        while (_pending.TryPeek(out var block))
+        {
+            BZip2Block? next = null;
+            lock (_lock)
+            {
+                if (!block.IsCompleted)
+                {
+                    // A block per thread, and as many blocks that wait for a thread or for a previous block
+                    if (!waitForAll && _pending.Count < _maxThreads * 2)
+                        return;
+
+                    if (!_waiting.TryDequeue(out next))
+                    {
+                        Monitor.Wait(_lock);
+                        continue;
+                    }
+                }
+            }
+
+            if (next is not null)
+            {
+                Compress(next);
+                continue;
+            }
+
+            _pending.Dequeue();
+            _freeBlocks.Push(block);
+            WriteBlock(block);
+            block.Reset();
+        }
+    }
+
+    private void WriteBlock(BZip2Block block)
+    {
+        block.Exception?.Throw();
+        WriteHeader();
+        foreach (var crc in block.OutputCrcs)
+        {
+            _streamCrc = BitOperations.RotateLeft(_streamCrc, 1) ^ crc;
+        }
+
+        _writer.Append(block.Output);
+        _writer.WriteTo(_output);
     }
 
     private void WriteHeader()
@@ -225,6 +329,24 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
         _writer.Write(8, (uint)('0' + _blockSize100k));
     }
 
+    private void Finish()
+    {
+        if (_runByte >= 0)
+        {
+            AddRun((byte)_runByte, _runLength);
+            _runByte = -1;
+        }
+
+        EndBlock(isLast: true);
+        WriteBlocks(waitForAll: true);
+        WriteHeader();
+        _writer.Write(24, (uint)(BZip2Constants.EndOfStreamMagic >> 24));
+        _writer.Write(24, (uint)(BZip2Constants.EndOfStreamMagic & 0xFFFFFF));
+        _writer.Write(32, _streamCrc);
+        _writer.WriteFinalTo(_output);
+        _output.Flush();
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_disposed)
@@ -232,24 +354,15 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
             _disposed = true;
             try
             {
-                if (_runByte >= 0)
+                // After a failure, the output misses data: the end of the stream would make it look valid
+                if (_failure is null)
                 {
-                    AddRun((byte)_runByte, _runLength);
-                    _runByte = -1;
+                    Finish();
                 }
-
-                CompressBlock();
-                _writer.Write(24, (uint)(BZip2Constants.EndOfStreamMagic >> 24));
-                _writer.Write(24, (uint)(BZip2Constants.EndOfStreamMagic & 0xFFFFFF));
-                _writer.Write(32, _streamCrc);
-                _writer.WriteFinalTo(_output);
-                _output.Flush();
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(_block);
-                _block = [];
-                _writer.Release();
+                ReleaseBlocks();
                 if (!_leaveOpen)
                 {
                     _output.Dispose();
@@ -259,5 +372,28 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
 
         _disposed = true;
         base.Dispose(disposing);
+    }
+
+    private void ReleaseBlocks()
+    {
+        lock (_lock)
+        {
+            _waiting.Clear();
+        }
+
+        // The workers use the blocks
+        Task.WaitAll(_workers);
+        _block.Dispose();
+        foreach (var block in _pending)
+        {
+            block.Dispose();
+        }
+
+        foreach (var block in _freeBlocks)
+        {
+            block.Dispose();
+        }
+
+        _writer.Release();
     }
 }

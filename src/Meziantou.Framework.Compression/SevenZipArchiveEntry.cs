@@ -100,23 +100,53 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         }
     }
 
-    /// <summary>Gets the target of a symbolic link (an entry whose Unix mode is a link: its content is the target), or <see langword="null"/>.</summary>
+    /// <summary>
+    /// Gets the target of a symbolic link, or <see langword="null"/>. It is the content of an entry whose Unix mode is a link,
+    /// or it is read from the reparse data of a link archived on Windows: a symbolic link or a junction, whose
+    /// <c>\</c> separators are returned as <c>/</c>.
+    /// </summary>
     public override string? LinkTarget
     {
         get
         {
-            if (!IsSymbolicLink)
-                return null;
-
-            if (!_linkTargetRead && !IsNew)
+            if (!_linkTargetRead && !IsNew && MayBeLink)
             {
-                _linkTarget = ReadLinkTarget();
-                _linkTargetRead = true;
+                using var stream = Archive.OpenRead(this);
+                var content = new byte[Item.Size];
+                stream.ReadExactly(content);
+                SetLinkTarget(content);
             }
 
             return _linkTarget;
         }
     }
+
+    internal override async ValueTask<string?> GetLinkTargetAsync(CancellationToken cancellationToken)
+    {
+        if (!_linkTargetRead && !IsNew && MayBeLink)
+        {
+            var stream = await Archive.OpenReadAsync(this, cancellationToken).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                var content = new byte[Item.Size];
+                await stream.ReadExactlyAsync(content, cancellationToken).ConfigureAwait(false);
+                SetLinkTarget(content);
+            }
+        }
+
+        return _linkTarget;
+    }
+
+    /// <summary>Gets a value indicating whether the content of the entry can be the target of a link.</summary>
+    private bool MayBeLink => Item.HasStream && ((IsSymbolicLink && Item.Size <= SevenZipConstants.MaxLinkTargetLength) || (IsReparsePoint && Item.Size <= SevenZipReparseData.MaxLength));
+
+    private void SetLinkTarget(byte[] content)
+    {
+        _linkTarget = IsSymbolicLink ? Encoding.UTF8.GetString(content) : SevenZipReparseData.GetLinkTarget(content);
+        _linkTargetRead = true;
+    }
+
+    private bool IsReparsePoint => Item.Attributes is { } value && !HasUnixMode(value) && (value & SevenZipConstants.ReparsePointAttribute) is not 0;
 
     private bool IsSymbolicLink => Item.Attributes is { } value && HasUnixMode(value) && ((value >> 16) & SevenZipConstants.UnixFileTypeMask) == SevenZipConstants.UnixSymbolicLink;
 
@@ -141,12 +171,39 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         if (!IsNew)
             return Archive.OpenRead(this);
 
+        return OpenForWrite(expectedLength: null);
+    }
+
+    /// <summary>Opens the content of a new entry, whose length is <paramref name="expectedLength"/> when it is known.</summary>
+    internal SevenZipEntryWriteStream OpenForWrite(long? expectedLength)
+    {
         if (_opened)
             throw new IOException("A new entry can be opened only once.");
 
-        var stream = Archive.OpenWrite(this);
+        var stream = Archive.OpenWrite(this, expectedLength);
         _opened = true;
         return stream;
+    }
+
+    /// <summary>
+    /// Opens the content of the entry, as <see cref="Open"/>. The entries of the solid folder that are before it, and that are
+    /// not read yet, are decoded asynchronously.
+    /// </summary>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The content of the entry.</returns>
+    /// <exception cref="InvalidOperationException">The entry is a directory, or another new entry is being written.</exception>
+    /// <exception cref="IOException">The new entry is already opened.</exception>
+    /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
+    /// <exception cref="ArchivePasswordException">The entry is encrypted and the password is missing or wrong.</exception>
+    /// <exception cref="NotSupportedException">The entry is compressed with a method that is not supported.</exception>
+    public override async Task<Stream> OpenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureNotDeleted();
+        if (IsNew || IsDirectory)
+            return Open();
+
+        return await Archive.OpenReadAsync(this, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Deletes the entry from the archive.</summary>
@@ -221,35 +278,16 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         Item.Attributes = windows | SevenZipConstants.UnixExtensionAttribute | ((type | ((uint)mode & 0xFFF)) << 16);
     }
 
-    /// <summary>Makes a new entry a symbolic link: its content is the target, and its Unix mode is a link.</summary>
+    internal static byte[] EncodeLinkTarget(string target) => Encoding.UTF8.GetBytes(target);
+
+    /// <summary>Makes a new entry a symbolic link: its Unix mode is a link. The caller writes its content, the target.</summary>
     internal void SetLinkTarget(string target)
     {
         var windows = Item.Attributes is { } current && HasUnixMode(current) ? current & 0x7FFF : Item.Attributes ?? 0;
         var permissions = UnixFileMode is { } mode ? (uint)mode : 0x1FF;
         Item.Attributes = windows | SevenZipConstants.UnixExtensionAttribute | ((SevenZipConstants.UnixSymbolicLink | permissions) << 16);
-        using (var stream = Open())
-        {
-            stream.Write(Encoding.UTF8.GetBytes(target));
-        }
-
         _linkTarget = target;
         _linkTargetRead = true;
-    }
-
-    private string? ReadLinkTarget()
-    {
-        if (!Item.HasStream || Item.Size > SevenZipConstants.MaxLinkTargetLength)
-            return null;
-
-        using var stream = Open();
-        var buffer = new byte[Item.Size];
-        stream.ReadExactly(buffer);
-
-        // Read to the end, so that the CRC is checked
-        if (stream.ReadByte() >= 0)
-            throw new InvalidDataException("The target of the symbolic link is longer than the entry.");
-
-        return Encoding.UTF8.GetString(buffer);
     }
 
     private void EnsureWritable()

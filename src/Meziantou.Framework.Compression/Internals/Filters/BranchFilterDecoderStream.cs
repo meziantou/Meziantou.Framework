@@ -16,6 +16,7 @@ internal sealed class BranchFilterDecoderStream : ReadOnlyStreamBase
     private int _filteredEnd;
     private int _end;
     private bool _endOfInput;
+    private bool _isReading;
     private bool _disposed;
 
     /// <param name="input">The filtered data.</param>
@@ -31,46 +32,83 @@ internal sealed class BranchFilterDecoderStream : ReadOnlyStreamBase
         _buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)
             return 0;
 
-        while (_start == _filteredEnd)
+        while (NeedsInput())
         {
-            if (_endOfInput)
-            {
-                if (_filteredEnd == _end)
-                    return 0;
-
-                // The bytes that the filter could not convert at the end of the stream are unchanged
-                _filteredEnd = _end;
-                break;
-            }
-
-            // Keep the bytes that are not converted yet, and read more data after them
-            var remaining = _end - _filteredEnd;
-            _buffer.AsSpan(_filteredEnd, remaining).CopyTo(_buffer);
-            _start = _filteredEnd = 0;
-            _end = remaining;
-            while (_end < _buffer.Length)
-            {
-                var read = _input.Read(_buffer, _end, _buffer.Length - _end);
-                if (read <= 0)
-                {
-                    _endOfInput = true;
-                    break;
-                }
-
-                _end += read;
-                if (_end - remaining >= BranchFilter.MaxUnprocessed)
-                    break;
-            }
-
-            _filteredEnd = _filter.Convert(_buffer.AsSpan(0, _end));
+            Convert(_input.Read(_buffer, _end, _buffer.Length - _end));
         }
 
+        return Take(buffer);
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (buffer.IsEmpty)
+            return 0;
+
+        while (NeedsInput())
+        {
+            int read;
+            _isReading = true;
+            try
+            {
+                read = await _input.ReadAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _isReading = false;
+            }
+
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Convert(read);
+        }
+
+        return Take(buffer.Span);
+    }
+
+    /// <summary>Gets a value indicating whether more data must be read before converted data can be returned, and makes room for it.</summary>
+    private bool NeedsInput()
+    {
+        if (_start < _filteredEnd)
+            return false;
+
+        if (_endOfInput)
+        {
+            // The bytes that the filter could not convert at the end of the stream are unchanged
+            _filteredEnd = _end;
+            return false;
+        }
+
+        // Keep the bytes that are not converted yet, and read more data after them
+        var remaining = _end - _filteredEnd;
+        _buffer.AsSpan(_filteredEnd, remaining).CopyTo(_buffer);
+        _start = _filteredEnd = 0;
+        _end = remaining;
+        return true;
+    }
+
+    private void Convert(int read)
+    {
+        if (read <= 0)
+        {
+            _endOfInput = true;
+        }
+        else
+        {
+            _end += read;
+        }
+
+        _filteredEnd = _filter.Convert(_buffer.AsSpan(0, _end));
+    }
+
+    private int Take(Span<byte> buffer)
+    {
         var count = Math.Min(buffer.Length, _filteredEnd - _start);
         _buffer.AsSpan(_start, count).CopyTo(buffer);
         _start += count;
@@ -82,7 +120,13 @@ internal sealed class BranchFilterDecoderStream : ReadOnlyStreamBase
         if (disposing && !_disposed)
         {
             _disposed = true;
-            ArrayPool<byte>.Shared.Return(_buffer);
+
+            // A pending read still writes to the buffer when it completes: another user of the pool must not get it
+            if (!_isReading)
+            {
+                ArrayPool<byte>.Shared.Return(_buffer);
+            }
+
             _buffer = [];
             if (!_leaveOpen)
             {

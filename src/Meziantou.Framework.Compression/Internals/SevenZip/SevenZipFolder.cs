@@ -3,6 +3,8 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 /// <summary>A folder: coders bound together, that decode packed streams to one stream, the concatenated content of files.</summary>
 internal sealed class SevenZipFolder
 {
+    private int _mainOutStream = -1;
+
     public required SevenZipCoder[] Coders { get; init; }
 
     public required SevenZipBindPair[] BindPairs { get; init; }
@@ -32,14 +34,24 @@ internal sealed class SevenZipFolder
     {
         get
         {
-            for (var i = 0; i < Coders.Length; i++)
+            if (_mainOutStream < 0)
             {
-                if (!Array.Exists(BindPairs, pair => pair.OutIndex == i))
-                    return i;
+                _mainOutStream = FindMainOutStream();
             }
 
-            return -1;
+            return _mainOutStream;
         }
+    }
+
+    private int FindMainOutStream()
+    {
+        for (var i = 0; i < Coders.Length; i++)
+        {
+            if (!Array.Exists(BindPairs, pair => pair.OutIndex == i))
+                return i;
+        }
+
+        return -1;
     }
 
     public long UnpackSize => UnpackSizes[MainOutStream];

@@ -14,17 +14,22 @@ internal sealed class SevenZipLimitedStream : ReadOnlyStreamBase
         _remaining = length;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_remaining <= 0 || buffer.IsEmpty)
             return 0;
 
-        if (buffer.Length > _remaining)
-        {
-            buffer = buffer[..(int)_remaining];
-        }
+        var read = _inner.Read(buffer[..(int)Math.Min(buffer.Length, _remaining)]);
+        _remaining -= read;
+        return read;
+    }
 
-        var read = _inner.Read(buffer);
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (_remaining <= 0 || buffer.IsEmpty)
+            return 0;
+
+        var read = await _inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken).ConfigureAwait(false);
         _remaining -= read;
         return read;
     }

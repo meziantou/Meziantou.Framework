@@ -1,12 +1,16 @@
 // A port of the LZMA2 encoder of the LZMA SDK (Lzma2Enc.c) by Igor Pavlov, which is in the public domain.
+using System.Diagnostics.CodeAnalysis;
+using Meziantou.Framework.Compression.Internals.IO;
+
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
 /// <summary>
 /// Encodes LZMA2 chunks: LZMA chunks of at most 2 MiB of data and 64 KiB of compressed data, or uncompressed chunks when the
 /// data does not compress. The first chunk resets the dictionary, so the chunks of several blocks can follow each other in
-/// one LZMA2 stream. The caller writes the end of the stream.
+/// one LZMA2 stream. The caller writes the end of the stream. <see cref="Finish"/> encodes the rest of the input: disposing
+/// the encoder only releases its memory.
 /// </summary>
-internal sealed class Lzma2ChunkEncoder : IDisposable
+internal sealed class Lzma2ChunkEncoder : WriteOnlyStreamBase
 {
     private const int PackSizeMax = 1 << 16;
     private const int UnpackSizeMax = 1 << 21;
@@ -35,9 +39,13 @@ internal sealed class Lzma2ChunkEncoder : IDisposable
     }
 
     /// <summary>Gets or sets the stream that receives the chunks.</summary>
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The encoder does not own it")]
     public Stream Output { get; set; }
 
-    /// <summary>Gets the number of bytes of the chunks written since the creation of the encoder.</summary>
+    /// <summary>Gets the approximate number of bytes that an encoder allocates to encode a block (see <see cref="EncodeBlock"/>).</summary>
+    public static long GetMemoryUsage(LzmaEncoderSettings settings, long blockSize, bool useMatchFinderThread) => LzmaEncoder.GetMemoryUsage(settings, UnpackSizeMax, blockSize, useMatchFinderThread);
+
+    /// <summary>Gets the number of bytes of the chunks written since the start of the input.</summary>
     public long CompressedLength { get; private set; }
 
     /// <summary>
@@ -49,10 +57,7 @@ internal sealed class Lzma2ChunkEncoder : IDisposable
     /// <param name="isCanceled">Returns <see langword="true"/> to stop the encoding with an <see cref="OperationCanceledException"/>.</param>
     public void EncodeBlock(SegmentedBuffer block, bool useMatchFinderThread, Func<bool> isCanceled)
     {
-        _needInitState = true;
-        _needInitProperties = true;
-        _sourcePosition = 0;
-        _chunkStarted = false;
+        ResetChunks();
         try
         {
             _encoder.BeginInput(block, useMatchFinderThread);
@@ -72,8 +77,24 @@ internal sealed class Lzma2ChunkEncoder : IDisposable
         }
     }
 
+    /// <summary>Starts another input, which is encoded as by a new encoder, with the memory of the previous one.</summary>
+    public void Reset()
+    {
+        ResetChunks();
+        _encoder.Reset();
+    }
+
+    private void ResetChunks()
+    {
+        _needInitState = true;
+        _needInitProperties = true;
+        _sourcePosition = 0;
+        _chunkStarted = false;
+        CompressedLength = 0;
+    }
+
     /// <summary>Appends input, and encodes the chunks that do not depend on the input that follows.</summary>
-    public void Write(ReadOnlySpan<byte> buffer)
+    public override void Write(ReadOnlySpan<byte> buffer)
     {
         while (!buffer.IsEmpty)
         {
@@ -88,8 +109,10 @@ internal sealed class Lzma2ChunkEncoder : IDisposable
     /// <summary>Encodes the buffered input and ends the current chunk, so that the data written so far can be decoded.</summary>
     public void FlushChunk()
     {
-        _encoder.EnsureMatchFinder();
-        Encode(finishing: true);
+        if (_encoder.EnsureMatchFinder())
+        {
+            Encode(finishing: true);
+        }
     }
 
     /// <summary>Encodes the rest of the input.</summary>
@@ -181,5 +204,13 @@ internal sealed class Lzma2ChunkEncoder : IDisposable
         }
     }
 
-    public void Dispose() => _encoder.Dispose();
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _encoder.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 }

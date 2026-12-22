@@ -2,28 +2,29 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Hashing;
-using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
 /// <summary>Encodes lzip data: members of at most <c>memberSize</c> bytes of data (0 for a single member).</summary>
-internal sealed class LZipWriter : WriteOnlyStreamBase
+internal sealed class LZipWriter : CodecEncoderStream
 {
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The stream does not own it")]
     private readonly Stream _output;
-    private readonly LzmaEncoderSettings _settings;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Abort disposes it")]
+    private readonly LzmaEncoderStream _encoder;
     private readonly long _memberSize;
     private readonly byte _dictionaryByte;
     private readonly Crc32 _crc = new();
-    private LzmaEncoderStream? _member;
     private long _dataSize;
+    private bool _isMemberStarted;
     private bool _wroteMember;
     private bool _disposed;
 
     public LZipWriter(Stream output, LzmaEncoderSettings settings, long memberSize)
     {
         _output = output;
-        _settings = settings;
+        _encoder = new LzmaEncoderStream(output, settings, writeEndMarker: true, leaveOpen: true);
         _memberSize = memberSize;
         _dictionaryByte = LZipReader.EncodeDictionarySize(settings.DictionarySize);
     }
@@ -33,7 +34,7 @@ internal sealed class LZipWriter : WriteOnlyStreamBase
         ObjectDisposedException.ThrowIf(_disposed, this);
         while (!buffer.IsEmpty)
         {
-            if (_member is null)
+            if (!_isMemberStarted)
             {
                 StartMember();
             }
@@ -44,7 +45,7 @@ internal sealed class LZipWriter : WriteOnlyStreamBase
                 count = (int)Math.Min(count, _memberSize - _dataSize);
             }
 
-            _member!.Write(buffer[..count]);
+            _encoder.Write(buffer[..count]);
             _crc.Append(buffer[..count]);
             _dataSize += count;
             buffer = buffer[count..];
@@ -62,21 +63,25 @@ internal sealed class LZipWriter : WriteOnlyStreamBase
         header[4] = 1;
         header[5] = _dictionaryByte;
         _output.Write(header);
-        _member = new LzmaEncoderStream(_output, _settings, writeEndMarker: true, leaveOpen: true);
+        if (_wroteMember)
+        {
+            _encoder.Reset();
+        }
+
         _crc.Reset();
         _dataSize = 0;
+        _isMemberStarted = true;
         _wroteMember = true;
     }
 
     private void EndMember()
     {
-        var member = _member!;
-        member.Dispose();
-        _member = null;
+        _encoder.EndStream();
+        _isMemberStarted = false;
         Span<byte> trailer = stackalloc byte[LZipReader.TrailerSize];
         BinaryPrimitives.WriteUInt32LittleEndian(trailer, _crc.GetCurrentHashAsUInt32());
         BinaryPrimitives.WriteUInt64LittleEndian(trailer[4..], (ulong)_dataSize);
-        BinaryPrimitives.WriteUInt64LittleEndian(trailer[12..], (ulong)(LZipReader.HeaderSize + member.CompressedLength + LZipReader.TrailerSize));
+        BinaryPrimitives.WriteUInt64LittleEndian(trailer[12..], (ulong)(LZipReader.HeaderSize + _encoder.CompressedLength + LZipReader.TrailerSize));
         _output.Write(trailer);
     }
 
@@ -87,21 +92,24 @@ internal sealed class LZipWriter : WriteOnlyStreamBase
             _disposed = true;
             try
             {
-                if (!_wroteMember)
+                if (!IsAborted)
                 {
-                    StartMember();
-                }
+                    if (!_wroteMember)
+                    {
+                        StartMember();
+                    }
 
-                if (_member is not null)
-                {
-                    EndMember();
-                }
+                    if (_isMemberStarted)
+                    {
+                        EndMember();
+                    }
 
-                _output.Flush();
+                    _output.Flush();
+                }
             }
             finally
             {
-                _member?.Dispose();
+                _encoder.Abort();
             }
         }
 

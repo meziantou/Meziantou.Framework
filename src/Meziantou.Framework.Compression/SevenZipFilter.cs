@@ -1,6 +1,9 @@
 namespace Meziantou.Framework.Compression;
 
-/// <summary>A filter that makes data easier to compress, applied before the compression method.</summary>
+/// <summary>
+/// A filter that makes data easier to compress, applied before the compression method. The BCJ2 filter of 7-Zip can only be
+/// read.
+/// </summary>
 public enum SevenZipFilter
 {
     /// <summary>The x86 filter for the executables (by their extension: .exe, .dll, .sys, ...), and no filter for the other files.</summary>
@@ -32,4 +35,10 @@ public enum SevenZipFilter
 
     /// <summary>The RISC-V branch converter.</summary>
     RiscV,
+
+    /// <summary>
+    /// The difference between each byte and the one <see cref="SevenZipCompressionOptions.DeltaDistance"/> bytes before it, for
+    /// tables of numbers, uncompressed images and sounds.
+    /// </summary>
+    Delta,
 }

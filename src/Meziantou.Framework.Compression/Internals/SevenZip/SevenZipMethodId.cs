@@ -5,6 +5,8 @@ internal static class SevenZipMethodId
 {
     public const ulong Copy = 0x00;
     public const ulong Delta = 0x03;
+    public const ulong Swap2 = 0x020302;
+    public const ulong Swap4 = 0x020304;
     public const ulong X86 = 0x03030103;
     public const ulong PowerPC = 0x03030205;
     public const ulong IA64 = 0x03030401;
@@ -28,6 +30,8 @@ internal static class SevenZipMethodId
     {
         Copy => "Copy",
         Delta => "Delta",
+        Swap2 => "Swap2",
+        Swap4 => "Swap4",
         X86 => "BCJ",
         PowerPC => "PPC",
         IA64 => "IA64",

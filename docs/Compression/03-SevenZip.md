@@ -32,6 +32,32 @@ Assert.True(File.Exists(Path.Combine(destinationDirectory, "hello.txt")));
 
 [SevenZipFile.OpenRead](cref:Meziantou.Framework.Compression.SevenZipFile.OpenRead) opens the volumes of a multi-volume archive when the path ends with `.001`.
 
+The reader supports the methods and the filters of 7-Zip: LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, BCJ, BCJ2, Delta, Swap2, Swap4, the branch filters of the other processors, and AES-256.
+
+[OpenAsync](cref:Meziantou.Framework.Compression.ArchiveEntry.OpenAsync), the asynchronous methods of the stream it returns, and [ExtractToDirectoryAsync](cref:Meziantou.Framework.Compression.Archive.ExtractToDirectoryAsync) read the archive asynchronously only. The headers are read synchronously when the archive is opened.
+
+### Names and links
+
+[FullName](cref:Meziantou.Framework.Compression.ArchiveEntry.FullName) is the name as the archive stores it, with `/` separators. A `\` is a character of the name: 7-Zip writes it only for a file of Linux or macOS whose name contains one. The name is empty when the archive stores no name, such as an archive that `7z a -si` creates from the standard input.
+
+[LinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.LinkTarget) is the target of the symbolic links archived on Linux and macOS, and of the symbolic links and the junctions that `7z a -snl` archives on Windows. The separators of a Windows target are replaced with `/`.
+
+### Self-extracting archives
+
+[SevenZipArchive](cref:Meziantou.Framework.Compression.SevenZipArchive) and [ArchiveFile](cref:Meziantou.Framework.Compression.ArchiveFile) also open a self-extracting archive: an executable followed by the archive. As in 7-Zip, the archive must start in the first 8 MiB of the file. Such a file can only be read, because writing it would lose the executable.
+
+### Extract on several threads
+
+The solid blocks of an archive are independent. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.MaxDegreeOfParallelism) to extract several of them at the same time with `ExtractToDirectory`. The threads share the archive stream, so only the decompression runs in parallel, and [MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits the memory of all the threads together.
+
+The entries are extracted one after the other when:
+
+- the archive has a single solid block, which is common for a small archive;
+- two entries have the same path, ignoring the case, or a path contains `.`, `..` or an empty name: the last entry must be the one that stays;
+- [EntryPathSelector](cref:Meziantou.Framework.Compression.ArchiveExtractionOptions.EntryPathSelector) is set;
+- the method is `ExtractToDirectoryAsync`;
+- the platform has no threads (the browser and WASI).
+
 ## Create an archive
 
 In [SevenZipArchiveMode.Create](cref:Meziantou.Framework.Compression.SevenZipArchiveMode.Create), each entry is compressed as it is written, and the headers are written when the archive is disposed. The stream must be seekable, and one entry can be written at a time:
@@ -72,16 +98,55 @@ Assert.Equal("file.txt", archive.Entries[0].FullName);
 ```
 <!-- endref -->
 
+The directories come first in the archive. The files of solid blocks are then sorted by filter, extension and name, so that similar files are compressed together. When the archive to create is in the directory, it is not added to itself.
+
 [SevenZipCompressionOptions](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions) sets how the entries are compressed:
 
 - [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often the best for text), BZip2, Deflate, or Copy to store the files.
 - [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level): 0 to 9, as the `-mx` option of 7-Zip; 0 stores the files. LZMA and LZMA2 use the parameters of 7-Zip: a dictionary of 256 KiB at level 1, 4 MiB at level 3, 32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which compresses a bit better but takes much longer. Deflate has four settings: use a level from 1 to 4 for speed, or levels 5, 7 or 9 for smaller archives. Above level 5, the files are only slightly smaller and take longer to compress. These three levels use about 16 MB of memory. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize) replaces the size the level chooses.
 - [Solid](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Solid): compress the files together, which compresses better but makes reading one file slower. [SolidBlockSize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidBlockSize) and [SolidFileCount](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.SolidFileCount) limit the blocks.
 - [Filter](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filter): the default, [SevenZipFilter.Auto](cref:Meziantou.Framework.Compression.SevenZipFilter.Auto), applies the x86 BCJ filter to the executables (`.exe`, `.dll`, ...), by their extension. Choose the filter of another processor, or [None](cref:Meziantou.Framework.Compression.SevenZipFilter.None).
+- [Filters](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Filters): up to 3 filters, applied in order to all the entries, instead of `Filter`. [SevenZipFilter.Delta](cref:Meziantou.Framework.Compression.SevenZipFilter.Delta) suits tables of numbers, uncompressed images and audio: it stores the difference between each byte and the one [DeltaDistance](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DeltaDistance) bytes before it. For example, set the distance to 4 for 16-bit stereo samples.
+
+The Deflate64 method and the BCJ2, Swap2 and Swap4 filters are read-only: the library reads the archives that use them, but does not write them.
+
+### Files and failures
+
+[SevenZipFile.Open](cref:Meziantou.Framework.Compression.SevenZipFile.Open) and [SevenZipFile.CreateFromDirectory](cref:Meziantou.Framework.Compression.SevenZipFile.CreateFromDirectory) write a new archive to a temporary file in the same directory, which replaces the destination when the archive is complete. The permissions of the replaced file are kept, but not its owner. When the directory is not writable, the destination is written directly.
+
+After a failed write, the archive cannot be completed: creating other entries throws an `IOException`, disposing the archive throws the original exception, and the destination is not replaced. Call [Abort](cref:Meziantou.Framework.Compression.SevenZipArchive.Abort) to abandon an archive for another reason, such as a missing source file. Otherwise, disposing it completes it with the entries it has:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipFileTests.cs;region=SevenZipArchive_Abort;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var archive = SevenZipFile.Open(archivePath, SevenZipArchiveMode.Create);
+try
+{
+    archive.CreateEntryFromFile(sourcePath, "file.txt");
+}
+catch
+{
+    // Do not replace the previous archive by an incomplete one
+    archive.Abort();
+    throw;
+}
+```
+<!-- endref -->
+
+An archive written to a stream has no temporary file. The stream is truncated after the archive, and an archive that is aborted or not completed is left without its headers, so it cannot be opened.
+
+### Asynchronous writing
+
+Use [CreateEntryFromFileAsync](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateEntryFromFileAsync), the `WriteAsync` method of the streams of the entries, and `DisposeAsync` to write an archive without synchronous writes to the output. Dispose both the stream of the entry and the archive with `await using`. When a write is canceled, the archive cannot be completed.
+
+### Reproducible archives
+
+The same files give the same archive when their times are the same. Set [FixedLastWriteTime](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.FixedLastWriteTime) to use one time for all the new entries, or set [StoreLastWriteTime](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.StoreLastWriteTime) to `false` to store none. An encrypted archive is always different, because its keys use random values.
+
+The creation and last access times of the files are not stored by default. Set [StoreCreationTime](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.StoreCreationTime) or [StoreLastAccessTime](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.StoreLastAccessTime) to store them.
 
 ## Compress on several threads
 
-By default, an archive is compressed on the calling thread. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.MaxDegreeOfParallelism) to compress with LZMA2 on several threads, as the `-mmt` option of 7-Zip. The other methods still use one thread:
+By default, an archive is compressed on the calling thread. Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.MaxDegreeOfParallelism) to compress with LZMA2 or BZip2 on several threads, as the `-mmt` option of 7-Zip. The other methods still use one thread:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs;region=SevenZipArchive_Parallel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,6 +168,7 @@ using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, lea
 
 The content of a folder (a solid block) is split into blocks that are compressed independently:
 
+- The blocks of BZip2 are always independent, so its result is the same with 1 thread. The other points are about LZMA2.
 - The result does not depend on the number of threads or on the machine: the compressed data is the same for all the values other than 1. It is a bit larger than with 1 thread, because a block cannot refer to the previous ones.
 - [ParallelBlockSize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.ParallelBlockSize) sets the size of the blocks. The default is the one of 7-Zip, 4 times the dictionary: 1 MiB at level 1, 128 MiB at level 5, and 256 MiB from level 6. Content smaller than a block uses at most 2 threads, from level 5, so set smaller blocks to compress a few tens of megabytes faster. The smaller the blocks, the larger the archive.
 - Each thread needs the memory of a block and of its own dictionary (see [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level) above). The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. Lower the dictionary size, or the size of the blocks, to use less memory and more threads.
@@ -139,4 +205,25 @@ using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leave
 
 ## Update an archive
 
-In [SevenZipArchiveMode.Update](cref:Meziantou.Framework.Compression.SevenZipArchiveMode.Update), add entries with [CreateEntry](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateEntry), remove them with [Delete](cref:Meziantou.Framework.Compression.SevenZipArchiveEntry.Delete), and change their times and attributes. The archive is rewritten when it is disposed: the solid blocks whose entries are all kept are copied as they are, and the entries of the other blocks are compressed again. The new entries are compressed to a temporary file until the archive is disposed, and the archive is rewritten through another temporary file, so the content is never kept in memory.
+In [SevenZipArchiveMode.Update](cref:Meziantou.Framework.Compression.SevenZipArchiveMode.Update), add entries with [CreateEntry](cref:Meziantou.Framework.Compression.SevenZipArchive.CreateEntry), remove them with [Delete](cref:Meziantou.Framework.Compression.SevenZipArchiveEntry.Delete), and change their times and attributes. The new entries are compressed to a temporary file until the archive is disposed, so their content is not kept in memory.
+
+The archive is written when it is disposed, in one of two ways:
+
+- When an update of a large archive only adds entries, or changes times and attributes, it is appended to the archive: the existing content is not copied. The previous archive stays valid until the last write, of 32 bytes. The previous headers stay in the file as a few unused bytes, until an update rewrites the archive.
+- Otherwise, the archive is rewritten through a temporary file. The solid blocks whose entries are all kept are copied as they are, and the entries of the other blocks are compressed again. An archive opened from a path is replaced once the new one is complete.
+
+An archive opened from a stream is rewritten in place, after the temporary file is complete. When this last copy fails, the stream has a part of the new archive only: the temporary file is kept, and the message of the `IOException` gives its path.
+
+The update keeps the encryption of the archive. Open it with its password in [ArchiveReaderOptions.Password](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.Password), and set [SevenZipCompressionOptions.Password](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Password) to change it:
+
+| `SevenZipCompressionOptions.Password` | Result |
+|---|---|
+| `null` | The new entries use the password of the archive, and encrypted headers stay encrypted. |
+| Another password | The encrypted entries are encrypted again with the new password. |
+| `""` | The encryption is removed. |
+
+The encryption changes even when no entry does. When the archive has no content yet, so nothing encrypted, the new entries also use the password it is opened with.
+
+When only the content is encrypted, an archive can be opened without its password. The entries added to it are then encrypted only when `SevenZipCompressionOptions.Password` is set.
+
+The update keeps the anti-items of the archive (the deletions that 7-Zip records in a differential backup). An archive that has data the library cannot keep, such as comments, cannot be opened in this mode: the constructor throws a `NotSupportedException`.

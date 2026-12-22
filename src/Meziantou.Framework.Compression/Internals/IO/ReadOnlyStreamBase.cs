@@ -1,8 +1,16 @@
+using System.Runtime.ExceptionServices;
+
 namespace Meziantou.Framework.Compression.Internals.IO;
 
-/// <summary>A forward-only, read-only stream: the derived classes implement <see cref="Read(Span{byte})"/> only.</summary>
+/// <summary>
+/// A forward-only, read-only stream: the derived classes implement <see cref="ReadCore"/>, and <see cref="ReadAsyncCore"/>
+/// when they can read their source asynchronously. A read that finds invalid data fails the stream: the next reads throw
+/// the same exception, instead of returning the data of a decoder whose state is undefined, or a normal end.
+/// </summary>
 internal abstract class ReadOnlyStreamBase : Stream
 {
+    private ExceptionDispatchInfo? _failure;
+
     public override bool CanRead => true;
 
     public override bool CanSeek => false;
@@ -17,7 +25,19 @@ internal abstract class ReadOnlyStreamBase : Stream
         set => throw new NotSupportedException();
     }
 
-    public abstract override int Read(Span<byte> buffer);
+    public sealed override int Read(Span<byte> buffer)
+    {
+        _failure?.Throw();
+        try
+        {
+            return ReadCore(buffer);
+        }
+        catch (Exception ex) when (IsPermanentFailure(ex))
+        {
+            _failure = ExceptionDispatchInfo.Capture(ex);
+            throw;
+        }
+    }
 
     public override int Read(byte[] buffer, int offset, int count)
     {
@@ -31,18 +51,18 @@ internal abstract class ReadOnlyStreamBase : Stream
         return Read(value) is 1 ? value[0] : -1;
     }
 
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    public sealed override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        if (cancellationToken.IsCancellationRequested)
-            return ValueTask.FromCanceled<int>(cancellationToken);
-
+        cancellationToken.ThrowIfCancellationRequested();
+        _failure?.Throw();
         try
         {
-            return new(Read(buffer.Span));
+            return await ReadAsyncCore(buffer, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsPermanentFailure(ex))
         {
-            return ValueTask.FromException<int>(ex);
+            _failure = ExceptionDispatchInfo.Capture(ex);
+            throw;
         }
     }
 
@@ -61,4 +81,13 @@ internal abstract class ReadOnlyStreamBase : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    /// <summary>Reads the next bytes. The return value is 0 only at the end of the stream, or when <paramref name="buffer"/> is empty.</summary>
+    protected abstract int ReadCore(Span<byte> buffer);
+
+    /// <summary>Reads the next bytes. The default implementation reads the source synchronously.</summary>
+    protected virtual ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken) => new(ReadCore(buffer.Span));
+
+    /// <summary>Gets a value indicating whether an exception makes all the next reads fail: the data are invalid, or cannot be decoded.</summary>
+    protected virtual bool IsPermanentFailure(Exception exception) => exception is InvalidDataException or EndOfStreamException or ArchivePasswordException or NotSupportedException;
 }

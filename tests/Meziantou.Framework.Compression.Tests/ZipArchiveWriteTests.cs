@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using Meziantou.Framework.Compression.Internals.Zip;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -101,6 +102,54 @@ public sealed class ZipArchiveWriteTests
         }
 
         AssertForwardReader(output.ToArray(), files, new ArchiveReaderOptions { Password = Password });
+    }
+
+    [Theory]
+    [MemberData(nameof(RoundTripCases))]
+    public async Task RoundTrip_AsynchronousStream(ZipCompressionMethod method, ZipEncryption encryption, bool seekable)
+    {
+        var files = CreateFiles();
+        using var output = new MemoryStream();
+        var options = new ZipCompressionOptions { CompressionMethod = method, Password = encryption is ZipEncryption.None ? null : Password, Encryption = encryption };
+        await using (var archive = await ZipArchive.CreateAsync(new ZipTestData.AsyncOnlyStream(output, seekable), ZipArchiveMode.Create, leaveOpen: true, compressionOptions: options, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            archive.CreateEntry("empty directory/");
+            foreach (var (name, content) in files)
+            {
+                await using var stream = await archive.CreateEntry(name).OpenAsync(TestContext.Current.CancellationToken);
+                await stream.WriteAsync(content.AsMemory(0, content.Length / 2), TestContext.Current.CancellationToken);
+                await stream.FlushAsync(TestContext.Current.CancellationToken);
+                await stream.WriteAsync(content.AsMemory(content.Length / 2), TestContext.Current.CancellationToken);
+            }
+
+            archive.CreateEntry("not opened");
+            archive.CreateEntry("last directory/");
+        }
+
+        using var result = new ZipArchive(new MemoryStream(output.ToArray()));
+        Assert.Equal(["empty directory/", .. files.Keys, "not opened", "last directory/"], result.Entries.Select(entry => entry.FullName));
+        AssertForwardReader(output.ToArray(), files, new ArchiveReaderOptions { Password = options.Password });
+    }
+
+    [Fact]
+    public async Task Update_AsynchronousStream()
+    {
+        var files = CreateFiles();
+        using var output = new MemoryStream();
+        output.Write(Write(files, new ZipCompressionOptions(), seekable: false));
+        await using (var archive = await ZipArchive.CreateAsync(new ZipTestData.AsyncOnlyStream(output, seekable: true), ZipArchiveMode.Update, leaveOpen: true, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            archive.GetEntry("random.bin")!.Delete();
+            archive.CreateEntry("new/");
+            await using var stream = await archive.CreateEntry("new/file.txt").OpenAsync(TestContext.Current.CancellationToken);
+            await stream.WriteAsync("new"u8.ToArray(), TestContext.Current.CancellationToken);
+        }
+
+        files.Remove("random.bin");
+        files.Add("new/file.txt", "new"u8.ToArray());
+        using var result = new ZipArchive(new MemoryStream(output.ToArray()));
+        Assert.HasCount(files.Count + 2, result.Entries);
+        AssertForwardReader(output.ToArray(), files, new ArchiveReaderOptions());
     }
 
     [Theory]
@@ -356,6 +405,782 @@ public sealed class ZipArchiveWriteTests
         Assert.Throws<NotSupportedException>(() => read.Entries[0].SetComment("x"));
     }
 
+    public static TheoryData<bool, bool, int> FailedWriteCases()
+    {
+        // A local header is written after 0 byte, the content of an entry after 60 bytes, a data descriptor or an updated
+        // local header after 20,000 bytes, and the central directory after 41,000 bytes
+        var data = new TheoryData<bool, bool, int>();
+        foreach (var length in new[] { 0, 60, 5000, 20_050, 30_000 })
+        {
+            data.Add(true, true, length);
+            data.Add(true, false, length);
+            data.Add(false, true, length);
+            data.Add(false, false, length);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FailedWriteCases))]
+    public async Task FailedWrite_ThrowsTheOriginalException(bool async, bool seekable, int maxLength)
+    {
+        // The stream fails once: the next writes would succeed, and must not make the archive look valid
+        var failure = new IOException("The disk is full.");
+        using var output = new FailingStream(seekable, maxLength, failure);
+        var exception = await Assert.ThrowsAsync<IOException>(async () =>
+        {
+            var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.Stored });
+            await using (async ? archive : null)
+            using (async ? null : archive)
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    // The writer still has data when the stream fails, and writes them when it is disposed
+                    var writer = new StreamWriter(archive.CreateEntry("file" + i).Open());
+                    await using (async ? writer : null)
+                    using (async ? null : writer)
+                    {
+                        for (var j = 0; j < 20; j++)
+                        {
+                            var text = new string('a', 1001);
+                            if (async)
+                            {
+                                await writer.WriteAsync(text);
+                            }
+                            else
+                            {
+                                writer.Write(text);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        Assert.Same(failure, exception);
+        Assert.False(output.ToArray().AsSpan().IndexOf("PK\u0001\u0002"u8) >= 0);
+        Assert.False(output.ToArray().AsSpan().IndexOf("PK\u0005\u0006"u8) >= 0);
+    }
+
+    [Fact]
+    public void FailedWrite_NextOperations()
+    {
+        var failure = new IOException("The disk is full.");
+        using var output = new FailingStream(seekable: true, maxLength: 10, failure);
+        var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var stream = archive.CreateEntry("a", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open();
+        Assert.Same(failure, Assert.Throws<IOException>(() => stream.Write("content"u8)));
+        Assert.Same(failure, Assert.Throws<IOException>(() => stream.Write("content"u8)));
+        Assert.Same(failure, Assert.Throws<IOException>(() => stream.Flush()));
+        stream.Dispose();
+        var exception = Assert.Throws<IOException>(() => archive.CreateEntry("b"));
+        Assert.Same(failure, exception.InnerException);
+        archive.Dispose();
+        Assert.False(output.ToArray().AsSpan().IndexOf("PK\u0005\u0006"u8) >= 0);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task CreateEntryFromFileAsync_SymbolicLink_Canceled()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "link");
+            File.CreateSymbolicLink(path, "target.txt");
+            using var output = new MemoryStream();
+            await using (var archive = await ZipArchive.CreateAsync(output, ZipArchiveMode.Create, leaveOpen: true, cancellationToken: TestContext.Current.CancellationToken))
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await archive.CreateEntryFromFileAsync(path, "canceled", cancellationToken: new CancellationToken(canceled: true)));
+                Assert.Empty(archive.Entries);
+                await archive.CreateEntryFromFileAsync(path, "link", cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            using var result = new ZipArchive(new MemoryStream(output.ToArray()));
+            var entry = Assert.Single(result.Entries);
+            Assert.Equal("link", entry.FullName);
+            Assert.Equal("target.txt", entry.LinkTarget);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateEntryFromFileAsync_Canceled(bool seekable)
+    {
+        // The token is canceled after the first write of the content, before the next read of the file
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "file.bin");
+            await File.WriteAllBytesAsync(path, Ppmd7Tests.CreateRandomData(1_000_000, seed: 1), TestContext.Current.CancellationToken);
+            using var cancellation = new CancellationTokenSource();
+            using var output = new MemoryStream();
+            var stream = new ZipTestData.AsyncOnlyStream(output, seekable);
+            await using (var archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Create, leaveOpen: true, cancellationToken: TestContext.Current.CancellationToken))
+            {
+                await using (var first = await archive.CreateEntry("first").OpenAsync(TestContext.Current.CancellationToken))
+                {
+                    await first.WriteAsync("first"u8.ToArray(), TestContext.Current.CancellationToken);
+                }
+
+                Assert.NotNull(archive.GetEntry("first"));
+                stream.Written = cancellation.Cancel;
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await archive.CreateEntryFromFileAsync(path, "file.bin", cancellationToken: cancellation.Token));
+                stream.Written = null;
+                if (seekable)
+                {
+                    // The entry is removed, and the archive is still valid
+                    Assert.HasCount(1, archive.Entries);
+                    Assert.Null(archive.GetEntry("file.bin"));
+                    await archive.CreateEntryFromFileAsync(path, "again.bin", cancellationToken: TestContext.Current.CancellationToken);
+                }
+                else
+                {
+                    Assert.Throws<IOException>(() => archive.CreateEntry("next"));
+                }
+            }
+
+            if (seekable)
+            {
+                using var result = new ZipArchive(new MemoryStream(output.ToArray()));
+                Assert.Equal(["first", "again.bin"], result.Entries.Select(entry => entry.FullName));
+                Assert.Equal(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), ZipTestData.ReadAll(result.Entries[1].Open()));
+                Assert.HasCount(result.Entries.Count, ZipLegacyMethodsTests.ReadLocalEntries(WriteTemporaryFile(root, output.ToArray())));
+            }
+            else
+            {
+                Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(output.ToArray())));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string WriteTemporaryFile(string root, byte[] data)
+        {
+            var path = Path.Combine(root, "archive.zip");
+            File.WriteAllBytes(path, data);
+            return path;
+        }
+    }
+
+    [Theory]
+    [InlineData("comment")]
+    [InlineData("é")]
+    [InlineData("日本")]
+    [InlineData("├⌐ is é when it is read as UTF-8")]
+    [InlineData("ÇüÇ")]
+    [InlineData("")]
+    public void Comment_RoundTrip(string comment)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.Comment = comment;
+        }
+
+        stream.Position = 0;
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            Assert.Equal(comment, archive.Comment);
+            archive.CreateEntry("a");
+        }
+
+        stream.Position = 0;
+        using var result = new ZipArchive(stream);
+        Assert.HasCount(1, result.Entries);
+        Assert.Equal(comment, result.Comment);
+    }
+
+    [Fact]
+    public void Update_KeepsTheBytesOfTheComment()
+    {
+        // The comment is in an encoding that the options do not give
+        byte[] comment = [0x93, 0xFA, 0x96, 0x7B, 0xC3, 0xA9];
+        var data = Write(CreateFiles(), new ZipCompressionOptions(), seekable: true);
+        data[^2] = (byte)comment.Length;
+        using var stream = new MemoryStream();
+        stream.Write([.. data, .. comment]);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true, new ArchiveReaderOptions { EntryNameEncoding = Encoding.ASCII }, compressionOptions: null))
+        {
+            archive.CreateEntry("a");
+        }
+
+        Assert.Equal(comment, stream.ToArray()[^comment.Length..]);
+    }
+
+    [Fact]
+    public void EmptyPassword()
+    {
+        Assert.Throws<ArgumentException>(() => new ZipArchive(new MemoryStream(), ZipArchiveMode.Create, leaveOpen: false, readerOptions: null, new ZipCompressionOptions { Password = "" }));
+        using (var archive = new ZipArchive(new MemoryStream(), ZipArchiveMode.Create, leaveOpen: false, readerOptions: null, new ZipCompressionOptions { Password = "", Encryption = ZipEncryption.None }))
+        {
+            Assert.False(archive.CreateEntry("a").IsEncrypted);
+        }
+
+        // An entry can opt out of the encryption of the archive
+        using (var archive = new ZipArchive(new MemoryStream(), ZipArchiveMode.Create, leaveOpen: false, readerOptions: null, new ZipCompressionOptions { Password = Password }))
+        {
+            Assert.True(archive.CreateEntry("a").IsEncrypted);
+            Assert.False(archive.CreateEntry("b", new ZipEntryOptions { Password = "" }).IsEncrypted);
+        }
+
+        // An existing file is not truncated
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "content");
+            Assert.Throws<ArgumentException>(() => ZipFile.Open(path, ZipArchiveMode.Create, readerOptions: null, new ZipCompressionOptions { Password = "" }));
+            Assert.Equal("content", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ZipFile_Update_ReplacesTheFile(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var files = CreateFiles();
+            var path = Path.Combine(root, "archive.zip");
+            await File.WriteAllBytesAsync(path, Write(files, new ZipCompressionOptions(), seekable: true), TestContext.Current.CancellationToken);
+            const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite;
+            var openedPath = path;
+            if (!OperatingSystem.IsWindows())
+            {
+                // The write permissions of the group and of the others are in the usual umask
+                File.SetUnixFileMode(path, Mode);
+                openedPath = Path.Combine(root, "link.zip");
+                File.CreateSymbolicLink(openedPath, "archive.zip");
+            }
+
+            if (async)
+            {
+                await using var archive = await ZipFile.OpenAsync(openedPath, ZipArchiveMode.Update, cancellationToken: TestContext.Current.CancellationToken);
+                archive.GetEntry("text.txt")!.Delete();
+            }
+            else
+            {
+                using var archive = ZipFile.Open(openedPath, ZipArchiveMode.Update);
+                archive.GetEntry("text.txt")!.Delete();
+            }
+
+            files.Remove("text.txt");
+            AssertForwardReader(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken), files, new ArchiveReaderOptions());
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal([path], Directory.GetFiles(root));
+            }
+            else
+            {
+                Assert.Equal([path, openedPath], Directory.GetFiles(root).Order(StringComparer.Ordinal));
+                Assert.Equal(Mode, File.GetUnixFileMode(path));
+                Assert.Equal("archive.zip", new FileInfo(openedPath).LinkTarget);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipFile_Update_Failure_KeepsTheFile()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            // The local header of an entry, which the update copies after the other ones, is not valid
+            var path = Path.Combine(root, "archive.zip");
+            var data = Write(CreateFiles(), new ZipCompressionOptions(), seekable: true);
+            data[data.AsSpan().LastIndexOf("PK\u0003\u0004"u8)] = 0;
+            File.WriteAllBytes(path, data);
+            using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+            archive.GetEntry("text.txt")!.Delete();
+            Assert.Throws<InvalidDataException>(archive.Dispose);
+            Assert.Equal(data, File.ReadAllBytes(path));
+            Assert.Equal([path], Directory.GetFiles(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Create_Abort(bool async, bool seekable)
+    {
+        using var stream = new FailingStream(seekable, maxLength: long.MaxValue, new IOException());
+        var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        var files = CreateFiles();
+        using (var content = archive.CreateEntry("a.bin").Open())
+        {
+            content.Write(files["random.bin"]);
+        }
+
+        var notOpened = archive.CreateEntry("not-opened.txt");
+        var open = archive.CreateEntry("b.bin").Open();
+        open.Write(files["random.bin"]);
+        archive.Abort();
+        archive.Abort();
+        var expected = stream.ToArray();
+        Assert.Throws<InvalidOperationException>(() => open.Write(files["random.bin"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await open.WriteAsync(files["random.bin"]));
+        Assert.Throws<InvalidOperationException>(open.Flush);
+        Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("c.txt"));
+        Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("directory/"));
+        if (async)
+        {
+            await open.DisposeAsync();
+            Assert.Throws<InvalidOperationException>(notOpened.Open);
+            await archive.DisposeAsync();
+        }
+        else
+        {
+            // The archive releases the stream of the entry
+            archive.Dispose();
+            open.Dispose();
+        }
+
+        Assert.Throws<ObjectDisposedException>(archive.Abort);
+        Assert.Equal(expected, stream.ToArray());
+        Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(expected)));
+    }
+
+    [Fact]
+    public void Abort_ReadMode()
+    {
+        using var archive = new ZipArchive(new MemoryStream(Write(CreateFiles(), new ZipCompressionOptions(), seekable: true)));
+        Assert.Throws<NotSupportedException>(archive.Abort);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Update_Abort_KeepsTheStream(bool createsEntry)
+    {
+        var data = Write(CreateFiles(), new ZipCompressionOptions(), seekable: true);
+        using var stream = new WriteCountingStream(data);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            archive.GetEntry("text.txt")!.Delete();
+            if (createsEntry)
+            {
+                using var content = archive.CreateEntry("new.txt").Open();
+                content.Write("new"u8);
+            }
+
+            archive.Abort();
+            Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("other.txt"));
+
+            // The entries can still be read
+            Assert.Equal("small"u8.ToArray(), ZipTestData.ReadAll(archive.GetEntry("small.txt")!.Open()));
+        }
+
+        Assert.Equal(0, stream.WriteCount);
+        Assert.Equal(data, stream.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ZipFile_Open_ReplacesTheFileOnceItIsComplete(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "archive.zip");
+            foreach (var mode in new[] { ZipArchiveMode.Update, ZipArchiveMode.Create, ZipArchiveMode.Create, ZipArchiveMode.Update })
+            {
+                const UnixFileMode Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite;
+                var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (previous is not null && !OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, Mode);
+                }
+
+                // An aborted archive leaves the previous file, and no other file
+                await WriteArchive(mode, abort: true);
+                Assert.Equal(previous is null ? [] : [path], Directory.GetFiles(root));
+                if (previous is not null)
+                {
+                    Assert.Equal(previous, File.ReadAllBytes(path));
+                }
+
+                await WriteArchive(mode, abort: false);
+                Assert.Equal([path], Directory.GetFiles(root));
+                using (var archive = ZipFile.OpenRead(path))
+                {
+                    Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+                }
+
+                if (previous is not null && !OperatingSystem.IsWindows())
+                {
+                    Assert.Equal(Mode, File.GetUnixFileMode(path));
+                }
+
+                // The next mode starts without a file too
+                if (mode is ZipArchiveMode.Update && previous is null)
+                {
+                    File.Delete(path);
+                }
+            }
+
+            async Task WriteArchive(ZipArchiveMode mode, bool abort)
+            {
+                if (async)
+                {
+                    await using var archive = await ZipFile.OpenAsync(path, mode, cancellationToken: TestContext.Current.CancellationToken);
+                    AddEntry(archive, abort);
+                }
+                else
+                {
+                    using var archive = ZipFile.Open(path, mode);
+                    AddEntry(archive, abort);
+                }
+            }
+
+            static void AddEntry(ZipArchive archive, bool abort)
+            {
+                if (archive.Mode is ZipArchiveMode.Update)
+                {
+                    archive.GetEntry("a.txt")?.Delete();
+                }
+
+                using (var content = archive.CreateEntry("a.txt").Open())
+                {
+                    content.Write("content"u8);
+                }
+
+                if (abort)
+                {
+                    archive.Abort();
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ZipArchiveMode.Create)]
+    [InlineData(ZipArchiveMode.Update)]
+    public void ZipFile_Open_SymbolicLinkAndReadOnlyDirectory(ZipArchiveMode mode)
+    {
+        // The permissions and the links need Unix
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
+        try
+        {
+            var path = Path.Combine(target, "archive.zip");
+            var link = Path.Combine(root, "link.zip");
+            File.WriteAllBytes(path, []);
+            File.CreateSymbolicLink(link, "target/archive.zip");
+            using (var archive = ZipFile.Open(link, mode))
+            {
+                archive.CreateEntry("a.txt");
+            }
+
+            Assert.NotNull(new FileInfo(link).LinkTarget);
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+
+            // The file can be written, but not replaced (the permissions do not apply to root)
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            using (var archive = ZipFile.Open(path, mode))
+            {
+                archive.CreateEntry("b.txt");
+            }
+
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                Assert.Equal("b.txt", archive.Entries[^1].FullName);
+            }
+        }
+        finally
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipFile_Open_InvalidPath()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            // The path of a directory is rejected before anything is written
+            Assert.Throws<UnauthorizedAccessException>(() => ZipFile.Open(root, ZipArchiveMode.Create));
+            Assert.Throws<DirectoryNotFoundException>(() => ZipFile.Open(Path.Combine(root, "missing", "archive.zip"), ZipArchiveMode.Create));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ZipFile.Open(Path.Combine(root, "archive.zip"), (ZipArchiveMode)42));
+            Assert.Empty(Directory.GetFileSystemEntries(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipFile_Open_Device()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        using (var archive = ZipFile.Open("/dev/null", ZipArchiveMode.Create))
+        {
+            using var content = archive.CreateEntry("a.txt").Open();
+            content.Write("content"u8);
+        }
+
+        Assert.Empty(File.ReadAllBytes("/dev/null"));
+        Assert.Empty(Directory.GetFiles("/dev", ".mfc-*"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateFromDirectory_DestinationInTheSource(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "a.txt"), "a");
+            var path = Path.Combine(root, "archive.zip");
+            for (var i = 0; i < 2; i++)
+            {
+                if (async)
+                {
+                    await ZipFile.CreateFromDirectoryAsync(root, path, cancellationToken: TestContext.Current.CancellationToken);
+                }
+                else
+                {
+                    ZipFile.CreateFromDirectory(root, path);
+                }
+
+                using var archive = ZipFile.OpenRead(path);
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateFromDirectory_DestinationInTheSource_SimilarNames(bool archiveExists)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            var sub = Directory.CreateDirectory(Path.Combine(source, "sub")).FullName;
+            var archivePath = Path.Combine(source, "archive.zip");
+            File.WriteAllText(Path.Combine(sub, "archive.zip"), "another file");
+            File.WriteAllText(Path.Combine(source, "ARCHIVE.zip"), "another file, or the archive");
+            var isCaseSensitive = !File.Exists(archivePath);
+            if (archiveExists)
+            {
+                File.WriteAllText(archivePath, "previous archive");
+            }
+
+            ZipFile.CreateFromDirectory(source, archivePath);
+            using var archive = ZipFile.OpenRead(archivePath);
+            string[] expected = isCaseSensitive ? ["ARCHIVE.zip", "sub/", "sub/archive.zip"] : ["sub/", "sub/archive.zip"];
+            Assert.Equal(expected, archive.Entries.Select(GetName).Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string GetName(ArchiveEntry entry) => entry.IsDirectory ? entry.FullName.TrimEnd('/') + "/" : entry.FullName;
+    }
+
+    [Fact]
+    public void CreateFromDirectory_DestinationInTheSource_Links()
+    {
+        // Creating a link needs a privilege on Windows
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            var archivePath = Path.Combine(source, "archive.zip");
+            ZipFile.CreateFromDirectory(source, archivePath);
+
+            // The path of the archive goes through a link to the directory
+            var directoryLink = Path.Combine(root, "link");
+            Directory.CreateSymbolicLink(directoryLink, source);
+            ZipFile.CreateFromDirectory(source, Path.Combine(directoryLink, "archive.zip"));
+            AssertEntries();
+
+            // The path of the archive is a link to a file that has another name
+            var fileLink = Path.Combine(root, "latest.zip");
+            File.CreateSymbolicLink(fileLink, archivePath);
+            ZipFile.CreateFromDirectory(source, fileLink);
+            AssertEntries();
+
+            void AssertEntries()
+            {
+                using var archive = ZipFile.OpenRead(archivePath);
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateFromDirectory_LockedFile_KeepsThePreviousArchive(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            File.WriteAllText(Path.Combine(source, "b.txt"), "b");
+            var path = Path.Combine(root, "archive.zip");
+            ZipFile.CreateFromDirectory(source, path);
+            var expected = File.ReadAllBytes(path);
+            using (new FileStream(Path.Combine(source, "b.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                if (async)
+                {
+                    await Assert.ThrowsAsync<IOException>(() => ZipFile.CreateFromDirectoryAsync(source, path, cancellationToken: TestContext.Current.CancellationToken));
+                }
+                else
+                {
+                    Assert.Throws<IOException>(() => ZipFile.CreateFromDirectory(source, path));
+                }
+            }
+
+            Assert.Equal(expected, File.ReadAllBytes(path));
+            Assert.Equal([path], Directory.GetFiles(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipArchive_Abort()
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        var archivePath = Path.Combine(root, "archive.zip");
+        var sourcePath = Path.Combine(root, "missing.txt");
+        try
+        {
+            void CreateArchive()
+            {
+                #region ZipArchive_Abort
+                using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create);
+                try
+                {
+                    archive.CreateEntryFromFile(sourcePath, "file.txt");
+                }
+                catch
+                {
+                    // Do not replace the previous archive by an incomplete one
+                    archive.Abort();
+                    throw;
+                }
+                #endregion
+            }
+
+            Assert.Throws<FileNotFoundException>(CreateArchive);
+            Assert.Empty(Directory.GetFiles(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Update_Stream_NoSpace_KeepsTheArchive(bool partialExtension)
+    {
+        var data = Write(CreateFiles(), new ZipCompressionOptions(), seekable: true);
+        var failure = new IOException("The disk is full.");
+        using var stream = new FailingStream(seekable: true, maxLength: long.MaxValue, failure);
+        stream.Write(data);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true);
+        using (var entry = archive.CreateEntry("new").Open())
+        {
+            entry.Write(Ppmd7Tests.CreateRandomData(10_000, seed: 2));
+        }
+
+        stream.MaxAllocatedLength = partialExtension ? data.Length + 100 : data.Length;
+        Assert.Same(failure, Assert.Throws<IOException>(archive.Dispose));
+        Assert.Equal(data, stream.ToArray());
+    }
+
+    [Fact]
+    public void Update_Stream_FailedCopy_KeepsTheNewArchive()
+    {
+        var files = CreateFiles();
+        var failure = new IOException("The device is not ready.");
+        using var stream = new FailingStream(seekable: true, maxLength: long.MaxValue, failure);
+        stream.Write(Write(files, new ZipCompressionOptions(), seekable: true));
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true);
+        archive.GetEntry("random.bin")!.Delete();
+        files.Remove("random.bin");
+        stream.MaxLength = 100;
+        var exception = Assert.Throws<IOException>(archive.Dispose);
+        Assert.Same(failure, exception.InnerException);
+
+        var path = exception.Message.Split('\'')[1];
+        try
+        {
+            AssertForwardReader(File.ReadAllBytes(path), files, new ArchiveReaderOptions());
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Update_AddDeleteReplace()
     {
@@ -429,6 +1254,52 @@ public sealed class ZipArchiveWriteTests
         }
 
         AssertForwardReader(data, files, new ArchiveReaderOptions { Password = Password });
+    }
+
+    [Fact]
+    public void GetEntry_AfterEntriesAreAddedAndDeleted()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var name in new[] { "a.txt", "b.txt", "a.txt", "dir/" })
+            {
+                archive.CreateEntry(name);
+            }
+
+            Assert.Same(archive.Entries[0], archive.GetEntry("a.txt"));
+            var added = archive.CreateEntry("c.txt");
+            Assert.Same(added, archive.GetEntry("c.txt"));
+        }
+
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entries = archive.Entries;
+            var (first, second, third, directory) = (entries[0], entries[1], entries[2], entries[3]);
+            Assert.Same(first, archive.GetEntry("a.txt"));
+            Assert.Same(directory, archive.GetEntry("dir/"));
+            Assert.Null(archive.GetEntry("dir"));
+            Assert.Null(archive.GetEntry("A.txt"));
+
+            first.Delete();
+            Assert.Same(third, archive.GetEntry("a.txt"));
+            Assert.Equal(["b.txt", "a.txt", "dir/", "c.txt"], entries.Select(entry => entry.FullName));
+            var added = archive.CreateEntry("a.txt");
+            Assert.Same(third, archive.GetEntry("a.txt"));
+            third.Delete();
+            Assert.Same(added, archive.GetEntry("a.txt"));
+            added.Delete();
+            Assert.Null(archive.GetEntry("a.txt"));
+            Assert.HasCount(3, entries);
+            second.Delete();
+            Assert.Same(directory, entries[0]);
+            Assert.Same(archive.CreateEntry("b.txt"), archive.GetEntry("b.txt"));
+        }
+
+        var closed = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        Assert.Equal(["dir/", "c.txt", "b.txt"], closed.Entries.Select(entry => entry.FullName));
+        closed.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => closed.GetEntry("c.txt"));
     }
 
     [Fact]
@@ -571,6 +1442,28 @@ public sealed class ZipArchiveWriteTests
             Assert.Equal(ZipCompressionMethod.Lzma, entry.CompressionMethod);
             using var reader = new StreamReader(entry.Open());
             Assert.Equal("Hello from zip", reader.ReadToEnd());
+        }
+        #endregion
+    }
+
+    [Fact]
+    public async Task ZipArchive_CreateAsync()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        #region ZipArchive_CreateAsync
+        using var stream = new MemoryStream();
+        await using (var archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Create, leaveOpen: true, cancellationToken: cancellationToken))
+        {
+            await using var content = await archive.CreateEntry("readme.txt").OpenAsync(cancellationToken);
+            await content.WriteAsync("Hello from zip"u8.ToArray(), cancellationToken);
+        }
+
+        await using (var archive = await ZipArchive.CreateAsync(stream, cancellationToken: cancellationToken))
+        {
+            await using var content = await archive.GetEntry("readme.txt")!.OpenAsync(cancellationToken);
+            using var reader = new StreamReader(content);
+            Assert.Equal("Hello from zip", await reader.ReadToEndAsync(cancellationToken));
         }
         #endregion
     }
@@ -758,6 +1651,78 @@ public sealed class ZipArchiveWriteTests
         return data.AsSpan(offset, headerLength + (int)info.CompressedSize).ToArray();
     }
 
+    /// <summary>A stream whose write that goes past a number of bytes fails, once: the next ones succeed.</summary>
+    private sealed class FailingStream(bool seekable, long maxLength, IOException exception) : Stream
+    {
+        private readonly MemoryStream _stream = new();
+        private long _written;
+        private bool _failed;
+
+        /// <summary>Gets or sets the number of bytes written before the failure.</summary>
+        public long MaxLength
+        {
+            get;
+            set
+            {
+                field = value;
+                _written = 0;
+            }
+        }
+
+        = maxLength;
+
+        /// <summary>Gets or sets the length above which the stream cannot be extended. It is extended up to this length.</summary>
+        public long MaxAllocatedLength { get; set; } = long.MaxValue;
+
+        public override bool CanRead => seekable;
+
+        public override bool CanSeek => seekable;
+
+        public override bool CanWrite => true;
+
+        public override long Length => seekable ? _stream.Length : throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => seekable ? _stream.Position : throw new NotSupportedException();
+            set => _stream.Position = value;
+        }
+
+        public byte[] ToArray() => _stream.ToArray();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (!_failed && _written + count > MaxLength)
+            {
+                _failed = true;
+                _stream.Write(buffer, offset, (int)(MaxLength - _written));
+                throw exception;
+            }
+
+            _written += count;
+            _stream.Write(buffer, offset, count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
+
+        public override long Seek(long offset, SeekOrigin origin) => _stream.Seek(offset, origin);
+
+        public override void SetLength(long value)
+        {
+            if (value > MaxAllocatedLength)
+            {
+                _stream.SetLength(MaxAllocatedLength);
+                throw exception;
+            }
+
+            _stream.SetLength(value);
+        }
+
+        public override void Flush()
+        {
+        }
+    }
+
     /// <summary>A write-only stream that is not seekable, over a memory stream.</summary>
     private sealed class WriteCountingStream : MemoryStream
     {
@@ -831,4 +1796,59 @@ public sealed class ZipArchiveWriteTests
         Assert.Equal(["résumé/café.txt", "日本語.txt"], bcl.Entries.Select(entry => entry.FullName));
     }
 
+    [Fact]
+    public void Write_BZip2_SeveralThreads_SameArchive()
+    {
+        var content = new byte[2_000_000];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)((i * 31) ^ (i >> 7));
+        }
+
+        var expected = WriteArchive(maxDegreeOfParallelism: 1);
+        Assert.Equal<byte>(expected, WriteArchive(maxDegreeOfParallelism: 4));
+
+        using var result = new ZipArchive(new MemoryStream(expected), ZipArchiveMode.Read);
+        using var copy = new MemoryStream();
+        using (var stream = Assert.Single(result.Entries).Open())
+        {
+            stream.CopyTo(copy);
+        }
+
+        Assert.Equal<byte>(content, copy.ToArray());
+
+        byte[] WriteArchive(int maxDegreeOfParallelism)
+        {
+            var output = new MemoryStream();
+            var options = new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.BZip2, MaxDegreeOfParallelism = maxDegreeOfParallelism };
+            using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+            {
+                using var stream = archive.CreateEntry("file.bin", new ZipEntryOptions { LastWriteTime = new DateTimeOffset(2024, 1, 2, 3, 4, 6, TimeSpan.Zero) }).Open();
+                stream.Write(content);
+            }
+
+            return output.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Write_BZip2_UsesTheThreads(int maxDegreeOfParallelism)
+    {
+        var options = new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.BZip2, CompressionLevel = CompressionLevel.Fastest, MaxDegreeOfParallelism = maxDegreeOfParallelism };
+        using var archive = new ZipArchive(new MemoryStream(), ZipArchiveMode.Create, leaveOpen: false, readerOptions: null, options);
+        using var compressor = Meziantou.Framework.Compression.Internals.Zip.ZipWriter.CreateCompressor(archive.CreateEntry("a").Settings!, new MemoryStream());
+        Assert.Equal(OperatingSystem.IsBrowser() ? 1 : maxDegreeOfParallelism, Assert.IsType<BZip2Stream>(compressor).MaxCompressionThreads);
+    }
+
+    [Fact]
+    public void MaxDegreeOfParallelism_InvalidValue()
+    {
+        var options = new ZipCompressionOptions();
+        Assert.Equal(1, options.MaxDegreeOfParallelism);
+        options.MaxDegreeOfParallelism = -1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = -2);
+    }
 }

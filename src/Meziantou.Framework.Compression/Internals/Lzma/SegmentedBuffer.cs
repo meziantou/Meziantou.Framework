@@ -26,6 +26,12 @@ internal sealed class SegmentedBuffer : WriteOnlyStreamBase
         return data.AsSpan(0, length);
     }
 
+    public ReadOnlyMemory<byte> GetSegmentMemory(int index)
+    {
+        var (data, length) = _segments[index];
+        return data.AsMemory(0, length);
+    }
+
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         while (!buffer.IsEmpty)

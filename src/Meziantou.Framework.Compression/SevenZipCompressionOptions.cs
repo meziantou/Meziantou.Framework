@@ -9,6 +9,7 @@ public sealed class SevenZipCompressionOptions
     private int _solidFileCount;
     private int _maxDegreeOfParallelism = 1;
     private long? _parallelBlockSize;
+    private int _deltaDistance = 1;
 
     /// <summary>Gets or sets the compression method. The default is <see cref="SevenZipCompressionMethod.Lzma2"/>.</summary>
     public SevenZipCompressionMethod Method { get; set; } = SevenZipCompressionMethod.Lzma2;
@@ -80,9 +81,57 @@ public sealed class SevenZipCompressionOptions
     public SevenZipFilter Filter { get; set; } = SevenZipFilter.Auto;
 
     /// <summary>
+    /// Gets or sets the filters applied to the content of all the entries, in order, or <see langword="null"/> (the default) to
+    /// use <see cref="Filter"/>. There are at most 3 filters, without <see cref="SevenZipFilter.Auto"/> and <see cref="SevenZipFilter.None"/>.
+    /// </summary>
+    public IReadOnlyList<SevenZipFilter>? Filters { get; set; }
+
+    /// <summary>Gets or sets the distance, in bytes, of the filter <see cref="SevenZipFilter.Delta"/>: the size of the values of the data, from 1 to 256. The default is 1.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or greater than 256.</exception>
+    public int DeltaDistance
+    {
+        get => _deltaDistance;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 256);
+            _deltaDistance = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last write time of the new entries is stored. The default is <see langword="true"/>.
+    /// </summary>
+    public bool StoreLastWriteTime { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the creation time of the files added to the archive is stored, as the <c>-mtc</c>
+    /// switch of 7-Zip. The default is <see langword="false"/>. <see cref="SevenZipArchiveEntry.SetCreationTime"/> stores it in any case.
+    /// </summary>
+    public bool StoreCreationTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last access time of the files added to the archive is stored, as the <c>-mta</c>
+    /// switch of 7-Zip. The default is <see langword="false"/>. <see cref="SevenZipArchiveEntry.SetLastAccessTime"/> stores it in any case.
+    /// </summary>
+    public bool StoreLastAccessTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets the last write time of the new entries, or <see langword="null"/> (the default) to use the one of the file, or
+    /// the current time for an entry that is not created from a file. A fixed time makes the archives reproducible: the same
+    /// files give the same archive, unless it is encrypted.
+    /// </summary>
+    public DateTimeOffset? FixedLastWriteTime { get; set; }
+
+    /// <summary>
     /// Gets or sets the password that encrypts the content with AES-256, or <see langword="null"/> to not encrypt it. The names
     /// of the entries are encrypted too only with <see cref="EncryptHeaders"/>.
     /// </summary>
+    /// <remarks>
+    /// When an encrypted archive is updated, <see langword="null"/> keeps the password it is opened with
+    /// (<see cref="ArchiveReaderOptions.Password"/>), and encrypted headers stay encrypted. Another password encrypts the
+    /// archive again, and an empty password removes the encryption.
+    /// </remarks>
     public string? Password { get; set; }
 
     /// <summary>
@@ -95,15 +144,18 @@ public sealed class SevenZipCompressionOptions
     public bool CompressHeaders { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the maximum number of threads that compress the data with <see cref="SevenZipCompressionMethod.Lzma2"/>, as the
-    /// <c>-mmt</c> switch of 7-Zip. The default is 1. The other methods use 1 thread.
+    /// Gets or sets the maximum number of threads that compress the data with <see cref="SevenZipCompressionMethod.Lzma2"/> or
+    /// <see cref="SevenZipCompressionMethod.BZip2"/>, as the <c>-mmt</c> switch of 7-Zip. The default is 1. The other methods use 1 thread.
     /// </summary>
-    /// <value>1 to compress on the calling thread, a larger value to compress blocks of <see cref="ParallelBlockSize"/> bytes on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
+    /// <value>1 to compress on the calling thread, a larger value to compress blocks on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
     /// <remarks>
     /// <para>
-    /// The blocks are compressed independently, so the archive is a bit larger than with 1 thread. The compressed data is the
-    /// same for all the values other than 1, on all the machines. From the level 5, a second thread finds the matches of each
-    /// block, so even data of a single block is compressed faster.
+    /// The blocks of LZMA2 have <see cref="ParallelBlockSize"/> bytes. They are compressed independently, so the archive is a bit
+    /// larger than with 1 thread. The compressed data is the same for all the values other than 1, on all the machines. From the
+    /// level 5, a second thread finds the matches of each block, so even data of a single block is compressed faster.
+    /// </para>
+    /// <para>
+    /// The blocks of BZip2 are always independent: the compressed data is the same for all the values, 1 included.
     /// </para>
     /// <para>
     /// The blocks are kept in memory, and each thread has its own dictionary. The number of blocks compressed at the same time

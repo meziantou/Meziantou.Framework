@@ -1,29 +1,48 @@
-using Meziantou.Framework.Compression.Internals.IO;
-
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
 /// <summary>Decodes .lzma data: the header is read by the first read.</summary>
-internal sealed class LzmaAloneReader : ReadOnlyStreamBase
+internal sealed class LzmaAloneReader : LzmaInputDecoderStream
 {
-    private readonly LzmaInputBuffer _input;
+    private readonly long _maxMemoryUsage;
+    private readonly bool _throwOnTrailingData;
     private LzmaDecoderStream? _decoder;
     private bool _disposed;
-    private readonly long _maxMemoryUsage;
 
-    public LzmaAloneReader(Stream input, bool leaveOpen, long maxMemoryUsage = long.MaxValue)
+    /// <param name="input">The .lzma data.</param>
+    /// <param name="maxMemoryUsage">The number of bytes the decoder may allocate for its window.</param>
+    /// <param name="throwOnTrailingData">Whether the input must end after the LZMA data.</param>
+    public LzmaAloneReader(LzmaInputBuffer input, long maxMemoryUsage, bool throwOnTrailingData)
+        : base(input)
     {
-        _input = new LzmaInputBuffer(input, leaveOpen);
         _maxMemoryUsage = maxMemoryUsage;
+        _throwOnTrailingData = throwOnTrailingData;
     }
 
-    public override int Read(Span<byte> buffer)
+    internal override int Decode(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)
             return 0;
 
-        _decoder ??= LzmaAloneFormat.CreateDecoder(_input, _maxMemoryUsage);
-        return _decoder.Read(buffer);
+        if (_decoder is null)
+        {
+            if (!Input.IsBuffered(LzmaAloneFormat.HeaderSize))
+                return NeedsInput;
+
+            _decoder = LzmaAloneFormat.CreateDecoder(Input, _maxMemoryUsage);
+        }
+
+        var read = _decoder.Decode(buffer);
+        if (read == 0 && _throwOnTrailingData)
+        {
+            if (!_decoder.TryReadEndMarker() || !Input.IsBuffered(1))
+                return NeedsInput;
+
+            if (Input.Available > 0)
+                throw new InvalidDataException("The .lzma data is followed by other data.");
+        }
+
+        return read;
     }
 
     protected override void Dispose(bool disposing)
@@ -32,7 +51,6 @@ internal sealed class LzmaAloneReader : ReadOnlyStreamBase
         {
             _disposed = true;
             _decoder?.Dispose();
-            _input.Dispose();
         }
 
         base.Dispose(disposing);

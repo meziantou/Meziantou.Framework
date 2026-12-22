@@ -13,6 +13,7 @@ internal sealed class Ppmd8EncoderStream : WriteOnlyStreamBase
     private readonly bool _leaveOpen;
     private readonly Ppmd8Model _model;
     private PpmdCarrylessRangeEncoder _rangeEncoder;
+    private bool _failed;
     private bool _disposed;
 
     /// <param name="output">The stream the packed data is written to.</param>
@@ -20,7 +21,8 @@ internal sealed class Ppmd8EncoderStream : WriteOnlyStreamBase
     /// <param name="memorySize">The size of the model memory in bytes.</param>
     /// <param name="restoreMethod">0 to restart the model when its memory is full, 1 to cut it off.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="output"/> open when the stream is disposed.</param>
-    public Ppmd8EncoderStream(Stream output, int order, uint memorySize, int restoreMethod, bool leaveOpen)
+    /// <param name="memoryPool">The pool that gives the memory of the model, to reuse the one of another stream.</param>
+    public Ppmd8EncoderStream(Stream output, int order, uint memorySize, int restoreMethod, bool leaveOpen, PpmdMemoryPool? memoryPool = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfLessThan(order, Ppmd8Model.MinOrder);
@@ -32,7 +34,7 @@ internal sealed class Ppmd8EncoderStream : WriteOnlyStreamBase
 
         _output = output;
         _leaveOpen = leaveOpen;
-        _model = new Ppmd8Model(memorySize);
+        _model = new Ppmd8Model(memorySize, memoryPool);
         _model.Init(order, restoreMethod);
         _rangeEncoder.Initialize(output, new byte[16384]);
     }
@@ -82,20 +84,34 @@ internal sealed class Ppmd8EncoderStream : WriteOnlyStreamBase
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfNotUsable();
         var model = _model;
+
+        // The data miss a part of the input when the output throws
+        _failed = true;
         foreach (var value in buffer)
         {
             model.EncodeSymbol(ref _rangeEncoder, value);
         }
+
+        _failed = false;
     }
 
     /// <summary>Writes the bytes the range encoder completed to the output stream. The last bytes are written when the stream is disposed.</summary>
     public override void Flush()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfNotUsable();
+        _failed = true;
         _rangeEncoder.FlushBuffer();
+        _failed = false;
         _output.Flush();
+    }
+
+    private void ThrowIfNotUsable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_failed)
+            throw new IOException("A previous write to the stream failed: the compressed data are incomplete.");
     }
 
     protected override void Dispose(bool disposing)
@@ -105,13 +121,18 @@ internal sealed class Ppmd8EncoderStream : WriteOnlyStreamBase
             _disposed = true;
             try
             {
-                _model.EncodeSymbol(ref _rangeEncoder, -1);
-                _rangeEncoder.FlushData();
-                _rangeEncoder.FlushBuffer();
-                _output.Flush();
+                // After a failed write, the end of the data would make them look valid
+                if (!_failed)
+                {
+                    _model.EncodeSymbol(ref _rangeEncoder, -1);
+                    _rangeEncoder.FlushData();
+                    _rangeEncoder.FlushBuffer();
+                    _output.Flush();
+                }
             }
             finally
             {
+                _model.ReleaseMemory();
                 if (!_leaveOpen)
                 {
                     _output.Dispose();

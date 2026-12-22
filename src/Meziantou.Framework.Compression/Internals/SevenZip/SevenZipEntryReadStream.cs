@@ -21,30 +21,45 @@ internal sealed class SevenZipEntryReadStream : ReadOnlyStreamBase
         _encrypted = encrypted;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_remaining <= 0 || buffer.IsEmpty)
             return 0;
 
-        if (buffer.Length > _remaining)
-        {
-            buffer = buffer[..(int)_remaining];
-        }
-
-        int read;
         try
         {
-            read = _cursor.Read(buffer);
+            var read = _cursor.Read(buffer[..(int)Math.Min(buffer.Length, _remaining)]);
+            _remaining -= read;
+            return read;
         }
         catch (InvalidDataException ex) when (_encrypted)
         {
-            throw new ArchivePasswordException("The content of the encrypted entry is invalid. The password may be wrong.", ex);
+            throw CreateInvalidContentException(ex);
         }
-
-        _remaining -= read;
-        return read;
     }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_remaining <= 0 || buffer.IsEmpty)
+            return 0;
+
+        try
+        {
+            var read = await _cursor.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken).ConfigureAwait(false);
+            _remaining -= read;
+            return read;
+        }
+        catch (InvalidDataException ex) when (_encrypted)
+        {
+            throw CreateInvalidContentException(ex);
+        }
+    }
+
+    /// <summary>Creates the exception of an encrypted content that cannot be decoded: a wrong password gives random data.</summary>
+    public static ArchivePasswordException CreateInvalidContentException(InvalidDataException innerException)
+        => new("The content of the encrypted entry is invalid. The password may be wrong.", innerException);
 
     protected override void Dispose(bool disposing)
     {

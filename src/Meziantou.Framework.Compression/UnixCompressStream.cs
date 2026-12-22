@@ -7,10 +7,16 @@ namespace Meziantou.Framework.Compression;
 /// Decompresses the data of the Unix <c>compress</c> command (.Z): LZW codes of 9 to 16 bits, with or without the block
 /// mode that clears the table. Invalid data throw an <see cref="InvalidDataException"/>. This stream cannot compress data.
 /// </summary>
+/// <remarks>
+/// When the maximum width of the codes is 9 bits (<c>compress -b 9</c>), the codes grow to 10 bits when the table is full, as in
+/// gzip, 7-Zip, and ncompress up to 5.0. The data of ncompress 5.1 and later, whose codes stay at 9 bits, throw an
+/// <see cref="InvalidDataException"/>: nothing tells them from the damaged data that ncompress 4.2.4 to 5.0 write with this option.
+/// </remarks>
 public sealed class UnixCompressStream : Stream
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The decoder disposes it")]
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _stream;
+    private readonly bool _leaveOpen;
     private readonly UnixCompressDecoderStream _decoder;
     private bool _disposed;
 
@@ -24,7 +30,8 @@ public sealed class UnixCompressStream : Stream
             throw new ArgumentException("The stream is not readable.", nameof(stream));
 
         _stream = stream;
-        _decoder = new UnixCompressDecoderStream(stream, leaveOpen);
+        _leaveOpen = leaveOpen;
+        _decoder = new UnixCompressDecoderStream(stream, leaveOpen: true);
     }
 
     /// <summary>Gets the stream the compressed data are read from.</summary>
@@ -112,8 +119,28 @@ public sealed class UnixCompressStream : Stream
         {
             _disposed = true;
             _decoder.Dispose();
+            if (!_leaveOpen)
+            {
+                _stream.Dispose();
+            }
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            _decoder.Dispose();
+            if (!_leaveOpen)
+            {
+                await _stream.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 }

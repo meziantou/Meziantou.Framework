@@ -9,15 +9,21 @@ internal sealed class PpmdRarDecoder
     // A valid block never needs more bytes than the encoder wrote; a few zeros past the end tolerate a short flush
     private const int MaxExtraBytes = 4;
 
+    // RAR stores the size on a byte, in MiB
+    private const long MaxMemorySize = 256L << 20;
+
     private Ppmd7Model? _model;
-    private uint _memorySize;
+    private long _capacity;
     private PpmdCarrylessRangeDecoder _rangeDecoder;
     private bool _modelValid;
     private bool _rangeDecoderInitialized;
 
+    /// <summary>Gets the size of the memory of the model, which is kept for the next blocks.</summary>
+    public long MemoryUsage => _capacity;
+
     /// <summary>
-    /// Restarts the model when <paramref name="resetModel"/> is <see langword="true"/>, allocating its memory when its size
-    /// changes, then initializes the range decoder by reading 4 bytes from <paramref name="source"/>.
+    /// Restarts the model when <paramref name="resetModel"/> is <see langword="true"/>, allocating its memory when the one of
+    /// the previous models is too small, then initializes the range decoder by reading 4 bytes from <paramref name="source"/>.
     /// </summary>
     /// <param name="source">The bytes of the block.</param>
     /// <param name="maxOrder">The model order, from 2 to 64 (RAR computes it from the flags of the block).</param>
@@ -44,11 +50,14 @@ internal sealed class PpmdRarDecoder
                 throw new InvalidDataException($"The PPMd memory size {memorySize} is not supported.");
 
             Ppmd7Model.ValidateParameters(maxOrder, (uint)memorySize, maxMemoryUsage);
-            if (_model is null || _memorySize != (uint)memorySize)
+            if (_model is null || !_model.TrySetMemorySize((uint)memorySize))
             {
+                // Each block may ask for a bit more memory than the previous one: allocate at least twice as much each time
+                var capacity = _model is null ? memorySize : Math.Max(memorySize, Math.Min(Math.Min(_capacity * 2, MaxMemorySize), maxMemoryUsage));
                 _model = null; // Let the previous memory be collected before allocating the new one
-                _model = new Ppmd7Model((uint)memorySize);
-                _memorySize = (uint)memorySize;
+                _model = new Ppmd7Model((uint)capacity);
+                _model.TrySetMemorySize((uint)memorySize);
+                _capacity = capacity;
             }
 
             _model.Init(maxOrder);

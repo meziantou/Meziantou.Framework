@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Text.Unicode;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.Lzma;
 using Meziantou.Framework.Compression.Internals.Ppmd;
@@ -15,6 +17,11 @@ namespace Meziantou.Framework.Compression.Internals.Zip;
 /// ZipCrypto entry is always followed by a data descriptor: its encryption header depends on the CRC otherwise, which is
 /// not known before the content.
 /// </summary>
+/// <remarks>
+/// A write that fails leaves an unknown part of the data in the archive: the writer then keeps the exception, throws it
+/// again at the next writes, and must not write the central directory (<see cref="HasFailed"/>).
+/// </remarks>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The field is a memory buffer, which has nothing to release")]
 internal sealed class ZipWriter
 {
     public const ushort VersionMadeBySpecification = 63;
@@ -31,6 +38,14 @@ internal sealed class ZipWriter
     private readonly Stream _output;
     private readonly bool _seekable;
     private readonly Zip64Mode _zip64;
+    private readonly long _initialLength;
+
+    // The headers of the directories, which are written with the next data: a directory is created without any I/O
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A memory buffer, which has nothing to release")]
+    private readonly PendingWriteStream _directories = new();
+    private ExceptionDispatchInfo? _failure;
+
+    // The position after the entries and the directories, even the ones that are not written yet
     private long _position;
 
     public ZipWriter(Stream output, Zip64Mode zip64)
@@ -39,7 +54,11 @@ internal sealed class ZipWriter
         _seekable = output.CanSeek;
         _zip64 = zip64;
         _position = _seekable ? output.Position : 0;
+        _initialLength = _seekable ? output.Length : 0;
     }
+
+    /// <summary>Gets a value indicating whether a write failed: the archive cannot be completed.</summary>
+    public bool HasFailed => _failure is not null;
 
     /// <summary>Gets the stream of the entry being written, or <see langword="null"/>.</summary>
     public EntryWriteStream? OpenStream { get; private set; }
@@ -76,6 +95,7 @@ internal sealed class ZipWriter
     /// <summary>Opens the stream that writes the content of a new entry. Disposing the stream completes the entry.</summary>
     public EntryWriteStream OpenEntry(ZipEntrySettings settings)
     {
+        ThrowIfFailed();
         if (OpenStream is not null)
             throw new InvalidOperationException("Another entry of the archive is being written: dispose its stream before writing another entry.");
 
@@ -85,24 +105,60 @@ internal sealed class ZipWriter
         return stream;
     }
 
-    /// <summary>Writes an entry without content (a directory).</summary>
-    public void WriteEntryWithoutContent(ZipEntrySettings settings)
+    /// <summary>Adds a directory: its header is written with the next data (see <see cref="FlushAsync"/>).</summary>
+    public ZipWriterRecord AddDirectory(ZipEntrySettings settings)
     {
-        OpenEntry(settings).Dispose();
+        ThrowIfFailed();
+        var record = CreateRecord(settings);
+        var header = record.BuildLocalHeader();
+        _directories.Write(header);
+        _position += header.Length;
+        record.TotalLength = header.Length;
+        return record;
     }
 
-    /// <summary>Writes an entry without content (a directory).</summary>
-    public ValueTask WriteEntryWithoutContentAsync(ZipEntrySettings settings)
+    /// <summary>Writes the headers of the directories that are not written yet, and flushes the output.</summary>
+    public async ValueTask FlushAsync(bool async, CancellationToken cancellationToken)
     {
-        return OpenEntry(settings).DisposeAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        ThrowIfFailed();
+        try
+        {
+            await WritePendingAsync(async, _directories, cancellationToken).ConfigureAwait(false);
+            if (async)
+            {
+                await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                _output.Flush();
+            }
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+            throw;
+        }
     }
+
+    /// <summary>Throws an <see cref="IOException"/> when a write failed.</summary>
+    public void ThrowIfFailed()
+    {
+        if (_failure is not null)
+            throw new IOException("The zip archive cannot be written anymore: a previous write failed.", _failure.SourceException);
+    }
+
+    /// <summary>Makes the next writes fail. The stream of the current entry releases its codecs when it is disposed.</summary>
+    public void Abort() => Fail(new InvalidOperationException("The zip archive is aborted."));
+
+    private void Fail(Exception exception) => _failure ??= ExceptionDispatchInfo.Capture(exception);
 
     /// <summary>Copies an entry written by another <see cref="ZipWriter"/> (the staging area of the Update mode): its local header, its content and its data descriptor.</summary>
-    public void CopyEntry(Stream source, ZipWriterRecord record)
+    public async ValueTask CopyEntryAsync(bool async, Stream source, ZipWriterRecord record, CancellationToken cancellationToken)
     {
         source.Position = record.LocalHeaderOffset;
         record.LocalHeaderOffset = _position;
-        CopyBytes(source, record.TotalLength);
+        await CopyBytesAsync(async, source, record.TotalLength, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -110,17 +166,18 @@ internal sealed class ZipWriter
     /// descriptor when it has one. The central directory record keeps the fields of the archive, and its extra fields but
     /// the zip64 one, which is written again with the new offset.
     /// </summary>
-    public void CopyExistingEntry(Stream source, ZipEntryInfo info, ZipWriterRecord record)
+    public async ValueTask CopyExistingEntryAsync(bool async, Stream source, ZipEntryInfo info, ZipWriterRecord record, CancellationToken cancellationToken)
     {
         source.Position = info.LocalHeaderOffset;
         var fixedHeader = new byte[ZipEntryInfo.LocalHeaderLength];
-        source.ReadExactlyOrThrow(fixedHeader);
+        await ReadExactlyAsync(async, source, fixedHeader, cancellationToken).ConfigureAwait(false);
         if (BinaryPrimitives.ReadUInt32LittleEndian(fixedHeader) != ZipEntryInfo.LocalHeaderSignature)
             throw new InvalidDataException($"The local header of the zip entry '{info.FullName}' is not found.");
 
         var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedHeader.AsSpan(26));
         var variable = new byte[nameLength + BinaryPrimitives.ReadUInt16LittleEndian(fixedHeader.AsSpan(28))];
-        source.ReadExactlyOrThrow(variable);
+        info.ThrowIfOverlapping(info.LocalHeaderOffset + fixedHeader.Length + variable.Length);
+        await ReadExactlyAsync(async, source, variable, cancellationToken).ConfigureAwait(false);
         record.LocalZip64 = HasZip64Extra(variable.AsSpan(nameLength));
         record.LocalHeaderOffset = _position;
         if (record.RewriteLocalName)
@@ -132,14 +189,14 @@ internal sealed class ZipWriter
             variable = [.. record.Name, .. variable.AsSpan(nameLength)];
         }
 
-        WriteBytes(fixedHeader);
-        WriteBytes(variable);
-        CopyBytes(source, info.CompressedSize);
+        await WriteBytesAsync(async, fixedHeader, cancellationToken).ConfigureAwait(false);
+        await WriteBytesAsync(async, variable, cancellationToken).ConfigureAwait(false);
+        await CopyBytesAsync(async, source, info.CompressedSize, cancellationToken).ConfigureAwait(false);
         var length = fixedHeader.Length + variable.Length + info.CompressedSize;
         if (record.HasDataDescriptor)
         {
             var descriptor = record.BuildDataDescriptor();
-            WriteBytes(descriptor);
+            await WriteBytesAsync(async, descriptor, cancellationToken).ConfigureAwait(false);
             length += descriptor.Length;
         }
 
@@ -189,19 +246,11 @@ internal sealed class ZipWriter
     }
 
     /// <summary>Writes the central directory and the end of central directory records (and the zip64 ones when needed).</summary>
-    public void WriteCentralDirectory(IReadOnlyList<ZipWriterRecord> records, byte[] comment)
+    public async ValueTask WriteCentralDirectoryAsync(bool async, IReadOnlyList<ZipWriterRecord> records, byte[] comment, CancellationToken cancellationToken)
     {
-        var buffer = BuildCentralDirectory(records, comment);
-        buffer.CopyPendingTo(_output);
-        _output.Flush();
-    }
-
-    /// <summary>Writes the central directory and the end of central directory records (and the zip64 ones when needed).</summary>
-    public async ValueTask WriteCentralDirectoryAsync(IReadOnlyList<ZipWriterRecord> records, byte[] comment, CancellationToken cancellationToken)
-    {
-        var buffer = BuildCentralDirectory(records, comment);
-        await buffer.CopyPendingToAsync(_output, cancellationToken).ConfigureAwait(false);
-        await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
+        ThrowIfFailed();
+        await WritePendingAsync(async, BuildCentralDirectory(records, comment), cancellationToken).ConfigureAwait(false);
+        await FlushAsync(async, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Encodes a name or a comment: ASCII, or UTF-8 when <paramref name="utf8"/> is set.</summary>
@@ -223,13 +272,26 @@ internal sealed class ZipWriter
         return Encoding.UTF8.GetBytes(value);
     }
 
-    /// <summary>Encodes the comment of the archive, which has no encoding flag: the code page 437 when it can (the encoding the readers assume), otherwise UTF-8.</summary>
+    /// <summary>
+    /// Encodes the comment of the archive, which has no encoding flag: the code page 437 when it can (the encoding the
+    /// readers assume), otherwise UTF-8. A comment whose bytes in the code page 437 would be read as UTF-8 (see
+    /// <see cref="DecodeArchiveComment"/>) is written in UTF-8 too.
+    /// </summary>
     public static byte[] EncodeArchiveComment(string? value)
     {
         if (string.IsNullOrEmpty(value))
             return [];
 
-        return Cp437.TryGetBytes(value) ?? Encoding.UTF8.GetBytes(value);
+        return Cp437.TryGetBytes(value) is { } bytes && (Ascii.IsValid(bytes) || !Utf8.IsValid(bytes)) ? bytes : Encoding.UTF8.GetBytes(value);
+    }
+
+    /// <summary>
+    /// Decodes the comment of an archive: UTF-8 when its bytes are valid UTF-8 (the encoding of the tools of Linux and macOS),
+    /// which a text in another encoding is very rarely, otherwise the code page 437.
+    /// </summary>
+    public static string DecodeArchiveComment(ReadOnlySpan<byte> comment)
+    {
+        return Utf8.IsValid(comment) ? Encoding.UTF8.GetString(comment) : Cp437.GetString(comment);
     }
 
     /// <summary>Gets the MS-DOS date and time of a time, in the local time zone, clamped to the range of MS-DOS (1980 to 2107).</summary>
@@ -353,7 +415,7 @@ internal sealed class ZipWriter
         return (ushort)version;
     }
 
-    private static Stream? CreateCompressor(ZipEntrySettings settings, Stream output)
+    internal static Stream? CreateCompressor(ZipEntrySettings settings, Stream output)
     {
         var level = settings.Level;
         switch (settings.Method)
@@ -365,7 +427,7 @@ internal sealed class ZipWriter
                 return new DeflateStream(output, level, leaveOpen: true);
 
             case ZipCompressionMethod.BZip2:
-                return new BZip2Stream(output, level, leaveOpen: true);
+                return new BZip2Stream(output, new BZip2CompressionOptions { BlockSize = BZip2Stream.GetBlockSize(level), MaxDegreeOfParallelism = settings.MaxDegreeOfParallelism }, leaveOpen: true);
 
             case ZipCompressionMethod.Xz:
                 return new XzStream(output, level, leaveOpen: true);
@@ -457,29 +519,82 @@ internal sealed class ZipWriter
         return buffer;
     }
 
-    private void WriteBytes(ReadOnlySpan<byte> data)
+    /// <summary>Writes the headers of the directories, then bytes that are in memory (the position is already after them).</summary>
+    private async ValueTask WritePendingAsync(bool async, PendingWriteStream pending, CancellationToken cancellationToken)
     {
-        _output.Write(data);
+        if (async)
+        {
+            await _directories.CopyPendingToAsync(_output, cancellationToken).ConfigureAwait(false);
+            await pending.CopyPendingToAsync(_output, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _directories.CopyPendingTo(_output);
+            pending.CopyPendingTo(_output);
+        }
+    }
+
+    private async ValueTask WriteBytesAsync(bool async, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        if (async)
+        {
+            await _output.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _output.Write(data.Span);
+        }
+
         _position += data.Length;
     }
 
-    private void CopyBytes(Stream source, long length)
+    private async ValueTask CopyBytesAsync(bool async, Stream source, long length, CancellationToken cancellationToken)
+    {
+        await CopyAsync(async, source, _output, length, cancellationToken).ConfigureAwait(false);
+        _position += length;
+    }
+
+    /// <summary>Copies bytes of a stream, or throws an <see cref="InvalidDataException"/> when it ends first.</summary>
+    public static async ValueTask CopyAsync(bool async, Stream source, Stream destination, long length, CancellationToken cancellationToken)
     {
         var buffer = new byte[(int)Math.Min(CopyBufferLength, Math.Max(length, 1))];
         while (length > 0)
         {
-            var read = source.Read(buffer, 0, (int)Math.Min(buffer.Length, length));
+            var chunk = buffer.AsMemory(0, (int)Math.Min(buffer.Length, length));
+            var read = async ? await source.ReadAsync(chunk, cancellationToken).ConfigureAwait(false) : source.Read(chunk.Span);
             if (read is 0)
                 throw new InvalidDataException("The content of a zip entry is truncated.");
 
-            WriteBytes(buffer.AsSpan(0, read));
+            if (async)
+            {
+                await destination.WriteAsync(chunk[..read], cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                destination.Write(chunk.Span[..read]);
+            }
+
             length -= read;
+        }
+    }
+
+    private static async ValueTask ReadExactlyAsync(bool async, Stream source, byte[] buffer, CancellationToken cancellationToken)
+    {
+        if (async)
+        {
+            await source.ReadExactlyOrThrowAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            source.ReadExactlyOrThrow(buffer);
         }
     }
 
     /// <summary>
     /// The write-only stream of the content of a new entry: the content is compressed, encrypted, and written to memory,
-    /// which is copied to the archive after each write. Disposing it completes the entry.
+    /// which is copied to the archive after each write. Disposing it completes the entry. After a write that failed, or that
+    /// was canceled, the next ones throw the same exception (a <see cref="StreamWriter"/> writes the rest of its buffer when
+    /// it is disposed: another exception would replace the first one), and disposing the stream writes nothing.
     /// </summary>
     internal sealed class EntryWriteStream : WriteOnlyStreamBase
     {
@@ -496,6 +611,7 @@ internal sealed class ZipWriter
         private Stream? _compressor;
         private bool _compressorCreated;
         private long _length;
+        private bool _started;
         private bool _completed;
 
         public EntryWriteStream(ZipWriter writer, ZipWriterRecord record, ZipEntrySettings settings)
@@ -513,38 +629,55 @@ internal sealed class ZipWriter
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
-            ObjectDisposedException.ThrowIf(_completed, this);
-            while (!buffer.IsEmpty)
+            ThrowIfNotWritable();
+            try
             {
-                var chunk = buffer[..Math.Min(buffer.Length, ChunkLength)];
-                Append(chunk);
-                _pending.CopyPendingTo(_writer._output);
-                buffer = buffer[chunk.Length..];
+                while (!buffer.IsEmpty)
+                {
+                    var chunk = buffer[..Math.Min(buffer.Length, ChunkLength)];
+                    Append(chunk);
+                    WritePending();
+                    buffer = buffer[chunk.Length..];
+                }
+            }
+            catch (Exception ex)
+            {
+                _writer.Fail(ex);
+                throw;
             }
         }
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            ObjectDisposedException.ThrowIf(_completed, this);
-            while (!buffer.IsEmpty)
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfNotWritable();
+            try
             {
-                var chunk = buffer[..Math.Min(buffer.Length, ChunkLength)];
-                Append(chunk.Span);
-                await _pending.CopyPendingToAsync(_writer._output, cancellationToken).ConfigureAwait(false);
-                buffer = buffer[chunk.Length..];
+                while (!buffer.IsEmpty)
+                {
+                    var chunk = buffer[..Math.Min(buffer.Length, ChunkLength)];
+                    Append(chunk.Span);
+                    await WritePendingAsync(cancellationToken).ConfigureAwait(false);
+                    buffer = buffer[chunk.Length..];
+                }
+            }
+            catch (Exception ex)
+            {
+                _writer.Fail(ex);
+                throw;
             }
         }
 
         public override void Flush()
         {
-            ObjectDisposedException.ThrowIf(_completed, this);
-            _writer._output.Flush();
+            ThrowIfNotWritable();
+            _writer.FlushAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         }
 
         public override Task FlushAsync(CancellationToken cancellationToken)
         {
-            ObjectDisposedException.ThrowIf(_completed, this);
-            return _writer._output.FlushAsync(cancellationToken);
+            ThrowIfNotWritable();
+            return _writer.FlushAsync(async: true, cancellationToken).AsTask();
         }
 
         protected override void Dispose(bool disposing)
@@ -552,17 +685,14 @@ internal sealed class ZipWriter
             if (disposing && !_completed)
             {
                 _completed = true;
-                var patch = Complete();
-                _pending.CopyPendingTo(_writer._output);
-                if (patch is not null)
+                if (_writer.HasFailed)
                 {
-                    var output = _writer._output;
-                    output.Position = _record.LocalHeaderOffset;
-                    output.Write(patch);
-                    output.Position = _writer._position;
+                    Release();
                 }
-
-                Completed?.Invoke(_record);
+                else
+                {
+                    CompleteAsync(async: false).AsTask().GetAwaiter().GetResult();
+                }
             }
 
             base.Dispose(disposing);
@@ -573,20 +703,135 @@ internal sealed class ZipWriter
             if (!_completed)
             {
                 _completed = true;
+                if (_writer.HasFailed)
+                {
+                    Release();
+                }
+                else
+                {
+                    await CompleteAsync(async: true).ConfigureAwait(false);
+                }
+            }
+
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Removes the entry from the archive, because its content cannot be read, or because its writes are canceled. The
+        /// writer fails when the bytes that are already in the archive cannot be removed.
+        /// </summary>
+        /// <returns><see langword="true"/> when the entry is removed; <see langword="false"/> when the writer failed.</returns>
+        public bool Abort(Exception exception)
+        {
+            if (!_completed)
+            {
+                _completed = true;
+                Release();
+                if (_writer._failure?.SourceException is null or OperationCanceledException)
+                {
+                    _writer._failure = null;
+                    if (_started && !TryRemoveContent())
+                    {
+                        _writer.Fail(exception);
+                    }
+                }
+            }
+
+            return !_writer.HasFailed;
+        }
+
+        private bool TryRemoveContent()
+        {
+            if (!_writer._seekable)
+                return false;
+
+            try
+            {
+                var output = _writer._output;
+                var position = _record.LocalHeaderOffset - _writer._directories.PendingLength;
+                output.Position = position;
+                output.SetLength(Math.Max(position, _writer._initialLength));
+                return true;
+            }
+            catch (Exception)
+            {
+                // The caller has the exception that made the entry fail
+                return false;
+            }
+        }
+
+        private void ThrowIfNotWritable()
+        {
+            ObjectDisposedException.ThrowIf(_completed, this);
+            _writer._failure?.Throw();
+        }
+
+        private void WritePending()
+        {
+            _started |= _pending.PendingLength > 0;
+            _writer._directories.CopyPendingTo(_writer._output);
+            _pending.CopyPendingTo(_writer._output);
+        }
+
+        private ValueTask WritePendingAsync(CancellationToken cancellationToken)
+        {
+            _started |= _pending.PendingLength > 0;
+            return _writer.WritePendingAsync(async: true, _pending, cancellationToken);
+        }
+
+        /// <summary>Releases the codecs, without writing the end of the data.</summary>
+        private void Release()
+        {
+            _writer.OpenStream = null;
+            try
+            {
+                // They write the end of their data to memory
+                _compressor?.Dispose();
+                _encryptor?.Dispose();
+            }
+            catch (Exception)
+            {
+                // The caller has the exception that made the entry fail
+            }
+        }
+
+        private async ValueTask CompleteAsync(bool async)
+        {
+            try
+            {
                 var patch = Complete();
-                await _pending.CopyPendingToAsync(_writer._output, CancellationToken.None).ConfigureAwait(false);
+                if (async)
+                {
+                    await WritePendingAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                else
+                {
+                    WritePending();
+                }
+
                 if (patch is not null)
                 {
                     var output = _writer._output;
                     output.Position = _record.LocalHeaderOffset;
-                    await output.WriteAsync(patch).ConfigureAwait(false);
+                    if (async)
+                    {
+                        await output.WriteAsync(patch).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        output.Write(patch);
+                    }
+
                     output.Position = _writer._position;
                 }
-
-                Completed?.Invoke(_record);
+            }
+            catch (Exception ex)
+            {
+                _writer.Fail(ex);
+                throw;
             }
 
-            await base.DisposeAsync().ConfigureAwait(false);
+            Completed?.Invoke(_record);
         }
 
         /// <summary>Writes the local header and the encryption header to memory: nothing reaches the archive before the first byte of content.</summary>

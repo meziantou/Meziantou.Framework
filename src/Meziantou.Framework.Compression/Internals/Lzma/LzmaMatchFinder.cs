@@ -30,23 +30,44 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     private static readonly uint[] CrcTable = CreateCrcTable();
 
-    private LzmaMatchFinderThread? _producer;
-    private readonly uint[] _hash;
-    private readonly int _hashLength;
-    private readonly uint[] _son;
-    private readonly int _sonLength;
-    private readonly uint _hashMask;
-    private readonly uint _cyclicBufferSize;
+    /// <summary>
+    /// The largest size, in bytes, of the arrays rented from the shared pool. The pool rounds the lengths up to a power of two
+    /// and keeps the arrays: the larger ones are allocated with their exact length, and the encoders reuse them.
+    /// </summary>
+    private const int MaxPooledSize = 1 << 20;
+
     private readonly uint _cutValue;
     private readonly int _matchMaxLength;
     private readonly bool _binaryTree;
     private readonly uint _numHashBytes;
-    private readonly int _keepSizeBefore;
-    private byte[] _buffer;
+    private readonly int _keepBefore;
+    private LzmaMatchFinderThread? _producer;
+    private uint[] _hash = [];
+    private int _hashLength;
+    private uint[] _son = [];
+    private int _sonLength;
+    private uint _hashMask;
+    private uint _cyclicBufferSize;
+    private int _keepSizeBefore;
+    private byte[] _buffer = [];
     private int _bufferPosition;
     private int _streamEnd;
     private uint _position;
     private uint _cyclicBufferPosition;
+
+    /// <summary>
+    /// The number of input bytes a position needs to be inserted in the tables. The nodes of the binary tree are sorted by their
+    /// bytes up to the longest match: a position whose next bytes are not all known would be inserted at the wrong place. Once
+    /// the input ends, the bytes that are missing are never compared.
+    /// </summary>
+    private uint _minInsertLength;
+    private bool _inputEnded;
+
+    /// <summary>
+    /// The number of positions before <see cref="_bufferPosition"/> that are not in the tables, as they did not have enough
+    /// input after them. <see cref="_position"/> and <see cref="_cyclicBufferPosition"/> are the ones of the first of them.
+    /// </summary>
+    private int _pendingCount;
 
     /// <summary>The previous positions with the same 2, 3, and 4 or 5 bytes as each position of a batch.</summary>
     private uint[]? _heads;
@@ -58,47 +79,31 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <param name="cutValue">The maximum number of candidates to check per position.</param>
     /// <param name="kind">The match finder.</param>
     /// <param name="producer">The thread that finds the matches of the same input, or <see langword="null"/> to find them here.</param>
-    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, LzmaMatchFinderKind kind, LzmaMatchFinderThread? producer = null)
+    /// <param name="maxInputLength">The maximum length of the input, or -1 when it is not known.</param>
+    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, LzmaMatchFinderKind kind, LzmaMatchFinderThread? producer = null, long maxInputLength = -1)
     {
-        _producer = producer;
-        var binaryTree = kind is LzmaMatchFinderKind.BinaryTree4;
-        _binaryTree = binaryTree;
-        _numHashBytes = kind is LzmaMatchFinderKind.HashChain5 ? 5u : 4u;
+        _binaryTree = kind is LzmaMatchFinderKind.BinaryTree4;
+        _numHashBytes = GetHashByteCount(kind);
         _matchMaxLength = matchMaxLength;
         _cutValue = (uint)cutValue;
+        _keepBefore = keepBefore;
+        _producer = producer;
 
-        // The binary tree stores two links per position of the dictionary, and arrays are limited to 2 GB
-        dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(binaryTree));
-        _cyclicBufferSize = (uint)dictionarySize + 1;
-
-        var hs = GetHashMask(dictionarySize, _numHashBytes);
-        _hashMask = hs;
+        dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(kind));
         if (producer is null)
         {
-            _hashLength = (int)hs + 1 + Fix4HashSize;
-            _hash = ArrayPool<uint>.Shared.Rent(_hashLength);
-            Array.Clear(_hash, 0, _hashLength);
-
-            _sonLength = (int)(binaryTree ? _cyclicBufferSize * 2 : _cyclicBufferSize);
-            _son = ArrayPool<uint>.Shared.Rent(_sonLength);
-        }
-        else
-        {
-            _hash = [];
-            _son = [];
+            // The items of the tree and of the chains do not need to be cleared: only the items of the hash tables lead to them
+            var hashLength = GetHashLength(dictionarySize, _numHashBytes);
+            _hash = CreateArray<uint>(hashLength);
+            _son = CreateArray<uint>(GetSonLength(dictionarySize, _binaryTree));
         }
 
-        _keepSizeBefore = dictionarySize + keepBefore + 1;
-        var keepSizeAfter = LzmaEncoder.LookAhead;
-        var reserve = (dictionarySize / 2) + (1 << 19);
-        _buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min((long)_keepSizeBefore + keepSizeAfter + reserve + Padding, Array.MaxLength));
-
-        _position = _cyclicBufferSize;
-        _cyclicBufferPosition = 0;
+        _buffer = CreateArray<byte>(GetBufferLength(dictionarySize, keepBefore, maxInputLength));
+        Initialize(dictionarySize);
     }
 
     /// <summary>Creates the match finder of the settings of an encoder.</summary>
-    public static LzmaMatchFinder Create(LzmaEncoderSettings settings, int dictionarySize, int keepBefore, LzmaMatchFinderThread? producer = null)
+    public static LzmaMatchFinder Create(LzmaEncoderSettings settings, int dictionarySize, int keepBefore, LzmaMatchFinderThread? producer = null, long maxInputLength = -1)
     {
         var depth = settings.Depth;
         if (depth == 0)
@@ -106,22 +111,36 @@ internal sealed class LzmaMatchFinder : IDisposable
             depth = settings.MatchFinder is LzmaMatchFinderKind.BinaryTree4 ? 16 + (settings.NiceLength / 2) : 4 + (settings.NiceLength / 4);
         }
 
-        return new LzmaMatchFinder(dictionarySize, keepBefore, settings.NiceLength, depth, settings.MatchFinder, producer);
+        return new LzmaMatchFinder(dictionarySize, keepBefore, settings.NiceLength, depth, settings.MatchFinder, producer, maxInputLength);
     }
 
-    /// <summary>Gets the approximate number of bytes that a match finder allocates.</summary>
-    public static long GetMemoryUsage(LzmaMatchFinderKind kind, int dictionarySize)
+    /// <summary>Gets the number of bytes of the tables that a match finder allocates.</summary>
+    public static long GetTablesMemoryUsage(LzmaMatchFinderKind kind, int dictionarySize)
     {
-        var binaryTree = kind is LzmaMatchFinderKind.BinaryTree4;
-        dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(binaryTree));
-        var hashLength = (long)GetHashMask(dictionarySize, kind is LzmaMatchFinderKind.HashChain5 ? 5u : 4u) + 1 + Fix4HashSize;
-        return ((hashLength + ((long)dictionarySize * (binaryTree ? 2 : 1))) * sizeof(uint)) + GetBufferMemoryUsage(dictionarySize);
+        dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(kind));
+        return GetArraySize((long)GetHashLength(dictionarySize, GetHashByteCount(kind)) * sizeof(uint)) +
+            GetArraySize((long)GetSonLength(dictionarySize, kind is LzmaMatchFinderKind.BinaryTree4) * sizeof(uint));
     }
 
-    /// <summary>Gets the approximate number of bytes of the buffer of a match finder.</summary>
-    public static long GetBufferMemoryUsage(int dictionarySize) => dictionarySize + (dictionarySize / 2) + (3L << 20);
+    /// <summary>Gets the number of bytes of the buffer that a match finder allocates.</summary>
+    public static long GetBufferMemoryUsage(LzmaMatchFinderKind kind, int dictionarySize, int keepBefore, long maxInputLength) =>
+        GetArraySize(GetBufferLength(Math.Min(dictionarySize, GetMaxDictionarySize(kind)), keepBefore, maxInputLength));
 
-    private static int GetMaxDictionarySize(bool binaryTree) => (binaryTree ? Array.MaxLength / 2 : Array.MaxLength) - 1;
+    /// <summary>Gets the largest dictionary of a match finder: the binary tree stores two links per position of the dictionary, and arrays are limited to 2 GB.</summary>
+    public static int GetMaxDictionarySize(LzmaMatchFinderKind kind) => (kind is LzmaMatchFinderKind.BinaryTree4 ? Array.MaxLength / 2 : Array.MaxLength) - 1;
+
+    private static uint GetHashByteCount(LzmaMatchFinderKind kind) => kind is LzmaMatchFinderKind.HashChain5 ? 5u : 4u;
+
+    private static int GetHashLength(int dictionarySize, uint numHashBytes) => (int)GetHashMask(dictionarySize, numHashBytes) + 1 + Fix4HashSize;
+
+    private static int GetSonLength(int dictionarySize, bool binaryTree) => (dictionarySize + 1) * (binaryTree ? 2 : 1);
+
+    private static int GetBufferLength(int dictionarySize, int keepBefore, long maxInputLength)
+    {
+        var reserve = (dictionarySize / 2) + (1 << 19);
+        var length = Math.Min((long)dictionarySize + keepBefore + 1 + LzmaEncoder.LookAhead + reserve + Padding, Array.MaxLength);
+        return (int)(maxInputLength >= 0 ? Math.Min(length, maxInputLength + Padding) : length);
+    }
 
     private static uint GetHashMask(int dictionarySize, uint numHashBytes)
     {
@@ -145,21 +164,62 @@ internal sealed class LzmaMatchFinder : IDisposable
         return hs;
     }
 
-    /// <summary>Prepares the match finder for another input: it finds the same matches as a new match finder.</summary>
-    /// <returns><see langword="false"/> when the tables do not have the size or the kind that a new match finder would have.</returns>
-    public bool TryReset(int dictionarySize, LzmaMatchFinderThread? producer)
+    private static T[] CreateArray<T>(int length)
+        where T : unmanaged
     {
-        if (DictionarySize != Math.Min(dictionarySize, GetMaxDictionarySize(_binaryTree)) || _producer is null != producer is null)
+        // The items are read after they are written, or cleared
+        return (long)length * Unsafe.SizeOf<T>() <= MaxPooledSize ? ArrayPool<T>.Shared.Rent(length) : unsafe(GC.AllocateUninitializedArray<T>(length));
+    }
+
+    private static void ReleaseArray<T>(ref T[] array)
+        where T : unmanaged
+    {
+        // MaxPooledSize is a power of two, so the rented arrays are not larger
+        if (array.Length > 0 && (long)array.Length * Unsafe.SizeOf<T>() <= MaxPooledSize)
+        {
+            ArrayPool<T>.Shared.Return(array);
+        }
+
+        array = [];
+    }
+
+    private static long GetArraySize(long size) => size <= MaxPooledSize ? (long)BitOperations.RoundUpToPowerOf2((ulong)size) : size;
+
+    /// <summary>Prepares the match finder for another input: it finds the same matches as a new match finder.</summary>
+    /// <returns><see langword="false"/> when the tables or the buffer are too small.</returns>
+    public bool TryReset(int dictionarySize, LzmaMatchFinderThread? producer, long maxInputLength)
+    {
+        dictionarySize = Math.Min(dictionarySize, GetMaxDictionarySize(_binaryTree ? LzmaMatchFinderKind.BinaryTree4 : LzmaMatchFinderKind.HashChain4));
+        if (_producer is null != producer is null || _buffer.Length < GetBufferLength(dictionarySize, _keepBefore, maxInputLength))
             return false;
 
-        // The links of the previous input are not cleared: only the items of the hash tables lead to them
+        if (producer is null && (_hash.Length < GetHashLength(dictionarySize, _numHashBytes) || _son.Length < GetSonLength(dictionarySize, _binaryTree)))
+            return false;
+
         _producer = producer;
-        Array.Clear(_hash, 0, _hashLength);
+        Initialize(dictionarySize);
+        return true;
+    }
+
+    private void Initialize(int dictionarySize)
+    {
+        _cyclicBufferSize = (uint)dictionarySize + 1;
+        _hashMask = GetHashMask(dictionarySize, _numHashBytes);
+        if (_producer is null)
+        {
+            _hashLength = GetHashLength(dictionarySize, _numHashBytes);
+            _sonLength = GetSonLength(dictionarySize, _binaryTree);
+            Array.Clear(_hash, 0, _hashLength);
+        }
+
+        _keepSizeBefore = dictionarySize + _keepBefore + 1;
         _bufferPosition = 0;
         _streamEnd = 0;
         _position = _cyclicBufferSize;
         _cyclicBufferPosition = 0;
-        return true;
+        _minInsertLength = _binaryTree ? (uint)_matchMaxLength : _numHashBytes;
+        _pendingCount = 0;
+        _inputEnded = false;
     }
 
     /// <summary>Gets the buffer that contains the input.</summary>
@@ -171,6 +231,9 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <summary>Gets the number of input bytes after the current position.</summary>
     public int Available => _streamEnd - _bufferPosition;
 
+    /// <summary>Gets the end of the input in <see cref="Buffer"/>.</summary>
+    public int BufferEnd => _streamEnd;
+
     /// <summary>Gets the dictionary size of the match finder.</summary>
     public int DictionarySize => (int)_cyclicBufferSize - 1;
 
@@ -181,7 +244,7 @@ internal sealed class LzmaMatchFinder : IDisposable
         var capacity = _buffer.Length - Padding;
         if (_streamEnd == capacity)
         {
-            var offset = _bufferPosition - _keepSizeBefore;
+            var offset = _bufferPosition - _pendingCount - _keepSizeBefore;
             if (offset > 0)
             {
                 _buffer.AsSpan(offset, _streamEnd - offset).CopyTo(_buffer);
@@ -193,7 +256,28 @@ internal sealed class LzmaMatchFinder : IDisposable
         var count = Math.Min(data.Length, capacity - _streamEnd);
         data[..count].CopyTo(_buffer.AsSpan(_streamEnd));
         _streamEnd += count;
+        InsertPendingPositions();
         return count;
+    }
+
+    /// <summary>Ends the input: the last positions are inserted in the tables although less than the longest match follows them.</summary>
+    public void EndInput()
+    {
+        _inputEnded = true;
+        _minInsertLength = _numHashBytes;
+        InsertPendingPositions();
+    }
+
+    /// <summary>Inserts in the tables the positions that now have enough input after them.</summary>
+    private void InsertPendingPositions()
+    {
+        var count = _pendingCount;
+        if (count != 0)
+        {
+            _pendingCount = 0;
+            _bufferPosition -= count;
+            Skip((uint)count);
+        }
     }
 
     /// <summary>
@@ -274,11 +358,8 @@ internal sealed class LzmaMatchFinder : IDisposable
         unsafe
         {
             var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
-            if (lenLimit < _numHashBytes)
-            {
-                MovePosition();
-                return 0;
-            }
+            if (lenLimit < _minInsertLength)
+                return GetMatchesWithoutInserting(lenLimit, distances);
 
             ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
             ref var hash = ref MemoryMarshal.GetArrayDataReference(_hash);
@@ -295,6 +376,99 @@ internal sealed class LzmaMatchFinder : IDisposable
             hash3 = pos;
             hash4 = pos;
             return GetMatchesFromHeads(lenLimit, head2, head3, head4, distances, 0);
+        }
+    }
+
+    /// <summary>
+    /// Finds the matches at the current position, which does not have enough input after it to be inserted in the tables, then
+    /// moves to the next position. The tables do not change, and they do not have the pending positions.
+    /// </summary>
+    private int GetMatchesWithoutInserting(uint lenLimit, uint[] distances)
+    {
+        var count = 0;
+        var pendingCount = (uint)_pendingCount;
+        if (lenLimit >= _numHashBytes && !_inputEnded && NormalizeLimit - _position > pendingCount)
+        {
+            unsafe
+            {
+                ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+                var hashValue = GetHashes(ref cur, out var hash2Value, out var hash3Value);
+                var pos = _position + pendingCount;
+                var delta2 = pos - _hash[hash2Value];
+                var delta3 = pos - _hash[Fix3HashSize + hash3Value];
+                uint maxLen = 1;
+                if (delta2 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta2) == cur)
+                {
+                    maxLen = GetCommonLength(ref Unsafe.Subtract(ref cur, (nint)delta2), ref cur, 2, lenLimit);
+                    distances[count++] = maxLen;
+                    distances[count++] = delta2 - 1;
+                }
+
+                if (delta2 != delta3 && delta3 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta3) == cur)
+                {
+                    var len = GetCommonLength(ref Unsafe.Subtract(ref cur, (nint)delta3), ref cur, 3, lenLimit);
+                    if (len > maxLen)
+                    {
+                        maxLen = len;
+                        distances[count++] = len;
+                        distances[count++] = delta3 - 1;
+                    }
+                }
+
+                if (maxLen < lenLimit)
+                {
+                    count = SearchBinaryTree(lenLimit, _hash[Fix4HashSize + hashValue], distances, count, Math.Max(maxLen, _numHashBytes - 1));
+                }
+            }
+        }
+
+        MovePendingPosition();
+        return count;
+    }
+
+    /// <summary>As <see cref="GetMatchesSpecBinaryTree"/>, without inserting the position, which follows the pending positions.</summary>
+    private int SearchBinaryTree(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
+    {
+        unsafe
+        {
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+            var pendingCount = (uint)_pendingCount;
+            uint len0 = 0;
+            uint len1 = 0;
+            for (var cutValue = _cutValue; cutValue != 0; cutValue--)
+            {
+                // The distance from the first pending position gives the pair of the tree
+                var delta = _position + pendingCount - curMatch;
+                if (delta >= _cyclicBufferSize)
+                    break;
+
+                var treeDelta = delta - pendingCount;
+                var pair = (_cyclicBufferPosition - treeDelta + (treeDelta > _cyclicBufferPosition ? _cyclicBufferSize : 0)) << 1;
+                ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
+                var len = GetCommonLength(ref candidate, ref cur, Math.Min(len0, len1), lenLimit);
+                if (maxLen < len)
+                {
+                    maxLen = len;
+                    distances[offset++] = len;
+                    distances[offset++] = delta - 1;
+                }
+
+                if (len == lenLimit)
+                    break;
+
+                if (Unsafe.Add(ref candidate, (nint)len) < Unsafe.Add(ref cur, (nint)len))
+                {
+                    curMatch = _son[pair + 1];
+                    len1 = len;
+                }
+                else
+                {
+                    curMatch = _son[pair];
+                    len0 = len;
+                }
+            }
+
+            return offset;
         }
     }
 
@@ -374,7 +548,11 @@ internal sealed class LzmaMatchFinder : IDisposable
             do
             {
                 var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
-                if (lenLimit >= _numHashBytes)
+                if (lenLimit < _minInsertLength)
+                {
+                    MovePendingPosition();
+                }
+                else
                 {
                     var hashValue = GetHashes(ref Unsafe.Add(ref buffer, (nint)(uint)_bufferPosition), out var hash2Value, out var hash3Value);
                     var pos = _position;
@@ -391,9 +569,9 @@ internal sealed class LzmaMatchFinder : IDisposable
                     {
                         _son[_cyclicBufferPosition] = curMatch;
                     }
-                }
 
-                MovePosition();
+                    MovePosition();
+                }
             }
             while (--count != 0);
         }
@@ -468,6 +646,20 @@ internal sealed class LzmaMatchFinder : IDisposable
         if (++_position == NormalizeLimit)
         {
             Normalize();
+        }
+    }
+
+    /// <summary>Moves to the next position without inserting the current one, which does not have enough input after it.</summary>
+    private void MovePendingPosition()
+    {
+        if (_inputEnded)
+        {
+            MovePosition();
+        }
+        else
+        {
+            _bufferPosition++;
+            _pendingCount++;
         }
     }
 
@@ -703,16 +895,8 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     public void Dispose()
     {
-        if (_hash.Length > 0)
-        {
-            ArrayPool<uint>.Shared.Return(_hash);
-            ArrayPool<uint>.Shared.Return(_son);
-        }
-
-        if (_buffer.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(_buffer);
-            _buffer = [];
-        }
+        ReleaseArray(ref _hash);
+        ReleaseArray(ref _son);
+        ReleaseArray(ref _buffer);
     }
 }

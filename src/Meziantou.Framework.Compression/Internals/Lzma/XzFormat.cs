@@ -9,6 +9,9 @@ internal static class XzFormat
 {
     public const int StreamHeaderSize = 12;
     public const int StreamFooterSize = 12;
+
+    /// <summary>The maximum number of filters of a block, including LZMA2.</summary>
+    public const int MaxFilterCount = 4;
     public const ulong FilterDelta = 0x03;
     public const ulong FilterX86 = 0x04;
     public const ulong FilterPowerPC = 0x05;
@@ -74,28 +77,40 @@ internal static class XzFormat
         throw new InvalidDataException("The XZ data is corrupt: a number is too large.");
     }
 
-    /// <summary>Reads a variable-length integer from a buffer, and appends its bytes to <paramref name="crc"/>.</summary>
-    public static ulong ReadVarInt(LzmaInputBuffer input, Crc32 crc)
+    /// <summary>Verifies a stream header, and returns its check type.</summary>
+    /// <exception cref="InvalidDataException">The header is corrupt.</exception>
+    /// <exception cref="NotSupportedException">The header uses unsupported options.</exception>
+    public static int ParseStreamHeader(ReadOnlySpan<byte> header)
     {
-        ulong value = 0;
-        Span<byte> one = stackalloc byte[1];
-        for (var i = 0; i < 9; i++)
-        {
-            var b = input.ReadByteOrThrow();
-            one[0] = b;
-            crc.Append(one);
-            value |= (ulong)(b & 0x7F) << (7 * i);
-            if ((b & 0x80) == 0)
-            {
-                if (b == 0 && i > 0)
-                    throw new InvalidDataException("The XZ data is corrupt: a number is not in its shortest form.");
+        if (!header.StartsWith(HeaderMagic))
+            throw new InvalidDataException("The data is not in the XZ format.");
 
-                return value;
-            }
-        }
+        if (Crc32.HashToUInt32(header.Slice(6, 2)) != BinaryPrimitives.ReadUInt32LittleEndian(header[8..]))
+            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of the stream header does not match.");
 
-        throw new InvalidDataException("The XZ data is corrupt: a number is too large.");
+        if (header[6] != 0 || (header[7] & 0xF0) != 0)
+            throw new NotSupportedException("The XZ stream uses unsupported options.");
+
+        return header[7];
     }
+
+    /// <summary>Verifies a stream footer, and returns the size of the index before it.</summary>
+    /// <exception cref="InvalidDataException">The footer is corrupt.</exception>
+    public static long ParseStreamFooter(ReadOnlySpan<byte> footer, out int checkType)
+    {
+        if (!footer.EndsWith(FooterMagic))
+            throw new InvalidDataException("The XZ data is corrupt: the stream footer is invalid.");
+
+        if (Crc32.HashToUInt32(footer.Slice(4, 6)) != BinaryPrimitives.ReadUInt32LittleEndian(footer))
+            throw new InvalidDataException("The XZ data is corrupt: the CRC32 of the stream footer does not match.");
+
+        // The flags are the ones of the stream header, whose unsupported values are rejected
+        checkType = footer[8] != 0 ? -1 : footer[9];
+        return ((long)BinaryPrimitives.ReadUInt32LittleEndian(footer[4..]) + 1) * 4;
+    }
+
+    /// <summary>Creates the exception to throw when the check of a stream must be verified and is not supported.</summary>
+    public static NotSupportedException UnsupportedCheck(int checkType) => new($"The integrity check of the XZ data (type {checkType}) is not supported.");
 
     /// <summary>Computes the check of the data of a block.</summary>
     internal sealed class Check : IDisposable
@@ -123,9 +138,12 @@ internal static class XzFormat
         }
 
         /// <summary>Gets a value indicating whether the check type is supported (otherwise, the check is skipped).</summary>
-        public bool IsSupported => _type is 0 or 1 or 4 or 10;
+        public bool IsSupported => IsTypeSupported(_type);
 
         public int Size => GetCheckSize(_type);
+
+        /// <summary>Gets a value indicating whether the checks of a type can be verified.</summary>
+        public static bool IsTypeSupported(int type) => type is 0 or 1 or 4 or 10;
 
         public void Append(ReadOnlySpan<byte> data)
         {

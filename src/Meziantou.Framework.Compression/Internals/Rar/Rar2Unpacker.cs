@@ -95,6 +95,9 @@ internal sealed class Rar2Unpacker : RarUnpacker
         {
             while (position < limit)
             {
+                if (input.MustCheck && input.NeedsInput)
+                    break;
+
                 if (position >= fileEnd)
                 {
                     DecodedPosition = position;
@@ -103,7 +106,7 @@ internal sealed class Rar2Unpacker : RarUnpacker
                     break;
                 }
 
-                if (input.IsEndOfStream)
+                if (input.MustCheck && input.IsEndOfStream)
                 {
                     FileEnded = true;
                     break;
@@ -194,8 +197,7 @@ internal sealed class Rar2Unpacker : RarUnpacker
                 if (length is 0)
                     continue;
 
-                CheckDistance(distance, position);
-                CopyMatch(window, mask, position, length, (int)distance);
+                CopyMatch(window, mask, position, length, distance);
                 position += length;
             }
         }

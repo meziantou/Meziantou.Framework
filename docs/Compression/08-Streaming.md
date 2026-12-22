@@ -62,8 +62,7 @@ The types that need a seekable stream throw an `ArgumentException` when it is no
 
 The memory does not grow with the size of the entries. The library keeps in memory:
 
-- the state of the decoders and the encoders: the dictionary of LZMA and LZMA2, the model of PPMd, the window of RAR, the blocks of bzip2 (up to 900 kB). When reading, [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits them: see [Untrusted archives](07-Security.md);
-- the list of the entries of an archive opened for random access, and the headers of a 7z archive;
-- before .NET 11, which has a streaming Zstandard decoder, the Zstandard data: a zip entry compressed with Zstandard and a `.tar.zst` archive are decoded whole in memory, within [MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage).
+- the state of the decoders and the encoders: the dictionary of LZMA and LZMA2, the model of PPMd, the windows of RAR and Zstandard, the blocks of bzip2 (up to 900 kB). When reading, [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits them: see [Untrusted archives](07-Security.md);
+- the list of the entries of an archive opened for random access, and the headers of a 7z archive.
 
 The content of the entries of a solid 7z or RAR block is decoded once when they are read in the order of the archive. Opening an entry before the last one read decodes the block again from its start: it takes time, not memory.

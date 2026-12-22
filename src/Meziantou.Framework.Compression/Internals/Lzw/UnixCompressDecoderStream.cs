@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzw;
@@ -7,27 +8,33 @@ namespace Meziantou.Framework.Compression.Internals.Lzw;
 /// codes (9 to 16 bits) and the block mode flag, and the codes, least significant bit first, from 9 bits wide.
 /// </summary>
 /// <remarks>
+/// <para>
 /// compress writes the codes in groups of 8 codes (as many bytes as the width of the codes), and pads the last group when
-/// the width of the codes changes or when the table is cleared (the code 256 of the block mode): the decoder reads the
-/// codes in the same groups, as ncompress and 7-Zip do. The width grows when the next free code no longer fits.
+/// the width of the codes changes or when the table is cleared (the code 256 of the block mode): the decoder skips the rest
+/// of the group, as ncompress and 7-Zip do. The width grows when the next free code no longer fits.
+/// </para>
+/// <para>
+/// When the maximum width is 9 bits, the codes grow to 10 bits when the table is full, as in gzip, 7-Zip, and ncompress up to
+/// 5.0. The codes of ncompress 5.1 and later stay at 9 bits: these data are not decoded, because the header does not tell them
+/// from the ones of ncompress 4.2.4 to 5.0, which are damaged, and which would give wrong data without an error.
+/// </para>
 /// </remarks>
-internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
+internal sealed class UnixCompressDecoderStream : ResumableDecoderStream
 {
+    private const int InputBufferSize = 16 * 1024;
+    private const int HeaderLength = 3;
     private const int MinBits = 9;
     private const int MaxBits = 16;
     private const int ClearCode = 256;
+    private const int CodesPerGroup = 8;
 
-    private readonly Stream _input;
-    private readonly bool _leaveOpen;
-    private readonly byte[] _inputBuffer = new byte[16 * 1024];
-    private int _inputPosition;
-    private int _inputLength;
-    private bool _inputEnded;
+    // The bits not read yet are the _bitCount lowest bits of _bitBuffer
+    private ulong _bitBuffer;
+    private int _bitCount;
 
-    // The current group of codes, with 2 more bytes so that a code can be read with 3 bytes
-    private readonly byte[] _group = new byte[MaxBits + 2];
-    private int _groupBits;
-    private int _groupPosition;
+    // The number of codes read in the current group, and the number of bits to skip before the next code
+    private int _groupCodes;
+    private int _skipBits;
 
     private readonly ushort[] _prefixes = new ushort[1 << MaxBits];
     private readonly byte[] _suffixes = new byte[1 << MaxBits];
@@ -36,7 +43,7 @@ internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
 
     private bool _headerRead;
     private bool _ended;
-    private bool _disposed;
+    private ExceptionDispatchInfo? _error;
     private int _maxBits;
     private bool _blockMode;
     private int _maxMaxCode;
@@ -47,75 +54,93 @@ internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
     private byte _finalByte;
 
     public UnixCompressDecoderStream(Stream input, bool leaveOpen)
+        : base(input, InputBufferSize, leaveOpen)
     {
-        _input = input;
-        _leaveOpen = leaveOpen;
         _stackTop = _stack.Length;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override bool TryDecode(Span<byte> buffer, out int written)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_headerRead)
+        written = 0;
+        _error?.Throw();
+        try
         {
-            ReadHeader();
+            if (!_headerRead && !TryReadHeader())
+                return false;
+
+            while (written < buffer.Length)
+            {
+                if (_stackTop < _stack.Length)
+                {
+                    var count = Math.Min(_stack.Length - _stackTop, buffer.Length - written);
+                    _stack.AsSpan(_stackTop, count).CopyTo(buffer[written..]);
+                    _stackTop += count;
+                    written += count;
+                    continue;
+                }
+
+                if (_ended)
+                    return true;
+
+                if (!TryDecodeCode())
+                    return written > 0;
+            }
+        }
+        catch (InvalidDataException ex) when (written > 0)
+        {
+            // Return the data that precede the error first
+            _error = ExceptionDispatchInfo.Capture(ex);
         }
 
-        var written = 0;
-        while (written < buffer.Length)
-        {
-            if (_stackTop < _stack.Length)
-            {
-                var count = Math.Min(_stack.Length - _stackTop, buffer.Length - written);
-                _stack.AsSpan(_stackTop, count).CopyTo(buffer[written..]);
-                _stackTop += count;
-                written += count;
-                continue;
-            }
-
-            if (_ended || !DecodeCode())
-            {
-                _ended = true;
-                break;
-            }
-        }
-
-        return written;
+        return true;
     }
 
-    private void ReadHeader()
+    private bool TryReadHeader()
     {
-        _headerRead = true;
-        if (!TryReadByte(out var b0) || !TryReadByte(out var b1) || b0 is not 0x1F || b1 is not 0x9D)
+        var header = Input.Buffer.AsSpan(Input.Position, Input.End - Input.Position);
+        ReadOnlySpan<byte> magic = [0x1F, 0x9D];
+        if (!(header.Length < magic.Length ? magic.StartsWith(header) : header.StartsWith(magic)))
             throw new InvalidDataException("The data do not start with the header of the compress format.");
 
-        if (!TryReadByte(out var flags))
-            throw new InvalidDataException("The header of the compress data is truncated.");
+        if (header.Length < HeaderLength)
+        {
+            if (Input.IsEndOfStream)
+                throw new InvalidDataException("The header of the compress data is truncated.");
 
+            return false;
+        }
+
+        var flags = header[2];
         _maxBits = flags & 0x1F;
         if (_maxBits is < MinBits or > MaxBits)
             throw new InvalidDataException($"The compress data use codes of {_maxBits} bits, but the maximum is {MaxBits}.");
 
+        Input.Position += HeaderLength;
+        _headerRead = true;
         _blockMode = (flags & 0x80) is not 0;
         _maxMaxCode = 1 << _maxBits;
         _freeCode = _blockMode ? ClearCode + 1 : ClearCode;
         SetBits(MinBits);
+        return true;
     }
 
     private void SetBits(int bits)
     {
-        // As compress, the codes start at 9 bits even when the maximum is 9, and then grow to 10 bits when the table is
-        // full: the maximum is checked only when the width grows
+        // The rest of the group is padding
+        if (_groupCodes > 0)
+        {
+            _skipBits += (CodesPerGroup - _groupCodes) * _bits;
+            _groupCodes = 0;
+        }
+
+        // The maximum is checked only when the width grows: with a maximum of 9 bits, the codes grow to 10 bits
         _bits = bits;
         _maxCode = bits > MinBits && bits == _maxBits ? _maxMaxCode : (1 << bits) - 1;
-
-        // The rest of the group is padding
-        _groupPosition = _groupBits;
     }
 
-    /// <summary>Decodes the next code: its string is on the stack.</summary>
-    /// <returns><see langword="false"/> at the end of the data.</returns>
-    private bool DecodeCode()
+    /// <summary>Decodes the next code: its string is on the stack, unless the data end.</summary>
+    /// <returns><see langword="false"/> when more input is needed.</returns>
+    private bool TryDecodeCode()
     {
         while (true)
         {
@@ -126,6 +151,9 @@ internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
 
             if (!TryReadCode(out var code))
                 return false;
+
+            if (_ended)
+                return true;
 
             if (_oldCode < 0)
             {
@@ -181,66 +209,44 @@ internal sealed class UnixCompressDecoderStream : ReadOnlyStreamBase
         }
     }
 
+    /// <summary>Reads a code, or finds the end of the data: a code that is not complete is padding.</summary>
+    /// <returns><see langword="false"/> when more input is needed.</returns>
     private bool TryReadCode(out int code)
     {
-        if (_groupPosition + _bits > _groupBits)
+        var bits = _bits;
+        while (_skipBits > 0 || _bitCount < bits)
         {
-            // The next group: 8 codes, or fewer at the end of the data
-            var length = 0;
-            while (length < _bits && TryReadByte(out var value))
+            if (_skipBits > 0 && _bitCount > 0)
             {
-                _group[length++] = value;
+                var skipped = Math.Min(_skipBits, _bitCount);
+                _bitBuffer >>= skipped;
+                _bitCount -= skipped;
+                _skipBits -= skipped;
+                continue;
             }
 
-            _group.AsSpan(length).Clear();
-            _groupBits = length * 8;
-            _groupPosition = 0;
-            if (_bits > _groupBits)
+            if (Input.Position == Input.End)
             {
                 code = 0;
-                return false;
+                _ended = Input.IsEndOfStream;
+                return _ended;
             }
-        }
 
-        var index = _groupPosition >> 3;
-        var bits = _group[index] | (_group[index + 1] << 8) | (_group[index + 2] << 16);
-        code = (bits >> (_groupPosition & 7)) & ((1 << _bits) - 1);
-        _groupPosition += _bits;
-        return true;
-    }
-
-    private bool TryReadByte(out byte value)
-    {
-        if (_inputPosition == _inputLength)
-        {
-            if (_inputEnded)
+            var input = Input.Buffer.AsSpan(Input.Position, Input.End - Input.Position);
+            var count = Math.Min(input.Length, (63 - _bitCount) >> 3);
+            for (var i = 0; i < count; i++)
             {
-                value = 0;
-                return false;
+                _bitBuffer |= (ulong)input[i] << _bitCount;
+                _bitCount += 8;
             }
 
-            _inputPosition = 0;
-            _inputLength = _input.Read(_inputBuffer);
-            if (_inputLength is 0)
-            {
-                _inputEnded = true;
-                value = 0;
-                return false;
-            }
+            Input.Position += count;
         }
 
-        value = _inputBuffer[_inputPosition++];
+        code = (int)(_bitBuffer & ((1UL << bits) - 1));
+        _bitBuffer >>= bits;
+        _bitCount -= bits;
+        _groupCodes = (_groupCodes + 1) & (CodesPerGroup - 1);
         return true;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing && !_disposed && !_leaveOpen)
-        {
-            _input.Dispose();
-        }
-
-        _disposed = true;
-        base.Dispose(disposing);
     }
 }

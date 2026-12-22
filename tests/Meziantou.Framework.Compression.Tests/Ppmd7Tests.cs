@@ -118,6 +118,120 @@ public sealed class Ppmd7Tests
     }
 
     [Theory]
+    [InlineData("text", 1, 6)]
+    [InlineData("text", 5000, 64)]
+    [InlineData("random", 100, 64)]
+    [InlineData("two-letters", 0, 6)]
+    public async Task Decode_AsyncOnlyStream(string kind, int maxReadLength, int order)
+    {
+        var data = CreateData(kind);
+        var packed = Encode(data, order, 1 << 16);
+        await using var decoder = new Ppmd7DecoderStream(BZip2StreamTests.CreateAsyncOnlyReadStream(packed, maxReadLength), order, 1 << 16, data.Length, maxMemoryUsage: 1 << 20, leaveOpen: false);
+        Assert.Equal(data, await BZip2StreamTests.ReadAllAsync(decoder));
+    }
+
+    [Fact]
+    public async Task ReadAsync_CanBeCanceledThenContinued()
+    {
+        var data = CreateData("text");
+        await BZip2StreamTests.AssertReadCanBeCanceledAsync(Encode(data, 6, 1 << 16), data, stream => new Ppmd7DecoderStream(stream, 6, 1 << 16, data.Length, maxMemoryUsage: 1 << 20, leaveOpen: false));
+    }
+
+    [Fact]
+    public void Decode_ReadFailsInTheMiddleOfASymbol_CannotContinue()
+    {
+        // The input is cut by an exception that is not about the data: the state of the model is undefined
+        var data = CreateData("text");
+        var packed = Encode(data, 6, 1 << 16);
+        using var decoder = new Ppmd7DecoderStream(new ThrowAtEndStream(new MemoryStream(packed[..500])), 6, 1 << 16, data.Length, maxMemoryUsage: 1 << 20, leaveOpen: false);
+        Assert.Throws<TimeoutException>(() => decoder.ReadExactly(new byte[data.Length]));
+        Assert.Throws<IOException>(() => decoder.Read(new byte[1]));
+    }
+
+    [Fact]
+    public void MemoryPool_SameResultAsNewMemory()
+    {
+        // The memory of the previous streams, larger or smaller, does not change the data
+        var pool = new PpmdMemoryPool();
+        foreach (var (kind, order, memorySize) in ((string, int, uint)[])[("text", 6, 1 << 18), ("random", 64, 1 << 16), ("two-letters", 5, 1 << 18), ("text", 32, 1 << 12), ("two-letters", 64, 1 << 20)])
+        {
+            var data = CreateData(kind);
+            using var output = new MemoryStream();
+            using (var encoder = new Ppmd7EncoderStream(output, order, memorySize, leaveOpen: true, pool))
+            {
+                encoder.Write(data);
+            }
+
+            Assert.Equal(Encode(data, order, memorySize), output.ToArray());
+            using var decoder = new Ppmd7DecoderStream(new MemoryStream(output.ToArray()), order, memorySize, data.Length, maxMemoryUsage: 1 << 20, leaveOpen: false, pool);
+            Assert.Equal(data, LzmaCodecTests.ReadAll(decoder));
+        }
+    }
+
+    [Fact]
+    public void MemoryPool_ReusesTheMemory()
+    {
+        var pool = new PpmdMemoryPool();
+        var packed = Encode(CreateData("text"), 6, 1 << 22);
+        void Decode()
+        {
+            using var decoder = new Ppmd7DecoderStream(new MemoryStream(packed), 6, 1 << 22, 4000, maxMemoryUsage: 1 << 22, leaveOpen: false, pool);
+            decoder.ReadExactly(new byte[4000]);
+        }
+
+        Decode();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10; i++)
+        {
+            Decode();
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 1 << 21, $"{allocated} bytes are allocated");
+    }
+
+    [Fact]
+    public void MemoryPool_KeepsTheLargestMemory()
+    {
+        var pool = new PpmdMemoryPool();
+        var large = new byte[100];
+        pool.Return(large);
+        pool.Return(new byte[10]);
+        Assert.Same(large, pool.Rent(50));
+        Assert.HasCount(50, pool.Rent(50));
+    }
+
+    [Fact]
+    public void MemoryPool_Trim_DropsTheMemoryLargerThanTheNextModel()
+    {
+        var pool = new PpmdMemoryPool();
+        var memory = PpmdMemory.Allocate(1 << 16, pool, out _);
+        pool.Return(memory);
+        pool.Trim(1 << 16);
+        Assert.Same(memory, pool.Rent(memory.Length));
+
+        pool.Return(memory);
+        pool.Trim(1 << 15);
+        Assert.NotSame(memory, pool.Rent(memory.Length));
+
+        pool.Return(memory);
+        pool.Trim(0);
+        Assert.NotSame(memory, pool.Rent(memory.Length));
+    }
+
+    [Fact]
+    public void Encode_WriteFails_DoesNotFinishTheStream()
+    {
+        using var output = new MemoryStream();
+        var encoder = new Ppmd7EncoderStream(new BZip2StreamTests.FailOnceStream(output, failingWrite: 0), 6, 1 << 16, leaveOpen: true);
+        Assert.Throws<IOException>(() => encoder.Write(CreateRandomData(30_000, seed: 2)));
+        Assert.Throws<IOException>(() => encoder.Write([1]));
+        var length = output.Length;
+        encoder.Dispose();
+        Assert.Equal(length, output.Length);
+    }
+
+    [Theory]
     [InlineData(1, 1u << 16)]
     [InlineData(65, 1u << 16)]
     [InlineData(6, 2047u)]
@@ -190,6 +304,19 @@ public sealed class Ppmd7Tests
         Assert.Equal((expectedOrder, expectedMemorySize), Ppmd7EncoderStream.GetDefaultParameters(level));
     }
 
+    [Theory]
+    [InlineData(9, 505, 1u << 16)]
+    [InlineData(9, 4096, 1u << 16)]
+    [InlineData(9, 4097, 1u << 17)]
+    [InlineData(5, 0, 1u << 16)]
+    [InlineData(5, 100_000, 1u << 21)]
+    [InlineData(5, 1_000_000, 1u << 24)]
+    [InlineData(5, 10_000_000_000, 1u << 24)]
+    public void GetDefaultParameters_KnownLength_As7Zip(int level, long length, uint expectedMemorySize)
+    {
+        Assert.Equal(expectedMemorySize, Ppmd7EncoderStream.GetDefaultParameters(level, length).MemorySize);
+    }
+
     internal static byte[] CreateData(string kind)
     {
         return kind switch
@@ -234,6 +361,26 @@ public sealed class Ppmd7Tests
         }
 
         return result;
+    }
+
+    /// <summary>A stream that throws an exception instead of returning its end.</summary>
+    private sealed class ThrowAtEndStream(Stream stream) : Meziantou.Framework.Compression.Internals.IO.ReadOnlyStreamBase
+    {
+        protected override int ReadCore(Span<byte> buffer)
+        {
+            var read = stream.Read(buffer);
+            return read > 0 ? read : throw new TimeoutException("The connection is lost.");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                stream.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     internal static string GetTestDataPath(string fileName) => Path.Combine(AppContext.BaseDirectory, "TestData", "Ppmd", fileName);

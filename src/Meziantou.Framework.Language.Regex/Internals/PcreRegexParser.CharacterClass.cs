@@ -89,8 +89,6 @@ internal sealed partial class PcreRegexParser
                         RegexDiagnosticIds.ShorthandClassInCharacterRange,
                         $"'{member}' cannot be the start of a character range.");
                 }
-
-                state = ClassRangeState.None;
             }
 
             var trivia = ParseIgnoredInClass(members);

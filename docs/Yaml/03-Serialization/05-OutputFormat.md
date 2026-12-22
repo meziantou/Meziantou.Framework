@@ -148,7 +148,7 @@ The requested style is used only when the value reads back unchanged through it;
 
 ## Numbers as strings
 
-`[YamlNumberHandling(YamlNumberHandling.WriteAsString)]` writes the numbers of a member or a type as quoted strings, for a reader that expects them so:
+`[YamlNumberHandling(YamlNumberHandling.WriteAsString)]` writes the numbers of a member or a type as quoted strings, for a reader that expects them so. The special floating-point values keep their YAML form, such as `".nan"`, unless `AllowNamedFloatingPointLiterals` is set:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlNumberHandlingAttribute_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp

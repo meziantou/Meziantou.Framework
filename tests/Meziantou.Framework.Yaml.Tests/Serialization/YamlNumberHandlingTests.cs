@@ -123,6 +123,31 @@ public sealed class YamlNumberHandlingTests
         Assert.Equal(123, roundTrip.Value);
     }
 
+    [Theory]
+    [InlineData(double.NaN, ".nan", false)]
+    [InlineData(double.PositiveInfinity, ".inf", false)]
+    [InlineData(double.NegativeInfinity, "-.inf", false)]
+    [InlineData(double.NaN, ".nan", true)]
+    [InlineData(double.PositiveInfinity, ".inf", true)]
+    [InlineData(double.NegativeInfinity, "-.inf", true)]
+    public void WriteAsString_SpecialValues_RoundTrip(double number, string expected, bool useSourceGeneration)
+    {
+        foreach (var useSchema in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            var context = new NumberHandlingContext(options);
+            var value = new SpecialNumbersModel { Double = number, Single = (float)number, Half = (Half)number };
+
+            var yaml = useSourceGeneration ? YamlSerializer.Serialize(value, context) : YamlSerializer.Serialize(value, options);
+            var roundTrip = (useSourceGeneration ? YamlSerializer.Deserialize<SpecialNumbersModel>(yaml, context) : YamlSerializer.Deserialize<SpecialNumbersModel>(yaml, options))!;
+
+            Assert.Equal($"Double: \"{expected}\"\nSingle: \"{expected}\"\nHalf: \"{expected}\"\n", yaml);
+            Assert.Equal(number, roundTrip.Double);
+            Assert.Equal((float)number, roundTrip.Single);
+            Assert.Equal((Half)number, roundTrip.Half!.Value);
+        }
+    }
+
     [Fact]
     public void AllowNamedFloatingPointLiterals_WritesAndReadsNaN()
     {
@@ -329,6 +354,16 @@ internal sealed class StringNumbersModel
     public int WriteOnly { get; set; }
 }
 
+[YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+internal sealed class SpecialNumbersModel
+{
+    public double Double { get; set; }
+
+    public float Single { get; set; }
+
+    public Half? Half { get; set; }
+}
+
 internal sealed class NamedFloatModel
 {
     [YamlNumberHandling(YamlNumberHandling.AllowNamedFloatingPointLiterals)]
@@ -389,6 +424,7 @@ internal sealed class WideNumbersModel
 
 [YamlSerializable(typeof(WriteAsStringModel))]
 [YamlSerializable(typeof(StringNumbersModel))]
+[YamlSerializable(typeof(SpecialNumbersModel))]
 [YamlSerializable(typeof(WideNumbersModel))]
 #if NET11_0_OR_GREATER
 [YamlSerializable(typeof(NamedIeee754Model))]

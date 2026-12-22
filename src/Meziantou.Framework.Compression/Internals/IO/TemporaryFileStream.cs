@@ -2,8 +2,9 @@ namespace Meziantou.Framework.Compression.Internals.IO;
 
 internal static class TemporaryFileStream
 {
-    /// <summary>Creates a read-write file in the temporary directory, that only the current user can read, deleted when the stream is disposed.</summary>
-    public static FileStream Create()
+    /// <summary>Creates a read-write file in the temporary directory, that only the current user can read.</summary>
+    /// <param name="deleteOnClose">Whether the file is deleted when the stream is disposed.</param>
+    public static FileStream Create(bool deleteOnClose = true)
     {
         var path = Path.Combine(Path.GetTempPath(), "Meziantou.Framework.Compression-" + Guid.NewGuid().ToString("N") + ".tmp");
         var options = new FileStreamOptions
@@ -12,7 +13,7 @@ internal static class TemporaryFileStream
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
             BufferSize = 81920,
-            Options = FileOptions.DeleteOnClose,
+            Options = deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None,
         };
 
         if (!OperatingSystem.IsWindows())

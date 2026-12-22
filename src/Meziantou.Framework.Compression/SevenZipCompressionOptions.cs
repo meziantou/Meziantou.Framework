@@ -9,6 +9,7 @@ public sealed class SevenZipCompressionOptions
     private int _solidFileCount;
     private int _maxDegreeOfParallelism = 1;
     private long? _parallelBlockSize;
+    private int _deltaDistance = 1;
 
     /// <summary>Gets or sets the compression method. The default is <see cref="SevenZipCompressionMethod.Lzma2"/>.</summary>
     public SevenZipCompressionMethod Method { get; set; } = SevenZipCompressionMethod.Lzma2;
@@ -80,9 +81,57 @@ public sealed class SevenZipCompressionOptions
     public SevenZipFilter Filter { get; set; } = SevenZipFilter.Auto;
 
     /// <summary>
+    /// Gets or sets the filters applied to the content of all the entries, in order, or <see langword="null"/> (the default) to
+    /// use <see cref="Filter"/>. There are at most 3 filters, without <see cref="SevenZipFilter.Auto"/> and <see cref="SevenZipFilter.None"/>.
+    /// </summary>
+    public IReadOnlyList<SevenZipFilter>? Filters { get; set; }
+
+    /// <summary>Gets or sets the distance, in bytes, of the filter <see cref="SevenZipFilter.Delta"/>: the size of the values of the data, from 1 to 256. The default is 1.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or greater than 256.</exception>
+    public int DeltaDistance
+    {
+        get => _deltaDistance;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 256);
+            _deltaDistance = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last write time of the new entries is stored. The default is <see langword="true"/>.
+    /// </summary>
+    public bool StoreLastWriteTime { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the creation time of the files added to the archive is stored, as the <c>-mtc</c>
+    /// switch of 7-Zip. The default is <see langword="false"/>. <see cref="SevenZipArchiveEntry.SetCreationTime"/> stores it in any case.
+    /// </summary>
+    public bool StoreCreationTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last access time of the files added to the archive is stored, as the <c>-mta</c>
+    /// switch of 7-Zip. The default is <see langword="false"/>. <see cref="SevenZipArchiveEntry.SetLastAccessTime"/> stores it in any case.
+    /// </summary>
+    public bool StoreLastAccessTime { get; set; }
+
+    /// <summary>
+    /// Gets or sets the last write time of the new entries, or <see langword="null"/> (the default) to use the one of the file, or
+    /// the current time for an entry that is not created from a file. A fixed time makes the archives reproducible: the same
+    /// files give the same archive, unless it is encrypted.
+    /// </summary>
+    public DateTimeOffset? FixedLastWriteTime { get; set; }
+
+    /// <summary>
     /// Gets or sets the password that encrypts the content with AES-256, or <see langword="null"/> to not encrypt it. The names
     /// of the entries are encrypted too only with <see cref="EncryptHeaders"/>.
     /// </summary>
+    /// <remarks>
+    /// When an encrypted archive is updated, <see langword="null"/> keeps the password it is opened with
+    /// (<see cref="ArchiveReaderOptions.Password"/>), and encrypted headers stay encrypted. Another password encrypts the
+    /// archive again, and an empty password removes the encryption.
+    /// </remarks>
     public string? Password { get; set; }
 
     /// <summary>

@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using Meziantou.Framework.Compression.Internals.Crypto;
 using Meziantou.Framework.Compression.Internals.Deflate;
-using Meziantou.Framework.Compression.Internals.IO;
+using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -11,50 +11,122 @@ internal sealed class SevenZipWriterSettings
 {
     private static readonly string[] ExecutableExtensions = [".exe", ".dll", ".sys", ".ocx", ".scr", ".cpl", ".com", ".efi", ".drv"];
 
+    /// <summary>The maximum number of filters: the decoder of the LZMA SDK supports 4 coders in a folder.</summary>
+    private const int MaxFilterCount = 3;
+
+    private static readonly SevenZipFilter[] NoFilters = [];
+    private static readonly SevenZipFilter[] ExecutableFilters = [SevenZipFilter.X86];
+
+    private readonly Dictionary<uint, Ppmd7Model> _ppmdModels = [];
+
+    /// <summary>The filters of all the entries, or <see langword="null"/> to choose them from the name of each entry.</summary>
+    private readonly SevenZipFilter[]? _filters;
     private byte[]? _key;
 
+    /// <exception cref="ArgumentException">The options are not valid together.</exception>
     public SevenZipWriterSettings(SevenZipCompressionOptions options)
     {
-        Options = options;
+        Options = options.Clone();
         if (options.EncryptHeaders && string.IsNullOrEmpty(options.Password))
             throw new ArgumentException("The headers can be encrypted only with a password.", nameof(options));
+
+        if (IsEncrypted && OperatingSystem.IsBrowser())
+            throw new PlatformNotSupportedException("AES encryption is not supported on the browser.");
+
+        if (!Enum.IsDefined(options.Method))
+            throw new ArgumentException($"The compression method {options.Method} is not supported.", nameof(options));
+
+        _filters = GetFilters(options);
+        SevenZipCoders.ValidateMethodOptions(GetMethod(), options);
     }
 
+    /// <summary>Gets a copy of the options.</summary>
     public SevenZipCompressionOptions Options { get; }
+
+    private static SevenZipFilter[]? GetFilters(SevenZipCompressionOptions options)
+    {
+        if (options.Filters is { } filters)
+        {
+            if (filters.Count > MaxFilterCount)
+                throw new ArgumentException($"A 7z archive can use at most {MaxFilterCount} filters.", nameof(options));
+
+            foreach (var filter in filters)
+            {
+                if (!Enum.IsDefined(filter) || filter is SevenZipFilter.Auto or SevenZipFilter.None)
+                    throw new ArgumentException($"The filter {filter} cannot be one of the {nameof(SevenZipCompressionOptions.Filters)}.", nameof(options));
+            }
+
+            return [.. filters];
+        }
+
+        if (!Enum.IsDefined(options.Filter))
+            throw new ArgumentException($"The filter {options.Filter} is not supported.", nameof(options));
+
+        return options.Filter switch
+        {
+            SevenZipFilter.Auto => null,
+            SevenZipFilter.None => NoFilters,
+            _ => [options.Filter],
+        };
+    }
+
+    /// <summary>
+    /// Uses the password and the encryption of the headers of the archive to update, unless the options choose another password
+    /// (an empty one removes the encryption).
+    /// </summary>
+    /// <returns><see langword="true"/> when the encrypted folders of the archive cannot be copied, because their password changes.</returns>
+    public bool InheritEncryption(SevenZipDatabase database, string? archivePassword)
+    {
+        if (string.IsNullOrEmpty(archivePassword) || (!database.HasEncryptedHeaders && !database.Folders.Exists(folder => folder.IsEncrypted)))
+            return false;
+
+        Options.Password ??= archivePassword;
+        if (IsEncrypted)
+        {
+            Options.EncryptHeaders |= database.HasEncryptedHeaders;
+        }
+
+        return !string.Equals(Options.Password, archivePassword, StringComparison.Ordinal);
+    }
 
     public bool IsEncrypted => !string.IsNullOrEmpty(Options.Password);
 
-    /// <summary>Gets the filter of an entry, from its name for <see cref="SevenZipFilter.Auto"/>.</summary>
-    public SevenZipFilter ResolveFilter(string entryName)
+    /// <summary>
+    /// Gets the filters of an entry, from its name for <see cref="SevenZipFilter.Auto"/>. The entries with the same filters get
+    /// the same array.
+    /// </summary>
+    public SevenZipFilter[] ResolveFilters(string entryName)
     {
-        if (Options.Filter is not SevenZipFilter.Auto)
-            return Options.Filter;
+        if (_filters is not null)
+            return _filters;
 
         if (GetMethod() is SevenZipCompressionMethod.Copy)
-            return SevenZipFilter.None;
+            return NoFilters;
 
         foreach (var extension in ExecutableExtensions)
         {
             if (entryName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                return SevenZipFilter.X86;
+                return ExecutableFilters;
         }
 
-        return SevenZipFilter.None;
+        return NoFilters;
     }
 
     /// <summary>Gets the method: level 0 stores the data, as 7-Zip does.</summary>
     public SevenZipCompressionMethod GetMethod() => Options.Level is 0 ? SevenZipCompressionMethod.Copy : Options.Method;
 
-    /// <summary>Gets the coders of a folder of content: the filter, the compression, and the encryption.</summary>
-    public List<SevenZipEncoderSpec> GetContentSpecs(SevenZipFilter filter)
+    /// <summary>Gets the coders of a folder of content: the filters, the compression, and the encryption.</summary>
+    /// <param name="filters">The filters, in the order they are applied to the content.</param>
+    /// <param name="contentLength">The maximum length of the content of the folder when it is known.</param>
+    public List<SevenZipEncoderSpec> GetContentSpecs(SevenZipFilter[] filters, long? contentLength)
     {
         var specs = new List<SevenZipEncoderSpec>();
-        if (GetFilterSpec(filter) is { } filterSpec)
+        foreach (var filter in filters)
         {
-            specs.Add(filterSpec);
+            specs.Add(SevenZipCoders.CreateFilterEncoderSpec(filter, Options.DeltaDistance));
         }
 
-        specs.Add(GetMethodSpec(GetMethod(), Options));
+        specs.Add(GetMethodSpec(GetMethod(), contentLength));
         if (IsEncrypted)
         {
             specs.Add(GetAesSpec());
@@ -85,22 +157,13 @@ internal sealed class SevenZipWriterSettings
         return specs;
     }
 
-    private static SevenZipEncoderSpec? GetFilterSpec(SevenZipFilter filter)
-    {
-        return filter switch
-        {
-            SevenZipFilter.None or SevenZipFilter.Auto => null,
-            _ => SevenZipCoders.CreateFilterEncoderSpec(filter),
-        };
-    }
-
-    private static SevenZipEncoderSpec GetMethodSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
+    private SevenZipEncoderSpec GetMethodSpec(SevenZipCompressionMethod method, long? contentLength)
     {
         return method switch
         {
             SevenZipCompressionMethod.Copy => SevenZipEncoderSpec.Copy,
-            SevenZipCompressionMethod.Deflate => GetDeflateSpec(options.Level),
-            _ => SevenZipCoders.CreateMethodEncoderSpec(method, options),
+            SevenZipCompressionMethod.Deflate => GetDeflateSpec(Options.Level),
+            _ => SevenZipCoders.CreateMethodEncoderSpec(method, Options, contentLength, _ppmdModels),
         };
     }
 

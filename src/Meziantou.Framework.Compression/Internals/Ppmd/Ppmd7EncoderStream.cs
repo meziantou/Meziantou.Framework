@@ -21,18 +21,32 @@ internal sealed class Ppmd7EncoderStream : WriteOnlyStreamBase
     /// <param name="memorySize">The size of the model memory in bytes.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="output"/> open when the stream is disposed.</param>
     public Ppmd7EncoderStream(Stream output, int order, uint memorySize, bool leaveOpen)
+        : this(output, order, CreateModel(memorySize), leaveOpen)
+    {
+    }
+
+    /// <param name="output">The stream the packed data is written to.</param>
+    /// <param name="order">The model order, from 2 to 64.</param>
+    /// <param name="model">The model to encode with, which no other stream uses until this one is disposed.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="output"/> open when the stream is disposed.</param>
+    public Ppmd7EncoderStream(Stream output, int order, Ppmd7Model model, bool leaveOpen)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfLessThan(order, Ppmd7Model.MinOrder);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(order, Ppmd7Model.MaxOrder);
-        ArgumentOutOfRangeException.ThrowIfLessThan(memorySize, Ppmd7Model.MinMemorySize);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(memorySize, Ppmd7Model.MaxMemorySize);
 
         _output = output;
         _leaveOpen = leaveOpen;
-        _model = new Ppmd7Model(memorySize);
+        _model = model;
         _model.Init(order);
         _rangeEncoder.Initialize(output, new byte[16384]);
+    }
+
+    private static Ppmd7Model CreateModel(uint memorySize)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(memorySize, Ppmd7Model.MinMemorySize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(memorySize, Ppmd7Model.MaxMemorySize);
+        return new Ppmd7Model(memorySize);
     }
 
     /// <summary>

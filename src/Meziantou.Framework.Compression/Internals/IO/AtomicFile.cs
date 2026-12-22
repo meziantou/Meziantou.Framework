@@ -1,20 +1,18 @@
 namespace Meziantou.Framework.Compression.Internals.IO;
 
 /// <summary>
-/// Replaces a file with a new one written next to it: the file has its previous content or its new content, never a part of
-/// it, whatever fails while the new content is written.
+/// Replaces a file by a temporary file written next to it, so that the file is always either the previous one or the complete
+/// new one. When the path is a symbolic link, its final target is replaced.
 /// </summary>
 internal static class AtomicFile
 {
     /// <summary>
-    /// Creates a new file in the directory of a file (the directory of its target when it is a symbolic link), to replace it
-    /// with <see cref="Replace"/>. On Unix, the new file is not readable by more users than the file it replaces.
+    /// Creates a file in the directory of <paramref name="path"/>. On Unix, it is not readable by more users than the file it
+    /// replaces. The caller deletes it when it does not call <see cref="Replace"/>.
     /// </summary>
-    /// <param name="path">The path of the file to replace, which may not exist.</param>
-    /// <returns>The new file, open for reading and writing. The caller deletes it when it does not replace the file.</returns>
     public static FileStream CreateTemporary(string path)
     {
-        var target = GetFinalPath(path);
+        var target = ResolveTarget(path);
         var options = new FileStreamOptions
         {
             Mode = FileMode.CreateNew,
@@ -28,37 +26,57 @@ internal static class AtomicFile
             options.UnixCreateMode = File.GetUnixFileMode(target);
         }
 
-        return new FileStream(Path.Combine(Path.GetDirectoryName(target)!, "." + Guid.NewGuid().ToString("N") + ".tmp"), options);
+        var temporaryPath = Path.Combine(Path.GetDirectoryName(target) ?? "", ".mfc-" + Guid.NewGuid().ToString("N") + ".tmp");
+        return new FileStream(temporaryPath, options);
     }
 
     /// <summary>
-    /// Replaces a file with a file created by <see cref="CreateTemporary"/>, which must be closed. The new file has the Unix
-    /// mode (on Windows, the attributes and the access control list) of the file it replaces. A symbolic link is kept: its
-    /// target is replaced.
+    /// Moves a closed temporary file over <paramref name="path"/>, which can be missing. The permissions of the replaced file
+    /// are kept. When the replacement fails, the previous file is kept and the temporary file is deleted.
     /// </summary>
-    /// <param name="temporaryPath">The path of the new file.</param>
-    /// <param name="path">The path of the file to replace, which may not exist.</param>
     public static void Replace(string temporaryPath, string path)
     {
-        var target = GetFinalPath(path);
-        if (File.Exists(target))
+        var target = ResolveTarget(path);
+        try
         {
-            if (OperatingSystem.IsWindows())
+            if (!File.Exists(target))
             {
-                File.Replace(temporaryPath, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                File.Move(temporaryPath, target, overwrite: true);
                 return;
             }
 
-            // The mode given at the creation of a file is masked by the umask of the process
-            File.SetUnixFileMode(temporaryPath, File.GetUnixFileMode(target));
-        }
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(temporaryPath, File.GetUnixFileMode(target));
+                File.Move(temporaryPath, target, overwrite: true);
+                return;
+            }
 
-        File.Move(temporaryPath, target, overwrite: true);
+            try
+            {
+                // Keeps the access control list, the attributes and the creation time of the replaced file
+                File.Replace(temporaryPath, target, destinationBackupFileName: null);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException && File.Exists(temporaryPath))
+            {
+                // Some file systems do not support it
+                File.Move(temporaryPath, target, overwrite: true);
+            }
+        }
+        catch (Exception ex) when (File.Exists(temporaryPath))
+        {
+            // Windows can remove the replaced file, then fail to rename the temporary one, which is then the only copy
+            if (!File.Exists(target))
+                throw new IOException($"The file '{target}' could not be written. Its content is in the temporary file '{temporaryPath}'.", ex);
+
+            File.Delete(temporaryPath);
+            throw;
+        }
     }
 
-    private static string GetFinalPath(string path)
+    private static string ResolveTarget(string path)
     {
-        var file = new FileInfo(path);
-        return file.LinkTarget is null ? file.FullName : file.ResolveLinkTarget(returnFinalTarget: true)!.FullName;
+        var info = new FileInfo(Path.GetFullPath(path));
+        return info.LinkTarget is null ? info.FullName : info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? info.FullName;
     }
 }

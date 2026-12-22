@@ -137,8 +137,13 @@ internal static class SevenZipCoders
         return CreateLzmaSpec(settings);
     }
 
-    public static SevenZipEncoderSpec CreateFilterEncoderSpec(SevenZipFilter filter)
+    /// <param name="filter">The filter.</param>
+    /// <param name="deltaDistance">The distance of <see cref="SevenZipFilter.Delta"/>, from 1 to 256.</param>
+    public static SevenZipEncoderSpec CreateFilterEncoderSpec(SevenZipFilter filter, int deltaDistance)
     {
+        if (filter is SevenZipFilter.Delta)
+            return new SevenZipEncoderSpec(SevenZipMethodId.Delta, output => (new DeltaEncoderStream(output, deltaDistance, leaveOpen: false), () => [(byte)(deltaDistance - 1)]));
+
         var (id, kind) = filter switch
         {
             SevenZipFilter.X86 => (SevenZipMethodId.X86, BranchFilterKind.X86),
@@ -155,7 +160,11 @@ internal static class SevenZipCoders
         return new SevenZipEncoderSpec(id, output => (new BranchFilterEncoderStream(output, kind, startOffset: 0, leaveOpen: false), () => []));
     }
 
-    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
+    /// <param name="method">The compression method.</param>
+    /// <param name="options">The options of the archive.</param>
+    /// <param name="contentLength">The maximum length of the content when it is known.</param>
+    /// <param name="ppmdModels">The PPMd models of the writer, which writes one folder at a time, by memory size.</param>
+    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options, long? contentLength, Dictionary<uint, Ppmd7Model> ppmdModels)
     {
         var level = options.Level;
         var dictionarySize = options.DictionarySize;
@@ -197,15 +206,65 @@ internal static class SevenZipCoders
                         memorySize = (uint)size;
                     }
 
+                    if (contentLength is { } length)
+                    {
+                        memorySize = ReducePpmdMemorySize(memorySize, length);
+                    }
+
                     var properties = new byte[5];
                     properties[0] = (byte)order;
                     BinaryPrimitives.WriteUInt32LittleEndian(properties.AsSpan(1), memorySize);
-                    return new SevenZipEncoderSpec(SevenZipMethodId.Ppmd, output => (new Ppmd7EncoderStream(output, order, memorySize, leaveOpen: false), () => properties));
+                    return new SevenZipEncoderSpec(SevenZipMethodId.Ppmd, output =>
+                    {
+                        // Allocating the memory of a model costs much more than initializing it again
+                        if (!ppmdModels.TryGetValue(memorySize, out var model))
+                        {
+                            model = new Ppmd7Model(memorySize);
+                            ppmdModels.Add(memorySize, model);
+                        }
+
+                        return (new Ppmd7EncoderStream(output, order, model, leaveOpen: false), () => properties);
+                    });
                 }
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(method));
         }
+    }
+
+    /// <summary>Reduces the memory of a PPMd model to a power of 2 of at least 16 times the content and 64 KiB, as 7-Zip.</summary>
+    internal static uint ReducePpmdMemorySize(uint memorySize, long contentLength)
+    {
+        for (var i = 16; i < 32; i++)
+        {
+            var size = 1u << i;
+            if (size >= memorySize)
+                break;
+
+            if (contentLength <= size / 16)
+                return size;
+        }
+
+        return memorySize;
+    }
+
+    /// <summary>Throws an <see cref="ArgumentException"/> when the encoder of a method cannot use the options.</summary>
+    public static void ValidateMethodOptions(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
+    {
+        if (options.DictionarySize is not { } size)
+            return;
+
+        var maxSize = method switch
+        {
+            SevenZipCompressionMethod.Lzma or SevenZipCompressionMethod.Lzma2 => LzmaEncoderSettings.MaxDictionarySize,
+
+            // The model, its alignment and a spare unit are one array
+            SevenZipCompressionMethod.Ppmd => Array.MaxLength - 4 - PpmdMemory.UnitSize,
+            _ => int.MaxValue,
+        };
+
+        if (size > maxSize)
+            throw new ArgumentException($"The dictionary size of {size} bytes is larger than the maximum of the method {method}, {maxSize} bytes.", nameof(options));
     }
 
     private static LzmaEncoderSettings GetLzmaSettings(int level, int? dictionarySize)

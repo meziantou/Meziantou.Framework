@@ -58,4 +58,6 @@ public sealed class ArchiveReaderOptions
     /// of the system. <see langword="null"/> encodes it in UTF-8.
     /// </summary>
     public Encoding? ZipCryptoPasswordEncoding { get; set; }
+
+    internal ArchiveReaderOptions Clone() => (ArchiveReaderOptions)MemberwiseClone();
 }

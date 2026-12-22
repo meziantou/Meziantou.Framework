@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals;
 using Meziantou.Framework.Compression.Internals.IO;
 using Meziantou.Framework.Compression.Internals.SevenZip;
@@ -9,14 +8,19 @@ namespace Meziantou.Framework.Compression;
 /// A 7z archive, read, created or updated as <see cref="System.IO.Compression.ZipArchive"/>. Reading supports every method
 /// of 7-Zip but the RAR ones (LZMA, LZMA2, PPMd, BZip2, Deflate, Deflate64, the branch filters, BCJ2, Delta, Swap2, Swap4,
 /// AES-256), solid archives, encrypted headers, multi-volume archives and self-extracting archives. Writing supports
-/// LZMA2, LZMA, PPMd, BZip2, Deflate and Copy, the branch filters, solid folders and AES-256.
+/// LZMA2, LZMA, PPMd, BZip2, Deflate and Copy, the branch filters, Delta, solid folders and AES-256.
 /// </summary>
 /// <remarks>
 /// <para>
 /// An archive in <see cref="SevenZipArchiveMode.Create"/> mode streams the content of each entry, as it is written, into the
 /// current solid folder: one entry can be written at a time. The headers are written when the archive is disposed. An archive
-/// in <see cref="SevenZipArchiveMode.Update"/> mode is rewritten when it is disposed: the folders whose entries are all kept are
-/// copied without being decoded, the kept entries of the other folders are recompressed.
+/// in <see cref="SevenZipArchiveMode.Update"/> mode is updated when it is disposed: the folders whose entries are all kept are
+/// not decoded, the kept entries of the other folders are recompressed.
+/// </para>
+/// <para>
+/// When a write fails, the archive cannot be completed: disposing it throws the exception of the write again, and an archive
+/// in <see cref="SevenZipArchiveMode.Create"/> mode has no headers. Call <see cref="Abort"/> to not complete an archive after
+/// another error, such as a failure of the source of an entry.
 /// </para>
 /// <para>
 /// Reading the entries of a solid folder in order decodes the folder once. Opening an entry before the last one opened in
@@ -46,7 +50,7 @@ namespace Meziantou.Framework.Compression;
 /// }
 /// </code>
 /// </example>
-public sealed class SevenZipArchive : Archive
+public sealed partial class SevenZipArchive : Archive
 {
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
@@ -55,14 +59,8 @@ public sealed class SevenZipArchive : Archive
     private readonly SevenZipDecoderContext _decoderContext;
     private readonly SevenZipWriterSettings? _writerSettings;
     private readonly SevenZipDatabase? _database;
-    private SevenZipFolderWriter? _writer;
-
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Dispose disposes it: the analyzer does not follow the exceptions of Complete")]
-    private Stream? _stagingStream;
-    private SevenZipEntryWriteStream? _openWriteStream;
     private readonly SevenZipCursorSlot _cursorSlot = new();
     private SevenZipParallelExtractor? _parallelExtractor;
-    private bool _modified;
 
     /// <summary>Initializes a new instance of the <see cref="SevenZipArchive"/> class that reads an archive.</summary>
     /// <param name="stream">The archive. It must be readable and seekable.</param>
@@ -93,11 +91,16 @@ public sealed class SevenZipArchive : Archive
     /// </param>
     /// <param name="compressionOptions">
     /// The options to write the archive: the method, the level, the password, ... In <see cref="SevenZipArchiveMode.Update"/>
-    /// mode, they apply to the new entries, to the recompressed folders, and to the headers.
+    /// mode, they apply to the new entries, to the recompressed folders, and to the headers. An encrypted archive stays
+    /// encrypted when they have no password (see <see cref="SevenZipCompressionOptions.Password"/>).
     /// </param>
     /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
     /// <exception cref="ArchivePasswordException">The headers are encrypted and the password is missing or wrong.</exception>
-    /// <exception cref="NotSupportedException">The archive uses a feature that is not supported.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The archive uses a feature that is not supported, or it is opened in <see cref="SevenZipArchiveMode.Update"/> mode and it
+    /// is a self-extracting archive, or has data that an update would lose, such as comments.
+    /// </exception>
+    /// <exception cref="ArgumentException">The compression options are not valid.</exception>
     public SevenZipArchive(Stream stream, SevenZipArchiveMode mode, bool leaveOpen, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -127,14 +130,13 @@ public sealed class SevenZipArchive : Archive
         {
             if (mode is not SevenZipArchiveMode.Read)
             {
-                _writerSettings = new SevenZipWriterSettings(compressionOptions?.Clone() ?? new SevenZipCompressionOptions());
+                _writerSettings = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
             }
 
             if (mode is SevenZipArchiveMode.Create)
             {
                 _baseOffset = stream.Position;
-                SevenZipArchiveFormat.WriteSignaturePlaceholder(stream);
-                _writer = new SevenZipFolderWriter(stream, _writerSettings!);
+                _writer = CreateFolderWriter(stream);
                 return;
             }
 
@@ -150,6 +152,16 @@ public sealed class SevenZipArchive : Archive
                 }
 
                 _entries.Add(new SevenZipArchiveEntry(this, item, isNew: false));
+            }
+
+            if (mode is SevenZipArchiveMode.Update)
+            {
+                InitializeUpdate(readerOptions?.Password);
+            }
+            else
+            {
+                // Only an update needs them
+                _database.Header = [];
             }
         }
         catch
@@ -186,116 +198,6 @@ public sealed class SevenZipArchive : Archive
     /// <returns>The first entry whose <see cref="SevenZipArchiveEntry.FullName"/> is <paramref name="entryName"/>, or <see langword="null"/>.</returns>
     public new SevenZipArchiveEntry? GetEntry(string entryName) => (SevenZipArchiveEntry?)base.GetEntry(entryName);
 
-    /// <summary>
-    /// Creates an empty entry. A name that ends with <c>/</c> creates a directory. Write the content of a file with
-    /// <see cref="SevenZipArchiveEntry.Open"/>; an entry that is not opened is an empty file.
-    /// </summary>
-    /// <param name="entryName">The path of the entry in the archive, with <c>/</c> separators.</param>
-    /// <returns>The new entry, whose last write time is the current time.</returns>
-    /// <exception cref="NotSupportedException">The archive is in <see cref="SevenZipArchiveMode.Read"/> mode.</exception>
-    public SevenZipArchiveEntry CreateEntry(string entryName)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(entryName);
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
-        if (Mode is SevenZipArchiveMode.Read)
-            throw new NotSupportedException("Entries cannot be created in an archive opened in Read mode.");
-
-        if (entryName.Contains('\0', StringComparison.Ordinal))
-            throw new ArgumentException("The name of an entry cannot contain a null character.", nameof(entryName));
-
-        var isDirectory = entryName[^1] is '/';
-        var name = isDirectory ? entryName.TrimEnd('/') : entryName;
-        if (name.Length is 0)
-            throw new ArgumentException("The name of the entry is empty.", nameof(entryName));
-
-        var item = new SevenZipFileItem
-        {
-            Name = name,
-            IsDirectory = isDirectory,
-            LastWriteTime = SevenZipArchiveFormat.ToFileTime(DateTimeOffset.UtcNow),
-            Attributes = isDirectory ? SevenZipConstants.DirectoryAttribute : null,
-        };
-
-        var entry = new SevenZipArchiveEntry(this, item, isNew: true);
-        _entries.Add(entry);
-        OnEntryAdded(entry);
-        _modified = true;
-        return entry;
-    }
-
-    /// <summary>
-    /// Creates an entry from a file: its content, its times, its attributes and, on Unix, its permissions. A symbolic link
-    /// is stored as a link (its target), as the <c>-snl</c> switch of 7-Zip.
-    /// </summary>
-    /// <param name="sourceFileName">The path of the file.</param>
-    /// <param name="entryName">The path of the entry in the archive, with <c>/</c> separators.</param>
-    /// <returns>The new entry.</returns>
-    public SevenZipArchiveEntry CreateEntryFromFile(string sourceFileName, string entryName)
-    {
-        ArgumentNullException.ThrowIfNull(sourceFileName);
-        var info = new FileInfo(sourceFileName);
-        var entry = CreateEntry(entryName);
-        SetMetadataFromFile(entry, info);
-        if (info.LinkTarget is { } linkTarget)
-        {
-            entry.SetLinkTarget(linkTarget);
-            return entry;
-        }
-
-        using var source = new FileStream(sourceFileName, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
-        using var destination = entry.Open();
-        source.CopyTo(destination);
-        return entry;
-    }
-
-    internal async Task<SevenZipArchiveEntry> CreateEntryFromFileAsync(string sourceFileName, string entryName, CancellationToken cancellationToken)
-    {
-        var info = new FileInfo(sourceFileName);
-        var entry = CreateEntry(entryName);
-        SetMetadataFromFile(entry, info);
-        if (info.LinkTarget is { } linkTarget)
-        {
-            entry.SetLinkTarget(linkTarget);
-            return entry;
-        }
-
-        var source = new FileStream(sourceFileName, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, useAsync: true);
-        await using (source.ConfigureAwait(false))
-        {
-            var destination = entry.Open();
-            await using (destination.ConfigureAwait(false))
-            {
-                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        return entry;
-    }
-
-    internal static void SetMetadataFromFile(SevenZipArchiveEntry entry, FileSystemInfo info)
-    {
-        entry.SetLastWriteTime(new DateTimeOffset(info.LastWriteTimeUtc));
-        entry.SetCreationTime(new DateTimeOffset(info.CreationTimeUtc));
-        entry.SetLastAccessTime(new DateTimeOffset(info.LastAccessTimeUtc));
-        entry.SetAttributes(info.Attributes & (FileAttributes)0x7FFF & ~FileAttributes.ReparsePoint);
-        if (!OperatingSystem.IsWindows())
-        {
-            entry.SetUnixFileMode(info.UnixFileMode);
-        }
-    }
-
-    internal void MarkModified()
-    {
-        _modified = true;
-    }
-
-    internal void Remove(SevenZipArchiveEntry entry)
-    {
-        _entries.Remove(entry);
-        OnEntryRemoved(entry);
-        _modified = true;
-    }
-
     /// <summary>Opens the content of an entry of the archive (not a new one).</summary>
     internal Stream OpenRead(SevenZipArchiveEntry entry)
     {
@@ -315,7 +217,12 @@ public sealed class SevenZipArchive : Archive
         if (!item.HasStream)
             return new MemoryStream([], writable: false);
 
-        var cursor = GetCursor(_cursorSlot, _stream, item, out var ownsCursor);
+        return await OpenContentAsync(_stream, item, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ChecksumVerifyingStream> OpenContentAsync(Stream source, SevenZipFileItem item, CancellationToken cancellationToken)
+    {
+        var cursor = GetCursor(_cursorSlot, source, item, out var ownsCursor);
         try
         {
             await cursor.SkipToAsync(item.OffsetInFolder, cancellationToken).ConfigureAwait(false);
@@ -399,150 +306,6 @@ public sealed class SevenZipArchive : Archive
         {
             _parallelExtractor = null;
         }
-    }
-
-    /// <summary>Opens the stream that writes the content of a new entry.</summary>
-    internal Stream OpenWrite(SevenZipArchiveEntry entry)
-    {
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
-        if (_openWriteStream is not null)
-            throw new InvalidOperationException("Another entry of the archive is being written: dispose its stream before opening another entry.");
-
-        if (_writer is null)
-        {
-            // Update mode: the new entries are compressed to a temporary file, whose folders are copied when the archive is disposed
-            _stagingStream = TemporaryFileStream.Create();
-            _writer = new SevenZipFolderWriter(_stagingStream, _writerSettings!);
-        }
-
-        var stream = _writer.OpenEntry(entry.Item);
-        stream.Completed = () => _openWriteStream = null;
-        _openWriteStream = stream;
-        return stream;
-    }
-
-
-    /// <inheritdoc/>
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            try
-            {
-                Complete();
-            }
-            finally
-            {
-                _stagingStream?.Dispose();
-                _cursorSlot.Dispose();
-                if (!_leaveOpen)
-                {
-                    _stream.Dispose();
-                }
-            }
-        }
-
-        base.Dispose(disposing);
-    }
-
-    private void Complete()
-    {
-        if (Mode is SevenZipArchiveMode.Read)
-            return;
-
-        _openWriteStream?.Dispose();
-        _writer?.CloseFolder();
-        if (Mode is SevenZipArchiveMode.Create)
-        {
-            PrepareNewItems();
-            var files = SevenZipArchiveFormat.OrderFiles(_entries.Select(entry => entry.Item), _writer!.StreamFiles);
-            SevenZipArchiveFormat.WriteHeaders(_stream, _baseOffset, _writerSettings!, _writer.Folders, files);
-            return;
-        }
-
-        if (_modified)
-        {
-            Rewrite();
-        }
-    }
-
-    private void PrepareNewItems()
-    {
-        foreach (var entry in _entries)
-        {
-            if (entry.IsNew && entry.Item.IsDirectory)
-            {
-                entry.Item.Attributes = (entry.Item.Attributes ?? 0) | SevenZipConstants.DirectoryAttribute;
-            }
-        }
-    }
-
-    /// <summary>Writes the updated archive to a temporary file, then copies it over the archive.</summary>
-    private void Rewrite()
-    {
-        PrepareNewItems();
-        using var temporary = TemporaryFileStream.Create();
-        SevenZipArchiveFormat.WriteSignaturePlaceholder(temporary);
-        var writer = new SevenZipFolderWriter(temporary, _writerSettings!);
-        var outputItems = new Dictionary<SevenZipArchiveEntry, SevenZipFileItem>();
-
-        // The original folders, then the folders of the new entries, in order
-        var sources = new List<(Stream Source, SevenZipFolder Folder)>();
-        foreach (var folder in _database!.Folders)
-        {
-            sources.Add((_stream, folder));
-        }
-
-        if (_stagingStream is not null)
-        {
-            foreach (var folder in _writer!.Folders)
-            {
-                sources.Add((_stagingStream, folder));
-            }
-        }
-
-        var entriesByFolder = _entries.Where(entry => entry.Item.HasStream).ToLookup(entry => entry.Item.Folder!);
-        foreach (var (source, folder) in sources)
-        {
-            var kept = entriesByFolder[folder].OrderBy(entry => entry.Item.OffsetInFolder).ToList();
-            if (kept.Count is 0)
-                continue;
-
-            if (kept.Count == folder.UnpackStreamCount)
-            {
-                var items = kept.ConvertAll(entry => outputItems[entry] = entry.Item.Clone());
-                writer.CopyFolder(source, folder, items);
-                continue;
-            }
-
-            foreach (var entry in kept)
-            {
-                var item = entry.Item.Clone();
-                outputItems[entry] = item;
-                using var content = OpenContent(source, entry.Item, _cursorSlot);
-                using var destination = writer.OpenEntry(item);
-                content.CopyTo(destination);
-            }
-        }
-
-        writer.CloseFolder();
-        foreach (var entry in _entries)
-        {
-            if (!outputItems.ContainsKey(entry))
-            {
-                outputItems[entry] = entry.Item.Clone();
-            }
-        }
-
-        var files = SevenZipArchiveFormat.OrderFiles(_entries.Select(entry => outputItems[entry]), writer.StreamFiles);
-        SevenZipArchiveFormat.WriteHeaders(temporary, 0, _writerSettings!, writer.Folders, files);
-
-        _cursorSlot.Dispose();
-        temporary.Position = 0;
-        _stream.Position = 0;
-        temporary.CopyTo(_stream);
-        _stream.SetLength(temporary.Length);
-        _stream.Flush();
     }
 
     private ChecksumVerifyingStream OpenContent(Stream source, SevenZipFileItem item, SevenZipCursorSlot slot)

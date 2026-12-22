@@ -171,10 +171,16 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         if (!IsNew)
             return Archive.OpenRead(this);
 
+        return OpenForWrite(expectedLength: null);
+    }
+
+    /// <summary>Opens the content of a new entry, whose length is <paramref name="expectedLength"/> when it is known.</summary>
+    internal SevenZipEntryWriteStream OpenForWrite(long? expectedLength)
+    {
         if (_opened)
             throw new IOException("A new entry can be opened only once.");
 
-        var stream = Archive.OpenWrite(this);
+        var stream = Archive.OpenWrite(this, expectedLength);
         _opened = true;
         return stream;
     }
@@ -272,17 +278,14 @@ public sealed class SevenZipArchiveEntry : ArchiveEntry
         Item.Attributes = windows | SevenZipConstants.UnixExtensionAttribute | ((type | ((uint)mode & 0xFFF)) << 16);
     }
 
-    /// <summary>Makes a new entry a symbolic link: its content is the target, and its Unix mode is a link.</summary>
+    internal static byte[] EncodeLinkTarget(string target) => Encoding.UTF8.GetBytes(target);
+
+    /// <summary>Makes a new entry a symbolic link: its Unix mode is a link. The caller writes its content, the target.</summary>
     internal void SetLinkTarget(string target)
     {
         var windows = Item.Attributes is { } current && HasUnixMode(current) ? current & 0x7FFF : Item.Attributes ?? 0;
         var permissions = UnixFileMode is { } mode ? (uint)mode : 0x1FF;
         Item.Attributes = windows | SevenZipConstants.UnixExtensionAttribute | ((SevenZipConstants.UnixSymbolicLink | permissions) << 16);
-        using (var stream = Open())
-        {
-            stream.Write(Encoding.UTF8.GetBytes(target));
-        }
-
         _linkTarget = target;
         _linkTargetRead = true;
     }

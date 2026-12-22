@@ -13,7 +13,7 @@ internal static class SevenZipArchiveFormat
     /// <summary>Reads the headers of an archive.</summary>
     /// <param name="stream">The archive.</param>
     /// <param name="context">The password and the limits.</param>
-    /// <param name="allowStub">Whether the archive can be after an executable stub (a self-extracting archive).</param>
+    /// <param name="allowStub">Whether the archive can be after an executable stub (a self-extracting archive): an update does not support it.</param>
     public static SevenZipDatabase ReadDatabase(Stream stream, SevenZipDecoderContext context, bool allowStub)
     {
         var streamLength = stream.Length;
@@ -25,9 +25,12 @@ internal static class SevenZipArchiveFormat
 
         if (!IsSignature(signatureHeader))
         {
-            start = allowStub ? SevenZipSignatureScanner.Find(stream, start: 0) : -1;
+            start = SevenZipSignatureScanner.Find(stream, start: 0);
             if (start < 0)
                 throw new InvalidDataException("The data are not a 7z archive: the signature does not match.");
+
+            if (!allowStub)
+                throw new NotSupportedException("A self-extracting 7z archive cannot be updated.");
 
             stream.Position = start;
             stream.ReadExactlyOrThrow(signatureHeader);
@@ -62,6 +65,7 @@ internal static class SevenZipArchiveFormat
 
         // Whether the headers are decrypted with a password that no CRC has verified
         var unverified = false;
+        var encrypted = false;
         for (var depth = 0; ; depth++)
         {
             SevenZipFolder folder;
@@ -70,7 +74,12 @@ internal static class SevenZipArchiveFormat
                 var reader = new SevenZipHeaderReader(header, context.MaxMemoryUsage, context.MaxEntryCount);
                 var kind = reader.ReadHeaderKind();
                 if (kind == SevenZipPropertyId.Header)
-                    return reader.ReadHeader(dataOffset, streamLength);
+                {
+                    var database = reader.ReadHeader(dataOffset, streamLength);
+                    database.Header = header;
+                    database.HasEncryptedHeaders = encrypted;
+                    return database;
+                }
 
                 if (kind != SevenZipPropertyId.EncodedHeader)
                     throw new InvalidDataException($"The headers of the 7z archive start with an unknown property, 0x{kind:X2}.");
@@ -91,6 +100,7 @@ internal static class SevenZipArchiveFormat
             }
 
             header = DecodeHeader(stream, folder, context);
+            encrypted |= folder.IsEncrypted;
             unverified = folder.UnpackCrc is null && (unverified || folder.IsEncrypted);
         }
     }
@@ -133,28 +143,50 @@ internal static class SevenZipArchiveFormat
     private static ArchivePasswordException CreateInvalidHeadersException(InvalidDataException innerException)
         => new("The encrypted headers of the 7z archive are invalid. The password may be wrong.", innerException);
 
-    /// <summary>Writes the zeros of the signature header, which <see cref="WriteHeaders"/> overwrites.</summary>
-    public static void WriteSignaturePlaceholder(Stream output)
+    /// <summary>
+    /// Writes the zeros of the signature header, which the archive overwrites once the rest is written. They are kept in memory
+    /// until the next write.
+    /// </summary>
+    public static void WriteSignaturePlaceholder(SevenZipOutputStream output)
     {
+        output.IsDeferred = true;
         output.Write(new byte[SevenZipConstants.SignatureHeaderSize]);
+        output.IsDeferred = false;
     }
 
-    /// <summary>Writes the headers after the packed streams, then the signature header at <paramref name="baseOffset"/>.</summary>
-    public static void WriteHeaders(Stream output, long baseOffset, SevenZipWriterSettings settings, IReadOnlyList<SevenZipFolder> folders, IReadOnlyList<SevenZipFileItem> files)
+    /// <summary>Creates the header of an archive that starts at <paramref name="baseOffset"/>, or an empty array when it has no files.</summary>
+    public static byte[] CreateHeader(long baseOffset, IReadOnlyList<SevenZipFolder> folders, IReadOnlyList<SevenZipFileItem> files, byte[] archiveProperties)
+    {
+        if (files.Count is 0 && archiveProperties.Length is 0)
+            return [];
+
+        var packPosition = folders.Count > 0 ? folders[0].PackOffsets[0] - baseOffset - SevenZipConstants.SignatureHeaderSize : 0;
+        return SevenZipHeaderWriter.WriteHeader(packPosition, folders, files, archiveProperties);
+    }
+
+    /// <summary>Writes a header at the current position, encoded as the settings require, and returns the signature header of the archive, which starts at <paramref name="baseOffset"/>.</summary>
+    public static byte[] WriteHeader(SevenZipOutputStream output, long baseOffset, SevenZipWriterSettings settings, byte[] header)
     {
         var dataOffset = baseOffset + SevenZipConstants.SignatureHeaderSize;
         ulong nextHeaderOffset = 0;
         ulong nextHeaderSize = 0;
         uint nextHeaderCrc = 0;
-        if (files.Count > 0)
+        if (header.Length > 0)
         {
-            var packPosition = folders.Count > 0 ? folders[0].PackOffsets[0] - dataOffset : 0;
-            var header = SevenZipHeaderWriter.WriteHeader(packPosition, folders, files);
             var options = settings.Options;
             if (options.CompressHeaders || options.EncryptHeaders)
             {
                 var chain = new SevenZipEncoderChain(output, settings.GetHeaderSpecs(header.Length));
-                chain.Input.Write(header);
+                try
+                {
+                    chain.Input.Write(header);
+                }
+                catch
+                {
+                    chain.Abandon();
+                    throw;
+                }
+
                 var folder = chain.Complete();
                 folder.UnpackCrc = System.IO.Hashing.Crc32.HashToUInt32(header);
                 header = SevenZipHeaderWriter.WriteEncodedHeader(folder.PackOffsets[0] - dataOffset, folder);
@@ -166,19 +198,15 @@ internal static class SevenZipArchiveFormat
             output.Write(header);
         }
 
-        var end = output.Position;
-        Span<byte> signatureHeader = stackalloc byte[SevenZipConstants.SignatureHeaderSize];
+        var signatureHeader = new byte[SevenZipConstants.SignatureHeaderSize];
         SevenZipConstants.Signature.CopyTo(signatureHeader);
         signatureHeader[6] = 0;
         signatureHeader[7] = 4;
-        BinaryPrimitives.WriteUInt64LittleEndian(signatureHeader[12..], nextHeaderOffset);
-        BinaryPrimitives.WriteUInt64LittleEndian(signatureHeader[20..], nextHeaderSize);
-        BinaryPrimitives.WriteUInt32LittleEndian(signatureHeader[28..], nextHeaderCrc);
-        BinaryPrimitives.WriteUInt32LittleEndian(signatureHeader[8..], System.IO.Hashing.Crc32.HashToUInt32(signatureHeader.Slice(12, 20)));
-        output.Position = baseOffset;
-        output.Write(signatureHeader);
-        output.Position = end;
-        output.Flush();
+        BinaryPrimitives.WriteUInt64LittleEndian(signatureHeader.AsSpan(12), nextHeaderOffset);
+        BinaryPrimitives.WriteUInt64LittleEndian(signatureHeader.AsSpan(20), nextHeaderSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(signatureHeader.AsSpan(28), nextHeaderCrc);
+        BinaryPrimitives.WriteUInt32LittleEndian(signatureHeader.AsSpan(8), System.IO.Hashing.Crc32.HashToUInt32(signatureHeader.AsSpan(12, 20)));
+        return signatureHeader;
     }
 
     /// <summary>

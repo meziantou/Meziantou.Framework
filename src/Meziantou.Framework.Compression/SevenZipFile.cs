@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.Compression.Internals.SevenZip;
 
 namespace Meziantou.Framework.Compression;
 
@@ -26,21 +27,30 @@ public static class SevenZipFile
     /// <param name="readerOptions">The options to read the archive, such as its password.</param>
     /// <param name="compressionOptions">The options to write the archive.</param>
     /// <returns>The archive.</returns>
+    /// <remarks>
+    /// The archive is written to a temporary file in the same directory, which replaces the file when the archive is disposed:
+    /// the file is unchanged when the archive cannot be written, or when it is aborted (<see cref="SevenZipArchive.Abort"/>).
+    /// The permissions of the replaced file are kept. An update that only adds entries to a large archive, or changes their
+    /// times and attributes, appends to the file instead; the previous archive stays valid until the last write. When the
+    /// directory is not writable, the file is written directly.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The compression options are not valid. The file is unchanged.</exception>
     public static SevenZipArchive Open(string archiveFileName, SevenZipArchiveMode mode, ArchiveReaderOptions? readerOptions = null, SevenZipCompressionOptions? compressionOptions = null)
     {
         ArgumentNullException.ThrowIfNull(archiveFileName);
-        var (fileMode, access) = mode switch
-        {
-            SevenZipArchiveMode.Read => (FileMode.Open, FileAccess.Read),
-            SevenZipArchiveMode.Create => (FileMode.Create, FileAccess.ReadWrite),
-            SevenZipArchiveMode.Update => (FileMode.OpenOrCreate, FileAccess.ReadWrite),
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
+        if (mode is SevenZipArchiveMode.Create)
+            return Create(archiveFileName, readerOptions, compressionOptions);
 
-        if (mode is SevenZipArchiveMode.Read && readerOptions?.VolumeResolver is null && archiveFileName.EndsWith(".001", StringComparison.OrdinalIgnoreCase))
+        if (mode is SevenZipArchiveMode.Update)
+            return OpenUpdate(archiveFileName, readerOptions, compressionOptions);
+
+        if (mode is not SevenZipArchiveMode.Read)
+            throw new ArgumentOutOfRangeException(nameof(mode));
+
+        if (readerOptions?.VolumeResolver is null && archiveFileName.EndsWith(".001", StringComparison.OrdinalIgnoreCase))
         {
             var prefix = archiveFileName[..^4];
-            var options = CopyOptions(readerOptions);
+            var options = readerOptions?.Clone() ?? new ArchiveReaderOptions();
             options.VolumeResolver = index =>
             {
                 var path = prefix + "." + (index + 1).ToString("D3", CultureInfo.InvariantCulture);
@@ -49,28 +59,93 @@ public static class SevenZipFile
             readerOptions = options;
         }
 
-        var stream = new FileStream(archiveFileName, fileMode, access, mode is SevenZipArchiveMode.Read ? FileShare.Read : FileShare.None);
+        return new SevenZipArchive(new FileStream(archiveFileName, FileMode.Open, FileAccess.Read, FileShare.Read), SevenZipArchiveMode.Read, leaveOpen: false, readerOptions, compressionOptions: null);
+    }
+
+    private static SevenZipArchive Create(string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
+    {
+        // Nothing is written with invalid options
+        _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
+
+        // The current file stays open, so that it cannot change until it is replaced
+        var path = Path.GetFullPath(archiveFileName);
+        var isDevice = IsDevice(path);
+        var file = isDevice || File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+        var target = new SevenZipFileTarget(path, file, created: false);
         try
         {
-            if (mode is SevenZipArchiveMode.Update && stream.Length is 0)
+            FileStream? stream = null;
+            if (!isDevice)
             {
-                // A new archive: write an empty one, then update it
-                new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, compressionOptions).Dispose();
+                try
+                {
+                    stream = target.CreateTemporary();
+                }
+                catch (UnauthorizedAccessException) when (file is not null)
+                {
+                    // The file can be written, but not its directory
+                }
             }
 
-            return new SevenZipArchive(stream, mode, leaveOpen: false, readerOptions, compressionOptions);
+            if (stream is null)
+            {
+                stream = file!;
+                if (stream.Length > 0)
+                {
+                    stream.SetLength(0);
+                }
+            }
+
+            return new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
         }
         catch
         {
-            stream.Dispose();
+            target.Dispose();
             throw;
         }
+    }
+
+    private static SevenZipArchive OpenUpdate(string archiveFileName, ArchiveReaderOptions? readerOptions, SevenZipCompressionOptions? compressionOptions)
+    {
+        _ = new SevenZipWriterSettings(compressionOptions ?? new SevenZipCompressionOptions());
+        var path = Path.GetFullPath(archiveFileName);
+        var created = !File.Exists(path);
+        var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var target = new SevenZipFileTarget(path, file, created);
+        try
+        {
+            if (file.Length > 0)
+                return new SevenZipArchive(file, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
+
+            // A new archive: update an empty one, which is written even when no entry is added
+            var stream = new MemoryStream();
+            new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true).Dispose();
+            var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: false, readerOptions, compressionOptions) { FileTarget = target };
+            archive.MarkModified();
+            return archive;
+        }
+        catch
+        {
+            target.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether a path is a device, such as <c>/dev/null</c> or <c>NUL</c>, which must not be replaced by a file.</summary>
+    private static bool IsDevice(string fullPath)
+    {
+        return fullPath.StartsWith(OperatingSystem.IsWindows() ? @"\\.\" : "/dev/", StringComparison.Ordinal);
     }
 
     /// <summary>
     /// Creates an archive from the files and the directories of a directory. The symbolic links are stored as links, as the
     /// <c>-snl</c> switch of 7-Zip.
     /// </summary>
+    /// <remarks>
+    /// The directories come first, then the files, sorted by filter, extension and name when they are compressed together: a
+    /// solid block compresses similar files better. An existing archive is replaced once the new one is complete, and it is
+    /// not added to the archive when it is in the source directory.
+    /// </remarks>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
     /// <param name="options">The options to write the archive.</param>
@@ -93,54 +168,113 @@ public static class SevenZipFile
     {
         ArgumentNullException.ThrowIfNull(sourceDirectoryName);
         ArgumentNullException.ThrowIfNull(destinationArchiveFileName);
-        var entries = EnumerateDirectory(sourceDirectoryName, includeBaseDirectory);
-        using var archive = Open(destinationArchiveFileName, SevenZipArchiveMode.Create, readerOptions: null, options);
-        foreach (var (info, entryName) in entries)
-        {
-            if (info is DirectoryInfo directory && directory.LinkTarget is null)
-            {
-                var entry = archive.CreateEntry(entryName + "/");
-                SevenZipArchive.SetMetadataFromFile(entry, directory);
-            }
-            else
-            {
-                archive.CreateEntryFromFile(info.FullName, entryName);
-            }
-        }
+        GetCompletedResult(CreateFromDirectoryCoreAsync(sourceDirectoryName, destinationArchiveFileName, options, includeBaseDirectory, async: false, CancellationToken.None));
     }
 
     /// <summary>
     /// Creates an archive from the files and the directories of a directory. The symbolic links are stored as links, as the
     /// <c>-snl</c> switch of 7-Zip.
     /// </summary>
+    /// <remarks>
+    /// The directories come first, then the files, sorted by filter, extension and name when they are compressed together: a
+    /// solid block compresses similar files better. An existing archive is replaced once the new one is complete, and it is
+    /// not added to the archive when it is in the source directory.
+    /// </remarks>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
     /// <param name="options">The options to write the archive.</param>
     /// <param name="includeBaseDirectory"><see langword="true"/> to include the name of the directory at the root of the archive.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that completes when the archive is written.</returns>
-    public static async Task CreateFromDirectoryAsync(string sourceDirectoryName, string destinationArchiveFileName, SevenZipCompressionOptions? options = null, bool includeBaseDirectory = false, CancellationToken cancellationToken = default)
+    public static Task CreateFromDirectoryAsync(string sourceDirectoryName, string destinationArchiveFileName, SevenZipCompressionOptions? options = null, bool includeBaseDirectory = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sourceDirectoryName);
         ArgumentNullException.ThrowIfNull(destinationArchiveFileName);
+        return CreateFromDirectoryCoreAsync(sourceDirectoryName, destinationArchiveFileName, options, includeBaseDirectory, async: true, cancellationToken);
+    }
+
+    private static async Task<bool> CreateFromDirectoryCoreAsync(string sourceDirectoryName, string destinationArchiveFileName, SevenZipCompressionOptions? options, bool includeBaseDirectory, bool async, CancellationToken cancellationToken)
+    {
         var entries = EnumerateDirectory(sourceDirectoryName, includeBaseDirectory);
-        var archive = Open(destinationArchiveFileName, SevenZipArchiveMode.Create, readerOptions: null, options);
-        await using (archive.ConfigureAwait(false))
+        var archive = Create(destinationArchiveFileName, readerOptions: null, options);
+        try
         {
+            entries.RemoveAll(entry => IsDestination(entry.Info, destinationArchiveFileName, archive.FileTarget?.TemporaryFileName));
+            SortForCompression(entries, archive.WriterSettings!);
+            archive.SetTotalLength(entries.Sum(entry => entry.Info is FileInfo { LinkTarget: null } file ? file.Length : 0));
             foreach (var (info, entryName) in entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (info is DirectoryInfo directory && directory.LinkTarget is null)
+                if (IsDirectory(info))
                 {
                     var entry = archive.CreateEntry(entryName + "/");
-                    SevenZipArchive.SetMetadataFromFile(entry, directory);
+                    archive.SetMetadataFromFile(entry, info);
                 }
-                else
+                else if (async)
                 {
                     await archive.CreateEntryFromFileAsync(info.FullName, entryName, cancellationToken).ConfigureAwait(false);
                 }
+                else
+                {
+                    archive.CreateEntryFromFile(info.FullName, entryName);
+                }
             }
         }
+        catch
+        {
+            archive.Abort();
+            archive.Dispose();
+            throw;
+        }
+
+        if (async)
+        {
+            await archive.DisposeAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            archive.Dispose();
+        }
+
+        return true;
+    }
+
+    private static bool IsDirectory(FileSystemInfo info) => info is DirectoryInfo && info.LinkTarget is null;
+
+    /// <summary>Gets a value indicating whether a file is the archive being created, whose temporary file is in the same directory.</summary>
+    private static bool IsDestination(FileSystemInfo info, string archiveFileName, string? temporaryFileName)
+    {
+        if (!string.Equals(info.Name, Path.GetFileName(archiveFileName), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // The paths of the same file can differ (a link to a directory, the case)
+        return string.Equals(info.FullName, Path.GetFullPath(archiveFileName), StringComparison.Ordinal)
+            || (temporaryFileName is not null && File.Exists(Path.Combine(Path.GetDirectoryName(info.FullName) ?? "", temporaryFileName)));
+    }
+
+    /// <summary>
+    /// Sorts the files of solid blocks by filter, because a block has the same filters for all its files, then by extension
+    /// and by name, as the <c>-mqs</c> switch of 7-Zip: the similar files are next to each other. The directories come first.
+    /// </summary>
+    private static void SortForCompression(List<(FileSystemInfo Info, string EntryName)> entries, SevenZipWriterSettings settings)
+    {
+        if (!settings.Options.Solid || settings.GetMethod() is SevenZipCompressionMethod.Copy)
+            return;
+
+        var sorted = entries
+            .OrderBy(entry => IsDirectory(entry.Info) ? -1 : settings.ResolveFilters(entry.EntryName).Length)
+            .ThenBy(entry => IsDirectory(entry.Info) ? "" : Path.GetExtension(entry.EntryName), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(entry => IsDirectory(entry.Info) ? "" : entry.Info.Name, StringComparer.Ordinal)
+            .ToList();
+        entries.Clear();
+        entries.AddRange(sorted);
+    }
+
+    /// <summary>Gets the result of a method called with <c>async: false</c>, which completes synchronously.</summary>
+    private static void GetCompletedResult(Task task)
+    {
+        System.Diagnostics.Debug.Assert(task.IsCompleted);
+        task.GetAwaiter().GetResult();
     }
 
     /// <summary>
@@ -219,24 +353,6 @@ public static class SevenZipFile
         {
             await archive.ExtractToDirectoryAsync(destinationDirectoryName, extractionOptions, cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    private static ArchiveReaderOptions CopyOptions(ArchiveReaderOptions? options)
-    {
-        var result = new ArchiveReaderOptions();
-        if (options is not null)
-        {
-            result.Password = options.Password;
-            result.EntryNameEncoding = options.EntryNameEncoding;
-            result.VolumeResolver = options.VolumeResolver;
-            result.MaxMemoryUsage = options.MaxMemoryUsage;
-            result.MaxEntryCount = options.MaxEntryCount;
-            result.MaxTemporaryFileSize = options.MaxTemporaryFileSize;
-            result.MaxKeyDerivationIterations = options.MaxKeyDerivationIterations;
-            result.ZipCryptoPasswordEncoding = options.ZipCryptoPasswordEncoding;
-        }
-
-        return result;
     }
 
     /// <summary>Lists the directories and the files under a directory, sorted, with their names in the archive. The links to directories are not followed.</summary>

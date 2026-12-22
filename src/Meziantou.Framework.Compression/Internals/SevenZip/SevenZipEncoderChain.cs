@@ -41,6 +41,19 @@ internal sealed class SevenZipEncoderChain
 
     public long UnpackedLength => _counters[0].Count;
 
+    /// <summary>Releases the encoders, whose output rejects the writes.</summary>
+    public void Abandon()
+    {
+        try
+        {
+            Input.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or OutOfMemoryException)
+        {
+            // The encoders cannot write the end of their data
+        }
+    }
+
     /// <summary>Flushes the encoders and returns the folder they wrote.</summary>
     public SevenZipFolder Complete()
     {

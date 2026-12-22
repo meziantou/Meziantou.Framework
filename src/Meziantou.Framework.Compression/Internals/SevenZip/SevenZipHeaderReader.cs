@@ -211,9 +211,11 @@ internal sealed class SevenZipHeaderReader
     /// <summary>Reads a header (after <see cref="SevenZipPropertyId.Header"/>).</summary>
     public SevenZipDatabase ReadHeader(long dataOffset, long streamLength)
     {
+        var database = new SevenZipDatabase();
         var id = ReadNumber();
         if (id == SevenZipPropertyId.ArchiveProperties)
         {
+            var start = _position;
             while (true)
             {
                 var type = ReadNumber();
@@ -223,17 +225,19 @@ internal sealed class SevenZipHeaderReader
                 SkipData();
             }
 
+            database.ArchiveProperties = _data.AsSpan(start, _position - start).ToArray();
             id = ReadNumber();
         }
 
         if (id == SevenZipPropertyId.AdditionalStreamsInfo)
         {
+            database.HasUnsupportedProperties = true;
+
             // The data of the "external" properties, which this reader does not support: they are rejected where they are used
             _ = ReadStreamsInfo();
             id = ReadNumber();
         }
 
-        var database = new SevenZipDatabase();
         StreamsInfo? streams = null;
         if (id == SevenZipPropertyId.MainStreamsInfo)
         {
@@ -776,7 +780,14 @@ internal sealed class SevenZipHeaderReader
                         attributes = ReadAttributes(fileCount);
                         break;
 
-                    // kStartPos, kDummy (padding), kComment and the unknown properties are skipped
+                    case SevenZipPropertyId.Dummy:
+                        // Padding
+                        break;
+
+                    default:
+                        // kStartPos, kComment and the unknown properties are skipped
+                        database.HasUnsupportedProperties = true;
+                        break;
                 }
             }
             finally

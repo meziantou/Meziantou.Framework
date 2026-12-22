@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Compression.Internals;
 using Meziantou.Framework.Compression.Internals.SevenZip;
@@ -665,7 +666,7 @@ public sealed class SevenZipArchiveTests
         // The updated archive would replace the stub
         using var stream = new MemoryStream();
         stream.Write(CreateSelfExtractingArchive(1000, "lzma2.7z"));
-        Assert.Throws<InvalidDataException>(() => new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true));
+        Assert.Throws<NotSupportedException>(() => new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true));
         Assert.True(stream.CanRead);
     }
 
@@ -1010,7 +1011,13 @@ public sealed class SevenZipArchiveTests
         using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Solid = false }))
         {
             // The target of a link goes up from a directory that a later file creates
-            archive.CreateEntry("link").SetLinkTarget("dir/../a.txt");
+            var link = archive.CreateEntry("link");
+            link.SetLinkTarget("dir/../a.txt");
+            using (var target = link.Open())
+            {
+                target.Write("dir/../a.txt"u8);
+            }
+
             foreach (var name in new[] { "dir/b.txt", "a.txt" })
             {
                 using var content = archive.CreateEntry(name).Open();
@@ -1434,6 +1441,397 @@ public sealed class SevenZipArchiveTests
         Assert.Equal(DataContent, ReadAll(result.GetEntry("b.txt")!));
     }
 
+#pragma warning disable CA5394 // Reproducible test data, not a secret
+    private static byte[] CreateRandomContent(int length, int seed)
+    {
+        var result = new byte[length];
+        new Random(seed).NextBytes(result);
+        return result;
+    }
+#pragma warning restore CA5394
+
+    private static async Task DisposeAsync(IAsyncDisposable value, bool async)
+    {
+        if (async)
+        {
+            await value.DisposeAsync();
+        }
+        else
+        {
+            ((IDisposable)value).Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Create_FailedWrite_TheArchiveIsNotCompleted(bool async, bool solid)
+    {
+        var content = CreateRandomContent(150_000, seed: 1);
+        var options = new SevenZipCompressionOptions { Level = 1, Solid = solid, Password = solid ? Password : null };
+        var failures = 0;
+        while (true)
+        {
+            using var stream = new SevenZipTestStream { WritesBeforeFailure = failures };
+            using var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+            foreach (var name in new[] { "a", "b", "c" })
+            {
+                try
+                {
+                    var hadFailed = stream.HasFailed;
+                    var entryStream = archive.CreateEntry(name).Open();
+                    Assert.False(hadFailed);
+                    try
+                    {
+                        if (async)
+                        {
+                            await entryStream.WriteAsync(content, XunitCancellationToken);
+                        }
+                        else
+                        {
+                            entryStream.Write(content);
+                        }
+                    }
+                    finally
+                    {
+                        await DisposeAsync(entryStream, async);
+                    }
+                }
+                catch (IOException)
+                {
+                    Assert.True(stream.HasFailed);
+                }
+            }
+
+            if (stream.WritesBeforeFailure < 0 && stream.HasFailed)
+            {
+                var exception = await Assert.ThrowsAsync<IOException>(() => DisposeAsync(archive, async));
+                Assert.Equal("There is not enough space on the disk", exception.Message);
+            }
+            else
+            {
+                var exception = await Record.ExceptionAsync(() => DisposeAsync(archive, async));
+                Assert.Equal(stream.HasFailed, exception is IOException);
+            }
+
+            if (!stream.HasFailed)
+                break;
+
+            // Disposing again does not complete it
+            await DisposeAsync(archive, async);
+            Assert.Throws<InvalidDataException>(() => new SevenZipArchive(new MemoryStream(stream.ToArray())));
+            failures++;
+        }
+
+        Assert.True(failures > 5);
+    }
+
+    private static CancellationToken XunitCancellationToken => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Create_CanceledWrite_TheArchiveIsNotCompleted()
+    {
+        using var source = new CancellationTokenSource();
+        using var stream = new SevenZipTestStream { WritingAsync = source.Cancel };
+        using var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy });
+        var entryStream = archive.CreateEntry("a").Open();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await entryStream.WriteAsync(new byte[10], source.Token));
+        await entryStream.DisposeAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await archive.DisposeAsync());
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Theory]
+    [MemberData(nameof(RoundTripData))]
+    public async Task Create_AsyncOnlyStream(SevenZipCompressionMethod method, bool solid, bool encrypted, SevenZipFilter filter)
+    {
+        var options = new SevenZipCompressionOptions { Method = method, Solid = solid, Filter = filter, Level = 1, Password = encrypted ? Password : null, EncryptHeaders = encrypted };
+        var random = CreateRandomContent(600_000, seed: 2);
+        using var stream = new SevenZipTestStream { IsAsyncOnly = true };
+        await using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+        {
+            archive.CreateEntry("dir/");
+            await using (var content = archive.CreateEntry("app.exe").Open())
+            {
+                await content.WriteAsync(ExecutableContent, XunitCancellationToken);
+                await content.FlushAsync(XunitCancellationToken);
+            }
+
+            await using (var content = archive.CreateEntry("random.bin").Open())
+            {
+                await content.WriteAsync(random, XunitCancellationToken);
+            }
+
+            await archive.CreateEntryFromFileAsync(GetPath("lzma2.7z"), "file.7z", XunitCancellationToken);
+        }
+
+        using var result = new SevenZipArchive(new MemoryStream(stream.ToArray()), SevenZipArchiveMode.Read, leaveOpen: false, new ArchiveReaderOptions { Password = Password }, compressionOptions: null);
+        Assert.Equal(["dir/", "app.exe", "random.bin", "file.7z"], result.Entries.Select(entry => entry.FullName).ToArray());
+        Assert.Equal(ExecutableContent, ReadAll(result.Entries[1]));
+        Assert.Equal(random, ReadAll(result.Entries[2]));
+        Assert.Equal(File.ReadAllBytes(GetPath("lzma2.7z")), ReadAll(result.Entries[3]));
+    }
+
+    [Fact]
+    public void Create_CreateEntryFromFile_MissingFile()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true))
+        {
+            Assert.Throws<FileNotFoundException>(() => archive.CreateEntryFromFile(GetPath("missing.7z"), "missing"));
+            Assert.Throws<ArgumentException>(() => archive.CreateEntryFromFile(GetPath("copy.7z"), "directory/"));
+            Assert.Empty(archive.Entries);
+
+            // The archive can still be written
+            archive.CreateEntryFromFile(GetPath("copy.7z"), "copy.7z");
+            using (archive.CreateEntry("open").Open())
+            {
+                Assert.Throws<InvalidOperationException>(() => archive.CreateEntryFromFile(GetPath("copy.7z"), "other"));
+            }
+
+            Assert.HasCount(2, archive.Entries);
+        }
+
+        stream.Position = 0;
+        using var result = new SevenZipArchive(stream);
+        Assert.Equal(["copy.7z", "open"], result.Entries.Select(entry => entry.FullName).ToArray());
+    }
+
+    [Fact]
+    public async Task CreateEntryFromFileAsync_Canceled()
+    {
+        // The source is read in several parts, and the operation is canceled after the first one
+        var path = Path.Combine(Path.GetTempPath(), "mfc-7z-" + Guid.NewGuid().ToString("N"));
+        var content = CreateRandomContent(1_000_000, seed: 3);
+        await File.WriteAllBytesAsync(path, content, XunitCancellationToken);
+        try
+        {
+            using var source = new CancellationTokenSource();
+            using var stream = new SevenZipTestStream { WritingAsync = source.Cancel };
+            var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy };
+            using var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => archive.CreateEntryFromFileAsync(path, "a", source.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await archive.DisposeAsync());
+
+            // In Update mode, the new entries are in a temporary file: the entry is removed, and the others are kept
+            var original = CreateArchive(options, ("hello.txt", HelloContent));
+            using var updated = new MemoryStream();
+            updated.Write(original);
+            using var updatedArchive = new SevenZipArchive(updated, SevenZipArchiveMode.Update, leaveOpen: true, readerOptions: null, options);
+            updatedArchive.CreateEntryFromFile(path, "b");
+            await using (var entryStream = updatedArchive.CreateEntry("c").Open())
+            {
+                await entryStream.WriteAsync(DataContent, XunitCancellationToken);
+            }
+
+            using var alreadyCanceled = new CancellationTokenSource();
+            await alreadyCanceled.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updatedArchive.CreateEntryFromFileAsync(path, "d", alreadyCanceled.Token));
+            await updatedArchive.DisposeAsync();
+            using var result = new SevenZipArchive(updated);
+            Assert.Equal(["hello.txt", "b", "c"], result.Entries.Select(entry => entry.FullName).ToArray());
+            Assert.Equal(content, ReadAll(result.Entries[1]));
+            Assert.Equal(DataContent, ReadAll(result.Entries[2]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Create_Abort()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var content = archive.CreateEntry("a.txt").Open())
+            {
+                content.Write(DataContent);
+            }
+
+            var open = archive.CreateEntry("b.txt").Open();
+            open.Write(DataContent);
+            archive.Abort();
+            archive.Abort();
+            Assert.Throws<InvalidOperationException>(() => open.Write(DataContent));
+            open.Dispose();
+            Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("c.txt"));
+        }
+
+        Assert.Throws<InvalidDataException>(() => new SevenZipArchive(new MemoryStream(stream.ToArray())));
+
+        using var readOnly = OpenFixture("copy.7z");
+        Assert.Throws<NotSupportedException>(readOnly.Abort);
+    }
+
+    [Fact]
+    public void Create_TruncatesTheStream()
+    {
+        var expected = CreateArchive(new SevenZipCompressionOptions { FixedLastWriteTime = FixtureTime }, ("a.txt", HelloContent));
+        using var stream = new MemoryStream();
+        stream.Write(CreateRandomContent(5000, seed: 4));
+        stream.Position = 10;
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { FixedLastWriteTime = FixtureTime }))
+        {
+            using var content = archive.CreateEntry("a.txt").Open();
+            content.Write(HelloContent);
+        }
+
+        Assert.Equal(expected, stream.ToArray()[10..]);
+        Assert.Equal(CreateRandomContent(5000, seed: 4)[..10], stream.ToArray()[..10]);
+    }
+
+    [Fact]
+    public void Create_Times()
+    {
+        var path = GetPath("copy.7z");
+        SevenZipArchive Create(SevenZipCompressionOptions options)
+        {
+            var stream = new MemoryStream();
+            using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+            {
+                archive.CreateEntryFromFile(path, "file");
+                archive.CreateEntry("empty");
+            }
+
+            return new SevenZipArchive(stream);
+        }
+
+        using (var archive = Create(new SevenZipCompressionOptions()))
+        {
+            // As 7-Zip, only the last write time
+            Assert.Equal(new DateTimeOffset(File.GetLastWriteTimeUtc(path)), archive.Entries[0].LastWriteTime);
+            Assert.Null(archive.Entries[0].CreationTime);
+            Assert.Null(archive.Entries[0].LastAccessTime);
+            Assert.NotNull(archive.Entries[1].LastWriteTime);
+        }
+
+        using (var archive = Create(new SevenZipCompressionOptions { StoreCreationTime = true, StoreLastAccessTime = true, StoreLastWriteTime = false }))
+        {
+            Assert.Null(archive.Entries[0].LastWriteTime);
+            Assert.NotNull(archive.Entries[0].CreationTime);
+            Assert.NotNull(archive.Entries[0].LastAccessTime);
+            Assert.Null(archive.Entries[1].LastWriteTime);
+        }
+
+        using (var archive = Create(new SevenZipCompressionOptions { FixedLastWriteTime = FixtureTime }))
+        {
+            Assert.Equal(FixtureTime, archive.Entries[0].LastWriteTime);
+            Assert.Equal(FixtureTime, archive.Entries[1].LastWriteTime);
+        }
+    }
+
+    [Fact]
+    public void Create_NameWithLoneSurrogate()
+    {
+        // The names of NTFS are not always valid UTF-16
+        var name = "a\uD800b\\c";
+        var data = CreateArchive(new SevenZipCompressionOptions { CompressHeaders = false }, (name, HelloContent));
+        byte[] expected = [(byte)'a', 0, 0x00, 0xD8, (byte)'b', 0, (byte)'\\', 0, (byte)'c', 0, 0, 0];
+        Assert.True(data.AsSpan().IndexOf(expected) > 0);
+    }
+
+    public static TheoryData<SevenZipFilter[], int> FilterChains() => new()
+    {
+        { [SevenZipFilter.Delta], 1 },
+        { [SevenZipFilter.Delta], 256 },
+        { [SevenZipFilter.X86, SevenZipFilter.Delta], 4 },
+        { [SevenZipFilter.Delta, SevenZipFilter.Arm64, SevenZipFilter.RiscV], 3 },
+        { [], 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(FilterChains))]
+    public void RoundTrip_FilterChains(SevenZipFilter[] filters, int distance)
+    {
+        foreach (var password in new[] { null, Password })
+        {
+            RoundTripCore(new SevenZipCompressionOptions { Level = 1, Filters = filters, DeltaDistance = distance, Password = password }, password);
+        }
+    }
+
+    [Fact]
+    public void Create_DeltaFilterReducesSamples()
+    {
+        // 16-bit samples of a slow wave
+        var samples = new byte[200_000];
+        for (var i = 0; i < samples.Length / 2; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(samples.AsSpan(i * 2), (short)(20_000 * Math.Sin(i / 500d)));
+        }
+
+        var plain = CreateArchive(new SevenZipCompressionOptions(), ("a.raw", samples));
+        var delta = CreateArchive(new SevenZipCompressionOptions { Filter = SevenZipFilter.Delta, DeltaDistance = 2 }, ("a.raw", samples));
+        Assert.HasCountLessThan(plain.Length / 2, delta);
+    }
+
+    [Fact]
+    public void Create_InvalidOptions()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SevenZipCompressionOptions { DeltaDistance = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SevenZipCompressionOptions { DeltaDistance = 257 });
+        foreach (var options in new[]
+        {
+            new SevenZipCompressionOptions { EncryptHeaders = true },
+            new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, DictionarySize = int.MaxValue },
+            new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Lzma, DictionarySize = int.MaxValue },
+            new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Lzma2, DictionarySize = int.MaxValue },
+            new SevenZipCompressionOptions { Method = (SevenZipCompressionMethod)100 },
+            new SevenZipCompressionOptions { Filter = (SevenZipFilter)100 },
+            new SevenZipCompressionOptions { Filters = [SevenZipFilter.Auto] },
+            new SevenZipCompressionOptions { Filters = [SevenZipFilter.Delta, SevenZipFilter.X86, SevenZipFilter.Delta, SevenZipFilter.X86] },
+        })
+        {
+            using var stream = new MemoryStream([1, 2, 3]);
+            Assert.Throws<ArgumentException>(() => new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options));
+            Assert.Equal<byte>([1, 2, 3], stream.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Create_PpmdModelsFitTheContent()
+    {
+        // As 7-Zip: 16 times the content, at least 64 KiB, and at most the size of the level
+        Assert.Equal(1u << 16, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 505));
+        Assert.Equal(1u << 16, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 4096));
+        Assert.Equal(1u << 17, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 4097));
+        Assert.Equal(1u << 24, SevenZipCoders.ReducePpmdMemorySize(1u << 24, 1 << 24));
+        Assert.Equal(5000u, SevenZipCoders.ReducePpmdMemorySize(5000, 1));
+
+        var path = GetPath("nonsolid.7z");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, Level = 9, Solid = false }))
+        {
+            for (var i = 0; i < 30; i++)
+            {
+                archive.CreateEntryFromFile(path, i.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 8 * 1024 * 1024);
+        var expected = File.ReadAllBytes(path);
+        using var result = new SevenZipArchive(stream);
+        Assert.All(result.Entries, entry => Assert.Equal(expected, ReadAll(entry)));
+        Assert.Equal(result.Entries[0].CompressedLength, result.Entries[29].CompressedLength);
+    }
+
+    [Fact]
+    public void Create_PpmdModelIsReused()
+    {
+        // Without the lengths, the models have the size of the level (16 MiB)
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Ppmd, Solid = false }, [.. Enumerable.Range(0, 20).Select(i => ($"{i}", (byte[]?)DataContent))]);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 32 * 1024 * 1024);
+        using var archive = new SevenZipArchive(new MemoryStream(data));
+        Assert.All(archive.Entries, entry => Assert.Equal(archive.Entries[0].CompressedLength, entry.CompressedLength));
+        Assert.Equal(DataContent, ReadAll(archive.Entries[0]));
+        Assert.Equal(DataContent, ReadAll(archive.Entries[19]));
+    }
+
     [Fact]
     public void Read_ModesAreChecked()
     {
@@ -1620,6 +2018,390 @@ public sealed class SevenZipArchiveTests
             Assert.Equal(HelloContent, ReadAll(archive.GetEntry("hello.txt")!));
             Assert.Equal(UnicodeContent, ReadAll(archive.GetEntry(UnicodeName)!));
         }
+    }
+
+    private static MemoryStream CreateExpandableStream(byte[] content)
+    {
+        var stream = new MemoryStream();
+        stream.Write(content);
+        return stream;
+    }
+
+    private static SevenZipArchive OpenUpdate(Stream stream, string? readerPassword, SevenZipCompressionOptions? options = null)
+    {
+        return new SevenZipArchive(stream, SevenZipArchiveMode.Update, leaveOpen: true, new ArchiveReaderOptions { Password = readerPassword }, options);
+    }
+
+    private static SevenZipArchive OpenRead(MemoryStream stream, string? password)
+    {
+        return new SevenZipArchive(new MemoryStream(stream.ToArray()), SevenZipArchiveMode.Read, leaveOpen: false, new ArchiveReaderOptions { Password = password }, compressionOptions: null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Update_KeepsTheEncryption(bool encryptHeaders)
+    {
+        var original = CreateArchive(new SevenZipCompressionOptions { Level = 1, Password = Password, EncryptHeaders = encryptHeaders }, ("a.txt", HelloContent), ("b.txt", DataContent), ("c.txt", UnicodeContent));
+        using var stream = CreateExpandableStream(original);
+        using (var archive = OpenUpdate(stream, Password))
+        {
+            archive.GetEntry("b.txt")!.Delete();
+            using var content = archive.CreateEntry("d.txt").Open();
+            content.Write(HelloContent);
+        }
+
+        if (encryptHeaders)
+        {
+            Assert.Throws<ArchivePasswordException>(() => OpenRead(stream, password: null));
+        }
+
+        using (var archive = OpenRead(stream, Password))
+        {
+            Assert.Equal(["a.txt", "c.txt", "d.txt"], archive.Entries.Select(entry => entry.FullName).ToArray());
+            Assert.All(archive.Entries, entry => Assert.True(entry.IsEncrypted));
+            Assert.Equal(UnicodeContent, ReadAll(archive.Entries[1]));
+        }
+
+        // A metadata edit keeps the encryption of the headers
+        using (var archive = OpenUpdate(stream, Password, new SevenZipCompressionOptions { Level = 1 }))
+        {
+            archive.Entries[0].SetLastWriteTime(FixtureTime);
+        }
+
+        if (encryptHeaders)
+        {
+            Assert.Throws<ArchivePasswordException>(() => OpenRead(stream, password: null));
+        }
+
+        using (var archive = OpenRead(stream, Password))
+        {
+            Assert.Equal(FixtureTime, archive.Entries[0].LastWriteTime);
+        }
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("")]
+    public void Update_ChangesThePassword(string newPassword)
+    {
+        var original = CreateArchive(new SevenZipCompressionOptions { Level = 1, Password = Password, EncryptHeaders = true, Solid = false }, ("a.txt", HelloContent), ("b.txt", DataContent));
+        using var stream = CreateExpandableStream(original);
+        using (var archive = OpenUpdate(stream, Password, new SevenZipCompressionOptions { Level = 1, Password = newPassword }))
+        {
+            using var content = archive.CreateEntry("c.txt").Open();
+            content.Write(UnicodeContent);
+        }
+
+        if (newPassword.Length > 0)
+        {
+            Assert.Throws<ArchivePasswordException>(() => OpenRead(stream, Password));
+        }
+
+        using var result = OpenRead(stream, newPassword.Length > 0 ? newPassword : null);
+        Assert.All(result.Entries, entry => Assert.Equal(newPassword.Length > 0, entry.IsEncrypted));
+        Assert.Equal(HelloContent, ReadAll(result.Entries[0]));
+        Assert.Equal(DataContent, ReadAll(result.Entries[1]));
+        Assert.Equal(UnicodeContent, ReadAll(result.Entries[2]));
+    }
+
+    [Fact]
+    public void Update_NotEncryptedArchiveStaysNotEncrypted()
+    {
+        using var stream = CreateExpandableStream(CreateArchive(new SevenZipCompressionOptions { Level = 1 }, ("a.txt", HelloContent)));
+        using (var archive = OpenUpdate(stream, Password))
+        {
+            using var content = archive.CreateEntry("b.txt").Open();
+            content.Write(DataContent);
+        }
+
+        using var result = OpenRead(stream, password: null);
+        Assert.Equal(DataContent, ReadAll(result.Entries[1]));
+    }
+
+    /// <summary>Creates an archive with uncompressed headers whose header is built from the folders of another one.</summary>
+    private static byte[] CreateArchiveWithHeader(Func<SevenZipDatabase, byte[]> createHeader)
+    {
+        var data = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, CompressHeaders = false }, ("a.txt", HelloContent), ("b.txt", DataContent));
+        var database = SevenZipArchiveFormat.ReadDatabase(new MemoryStream(data), new SevenZipDecoderContext(new ArchiveReaderOptions()), allowStub: false);
+        var header = createHeader(database);
+        var offset = BinaryPrimitives.ReadInt64LittleEndian(data.AsSpan(12));
+        byte[] result = [.. data.AsSpan(0, (int)(32 + offset)), .. header];
+        BinaryPrimitives.WriteInt64LittleEndian(result.AsSpan(20), header.Length);
+        SetNextHeader(result, header);
+        return result;
+    }
+
+    [Fact]
+    public void Update_KeepsTheAntiItemsAndTheArchiveProperties()
+    {
+        byte[] properties = [0x20, 3, 1, 2, 3, 0];
+        var original = CreateArchiveWithHeader(database =>
+        {
+            SevenZipFileItem[] files =
+            [
+                new() { Name = "deleted.txt", IsAnti = true },
+                database.Files[0],
+                new() { Name = "deleted-directory", IsAnti = true, IsDirectory = true },
+                database.Files[1],
+                new() { Name = "replaced.txt", IsAnti = true },
+            ];
+            return SevenZipHeaderWriter.WriteHeader(0, database.Folders, files, properties);
+        });
+
+        using var stream = CreateExpandableStream(original);
+        using (var archive = OpenUpdate(stream, readerPassword: null, new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy }))
+        {
+            Assert.HasCount(2, archive.Entries);
+            archive.GetEntry("a.txt")!.Delete();
+            using var content = archive.CreateEntry("replaced.txt").Open();
+            content.Write(UnicodeContent);
+        }
+
+        var updated = SevenZipArchiveFormat.ReadDatabase(stream, new SevenZipDecoderContext(new ArchiveReaderOptions()), allowStub: false);
+        Assert.Equal(properties, updated.ArchiveProperties);
+        Assert.Equal([("deleted.txt", true, false), ("deleted-directory", true, true), ("b.txt", false, false), ("replaced.txt", false, false)], updated.Files.Select(file => (file.Name, file.IsAnti, file.IsDirectory)).ToArray());
+        using var result = OpenRead(stream, password: null);
+        Assert.Equal(DataContent, ReadAll(result.GetEntry("b.txt")!));
+        Assert.Equal(UnicodeContent, ReadAll(result.GetEntry("replaced.txt")!));
+    }
+
+    [Fact]
+    public void Update_RefusesToLoseComments()
+    {
+        var original = CreateArchiveWithHeader(database =>
+        {
+            // Add a comment (0x16) before the end of the files and of the header
+            var header = SevenZipHeaderWriter.WriteHeader(0, database.Folders, database.Files, archiveProperties: []);
+            return [.. header.AsSpan(0, header.Length - 2), 0x16, 3, 0, (byte)'c', 0, 0, 0];
+        });
+
+        using (var archive = new SevenZipArchive(new MemoryStream(original)))
+        {
+            Assert.Equal(HelloContent, ReadAll(archive.Entries[0]));
+        }
+
+        using var stream = CreateExpandableStream(original);
+        Assert.Throws<NotSupportedException>(() => OpenUpdate(stream, readerPassword: null));
+        Assert.Equal(original, stream.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Update_AppendsToALargeArchive(bool async, bool encrypted)
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, Password = encrypted ? Password : null, EncryptHeaders = encrypted };
+        var large = CreateRandomContent(1_500_000, seed: 5);
+        var original = CreateArchive(options, ("large.bin", large), ("a.txt", HelloContent));
+        using var stream = new SevenZipTestStream();
+        stream.Write(original);
+        var expectedEntries = new List<(string Name, byte[] Content)> { ("large.bin", large), ("a.txt", HelloContent) };
+
+        for (var i = 0; i < 3; i++)
+        {
+            var writtenLength = stream.WrittenLength;
+            using var archive = OpenUpdate(stream, encrypted ? Password : null, new SevenZipCompressionOptions { Level = 1 });
+            stream.IsAsyncOnly = async;
+            await using (var content = archive.CreateEntry($"new{i}.txt").Open())
+            {
+                await content.WriteAsync(DataContent, XunitCancellationToken);
+            }
+
+            archive.Entries[0].SetLastWriteTime(FixtureTime.AddDays(i));
+            await DisposeAsync(archive, async);
+            stream.IsAsyncOnly = false;
+            expectedEntries.Add(($"new{i}.txt", DataContent));
+
+            Assert.True(stream.WrittenLength - writtenLength < 3000);
+
+            // Every folder has files: some readers do not support the empty ones
+            stream.Position = 0;
+            var folders = SevenZipArchiveFormat.ReadDatabase(stream, new SevenZipDecoderContext(new ArchiveReaderOptions { Password = encrypted ? Password : null }), allowStub: false).Folders;
+            Assert.HasCount(i + 2, folders);
+            Assert.All(folders, folder => Assert.True(folder.UnpackStreamCount > 0));
+            using var result = OpenRead(stream, encrypted ? Password : null);
+            Assert.Equal(expectedEntries.Select(entry => entry.Name).ToArray(), result.Entries.Select(entry => entry.FullName).ToArray());
+            Assert.Equal(FixtureTime.AddDays(i), result.Entries[0].LastWriteTime);
+            for (var j = 0; j < expectedEntries.Count; j++)
+            {
+                Assert.Equal(expectedEntries[j].Content, ReadAll(result.Entries[j]));
+            }
+        }
+
+        // Only the metadata
+        using (var archive = OpenUpdate(stream, encrypted ? Password : null))
+        {
+            archive.Entries[1].SetAttributes(FileAttributes.ReadOnly);
+        }
+
+        using (var result = OpenRead(stream, encrypted ? Password : null))
+        {
+            Assert.Equal(FileAttributes.ReadOnly, result.Entries[1].Attributes);
+            Assert.HasCount(5, result.Entries);
+        }
+
+        // A deletion writes a compact archive, without the previous headers
+        using (var archive = OpenUpdate(stream, encrypted ? Password : null, new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy }))
+        {
+            archive.GetEntry("new0.txt")!.Delete();
+            archive.GetEntry("new1.txt")!.Delete();
+            archive.GetEntry("new2.txt")!.Delete();
+        }
+
+        Assert.True(Math.Abs(stream.Length - original.Length) < 100);
+        using (var result = OpenRead(stream, encrypted ? Password : null))
+        {
+            Assert.Equal(large, ReadAll(result.Entries[0]));
+            Assert.Equal(HelloContent, ReadAll(result.Entries[1]));
+        }
+    }
+
+    [Fact]
+    public void Update_DoesNotKeepThePlainHeadersOfAnArchiveWhoseHeadersAreEncrypted()
+    {
+        using var stream = CreateExpandableStream(CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, CompressHeaders = false }, ("secret-name", CreateRandomContent(1_200_000, seed: 6))));
+        var name = Encoding.Unicode.GetBytes("secret-name");
+        Assert.True(stream.ToArray().AsSpan().IndexOf(name) > 0);
+        using (var archive = OpenUpdate(stream, readerPassword: null, new SevenZipCompressionOptions { Password = Password, EncryptHeaders = true }))
+        {
+            archive.Entries[0].SetLastWriteTime(FixtureTime);
+        }
+
+        Assert.True(stream.ToArray().AsSpan().IndexOf(name) < 0);
+        using var result = OpenRead(stream, Password);
+        Assert.Equal("secret-name", result.Entries[0].FullName);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Update_FailedAppend_KeepsTheArchive(bool async, bool keepsFailing)
+    {
+        var large = CreateRandomContent(1_100_000, seed: 7);
+        var original = CreateArchive(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy }, ("large.bin", large));
+        for (var failures = 0; ; failures++)
+        {
+            using var stream = new SevenZipTestStream { KeepsFailing = keepsFailing };
+            stream.Write(original);
+            using var archive = OpenUpdate(stream, readerPassword: null);
+            using (var content = archive.CreateEntry("new.txt").Open())
+            {
+                content.Write(DataContent);
+            }
+
+            var time = archive.Entries[0].LastWriteTime;
+            archive.Entries[0].SetLastWriteTime(FixtureTime);
+            stream.WritesBeforeFailure = failures;
+            var exception = await Record.ExceptionAsync(() => DisposeAsync(archive, async));
+            if (!stream.HasFailed)
+            {
+                Assert.Null(exception);
+                Assert.True(failures >= 5);
+                break;
+            }
+
+            // Whatever the write that fails, the archive is the previous one
+            Assert.IsType<IOException>(exception);
+            using var result = OpenRead(stream, password: null);
+            Assert.Equal("large.bin", Assert.Single(result.Entries).FullName);
+            Assert.Equal(time, result.Entries[0].LastWriteTime);
+            Assert.Equal(large, ReadAll(result.Entries[0]));
+        }
+    }
+
+    [Fact]
+    public async Task Update_AsyncOnlyStream()
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy, Solid = false };
+        using var stream = new SevenZipTestStream();
+        stream.Write(CreateArchive(options, ("a.txt", HelloContent), ("b.txt", DataContent)));
+        using var archive = OpenUpdate(stream, readerPassword: null, options);
+        stream.IsAsyncOnly = true;
+        archive.Entries[0].Delete();
+        await using (var content = archive.CreateEntry("c.txt").Open())
+        {
+            await content.WriteAsync(UnicodeContent, XunitCancellationToken);
+        }
+
+        await archive.DisposeAsync();
+        using var result = OpenRead(stream, password: null);
+        Assert.Equal(["b.txt", "c.txt"], result.Entries.Select(entry => entry.FullName).ToArray());
+        Assert.Equal(DataContent, ReadAll(result.Entries[0]));
+        Assert.Equal(UnicodeContent, ReadAll(result.Entries[1]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Update_FailedCopy_KeepsTheTemporaryFile(bool async)
+    {
+        var options = new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Copy };
+        var original = CreateArchive(options, ("a.txt", HelloContent), ("b.txt", DataContent));
+        using var stream = new SevenZipTestStream();
+        stream.Write(original);
+        using var archive = OpenUpdate(stream, readerPassword: null, options);
+        archive.Entries[0].Delete();
+        stream.WritesBeforeFailure = 0;
+        var exception = await Assert.ThrowsAsync<IOException>(() => DisposeAsync(archive, async));
+        Assert.IsType<IOException>(exception.InnerException);
+
+        var start = exception.Message.IndexOf('\'', StringComparison.Ordinal) + 1;
+        var path = exception.Message[start..exception.Message.LastIndexOf("'", StringComparison.Ordinal)];
+        try
+        {
+            using var result = SevenZipFile.OpenRead(path);
+            Assert.Equal("b.txt", Assert.Single(result.Entries).FullName);
+            Assert.Equal(DataContent, ReadAll(result.Entries[0]));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Update_FullDisk_KeepsTheArchive()
+    {
+        var original = CreateArchive(new SevenZipCompressionOptions(), ("a.txt", HelloContent));
+        using var stream = new SevenZipTestStream();
+        stream.Write(original);
+        using var archive = OpenUpdate(stream, readerPassword: null);
+        using (var content = archive.CreateEntry("b.txt").Open())
+        {
+            content.Write(CreateRandomContent(5000, seed: 8));
+        }
+
+        stream.FailsOnSetLength = true;
+        Assert.Throws<IOException>(archive.Dispose);
+        Assert.Equal(original, stream.ToArray());
+    }
+
+    [Fact]
+    public void Update_Abort_KeepsTheArchive()
+    {
+        var original = CreateArchive(new SevenZipCompressionOptions(), ("a.txt", HelloContent), ("b.txt", DataContent));
+        using var stream = CreateExpandableStream(original);
+        using (var archive = OpenUpdate(stream, readerPassword: null))
+        {
+            archive.Entries[0].Delete();
+            using (var content = archive.CreateEntry("c.txt").Open())
+            {
+                content.Write(DataContent);
+            }
+
+            archive.Abort();
+            Assert.Throws<InvalidOperationException>(() => archive.CreateEntry("d.txt"));
+        }
+
+        Assert.Equal(original, stream.ToArray());
     }
 
     [Fact]

@@ -32,12 +32,12 @@ internal sealed partial class ShellStatementListSyntax
             if (EndsLine(lastToken))
                 return SyntaxFactory.MissingToken(kind);
 
-            return separator is null || TakesTheRestOfTheLine(statement, lastToken) ? LineBreak(kind, isCmd) : separator;
+            return separator is null || TakesTheRestOfTheLine(statement, lastToken) || (isCmd && HasOpenQuote(statement)) ? LineBreak(kind, isCmd) : separator;
         };
     }
 
     /// <summary>Writes a line break the way the parsers do: the text has no separator, and the break is around the place of one.</summary>
-    private static GreenNode LineBreak(SyntaxKind kind, bool isCmd)
+    private static GreenToken LineBreak(SyntaxKind kind, bool isCmd)
         => SyntaxFactory.MissingToken(SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, isCmd ? "\r\n" : "\n"), kind);
 
     private static bool EndsLine(GreenToken? token)
@@ -49,6 +49,16 @@ internal sealed partial class ShellStatementListSyntax
         var text = token.TrailingTrivia is { FullWidth: > 0 } trivia ? trivia.ToFullString() : token.Text;
 
         return text is [.., '\r' or '\n'];
+    }
+
+    /// <summary>Whether <paramref name="statement"/> may end inside a quote, which <c>cmd</c> closes at the end of the line only.</summary>
+    /// <remarks>An escaped quote opens one or not depending on what is before it, so a line break is written for it too.</remarks>
+    private static bool HasOpenQuote(GreenNode? statement)
+    {
+        var text = statement is null ? "" : statement.ToFullString();
+        var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny('\r', '\n') + 1)..];
+
+        return lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal);
     }
 
     /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>

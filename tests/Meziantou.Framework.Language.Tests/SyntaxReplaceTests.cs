@@ -665,7 +665,7 @@ public sealed class SyntaxReplaceTests
         var root = ListWithAMissingSeparator("a ", "b");
         var values = Assert.IsType<TestListSyntax>(root.Value).Values;
 
-        Assert.Equal("(a b,c)", root.ReplaceNode(root.Value!, WithValues(root, values.Add(TestSyntax.Atom("c")))).ToFullString());
+        Assert.Equal("(a b,c)", root.ReplaceNode(root.Value, WithValues(root, values.Add(TestSyntax.Atom("c")))).ToFullString());
         Assert.Equal("(a b,c,d)", WithValues(root, values.AddRange([TestSyntax.Atom("c"), TestSyntax.Atom("d")])).ToFullString());
         Assert.Equal("(a b,c)", root.InsertNodesAfter(values[1], [TestSyntax.Atom("c")]).ToFullString());
         Assert.Equal("(c,a b)", root.InsertNodesBefore(values[0], [TestSyntax.Atom("c")]).ToFullString());

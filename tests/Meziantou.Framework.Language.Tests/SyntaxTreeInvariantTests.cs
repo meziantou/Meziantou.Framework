@@ -491,7 +491,7 @@ public sealed class SyntaxTreeInvariantTests
             backward.Insert(0, token);
         }
 
-        Assert.Equal(9, expected.Length);
+        Assert.HasCount(9, expected);
         Assert.Equal(expected, forward);
         Assert.Equal(expected, backward);
     }

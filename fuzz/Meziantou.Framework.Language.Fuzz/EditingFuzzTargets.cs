@@ -163,7 +163,11 @@ public static class EditingFuzzTargets
         if (text.Length > MaxTextLength || statements.Count == 0 || tree.GetDiagnostics().Length > 0)
             return;
 
+        // The escape character of the dialect at the end of a statement applies to what is written after it, a line break included
         index %= statements.Count;
+        if (statements[index].ToFullString() is [.., '\\' or '^' or '`'])
+            return;
+
         var updated = tree.GetRoot().InsertNodesAfter(statements[index], [Shell.SyntaxFactory.Command(dialect, "zzz")]).ToFullString();
         var parsed = ShellSyntaxTree.ParseText(updated, dialect).GetRoot().Statements.Statements;
 

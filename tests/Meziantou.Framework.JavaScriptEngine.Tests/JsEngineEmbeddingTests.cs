@@ -987,7 +987,7 @@ public sealed class JsEngineEmbeddingTests
         Assert.Throws<JsException>(() => engine.ToDotNet<int>(JsValue.Undefined));
         Assert.Throws<JsException>(() => engine.ToDotNet<DateTime>(realm.Execute("new Date(NaN)")));
         Assert.Throws<JsException>(() => engine.ToDotNet<JsObject>(realm.Execute("1")));
-        Assert.Throws<NotSupportedException>(() => engine.ToDotNet<Guid>(JsValue.Undefined));
+        Assert.Throws<NotSupportedException>(() => engine.ToDotNet<Uri>("a"));
         Assert.False(engine.ToDotNet<bool>(JsValue.Undefined));
         Assert.Equal(3_000_000_000L, engine.ToDotNet<long>(realm.Execute("3e9")));
         Assert.Equal(1.25m, engine.ToDotNet<decimal>(realm.Execute("1.25")));
@@ -1363,6 +1363,236 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Marshalling_EnumsAndGuids()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var id = new Guid("8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11");
+        using (engine.Enter())
+        {
+            Assert.Equal(1d, realm.FromDotNet(DayOfWeek.Monday).AsNumber());
+            Assert.Equal(1d, realm.FromDotNet((object)DayOfWeek.Monday).AsNumber());
+            Assert.Equal(-5d, realm.FromDotNet((ConversionSignedEnum)(-5)).AsNumber());
+            Assert.Equal(1d, realm.FromDotNet<DayOfWeek?>(DayOfWeek.Monday).AsNumber());
+            Assert.True(realm.FromDotNet<DayOfWeek?>(null).IsNull);
+            Assert.Equal("8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11", realm.FromDotNet(id).AsString());
+            realm.GlobalObject.SetProperty("list", realm.FromDotNet(new object[] { DayOfWeek.Friday, id }));
+            realm.GlobalObject.SetProperty("next", realm.CreateFunction("next", (DayOfWeek day) => (DayOfWeek)(((int)day + 1) % 7)));
+        }
+
+        Assert.Equal("""[5,"8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11"]""", realm.Execute("JSON.stringify(list)").AsString());
+        Assert.Equal("2|3|0", realm.Execute("[next(1), next('tuesday'), next('Saturday')].join('|')").AsString());
+        Assert.Equal("TypeError|TypeError|TypeError|TypeError|RangeError", realm.Execute("['Someday', '', undefined, 1.5, 2 ** 40].map(day => { try { return next(day); } catch (e) { return e.name; } }).join('|')").AsString());
+
+        // The number of no member, and the combinations of flags
+        Assert.Equal((DayOfWeek)42, engine.ToDotNet<DayOfWeek>(42));
+        Assert.Equal(FileAccess.ReadWrite, engine.ToDotNet<FileAccess>(3));
+        Assert.Equal(FileAccess.ReadWrite, engine.ToDotNet<FileAccess>("Read, Write"));
+        Assert.Null(engine.ToDotNet<DayOfWeek?>(JsValue.Undefined));
+        Assert.Equal(DayOfWeek.Monday, engine.ToDotNet<DayOfWeek?>("monday"));
+        Assert.Equal((ConversionSignedEnum)(-5), engine.ToDotNet<ConversionSignedEnum>(-5));
+        Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => engine.ToDotNet<ConversionSignedEnum>(200)).Message);
+        Assert.Equal(ConversionUnsignedEnum.Max, engine.ToDotNet<ConversionUnsignedEnum>(realm.Execute("2n ** 64n - 1n")));
+
+        Assert.Equal(id, engine.ToDotNet<Guid>("8C1A8B0E-3C50-4F0E-8A53-7E7C0B0D4A11"));
+        Assert.Null(engine.ToDotNet<Guid?>(JsValue.Null));
+        Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<Guid>("abc")).Message);
+        Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<Guid>(1)).Message);
+        Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<Guid>(JsValue.Undefined)).Message);
+    }
+
+    private enum ConversionSignedEnum : sbyte
+    {
+        None,
+    }
+
+    private enum ConversionUnsignedEnum : ulong
+    {
+        None,
+        Max = ulong.MaxValue,
+    }
+
+    [Fact]
+    public void Marshalling_64BitIntegers()
+    {
+        #region JavaScriptEngine_64BitIntegers
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            // A number would lose the last digits: give a BigInteger, which is a BigInt in the scripts
+            realm.GlobalObject.SetProperty("getId", realm.CreateFunction("getId", () => new BigInteger(1234567890123456789L)));
+            realm.GlobalObject.SetProperty("getName", realm.CreateFunction("getName", (long id) => $"User {id}"));
+        }
+
+        Assert.Equal("User 1234567890123456789", realm.Execute("getName(getId())").AsString());
+        #endregion
+
+        Assert.Equal(long.MinValue, engine.ToDotNet<long>(realm.Execute("-(2n ** 63n)")));
+        Assert.Equal(long.MaxValue, engine.ToDotNet<long?>(realm.Execute("2n ** 63n - 1n")));
+        Assert.Equal(ulong.MaxValue, engine.ToDotNet<ulong>(realm.Execute("2n ** 64n - 1n")));
+        foreach (var (code, type) in new[] { ("2n ** 63n", "long"), ("-(2n ** 63n) - 1n", "long"), ("2n ** 64n", "ulong"), ("-1n", "ulong"), ("2 ** 53", "long"), ("2 ** 53", "ulong") })
+        {
+            var value = realm.Execute(code);
+            Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => type is "long" ? (object)engine.ToDotNet<long>(value) : engine.ToDotNet<ulong>(value)).Message);
+        }
+
+        // The other integers are numbers, in both directions
+        Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<int>(realm.Execute("1n"))).Message);
+        using (engine.Enter())
+        {
+            Assert.Equal(1d, realm.FromDotNet(1L).AsNumber());
+        }
+    }
+
+    [Fact]
+    public void Marshalling_ToDotNet_Collections()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal([1, 2], engine.ToDotNet<List<int>>(realm.Execute("[1, '2']")));
+        Assert.Equal([1, 2], engine.ToDotNet<int[]>(realm.Execute("new Uint8Array([1, 2])")));
+        Assert.Equal(["a", null, "1"], engine.ToDotNet<string?[]>(realm.Execute("['a', , 1]")));
+        Assert.Equal([1, null], engine.ToDotNet<int?[]>(realm.Execute("[1, null]")));
+        Assert.Equal([DayOfWeek.Monday, DayOfWeek.Friday], engine.ToDotNet<DayOfWeek[]>(realm.Execute("[1, 'friday']")));
+        Assert.Equal([DayOfWeek.Monday], engine.ToDotNet<List<DayOfWeek>>(realm.Execute("new Proxy([1], {})")));
+        Assert.Equal([1d, "a"], engine.ToDotNet<List<object?>>(realm.Execute("[1, 'a']")));
+        Assert.Equal([], engine.ToDotNet<Guid[]>(realm.Execute("[]")));
+        Assert.Null(engine.ToDotNet<List<int>?>(JsValue.Undefined));
+        Assert.Null(engine.ToDotNet<int[]?>(JsValue.Null));
+
+        var dictionary = engine.ToDotNet<Dictionary<string, int>>(realm.Execute("({ a: 1, [Symbol()]: 2, get b() { return 3; } })"));
+        Assert.Equal(["a=1", "b=3"], dictionary.Select(entry => $"{entry.Key}={entry.Value}"));
+
+        foreach (var code in new[] { "1", "'abc'", "({ length: 1 })", "new Set([1])", "[1.5]", "[undefined]" })
+        {
+            Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<List<int>>(realm.Execute(code))).Message);
+            Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<int[]>(realm.Execute(code))).Message);
+        }
+
+        Assert.StartsWith("TypeError", Assert.Throws<JsException>(() => engine.ToDotNet<Dictionary<string, int>>(1)).Message);
+        Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => engine.ToDotNet<int[]>(realm.Execute("new Array(2 ** 32 - 1)"))).Message);
+        Assert.Throws<NotSupportedException>(() => engine.ToDotNet<List<Uri>>(realm.Execute("[]")));
+        Assert.Throws<NotSupportedException>(() => engine.ToDotNet<int[,]>(realm.Execute("[]")));
+    }
+
+    [Fact]
+    public void Marshalling_FromDotNet_GenericDictionaries()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("values", realm.FromDotNet(new object[]
+            {
+                new ReadOnlyDictionaryOnly<int>(new() { ["a"] = 1 }),
+                new ReadOnlyDictionaryOnly<TimeOnly?>(new() { ["b"] = null }),
+                new ReadOnlyDictionaryOnly<int[]>(new() { ["c"] = [1, 2] }),
+                new ReadOnlyDictionaryOnly<object?>(new() { ["d"] = "e" }),
+                new HashSet<int> { 1 },
+                Enumerable.Range(0, 2),
+            }));
+
+            var cycle = new Dictionary<string, List<object>> { ["a"] = [] };
+            cycle["a"].Add(new ReadOnlyDictionaryOnly<List<object>>(cycle));
+            Assert.Throws<InvalidOperationException>(() => realm.FromDotNet(new ReadOnlyDictionaryOnly<List<object>>(cycle)));
+        }
+
+        Assert.Equal("""[{"a":1},{"b":null},{"c":[1,2]},{"d":"e"},[1],[0,1]]""", realm.Execute("JSON.stringify(values)").AsString());
+    }
+
+    private sealed class ReadOnlyDictionaryOnly<T>(Dictionary<string, T> values) : IReadOnlyDictionary<string, T>
+    {
+        public T this[string key] => values[key];
+
+        public IEnumerable<string> Keys => values.Keys;
+
+        public IEnumerable<T> Values => values.Values;
+
+        public int Count => values.Count;
+
+        public bool ContainsKey(string key) => values.ContainsKey(key);
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out T value) => values.TryGetValue(key, out value);
+
+        public IEnumerator<KeyValuePair<string, T>> GetEnumerator() => values.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public async Task Marshalling_TypedFunctions_Tasks()
+    {
+        #region JavaScriptEngine_TypedAsyncFunctions
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            // The function returns a promise of the result of the task
+            realm.GlobalObject.SetProperty("getPrice", realm.CreateFunction("getPrice", async (string product, int quantity) =>
+            {
+                await Task.Delay(1);
+                if (product is not "pen")
+                    throw new JsException("Unknown product: " + product);
+
+                return 1.5m * quantity;
+            }));
+        }
+
+        var promise = realm.Execute("""
+            (async () => {
+              const price = await getPrice('pen', 2);
+              try { await getPrice('sword', 1); } catch (e) { return `${price}, ${e.message}`; }
+            })()
+            """);
+        Assert.Equal("3, Unknown product: sword", (await engine.RunUntilSettledAsync(promise)).AsString());
+        #endregion
+
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("t0", realm.CreateFunction("t0", async () => await Task.Yield()));
+            realm.GlobalObject.SetProperty("t1", realm.CreateFunction("t1", (int a) => Task.FromResult(new List<int> { a })));
+            realm.GlobalObject.SetProperty("t2", realm.CreateFunction("t2", (int a, int b) => Task.CompletedTask));
+            realm.GlobalObject.SetProperty("t3", realm.CreateFunction("t3", (int a, int b, int c) => Task.FromResult(a + b + c)));
+            realm.GlobalObject.SetProperty("t4", realm.CreateFunction("t4", (int a, int b, int c, int d) => Task.FromResult(a + b + c + d)));
+            realm.GlobalObject.SetProperty("fail", realm.CreateFunction("fail", async Task () =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("message");
+            }));
+        }
+
+        promise = realm.Execute("""
+            Promise.all([t0(), t1(1), t2(1, 2), t3(1, 2, 3), t4(1, 2, 3, 4), fail().catch(e => `${e}`), t0 instanceof Function, t4.length]).then(values => JSON.stringify(values))
+            """);
+        Assert.Equal("""[null,[1],null,6,10,"Error: message",true,4]""", (await engine.RunUntilSettledAsync(promise)).AsString());
+
+        // The arguments are converted before the call: the script gets the error, not a promise
+        Assert.Equal("TypeError", realm.Execute("try { t1({}); } catch (e) { e.name }").AsString());
+    }
+
+    [Fact]
+    public void Marshalling_TypedFunctions_FourParametersAndCollections()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var log = "";
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("concat", realm.CreateFunction("concat", (string a, int b, bool c, DayOfWeek d) => $"{a}{b}{c}{d}"));
+            realm.GlobalObject.SetProperty("log3", realm.CreateFunction("log3", (string a, int b, bool c) => { log += $"{a}{b}{c}"; }));
+            realm.GlobalObject.SetProperty("log4", realm.CreateFunction("log4", (string a, int b, bool c, DayOfWeek d) => { log += $"{a}{b}{c}{d}"; }));
+            realm.GlobalObject.SetProperty("reverse", realm.CreateFunction("reverse", (List<int> values) => values.AsEnumerable().Reverse()));
+            realm.GlobalObject.SetProperty("node", realm.CreateFunction("node", () => new JsonObject { ["a"] = 1 }));
+        }
+
+        Assert.Equal("a1TrueMonday,4", realm.Execute("[concat('a', 1, true, 'monday'), concat.length].join()").AsString());
+        realm.Execute("log3('a', 1, true); log4('b', 2, false, 0);");
+        Assert.Equal("a1Trueb2FalseSunday", log);
+        Assert.Equal("""[3,2,1]{"a":1}""", realm.Execute("JSON.stringify(reverse([1, 2, 3])) + JSON.stringify(node())").AsString());
+    }
+
+    [Fact]
     public void Marshalling_TypedFunctions()
     {
         #region JavaScriptEngine_TypedFunctions
@@ -1391,7 +1621,12 @@ public sealed class JsEngineEmbeddingTests
         Assert.Equal("add,2", realm.Execute("[add.name, add.length].join()").AsString());
         using (engine.Enter())
         {
-            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", (Guid id) => id));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", (Uri uri) => uri));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", (List<Uri> uris) => uris.Count));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", (List<List<int>> lists) => lists.Count));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", (Dictionary<int, int> values) => values.Count));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", () => new Version(1, 0)));
+            Assert.Throws<NotSupportedException>(() => realm.CreateFunction("f", () => ValueTask.FromResult(1)));
             realm.GlobalObject.SetProperty("now", realm.CreateFunction("now", () => new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)));
             realm.GlobalObject.SetProperty("keys", realm.CreateFunction("keys", (object? value) => value is Dictionary<string, object?> dictionary ? string.Join(',', dictionary.Keys) : "?"));
             realm.GlobalObject.SetProperty("noop", realm.CreateFunction("noop", () => { }));

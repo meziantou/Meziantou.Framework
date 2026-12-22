@@ -136,6 +136,29 @@ public sealed class JavaScriptEngineAotTests
         Assert.Equal(42, engine.ToDotNet<int>(realm.Execute("'42'")));
     }
 
+    // These conversions use the metadata of the types: the names of the enum members and the constructors of the collections
+    [Fact]
+    public async Task MarshallingOfEnumsAndCollections()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromSeconds(10) });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("next", realm.CreateFunction("next", (AotColor color) => color + 1));
+            realm.GlobalObject.SetProperty("sum", realm.CreateFunction("sum", (List<short> values) => values.Sum(value => value)));
+            realm.GlobalObject.SetProperty("count", realm.CreateFunction("count", (AotColor[] values, Dictionary<string, sbyte> names) => values.Length + names.Count));
+            realm.GlobalObject.SetProperty("later", realm.CreateFunction("later", async (Guid id) =>
+            {
+                await Task.Delay(1);
+                return id;
+            }));
+            realm.GlobalObject.SetProperty("dictionary", realm.FromDotNet(new AotReadOnlyDictionary()));
+        }
+
+        Assert.Equal("1|2|6|3|7", realm.Execute("[next(0), next('green'), sum([1, 2, 3]), count(['Red', 1], { a: 1 }), dictionary.a].join('|')").AsString());
+        Assert.Equal("8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11", (await engine.RunUntilSettledAsync(realm.Execute("later('8c1a8b0e-3c50-4f0e-8a53-7e7c0b0d4a11')"))).AsString());
+    }
+
     [Fact]
     public async Task TasksAndPromises()
     {
@@ -189,6 +212,35 @@ public sealed class JavaScriptEngineAotTests
             }
         }
     }
+}
+
+internal enum AotColor
+{
+    Red,
+    Green,
+    Blue,
+}
+
+// Only implements the generic interface
+internal sealed class AotReadOnlyDictionary : IReadOnlyDictionary<string, int>
+{
+    private readonly Dictionary<string, int> _values = new(StringComparer.Ordinal) { ["a"] = 7 };
+
+    public int this[string key] => _values[key];
+
+    public IEnumerable<string> Keys => _values.Keys;
+
+    public IEnumerable<int> Values => _values.Values;
+
+    public int Count => _values.Count;
+
+    public bool ContainsKey(string key) => _values.ContainsKey(key);
+
+    public bool TryGetValue(string key, out int value) => _values.TryGetValue(key, out value);
+
+    public IEnumerator<KeyValuePair<string, int>> GetEnumerator() => _values.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 [JsExport]

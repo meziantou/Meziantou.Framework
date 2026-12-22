@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -17,6 +18,7 @@ public sealed partial class JsRealm
     /// <list type="bullet">
     /// <item><description>null is <c>null</c>; a <see cref="JsValue"/> and a <see cref="JsObject"/> are not converted;</description></item>
     /// <item><description>a boolean, a string and a char are a boolean and a string; the numeric types are a number (a <see cref="long"/>, a <see cref="decimal"/> or a decimal floating-point number such as <c>Decimal128</c> may lose precision), a <see cref="BigInteger"/> is a BigInt;</description></item>
+    /// <item><description>an enum is the number of its value, and a <see cref="Guid"/> is a string;</description></item>
     /// <item><description>a <see cref="DateTimeOffset"/> and a <see cref="DateTime"/> are a Date (a <see cref="DateTime"/> whose kind is unspecified is a UTC date);</description></item>
     /// <item><description>a <see cref="JsonElement"/> and a <see cref="JsonNode"/>, parsed or created by .NET code, are the value that <c>JSON.parse</c> would create from their JSON text;</description></item>
     /// <item><description>an instance of a class marked with <see cref="JsExportAttribute"/> is an object of its JavaScript class (always the same object for the same instance, see <see cref="GetClass(JsClass)"/>);</description></item>
@@ -227,87 +229,6 @@ public sealed partial class JsRealm
         }
     }
 
-    /// <summary>
-    /// Creates a function that calls <paramref name="function"/>: the arguments are converted with
-    /// <see cref="JsEngine.ToDotNet{T}(JsValue)"/>, and the result with <see cref="FromDotNet{T}(T)"/>. An argument that
-    /// cannot be converted throws a TypeError (or a RangeError) to the script; the other exceptions of the function are not
-    /// JavaScript errors (throw a <see cref="JsException"/> to throw a JavaScript error).
-    /// </summary>
-    /// <exception cref="NotSupportedException">A type of the delegate is not supported by the conversions.</exception>
-    public JsFunction CreateFunction<TResult>(string name, Func<TResult> function)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        DotNetConversions.EnsureSupported<TResult>();
-        return CreateFunction(name, 0, (_, _) => FromDotNet(function()));
-    }
-
-    /// <inheritdoc cref="CreateFunction{TResult}(string, Func{TResult})"/>
-    public JsFunction CreateFunction<T1, TResult>(string name, Func<T1, TResult> function)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        DotNetConversions.EnsureSupported<T1>();
-        DotNetConversions.EnsureSupported<TResult>();
-        return CreateFunction(name, 1, (_, arguments) => FromDotNet(function(Engine.ConvertArgument<T1>(arguments, 0))));
-    }
-
-    /// <inheritdoc cref="CreateFunction{TResult}(string, Func{TResult})"/>
-    public JsFunction CreateFunction<T1, T2, TResult>(string name, Func<T1, T2, TResult> function)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        DotNetConversions.EnsureSupported<T1>();
-        DotNetConversions.EnsureSupported<T2>();
-        DotNetConversions.EnsureSupported<TResult>();
-        return CreateFunction(name, 2, (_, arguments) => FromDotNet(function(Engine.ConvertArgument<T1>(arguments, 0), Engine.ConvertArgument<T2>(arguments, 1))));
-    }
-
-    /// <inheritdoc cref="CreateFunction{TResult}(string, Func{TResult})"/>
-    public JsFunction CreateFunction<T1, T2, T3, TResult>(string name, Func<T1, T2, T3, TResult> function)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        DotNetConversions.EnsureSupported<T1>();
-        DotNetConversions.EnsureSupported<T2>();
-        DotNetConversions.EnsureSupported<T3>();
-        DotNetConversions.EnsureSupported<TResult>();
-        return CreateFunction(name, 3, (_, arguments) => FromDotNet(function(Engine.ConvertArgument<T1>(arguments, 0), Engine.ConvertArgument<T2>(arguments, 1), Engine.ConvertArgument<T3>(arguments, 2))));
-    }
-
-    /// <summary>Creates a function that calls <paramref name="action"/> and returns undefined (see <see cref="CreateFunction{TResult}(string, Func{TResult})"/>).</summary>
-    /// <exception cref="NotSupportedException">A type of the delegate is not supported by the conversions.</exception>
-    public JsFunction CreateFunction(string name, Action action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        return CreateFunction(name, 0, (_, _) =>
-        {
-            action();
-            return JsValue.Undefined;
-        });
-    }
-
-    /// <inheritdoc cref="CreateFunction(string, Action)"/>
-    public JsFunction CreateFunction<T1>(string name, Action<T1> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        DotNetConversions.EnsureSupported<T1>();
-        return CreateFunction(name, 1, (_, arguments) =>
-        {
-            action(Engine.ConvertArgument<T1>(arguments, 0));
-            return JsValue.Undefined;
-        });
-    }
-
-    /// <inheritdoc cref="CreateFunction(string, Action)"/>
-    public JsFunction CreateFunction<T1, T2>(string name, Action<T1, T2> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        DotNetConversions.EnsureSupported<T1>();
-        DotNetConversions.EnsureSupported<T2>();
-        return CreateFunction(name, 2, (_, arguments) =>
-        {
-            action(Engine.ConvertArgument<T1>(arguments, 0), Engine.ConvertArgument<T2>(arguments, 1));
-            return JsValue.Undefined;
-        });
-    }
-
     private struct DotNetToJsConverter(JsRealm realm)
     {
         // The collections whose conversion is in progress, to detect the cycles. Most values are not collections
@@ -367,6 +288,10 @@ public sealed partial class JsRealm
 #endif
                 case BigInteger bigInteger:
                     return JsValue.FromBigInt(bigInteger);
+                case Guid guid:
+                    return JsValue.FromString(guid.ToString());
+                case Enum enumValue:
+                    return ((IConvertible)enumValue).ToDouble(CultureInfo.InvariantCulture);
                 case DateTimeOffset date:
                     return realm.CreateDate(date.ToUnixTimeMilliseconds());
                 case DateTime date:
@@ -407,6 +332,10 @@ public sealed partial class JsRealm
 
                         return obj;
                     case IEnumerable enumerable:
+                        // The collections of .NET that are not dictionaries implement ICollection, except a few ones
+                        if (enumerable is not ICollection && DictionaryReader.Get(enumerable.GetType()) is { } reader)
+                            return ConvertDictionary(reader.Read(enumerable));
+
                         var array = JsArray.Create(realm, []);
                         foreach (var item in enumerable)
                         {
@@ -570,9 +499,13 @@ public sealed partial class JsEngine
     /// <item><description><see cref="JsValue"/>: the value; <see cref="JsObject"/>: the object, or null for undefined and null;</description></item>
     /// <item><description><see cref="string"/>: ToString (null for undefined and null); <see cref="bool"/>: ToBoolean; <see cref="BigInteger"/>: ToBigInt;</description></item>
     /// <item><description><see cref="double"/> and <see cref="float"/>: ToNumber; the integer types: ToNumber, which must be an integer in the range of the type; <see cref="decimal"/>: ToNumber, whose shortest text is parsed (0.1 is 0.1m), in the range of the type;</description></item>
+    /// <item><description><see cref="long"/> and <see cref="ulong"/>: also a BigInt in the range of the type; a number must be a safe integer (at most 2^53 - 1);</description></item>
+    /// <item><description>an enum: the name of a member (whatever its case), or an integer in the range of the underlying type, which can be the value of no member; <see cref="Guid"/>: a string;</description></item>
     /// <item><description><see cref="DateTimeOffset"/> and <see cref="DateTime"/> (UTC): a valid Date in the range of <see cref="DateTimeOffset"/>;</description></item>
     /// <item><description><see cref="object"/>: <see cref="ToDotNet(JsValue)"/>;</description></item>
     /// <item><description>a class marked with <see cref="JsExportAttribute"/>: the .NET object of an object of its JavaScript class (or of a derived class), null for undefined and null;</description></item>
+    /// <item><description>an array and a <see cref="List{T}"/> of one of the types of this list that are not collections: an array or a typed array, null for undefined and null;</description></item>
+    /// <item><description>a <see cref="Dictionary{TKey, TValue}"/> whose keys are strings and whose values have one of the types of this list that are not collections: the own enumerable properties of an object whose key is a string, null for undefined and null;</description></item>
     /// <item><description>a nullable value type: null for undefined and null, the conversion of the underlying type otherwise.</description></item>
     /// </list>
     /// undefined and null cannot be converted to a value type that is not nullable, except <see cref="bool"/>.
@@ -583,14 +516,19 @@ public sealed partial class JsEngine
     public T ToDotNet<T>(JsValue value)
     {
         using var entry = EnterHostEntry();
-        return DotNetConversions.Convert<T>(new JsToDotNetConverter(this, isArgument: false), value);
+        var converter = new JsToDotNetConverter(this, isArgument: false);
+        return DotNetConversions.Convert<T>(ref converter, value);
     }
 
     /// <summary>
     /// Converts an argument of a function called by a script: a value that cannot be converted throws an error that the script
     /// can catch, whose exception has the exception of <see cref="ToDotNet(JsValue)"/> as its inner exception.
     /// </summary>
-    internal T ConvertArgument<T>(ReadOnlySpan<JsValue> arguments, int index) => DotNetConversions.Convert<T>(new JsToDotNetConverter(this, isArgument: true), index < arguments.Length ? arguments[index] : JsValue.Undefined);
+    internal T ConvertArgument<T>(ReadOnlySpan<JsValue> arguments, int index)
+    {
+        var converter = new JsToDotNetConverter(this, isArgument: true);
+        return DotNetConversions.Convert<T>(ref converter, index < arguments.Length ? arguments[index] : JsValue.Undefined);
+    }
 }
 
 /// <summary>Converts a JavaScript value, and the values it contains, to the closest .NET types (<see cref="JsEngine.ToDotNet(JsValue)"/>).</summary>
@@ -656,14 +594,18 @@ internal struct JsToDotNetConverter(JsEngine engine, bool isArgument)
         return result;
     }
 
-    private List<object?> ConvertArray(JsObject obj)
+    /// <summary>Converts the elements of an array.</summary>
+    /// <param name="obj">The array.</param>
+    /// <param name="elementType">The type of the elements, or null for the closest type of each element.</param>
+    public List<object?> ConvertArray(JsObject obj, Type? elementType = null)
     {
         var length = GetArrayLength(obj);
         var list = new List<object?>(Math.Min(length, MaxInitialCapacity));
         for (var i = 0; i < length; i++)
         {
             engine.CountWork(1);
-            list.Add(Convert(obj.Get(PropertyKey.FromInteger(i))));
+            var item = obj.Get(PropertyKey.FromInteger(i));
+            list.Add(elementType is null ? Convert(item) : DotNetConversions.ConvertScalar(ref this, elementType, item));
         }
 
         return list;
@@ -672,16 +614,25 @@ internal struct JsToDotNetConverter(JsEngine engine, bool isArgument)
     private Dictionary<string, object?> ConvertObject(JsObject obj)
     {
         var dictionary = new Dictionary<string, object?>(StringComparer.Ordinal);
+        AddProperties(obj, dictionary, valueType: null);
+        return dictionary;
+    }
+
+    /// <summary>Adds the own enumerable properties of an object whose key is a string to a dictionary.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="valueType">The type of the values, or null for the closest type of each value.</param>
+    public void AddProperties(JsObject obj, IDictionary dictionary, Type? valueType)
+    {
         foreach (var key in obj.OwnPropertyKeys())
         {
             engine.CountWork(1);
             if (key.IsSymbol || !obj.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
                 continue;
 
-            dictionary[key.AsString()] = Convert(obj.Get(key));
+            var value = obj.Get(key);
+            dictionary[key.AsString()] = valueType is null ? Convert(value) : DotNetConversions.ConvertScalar(ref this, valueType, value);
         }
-
-        return dictionary;
     }
 
     /// <summary>Gets the length of an array (or of a proxy of an array), once the limits allow the .NET collection of this length.</summary>
@@ -708,13 +659,26 @@ internal struct JsToDotNetConverter(JsEngine engine, bool isArgument)
 /// <summary>The conversions of the JavaScript values to the .NET types of the typed functions.</summary>
 internal static class DotNetConversions
 {
+    /// <summary>Checks that <see cref="Convert{T}"/> supports a type.</summary>
     public static void EnsureSupported<T>()
     {
-        if (!IsSupported(typeof(T)))
+        if (!IsScalar(typeof(T)) && !(TryGetCollectionElementType(typeof(T), out var elementType) && IsScalar(elementType)))
             throw new NotSupportedException($"The type '{typeof(T).FullName}' is not supported by the conversions of the JavaScript values");
     }
 
-    private static bool IsSupported(Type type)
+    /// <summary>Checks that <see cref="JsRealm.FromDotNet{T}(T)"/> can support the values of a type: the values of the collections are checked when they are converted.</summary>
+    public static void EnsureResultSupported<T>()
+    {
+        var type = typeof(T);
+        if (!IsScalar(type) && type != typeof(char) && type != typeof(char?) && type != typeof(JsonElement) && type != typeof(JsonElement?)
+            && !typeof(JsObject).IsAssignableFrom(type) && !typeof(IEnumerable).IsAssignableFrom(type) && !typeof(JsonNode).IsAssignableFrom(type))
+        {
+            throw new NotSupportedException($"The type '{type.FullName}' cannot be converted to a JavaScript value");
+        }
+    }
+
+    // The types that are not collections
+    private static bool IsScalar(Type type)
     {
         if (Nullable.GetUnderlyingType(type) is { } underlyingType)
             type = underlyingType;
@@ -726,39 +690,133 @@ internal static class DotNetConversions
 #if NET11_0_OR_GREATER
             || type == typeof(BFloat16) || type == typeof(Decimal32) || type == typeof(Decimal64) || type == typeof(Decimal128)
 #endif
-            || type == typeof(BigInteger) || type == typeof(DateTimeOffset) || type == typeof(DateTime) || typeof(IJsExportable).IsAssignableFrom(type);
+            || type == typeof(BigInteger) || type == typeof(DateTimeOffset) || type == typeof(DateTime) || type == typeof(Guid)
+            || type.IsEnum || typeof(IJsExportable).IsAssignableFrom(type);
     }
 
-    public static T Convert<T>(JsToDotNetConverter converter, JsValue value)
+    /// <summary>Gets the type of the elements of a T[], a List&lt;T&gt; or a Dictionary&lt;string, T&gt;.</summary>
+    private static bool TryGetCollectionElementType(Type type, [NotNullWhen(true)] out Type? elementType)
+    {
+        elementType = null;
+        if (type.IsSZArray)
+        {
+            elementType = type.GetElementType();
+        }
+        else if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition();
+            if (definition == typeof(List<>))
+            {
+                elementType = type.GenericTypeArguments[0];
+            }
+            else if (definition == typeof(Dictionary<,>) && type.GenericTypeArguments[0] == typeof(string))
+            {
+                elementType = type.GenericTypeArguments[1];
+            }
+        }
+
+        return elementType is not null;
+    }
+
+    public static T Convert<T>(ref JsToDotNetConverter converter, JsValue value)
     {
         if (typeof(T) == typeof(JsValue))
             return (T)(object)value;
-        if (typeof(T) == typeof(object))
-            return (T)converter.Convert(value)!;
-        if (typeof(T) == typeof(string))
-            return value.IsNullOrUndefined ? default! : (T)(object)JsOperations.ToString(value);
-        if (typeof(T) == typeof(JsObject))
-            return value.IsNullOrUndefined ? default! : value.Cell is JsObject obj ? (T)(object)obj : ThrowHelper.ThrowTypeError<T>(JsOperations.DescribeForError(value) + " is not an object");
-        if (typeof(IJsExportable).IsAssignableFrom(typeof(T)))
-            return value.IsNullOrUndefined ? default! : value.Cell is JsHostObject { Target: T target } ? target : ThrowHelper.ThrowTypeError<T>(JsOperations.DescribeForError(value) + " is not a " + typeof(T).Name);
         if (typeof(T) == typeof(bool))
             return (T)(object)JsOperations.ToBoolean(value);
-
-        // The nullable value types: null for undefined and null
-        if (default(T) is null)
-        {
-            if (value.IsNullOrUndefined)
-                return default!;
-
-            return (T)ConvertValueType(Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T), value);
-        }
-
         if (typeof(T) == typeof(double))
             return (T)(object)ToNumber(value);
         if (typeof(T) == typeof(int))
             return (T)(object)(int)ToInteger(value, int.MinValue, int.MaxValue);
 
-        return (T)ConvertValueType(typeof(T), value);
+        if (typeof(T) == typeof(string))
+            return value.IsNullOrUndefined ? default! : (T)(object)JsOperations.ToString(value);
+
+        if (!typeof(T).IsValueType && TryGetCollectionElementType(typeof(T), out var elementType) && IsScalar(elementType))
+            return ConvertCollection<T>(ref converter, elementType, value);
+
+        return (T)ConvertScalar(ref converter, typeof(T), value)!;
+    }
+
+    /// <summary>Converts a value to a T[], a List&lt;T&gt; or a Dictionary&lt;string, T&gt;.</summary>
+    private static T ConvertCollection<T>(ref JsToDotNetConverter converter, Type elementType, JsValue value)
+    {
+        if (value.IsNullOrUndefined)
+            return default!;
+
+        if (typeof(IDictionary).IsAssignableFrom(typeof(T)))
+        {
+            if (value.Cell is not JsObject obj)
+                return ThrowHelper.ThrowTypeError<T>(JsOperations.DescribeForError(value) + " is not an object");
+
+            var dictionary = CreateCollection<T>();
+            converter.AddProperties(obj, (IDictionary)dictionary!, elementType);
+            return dictionary;
+        }
+
+        if (!JsOperations.IsArray(value) && value.Cell is not JsTypedArray)
+            return ThrowHelper.ThrowTypeError<T>(JsOperations.DescribeForError(value) + " is not an array");
+
+        // The elements are converted before the array is created: a sparse array can have a huge length
+        var items = converter.ConvertArray(value.AsObject(), elementType);
+        IList list;
+        if (typeof(T).IsSZArray)
+        {
+            list = Array.CreateInstanceFromArrayType(typeof(T), items.Count);
+            for (var i = 0; i < items.Count; i++)
+            {
+                list[i] = items[i];
+            }
+        }
+        else
+        {
+            list = (IList)CreateCollection<T>()!;
+            foreach (var item in items)
+            {
+                list.Add(item);
+            }
+        }
+
+        return (T)list;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "T is a List<T> or a Dictionary<string, T>: this class uses both constructors, so they are not trimmed")]
+    private static T CreateCollection<T>() => Activator.CreateInstance<T>();
+
+    /// <summary>Converts a value to a type that is not a collection.</summary>
+    public static object? ConvertScalar(ref JsToDotNetConverter converter, Type type, JsValue value)
+    {
+        if (type == typeof(JsValue))
+            return value;
+        if (type == typeof(object))
+            return converter.Convert(value);
+        if (type == typeof(bool))
+            return JsOperations.ToBoolean(value);
+
+        // The reference types and the nullable value types: null for undefined and null
+        if (type.IsValueType)
+        {
+            if (Nullable.GetUnderlyingType(type) is { } underlyingType)
+            {
+                if (value.IsNullOrUndefined)
+                    return null;
+
+                type = underlyingType;
+            }
+
+            return ConvertValueType(type, value);
+        }
+
+        if (value.IsNullOrUndefined)
+            return null;
+        if (type == typeof(string))
+            return JsOperations.ToString(value);
+        if (type == typeof(JsObject))
+            return value.Cell as JsObject ?? ThrowHelper.ThrowTypeError<object>(JsOperations.DescribeForError(value) + " is not an object");
+        if (typeof(IJsExportable).IsAssignableFrom(type))
+            return value.Cell is JsHostObject { Target: { } target } && type.IsInstanceOfType(target) ? target : ThrowHelper.ThrowTypeError<object>(JsOperations.DescribeForError(value) + " is not a " + type.Name);
+
+        throw new NotSupportedException($"The type '{type.FullName}' is not supported by the conversions of the JavaScript values");
     }
 
     private static object ConvertValueType(Type type, JsValue value)
@@ -772,7 +830,7 @@ internal static class DotNetConversions
         if (type == typeof(int))
             return (int)ToInteger(value, int.MinValue, int.MaxValue);
         if (type == typeof(long))
-            return (long)ToInteger(value, -MaxSafeInteger, MaxSafeInteger);
+            return value.Kind is JsValueKind.BigInt ? (long)ToInteger(value.AsBigInt(), long.MinValue, long.MaxValue) : (long)ToInteger(value, -MaxSafeInteger, MaxSafeInteger);
         if (type == typeof(short))
             return (short)ToInteger(value, short.MinValue, short.MaxValue);
         if (type == typeof(byte))
@@ -784,7 +842,7 @@ internal static class DotNetConversions
         if (type == typeof(uint))
             return (uint)ToInteger(value, uint.MinValue, uint.MaxValue);
         if (type == typeof(ulong))
-            return (ulong)ToInteger(value, 0, MaxSafeInteger);
+            return value.Kind is JsValueKind.BigInt ? (ulong)ToInteger(value.AsBigInt(), ulong.MinValue, ulong.MaxValue) : (ulong)ToInteger(value, 0, MaxSafeInteger);
         if (type == typeof(decimal))
             return ToDecimal(ToNumber(value));
 
@@ -808,8 +866,24 @@ internal static class DotNetConversions
             return ToDate(value);
         if (type == typeof(DateTime))
             return ToDate(value).UtcDateTime;
+        if (type == typeof(Guid))
+            return value.Kind is JsValueKind.String && Guid.TryParse(value.AsString(), out var guid) ? guid : ThrowHelper.ThrowTypeError<object>(JsOperations.DescribeForError(value) + " is not a GUID");
+        if (type.IsEnum)
+            return ConvertEnum(type, value);
 
         throw new NotSupportedException($"The type '{type.FullName}' is not supported by the conversions of the JavaScript values");
+    }
+
+    // The name of a member, or its number: a number that is not the value of a member is accepted, as the casts of C# do (the
+    // combinations of flags are such numbers)
+    private static object ConvertEnum(Type type, JsValue value)
+    {
+        if (value.Kind is not JsValueKind.String)
+            return Enum.ToObject(type, ConvertValueType(Enum.GetUnderlyingType(type), value));
+
+        return Enum.TryParse(type, value.AsString(), ignoreCase: true, out var result)
+            ? result
+            : ThrowHelper.ThrowTypeError<object>(JsOperations.DescribeForError(value) + " is not a value of " + type.Name);
     }
 
     private static bool RequireValue(JsValue value)
@@ -883,6 +957,15 @@ internal static class DotNetConversions
         return number;
     }
 
+    private static BigInteger ToInteger(BigInteger value, BigInteger min, BigInteger max)
+    {
+        // The text of a huge BigInt is long to create
+        if (value < min || value > max)
+            return ThrowHelper.ThrowRangeError<BigInteger>("The BigInt is out of range");
+
+        return value;
+    }
+
     // A Date spans the years -271821 to 275760, a DateTimeOffset the years 1 to 9999
     internal static DateTimeOffset ToDateTimeOffset(double timeValue)
     {
@@ -901,5 +984,76 @@ internal static class DotNetConversions
             return ToDateTimeOffset(date.DateValue);
 
         return ThrowHelper.ThrowTypeError<DateTimeOffset>(JsOperations.DescribeForError(value) + " is not a valid Date");
+    }
+}
+
+/// <summary>
+/// Reads the dictionaries that only implement the generic interfaces, whose values have a type that is not known: the other
+/// ones implement <see cref="IDictionary"/>.
+/// </summary>
+internal abstract class DictionaryReader
+{
+    private static readonly ConditionalWeakTable<Type, StrongBox<DictionaryReader?>> Readers = [];
+
+    /// <summary>Gets the reader of a type that implements <see cref="IReadOnlyDictionary{TKey, TValue}"/> or <see cref="IDictionary{TKey, TValue}"/> with string keys, or null for another type.</summary>
+    public static DictionaryReader? Get(Type type) => Readers.GetValue(type, static type => new StrongBox<DictionaryReader?>(Create(type))).Value;
+
+    /// <summary>Gets the entries of a dictionary.</summary>
+    public abstract IEnumerable<KeyValuePair<string, object?>> Read(IEnumerable dictionary);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The interfaces of an object that the application uses as a dictionary are kept: the linker only removes the interfaces that nothing uses")]
+    private static DictionaryReader? Create(Type type)
+    {
+        foreach (var interfaceType in type.GetInterfaces())
+        {
+            if (!interfaceType.IsGenericType)
+                continue;
+
+            var definition = interfaceType.GetGenericTypeDefinition();
+            if ((definition == typeof(IReadOnlyDictionary<,>) || definition == typeof(IDictionary<,>)) && interfaceType.GenericTypeArguments is [var keyType, var valueType] && keyType == typeof(string))
+                return CreateReader(valueType);
+        }
+
+        return null;
+    }
+
+    private static DictionaryReader CreateReader(Type valueType)
+    {
+        // Native AOT cannot create the reader of any type: the common ones are compiled
+        if (valueType == typeof(string))
+            return new Reader<string>();
+        if (valueType == typeof(int))
+            return new Reader<int>();
+        if (valueType == typeof(long))
+            return new Reader<long>();
+        if (valueType == typeof(double))
+            return new Reader<double>();
+        if (valueType == typeof(decimal))
+            return new Reader<decimal>();
+        if (valueType == typeof(bool))
+            return new Reader<bool>();
+        if (valueType == typeof(DateTime))
+            return new Reader<DateTime>();
+        if (valueType == typeof(DateTimeOffset))
+            return new Reader<DateTimeOffset>();
+        if (valueType == typeof(Guid))
+            return new Reader<Guid>();
+        if (valueType == typeof(JsValue))
+            return new Reader<JsValue>();
+        if (RuntimeFeature.IsDynamicCodeSupported)
+            return (DictionaryReader)Activator.CreateInstance(typeof(Reader<>).MakeGenericType(valueType))!;
+
+        throw new NotSupportedException($"A dictionary of values of type '{valueType.FullName}' cannot be converted to a JavaScript value with Native AOT: convert it to a Dictionary<string, object?>");
+    }
+
+    private sealed class Reader<T> : DictionaryReader
+    {
+        public override IEnumerable<KeyValuePair<string, object?>> Read(IEnumerable dictionary)
+        {
+            foreach (var (key, value) in (IEnumerable<KeyValuePair<string, T>>)dictionary)
+            {
+                yield return new KeyValuePair<string, object?>(key, value);
+            }
+        }
     }
 }

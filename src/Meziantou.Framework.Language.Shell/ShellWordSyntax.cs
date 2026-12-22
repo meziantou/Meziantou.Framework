@@ -7,6 +7,10 @@ public sealed partial class ShellWordSyntax
     /// Returns the word text with quotes and escapes resolved, or <see langword="null"/> when the value depends on
     /// runtime expansion (a variable reference or command substitution).
     /// </summary>
+    /// <remarks>
+    /// The patterns that a POSIX shell replaces with other text are kept as they are written, so <c>{rm,x}</c>, which runs
+    /// <c>rm x</c>, has the value <c>{rm,x}</c>. <see cref="HasUnquotedPattern"/> tells these words apart.
+    /// </remarks>
     public string? Value
     {
         get
@@ -71,6 +75,64 @@ public sealed partial class ShellWordSyntax
 
             return false;
         }
+    }
+
+    /// <summary>
+    /// Returns whether a POSIX shell can replace this word with other text because it holds an unquoted pattern: a glob such
+    /// as <c>*.txt</c> or <c>@(a|b)</c>, braces such as <c>{a,b}</c> or <c>{1..3}</c>, or a tilde such as <c>~/bin</c>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Value"/> is then the text of the pattern, not what the command receives. The result depends on the options
+    /// and the files of the machine that runs the script, so this tells what can be replaced, not what will be. It is always
+    /// <see langword="false"/> in PowerShell and cmd, which pass these characters to the command.
+    /// </remarks>
+    public bool HasUnquotedPattern
+    {
+        get
+        {
+            if (Dialect is { Family: not ShellDialectFamily.Posix })
+                return false;
+
+            var text = new StringBuilder();
+            foreach (var part in Parts)
+            {
+                if (part is ShellGlobSyntax)
+                    return true;
+
+                // What is quoted or expanded is part of a pattern but cannot start one.
+                text.Append(part is ShellLiteralWordPartSyntax literal ? literal.Value : "\0");
+            }
+
+            return HasPattern(text.ToString(), Dialect);
+        }
+    }
+
+    private static bool HasPattern(string text, ShellDialect? dialect)
+    {
+        // The parser only leaves these in a literal when they are part of a group, as in `@(a|b)` or `<1-10>`.
+        if (text.AsSpan().IndexOfAny('(', '<') >= 0)
+            return true;
+
+        // A tilde is also replaced at the start of the value of an assignment, and after a `:` in it.
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] == '~' && (index == 0 || text[index - 1] is '=' or ':'))
+                return true;
+        }
+
+        // POSIX has no brace expansion.
+        if (dialect == ShellDialect.Sh)
+            return false;
+
+        var characters = text.AsSpan();
+        var open = characters.IndexOf('{');
+        var close = characters.LastIndexOf('}');
+        if (open < 0 || close < open)
+            return false;
+
+        var content = characters[open..close];
+
+        return content.Contains(',') || content.Contains("..", StringComparison.Ordinal);
     }
 
     private static string? GetExpandableStringValue(PowerShellExpandableStringSyntax expandable)

@@ -272,4 +272,10 @@ public enum SyntaxKind
 
     /// <summary>The <c>sequence</c> block of a Windows PowerShell workflow.</summary>
     PowerShellSequenceBlock,
+
+    /// <summary>The <c>$[</c> of the deprecated bash and zsh arithmetic expansion, as in <c>$[1 + 2]</c>.</summary>
+    DollarOpenBracketToken,
+
+    /// <summary>The <c>${|</c> of the bash and zsh command substitution that expands to the value of <c>REPLY</c>.</summary>
+    DollarOpenBracePipeToken,
 }

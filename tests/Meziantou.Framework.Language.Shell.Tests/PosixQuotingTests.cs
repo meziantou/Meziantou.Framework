@@ -67,6 +67,19 @@ public sealed class PosixQuotingTests
     [InlineData(@"$'A'", "A")]
     [InlineData(@"$'\q'", @"\q")]
     [InlineData(@"$''", "")]
+    [InlineData(@"$'\cA'", "\u0001")]
+    [InlineData(@"$'\c?\c[\cz'", "\u007f\u001b\u001a")]
+    [InlineData(@"$'\xz\uz\Uz'", @"\xz\uz\Uz")]
+    [InlineData(@"$'\x{41}'", "A")]
+    [InlineData(@"$'\1012'", "A2")]
+    [InlineData(@"$'\u41z'", "Az")]
+    // The bytes are UTF-8, and a NUL ends the string.
+    [InlineData(@"$'\xc3\xa9'", "\u00e9")]
+    [InlineData(@"$'\303\251'", "\u00e9")]
+    [InlineData(@"$'a\0b'", "a")]
+    [InlineData(@"$'a\x00b'", "a")]
+    [InlineData(@"$'\U1F600'", "\U0001F600")]
+    [InlineData(@"$'\ud83d\ude00'", "\ud83d\ude00")]
     public void AnsiCQuoting_ResolvesEscapes(string argumentText, string expected)
     {
         var word = FirstArgument(argumentText);
@@ -233,14 +246,89 @@ public sealed class PosixQuotingTests
     }
 
     [Theory]
-    [InlineData("time")]
-    [InlineData("coproc")]
-    public void TimeAndCoprocAreCompleteStatementsOnTheirOwn(string text)
+    [InlineData("time", "bash")]
+    [InlineData("time", "zsh")]
+    [InlineData("coproc", "zsh")]
+    public void TimeAndCoprocAreCompleteStatementsOnTheirOwn(string text, string dialectName)
     {
-        var tree = ShellSyntaxTree.ParseText(text, ShellDialect.Bash);
+        Assert.True(ShellDialect.TryParse(dialectName, out var dialect));
+        var tree = ShellSyntaxTree.ParseText(text, dialect);
 
         Assert.Empty(tree.GetDiagnostics());
         var statement = Assert.IsType<PosixPrefixedStatementSyntax>(Assert.Single(tree.GetRoot().Statements.Statements));
         Assert.IsType<ShellEmptyStatementSyntax>(statement.Statement);
+    }
+
+    [Theory]
+    [InlineData(@"\ud800")]
+    [InlineData(@"\udfff")]
+    [InlineData(@"\ud800a")]
+    [InlineData(@"\Uffffffff")]
+    [InlineData(@"\U110000")]
+    [InlineData(@"\xff")]
+    [InlineData(@"\777")]
+    public void AnsiCQuoting_CodeThatIsNotACharacter_DoesNotThrow(string content)
+    {
+        foreach (var text in new[] { $"echo $'{content}'", $"cat <<$'{content}'\na\n", $"[[ a == $'{content}' ]]", $"a[$'{content}']=1" })
+        {
+            foreach (var dialect in new[] { ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh })
+            {
+                ShellSyntaxAssert.TextIsFaithful(text, dialect);
+            }
+        }
+
+        Assert.NotNull(FirstArgument($"$'{content}'").Value);
+    }
+
+    [Fact]
+    public void AnsiCQuoting_IsResolvedInTheDelimiterOfAHereDocument()
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful("cat <<$'E\\x4fF'\n$x\nEOF\nevil", ShellDialect.Bash);
+
+        Assert.Empty(tree.GetDiagnostics());
+        var hereDocument = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PosixHereDocumentSyntax>());
+        Assert.Equal("\n$x\n", hereDocument.BodyText);
+        Assert.True(hereDocument.IsQuotedDelimiter);
+        Assert.Equal("evil", tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().Last().NameValue);
+    }
+
+    [Theory]
+    [InlineData("{evil,x}", true)]
+    [InlineData("{1..3}", true)]
+    [InlineData("a{b,$c}", true)]
+    [InlineData("*.txt", true)]
+    [InlineData("a?", true)]
+    [InlineData("[ab]", true)]
+    [InlineData("@(a|b)", true)]
+    [InlineData("~/bin", true)]
+    [InlineData("PATH=~/bin", true)]
+    [InlineData("a:~", true)]
+    [InlineData("plain", false)]
+    [InlineData("{}", false)]
+    [InlineData("{a}", false)]
+    [InlineData("a~", false)]
+    [InlineData("'{evil,x}'", false)]
+    [InlineData("\"*.txt\"", false)]
+    [InlineData("\\{a,b\\}", false)]
+    [InlineData("\\~/bin", false)]
+    [InlineData("'~'/bin", false)]
+    public void HasUnquotedPattern_TellsTheWordsThatTheShellReplaces(string argumentText, bool expected)
+    {
+        Assert.Equal(expected, FirstArgument(argumentText).HasUnquotedPattern);
+    }
+
+    [Fact]
+    public void HasUnquotedPattern_DependsOnTheDialect()
+    {
+        Assert.False(FirstArgument("{a,b}", ShellDialect.Sh).HasUnquotedPattern);
+        Assert.True(FirstArgument("*", ShellDialect.Sh).HasUnquotedPattern);
+        Assert.True(FirstArgument("{a,b}", ShellDialect.Zsh).HasUnquotedPattern);
+        Assert.False(FirstArgument("*", ShellDialect.Cmd).HasUnquotedPattern);
+        Assert.False(FirstArgument("~/bin", ShellDialect.PowerShellCore).HasUnquotedPattern);
+
+        // The value stays the text of the pattern.
+        var command = Assert.IsType<ShellCommandSyntax>(ShellSyntaxTree.ParseCommand("{evil,x}", ShellDialect.Bash));
+        Assert.Equal("{evil,x}", command.NameValue);
+        Assert.True(command.Name!.HasUnquotedPattern);
     }
 }

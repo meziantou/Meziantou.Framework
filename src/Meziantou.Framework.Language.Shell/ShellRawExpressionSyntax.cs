@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Meziantou.Framework.Language.Shell;
 
 /// <summary>
@@ -7,5 +9,14 @@ namespace Meziantou.Framework.Language.Shell;
 public sealed partial class ShellRawExpressionSyntax
 {
     /// <summary>The raw expression text.</summary>
-    public string Text => TextToken.Text;
+    /// <remarks>
+    /// The commands that the shell runs before it evaluates the expression are in <see cref="TextParts"/>, with the text
+    /// around them; <see cref="TextToken"/> holds the text in front of the first one.
+    /// </remarks>
+    public string Text => TextParts.Count == 0 ? TextToken.Text : TextToken.Text + TextParts.ToFullString();
+
+    /// <summary>The signature from before <see cref="TextParts"/> was added; the value is kept.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ShellRawExpressionSyntax Update(SyntaxToken textToken)
+        => Update(textToken, TextParts);
 }

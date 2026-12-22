@@ -511,22 +511,25 @@ internal sealed partial class PosixArithmeticExpansionSyntax : ShellWordPartSynt
 internal sealed partial class PosixArrayAssignmentSyntax : ShellSyntaxNode
 {
     private readonly GreenNode _nameToken;
+    private readonly GreenNode? _nameParts;
     private readonly GreenNode _equalsToken;
     private readonly GreenNode _openParenToken;
     private readonly GreenNode? _elements;
     private readonly GreenNode _closeParenToken;
 
-    public PosixArrayAssignmentSyntax(GreenNode nameToken, GreenNode equalsToken, GreenNode openParenToken, GreenNode? elements, GreenNode closeParenToken)
-        : this(nameToken, equalsToken, openParenToken, elements, closeParenToken, diagnostics: null, annotations: null)
+    public PosixArrayAssignmentSyntax(GreenNode nameToken, GreenNode? nameParts, GreenNode equalsToken, GreenNode openParenToken, GreenNode? elements, GreenNode closeParenToken)
+        : this(nameToken, nameParts, equalsToken, openParenToken, elements, closeParenToken, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixArrayAssignmentSyntax(GreenNode nameToken, GreenNode equalsToken, GreenNode openParenToken, GreenNode? elements, GreenNode closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixArrayAssignmentSyntax(GreenNode nameToken, GreenNode? nameParts, GreenNode equalsToken, GreenNode openParenToken, GreenNode? elements, GreenNode closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PosixArrayAssignment, diagnostics, annotations)
     {
-        SlotCount = 5;
+        SlotCount = 6;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
+        AdjustFlagsAndWidth(nameParts);
+        _nameParts = nameParts;
         AdjustFlagsAndWidth(equalsToken);
         _equalsToken = equalsToken;
         AdjustFlagsAndWidth(openParenToken);
@@ -540,26 +543,28 @@ internal sealed partial class PosixArrayAssignmentSyntax : ShellSyntaxNode
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _nameToken,
-        1 => _equalsToken,
-        2 => _openParenToken,
-        3 => _elements,
-        4 => _closeParenToken,
+        1 => _nameParts,
+        2 => _equalsToken,
+        3 => _openParenToken,
+        4 => _elements,
+        5 => _closeParenToken,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixArrayAssignmentSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixArrayAssignmentSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], RequiredSlot(slots[5]), GetDiagnostics(), GetAnnotations());
 
-    internal override bool IsListSlot(int index) => index is 3;
+    internal override bool IsListSlot(int index) => index is 1 or 4;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
-        3 => child is ShellWordSyntax,
+        1 => child is ShellWordPartSyntax,
+        4 => child is ShellWordSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixArrayAssignmentSyntax(_nameToken, _equalsToken, _openParenToken, _elements, _closeParenToken, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixArrayAssignmentSyntax(_nameToken, _nameParts, _equalsToken, _openParenToken, _elements, _closeParenToken, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixArrayAssignmentSyntax(_nameToken, _equalsToken, _openParenToken, _elements, _closeParenToken, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixArrayAssignmentSyntax(_nameToken, _nameParts, _equalsToken, _openParenToken, _elements, _closeParenToken, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixArrayAssignmentSyntax(this, parent, position);
 }
@@ -571,16 +576,17 @@ internal sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
     private readonly GreenNode _closeParenToken;
     private readonly GreenNode _body;
     private readonly GreenNode? _terminatorToken;
+    private readonly GreenNode? _hereDocuments;
 
-    public PosixCaseClauseSyntax(GreenNode? openParenToken, GreenNode? patterns, GreenNode closeParenToken, GreenNode body, GreenNode? terminatorToken)
-        : this(openParenToken, patterns, closeParenToken, body, terminatorToken, diagnostics: null, annotations: null)
+    public PosixCaseClauseSyntax(GreenNode? openParenToken, GreenNode? patterns, GreenNode closeParenToken, GreenNode body, GreenNode? terminatorToken, GreenNode? hereDocuments)
+        : this(openParenToken, patterns, closeParenToken, body, terminatorToken, hereDocuments, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixCaseClauseSyntax(GreenNode? openParenToken, GreenNode? patterns, GreenNode closeParenToken, GreenNode body, GreenNode? terminatorToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixCaseClauseSyntax(GreenNode? openParenToken, GreenNode? patterns, GreenNode closeParenToken, GreenNode body, GreenNode? terminatorToken, GreenNode? hereDocuments, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PosixCaseClause, diagnostics, annotations)
     {
-        SlotCount = 5;
+        SlotCount = 6;
         AdjustFlagsAndWidth(openParenToken);
         _openParenToken = openParenToken;
         AdjustFlagsAndWidth(patterns);
@@ -591,6 +597,8 @@ internal sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
         _body = body;
         AdjustFlagsAndWidth(terminatorToken);
         _terminatorToken = terminatorToken;
+        AdjustFlagsAndWidth(hereDocuments);
+        _hereDocuments = hereDocuments;
     }
 
     internal override GreenNode? GetSlot(int index) => index switch
@@ -600,14 +608,15 @@ internal sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
         2 => _closeParenToken,
         3 => _body,
         4 => _terminatorToken,
+        5 => _hereDocuments,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixCaseClauseSyntax(slots[0], slots[1], RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixCaseClauseSyntax(slots[0], slots[1], RequiredSlot(slots[2]), RequiredSlot(slots[3]), slots[4], slots[5], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsSeparatedListSlot(int index) => index is 1;
 
-    internal override bool IsListSlot(int index) => index is 1;
+    internal override bool IsListSlot(int index) => index is 1 or 5;
 
     internal override GreenNode? CreateSeparator(int index) => index switch
     {
@@ -619,12 +628,13 @@ internal sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
     {
         1 => child is ShellWordSyntax,
         3 => child is ShellStatementListSyntax,
+        5 => child is PosixHereDocumentSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, _hereDocuments, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, _hereDocuments, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixCaseClauseSyntax(this, parent, position);
 }
@@ -635,18 +645,19 @@ internal sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
     private readonly GreenNode _subject;
     private readonly GreenNode? _subjectTerminatorToken;
     private readonly GreenNode _inKeyword;
+    private readonly GreenNode? _hereDocuments;
     private readonly GreenNode? _clauses;
     private readonly GreenNode _esacKeyword;
 
-    public PosixCaseStatementSyntax(GreenNode caseKeyword, GreenNode subject, GreenNode? subjectTerminatorToken, GreenNode inKeyword, GreenNode? clauses, GreenNode esacKeyword)
-        : this(caseKeyword, subject, subjectTerminatorToken, inKeyword, clauses, esacKeyword, diagnostics: null, annotations: null)
+    public PosixCaseStatementSyntax(GreenNode caseKeyword, GreenNode subject, GreenNode? subjectTerminatorToken, GreenNode inKeyword, GreenNode? hereDocuments, GreenNode? clauses, GreenNode esacKeyword)
+        : this(caseKeyword, subject, subjectTerminatorToken, inKeyword, hereDocuments, clauses, esacKeyword, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixCaseStatementSyntax(GreenNode caseKeyword, GreenNode subject, GreenNode? subjectTerminatorToken, GreenNode inKeyword, GreenNode? clauses, GreenNode esacKeyword, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixCaseStatementSyntax(GreenNode caseKeyword, GreenNode subject, GreenNode? subjectTerminatorToken, GreenNode inKeyword, GreenNode? hereDocuments, GreenNode? clauses, GreenNode esacKeyword, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PosixCaseStatement, diagnostics, annotations)
     {
-        SlotCount = 6;
+        SlotCount = 7;
         AdjustFlagsAndWidth(caseKeyword);
         _caseKeyword = caseKeyword;
         AdjustFlagsAndWidth(subject);
@@ -655,6 +666,8 @@ internal sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
         _subjectTerminatorToken = subjectTerminatorToken;
         AdjustFlagsAndWidth(inKeyword);
         _inKeyword = inKeyword;
+        AdjustFlagsAndWidth(hereDocuments);
+        _hereDocuments = hereDocuments;
         AdjustFlagsAndWidth(clauses);
         _clauses = clauses;
         AdjustFlagsAndWidth(esacKeyword);
@@ -667,25 +680,27 @@ internal sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
         1 => _subject,
         2 => _subjectTerminatorToken,
         3 => _inKeyword,
-        4 => _clauses,
-        5 => _esacKeyword,
+        4 => _hereDocuments,
+        5 => _clauses,
+        6 => _esacKeyword,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixCaseStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], RequiredSlot(slots[3]), slots[4], RequiredSlot(slots[5]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixCaseStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], RequiredSlot(slots[3]), slots[4], slots[5], RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
 
-    internal override bool IsListSlot(int index) => index is 4;
+    internal override bool IsListSlot(int index) => index is 4 or 5;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
         1 => child is ShellWordSyntax,
-        4 => child is PosixCaseClauseSyntax,
+        4 => child is PosixHereDocumentSyntax,
+        5 => child is PosixCaseClauseSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _clauses, _esacKeyword, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _hereDocuments, _clauses, _esacKeyword, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _clauses, _esacKeyword, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _hereDocuments, _clauses, _esacKeyword, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixCaseStatementSyntax(this, parent, position);
 }
@@ -883,19 +898,20 @@ internal sealed partial class PosixForStatementSyntax : ShellStatementSyntax
     private readonly GreenNode? _inKeyword;
     private readonly GreenNode? _items;
     private readonly GreenNode? _listTerminatorToken;
+    private readonly GreenNode? _hereDocuments;
     private readonly GreenNode _doKeyword;
     private readonly GreenNode _body;
     private readonly GreenNode _doneKeyword;
 
-    public PosixForStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode variableToken, GreenNode? additionalVariableTokens, GreenNode? inKeyword, GreenNode? items, GreenNode? listTerminatorToken, GreenNode doKeyword, GreenNode body, GreenNode doneKeyword)
-        : this(kind, keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, doKeyword, body, doneKeyword, diagnostics: null, annotations: null)
+    public PosixForStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode variableToken, GreenNode? additionalVariableTokens, GreenNode? inKeyword, GreenNode? items, GreenNode? listTerminatorToken, GreenNode? hereDocuments, GreenNode doKeyword, GreenNode body, GreenNode doneKeyword)
+        : this(kind, keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, hereDocuments, doKeyword, body, doneKeyword, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixForStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode variableToken, GreenNode? additionalVariableTokens, GreenNode? inKeyword, GreenNode? items, GreenNode? listTerminatorToken, GreenNode doKeyword, GreenNode body, GreenNode doneKeyword, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixForStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode variableToken, GreenNode? additionalVariableTokens, GreenNode? inKeyword, GreenNode? items, GreenNode? listTerminatorToken, GreenNode? hereDocuments, GreenNode doKeyword, GreenNode body, GreenNode doneKeyword, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(kind, diagnostics, annotations)
     {
-        SlotCount = 9;
+        SlotCount = 10;
         AdjustFlagsAndWidth(keyword);
         _keyword = keyword;
         AdjustFlagsAndWidth(variableToken);
@@ -908,6 +924,8 @@ internal sealed partial class PosixForStatementSyntax : ShellStatementSyntax
         _items = items;
         AdjustFlagsAndWidth(listTerminatorToken);
         _listTerminatorToken = listTerminatorToken;
+        AdjustFlagsAndWidth(hereDocuments);
+        _hereDocuments = hereDocuments;
         AdjustFlagsAndWidth(doKeyword);
         _doKeyword = doKeyword;
         AdjustFlagsAndWidth(body);
@@ -924,26 +942,28 @@ internal sealed partial class PosixForStatementSyntax : ShellStatementSyntax
         3 => _inKeyword,
         4 => _items,
         5 => _listTerminatorToken,
-        6 => _doKeyword,
-        7 => _body,
-        8 => _doneKeyword,
+        6 => _hereDocuments,
+        7 => _doKeyword,
+        8 => _body,
+        9 => _doneKeyword,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixForStatementSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], slots[4], slots[5], RequiredSlot(slots[6]), RequiredSlot(slots[7]), RequiredSlot(slots[8]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixForStatementSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], slots[4], slots[5], slots[6], RequiredSlot(slots[7]), RequiredSlot(slots[8]), RequiredSlot(slots[9]), GetDiagnostics(), GetAnnotations());
 
-    internal override bool IsListSlot(int index) => index is 2 or 4;
+    internal override bool IsListSlot(int index) => index is 2 or 4 or 6;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
         4 => child is ShellWordSyntax,
-        7 => child is ShellStatementListSyntax,
+        6 => child is PosixHereDocumentSyntax,
+        8 => child is ShellStatementListSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _doKeyword, _body, _doneKeyword, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _hereDocuments, _doKeyword, _body, _doneKeyword, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _doKeyword, _body, _doneKeyword, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _hereDocuments, _doKeyword, _body, _doneKeyword, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixForStatementSyntax(this, parent, position);
 }
@@ -952,27 +972,33 @@ internal sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSynt
 {
     private readonly GreenNode? _functionKeyword;
     private readonly GreenNode _nameToken;
+    private readonly GreenNode? _nameParts;
     private readonly GreenNode? _openParenToken;
     private readonly GreenNode? _closeParenToken;
+    private readonly GreenNode? _hereDocuments;
     private readonly GreenNode _body;
 
-    public PosixFunctionDefinitionSyntax(GreenNode? functionKeyword, GreenNode nameToken, GreenNode? openParenToken, GreenNode? closeParenToken, GreenNode body)
-        : this(functionKeyword, nameToken, openParenToken, closeParenToken, body, diagnostics: null, annotations: null)
+    public PosixFunctionDefinitionSyntax(GreenNode? functionKeyword, GreenNode nameToken, GreenNode? nameParts, GreenNode? openParenToken, GreenNode? closeParenToken, GreenNode? hereDocuments, GreenNode body)
+        : this(functionKeyword, nameToken, nameParts, openParenToken, closeParenToken, hereDocuments, body, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixFunctionDefinitionSyntax(GreenNode? functionKeyword, GreenNode nameToken, GreenNode? openParenToken, GreenNode? closeParenToken, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixFunctionDefinitionSyntax(GreenNode? functionKeyword, GreenNode nameToken, GreenNode? nameParts, GreenNode? openParenToken, GreenNode? closeParenToken, GreenNode? hereDocuments, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PosixFunctionDefinition, diagnostics, annotations)
     {
-        SlotCount = 5;
+        SlotCount = 7;
         AdjustFlagsAndWidth(functionKeyword);
         _functionKeyword = functionKeyword;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
+        AdjustFlagsAndWidth(nameParts);
+        _nameParts = nameParts;
         AdjustFlagsAndWidth(openParenToken);
         _openParenToken = openParenToken;
         AdjustFlagsAndWidth(closeParenToken);
         _closeParenToken = closeParenToken;
+        AdjustFlagsAndWidth(hereDocuments);
+        _hereDocuments = hereDocuments;
         AdjustFlagsAndWidth(body);
         _body = body;
     }
@@ -981,23 +1007,29 @@ internal sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSynt
     {
         0 => _functionKeyword,
         1 => _nameToken,
-        2 => _openParenToken,
-        3 => _closeParenToken,
-        4 => _body,
+        2 => _nameParts,
+        3 => _openParenToken,
+        4 => _closeParenToken,
+        5 => _hereDocuments,
+        6 => _body,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixFunctionDefinitionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixFunctionDefinitionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], slots[4], slots[5], RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsListSlot(int index) => index is 2 or 5;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
-        4 => child is ShellStatementSyntax,
+        2 => child is ShellWordPartSyntax,
+        5 => child is PosixHereDocumentSyntax,
+        6 => child is ShellStatementSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixFunctionDefinitionSyntax(_functionKeyword, _nameToken, _openParenToken, _closeParenToken, _body, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixFunctionDefinitionSyntax(_functionKeyword, _nameToken, _nameParts, _openParenToken, _closeParenToken, _hereDocuments, _body, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixFunctionDefinitionSyntax(_functionKeyword, _nameToken, _openParenToken, _closeParenToken, _body, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixFunctionDefinitionSyntax(_functionKeyword, _nameToken, _nameParts, _openParenToken, _closeParenToken, _hereDocuments, _body, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixFunctionDefinitionSyntax(this, parent, position);
 }
@@ -1005,19 +1037,22 @@ internal sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSynt
 internal sealed partial class PosixHereDocumentSyntax : ShellStatementSyntax
 {
     private readonly GreenNode _bodyToken;
+    private readonly GreenNode? _bodyParts;
     private readonly GreenNode _delimiterToken;
 
-    public PosixHereDocumentSyntax(GreenNode bodyToken, GreenNode delimiterToken)
-        : this(bodyToken, delimiterToken, diagnostics: null, annotations: null)
+    public PosixHereDocumentSyntax(GreenNode bodyToken, GreenNode? bodyParts, GreenNode delimiterToken)
+        : this(bodyToken, bodyParts, delimiterToken, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixHereDocumentSyntax(GreenNode bodyToken, GreenNode delimiterToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixHereDocumentSyntax(GreenNode bodyToken, GreenNode? bodyParts, GreenNode delimiterToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PosixHereDocument, diagnostics, annotations)
     {
-        SlotCount = 2;
+        SlotCount = 3;
         AdjustFlagsAndWidth(bodyToken);
         _bodyToken = bodyToken;
+        AdjustFlagsAndWidth(bodyParts);
+        _bodyParts = bodyParts;
         AdjustFlagsAndWidth(delimiterToken);
         _delimiterToken = delimiterToken;
     }
@@ -1025,15 +1060,24 @@ internal sealed partial class PosixHereDocumentSyntax : ShellStatementSyntax
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _bodyToken,
-        1 => _delimiterToken,
+        1 => _bodyParts,
+        2 => _delimiterToken,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixHereDocumentSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixHereDocumentSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixHereDocumentSyntax(_bodyToken, _delimiterToken, diagnostics, GetAnnotations());
+    internal override bool IsListSlot(int index) => index is 1;
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixHereDocumentSyntax(_bodyToken, _delimiterToken, GetDiagnostics(), annotations);
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordPartSyntax,
+        _ => false,
+    };
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixHereDocumentSyntax(_bodyToken, _bodyParts, _delimiterToken, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixHereDocumentSyntax(_bodyToken, _bodyParts, _delimiterToken, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixHereDocumentSyntax(this, parent, position);
 }
@@ -1108,20 +1152,23 @@ internal sealed partial class PosixIfStatementSyntax : ShellStatementSyntax
 internal sealed partial class PosixPrefixedStatementSyntax : ShellStatementSyntax
 {
     private readonly GreenNode _keyword;
+    private readonly GreenNode? _optionTokens;
     private readonly GreenNode? _nameToken;
     private readonly GreenNode _statement;
 
-    public PosixPrefixedStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode? nameToken, GreenNode statement)
-        : this(kind, keyword, nameToken, statement, diagnostics: null, annotations: null)
+    public PosixPrefixedStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode? optionTokens, GreenNode? nameToken, GreenNode statement)
+        : this(kind, keyword, optionTokens, nameToken, statement, diagnostics: null, annotations: null)
     {
     }
 
-    private PosixPrefixedStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode? nameToken, GreenNode statement, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PosixPrefixedStatementSyntax(SyntaxKind kind, GreenNode keyword, GreenNode? optionTokens, GreenNode? nameToken, GreenNode statement, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(kind, diagnostics, annotations)
     {
-        SlotCount = 3;
+        SlotCount = 4;
         AdjustFlagsAndWidth(keyword);
         _keyword = keyword;
+        AdjustFlagsAndWidth(optionTokens);
+        _optionTokens = optionTokens;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
         AdjustFlagsAndWidth(statement);
@@ -1131,22 +1178,25 @@ internal sealed partial class PosixPrefixedStatementSyntax : ShellStatementSynta
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _keyword,
-        1 => _nameToken,
-        2 => _statement,
+        1 => _optionTokens,
+        2 => _nameToken,
+        3 => _statement,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixPrefixedStatementSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixPrefixedStatementSyntax(Kind, RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsListSlot(int index) => index is 1;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
-        2 => child is ShellStatementSyntax,
+        3 => child is ShellStatementSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixPrefixedStatementSyntax(Kind, _keyword, _nameToken, _statement, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixPrefixedStatementSyntax(Kind, _keyword, _optionTokens, _nameToken, _statement, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixPrefixedStatementSyntax(Kind, _keyword, _nameToken, _statement, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixPrefixedStatementSyntax(Kind, _keyword, _optionTokens, _nameToken, _statement, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PosixPrefixedStatementSyntax(this, parent, position);
 }
@@ -3807,20 +3857,23 @@ internal sealed partial class PowerShellWhileStatementSyntax : ShellStatementSyn
 internal sealed partial class ShellAssignmentSyntax : ShellSyntaxNode
 {
     private readonly GreenNode _nameToken;
+    private readonly GreenNode? _nameParts;
     private readonly GreenNode _equalsToken;
     private readonly GreenNode? _value;
 
-    public ShellAssignmentSyntax(GreenNode nameToken, GreenNode equalsToken, GreenNode? value)
-        : this(nameToken, equalsToken, value, diagnostics: null, annotations: null)
+    public ShellAssignmentSyntax(GreenNode nameToken, GreenNode? nameParts, GreenNode equalsToken, GreenNode? value)
+        : this(nameToken, nameParts, equalsToken, value, diagnostics: null, annotations: null)
     {
     }
 
-    private ShellAssignmentSyntax(GreenNode nameToken, GreenNode equalsToken, GreenNode? value, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private ShellAssignmentSyntax(GreenNode nameToken, GreenNode? nameParts, GreenNode equalsToken, GreenNode? value, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.Assignment, diagnostics, annotations)
     {
-        SlotCount = 3;
+        SlotCount = 4;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
+        AdjustFlagsAndWidth(nameParts);
+        _nameParts = nameParts;
         AdjustFlagsAndWidth(equalsToken);
         _equalsToken = equalsToken;
         AdjustFlagsAndWidth(value);
@@ -3830,22 +3883,26 @@ internal sealed partial class ShellAssignmentSyntax : ShellSyntaxNode
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _nameToken,
-        1 => _equalsToken,
-        2 => _value,
+        1 => _nameParts,
+        2 => _equalsToken,
+        3 => _value,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellAssignmentSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellAssignmentSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsListSlot(int index) => index is 1;
 
     internal override bool CanContain(int index, GreenNode child) => index switch
     {
-        2 => child is ShellWordSyntax,
+        1 => child is ShellWordPartSyntax,
+        3 => child is ShellWordSyntax,
         _ => false,
     };
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellAssignmentSyntax(_nameToken, _equalsToken, _value, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellAssignmentSyntax(_nameToken, _nameParts, _equalsToken, _value, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellAssignmentSyntax(_nameToken, _equalsToken, _value, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellAssignmentSyntax(_nameToken, _nameParts, _equalsToken, _value, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.ShellAssignmentSyntax(this, parent, position);
 }
@@ -4436,31 +4493,43 @@ internal sealed partial class ShellQuotedStringSyntax : ShellWordPartSyntax
 internal sealed partial class ShellRawExpressionSyntax : ShellExpressionSyntax
 {
     private readonly GreenNode _textToken;
+    private readonly GreenNode? _textParts;
 
-    public ShellRawExpressionSyntax(GreenNode textToken)
-        : this(textToken, diagnostics: null, annotations: null)
+    public ShellRawExpressionSyntax(GreenNode textToken, GreenNode? textParts)
+        : this(textToken, textParts, diagnostics: null, annotations: null)
     {
     }
 
-    private ShellRawExpressionSyntax(GreenNode textToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private ShellRawExpressionSyntax(GreenNode textToken, GreenNode? textParts, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.RawExpression, diagnostics, annotations)
     {
-        SlotCount = 1;
+        SlotCount = 2;
         AdjustFlagsAndWidth(textToken);
         _textToken = textToken;
+        AdjustFlagsAndWidth(textParts);
+        _textParts = textParts;
     }
 
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _textToken,
+        1 => _textParts,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellRawExpressionSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellRawExpressionSyntax(RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellRawExpressionSyntax(_textToken, diagnostics, GetAnnotations());
+    internal override bool IsListSlot(int index) => index is 1;
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellRawExpressionSyntax(_textToken, GetDiagnostics(), annotations);
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordPartSyntax,
+        _ => false,
+    };
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellRawExpressionSyntax(_textToken, _textParts, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellRawExpressionSyntax(_textToken, _textParts, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.ShellRawExpressionSyntax(this, parent, position);
 }
@@ -4686,23 +4755,26 @@ internal sealed partial class ShellVariableReferenceSyntax : ShellWordPartSyntax
     private readonly GreenNode _introducerToken;
     private readonly GreenNode? _openBraceToken;
     private readonly GreenNode _nameToken;
+    private readonly GreenNode? _nameParts;
     private readonly GreenNode? _closeBraceToken;
 
-    public ShellVariableReferenceSyntax(GreenNode introducerToken, GreenNode? openBraceToken, GreenNode nameToken, GreenNode? closeBraceToken)
-        : this(introducerToken, openBraceToken, nameToken, closeBraceToken, diagnostics: null, annotations: null)
+    public ShellVariableReferenceSyntax(GreenNode introducerToken, GreenNode? openBraceToken, GreenNode nameToken, GreenNode? nameParts, GreenNode? closeBraceToken)
+        : this(introducerToken, openBraceToken, nameToken, nameParts, closeBraceToken, diagnostics: null, annotations: null)
     {
     }
 
-    private ShellVariableReferenceSyntax(GreenNode introducerToken, GreenNode? openBraceToken, GreenNode nameToken, GreenNode? closeBraceToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private ShellVariableReferenceSyntax(GreenNode introducerToken, GreenNode? openBraceToken, GreenNode nameToken, GreenNode? nameParts, GreenNode? closeBraceToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.VariableReference, diagnostics, annotations)
     {
-        SlotCount = 4;
+        SlotCount = 5;
         AdjustFlagsAndWidth(introducerToken);
         _introducerToken = introducerToken;
         AdjustFlagsAndWidth(openBraceToken);
         _openBraceToken = openBraceToken;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
+        AdjustFlagsAndWidth(nameParts);
+        _nameParts = nameParts;
         AdjustFlagsAndWidth(closeBraceToken);
         _closeBraceToken = closeBraceToken;
     }
@@ -4712,15 +4784,24 @@ internal sealed partial class ShellVariableReferenceSyntax : ShellWordPartSyntax
         0 => _introducerToken,
         1 => _openBraceToken,
         2 => _nameToken,
-        3 => _closeBraceToken,
+        3 => _nameParts,
+        4 => _closeBraceToken,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellVariableReferenceSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellVariableReferenceSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], slots[4], GetDiagnostics(), GetAnnotations());
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellVariableReferenceSyntax(_introducerToken, _openBraceToken, _nameToken, _closeBraceToken, diagnostics, GetAnnotations());
+    internal override bool IsListSlot(int index) => index is 3;
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellVariableReferenceSyntax(_introducerToken, _openBraceToken, _nameToken, _closeBraceToken, GetDiagnostics(), annotations);
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellWordPartSyntax,
+        _ => false,
+    };
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellVariableReferenceSyntax(_introducerToken, _openBraceToken, _nameToken, _nameParts, _closeBraceToken, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellVariableReferenceSyntax(_introducerToken, _openBraceToken, _nameToken, _nameParts, _closeBraceToken, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.ShellVariableReferenceSyntax(this, parent, position);
 }
@@ -5619,6 +5700,7 @@ public sealed partial class PosixArithmeticExpansionSyntax : ShellWordPartSyntax
 
 public sealed partial class PosixArrayAssignmentSyntax : ShellSyntaxNode
 {
+    private SyntaxNode? _nameParts;
     private SyntaxNode? _elements;
 
     internal PosixArrayAssignmentSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -5628,47 +5710,54 @@ public sealed partial class PosixArrayAssignmentSyntax : ShellSyntaxNode
 
     public SyntaxToken NameToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
-    public SyntaxToken EqualsToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+    public SyntaxList<ShellWordPartSyntax> NameParts => new(GetRed(ref _nameParts, 1));
 
-    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+    public SyntaxToken EqualsToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
-    public SyntaxList<ShellWordSyntax> Elements => new(GetRed(ref _elements, 3));
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
 
-    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
+    public SyntaxList<ShellWordSyntax> Elements => new(GetRed(ref _elements, 4));
+
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixArrayAssignmentSyntax Update(SyntaxToken nameToken, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
+    public PosixArrayAssignmentSyntax Update(SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
     {
-        if (nameToken.Node == Green.GetSlot(0) && equalsToken.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && elements.Green == Green.GetSlot(3) && closeParenToken.Node == Green.GetSlot(4))
+        if (nameToken.Node == Green.GetSlot(0) && nameParts.Green == Green.GetSlot(1) && equalsToken.Node == Green.GetSlot(2) && openParenToken.Node == Green.GetSlot(3) && elements.Green == Green.GetSlot(4) && closeParenToken.Node == Green.GetSlot(5))
             return this;
 
-        return SyntaxFactory.PosixArrayAssignment(nameToken, equalsToken, openParenToken, elements, closeParenToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixArrayAssignment(nameToken, nameParts, equalsToken, openParenToken, elements, closeParenToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public PosixArrayAssignmentSyntax WithNameToken(SyntaxToken nameToken) => Update(nameToken, EqualsToken, OpenParenToken, Elements, CloseParenToken);
+    public PosixArrayAssignmentSyntax WithNameToken(SyntaxToken nameToken) => Update(nameToken, NameParts, EqualsToken, OpenParenToken, Elements, CloseParenToken);
+
+    /// <summary>Returns this node with <paramref name="nameParts"/> in place of its <see cref="NameParts"/>.</summary>
+    public PosixArrayAssignmentSyntax WithNameParts(SyntaxList<ShellWordPartSyntax> nameParts) => Update(NameToken, nameParts, EqualsToken, OpenParenToken, Elements, CloseParenToken);
 
     /// <summary>Returns this node with <paramref name="equalsToken"/> in place of its <see cref="EqualsToken"/>.</summary>
-    public PosixArrayAssignmentSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(NameToken, equalsToken, OpenParenToken, Elements, CloseParenToken);
+    public PosixArrayAssignmentSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(NameToken, NameParts, equalsToken, OpenParenToken, Elements, CloseParenToken);
 
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public PosixArrayAssignmentSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(NameToken, EqualsToken, openParenToken, Elements, CloseParenToken);
+    public PosixArrayAssignmentSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(NameToken, NameParts, EqualsToken, openParenToken, Elements, CloseParenToken);
 
     /// <summary>Returns this node with <paramref name="elements"/> in place of its <see cref="Elements"/>.</summary>
-    public PosixArrayAssignmentSyntax WithElements(SyntaxList<ShellWordSyntax> elements) => Update(NameToken, EqualsToken, OpenParenToken, elements, CloseParenToken);
+    public PosixArrayAssignmentSyntax WithElements(SyntaxList<ShellWordSyntax> elements) => Update(NameToken, NameParts, EqualsToken, OpenParenToken, elements, CloseParenToken);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public PosixArrayAssignmentSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(NameToken, EqualsToken, OpenParenToken, Elements, closeParenToken);
+    public PosixArrayAssignmentSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(NameToken, NameParts, EqualsToken, OpenParenToken, Elements, closeParenToken);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        3 => GetRed(ref _elements, 3),
+        1 => GetRed(ref _nameParts, 1),
+        4 => GetRed(ref _elements, 4),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        3 => _elements,
+        1 => _nameParts,
+        4 => _elements,
         _ => null,
     };
 
@@ -5692,6 +5781,7 @@ public sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
 {
     private SyntaxNode? _patterns;
     private SyntaxNode? _body;
+    private SyntaxNode? _hereDocuments;
 
     internal PosixCaseClauseSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
@@ -5716,34 +5806,40 @@ public sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
 
     public SyntaxToken TerminatorToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
 
+    public SyntaxList<PosixHereDocumentSyntax> HereDocuments => new(GetRed(ref _hereDocuments, 5));
+
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixCaseClauseSyntax Update(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken)
+    public PosixCaseClauseSyntax Update(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments)
     {
-        if (openParenToken.Node == Green.GetSlot(0) && patterns.Green == Green.GetSlot(1) && closeParenToken.Node == Green.GetSlot(2) && ReferenceEquals(body.Green, Green.GetSlot(3)) && terminatorToken.Node == Green.GetSlot(4))
+        if (openParenToken.Node == Green.GetSlot(0) && patterns.Green == Green.GetSlot(1) && closeParenToken.Node == Green.GetSlot(2) && ReferenceEquals(body.Green, Green.GetSlot(3)) && terminatorToken.Node == Green.GetSlot(4) && hereDocuments.Green == Green.GetSlot(5))
             return this;
 
-        return SyntaxFactory.PosixCaseClause(openParenToken, patterns, closeParenToken, body, terminatorToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixCaseClause(openParenToken, patterns, closeParenToken, body, terminatorToken, hereDocuments).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public PosixCaseClauseSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(openParenToken, Patterns, CloseParenToken, Body, TerminatorToken);
+    public PosixCaseClauseSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(openParenToken, Patterns, CloseParenToken, Body, TerminatorToken, HereDocuments);
 
     /// <summary>Returns this node with <paramref name="patterns"/> in place of its <see cref="Patterns"/>.</summary>
-    public PosixCaseClauseSyntax WithPatterns(SeparatedSyntaxList<ShellWordSyntax> patterns) => Update(OpenParenToken, patterns, CloseParenToken, Body, TerminatorToken);
+    public PosixCaseClauseSyntax WithPatterns(SeparatedSyntaxList<ShellWordSyntax> patterns) => Update(OpenParenToken, patterns, CloseParenToken, Body, TerminatorToken, HereDocuments);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public PosixCaseClauseSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(OpenParenToken, Patterns, closeParenToken, Body, TerminatorToken);
+    public PosixCaseClauseSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(OpenParenToken, Patterns, closeParenToken, Body, TerminatorToken, HereDocuments);
 
     /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
-    public PosixCaseClauseSyntax WithBody(ShellStatementListSyntax body) => Update(OpenParenToken, Patterns, CloseParenToken, body, TerminatorToken);
+    public PosixCaseClauseSyntax WithBody(ShellStatementListSyntax body) => Update(OpenParenToken, Patterns, CloseParenToken, body, TerminatorToken, HereDocuments);
 
     /// <summary>Returns this node with <paramref name="terminatorToken"/> in place of its <see cref="TerminatorToken"/>.</summary>
-    public PosixCaseClauseSyntax WithTerminatorToken(SyntaxToken terminatorToken) => Update(OpenParenToken, Patterns, CloseParenToken, Body, terminatorToken);
+    public PosixCaseClauseSyntax WithTerminatorToken(SyntaxToken terminatorToken) => Update(OpenParenToken, Patterns, CloseParenToken, Body, terminatorToken, HereDocuments);
+
+    /// <summary>Returns this node with <paramref name="hereDocuments"/> in place of its <see cref="HereDocuments"/>.</summary>
+    public PosixCaseClauseSyntax WithHereDocuments(SyntaxList<PosixHereDocumentSyntax> hereDocuments) => Update(OpenParenToken, Patterns, CloseParenToken, Body, TerminatorToken, hereDocuments);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
         1 => GetRed(ref _patterns, 1),
         3 => GetRed(ref _body, 3),
+        5 => GetRed(ref _hereDocuments, 5),
         _ => null,
     };
 
@@ -5751,6 +5847,7 @@ public sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
     {
         1 => _patterns,
         3 => _body,
+        5 => _hereDocuments,
         _ => null,
     };
 
@@ -5773,6 +5870,7 @@ public sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
 public sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
 {
     private SyntaxNode? _subject;
+    private SyntaxNode? _hereDocuments;
     private SyntaxNode? _clauses;
 
     internal PosixCaseStatementSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -5788,48 +5886,55 @@ public sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
 
     public SyntaxToken InKeyword => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
 
-    public SyntaxList<PosixCaseClauseSyntax> Clauses => new(GetRed(ref _clauses, 4));
+    public SyntaxList<PosixHereDocumentSyntax> HereDocuments => new(GetRed(ref _hereDocuments, 4));
 
-    public SyntaxToken EsacKeyword => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
+    public SyntaxList<PosixCaseClauseSyntax> Clauses => new(GetRed(ref _clauses, 5));
+
+    public SyntaxToken EsacKeyword => new(this, Green.GetSlot(6), GetChildPosition(6), GetChildIndex(6));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixCaseStatementSyntax Update(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
+    public PosixCaseStatementSyntax Update(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixHereDocumentSyntax> hereDocuments, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
     {
-        if (caseKeyword.Node == Green.GetSlot(0) && ReferenceEquals(subject.Green, Green.GetSlot(1)) && subjectTerminatorToken.Node == Green.GetSlot(2) && inKeyword.Node == Green.GetSlot(3) && clauses.Green == Green.GetSlot(4) && esacKeyword.Node == Green.GetSlot(5))
+        if (caseKeyword.Node == Green.GetSlot(0) && ReferenceEquals(subject.Green, Green.GetSlot(1)) && subjectTerminatorToken.Node == Green.GetSlot(2) && inKeyword.Node == Green.GetSlot(3) && hereDocuments.Green == Green.GetSlot(4) && clauses.Green == Green.GetSlot(5) && esacKeyword.Node == Green.GetSlot(6))
             return this;
 
-        return SyntaxFactory.PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken, inKeyword, clauses, esacKeyword).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken, inKeyword, hereDocuments, clauses, esacKeyword).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="caseKeyword"/> in place of its <see cref="CaseKeyword"/>.</summary>
-    public PosixCaseStatementSyntax WithCaseKeyword(SyntaxToken caseKeyword) => Update(caseKeyword, Subject, SubjectTerminatorToken, InKeyword, Clauses, EsacKeyword);
+    public PosixCaseStatementSyntax WithCaseKeyword(SyntaxToken caseKeyword) => Update(caseKeyword, Subject, SubjectTerminatorToken, InKeyword, HereDocuments, Clauses, EsacKeyword);
 
     /// <summary>Returns this node with <paramref name="subject"/> in place of its <see cref="Subject"/>.</summary>
-    public PosixCaseStatementSyntax WithSubject(ShellWordSyntax subject) => Update(CaseKeyword, subject, SubjectTerminatorToken, InKeyword, Clauses, EsacKeyword);
+    public PosixCaseStatementSyntax WithSubject(ShellWordSyntax subject) => Update(CaseKeyword, subject, SubjectTerminatorToken, InKeyword, HereDocuments, Clauses, EsacKeyword);
 
     /// <summary>Returns this node with <paramref name="subjectTerminatorToken"/> in place of its <see cref="SubjectTerminatorToken"/>.</summary>
-    public PosixCaseStatementSyntax WithSubjectTerminatorToken(SyntaxToken subjectTerminatorToken) => Update(CaseKeyword, Subject, subjectTerminatorToken, InKeyword, Clauses, EsacKeyword);
+    public PosixCaseStatementSyntax WithSubjectTerminatorToken(SyntaxToken subjectTerminatorToken) => Update(CaseKeyword, Subject, subjectTerminatorToken, InKeyword, HereDocuments, Clauses, EsacKeyword);
 
     /// <summary>Returns this node with <paramref name="inKeyword"/> in place of its <see cref="InKeyword"/>.</summary>
-    public PosixCaseStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(CaseKeyword, Subject, SubjectTerminatorToken, inKeyword, Clauses, EsacKeyword);
+    public PosixCaseStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(CaseKeyword, Subject, SubjectTerminatorToken, inKeyword, HereDocuments, Clauses, EsacKeyword);
+
+    /// <summary>Returns this node with <paramref name="hereDocuments"/> in place of its <see cref="HereDocuments"/>.</summary>
+    public PosixCaseStatementSyntax WithHereDocuments(SyntaxList<PosixHereDocumentSyntax> hereDocuments) => Update(CaseKeyword, Subject, SubjectTerminatorToken, InKeyword, hereDocuments, Clauses, EsacKeyword);
 
     /// <summary>Returns this node with <paramref name="clauses"/> in place of its <see cref="Clauses"/>.</summary>
-    public PosixCaseStatementSyntax WithClauses(SyntaxList<PosixCaseClauseSyntax> clauses) => Update(CaseKeyword, Subject, SubjectTerminatorToken, InKeyword, clauses, EsacKeyword);
+    public PosixCaseStatementSyntax WithClauses(SyntaxList<PosixCaseClauseSyntax> clauses) => Update(CaseKeyword, Subject, SubjectTerminatorToken, InKeyword, HereDocuments, clauses, EsacKeyword);
 
     /// <summary>Returns this node with <paramref name="esacKeyword"/> in place of its <see cref="EsacKeyword"/>.</summary>
-    public PosixCaseStatementSyntax WithEsacKeyword(SyntaxToken esacKeyword) => Update(CaseKeyword, Subject, SubjectTerminatorToken, InKeyword, Clauses, esacKeyword);
+    public PosixCaseStatementSyntax WithEsacKeyword(SyntaxToken esacKeyword) => Update(CaseKeyword, Subject, SubjectTerminatorToken, InKeyword, HereDocuments, Clauses, esacKeyword);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
         1 => GetRed(ref _subject, 1),
-        4 => GetRed(ref _clauses, 4),
+        4 => GetRed(ref _hereDocuments, 4),
+        5 => GetRed(ref _clauses, 5),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
         1 => _subject,
-        4 => _clauses,
+        4 => _hereDocuments,
+        5 => _clauses,
         _ => null,
     };
 
@@ -6099,6 +6204,7 @@ public sealed partial class PosixElseClauseSyntax : ShellSyntaxNode
 public sealed partial class PosixForStatementSyntax : ShellStatementSyntax
 {
     private SyntaxNode? _items;
+    private SyntaxNode? _hereDocuments;
     private SyntaxNode? _body;
 
     internal PosixForStatementSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -6118,59 +6224,66 @@ public sealed partial class PosixForStatementSyntax : ShellStatementSyntax
 
     public SyntaxToken ListTerminatorToken => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
 
-    public SyntaxToken DoKeyword => new(this, Green.GetSlot(6), GetChildPosition(6), GetChildIndex(6));
+    public SyntaxList<PosixHereDocumentSyntax> HereDocuments => new(GetRed(ref _hereDocuments, 6));
 
-    public ShellStatementListSyntax Body => (ShellStatementListSyntax)GetRed(ref _body, 7)!;
+    public SyntaxToken DoKeyword => new(this, Green.GetSlot(7), GetChildPosition(7), GetChildIndex(7));
 
-    public SyntaxToken DoneKeyword => new(this, Green.GetSlot(8), GetChildPosition(8), GetChildIndex(8));
+    public ShellStatementListSyntax Body => (ShellStatementListSyntax)GetRed(ref _body, 8)!;
+
+    public SyntaxToken DoneKeyword => new(this, Green.GetSlot(9), GetChildPosition(9), GetChildIndex(9));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixForStatementSyntax Update(SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
+    public PosixForStatementSyntax Update(SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
     {
-        if (keyword.Node == Green.GetSlot(0) && variableToken.Node == Green.GetSlot(1) && additionalVariableTokens.Node == Green.GetSlot(2) && inKeyword.Node == Green.GetSlot(3) && items.Green == Green.GetSlot(4) && listTerminatorToken.Node == Green.GetSlot(5) && doKeyword.Node == Green.GetSlot(6) && ReferenceEquals(body.Green, Green.GetSlot(7)) && doneKeyword.Node == Green.GetSlot(8))
+        if (keyword.Node == Green.GetSlot(0) && variableToken.Node == Green.GetSlot(1) && additionalVariableTokens.Node == Green.GetSlot(2) && inKeyword.Node == Green.GetSlot(3) && items.Green == Green.GetSlot(4) && listTerminatorToken.Node == Green.GetSlot(5) && hereDocuments.Green == Green.GetSlot(6) && doKeyword.Node == Green.GetSlot(7) && ReferenceEquals(body.Green, Green.GetSlot(8)) && doneKeyword.Node == Green.GetSlot(9))
             return this;
 
-        return SyntaxFactory.PosixForStatement(Kind(), keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, doKeyword, body, doneKeyword).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixForStatement(Kind(), keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, hereDocuments, doKeyword, body, doneKeyword).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="keyword"/> in place of its <see cref="Keyword"/>.</summary>
-    public PosixForStatementSyntax WithKeyword(SyntaxToken keyword) => Update(keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithKeyword(SyntaxToken keyword) => Update(keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="variableToken"/> in place of its <see cref="VariableToken"/>.</summary>
-    public PosixForStatementSyntax WithVariableToken(SyntaxToken variableToken) => Update(Keyword, variableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithVariableToken(SyntaxToken variableToken) => Update(Keyword, variableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="additionalVariableTokens"/> in place of its <see cref="AdditionalVariableTokens"/>.</summary>
-    public PosixForStatementSyntax WithAdditionalVariableTokens(SyntaxTokenList additionalVariableTokens) => Update(Keyword, VariableToken, additionalVariableTokens, InKeyword, Items, ListTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithAdditionalVariableTokens(SyntaxTokenList additionalVariableTokens) => Update(Keyword, VariableToken, additionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="inKeyword"/> in place of its <see cref="InKeyword"/>.</summary>
-    public PosixForStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, inKeyword, Items, ListTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, inKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="items"/> in place of its <see cref="Items"/>.</summary>
-    public PosixForStatementSyntax WithItems(SyntaxList<ShellWordSyntax> items) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, items, ListTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithItems(SyntaxList<ShellWordSyntax> items) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, items, ListTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="listTerminatorToken"/> in place of its <see cref="ListTerminatorToken"/>.</summary>
-    public PosixForStatementSyntax WithListTerminatorToken(SyntaxToken listTerminatorToken) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, listTerminatorToken, DoKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithListTerminatorToken(SyntaxToken listTerminatorToken) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, listTerminatorToken, HereDocuments, DoKeyword, Body, DoneKeyword);
+
+    /// <summary>Returns this node with <paramref name="hereDocuments"/> in place of its <see cref="HereDocuments"/>.</summary>
+    public PosixForStatementSyntax WithHereDocuments(SyntaxList<PosixHereDocumentSyntax> hereDocuments) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, hereDocuments, DoKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="doKeyword"/> in place of its <see cref="DoKeyword"/>.</summary>
-    public PosixForStatementSyntax WithDoKeyword(SyntaxToken doKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, doKeyword, Body, DoneKeyword);
+    public PosixForStatementSyntax WithDoKeyword(SyntaxToken doKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, doKeyword, Body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
-    public PosixForStatementSyntax WithBody(ShellStatementListSyntax body) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, DoKeyword, body, DoneKeyword);
+    public PosixForStatementSyntax WithBody(ShellStatementListSyntax body) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, body, DoneKeyword);
 
     /// <summary>Returns this node with <paramref name="doneKeyword"/> in place of its <see cref="DoneKeyword"/>.</summary>
-    public PosixForStatementSyntax WithDoneKeyword(SyntaxToken doneKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, DoKeyword, Body, doneKeyword);
+    public PosixForStatementSyntax WithDoneKeyword(SyntaxToken doneKeyword) => Update(Keyword, VariableToken, AdditionalVariableTokens, InKeyword, Items, ListTerminatorToken, HereDocuments, DoKeyword, Body, doneKeyword);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
         4 => GetRed(ref _items, 4),
-        7 => GetRed(ref _body, 7),
+        6 => GetRed(ref _hereDocuments, 6),
+        8 => GetRed(ref _body, 8),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
         4 => _items,
-        7 => _body,
+        6 => _hereDocuments,
+        8 => _body,
         _ => null,
     };
 
@@ -6192,6 +6305,8 @@ public sealed partial class PosixForStatementSyntax : ShellStatementSyntax
 
 public sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSyntax
 {
+    private SyntaxNode? _nameParts;
+    private SyntaxNode? _hereDocuments;
     private SyntaxNode? _body;
 
     internal PosixFunctionDefinitionSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -6203,45 +6318,59 @@ public sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSyntax
 
     public SyntaxToken NameToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
-    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+    public SyntaxList<ShellWordPartSyntax> NameParts => new(GetRed(ref _nameParts, 2));
 
-    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
 
-    public ShellStatementSyntax Body => (ShellStatementSyntax)GetRed(ref _body, 4)!;
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
+
+    public SyntaxList<PosixHereDocumentSyntax> HereDocuments => new(GetRed(ref _hereDocuments, 5));
+
+    public ShellStatementSyntax Body => (ShellStatementSyntax)GetRed(ref _body, 6)!;
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixFunctionDefinitionSyntax Update(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxToken openParenToken, SyntaxToken closeParenToken, ShellStatementSyntax body)
+    public PosixFunctionDefinitionSyntax Update(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken openParenToken, SyntaxToken closeParenToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments, ShellStatementSyntax body)
     {
-        if (functionKeyword.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && closeParenToken.Node == Green.GetSlot(3) && ReferenceEquals(body.Green, Green.GetSlot(4)))
+        if (functionKeyword.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && nameParts.Green == Green.GetSlot(2) && openParenToken.Node == Green.GetSlot(3) && closeParenToken.Node == Green.GetSlot(4) && hereDocuments.Green == Green.GetSlot(5) && ReferenceEquals(body.Green, Green.GetSlot(6)))
             return this;
 
-        return SyntaxFactory.PosixFunctionDefinition(functionKeyword, nameToken, openParenToken, closeParenToken, body).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixFunctionDefinition(functionKeyword, nameToken, nameParts, openParenToken, closeParenToken, hereDocuments, body).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="functionKeyword"/> in place of its <see cref="FunctionKeyword"/>.</summary>
-    public PosixFunctionDefinitionSyntax WithFunctionKeyword(SyntaxToken functionKeyword) => Update(functionKeyword, NameToken, OpenParenToken, CloseParenToken, Body);
+    public PosixFunctionDefinitionSyntax WithFunctionKeyword(SyntaxToken functionKeyword) => Update(functionKeyword, NameToken, NameParts, OpenParenToken, CloseParenToken, HereDocuments, Body);
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public PosixFunctionDefinitionSyntax WithNameToken(SyntaxToken nameToken) => Update(FunctionKeyword, nameToken, OpenParenToken, CloseParenToken, Body);
+    public PosixFunctionDefinitionSyntax WithNameToken(SyntaxToken nameToken) => Update(FunctionKeyword, nameToken, NameParts, OpenParenToken, CloseParenToken, HereDocuments, Body);
+
+    /// <summary>Returns this node with <paramref name="nameParts"/> in place of its <see cref="NameParts"/>.</summary>
+    public PosixFunctionDefinitionSyntax WithNameParts(SyntaxList<ShellWordPartSyntax> nameParts) => Update(FunctionKeyword, NameToken, nameParts, OpenParenToken, CloseParenToken, HereDocuments, Body);
 
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public PosixFunctionDefinitionSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(FunctionKeyword, NameToken, openParenToken, CloseParenToken, Body);
+    public PosixFunctionDefinitionSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(FunctionKeyword, NameToken, NameParts, openParenToken, CloseParenToken, HereDocuments, Body);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public PosixFunctionDefinitionSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(FunctionKeyword, NameToken, OpenParenToken, closeParenToken, Body);
+    public PosixFunctionDefinitionSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(FunctionKeyword, NameToken, NameParts, OpenParenToken, closeParenToken, HereDocuments, Body);
+
+    /// <summary>Returns this node with <paramref name="hereDocuments"/> in place of its <see cref="HereDocuments"/>.</summary>
+    public PosixFunctionDefinitionSyntax WithHereDocuments(SyntaxList<PosixHereDocumentSyntax> hereDocuments) => Update(FunctionKeyword, NameToken, NameParts, OpenParenToken, CloseParenToken, hereDocuments, Body);
 
     /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
-    public PosixFunctionDefinitionSyntax WithBody(ShellStatementSyntax body) => Update(FunctionKeyword, NameToken, OpenParenToken, CloseParenToken, body);
+    public PosixFunctionDefinitionSyntax WithBody(ShellStatementSyntax body) => Update(FunctionKeyword, NameToken, NameParts, OpenParenToken, CloseParenToken, HereDocuments, body);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        4 => GetRed(ref _body, 4),
+        2 => GetRed(ref _nameParts, 2),
+        5 => GetRed(ref _hereDocuments, 5),
+        6 => GetRed(ref _body, 6),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        4 => _body,
+        2 => _nameParts,
+        5 => _hereDocuments,
+        6 => _body,
         _ => null,
     };
 
@@ -6263,6 +6392,7 @@ public sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSyntax
 
 public sealed partial class PosixHereDocumentSyntax : ShellStatementSyntax
 {
+    private SyntaxNode? _bodyParts;
 
     internal PosixHereDocumentSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
@@ -6271,30 +6401,37 @@ public sealed partial class PosixHereDocumentSyntax : ShellStatementSyntax
 
     public SyntaxToken BodyToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
-    public SyntaxToken DelimiterToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+    public SyntaxList<ShellWordPartSyntax> BodyParts => new(GetRed(ref _bodyParts, 1));
+
+    public SyntaxToken DelimiterToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixHereDocumentSyntax Update(SyntaxToken bodyToken, SyntaxToken delimiterToken)
+    public PosixHereDocumentSyntax Update(SyntaxToken bodyToken, SyntaxList<ShellWordPartSyntax> bodyParts, SyntaxToken delimiterToken)
     {
-        if (bodyToken.Node == Green.GetSlot(0) && delimiterToken.Node == Green.GetSlot(1))
+        if (bodyToken.Node == Green.GetSlot(0) && bodyParts.Green == Green.GetSlot(1) && delimiterToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.PosixHereDocument(bodyToken, delimiterToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixHereDocument(bodyToken, bodyParts, delimiterToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="bodyToken"/> in place of its <see cref="BodyToken"/>.</summary>
-    public PosixHereDocumentSyntax WithBodyToken(SyntaxToken bodyToken) => Update(bodyToken, DelimiterToken);
+    public PosixHereDocumentSyntax WithBodyToken(SyntaxToken bodyToken) => Update(bodyToken, BodyParts, DelimiterToken);
+
+    /// <summary>Returns this node with <paramref name="bodyParts"/> in place of its <see cref="BodyParts"/>.</summary>
+    public PosixHereDocumentSyntax WithBodyParts(SyntaxList<ShellWordPartSyntax> bodyParts) => Update(BodyToken, bodyParts, DelimiterToken);
 
     /// <summary>Returns this node with <paramref name="delimiterToken"/> in place of its <see cref="DelimiterToken"/>.</summary>
-    public PosixHereDocumentSyntax WithDelimiterToken(SyntaxToken delimiterToken) => Update(BodyToken, delimiterToken);
+    public PosixHereDocumentSyntax WithDelimiterToken(SyntaxToken delimiterToken) => Update(BodyToken, BodyParts, delimiterToken);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
+        1 => GetRed(ref _bodyParts, 1),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
+        1 => _bodyParts,
         _ => null,
     };
 
@@ -6415,37 +6552,42 @@ public sealed partial class PosixPrefixedStatementSyntax : ShellStatementSyntax
 
     public SyntaxToken Keyword => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
-    public SyntaxToken NameToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+    public SyntaxTokenList OptionTokens => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
 
-    public ShellStatementSyntax Statement => (ShellStatementSyntax)GetRed(ref _statement, 2)!;
+    public SyntaxToken NameToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+
+    public ShellStatementSyntax Statement => (ShellStatementSyntax)GetRed(ref _statement, 3)!;
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PosixPrefixedStatementSyntax Update(SyntaxToken keyword, SyntaxToken nameToken, ShellStatementSyntax statement)
+    public PosixPrefixedStatementSyntax Update(SyntaxToken keyword, SyntaxTokenList optionTokens, SyntaxToken nameToken, ShellStatementSyntax statement)
     {
-        if (keyword.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && ReferenceEquals(statement.Green, Green.GetSlot(2)))
+        if (keyword.Node == Green.GetSlot(0) && optionTokens.Node == Green.GetSlot(1) && nameToken.Node == Green.GetSlot(2) && ReferenceEquals(statement.Green, Green.GetSlot(3)))
             return this;
 
-        return SyntaxFactory.PosixPrefixedStatement(Kind(), keyword, nameToken, statement).WithAnnotationsFrom(this);
+        return SyntaxFactory.PosixPrefixedStatement(Kind(), keyword, optionTokens, nameToken, statement).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="keyword"/> in place of its <see cref="Keyword"/>.</summary>
-    public PosixPrefixedStatementSyntax WithKeyword(SyntaxToken keyword) => Update(keyword, NameToken, Statement);
+    public PosixPrefixedStatementSyntax WithKeyword(SyntaxToken keyword) => Update(keyword, OptionTokens, NameToken, Statement);
+
+    /// <summary>Returns this node with <paramref name="optionTokens"/> in place of its <see cref="OptionTokens"/>.</summary>
+    public PosixPrefixedStatementSyntax WithOptionTokens(SyntaxTokenList optionTokens) => Update(Keyword, optionTokens, NameToken, Statement);
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public PosixPrefixedStatementSyntax WithNameToken(SyntaxToken nameToken) => Update(Keyword, nameToken, Statement);
+    public PosixPrefixedStatementSyntax WithNameToken(SyntaxToken nameToken) => Update(Keyword, OptionTokens, nameToken, Statement);
 
     /// <summary>Returns this node with <paramref name="statement"/> in place of its <see cref="Statement"/>.</summary>
-    public PosixPrefixedStatementSyntax WithStatement(ShellStatementSyntax statement) => Update(Keyword, NameToken, statement);
+    public PosixPrefixedStatementSyntax WithStatement(ShellStatementSyntax statement) => Update(Keyword, OptionTokens, NameToken, statement);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        2 => GetRed(ref _statement, 2),
+        3 => GetRed(ref _statement, 3),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        2 => _statement,
+        3 => _statement,
         _ => null,
     };
 
@@ -9987,6 +10129,7 @@ public sealed partial class PowerShellWhileStatementSyntax : ShellStatementSynta
 
 public sealed partial class ShellAssignmentSyntax : ShellSyntaxNode
 {
+    private SyntaxNode? _nameParts;
     private SyntaxNode? _value;
 
     internal ShellAssignmentSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -9996,37 +10139,44 @@ public sealed partial class ShellAssignmentSyntax : ShellSyntaxNode
 
     public SyntaxToken NameToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
-    public SyntaxToken EqualsToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+    public SyntaxList<ShellWordPartSyntax> NameParts => new(GetRed(ref _nameParts, 1));
 
-    public ShellWordSyntax? Value => (ShellWordSyntax?)GetRed(ref _value, 2);
+    public SyntaxToken EqualsToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+
+    public ShellWordSyntax? Value => (ShellWordSyntax?)GetRed(ref _value, 3);
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public ShellAssignmentSyntax Update(SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
+    public ShellAssignmentSyntax Update(SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken equalsToken, ShellWordSyntax? value)
     {
-        if (nameToken.Node == Green.GetSlot(0) && equalsToken.Node == Green.GetSlot(1) && ReferenceEquals(value?.Green, Green.GetSlot(2)))
+        if (nameToken.Node == Green.GetSlot(0) && nameParts.Green == Green.GetSlot(1) && equalsToken.Node == Green.GetSlot(2) && ReferenceEquals(value?.Green, Green.GetSlot(3)))
             return this;
 
-        return SyntaxFactory.ShellAssignment(nameToken, equalsToken, value).WithAnnotationsFrom(this);
+        return SyntaxFactory.ShellAssignment(nameToken, nameParts, equalsToken, value).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public ShellAssignmentSyntax WithNameToken(SyntaxToken nameToken) => Update(nameToken, EqualsToken, Value);
+    public ShellAssignmentSyntax WithNameToken(SyntaxToken nameToken) => Update(nameToken, NameParts, EqualsToken, Value);
+
+    /// <summary>Returns this node with <paramref name="nameParts"/> in place of its <see cref="NameParts"/>.</summary>
+    public ShellAssignmentSyntax WithNameParts(SyntaxList<ShellWordPartSyntax> nameParts) => Update(NameToken, nameParts, EqualsToken, Value);
 
     /// <summary>Returns this node with <paramref name="equalsToken"/> in place of its <see cref="EqualsToken"/>.</summary>
-    public ShellAssignmentSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(NameToken, equalsToken, Value);
+    public ShellAssignmentSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(NameToken, NameParts, equalsToken, Value);
 
     /// <summary>Returns this node with <paramref name="value"/> in place of its <see cref="Value"/>.</summary>
-    public ShellAssignmentSyntax WithValue(ShellWordSyntax? value) => Update(NameToken, EqualsToken, value);
+    public ShellAssignmentSyntax WithValue(ShellWordSyntax? value) => Update(NameToken, NameParts, EqualsToken, value);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        2 => GetRed(ref _value, 2),
+        1 => GetRed(ref _nameParts, 1),
+        3 => GetRed(ref _value, 3),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        2 => _value,
+        1 => _nameParts,
+        3 => _value,
         _ => null,
     };
 
@@ -10826,6 +10976,7 @@ public sealed partial class ShellQuotedStringSyntax : ShellWordPartSyntax
 
 public sealed partial class ShellRawExpressionSyntax : ShellExpressionSyntax
 {
+    private SyntaxNode? _textParts;
 
     internal ShellRawExpressionSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
@@ -10834,25 +10985,32 @@ public sealed partial class ShellRawExpressionSyntax : ShellExpressionSyntax
 
     public SyntaxToken TextToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
+    public SyntaxList<ShellWordPartSyntax> TextParts => new(GetRed(ref _textParts, 1));
+
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public ShellRawExpressionSyntax Update(SyntaxToken textToken)
+    public ShellRawExpressionSyntax Update(SyntaxToken textToken, SyntaxList<ShellWordPartSyntax> textParts)
     {
-        if (textToken.Node == Green.GetSlot(0))
+        if (textToken.Node == Green.GetSlot(0) && textParts.Green == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.ShellRawExpression(textToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.ShellRawExpression(textToken, textParts).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="textToken"/> in place of its <see cref="TextToken"/>.</summary>
-    public ShellRawExpressionSyntax WithTextToken(SyntaxToken textToken) => Update(textToken);
+    public ShellRawExpressionSyntax WithTextToken(SyntaxToken textToken) => Update(textToken, TextParts);
+
+    /// <summary>Returns this node with <paramref name="textParts"/> in place of its <see cref="TextParts"/>.</summary>
+    public ShellRawExpressionSyntax WithTextParts(SyntaxList<ShellWordPartSyntax> textParts) => Update(TextToken, textParts);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
+        1 => GetRed(ref _textParts, 1),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
+        1 => _textParts,
         _ => null,
     };
 
@@ -11159,6 +11317,7 @@ public sealed partial class ShellUnaryExpressionSyntax : ShellExpressionSyntax
 
 public sealed partial class ShellVariableReferenceSyntax : ShellWordPartSyntax
 {
+    private SyntaxNode? _nameParts;
 
     internal ShellVariableReferenceSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
@@ -11171,36 +11330,43 @@ public sealed partial class ShellVariableReferenceSyntax : ShellWordPartSyntax
 
     public SyntaxToken NameToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
-    public SyntaxToken CloseBraceToken => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
+    public SyntaxList<ShellWordPartSyntax> NameParts => new(GetRed(ref _nameParts, 3));
+
+    public SyntaxToken CloseBraceToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public ShellVariableReferenceSyntax Update(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxToken closeBraceToken)
+    public ShellVariableReferenceSyntax Update(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken closeBraceToken)
     {
-        if (introducerToken.Node == Green.GetSlot(0) && openBraceToken.Node == Green.GetSlot(1) && nameToken.Node == Green.GetSlot(2) && closeBraceToken.Node == Green.GetSlot(3))
+        if (introducerToken.Node == Green.GetSlot(0) && openBraceToken.Node == Green.GetSlot(1) && nameToken.Node == Green.GetSlot(2) && nameParts.Green == Green.GetSlot(3) && closeBraceToken.Node == Green.GetSlot(4))
             return this;
 
-        return SyntaxFactory.ShellVariableReference(introducerToken, openBraceToken, nameToken, closeBraceToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.ShellVariableReference(introducerToken, openBraceToken, nameToken, nameParts, closeBraceToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="introducerToken"/> in place of its <see cref="IntroducerToken"/>.</summary>
-    public ShellVariableReferenceSyntax WithIntroducerToken(SyntaxToken introducerToken) => Update(introducerToken, OpenBraceToken, NameToken, CloseBraceToken);
+    public ShellVariableReferenceSyntax WithIntroducerToken(SyntaxToken introducerToken) => Update(introducerToken, OpenBraceToken, NameToken, NameParts, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="openBraceToken"/> in place of its <see cref="OpenBraceToken"/>.</summary>
-    public ShellVariableReferenceSyntax WithOpenBraceToken(SyntaxToken openBraceToken) => Update(IntroducerToken, openBraceToken, NameToken, CloseBraceToken);
+    public ShellVariableReferenceSyntax WithOpenBraceToken(SyntaxToken openBraceToken) => Update(IntroducerToken, openBraceToken, NameToken, NameParts, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public ShellVariableReferenceSyntax WithNameToken(SyntaxToken nameToken) => Update(IntroducerToken, OpenBraceToken, nameToken, CloseBraceToken);
+    public ShellVariableReferenceSyntax WithNameToken(SyntaxToken nameToken) => Update(IntroducerToken, OpenBraceToken, nameToken, NameParts, CloseBraceToken);
+
+    /// <summary>Returns this node with <paramref name="nameParts"/> in place of its <see cref="NameParts"/>.</summary>
+    public ShellVariableReferenceSyntax WithNameParts(SyntaxList<ShellWordPartSyntax> nameParts) => Update(IntroducerToken, OpenBraceToken, NameToken, nameParts, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="closeBraceToken"/> in place of its <see cref="CloseBraceToken"/>.</summary>
-    public ShellVariableReferenceSyntax WithCloseBraceToken(SyntaxToken closeBraceToken) => Update(IntroducerToken, OpenBraceToken, NameToken, closeBraceToken);
+    public ShellVariableReferenceSyntax WithCloseBraceToken(SyntaxToken closeBraceToken) => Update(IntroducerToken, OpenBraceToken, NameToken, NameParts, closeBraceToken);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
+        3 => GetRed(ref _nameParts, 3),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
+        3 => _nameParts,
         _ => null,
     };
 
@@ -11781,21 +11947,21 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.NameToken), VisitToken(node.EqualsToken), VisitToken(node.OpenParenToken), VisitList(node.Elements), VisitToken(node.CloseParenToken));
+        return node.Update(VisitToken(node.NameToken), VisitList(node.NameParts), VisitToken(node.EqualsToken), VisitToken(node.OpenParenToken), VisitList(node.Elements), VisitToken(node.CloseParenToken));
     }
 
     public override SyntaxNode? VisitCaseClause(PosixCaseClauseSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.OpenParenToken), VisitList(node.Patterns), VisitToken(node.CloseParenToken), (ShellStatementListSyntax?)Visit(node.Body) ?? node.Body, VisitToken(node.TerminatorToken));
+        return node.Update(VisitToken(node.OpenParenToken), VisitList(node.Patterns), VisitToken(node.CloseParenToken), (ShellStatementListSyntax?)Visit(node.Body) ?? node.Body, VisitToken(node.TerminatorToken), VisitList(node.HereDocuments));
     }
 
     public override SyntaxNode? VisitCaseStatement(PosixCaseStatementSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.CaseKeyword), (ShellWordSyntax?)Visit(node.Subject) ?? node.Subject, VisitToken(node.SubjectTerminatorToken), VisitToken(node.InKeyword), VisitList(node.Clauses), VisitToken(node.EsacKeyword));
+        return node.Update(VisitToken(node.CaseKeyword), (ShellWordSyntax?)Visit(node.Subject) ?? node.Subject, VisitToken(node.SubjectTerminatorToken), VisitToken(node.InKeyword), VisitList(node.HereDocuments), VisitList(node.Clauses), VisitToken(node.EsacKeyword));
     }
 
     public override SyntaxNode? VisitCompoundStatement(PosixCompoundStatementSyntax node)
@@ -11830,21 +11996,21 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.Keyword), VisitToken(node.VariableToken), VisitList(node.AdditionalVariableTokens), VisitToken(node.InKeyword), VisitList(node.Items), VisitToken(node.ListTerminatorToken), VisitToken(node.DoKeyword), (ShellStatementListSyntax?)Visit(node.Body) ?? node.Body, VisitToken(node.DoneKeyword));
+        return node.Update(VisitToken(node.Keyword), VisitToken(node.VariableToken), VisitList(node.AdditionalVariableTokens), VisitToken(node.InKeyword), VisitList(node.Items), VisitToken(node.ListTerminatorToken), VisitList(node.HereDocuments), VisitToken(node.DoKeyword), (ShellStatementListSyntax?)Visit(node.Body) ?? node.Body, VisitToken(node.DoneKeyword));
     }
 
     public override SyntaxNode? VisitFunctionDefinition(PosixFunctionDefinitionSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.FunctionKeyword), VisitToken(node.NameToken), VisitToken(node.OpenParenToken), VisitToken(node.CloseParenToken), (ShellStatementSyntax?)Visit(node.Body) ?? node.Body);
+        return node.Update(VisitToken(node.FunctionKeyword), VisitToken(node.NameToken), VisitList(node.NameParts), VisitToken(node.OpenParenToken), VisitToken(node.CloseParenToken), VisitList(node.HereDocuments), (ShellStatementSyntax?)Visit(node.Body) ?? node.Body);
     }
 
     public override SyntaxNode? VisitHereDocument(PosixHereDocumentSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.BodyToken), VisitToken(node.DelimiterToken));
+        return node.Update(VisitToken(node.BodyToken), VisitList(node.BodyParts), VisitToken(node.DelimiterToken));
     }
 
     public override SyntaxNode? VisitIfStatement(PosixIfStatementSyntax node)
@@ -11858,7 +12024,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.Keyword), VisitToken(node.NameToken), (ShellStatementSyntax?)Visit(node.Statement) ?? node.Statement);
+        return node.Update(VisitToken(node.Keyword), VisitList(node.OptionTokens), VisitToken(node.NameToken), (ShellStatementSyntax?)Visit(node.Statement) ?? node.Statement);
     }
 
     public override SyntaxNode? VisitProcessSubstitution(PosixProcessSubstitutionSyntax node)
@@ -12222,7 +12388,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.NameToken), VisitToken(node.EqualsToken), node.Value is null ? null : (ShellWordSyntax?)Visit(node.Value));
+        return node.Update(VisitToken(node.NameToken), VisitList(node.NameParts), VisitToken(node.EqualsToken), node.Value is null ? null : (ShellWordSyntax?)Visit(node.Value));
     }
 
     public override SyntaxNode? VisitBinaryExpression(ShellBinaryExpressionSyntax node)
@@ -12320,7 +12486,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.TextToken));
+        return node.Update(VisitToken(node.TextToken), VisitList(node.TextParts));
     }
 
     public override SyntaxNode? VisitRedirection(ShellRedirectionSyntax node)
@@ -12362,7 +12528,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.IntroducerToken), VisitToken(node.OpenBraceToken), VisitToken(node.NameToken), VisitToken(node.CloseBraceToken));
+        return node.Update(VisitToken(node.IntroducerToken), VisitToken(node.OpenBraceToken), VisitToken(node.NameToken), VisitList(node.NameParts), VisitToken(node.CloseBraceToken));
     }
 
     public override SyntaxNode? VisitWord(ShellWordSyntax node)
@@ -12438,16 +12604,16 @@ public static partial class SyntaxFactory
         => (PosixArithmeticExpansionSyntax)new Syntax.InternalSyntax.PosixArithmeticExpansionSyntax(Required(openToken), expression.Green, Required(closeToken)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixArrayAssignmentSyntax"/> from its parts.</summary>
-    public static PosixArrayAssignmentSyntax PosixArrayAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
-        => (PosixArrayAssignmentSyntax)new Syntax.InternalSyntax.PosixArrayAssignmentSyntax(Required(nameToken), Required(equalsToken), Required(openParenToken), elements.Green, Required(closeParenToken)).CreateRed();
+    public static PosixArrayAssignmentSyntax PosixArrayAssignment(SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
+        => (PosixArrayAssignmentSyntax)new Syntax.InternalSyntax.PosixArrayAssignmentSyntax(Required(nameToken), nameParts.Green, Required(equalsToken), Required(openParenToken), elements.Green, Required(closeParenToken)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixCaseClauseSyntax"/> from its parts.</summary>
-    public static PosixCaseClauseSyntax PosixCaseClause(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken)
-        => (PosixCaseClauseSyntax)new Syntax.InternalSyntax.PosixCaseClauseSyntax(openParenToken.Node, patterns.Green, Required(closeParenToken), body.Green, terminatorToken.Node).CreateRed();
+    public static PosixCaseClauseSyntax PosixCaseClause(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments)
+        => (PosixCaseClauseSyntax)new Syntax.InternalSyntax.PosixCaseClauseSyntax(openParenToken.Node, patterns.Green, Required(closeParenToken), body.Green, terminatorToken.Node, hereDocuments.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PosixCaseStatementSyntax"/> from its parts.</summary>
-    public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
-        => (PosixCaseStatementSyntax)new Syntax.InternalSyntax.PosixCaseStatementSyntax(Required(caseKeyword), subject.Green, subjectTerminatorToken.Node, Required(inKeyword), clauses.Green, Required(esacKeyword)).CreateRed();
+    public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixHereDocumentSyntax> hereDocuments, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
+        => (PosixCaseStatementSyntax)new Syntax.InternalSyntax.PosixCaseStatementSyntax(Required(caseKeyword), subject.Green, subjectTerminatorToken.Node, Required(inKeyword), hereDocuments.Green, clauses.Green, Required(esacKeyword)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixCompoundStatementSyntax"/> from its parts.</summary>
     public static PosixCompoundStatementSyntax PosixCompoundStatement(SyntaxKind kind, SyntaxToken openToken, ShellStatementListSyntax statements, SyntaxToken closeToken)
@@ -12466,24 +12632,24 @@ public static partial class SyntaxFactory
         => (PosixElseClauseSyntax)new Syntax.InternalSyntax.PosixElseClauseSyntax(Required(elseKeyword), body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PosixForStatementSyntax"/> from its parts.</summary>
-    public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
-        => (PosixForStatementSyntax)new Syntax.InternalSyntax.PosixForStatementSyntax(kind, Required(keyword), Required(variableToken), additionalVariableTokens.Node, inKeyword.Node, items.Green, listTerminatorToken.Node, Required(doKeyword), body.Green, Required(doneKeyword)).CreateRed();
+    public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
+        => (PosixForStatementSyntax)new Syntax.InternalSyntax.PosixForStatementSyntax(kind, Required(keyword), Required(variableToken), additionalVariableTokens.Node, inKeyword.Node, items.Green, listTerminatorToken.Node, hereDocuments.Green, Required(doKeyword), body.Green, Required(doneKeyword)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixFunctionDefinitionSyntax"/> from its parts.</summary>
-    public static PosixFunctionDefinitionSyntax PosixFunctionDefinition(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxToken openParenToken, SyntaxToken closeParenToken, ShellStatementSyntax body)
-        => (PosixFunctionDefinitionSyntax)new Syntax.InternalSyntax.PosixFunctionDefinitionSyntax(functionKeyword.Node, Required(nameToken), openParenToken.Node, closeParenToken.Node, body.Green).CreateRed();
+    public static PosixFunctionDefinitionSyntax PosixFunctionDefinition(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken openParenToken, SyntaxToken closeParenToken, SyntaxList<PosixHereDocumentSyntax> hereDocuments, ShellStatementSyntax body)
+        => (PosixFunctionDefinitionSyntax)new Syntax.InternalSyntax.PosixFunctionDefinitionSyntax(functionKeyword.Node, Required(nameToken), nameParts.Green, openParenToken.Node, closeParenToken.Node, hereDocuments.Green, body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PosixHereDocumentSyntax"/> from its parts.</summary>
-    public static PosixHereDocumentSyntax PosixHereDocument(SyntaxToken bodyToken, SyntaxToken delimiterToken)
-        => (PosixHereDocumentSyntax)new Syntax.InternalSyntax.PosixHereDocumentSyntax(Required(bodyToken), Required(delimiterToken)).CreateRed();
+    public static PosixHereDocumentSyntax PosixHereDocument(SyntaxToken bodyToken, SyntaxList<ShellWordPartSyntax> bodyParts, SyntaxToken delimiterToken)
+        => (PosixHereDocumentSyntax)new Syntax.InternalSyntax.PosixHereDocumentSyntax(Required(bodyToken), bodyParts.Green, Required(delimiterToken)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixIfStatementSyntax"/> from its parts.</summary>
     public static PosixIfStatementSyntax PosixIfStatement(SyntaxToken ifKeyword, ShellStatementListSyntax condition, SyntaxToken thenKeyword, ShellStatementListSyntax body, SyntaxList<PosixElifClauseSyntax> elifClauses, PosixElseClauseSyntax? elseClause, SyntaxToken fiKeyword)
         => (PosixIfStatementSyntax)new Syntax.InternalSyntax.PosixIfStatementSyntax(Required(ifKeyword), condition.Green, Required(thenKeyword), body.Green, elifClauses.Green, elseClause?.Green, Required(fiKeyword)).CreateRed();
 
     /// <summary>Builds a <see cref="PosixPrefixedStatementSyntax"/> from its parts.</summary>
-    public static PosixPrefixedStatementSyntax PosixPrefixedStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken nameToken, ShellStatementSyntax statement)
-        => (PosixPrefixedStatementSyntax)new Syntax.InternalSyntax.PosixPrefixedStatementSyntax(kind, Required(keyword), nameToken.Node, statement.Green).CreateRed();
+    public static PosixPrefixedStatementSyntax PosixPrefixedStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxTokenList optionTokens, SyntaxToken nameToken, ShellStatementSyntax statement)
+        => (PosixPrefixedStatementSyntax)new Syntax.InternalSyntax.PosixPrefixedStatementSyntax(kind, Required(keyword), optionTokens.Node, nameToken.Node, statement.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PosixProcessSubstitutionSyntax"/> from its parts.</summary>
     public static PosixProcessSubstitutionSyntax PosixProcessSubstitution(SyntaxToken openToken, ShellStatementListSyntax statements, SyntaxToken closeToken)
@@ -12690,8 +12856,8 @@ public static partial class SyntaxFactory
         => (PowerShellWhileStatementSyntax)new Syntax.InternalSyntax.PowerShellWhileStatementSyntax(Required(whileKeyword), Required(openParenToken), condition.Green, Required(closeParenToken), body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="ShellAssignmentSyntax"/> from its parts.</summary>
-    public static ShellAssignmentSyntax ShellAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
-        => (ShellAssignmentSyntax)new Syntax.InternalSyntax.ShellAssignmentSyntax(Required(nameToken), Required(equalsToken), value?.Green).CreateRed();
+    public static ShellAssignmentSyntax ShellAssignment(SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken equalsToken, ShellWordSyntax? value)
+        => (ShellAssignmentSyntax)new Syntax.InternalSyntax.ShellAssignmentSyntax(Required(nameToken), nameParts.Green, Required(equalsToken), value?.Green).CreateRed();
 
     /// <summary>Builds a <see cref="ShellBinaryExpressionSyntax"/> from its parts.</summary>
     public static ShellBinaryExpressionSyntax ShellBinaryExpression(ShellExpressionSyntax left, SyntaxToken operatorToken, ShellExpressionSyntax right)
@@ -12750,8 +12916,8 @@ public static partial class SyntaxFactory
         => (ShellQuotedStringSyntax)new Syntax.InternalSyntax.ShellQuotedStringSyntax(Required(openQuoteToken), parts.Green, Required(closeQuoteToken)).CreateRed();
 
     /// <summary>Builds a <see cref="ShellRawExpressionSyntax"/> from its parts.</summary>
-    public static ShellRawExpressionSyntax ShellRawExpression(SyntaxToken textToken)
-        => (ShellRawExpressionSyntax)new Syntax.InternalSyntax.ShellRawExpressionSyntax(Required(textToken)).CreateRed();
+    public static ShellRawExpressionSyntax ShellRawExpression(SyntaxToken textToken, SyntaxList<ShellWordPartSyntax> textParts)
+        => (ShellRawExpressionSyntax)new Syntax.InternalSyntax.ShellRawExpressionSyntax(Required(textToken), textParts.Green).CreateRed();
 
     /// <summary>Builds a <see cref="ShellRedirectionSyntax"/> from its parts.</summary>
     public static ShellRedirectionSyntax ShellRedirection(SyntaxToken ioNumberToken, SyntaxToken operatorToken, ShellWordSyntax? target)
@@ -12774,8 +12940,8 @@ public static partial class SyntaxFactory
         => (ShellUnaryExpressionSyntax)new Syntax.InternalSyntax.ShellUnaryExpressionSyntax(kind, prefixOperatorToken.Node, operand.Green, postfixOperatorToken.Node).CreateRed();
 
     /// <summary>Builds a <see cref="ShellVariableReferenceSyntax"/> from its parts.</summary>
-    public static ShellVariableReferenceSyntax ShellVariableReference(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxToken closeBraceToken)
-        => (ShellVariableReferenceSyntax)new Syntax.InternalSyntax.ShellVariableReferenceSyntax(Required(introducerToken), openBraceToken.Node, Required(nameToken), closeBraceToken.Node).CreateRed();
+    public static ShellVariableReferenceSyntax ShellVariableReference(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxList<ShellWordPartSyntax> nameParts, SyntaxToken closeBraceToken)
+        => (ShellVariableReferenceSyntax)new Syntax.InternalSyntax.ShellVariableReferenceSyntax(Required(introducerToken), openBraceToken.Node, Required(nameToken), nameParts.Green, closeBraceToken.Node).CreateRed();
 
     /// <summary>Builds a <see cref="ShellWordSyntax"/> from its parts.</summary>
     public static ShellWordSyntax ShellWord(SyntaxList<ShellWordPartSyntax> parts)

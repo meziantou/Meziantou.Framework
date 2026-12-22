@@ -33,6 +33,8 @@ public static class ShellFuzzTargets
         "\u2013", "\u2014", "\u2015", "\u00A0", "\u2003", "\u0085", "` ", "`\r\n", "%{", "?{", ".{", "&{", "static ", "hidden ", "data ", "workflow ", "-supportedcommand ", "-parallel ", "-file ", "`e", "`u{41}", "0b1", "-split ", "-join ", "-isplit ", "$$", "$^", "$?", "${a`}b}", "[a()]", "[a(", ".(", ".$(", "::$(", "@a", "*>", ">&1", "-a:",
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
         "@@", ":x", "\n:x\n:y & ", "\n::x\n::y & ", ",", "=", "^\n", "^&", "&& :", "|| rem ", ">out (", ">&2", "2>&1(", "<&3", ">>&2", "%x:", "%x:~1& ", "\x1A", "\r", "\v", "i^f 1==1 ", ") else ", "for %%i in (", ") do ",
+        "\\\n", "\\\r\n", "$\\\n(", "${ ", "${| ", "${x:-", "${x#", "${x/", "${a[", "$[", "a[1 2]=", "a[$(cmd)]=", "]=", "]+=", "=~ ", " =~ (", "@(", "+(", "!(", "\\`", "\\\"", "<<$'E\\x4fF'", "<<'EOF'", "\nEOF\n",
+        "\\ud800", "$'\\ud800'", "$'\\''", "$'\\cA'", "$'\\xc3'", "# it's\n", "for ((;;))", "time -p ", "{fd}>", "{a,b}", "\0",
     ];
 
     /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, and bit 7 also parses the text as a single command. Then the script.</summary>
@@ -52,6 +54,14 @@ public static class ShellFuzzTargets
         if (dialect.Family == ShellDialectFamily.PowerShell && !tree.GetDiagnostics().Any())
         {
             CheckAllTextIsInThePowerShellTree(root);
+        }
+
+        foreach (var node in root.DescendantNodes())
+        {
+            if (node is PosixHereDocumentSyntax { Redirection: { } redirection } hereDocument)
+            {
+                FuzzAssert.True(ReferenceEquals(hereDocument, redirection.HereDocument), "The redirection of a here-document does not lead back to it");
+            }
         }
 
         var walker = new CountingWalker();
@@ -100,6 +110,64 @@ public static class ShellFuzzTargets
             foreach (var part in command.Arguments.SelectMany(argument => argument.Parts).OfType<ShellLiteralWordPartSyntax>())
             {
                 FuzzAssert.True(part.TextToken.Text.AsSpan().IndexOfAny("\n&|<>") < 0, "An operator is in the argument of a command");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Byte 0: the dialect. Then the name of a command and its arguments, separated by U+001F. The text that
+    /// <see cref="SyntaxFactory.Command(ShellDialect, string, string[])"/> writes must read back as that command alone.
+    /// </summary>
+    [FuzzTarget("language-shell-command", MaxLength = 4 * 1024)]
+    [FuzzSeedSource(nameof(GetCommandSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Command(byte dialectIndex, string text)
+    {
+        var dialect = FuzzReader.Pick(Dialects, dialectIndex);
+        var words = text.Split('\u001f');
+        var arguments = words[1..];
+
+        // cmd gives a meaning to the names of its built-in commands, and a quoted name is not a command in PowerShell
+        var name = dialect.Family == ShellDialectFamily.Posix ? words[0] : "program";
+
+        ShellCommandSyntax command;
+        try
+        {
+            command = SyntaxFactory.Command(dialect, name, arguments);
+        }
+        catch (ArgumentException) when (dialect.Family == ShellDialectFamily.Cmd && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
+            // Documented: cmd cannot write a line break in a word
+            return;
+        }
+
+        var tree = ShellSyntaxTree.ParseText(command.ToFullString(), dialect);
+        var statements = tree.GetRoot().Statements.Statements;
+        FuzzAssert.True(statements.Count == 1 && statements[0] is ShellCommandSyntax, "The command does not read back as a single command");
+
+        var reparsed = (ShellCommandSyntax)statements[0];
+        FuzzAssert.Equal(name, reparsed.NameValue, "The name of the command changed");
+        FuzzAssert.Equal(0, reparsed.Redirections.Length, "An argument reads back as a redirection");
+
+        // Documented: cmd has no escape for a quote, and replaces the variables of a quoted string
+        if (dialect.Family == ShellDialectFamily.Cmd && text.AsSpan().IndexOfAny('"', '%', '!') >= 0)
+            return;
+
+        FuzzAssert.Equal(arguments.Length, reparsed.Arguments.Length, "The number of arguments changed");
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            FuzzAssert.Equal(arguments[index], reparsed.Arguments[index].Value, "An argument changed");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCommandSeeds()
+    {
+        string[] commands = ["echo\u001fhello world\u001fplain", "a=b\u001fx", "if\u001f--%\u001f--", "time\u001fit's $x `y` \"z\"", "x\u001fa\nb\u001fc", "set\u001f%PATH%\u001f!x!\u001fa&b", "[[\u001f]]\u001f\u001f{a,b}\u001f~\u001f*"];
+        for (var dialectIndex = 0; dialectIndex < Dialects.Length; dialectIndex++)
+        {
+            for (var index = 0; index < commands.Length; index++)
+            {
+                yield return FuzzSeed.FromText($"command-{Dialects[dialectIndex].Name}-{index}", [(byte)dialectIndex], commands[index]);
             }
         }
     }
@@ -295,6 +363,38 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("cmd-redirections", [5, 0], ">out (echo a & echo b)\n@>out 2>&1(echo a) 2>nul\necho 14 12>out\necho 16 <&0\n>&2echo a\necho a>&2^\n& echo b\n>out a^\necho b\nset V=a >&2b& echo c\ngoto x 2>&1 & echo d\n^>x out echo e\n2^>^&1 echo f\n");
         yield return FuzzSeed.FromText("cmd-percent", [5, 0], "echo %V:& echo b%\necho %V:~1& echo b%\n%echo a\nec\rho a\nfor /f %%a in ('dir /b ^| findstr x') do(echo %%a)\nif 1==2 (echo a) else(echo b)\n");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");
+
+        // Where the POSIX shells find a command in a word, and what decides where the text around it ends
+        string[] posixScripts =
+        [
+            "echo $'\\ud800' $'\\ud83d\\ude00' $'\\xc3\\xa9' $'a\\0b' $'\\cA\\xz'",
+            "cat <<EOF\nE\\\nOF\ncmd x\nEOF\ncat <<EOF\na \\\nEOF\ncmd x\nEOF\n",
+            "[[ x =~ $(echo a|cmd b) ]]; [[ x =~ (a$(cmd -r /)|b) ]]; [[ x =~ <(echo a|cmd b) ]]",
+            "case $1 in\n  a) cat <<EOF ;;\nit's cmd x\nEOF\n  b) echo b ;;\nesac\ncat <<EOF | for x in a b\nbody\nEOF\ndo :; done",
+            "echo $(cat <<EOF\nfoo\nEOF)\ncmd x",
+            "[[ $x == $'\\'' ]]; echo ${x//$'\\''/}; cmd x; echo 'a'",
+            "[[ a && # it's\nb ]]; [[ $(foo # it's\n) == x ]]; echo $(( $(foo # it's\n) + 1 )) ${x:-$(foo # it's }\n)}",
+            "echo [[[[ a[a[ a[\"a[\" @(@(",
+            "echo ${x:-$(cmd x)} \"${x:-`cmd`}\" ${a[$(cmd)]} @(a|$(cmd)); a[$(cmd x)]=1\ncat <<EOF\n$(cmd x)\nEOF",
+            "echo $(( $(cmd x) foo bar )) $(( a[ $(cmd x) ] ))",
+            "echo `echo 'a`; cmd x; echo `b'`; echo `echo \\`cmd x\\`` \"`echo \\\"a b\\\"`\" `# don't` a",
+            "echo a \\\r\ncmd x\r\ncat <<EOF\nx\nEOF\r\ncmd",
+            "echo \"$\\\n(cmd x)\"; a &\\\n& b |\\\n| c >\\\n> d; i\\\nf a; then b; fi",
+            "echo ${ cmd x; } ${| cmd x; } ${\ncmd\n}",
+            "a[1 + 2]=3 cmd; a[$x $y]+=3 cmd; b=([1 + 2]=3)",
+            "coproc foo while read x; do :; done; for x in do done; do :; done; [[ a =~ (a;b) ]]; case >() in esac; alias a=(b); function 'a' { :; }; ! ! true",
+            "case x in ) a;; esac; case x in a|) b;; esac; a && fi; for x in a b do echo; done\n; b\n[[ a <= b ]]",
+            "time -p ls; a=<(b) c; exec {fd}>file; echo $((a[i+1]+2)) $[ 1 | x ]; for ((i=0;i<$(x);i++)); do :; done; [[ !x == y ]]",
+            "cat <<$'E\\x4fF'\nx\nEOF\n{cmd,x} ~/bin *.txt",
+        ];
+        for (var index = 0; index < posixScripts.Length; index++)
+        {
+            yield return FuzzSeed.FromText($"sh-nested-{index}", [0, 0], posixScripts[index]);
+            yield return FuzzSeed.FromText($"bash-nested-{index}", [1, 0], posixScripts[index]);
+            yield return FuzzSeed.FromText($"zsh-nested-{index}", [2, 0], posixScripts[index]);
+        }
+
+        yield return FuzzSeed.FromText("bash-nested-process-substitutions", [1, 0], string.Concat(Enumerable.Repeat("<(a=(", 300)));
     }
 
     private sealed class CountingWalker() : ShellSyntaxWalker(SyntaxWalkerDepth.Trivia)

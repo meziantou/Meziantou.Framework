@@ -68,11 +68,14 @@ dialect; the message says what was found.
 | `SHELL0003` | An unterminated string |
 | `SHELL0004` | A redirection with no target |
 | `SHELL0005`–`SHELL0007`, `SHELL0010` | An unterminated `${`, `$(` or backquote, `$((` or `((`, `[[` |
-| `SHELL0008`, `SHELL0009` | A missing `)` or `}` |
-| `SHELL0011` | A here-document with no closing delimiter, a warning because the shells read it to the end of the input |
+| `SHELL0008`, `SHELL0009` | A missing `)`, `}` or `]`, a `case` clause without a pattern |
+| `SHELL0011` | A here-document with no closing delimiter, or closed by the end of the substitution that holds it, a warning because the shells read it to the end of the input |
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, a warning because the shell only rejects it when it runs it, or a `for (( ))` header that does not have three expressions |
+| `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux, a warning |
+| `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it |
 | `SHELL0020`–`SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
 | `SHELL0028`–`SHELL0030` | PowerShell: rejected or repeated redirections; repeated hash keys, `default` clauses, named blocks and `param` blocks; invalid `` `u{…} `` escapes and unbalanced parentheses in the `$( )` of a string |
 | `SHELL0040`, `SHELL0041` | cmd: an incomplete `if` condition, a missing comparison operator |
@@ -209,6 +212,9 @@ var command = SyntaxFactory.Command(ShellDialect.Bash, "echo", "two words", "pla
 Assert.Equal("echo 'two words' plain", command.ToFullString());
 ```
 <!-- endref -->
+
+`Command` also quotes a name that the shell would not read as the name of a command, such as `if` or `a=b`. Cmd cannot
+write every value: a line break throws an `ArgumentException`, and the `%` and `!` of a value can still be replaced.
 
 ## Visitors and rewriters
 

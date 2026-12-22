@@ -37,10 +37,14 @@ public static partial class SyntaxFactory
 
     /// <summary>Creates comment trivia, adding the dialect's comment marker when <paramref name="text"/> omits it.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> holds a line break, which would end the comment.</exception>
     public static SyntaxTrivia Comment(string text, ShellDialect dialect)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(dialect);
+
+        if (HasLineBreak(text))
+            throw new ArgumentException("A comment cannot hold a line break: the text after it would be a command.", nameof(text));
 
         var marker = dialect.Family == ShellDialectFamily.Cmd ? "::" : "#";
         var content = text.StartsWith(marker, StringComparison.Ordinal) ? text : marker + " " + text;
@@ -80,7 +84,12 @@ public static partial class SyntaxFactory
     /// Creates a word holding <paramref name="text"/>, quoting it for <paramref name="dialect"/> only when the text
     /// would otherwise be split, expanded, or globbed.
     /// </summary>
+    /// <remarks>
+    /// The word is an argument. Some words mean something else as the name of a command, such as <c>if</c> or <c>a=b</c>;
+    /// <see cref="Command(ShellDialect, string, string[])"/> also quotes these.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and <paramref name="text"/> holds a line break.</exception>
     public static ShellWordSyntax Word(string text, ShellDialect dialect)
         => RequiresQuoting(text, dialect) ? Word(QuotedString(text, dialect)) : Word(Literal(text));
 
@@ -88,14 +97,22 @@ public static partial class SyntaxFactory
     /// <remarks>
     /// The returned node's <c>Value</c> is always <paramref name="value"/>. For the POSIX and PowerShell families the
     /// text also reads back as <paramref name="value"/> when parsed again. Cmd has no escape for a quote inside a
-    /// quoted string and no way to carry a line break in a word, so a value holding either cannot be written as cmd
-    /// text that parses back to it.
+    /// quoted string, so a value holding one cannot be written as cmd text that parses back to it. It also replaces the
+    /// variables inside the quotes, and nothing prevents it both in a batch file and on the command line: a value holding
+    /// <c>%</c>, or <c>!</c> when the delayed expansion is enabled, can reach the command as another one.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="dialect"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="dialect"/> is cmd, and <paramref name="value"/> holds a line break. Cmd has no way to write one in a
+    /// word: it would run the text after it as a command.
+    /// </exception>
     public static ShellQuotedStringSyntax QuotedString(string value, ShellDialect dialect)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(dialect);
+
+        if (dialect.Family == ShellDialectFamily.Cmd && HasLineBreak(value))
+            throw new ArgumentException("Cmd has no way to write a line break in a word: it would run the text after it as a command.", nameof(value));
 
         return dialect.Family switch
         {
@@ -136,14 +153,24 @@ public static partial class SyntaxFactory
     }
 
     /// <summary>Creates a command whose name and arguments are quoted for <paramref name="dialect"/> as needed.</summary>
+    /// <remarks>
+    /// The name is also quoted when the shell would not read it as the name of a command, such as <c>if</c> or <c>a=b</c>. In
+    /// cmd, the names of the built-in commands stay unquoted, because <c>"set"</c> runs a program instead: cmd gives the
+    /// arguments of <c>set</c>, <c>call</c>, <c>rem</c> or <c>goto</c> a meaning of their own. In PowerShell, a quoted name is
+    /// a string and not a command: a name that needs quotes also needs the <c>&amp;</c> operator in front of it, which
+    /// <see cref="Command(ShellWordSyntax, ShellWordSyntax[])"/> can write.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="dialect"/> is cmd, and the name or an argument holds a line break.</exception>
     public static ShellCommandSyntax Command(ShellDialect dialect, string name, params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        return Command(Word(name, dialect), [.. arguments.Select(argument => Word(argument, dialect))]);
+        var nameWord = IsSpecialAsCommandName(name, dialect) ? Word(QuotedString(name, dialect)) : Word(name, dialect);
+
+        return Command(nameWord, [.. arguments.Select(argument => Word(argument, dialect))]);
     }
 
     /// <summary>Creates a command from existing words, separated by single spaces.</summary>
@@ -232,6 +259,16 @@ public static partial class SyntaxFactory
         if (dialect.Family == ShellDialectFamily.PowerShell && (text is "--" or "--%" || text[0] == '@'))
             return true;
 
+        // PowerShell splits what looks like a parameter at a dot or a colon: `-a.b` is the two arguments `-a` and `.b`.
+        if (dialect.Family == ShellDialectFamily.PowerShell
+            && text.Length > 1
+            && Green.PowerShellLexer.IsDash(text[0])
+            && (char.IsLetter(text[1]) || text[1] is '_')
+            && (text.Contains('.', StringComparison.Ordinal) || text.Contains(":@", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
         foreach (var character in text)
         {
             if (char.IsWhiteSpace(character))
@@ -239,7 +276,7 @@ public static partial class SyntaxFactory
 
             var isSpecial = dialect.Family switch
             {
-                ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"',
+                ShellDialectFamily.Cmd => character is '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '"' or '\0',
 
                 // PowerShell reads the typographic quotes U+2018 to U+201E as quotes too, even in the middle of a bare
                 // word, and a comma builds an array.
@@ -254,9 +291,31 @@ public static partial class SyntaxFactory
         return false;
     }
 
+    /// <summary>Returns whether the shell reads <paramref name="name"/> as something else than a command in front of its arguments.</summary>
+    private static bool IsSpecialAsCommandName(string name, ShellDialect dialect) => dialect.Family switch
+    {
+        // An assignment, or a reserved word. The quotes remove that meaning.
+        ShellDialectFamily.Posix => name.Contains('=', StringComparison.Ordinal) || name switch
+        {
+            "if" or "then" or "elif" or "else" or "fi" or "for" or "while" or "until" or "do" or "done" or "case" or "esac" or "in" => true,
+            "function" or "select" or "time" or "coproc" => dialect != ShellDialect.Sh,
+            "foreach" or "repeat" or "end" or "nocorrect" => dialect == ShellDialect.Zsh,
+            _ => false,
+        },
+
+        // A statement, a label, the `@` that hides the command, or the characters that end the name.
+        ShellDialectFamily.Cmd => name is [':' or '@', ..]
+            || name.AsSpan().IndexOfAny("=,;/") >= 0
+            || name.Equals("if", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("for", StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
+
+    private static bool HasLineBreak(string text) => text.AsSpan().IndexOfAny('\r', '\n') >= 0;
+
     /// <summary>
     /// The characters that the POSIX and PowerShell families act on in a bare word. A NUL character splits a bare word in
-    /// two for PowerShell and for the parser; POSIX shells refuse to run a script that holds one at all.
+    /// two for PowerShell and for the parser, also in cmd; POSIX shells refuse to run a script that holds one at all.
     /// </summary>
     private static bool IsPosixOrPowerShellSpecial(char character)
         => character is '$' or '`' or '"' or '\'' or '\\' or '*' or '?' or '[' or ']' or '{' or '}' or '(' or ')'
@@ -359,12 +418,12 @@ public static partial class SyntaxFactory
     public static CmdSetStatementSyntax CmdSetStatement(SyntaxToken setKeyword, SyntaxToken switchToken, SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
         => CmdSetStatement(setKeyword, switchToken, nameToken, equalsToken, value, redirections: default);
 
-    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
+    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
         => PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken: default, inKeyword, clauses, esacKeyword);
 
-    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
+    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
         => PosixForStatement(kind, keyword, variableToken, additionalVariableTokens: default, inKeyword, items, listTerminatorToken, doKeyword, body, doneKeyword);
@@ -373,6 +432,58 @@ public static partial class SyntaxFactory
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static PowerShellSwitchClauseSyntax PowerShellSwitchClause(ShellSyntaxNode pattern, PowerShellScriptBlockSyntax body)
         => PowerShellSwitchClause(pattern, body, separatorToken: default);
+
+    // ---- The signatures from before a slot for nested commands, here-documents or options was added to these nodes ----
+
+    /// <inheritdoc cref="PosixArrayAssignment(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixArrayAssignmentSyntax PosixArrayAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, SyntaxToken openParenToken, SyntaxList<ShellWordSyntax> elements, SyntaxToken closeParenToken)
+        => PosixArrayAssignment(nameToken, nameParts: default, equalsToken, openParenToken, elements, closeParenToken);
+
+    /// <inheritdoc cref="PosixCaseClause(SyntaxToken, SeparatedSyntaxList{ShellWordSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken, SyntaxList{PosixHereDocumentSyntax})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixCaseClauseSyntax PosixCaseClause(SyntaxToken openParenToken, SeparatedSyntaxList<ShellWordSyntax> patterns, SyntaxToken closeParenToken, ShellStatementListSyntax body, SyntaxToken terminatorToken)
+        => PosixCaseClause(openParenToken, patterns, closeParenToken, body, terminatorToken, hereDocuments: default);
+
+    /// <inheritdoc cref="PosixCaseStatement(SyntaxToken, ShellWordSyntax, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxList{PosixCaseClauseSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixCaseStatementSyntax PosixCaseStatement(SyntaxToken caseKeyword, ShellWordSyntax subject, SyntaxToken subjectTerminatorToken, SyntaxToken inKeyword, SyntaxList<PosixCaseClauseSyntax> clauses, SyntaxToken esacKeyword)
+        => PosixCaseStatement(caseKeyword, subject, subjectTerminatorToken, inKeyword, hereDocuments: default, clauses, esacKeyword);
+
+    /// <inheritdoc cref="PosixForStatement(SyntaxKind, SyntaxToken, SyntaxToken, SyntaxTokenList, SyntaxToken, SyntaxList{ShellWordSyntax}, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, SyntaxToken, ShellStatementListSyntax, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixForStatementSyntax PosixForStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken variableToken, SyntaxTokenList additionalVariableTokens, SyntaxToken inKeyword, SyntaxList<ShellWordSyntax> items, SyntaxToken listTerminatorToken, SyntaxToken doKeyword, ShellStatementListSyntax body, SyntaxToken doneKeyword)
+        => PosixForStatement(kind, keyword, variableToken, additionalVariableTokens, inKeyword, items, listTerminatorToken, hereDocuments: default, doKeyword, body, doneKeyword);
+
+    /// <inheritdoc cref="PosixFunctionDefinition(SyntaxToken, SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, SyntaxToken, SyntaxList{PosixHereDocumentSyntax}, ShellStatementSyntax)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixFunctionDefinitionSyntax PosixFunctionDefinition(SyntaxToken functionKeyword, SyntaxToken nameToken, SyntaxToken openParenToken, SyntaxToken closeParenToken, ShellStatementSyntax body)
+        => PosixFunctionDefinition(functionKeyword, nameToken, nameParts: default, openParenToken, closeParenToken, hereDocuments: default, body);
+
+    /// <inheritdoc cref="PosixHereDocument(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixHereDocumentSyntax PosixHereDocument(SyntaxToken bodyToken, SyntaxToken delimiterToken)
+        => PosixHereDocument(bodyToken, bodyParts: default, delimiterToken);
+
+    /// <inheritdoc cref="PosixPrefixedStatement(SyntaxKind, SyntaxToken, SyntaxTokenList, SyntaxToken, ShellStatementSyntax)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static PosixPrefixedStatementSyntax PosixPrefixedStatement(SyntaxKind kind, SyntaxToken keyword, SyntaxToken nameToken, ShellStatementSyntax statement)
+        => PosixPrefixedStatement(kind, keyword, optionTokens: default, nameToken, statement);
+
+    /// <inheritdoc cref="ShellAssignment(SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken, ShellWordSyntax?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellAssignmentSyntax ShellAssignment(SyntaxToken nameToken, SyntaxToken equalsToken, ShellWordSyntax? value)
+        => ShellAssignment(nameToken, nameParts: default, equalsToken, value);
+
+    /// <inheritdoc cref="ShellRawExpression(SyntaxToken, SyntaxList{ShellWordPartSyntax})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellRawExpressionSyntax ShellRawExpression(SyntaxToken textToken)
+        => ShellRawExpression(textToken, textParts: default);
+
+    /// <inheritdoc cref="ShellVariableReference(SyntaxToken, SyntaxToken, SyntaxToken, SyntaxList{ShellWordPartSyntax}, SyntaxToken)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ShellVariableReferenceSyntax ShellVariableReference(SyntaxToken introducerToken, SyntaxToken openBraceToken, SyntaxToken nameToken, SyntaxToken closeBraceToken)
+        => ShellVariableReference(introducerToken, openBraceToken, nameToken, nameParts: default, closeBraceToken);
 
     /// <summary>Unwraps a token that a node requires, rejecting the default one no factory should produce.</summary>
     private static Meziantou.Framework.Language.InternalSyntax.GreenNode Required(SyntaxToken token)

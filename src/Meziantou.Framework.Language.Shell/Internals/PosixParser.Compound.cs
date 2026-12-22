@@ -1,7 +1,4 @@
-using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
-using GreenFactory = Meziantou.Framework.Language.Shell.Syntax.InternalSyntax.SyntaxFactory;
-using Red = Meziantou.Framework.Language.Shell;
 
 namespace Meziantou.Framework.Language.Shell.Syntax.InternalSyntax;
 
@@ -16,17 +13,19 @@ internal sealed partial class PosixParser
     private static readonly string[] CloseBraceWord = ["}"];
     private static readonly string[] EndWord = ["end"];
 
-    private ShellStatementSyntax ParseCommandOrCompound()
+    /// <summary>Reads a command.</summary>
+    /// <param name="isPipelineStart">Whether <c>time</c> can start here. bash runs a program with that name after a <c>|</c>.</param>
+    private ShellStatementSyntax ParseCommandOrCompound(bool isPipelineStart = true)
     {
         AccumulateInlineTrivia();
 
-        if (!TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+        if (!TryEnterRecursion(new TextSpan(_lexer.SourcePosition, 0)))
             return ConsumeRestAsSkippedText();
 
         try
         {
             var isAnonymousFunction = IsZsh && IsAtAnonymousFunction();
-            var statement = ParseCommandOrCompoundCore();
+            var statement = ParseCommandOrCompoundCore(isPipelineStart);
             _lastCommandEndsWithExpressionDelimiter = statement.Kind is SyntaxKind.PosixArithmeticCommand or SyntaxKind.PosixConditionalExpression;
             _lastCommandIsAnonymousFunction = isAnonymousFunction;
 
@@ -38,11 +37,16 @@ internal sealed partial class PosixParser
         }
     }
 
-    private ShellStatementSyntax ParseCommandOrCompoundCore()
+    private ShellStatementSyntax ParseCommandOrCompoundCore(bool isPipelineStart)
     {
         var dialect = _options.Dialect;
+        var word = PeekBareWord();
 
-        switch (PeekBareWord())
+        // After an operator, as in `a && fi`, the word closes the construct around it, and the command is missing.
+        if (word is not null && IsMisplacedReservedWord(word))
+            return MissingCommand();
+
+        switch (word)
         {
             case "if":
                 return ParseRedirections(ParseIfStatement());
@@ -60,7 +64,7 @@ internal sealed partial class PosixParser
                 return ParseFunctionDefinitionWithKeyword();
 
             // POSIX sh has a `time` utility rather than a reserved word, so there it is an ordinary command.
-            case "time" when !IsPosixSh:
+            case "time" when IsZsh || (IsBash && isPipelineStart):
                 return ParsePrefixedStatement(SyntaxKind.PosixTimeStatement, hasName: false);
             case "coproc" when dialect.HasFeature(ShellDialectFeatures.Coproc):
                 return ParsePrefixedStatement(SyntaxKind.PosixCoprocStatement, hasName: true);
@@ -71,7 +75,7 @@ internal sealed partial class PosixParser
             case "repeat" when dialect.HasFeature(ShellDialectFeatures.ZshExtensions):
                 return ParseZshRepeatStatement();
             case "!":
-                // A pipeline takes a single `!`, in front of its first command; ParsePipeline reads that one.
+                // A `!` goes in front of the first command of a pipeline; ParsePipeline reads that one.
                 return ParseMisplacedBang();
         }
 
@@ -79,14 +83,13 @@ internal sealed partial class PosixParser
         if (dialect.HasFeature(ShellDialectFeatures.ZshExtensions) && IsAtAnonymousFunction())
             return ParseZshAnonymousFunction();
 
-        if (_lexer.Current == '(' && _lexer.Peek(1) == '(' && _options.Dialect.HasFeature(ShellDialectFeatures.ArithmeticCommand) && FindArithmeticEnd(_lexer.Position + 2) >= 0)
+        if (_lexer.Current == '(' && _lexer.Peek(1) == '(' && _options.Dialect.HasFeature(ShellDialectFeatures.ArithmeticCommand) && FindArithmeticEnd(_lexer.GetPositionOf(1) + 1) >= 0)
             return ParseRedirections(ParseArithmeticCommand());
 
         if (_lexer.Current == '(')
             return ParseRedirections(ParseSubshell());
 
-        // `[[` is a reserved word, so it only counts when it forms a whole word: `[[$x` is a command name.
-        if (_lexer.Current == '[' && _lexer.Peek(1) == '[' && dialect.HasFeature(ShellDialectFeatures.ExtendedTest) && IsDelimiterAfter(2))
+        if (IsAtConditionalCommand())
             return ParseRedirections(ParseConditionalExpression());
 
         if (TryParseFunctionDefinition(out var functionDefinition))
@@ -139,7 +142,7 @@ internal sealed partial class PosixParser
         var list = ParseStatementList(context);
         if (!IsZsh && !introducer.IsMissing && !_lexer.IsAtEnd && diagnosticCount == _diagnostics.Count && !ContainsCommand(list))
         {
-            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0001", "Expected a command.");
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0001", "Expected a command.");
         }
 
         return list;
@@ -167,7 +170,7 @@ internal sealed partial class PosixParser
     /// <summary>Returns whether the character <paramref name="offset"/> ahead is a word boundary or the end of input.</summary>
     private bool IsDelimiterAfter(int offset)
     {
-        var index = _lexer.Position + offset;
+        var index = _lexer.GetPositionOf(offset);
 
         return index >= _lexer.Text.Length || PosixLexer.IsWordBoundary(_lexer.Text[index]);
     }
@@ -222,10 +225,10 @@ internal sealed partial class PosixParser
     {
         if (!IsPosixSh && PeekBareWordAfterTrivia() == "{")
         {
-            var doKeyword = MissingToken(SyntaxKind.KeywordToken, _lexer.Position);
+            var doKeyword = MissingToken(SyntaxKind.KeywordToken, _lexer.SourcePosition);
             var group = ParseRedirections(ParseBraceGroup());
 
-            return (doKeyword, new ShellStatementListSyntax(group), MissingToken(SyntaxKind.KeywordToken, _lexer.Position));
+            return (doKeyword, new ShellStatementListSyntax(group), MissingToken(SyntaxKind.KeywordToken, _lexer.SourcePosition));
         }
 
         var expectedDo = ExpectKeyword("do");
@@ -242,26 +245,35 @@ internal sealed partial class PosixParser
         // bash's C-style loop, `for (( i = 0; i < n; i++ ))`, keeps its header verbatim.
         if (_lexer.Current == '(' && _lexer.Peek(1) == '(' && _options.Dialect.HasFeature(ShellDialectFeatures.ArithmeticCommand))
         {
-            var header = ParseArithmeticCommand();
+            var header = ParseArithmeticCommand(isLoopHeader: true);
 
             // The loop stands in for a `while` that has no text of its own, so anchor the placeholder at the header;
             // reading the position later would put the node's span after the text it covers.
-            var hiddenWhileKeyword = MissingToken(SyntaxKind.KeywordToken, Math.Max(0, _lexer.Position - header.FullWidth));
+            var hiddenWhileKeyword = MissingToken(SyntaxKind.KeywordToken, Math.Max(0, _lexer.SourcePosition - header.FullWidth));
 
             // A `;` may separate the header from the body, as in `for ((;;)); do`.
             AccumulateInlineTrivia();
-            ScannedToken headerSeparator = default;
+            var headerStatements = new List<ShellStatementSyntax> { header };
+            var headerSeparators = new List<ScannedToken>();
             if (_lexer.Current == ';' && !IsAtCaseTerminator())
             {
-                headerSeparator = ReadSeparatorToken();
+                headerSeparators.Add(ReadSeparatorToken());
+                AccumulateInlineTrivia();
+            }
+
+            if (HasPendingHereDocuments && (_lexer.IsAtEnd || _lexer.IsAtLineBreak))
+            {
+                PadSeparators(headerStatements, headerSeparators);
+                headerStatements.AddRange(ReadPendingHereDocuments());
             }
 
             var (cStyleDo, cStyleBody, cStyleDone) = ParseLoopBody();
-            var headerList = new ShellStatementListSyntax(headerSeparator.IsPresent ? ParserHelpers.Separated([header], [headerSeparator]) : header);
+            var headerList = new ShellStatementListSyntax(ParserHelpers.Separated(headerStatements, headerSeparators));
 
             return new PosixPrefixedStatementSyntax(
                 kind,
                 keyword,
+                optionTokens: null,
                 nameToken: null,
                 new PosixWhileStatementSyntax(SyntaxKind.PosixWhileStatement, hiddenWhileKeyword, headerList, cStyleDo, cStyleBody, cStyleDone));
         }
@@ -291,13 +303,17 @@ internal sealed partial class PosixParser
 
         ScannedToken inKeyword = default;
         var items = new List<ShellWordSyntax>();
-        if (PeekBareWordAfterTrivia() == "in")
+
+        // A body that starts on the line after `for x` is in front of the `do`.
+        AccumulateInlineTrivia();
+        var isAtHereDocument = HasPendingHereDocuments && (_lexer.IsAtEnd || _lexer.IsAtLineBreak);
+        if (!isAtHereDocument && PeekBareWordAfterTrivia() == "in")
         {
             inKeyword = ReadKeyword();
             while (true)
             {
                 AccumulateInlineTrivia();
-                if (_lexer.IsAtEnd || SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) > 0)
+                if (_lexer.IsAtEnd || _lexer.IsAtLineBreak)
                     break;
 
                 if (_lexer.Current is ';' or '&' or '|' or ')')
@@ -306,9 +322,7 @@ internal sealed partial class PosixParser
                 if (IsWordTerminator(_lexer.Current) && !IsAtProcessSubstitution())
                     break;
 
-                if (PeekBareWord() == "do")
-                    break;
-
+                // `do` is an item like another: it only is a reserved word after a `;` or a line break.
                 items.Add(ParseWord());
             }
         }
@@ -320,9 +334,10 @@ internal sealed partial class PosixParser
             listTerminatorToken = ReadOperatorToken(SyntaxKind.SemicolonToken, length: 1);
         }
 
+        var hereDocuments = ReadHereDocumentsAtEndOfLine();
         var (doKeyword, body, doneKeyword) = ParseLoopBody();
 
-        return new PosixForStatementSyntax(kind, keyword, variableToken, ParserHelpers.TokenList(additionalVariableTokens), inKeyword, ParserHelpers.List(items), listTerminatorToken, doKeyword, body, doneKeyword);
+        return new PosixForStatementSyntax(kind, keyword, variableToken, ParserHelpers.TokenList(additionalVariableTokens), inKeyword, ParserHelpers.List(items), listTerminatorToken, hereDocuments, doKeyword, body, doneKeyword);
     }
 
     private static bool IsName(string text)
@@ -343,7 +358,7 @@ internal sealed partial class PosixParser
     {
         var caseKeyword = ReadKeyword();
         AccumulateInlineTrivia();
-        var subject = _lexer.IsAtEnd || PosixLexer.IsWordBoundary(_lexer.Current)
+        var subject = _lexer.IsAtEnd || (PosixLexer.IsWordBoundary(_lexer.Current) && !IsAtProcessSubstitution())
             ? new ShellWordSyntax(null)
             : ParseWord();
 
@@ -356,6 +371,7 @@ internal sealed partial class PosixParser
         }
 
         var inKeyword = ExpectKeyword("in");
+        var hereDocuments = ReadHereDocumentsAtEndOfLine();
         var clauses = new List<PosixCaseClauseSyntax>();
 
         while (true)
@@ -372,7 +388,7 @@ internal sealed partial class PosixParser
                 break;
         }
 
-        return new PosixCaseStatementSyntax(caseKeyword, subject, subjectTerminatorToken, inKeyword, ParserHelpers.List(clauses), ExpectKeyword("esac"));
+        return new PosixCaseStatementSyntax(caseKeyword, subject, subjectTerminatorToken, inKeyword, hereDocuments, ParserHelpers.List(clauses), ExpectKeyword("esac"));
     }
 
     private bool IsAtZshCasePatternGroup()
@@ -421,6 +437,12 @@ internal sealed partial class PosixParser
             separators.Add(ReadOperatorToken(SyntaxKind.PipeToken, length: 1));
         }
 
+        // zsh accepts an empty pattern, as in `(|a)`.
+        if (!IsZsh && patterns.Count <= separators.Count && _lexer.Current is ')' or '|')
+        {
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0008", "Expected a case pattern.");
+        }
+
         ScannedToken closeParenToken;
         AccumulateInlineTrivia();
         if (_lexer.Current == ')')
@@ -429,8 +451,8 @@ internal sealed partial class PosixParser
         }
         else
         {
-            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0008", "Expected ')' after the case pattern.");
-            closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.Position);
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0008", "Expected ')' after the case pattern.");
+            closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.SourcePosition);
         }
 
         var body = ParseStatementList(ParseContext.CaseClauseBody);
@@ -443,7 +465,9 @@ internal sealed partial class PosixParser
             terminatorToken = ReadOperatorToken(kind, length);
         }
 
-        return new PosixCaseClauseSyntax(openParenToken, ParserHelpers.Separated(patterns, separators), closeParenToken, body, terminatorToken);
+        var hereDocuments = terminatorToken.IsPresent ? ReadHereDocumentsAtEndOfLine() : null;
+
+        return new PosixCaseClauseSyntax(openParenToken, ParserHelpers.Separated(patterns, separators), closeParenToken, body, terminatorToken, hereDocuments);
     }
 
     // ---- zsh extensions ----
@@ -480,7 +504,9 @@ internal sealed partial class PosixParser
         var closeParenToken = ReadOperatorToken(SyntaxKind.CloseParenToken, length: 1);
         var nameToken = MissingToken(SyntaxKind.VariableNameToken, openParenToken.FullSpan.Start);
 
-        return new PosixFunctionDefinitionSyntax(functionKeyword: null, nameToken, openParenToken, closeParenToken, ParseFunctionBody());
+        var hereDocuments = ReadHereDocumentsAtEndOfLine();
+
+        return new PosixFunctionDefinitionSyntax(functionKeyword: null, nameToken, nameParts: null, openParenToken, closeParenToken, hereDocuments, ParseFunctionBody());
     }
 
     /// <summary>Reads <c>foreach x (a b) ... end</c> and the short <c>for x (a b) command</c> form.</summary>
@@ -568,19 +594,24 @@ internal sealed partial class PosixParser
 
         // `function { ... }` is an anonymous function in zsh; bash needs a name, and `{` cannot be one.
         ScannedToken nameToken;
+        GreenNode? nameParts = null;
         AccumulateInlineTrivia();
-        if (IsZsh && (_lexer.Current == '(' || (!PosixLexer.IsWordBoundary(_lexer.Current) && PeekBareWord() is null)))
+        if (IsZsh && _lexer.Current == '(')
         {
-            // zsh takes `function () { }` as an anonymous function, and a name built by an expansion, as in
-            // `function $w-by-keymap { }`.
-            nameToken = _lexer.Current == '(' ? MissingToken(SyntaxKind.VariableNameToken, _lexer.Position) : ReadRawWordToken(SyntaxKind.VariableNameToken);
+            // zsh takes `function () { }` as an anonymous function.
+            nameToken = MissingToken(SyntaxKind.VariableNameToken, _lexer.SourcePosition);
+        }
+        else if (!PosixLexer.IsWordBoundary(_lexer.Current) && PeekBareWord() is null)
+        {
+            // The name can be quoted, or in zsh built by an expansion, as in `function $w-by-keymap { }`.
+            (nameToken, nameParts) = ReadFunctionName();
         }
         else if (PeekBareWord() == "{")
         {
-            nameToken = MissingToken(SyntaxKind.VariableNameToken, _lexer.Position);
+            nameToken = MissingToken(SyntaxKind.VariableNameToken, _lexer.SourcePosition);
             if (!IsZsh)
             {
-                AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a name.");
+                AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0013", "Expected a name.");
             }
         }
         else
@@ -601,55 +632,75 @@ internal sealed partial class PosixParser
             }
             else
             {
-                AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", "Expected ')'.");
-                closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.Position);
+                AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0012", "Expected ')'.");
+                closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.SourcePosition);
             }
         }
 
-        return new PosixFunctionDefinitionSyntax(functionKeyword, nameToken, openParenToken, closeParenToken, ParseFunctionBody());
+        var hereDocuments = ReadHereDocumentsAtEndOfLine();
+
+        return new PosixFunctionDefinitionSyntax(functionKeyword, nameToken, nameParts, openParenToken, closeParenToken, hereDocuments, ParseFunctionBody());
     }
 
     private bool TryParseFunctionDefinition([NotNullWhen(true)] out ShellStatementSyntax? functionDefinition)
     {
         functionDefinition = null;
 
-        var scan = _lexer.Position;
         var text = _lexer.Text;
-        while (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]) && text[scan] is not '\'' and not '"' and not '`' and not '$' and not '\\' and not '=')
-        {
-            scan++;
-        }
-
-        if (scan == _lexer.Position)
+        var scan = FindFunctionNameEnd();
+        if (scan == _lexer.Position || _lexer.SkipLineContinuations(SkipBlanks(scan)) is var open && (open >= text.Length || text[open] != '('))
             return false;
 
-        var afterName = scan;
-        while (afterName < text.Length && text[afterName] is ' ' or '\t')
-        {
-            afterName++;
-        }
-
-        if (afterName >= text.Length || text[afterName] != '(')
+        var close = _lexer.SkipLineContinuations(SkipBlanks(_lexer.SkipLineContinuations(open + 1)));
+        if (close >= text.Length || text[close] != ')')
             return false;
 
-        var afterOpen = afterName + 1;
-        while (afterOpen < text.Length && text[afterOpen] is ' ' or '\t')
-        {
-            afterOpen++;
-        }
-
-        if (afterOpen >= text.Length || text[afterOpen] != ')')
-            return false;
-
-        var nameToken = ReadBareWordToken(SyntaxKind.VariableNameToken);
+        var (nameToken, nameParts) = ReadFunctionName();
         AccumulateInlineTrivia();
         var openParenToken = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
         AccumulateInlineTrivia();
         var closeParenToken = ReadOperatorToken(SyntaxKind.CloseParenToken, length: 1);
+        var hereDocuments = ReadHereDocumentsAtEndOfLine();
 
-        functionDefinition = new PosixFunctionDefinitionSyntax(functionKeyword: null, nameToken, openParenToken, closeParenToken, ParseFunctionBody());
+        functionDefinition = new PosixFunctionDefinitionSyntax(functionKeyword: null, nameToken, nameParts, openParenToken, closeParenToken, hereDocuments, ParseFunctionBody());
 
         return true;
+    }
+
+    /// <summary>Returns the end of the word at the current position when it can be the name of a function, or the current position.</summary>
+    private int FindFunctionNameEnd()
+    {
+        var text = _lexer.Text;
+        var scan = _lexer.Position;
+        while (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]))
+        {
+            if (text[scan] == '=')
+                return _lexer.Position;
+
+            var next = _lexer.SkipLineContinuations(scan);
+            if (next == scan)
+            {
+                next = SkipQuotedOrSubstitution(scan);
+
+                // bash and zsh take any word, and only complain when they run the definition; sh wants a name.
+                if (IsPosixSh && (next > 0 || text[scan] == '$'))
+                    return _lexer.Position;
+            }
+
+            scan = next > 0 ? next : scan + 1;
+        }
+
+        return scan;
+    }
+
+    private int SkipBlanks(int position)
+    {
+        while (position < _lexer.Text.Length && _lexer.Text[position] is ' ' or '\t')
+        {
+            position++;
+        }
+
+        return position;
     }
 
     /// <summary>
@@ -661,7 +712,7 @@ internal sealed partial class PosixParser
         AccumulateStatementTrivia();
         if (!IsZsh && !_lexer.IsAtEnd && !IsAtCompoundCommand())
         {
-            AddDiagnostic(new TextSpan(_lexer.Position, GetCurrentTokenLength()), "SHELL0014", "Expected a compound command as the function body.");
+            AddDiagnostic(_lexer.GetSourceSpan(_lexer.Position, GetCurrentTokenLength()), "SHELL0014", "Expected a compound command as the function body.");
         }
 
         return ParseCommandOrCompound();
@@ -671,8 +722,15 @@ internal sealed partial class PosixParser
     {
         "if" or "while" or "until" or "for" or "case" or "{" => true,
         "select" => _options.Dialect.HasFeature(ShellDialectFeatures.SelectLoop),
-        _ => _lexer.Current == '(' || (_lexer.Current == '[' && _lexer.Peek(1) == '[' && _options.Dialect.HasFeature(ShellDialectFeatures.ExtendedTest) && IsDelimiterAfter(2)),
+        _ => _lexer.Current == '(' || IsAtConditionalCommand(),
     };
+
+    /// <summary>
+    /// Returns whether a <c>[[ ]]</c> command starts here. <c>[[</c> is a reserved word, so it only counts when it forms a
+    /// whole word: <c>[[$x</c> is a command name.
+    /// </summary>
+    private bool IsAtConditionalCommand()
+        => _lexer.Current == '[' && _lexer.Peek(1) == '[' && _options.Dialect.HasFeature(ShellDialectFeatures.ExtendedTest) && IsDelimiterAfter(2);
 
     private PosixCompoundStatementSyntax ParseBraceGroup()
     {
@@ -690,7 +748,7 @@ internal sealed partial class PosixParser
         else
         {
             AddDiagnostic(openToken.Span, "SHELL0009", "Expected '}' to close the group.");
-            closeToken = MissingToken(SyntaxKind.CloseBraceToken, _lexer.Position);
+            closeToken = MissingToken(SyntaxKind.CloseBraceToken, _lexer.SourcePosition);
         }
 
         return new PosixCompoundStatementSyntax(SyntaxKind.PosixGroup, openToken, statements, closeToken);
@@ -710,7 +768,7 @@ internal sealed partial class PosixParser
         else
         {
             AddDiagnostic(openToken.Span, "SHELL0009", "Expected ')' to close the subshell.");
-            closeToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.Position);
+            closeToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.SourcePosition);
         }
 
         return new PosixCompoundStatementSyntax(SyntaxKind.PosixSubshell, openToken, statements, closeToken);
@@ -720,66 +778,92 @@ internal sealed partial class PosixParser
     {
         var keyword = ReadKeyword();
 
+        // bash has options for `time`; in zsh they are the command.
+        var optionTokens = new List<ScannedToken>();
+        if (kind == SyntaxKind.PosixTimeStatement && IsBash)
+        {
+            foreach (var option in new[] { "-p", "--" })
+            {
+                AccumulateInlineTrivia();
+                if (PeekBareWord() == option)
+                {
+                    optionTokens.Add(ReadOperatorToken(SyntaxKind.BareTextToken, option.Length));
+                }
+            }
+        }
+
         ScannedToken nameToken = default;
         if (hasName)
         {
             AccumulateInlineTrivia();
-            var word = PeekBareWord();
-            if (word is not null && word != "{" && !IsReservedWord(word) && LooksLikeCoprocName(word))
+            if (FindCoprocNameEnd() is > 0 and var nameEnd)
             {
-                nameToken = ReadBareWordToken(SyntaxKind.VariableNameToken);
+                var nameStart = _lexer.Position;
+                var (trivia, _) = TakeTrivia();
+                _lexer.Position = nameEnd;
+                nameToken = CreateTokenWithoutLineContinuations(SyntaxKind.VariableNameToken, nameStart, trivia);
             }
         }
 
-        // `time` and `coproc` are complete statements on their own.
+        // `time` is a complete statement on its own, and so is `coproc` in zsh.
         AccumulateInlineTrivia();
         var hasCommand = !_lexer.IsAtEnd
-            && SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) == 0
+            && !_lexer.IsAtLineBreak
             && _lexer.Current is not ';' and not '&' and not '|' and not ')';
+        if (!hasCommand && kind == SyntaxKind.PosixCoprocStatement && !IsZsh)
+        {
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0001", "Expected a command.");
+        }
 
         // `time` measures a whole pipeline, and the `!` in front of one, while `coproc` takes a single command.
         var statement = !hasCommand ? new ShellEmptyStatementSyntax()
             : kind == SyntaxKind.PosixTimeStatement ? ParsePipeline()
-            : ParseCommandOrCompound();
+            : ParseCommandOrCompound(isPipelineStart: false);
 
-        return new PosixPrefixedStatementSyntax(kind, keyword, nameToken, statement);
+        return new PosixPrefixedStatementSyntax(kind, keyword, ParserHelpers.TokenList(optionTokens), nameToken, statement);
     }
 
-    /// <summary>A coprocess name is followed by a compound command; otherwise the word is the command itself.</summary>
-    private bool LooksLikeCoprocName(string word)
+    /// <summary>
+    /// Returns the end of the name of a coprocess at the current position, or -1. The name is followed by a compound command;
+    /// otherwise the word is the command itself.
+    /// </summary>
+    private int FindCoprocNameEnd()
     {
-        var scan = _lexer.Position + word.Length;
-        var text = _lexer.Text;
-        while (scan < text.Length && text[scan] is ' ' or '\t')
+        if (PosixLexer.IsWordBoundary(_lexer.Current) || (PeekBareWord() is { } word && IsReservedWord(word)) || IsAtConditionalCommand())
+            return -1;
+
+        var start = _lexer.Position;
+        var end = start;
+        while (end < _lexer.Text.Length && !PosixLexer.IsWordBoundary(_lexer.Text[end]))
         {
-            scan++;
+            end = SkipQuotedOrSubstitution(end) is > 0 and var next ? next : end + 1;
         }
 
-        return scan < text.Length && text[scan] is '{' or '(';
+        _lexer.Position = _lexer.SkipLineContinuations(SkipBlanks(end));
+        var isFollowedByCompoundCommand = !_lexer.IsAtEnd && IsAtCompoundCommand();
+        _lexer.Position = start;
+
+        return isFollowedByCompoundCommand ? end : -1;
     }
 
     // ---- delimited expressions ----
 
-    private PosixDelimitedExpressionStatementSyntax ParseArithmeticCommand()
+    private PosixDelimitedExpressionStatementSyntax ParseArithmeticCommand(bool isLoopHeader = false)
     {
         var openToken = ReadOperatorToken(SyntaxKind.OpenParenParenToken, length: 2);
-        var expressionStart = _lexer.Position;
-        var expressionEnd = FindArithmeticEnd(expressionStart) is var end && end >= 0 ? end : _lexer.Text.Length;
-        var expression = TryParseArithmeticExpression(expressionEnd)
-            ?? new ShellRawExpressionSyntax(ReadRawExpressionToken(expressionStart, expressionEnd));
+        var expressionEnd = FindArithmeticEnd(_lexer.Position) is var end && end >= 0 ? end : _lexer.Text.Length;
+        var expression = isLoopHeader ? ParseLoopHeader(openToken, expressionEnd) : ParseArithmeticExpression(openToken, expressionEnd);
 
-        var (closeTrivia, closeFullStart) = TakeTrivia();
         ScannedToken closeToken;
-        if (_lexer.IsAtEnd)
+        if (_lexer.Matches(_lexer.Position, "))"))
         {
-            AddDiagnostic(openToken.Span, "SHELL0007", "Unterminated arithmetic command.");
-            closeToken = MissingToken(SyntaxKind.CloseParenParenToken, closeFullStart, closeTrivia);
+            closeToken = ReadOperatorToken(SyntaxKind.CloseParenParenToken, length: 2);
         }
         else
         {
-            var closeStart = _lexer.Position;
-            _lexer.Position += 2;
-            closeToken = _lexer.CreateToken(SyntaxKind.CloseParenParenToken, closeStart, closeTrivia, closeFullStart);
+            AddDiagnostic(openToken.Span, "SHELL0007", "Unterminated arithmetic command.");
+            var (closeTrivia, closeFullStart) = TakeTrivia();
+            closeToken = MissingToken(SyntaxKind.CloseParenParenToken, closeFullStart, closeTrivia);
         }
 
         return new PosixDelimitedExpressionStatementSyntax(SyntaxKind.PosixArithmeticCommand, openToken, expression, closeToken);
@@ -789,39 +873,46 @@ internal sealed partial class PosixParser
     {
         var openToken = ReadOperatorToken(SyntaxKind.OpenBracketBracketToken, length: 2);
         var expressionStart = _lexer.Position;
-        var expressionEnd = FindConditionalEnd(expressionStart);
-        var expression = TryParseConditionalExpression(expressionEnd, out var failurePosition);
+        var expression = TryParseConditionalExpression(out var failurePosition, out var exceedsDepth);
         if (expression is null)
         {
-            if (expressionEnd < _lexer.Text.Length)
+            // What was read before the failure cannot hold the end, so the search for it starts there.
+            var expressionEnd = FindConditionalEnd(Math.Max(expressionStart, failurePosition));
+            if (exceedsDepth)
+            {
+                ReportTooDeep(openToken.Span);
+            }
+            else if (expressionEnd < _lexer.Text.Length)
             {
                 ReportInvalidConditionalExpression(expressionStart, expressionEnd, failurePosition);
             }
 
-            expression = new ShellRawExpressionSyntax(ReadRawExpressionToken(expressionStart, expressionEnd));
+            if (_lexer.Text.AsSpan(expressionStart, expressionEnd - expressionStart).IndexOfAny('\r', '\n') >= 0)
+            {
+                ReportMisplacedHereDocuments();
+            }
+
+            expression = ReadRawExpression(expressionEnd, TextMode.Conditional);
         }
 
-        var (closeTrivia, closeFullStart) = TakeTrivia();
         ScannedToken closeToken;
-        if (_lexer.IsAtEnd)
+        if (IsAtConditionalEnd(_lexer.Position))
         {
-            AddDiagnostic(openToken.Span, "SHELL0010", "Unterminated conditional expression.");
-            closeToken = MissingToken(SyntaxKind.CloseBracketBracketToken, closeFullStart, closeTrivia);
+            closeToken = ReadOperatorToken(SyntaxKind.CloseBracketBracketToken, length: 2);
         }
         else
         {
-            var closeStart = _lexer.Position;
-            _lexer.Position += 2;
-            closeToken = _lexer.CreateToken(SyntaxKind.CloseBracketBracketToken, closeStart, closeTrivia, closeFullStart);
+            AddDiagnostic(openToken.Span, "SHELL0010", "Unterminated conditional expression.");
+            var (closeTrivia, closeFullStart) = TakeTrivia();
+            closeToken = MissingToken(SyntaxKind.CloseBracketBracketToken, closeFullStart, closeTrivia);
         }
 
         return new PosixDelimitedExpressionStatementSyntax(SyntaxKind.PosixConditionalExpression, openToken, expression, closeToken);
     }
 
     /// <summary>
-    /// Returns the position of the <c>]]</c> that closes a conditional expression whose text starts at
-    /// <paramref name="position"/>, or the end of the text. <c>]]</c> is a word of its own there, so the one in
-    /// <c>[[:alpha:]]</c>, or inside quotes or a substitution, does not close the expression.
+    /// Returns the position of the <c>]]</c> that closes a conditional expression whose text goes on at
+    /// <paramref name="position"/>, or the end of the text.
     /// </summary>
     private int FindConditionalEnd(int position)
     {
@@ -829,39 +920,62 @@ internal sealed partial class PosixParser
         var scan = position;
         while (scan < text.Length)
         {
-            if (text[scan] == ']'
-                && scan + 1 < text.Length
-                && text[scan + 1] == ']'
-                && text[scan - 1] is ' ' or '\t' or '\n' or '\r'
-                && (scan + 2 >= text.Length || PosixLexer.IsWordBoundary(text[scan + 2])))
-            {
+            if (IsAtConditionalEnd(scan))
                 return scan;
+
+            if (_lexer.IsAtComment(scan))
+            {
+                scan = _lexer.FindLineBreak(scan);
+                continue;
             }
 
-            scan = SkipQuotedOrSubstitution(scan) is var next && next > 0 ? next : scan + 1;
+            scan = SkipQuotedOrSubstitution(scan) is > 0 and var next ? next : scan + 1;
         }
 
         return text.Length;
+    }
+
+    /// <summary>
+    /// Returns whether the <c>]]</c> that closes a conditional expression is at <paramref name="position"/>. It is a word of
+    /// its own there, so the one in <c>[[:alpha:]]</c> does not close the expression.
+    /// </summary>
+    private bool IsAtConditionalEnd(int position)
+    {
+        var text = _lexer.Text;
+        if (position >= text.Length || text[position] != ']' || (position > 0 && text[position - 1] is not (' ' or '\t' or '\n' or '\r')) || !_lexer.Matches(position, "]]"))
+            return false;
+
+        var end = _lexer.SkipLineContinuations(_lexer.SkipLineContinuations(position + 1) + 1);
+
+        return end >= text.Length || PosixLexer.IsWordBoundary(text[end]);
     }
 
     private void ReportInvalidConditionalExpression(int start, int end, int failurePosition)
     {
         if (_lexer.Text.AsSpan(start, end - start).IsWhiteSpace())
         {
-            AddDiagnostic(new TextSpan(end, 2), "SHELL0015", "Expected a conditional expression.");
+            AddDiagnostic(_lexer.GetSourceSpan(end, 2), "SHELL0015", "Expected a conditional expression.");
             return;
         }
 
         var position = _lexer.Position;
         _lexer.Position = Math.Clamp(failurePosition, start, end);
-        var length = _lexer.Position >= end ? 2 : Math.Min(GetCurrentTokenLength(), end - _lexer.Position);
-        AddDiagnostic(new TextSpan(_lexer.Position, length), "SHELL0015", $"Unexpected '{_lexer.Text.Substring(_lexer.Position, length)}' in the conditional expression.");
+        if (_lexer.GetLineBreakLength(_lexer.Position) is > 0 and var lineBreakLength)
+        {
+            AddDiagnostic(_lexer.GetSourceSpan(_lexer.Position, lineBreakLength), "SHELL0015", "Unexpected line break in the conditional expression.");
+        }
+        else
+        {
+            var length = _lexer.Position >= end ? 2 : Math.Min(GetCurrentTokenLength(), end - _lexer.Position);
+            AddDiagnostic(_lexer.GetSourceSpan(_lexer.Position, length), "SHELL0015", $"Unexpected '{_lexer.Text.Substring(_lexer.Position, length)}' in the conditional expression.");
+        }
+
         _lexer.Position = position;
     }
 
     // ---- arrays and process substitution ----
 
-    private PosixArrayAssignmentSyntax ParseArrayAssignment(ScannedToken nameToken, ScannedToken equalsToken)
+    private PosixArrayAssignmentSyntax ParseArrayAssignment(ScannedToken nameToken, GreenNode? nameParts, ScannedToken equalsToken)
     {
         var openParenToken = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
         var elements = new List<ShellWordSyntax>();
@@ -875,7 +989,7 @@ internal sealed partial class PosixParser
             if (IsWordTerminator(_lexer.Current) && !IsAtProcessSubstitution() && !IsAtZshGlobGroup())
                 break;
 
-            elements.Add(ParseWord());
+            elements.Add(ParseWord(_lexer.Current == '[' && IsBash ? FindAssignmentSubscriptEnd(_lexer.Position) : -1));
         }
 
         AccumulateStatementTrivia();
@@ -887,10 +1001,10 @@ internal sealed partial class PosixParser
         else
         {
             AddDiagnostic(openParenToken.Span, "SHELL0009", "Expected ')' to close the array assignment.");
-            closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.Position);
+            closeParenToken = MissingToken(SyntaxKind.CloseParenToken, _lexer.SourcePosition);
         }
 
-        return new PosixArrayAssignmentSyntax(nameToken, equalsToken, openParenToken, ParserHelpers.List(elements), closeParenToken);
+        return new PosixArrayAssignmentSyntax(nameToken, nameParts, equalsToken, openParenToken, ParserHelpers.List(elements), closeParenToken);
     }
 
     private bool IsAtProcessSubstitution() => IsProcessSubstitutionAt(_lexer.Position);
@@ -901,7 +1015,11 @@ internal sealed partial class PosixParser
             return false;
 
         var text = _lexer.Text;
-        if (position + 1 >= text.Length || text[position + 1] != '(')
+        if (position >= text.Length || text[position] is not ('<' or '>' or '='))
+            return false;
+
+        var next = _lexer.SkipLineContinuations(position + 1);
+        if (next >= text.Length || text[next] != '(')
             return false;
 
         if (text[position] is '<' or '>')
@@ -911,7 +1029,7 @@ internal sealed partial class PosixParser
         return text[position] == '=' && _options.Dialect.HasFeature(ShellDialectFeatures.ZshExtensions);
     }
 
-    private PosixProcessSubstitutionSyntax ParseProcessSubstitution(GreenNode? leadingTrivia, int fullStart)
+    private ShellWordPartSyntax ParseProcessSubstitution(GreenNode? leadingTrivia)
     {
         var kind = _lexer.Current switch
         {
@@ -920,86 +1038,16 @@ internal sealed partial class PosixParser
             _ => SyntaxKind.GreaterThanOpenParenToken,
         };
         var start = _lexer.Position;
-        _lexer.Position += 2;
-        var openToken = _lexer.CreateToken(kind, start, leadingTrivia, fullStart);
+        _lexer.Advance(2);
+        var openToken = CreateTokenWithoutLineContinuations(kind, start, leadingTrivia);
 
-        var outerHereDocuments = EnterHereDocumentScope();
-        var statements = ParseStatementList(ParseContext.UntilCharacter(')'));
+        if (!TryEnterRecursion(openToken.Span))
+            return new ShellLiteralWordPartSyntax(ConsumeRestAsText(start, leadingTrivia));
 
-        var closeToken = ReadSubstitutionCloseToken(openToken, ')', SyntaxKind.CloseParenToken, "SHELL0009", "Unterminated process substitution.");
-        ExitHereDocumentScope(outerHereDocuments, closeToken);
+        var (statements, closeToken) = ReadSubstitution(openToken, ')', SyntaxKind.CloseParenToken, "SHELL0009", "Unterminated process substitution.");
+        _depth--;
 
         return new PosixProcessSubstitutionSyntax(openToken, statements, closeToken);
-    }
-
-    // ---- here-documents ----
-
-    /// <summary>
-    /// Reads the bodies announced by the <c>&lt;&lt;</c> redirections since the last line break. The current position
-    /// is the line break the bodies start after, so they follow the command line rather than nest inside it.
-    /// </summary>
-    private List<PosixHereDocumentSyntax> ReadPendingHereDocuments()
-    {
-        var pending = _pendingHereDocuments.ToArray();
-        _pendingHereDocuments.Clear();
-
-        var hereDocuments = new List<PosixHereDocumentSyntax>(pending.Length);
-        foreach (var hereDocument in pending)
-        {
-            var (trivia, fullStart) = TakeTrivia();
-            var bodyStart = _lexer.Position;
-            var stripsTabs = hereDocument.Redirection.OperatorToken()?.RawKind == (int)SyntaxKind.LessThanLessThanDashToken;
-
-            var lineBreakLength = SourceText.GetLineBreakLength(_lexer.Text, Math.Min(_lexer.Position, Math.Max(0, _lexer.Text.Length - 1)));
-            if (!_lexer.IsAtEnd && lineBreakLength > 0)
-            {
-                _lexer.Position += lineBreakLength;
-            }
-
-            var delimiterStart = -1;
-            while (!_lexer.IsAtEnd)
-            {
-                var lineStart = _lexer.Position;
-                while (!_lexer.IsAtEnd && SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) == 0)
-                {
-                    _lexer.Position++;
-                }
-
-                var lineText = _lexer.Text[lineStart.._lexer.Position];
-                if (!_lexer.IsAtEnd)
-                {
-                    _lexer.Position += SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position);
-                }
-
-                var candidate = stripsTabs ? lineText.TrimStart('\t') : lineText;
-                if (string.Equals(candidate, hereDocument.Delimiter, StringComparison.Ordinal))
-                {
-                    delimiterStart = lineStart;
-                    break;
-                }
-            }
-
-            ScannedToken delimiterToken;
-            if (delimiterStart < 0)
-            {
-                // The shells read the body up to the end of the input and only warn about it.
-                AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0011", $"The here-document is not closed by '{hereDocument.Delimiter}'.", DiagnosticSeverity.Warning);
-                delimiterStart = _lexer.Position;
-                delimiterToken = MissingToken(SyntaxKind.BareTextToken, _lexer.Position);
-            }
-            else
-            {
-                var delimiterText = _lexer.Text[delimiterStart.._lexer.Position];
-                delimiterToken = new ScannedToken(SyntaxKind.BareTextToken, delimiterText, delimiterText, fullStart: delimiterStart);
-            }
-
-            var bodyText = _lexer.Text[bodyStart..delimiterStart];
-            var bodyToken = new ScannedToken(SyntaxKind.BareTextToken, bodyText, bodyText, leadingTrivia: trivia, fullStart: fullStart);
-
-            hereDocuments.Add(new PosixHereDocumentSyntax(bodyToken, delimiterToken));
-        }
-
-        return hereDocuments;
     }
 
     // ---- reserved words ----
@@ -1022,23 +1070,49 @@ internal sealed partial class PosixParser
     /// </summary>
     private string? PeekBareWord()
     {
+        // Every list around the current one looks at the word to know whether it ends there.
+        if (_peekedWordPosition != _lexer.Position || !ReferenceEquals(_peekedWordText, _lexer.Text))
+        {
+            _peekedWord = PeekBareWordCore();
+            _peekedWordPosition = _lexer.Position;
+            _peekedWordText = _lexer.Text;
+        }
+
+        return _peekedWord;
+    }
+
+    private string? _peekedWord;
+    private string? _peekedWordText;
+    private int _peekedWordPosition = -1;
+
+    private string? PeekBareWordCore()
+    {
         var text = _lexer.Text;
         var start = _lexer.Position;
         var scan = start;
-        while (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]) && text[scan] is not '\'' and not '"' and not '`' and not '$' and not '\\')
+        while (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]) && text[scan] is not '\'' and not '"' and not '`' and not '$')
         {
-            scan++;
+            if (text[scan] != '\\')
+            {
+                scan++;
+                continue;
+            }
+
+            var next = _lexer.SkipLineContinuations(scan);
+            if (next == scan)
+                break;
+
+            scan = next;
         }
 
         if (scan == start)
             return null;
 
-        // The scan stopped on quoting or an expansion, so the word carries on and is not a keyword. Inside a
-        // backquoted substitution the closing backtick ends the word instead, as in `{ sort; }`.
-        if (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]) && !(text[scan] == '`' && _backtickDepth > 0))
+        // The scan stopped on quoting or an expansion, so the word carries on and is not a keyword.
+        if (scan < text.Length && !PosixLexer.IsWordBoundary(text[scan]))
             return null;
 
-        return text[start..scan];
+        return _lexer.GetTextWithoutLineContinuations(start, scan);
     }
 
     private string? PeekBareWordAfterTrivia()
@@ -1062,7 +1136,7 @@ internal sealed partial class PosixParser
         if (string.Equals(PeekBareWord(), keyword, StringComparison.Ordinal))
             return ReadOperatorToken(SyntaxKind.KeywordToken, keyword.Length);
 
-        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", $"Expected '{keyword}'.");
+        AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0012", $"Expected '{keyword}'.");
         var (trivia, fullStart) = TakeTrivia();
 
         return MissingToken(SyntaxKind.KeywordToken, fullStart, trivia);
@@ -1074,31 +1148,40 @@ internal sealed partial class PosixParser
         if (_lexer.Current == expected)
             return ReadOperatorToken(kind, length: 1);
 
-        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", $"Expected '{expected}'.");
+        AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0012", $"Expected '{expected}'.");
         var (trivia, fullStart) = TakeTrivia();
 
         return MissingToken(kind, fullStart, trivia);
     }
 
-    /// <summary>Reads the text up to the next blank or operator as one token, quoting and expansions included.</summary>
-    private ScannedToken ReadRawWordToken(SyntaxKind kind)
+    /// <summary>Reads the word at the current position, quoting and expansions included, as the name of a function.</summary>
+    private (ScannedToken Token, GreenNode? Parts) ReadFunctionName()
     {
         var end = _lexer.Position;
         while (end < _lexer.Text.Length && !PosixLexer.IsWordBoundary(_lexer.Text[end]))
         {
-            end = SkipQuotedOrSubstitution(end) is var next && next > 0 ? next : end + 1;
+            end = SkipQuotedOrSubstitution(end) is > 0 and var next ? next : end + 1;
         }
 
-        return ReadOperatorToken(kind, end - _lexer.Position);
+        var (trivia, _) = TakeTrivia();
+        var (token, parts) = ReadText(SyntaxKind.VariableNameToken, trivia, end, TextMode.Word);
+
+        return (token, ParserHelpers.List(parts));
     }
 
     private ScannedToken ReadBareWordToken(SyntaxKind kind)
     {
+        AccumulateInlineTrivia();
+        if (!IsZsh && _lexer.IsAtLineBreak)
+        {
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0013", "Expected a name on the same line.");
+        }
+
         AccumulateStatementTrivia();
         var word = PeekBareWord();
         if (word is null)
         {
-            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a name.");
+            AddDiagnostic(new TextSpan(_lexer.SourcePosition, 0), "SHELL0013", "Expected a name.");
             var (trivia, fullStart) = TakeTrivia();
 
             return MissingToken(kind, fullStart, trivia);
@@ -1109,11 +1192,8 @@ internal sealed partial class PosixParser
 
     private ShellSkippedTextSyntax ConsumeRestAsSkippedText()
     {
-        var (trivia, fullStart) = TakeTrivia();
-        var start = _lexer.Position;
-        _lexer.Position = _lexer.Text.Length;
-        var text = _lexer.Text[start..];
+        var (trivia, _) = TakeTrivia();
 
-        return new ShellSkippedTextSyntax(ParserHelpers.SkippedTokens([new ScannedToken(SyntaxKind.BadToken, text, text, leadingTrivia: trivia, fullStart: fullStart)]));
+        return new ShellSkippedTextSyntax(ParserHelpers.SkippedTokens([ConsumeRestAsText(_lexer.Position, trivia)]));
     }
 }

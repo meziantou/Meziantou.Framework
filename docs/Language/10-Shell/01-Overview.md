@@ -85,11 +85,14 @@ A syntax error is reported, and parsing goes on at the next statement or at the 
 | `SHELL0003` | An unterminated string |
 | `SHELL0004` | A redirection without a target |
 | `SHELL0005` to `SHELL0007`, `SHELL0010` | An unterminated `${`, `$(` or backquote, `$((` or `((`, `[[` |
-| `SHELL0008`, `SHELL0009` | A missing `)` or `}` |
-| `SHELL0011` | A here-document without its closing delimiter (a warning: shells read it to the end of the input) |
+| `SHELL0008`, `SHELL0009` | A missing `)`, `}` or `]`, a `case` clause without a pattern |
+| `SHELL0011` | A here-document without its closing delimiter, or closed by the end of the substitution that holds it (a warning: shells read it to the end of the input) |
 | `SHELL0012`, `SHELL0013` | A missing keyword or character, a missing name |
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
+| `SHELL0016` | sh, bash: a text that is not an arithmetic expression, in `$(( ))` or `(( ))` (a warning: the shell only rejects it when it runs it), or a `for (( ))` header that does not have three expressions |
+| `SHELL0017` | sh, bash, zsh: a carriage return that makes the script run differently on Linux (a warning, see [Line breaks](03-ReadingScripts.md#line-breaks-of-a-posix-script)) |
+| `SHELL0018` | sh, bash, zsh: a here-document whose body starts in a place where the tree cannot hold it, such as between `case x` and `in` |
 | `SHELL0020` to `SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
 | `SHELL0028` | PowerShell: a redirection that it rejects, such as `< file`, or two redirections of the same stream |
 | `SHELL0029` | PowerShell: a repeated key of a hash literal, `default` clause, or named block, or a `param` block in a function that has parameters after its name |

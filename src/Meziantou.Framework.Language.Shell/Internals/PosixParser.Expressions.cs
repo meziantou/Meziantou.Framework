@@ -1,7 +1,5 @@
-using System.Runtime.InteropServices;
+using System.Buffers;
 using Meziantou.Framework.Language.InternalSyntax;
-using GreenFactory = Meziantou.Framework.Language.Shell.Syntax.InternalSyntax.SyntaxFactory;
-using Red = Meziantou.Framework.Language.Shell;
 
 namespace Meziantou.Framework.Language.Shell.Syntax.InternalSyntax;
 
@@ -46,12 +44,21 @@ internal sealed partial class PosixParser
     /// <summary>Where <see cref="_expressionFailed"/> was first set.</summary>
     private int _expressionFailurePosition;
 
+    /// <summary>Whether an expression was abandoned because it is nested too deeply.</summary>
+    private bool _expressionExceedsDepth;
+
+    /// <summary>Where the text of the arithmetic expression being read ends.</summary>
+    private int _arithmeticEnd;
+
     /// <summary>Unary tests in a conditional expression, such as <c>-f</c> in <c>[[ -f path ]]</c>.</summary>
     private static readonly string[] ConditionalUnaryOperators =
     [
         "-a", "-b", "-c", "-d", "-e", "-f", "-g", "-h", "-k", "-p", "-r", "-s", "-t", "-u", "-w", "-x",
         "-G", "-L", "-N", "-O", "-S", "-R", "-o", "-v", "-z", "-n",
     ];
+
+    /// <summary>The characters of a condition code of zsh, such as <c>-prefix</c>, after its dash.</summary>
+    private static readonly SearchValues<char> ConditionCodeCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
 
     /// <summary>Comparisons in a conditional expression. Longest first so <c>==</c> wins over <c>=</c>.</summary>
     private static readonly string[] ConditionalBinaryOperators =
@@ -62,69 +69,141 @@ internal sealed partial class PosixParser
 
     // ---- entry points ----
 
-    /// <summary>Parses the text up to <paramref name="end"/> as an arithmetic expression, or returns null.</summary>
-    private ShellExpressionSyntax? TryParseArithmeticExpression(int end)
+    /// <summary>
+    /// Reads the text up to <paramref name="end"/> as an arithmetic expression, or keeps it as it is when the grammar does not
+    /// fit.
+    /// </summary>
+    private ShellExpressionSyntax ParseArithmeticExpression(ScannedToken openToken, int end)
+        => ParseArithmeticText(openToken, end, () => ParseArithmetic(minimumPrecedence: 0));
+
+    /// <summary>Runs <paramref name="parse"/> on the text up to <paramref name="end"/>, or keeps the text as it is.</summary>
+    /// <param name="openToken">The token in front of the text.</param>
+    /// <param name="end">Where the text ends.</param>
+    /// <param name="parse">Reads the text.</param>
+    /// <param name="getError">Returns what makes the shell reject the script, once <paramref name="parse"/> failed.</param>
+    private ShellExpressionSyntax ParseArithmeticText(ScannedToken openToken, int end, Func<ShellExpressionSyntax> parse, Func<string?>? getError = null)
     {
-        return TryParseDelimited(end, () => ParseArithmetic(minimumPrecedence: 0), out _);
+        var start = _lexer.Position;
+        var enclosingEnd = _arithmeticEnd;
+        _arithmeticEnd = end;
+        var expression = TryParseDelimited(parse, () => _lexer.Position == end, out _, out var exceedsDepth);
+        _arithmeticEnd = enclosingEnd;
+        if (expression is not null)
+            return expression;
+
+        var text = _lexer.Text.AsSpan(start, Math.Max(0, end - start));
+        if (exceedsDepth)
+        {
+            ReportTooDeep(openToken.Span);
+        }
+        else if (end < _lexer.Text.Length && getError?.Invoke() is { } error)
+        {
+            AddDiagnostic(_lexer.GetSourceSpan(start, text.Length), "SHELL0016", error);
+        }
+        else if (!IsZsh && end < _lexer.Text.Length && !text.IsWhiteSpace() && text.IndexOfAny('$', '`') < 0)
+        {
+            // An expansion could produce what is missing, so only a text that holds none is wrong for sure.
+            AddDiagnostic(_lexer.GetSourceSpan(start, text.Length), "SHELL0016", "The text is not an arithmetic expression.", DiagnosticSeverity.Warning);
+        }
+
+        return ReadRawExpression(end, TextMode.Arithmetic);
     }
 
-    /// <summary>Parses the text up to <paramref name="end"/> as a conditional expression, or returns null.</summary>
-    /// <param name="end">Where the expression ends.</param>
-    /// <param name="failurePosition">When the grammar does not fit, the position where it stopped fitting.</param>
-    private ShellExpressionSyntax? TryParseConditionalExpression(int end, out int failurePosition)
+    /// <summary>
+    /// Reads the header of a C-style loop, <c>(( i = 0; i &lt; 10; i++ ))</c>, as its three expressions, any of which can be
+    /// missing, with a <c>;</c> operator between them.
+    /// </summary>
+    private ShellExpressionSyntax ParseLoopHeader(ScannedToken openToken, int end)
     {
-        return TryParseDelimited(end, ParseConditionalOr, out failurePosition);
+        var hasThreeSections = true;
+
+        return ParseArithmeticText(openToken, end, () =>
+        {
+            var expression = ParseSection(end);
+            for (var index = 0; index < 2; index++)
+            {
+                if (_lexer.Current != ';' || _lexer.Position >= end)
+                {
+                    hasThreeSections = _lexer.Position < end;
+                    MarkExpressionFailed();
+                    break;
+                }
+
+                var semicolonToken = ReadOperatorToken(SyntaxKind.SemicolonToken, length: 1);
+                expression = new ShellBinaryExpressionSyntax(expression, semicolonToken, ParseSection(end));
+            }
+
+            hasThreeSections &= _lexer.Current != ';' || _lexer.Position >= end;
+
+            return expression;
+        }, () => hasThreeSections ? null : "The header of the loop needs three expressions, separated by ';'.");
+
+        ShellExpressionSyntax ParseSection(int end)
+        {
+            AccumulateArithmeticTrivia();
+            var expression = _lexer.Current == ';' || _lexer.Position >= end
+                ? new ShellOperandExpressionSyntax(new ShellWordSyntax(null))
+                : ParseArithmetic(minimumPrecedence: 0);
+            AccumulateArithmeticTrivia();
+
+            return expression;
+        }
     }
+
+    /// <summary>Parses a conditional expression up to the <c>]]</c> that closes it, or returns null.</summary>
+    /// <param name="failurePosition">When the grammar does not fit, the position where it stopped fitting.</param>
+    /// <param name="exceedsDepth">Whether the expression is nested too deeply.</param>
+    private ShellExpressionSyntax? TryParseConditionalExpression(out int failurePosition, out bool exceedsDepth)
+        => TryParseDelimited(ParseConditionalOr, () => IsAtConditionalEnd(_lexer.Position), out failurePosition, out exceedsDepth);
+
+    private void ReportTooDeep(TextSpan span) => AddDiagnostic(span, "SHELL0100", "The script nests constructs more deeply than the configured maximum.");
 
     /// <summary>Records that the grammar does not fit, and where; the first failure is the one worth reporting.</summary>
-    private void MarkExpressionFailed()
+    private void MarkExpressionFailed() => MarkExpressionFailed(_lexer.Position);
+
+    private void MarkExpressionFailed(int position)
     {
         if (!_expressionFailed)
         {
-            _expressionFailurePosition = _lexer.Position;
+            _expressionFailurePosition = position;
         }
 
         _expressionFailed = true;
     }
 
     /// <summary>
-    /// Runs <paramref name="parse"/> and keeps the result only if it consumed everything up to <paramref name="end"/>.
-    /// On anything else the lexer, the pending trivia, and the diagnostics are rolled back to where they were.
+    /// Runs <paramref name="parse"/> and keeps the result only if it stopped where <paramref name="isAtEnd"/> says the
+    /// expression ends. On anything else the lexer, the pending trivia, and the diagnostics are rolled back to where they
+    /// were.
     /// </summary>
-    private ShellExpressionSyntax? TryParseDelimited(int end, Func<ShellExpressionSyntax> parse, out int failurePosition)
+    private ShellExpressionSyntax? TryParseDelimited(Func<ShellExpressionSyntax> parse, Func<bool> isAtEnd, out int failurePosition, out bool exceedsDepth)
     {
-        var startPosition = _lexer.Position;
-        var startTrivia = _pendingTrivia.ToArray();
-        var startTriviaStart = _pendingTriviaStart;
-        var startDiagnostics = _diagnostics.Count;
-
-        failurePosition = startPosition;
-        if (startPosition >= end)
-            return null;
+        var state = BeginTentativeParse();
+        foreach (var trivia in state.Trivia)
+        {
+            _pendingTrivia.Add(trivia);
+        }
 
         // A nested `$(( ))` runs this same method, so the outer attempt's flag has to survive the inner one.
-        var enclosingFailed = _expressionFailed;
-        var enclosingFailurePosition = _expressionFailurePosition;
-        _expressionFailed = false;
-        _patternDepth++;
+        var enclosing = (_expressionFailed, _expressionFailurePosition, _expressionExceedsDepth, _patternDepth);
+        (_expressionFailed, _expressionExceedsDepth, _patternDepth) = (false, false, _patternDepth + 1);
         var expression = parse();
-        _patternDepth--;
-        AccumulateStatementTrivia();
-
-        var succeeded = !_expressionFailed && _lexer.Position == end && _diagnostics.Count == startDiagnostics;
-        failurePosition = _expressionFailed ? _expressionFailurePosition : _lexer.Position;
-        _expressionFailed = enclosingFailed;
-        _expressionFailurePosition = enclosingFailurePosition;
+        AccumulateArithmeticTrivia();
 
         // Trailing trivia belongs to the closing delimiter, so only real text left over is a failure.
-        if (succeeded)
-            return expression;
+        var succeeded = !_expressionFailed && isAtEnd();
+        failurePosition = _expressionFailed ? _expressionFailurePosition : _lexer.Position;
+        exceedsDepth = _expressionExceedsDepth;
+        (_expressionFailed, _expressionFailurePosition, _expressionExceedsDepth, _patternDepth) = enclosing;
 
-        _lexer.Position = startPosition;
-        _pendingTrivia.Clear();
-        _pendingTrivia.AddRange(startTrivia);
-        _pendingTriviaStart = startTriviaStart;
-        _diagnostics.RemoveRange(startDiagnostics, _diagnostics.Count - startDiagnostics);
+        if (succeeded)
+        {
+            Commit();
+
+            return expression;
+        }
+
+        RollBack(state);
 
         return null;
     }
@@ -138,6 +217,7 @@ internal sealed partial class PosixParser
         if (_depth >= _options.MaxRecursionDepth)
         {
             MarkExpressionFailed();
+            _expressionExceedsDepth = true;
 
             return false;
         }
@@ -148,8 +228,8 @@ internal sealed partial class PosixParser
     }
 
     /// <summary>A zero-width placeholder for an abandoned subtree; the whole parse is discarded anyway.</summary>
-    private ShellRawExpressionSyntax AbandonedExpression() =>
-        new ShellRawExpressionSyntax(new ScannedToken(SyntaxKind.BareTextToken, string.Empty, string.Empty, fullStart: _lexer.Position));
+    private static ShellRawExpressionSyntax AbandonedExpression() =>
+        new ShellRawExpressionSyntax(new ScannedToken(SyntaxKind.BareTextToken, string.Empty, string.Empty), textParts: null);
 
     private ShellExpressionSyntax ParseArithmetic(int minimumPrecedence)
     {
@@ -219,13 +299,13 @@ internal sealed partial class PosixParser
 
         while (true)
         {
-            AccumulateStatementTrivia();
+            AccumulateArithmeticTrivia();
 
             if (_lexer.Current == '?' && TernaryPrecedence >= minimumPrecedence)
             {
                 var questionToken = ReadOperatorToken(SyntaxKind.QuestionToken, length: 1);
                 var whenTrue = ParseArithmetic(0);
-                AccumulateStatementTrivia();
+                AccumulateArithmeticTrivia();
                 if (_lexer.Current != ':')
                 {
                     MarkExpressionFailed();
@@ -254,7 +334,7 @@ internal sealed partial class PosixParser
     {
         foreach (var candidate in ArithmeticOperators)
         {
-            if (!MatchesAt(_lexer.Position, candidate.Text))
+            if (!_lexer.Matches(_lexer.Position, candidate.Text))
                 continue;
 
             // Exponentiation is a bash and zsh extension; in sh the text is not arithmetic this grammar fits.
@@ -270,11 +350,11 @@ internal sealed partial class PosixParser
 
     private ShellExpressionSyntax ParseArithmeticUnaryCore()
     {
-        AccumulateStatementTrivia();
+        AccumulateArithmeticTrivia();
 
         foreach (var prefix in new[] { "++", "--" })
         {
-            if (MatchesAt(_lexer.Position, prefix))
+            if (_lexer.Matches(_lexer.Position, prefix))
             {
                 var token = ReadOperatorToken(SyntaxKind.OperatorToken, prefix.Length);
 
@@ -296,10 +376,14 @@ internal sealed partial class PosixParser
     {
         var operand = ParseArithmeticPrimary();
 
-        AccumulateStatementTrivia();
+        // A number cannot be incremented, so `1--1` is `1 - -1`.
+        if (IsNumber(operand))
+            return operand;
+
+        AccumulateArithmeticTrivia();
         foreach (var postfix in new[] { "++", "--" })
         {
-            if (MatchesAt(_lexer.Position, postfix))
+            if (_lexer.Matches(_lexer.Position, postfix))
             {
                 var token = ReadOperatorToken(SyntaxKind.OperatorToken, postfix.Length);
 
@@ -310,15 +394,18 @@ internal sealed partial class PosixParser
         return operand;
     }
 
+    private static bool IsNumber(ShellExpressionSyntax operand)
+        => operand is ShellOperandExpressionSyntax && operand.GetSlot(0) is ShellWordSyntax word && word.WordValue() is [>= '0' and <= '9', ..];
+
     private ShellExpressionSyntax ParseArithmeticPrimary()
     {
-        AccumulateStatementTrivia();
+        AccumulateArithmeticTrivia();
 
         if (_lexer.Current == '(')
         {
             var openParenToken = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
             var inner = ParseArithmetic(0);
-            AccumulateStatementTrivia();
+            AccumulateArithmeticTrivia();
             if (_lexer.Current != ')')
             {
                 MarkExpressionFailed();
@@ -343,55 +430,68 @@ internal sealed partial class PosixParser
 
     /// <summary>
     /// Reads one arithmetic operand. A bare name is a variable in arithmetic, so the run stops at any operator
-    /// character rather than at the usual word boundaries.
+    /// character rather than at the usual word boundaries. A subscript is an expression of its own, as in
+    /// <c>a[i + 1]</c>, so the ones it holds do not end the operand.
     /// </summary>
     private ShellWordSyntax ParseArithmeticOperand()
     {
         var parts = new List<ShellWordPartSyntax>();
-        var isFirst = true;
+        var subscriptEnd = -1;
 
-        while (!_lexer.IsAtEnd && !IsArithmeticOperandBoundary(_lexer.Current))
+        while (!IsAtArithmeticOperandEnd(subscriptEnd))
         {
-            var (trivia, fullStart) = isFirst ? TakeTrivia() : (null, _lexer.Position);
-            isFirst = false;
-
-            var positionBefore = _lexer.Position;
+            var (trivia, fullStart) = parts.Count == 0 ? TakeTrivia() : (null, _lexer.Position);
             parts.Add(_lexer.Current switch
             {
                 '$' => ParseDollarPart(trivia, fullStart),
-                '\'' => ParseSingleQuotedString(trivia, fullStart),
+                '\'' => ParseSingleQuotedString(trivia, fullStart, isExpanded: true),
                 '"' => ParseDoubleQuotedString(trivia, fullStart),
                 '`' => ParseBackquoteSubstitution(trivia, fullStart),
-                _ => ParseArithmeticLiteralRun(trivia, fullStart),
+                '\\' when _lexer.GetLineContinuationLength(_lexer.Position) == 0 => ParseEscapeSequence(trivia, fullStart, inDoubleQuotes: true),
+                _ => ParseArithmeticLiteralRun(trivia, ref subscriptEnd),
             });
-
-            if (_lexer.Position == positionBefore)
-            {
-                _lexer.Position++;
-            }
         }
 
         return new ShellWordSyntax(ParserHelpers.List(parts));
     }
 
-    private ShellLiteralWordPartSyntax ParseArithmeticLiteralRun(GreenNode? leadingTrivia, int fullStart)
+    private ShellLiteralWordPartSyntax ParseArithmeticLiteralRun(GreenNode? leadingTrivia, ref int subscriptEnd)
     {
         var start = _lexer.Position;
-        while (!_lexer.IsAtEnd && !IsArithmeticOperandBoundary(_lexer.Current) && _lexer.Current is not '$' and not '\'' and not '"' and not '`')
+        while (!IsAtArithmeticOperandEnd(subscriptEnd) && _lexer.Current is not '$' and not '\'' and not '"' and not '`')
         {
+            if (_lexer.Current == '\\')
+            {
+                var next = _lexer.SkipLineContinuations(_lexer.Position);
+                if (next == _lexer.Position)
+                    break;
+
+                _lexer.Position = next;
+                continue;
+            }
+
+            if (_lexer.Current == '[' && _lexer.Position >= subscriptEnd)
+            {
+                subscriptEnd = FindSubscriptEnd(_lexer.Position, allowsBlanks: true);
+                if (subscriptEnd < 0 || subscriptEnd > _arithmeticEnd)
+                {
+                    // Nothing after it can be read, so do not look for the end of each of the next ones either.
+                    MarkExpressionFailed();
+                    subscriptEnd = _arithmeticEnd;
+                }
+            }
+
             _lexer.Position++;
         }
 
-        if (_lexer.Position == start)
-        {
-            _lexer.Position++;
-        }
-
-        return new ShellLiteralWordPartSyntax(_lexer.CreateToken(SyntaxKind.BareTextToken, start, leadingTrivia, fullStart));
+        return new ShellLiteralWordPartSyntax(CreateTokenWithoutLineContinuations(SyntaxKind.BareTextToken, start, leadingTrivia));
     }
 
+    private bool IsAtArithmeticOperandEnd(int subscriptEnd)
+        => _lexer.Position >= _arithmeticEnd || (_lexer.Position >= subscriptEnd && IsArithmeticOperandBoundary(_lexer.Current));
+
     private static bool IsArithmeticOperandBoundary(char value) =>
-        value is ' ' or '\t' or '\r' or '\n' or '\0'
+        value is ' ' or '\t' or '\r' or '\n' or '\0' or ';'
             or '+' or '-' or '*' or '/' or '%' or '=' or '!' or '~' or '<' or '>' or '&' or '|' or '^'
             or '?' or ':' or ',' or '(' or ')';
 
@@ -404,7 +504,7 @@ internal sealed partial class PosixParser
         while (true)
         {
             AccumulateStatementTrivia();
-            if (!MatchesAt(_lexer.Position, "||"))
+            if (!_lexer.Matches(_lexer.Position, "||"))
                 break;
 
             var operatorToken = ReadOperatorToken(SyntaxKind.PipePipeToken, length: 2);
@@ -421,7 +521,7 @@ internal sealed partial class PosixParser
         while (true)
         {
             AccumulateStatementTrivia();
-            if (!MatchesAt(_lexer.Position, "&&"))
+            if (!_lexer.Matches(_lexer.Position, "&&"))
                 break;
 
             var operatorToken = ReadOperatorToken(SyntaxKind.AmpersandAmpersandToken, length: 2);
@@ -435,7 +535,8 @@ internal sealed partial class PosixParser
     {
         AccumulateStatementTrivia();
 
-        if (_lexer.Current == '!')
+        // `!x` is a word in bash.
+        if (_lexer.Current == '!' && (IsZsh || IsAtBang()))
         {
             var token = ReadOperatorToken(SyntaxKind.ExclamationToken, length: 1);
 
@@ -461,9 +562,9 @@ internal sealed partial class PosixParser
 
         // zsh reads a unary operator with nothing after it as a plain string, so `[[ -f ]]` tests that `-f` is not empty.
         // zsh modules add condition codes of their own, such as `-prefix` in completion functions.
-        if (PeekConditionalWord() is { } unary
-            && (Array.IndexOf(ConditionalUnaryOperators, unary) >= 0 || (IsZsh && unary.Length > 2 && unary[0] == '-' && !IsConditionalBinaryOperator(unary)))
-            && !(IsZsh && IsAtConditionalOperandEnd(_lexer.Position + unary.Length)))
+        if (PeekBareWord() is { } unary
+            && (Array.IndexOf(ConditionalUnaryOperators, unary) >= 0 || (IsZsh && unary.Length > 2 && unary[0] == '-' && unary.AsSpan(1).IndexOfAnyExcept(ConditionCodeCharacters) < 0 && !IsConditionalBinaryOperator(unary)))
+            && !(IsZsh && IsAtConditionalOperandEnd(_lexer.GetPositionOf(unary.Length))))
         {
             var token = ReadOperatorToken(SyntaxKind.OperatorToken, unary.Length);
 
@@ -475,17 +576,27 @@ internal sealed partial class PosixParser
         AccumulateInlineTrivia();
         foreach (var candidate in ConditionalBinaryOperators)
         {
-            if (!MatchesAt(_lexer.Position, candidate))
+            if (!_lexer.Matches(_lexer.Position, candidate))
                 continue;
 
-            // A `-eq` style operator has to be a whole word; `-eqx` is not one.
-            if (candidate[0] == '-' && !IsConditionalWordEnd(_lexer.Position + candidate.Length))
+            // A `-eq` style operator has to be a whole word; `-eqx` is not one. bash wants a blank after `==` too, which it
+            // reads as a word; it only knows `<` and `>` as operators, and has no `<=`.
+            if ((candidate[0] == '-' || (!IsZsh && candidate[0] is '=' or '!')) && !IsDelimiterAfter(candidate.Length))
+                continue;
+
+            if (!IsZsh && candidate is "<=" or ">=")
                 continue;
 
             var operatorToken = ReadOperatorToken(SyntaxKind.OperatorToken, candidate.Length);
             var right = candidate is "=~" ? ParseConditionalRegexOperand() : ParseConditionalOperand();
 
             return new ShellBinaryExpressionSyntax(left, operatorToken, right);
+        }
+
+        // bash looks for an operator after a word, and a line break is not one, while it can follow a whole test.
+        if (!IsZsh && _lexer.IsAtLineBreak)
+        {
+            MarkExpressionFailed();
         }
 
         return left;
@@ -502,14 +613,16 @@ internal sealed partial class PosixParser
             position++;
         }
 
-        return position >= text.Length || MatchesAt(position, "]]") || MatchesAt(position, "&&") || MatchesAt(position, "||") || text[position] == ')';
+        return position >= text.Length || _lexer.Matches(position, "]]") || _lexer.Matches(position, "&&") || _lexer.Matches(position, "||") || text[position] == ')';
     }
 
     private ShellOperandExpressionSyntax ParseConditionalOperand()
     {
         AccumulateInlineTrivia();
 
-        var word = _lexer.IsAtEnd || (PosixLexer.IsWordBoundary(_lexer.Current) && !IsAtZshGlobGroup() && FindZshNumericRangeEnd(_lexer.Position) < 0)
+        var word = _lexer.IsAtEnd
+            || IsAtConditionalEnd(_lexer.Position)
+            || (PosixLexer.IsWordBoundary(_lexer.Current) && !IsAtProcessSubstitution() && !IsAtZshGlobGroup() && FindZshNumericRangeEnd(_lexer.Position) < 0)
             ? new ShellWordSyntax(null)
             : ParseWord();
 
@@ -530,17 +643,18 @@ internal sealed partial class PosixParser
     {
         AccumulateInlineTrivia();
 
+        var start = _lexer.Position;
         var enclosingDepth = _regexParenDepth;
         _regexParenDepth = 0;
         try
         {
-            var word = _lexer.IsAtEnd || IsWordTerminator(_lexer.Current)
+            var word = _lexer.IsAtEnd || IsAtConditionalEnd(start) || (IsWordTerminator(_lexer.Current) && !IsAtProcessSubstitution())
                 ? new ShellWordSyntax(null)
                 : ParseWord();
 
             if (word.PartCount() == 0 || _regexParenDepth != 0)
             {
-                MarkExpressionFailed();
+                MarkExpressionFailed(start);
             }
 
             return new ShellOperandExpressionSyntax(word);
@@ -549,35 +663,5 @@ internal sealed partial class PosixParser
         {
             _regexParenDepth = enclosingDepth;
         }
-    }
-
-    private string? PeekConditionalWord()
-    {
-        var text = _lexer.Text;
-        var start = _lexer.Position;
-        var scan = start;
-        if (scan < text.Length && text[scan] == '-')
-        {
-            scan++;
-        }
-
-        while (scan < text.Length && char.IsAsciiLetter(text[scan]))
-        {
-            scan++;
-        }
-
-        return scan == start || !IsConditionalWordEnd(scan) ? null : text[start..scan];
-    }
-
-    private bool IsConditionalWordEnd(int position) =>
-        position >= _lexer.Text.Length || PosixLexer.IsWordBoundary(_lexer.Text[position]);
-
-    private bool MatchesAt(int position, string value)
-    {
-        var text = _lexer.Text;
-        if (position + value.Length > text.Length)
-            return false;
-
-        return text.AsSpan(position, value.Length).SequenceEqual(value);
     }
 }

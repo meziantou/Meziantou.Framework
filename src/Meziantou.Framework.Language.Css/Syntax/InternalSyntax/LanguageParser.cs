@@ -513,7 +513,7 @@ internal sealed partial class LanguageParser
                 var content = PooledList(values);
                 GreenNode node = open.RawKind == (int)SyntaxKind.FunctionToken
                     ? new CssFunctionSyntax(open, content, closeToken)
-                    : new CssSimpleBlockSyntax(GetSimpleBlockKind((SyntaxKind)open.RawKind), open, content, closeToken);
+                    : new CssSimpleBlockSyntax(NodeKinds.GetSimpleBlockKind((SyntaxKind)open.RawKind) ?? SyntaxKind.BracedBlock, open, content, closeToken);
                 node = Finish(node, _starts[openIndex], mark);
                 if (_isParsingPrelude)
                 {
@@ -526,13 +526,6 @@ internal sealed partial class LanguageParser
                 return new CssTokenValueSyntax(EatToken());
         }
     }
-
-    private static SyntaxKind GetSimpleBlockKind(SyntaxKind open) => open switch
-    {
-        SyntaxKind.OpenParenToken => SyntaxKind.ParenthesizedBlock,
-        SyntaxKind.OpenBracketToken => SyntaxKind.BracketedBlock,
-        _ => SyntaxKind.BracedBlock,
-    };
 
     /// <summary>Keeps a function or block nested beyond the limit, and everything in it, as one skipped value.</summary>
     private CssSkippedValueSyntax ParseTooDeepValue()

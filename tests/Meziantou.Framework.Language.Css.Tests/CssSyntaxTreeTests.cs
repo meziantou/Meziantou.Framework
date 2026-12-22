@@ -1148,6 +1148,83 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("", CssSyntaxAssert.Diagnostics(CssSyntaxTree.Create(newRoot)));
     }
 
+    [Theory]
+    [InlineData("a > b {}", 1, ">", "+", SyntaxKind.NextSiblingCombinator)]
+    [InlineData("a || b {}", 1, "|", ">", SyntaxKind.ChildCombinator)]
+    [InlineData("a + b {}", 1, "+", "~", SyntaxKind.SubsequentSiblingCombinator)]
+    [InlineData("a:hover {}", 2, "hover", "before", SyntaxKind.PseudoElementSelector)]
+    [InlineData("a:before {}", 2, "before", "hover", SyntaxKind.PseudoClassSelector)]
+    [InlineData("a::hover {}", 3, "hover", "before", SyntaxKind.PseudoElementSelector)]
+    [InlineData("@media (width >= 1px) {}", 3, ">", "<", SyntaxKind.LessThanOrEqualComparison)]
+    [InlineData("@media (width > 1px) {}", 3, ">", "=", SyntaxKind.EqualComparison)]
+    [InlineData("@media (a) and (b) {}", 4, "and", "or", SyntaxKind.OrCondition)]
+    [InlineData("@container style(--a: b) {}", 1, "style(", "scroll-state(", SyntaxKind.ScrollStateQuery)]
+    [InlineData("@media print {}", 0, "@media", "@layer", SyntaxKind.LayerRule)]
+    [InlineData("@media print {}", 0, "@media", "@foo", SyntaxKind.UnknownAtRule)]
+    [InlineData("@page { @top-left {} }", 2, "@top-left", "@bottom-left", SyntaxKind.PageMarginRule)]
+    [InlineData("@page { @top-left {} }", 2, "@top-left", "@foo", SyntaxKind.UnknownAtRule)]
+    [InlineData("@font-feature-values a { @swash {} }", 3, "@swash", "@ornaments", SyntaxKind.FontFeatureValueBlockRule)]
+    public void ReplaceToken_KindIsTheOneOfTheTokens(string text, int tokenIndex, string oldText, string newText, SyntaxKind expected)
+    {
+        var root = CssSyntaxTree.ParseText(text).GetRoot();
+        var token = root.DescendantTokens().ElementAt(tokenIndex);
+        Assert.Equal(oldText, token.Text);
+        var replacement = CssSyntaxTree.ParseText(newText).GetRoot().DescendantTokens().First();
+
+        var byToken = root.ReplaceToken(token, replacement.WithTriviaFrom(token));
+        var byRewriter = (CssStyleSheetSyntax)new TokenRewriter(token, replacement.WithTriviaFrom(token)).Visit(root)!;
+
+        Assert.Equal(expected, byToken.DescendantTokens().ElementAt(tokenIndex).Parent!.Kind());
+        Assert.Equal(byToken.ToFullString(), byRewriter.ToFullString());
+        Assert.Equal(byToken.DescendantNodes().Select(node => node.Kind()), byRewriter.DescendantNodes().Select(node => node.Kind()));
+    }
+
+    private sealed class TokenRewriter(SyntaxToken oldToken, SyntaxToken newToken) : CssSyntaxRewriter
+    {
+        public override SyntaxToken VisitToken(SyntaxToken token) => token == oldToken ? newToken : token;
+    }
+
+    [Fact]
+    public void With_KindIsTheOneOfTheTokens()
+    {
+        var root = CssSyntaxTree.ParseText("a > b:hover:is(c) { d: (e) } @media (width >= 1px) {}").GetRoot();
+
+        var part = root.DescendantNodes().OfType<CssComplexSelectorPartSyntax>().Single(node => node.Combinator is not null);
+        Assert.Equal(CssCombinatorKind.NextSibling, part.WithCombinator(part.Combinator!.WithToken(SyntaxFactory.Token(SyntaxKind.PlusToken))).CombinatorKind);
+
+        var pseudo = root.DescendantNodes().OfType<CssPseudoSelectorSyntax>().Single();
+        Assert.False(pseudo.IsPseudoElement);
+        Assert.True(pseudo.WithSecondColonToken(SyntaxFactory.Token(SyntaxKind.ColonToken)).WithNameToken(SyntaxFactory.Identifier("before")).IsPseudoElement);
+
+        var function = root.DescendantNodes().OfType<CssFunctionalPseudoSelectorSyntax>().Single();
+        Assert.Equal(SyntaxKind.FunctionalPseudoElementSelector, function.WithSecondColonToken(SyntaxFactory.Token(SyntaxKind.ColonToken)).Kind());
+
+        var block = root.DescendantNodes().OfType<CssSimpleBlockSyntax>().Single();
+        Assert.Equal(SyntaxKind.BracketedBlock, block.WithOpenToken(SyntaxFactory.Token(SyntaxKind.OpenBracketToken)).Kind());
+
+        var comparison = root.DescendantNodes().OfType<CssComparisonSyntax>().Single();
+        Assert.Equal(SyntaxKind.LessThanOrEqualComparison, comparison.WithOperatorToken(SyntaxFactory.Token(SyntaxKind.LessThanToken)).Kind());
+        Assert.Equal(SyntaxKind.GreaterThanComparison, comparison.WithEqualsToken(default).Kind());
+
+        var atRule = root.DescendantNodes().OfType<CssAtRuleSyntax>().Single();
+        Assert.Equal(SyntaxKind.SupportsRule, atRule.WithAtKeywordToken(SyntaxFactory.AtKeyword("supports")).Kind());
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidSamples))]
+    public void Rewriter_ChangingTrivia_KeepsTheKinds(string text)
+    {
+        var root = CssSyntaxTree.ParseText(text).GetRoot();
+        var rewritten = new TriviaRewriter().Visit(root)!;
+
+        Assert.Equal(root.DescendantNodes().Select(node => node.Kind()), rewritten.DescendantNodes().Select(node => ((CssSyntaxNode)node).Kind()));
+    }
+
+    private sealed class TriviaRewriter : CssSyntaxRewriter
+    {
+        public override SyntaxToken VisitToken(SyntaxToken token) => token.WithTrailingTrivia(SyntaxFactory.Space);
+    }
+
     [Fact]
     public void SyntaxFactory_DocumentationExample()
     {

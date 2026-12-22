@@ -256,28 +256,12 @@ internal sealed partial class LanguageParser
         return (CssGeneralEnclosedSyntax)Finish(new CssGeneralEnclosedSyntax(value), _starts[start], mark);
     }
 
-    private static SyntaxKind GetConditionFunctionKind(ConditionFlavor flavor, string name)
+    private static SyntaxKind GetConditionFunctionKind(ConditionFlavor flavor, string name) => (flavor, NodeKinds.GetConditionFunctionKind(name)) switch
     {
-        var lower = CssIdentifier.ToAsciiLowerCase(name);
-        return flavor switch
-        {
-            ConditionFlavor.Supports => lower switch
-            {
-                "selector" => SyntaxKind.SelectorFunction,
-                "font-tech" => SyntaxKind.FontTechFunction,
-                "font-format" => SyntaxKind.FontFormatFunction,
-                "at-rule" => SyntaxKind.AtRuleFunction,
-                _ => SyntaxKind.None,
-            },
-            ConditionFlavor.Container => lower switch
-            {
-                "style" => SyntaxKind.StyleQuery,
-                "scroll-state" => SyntaxKind.ScrollStateQuery,
-                _ => SyntaxKind.None,
-            },
-            _ => SyntaxKind.None,
-        };
-    }
+        (ConditionFlavor.Supports, SyntaxKind.SelectorFunction or SyntaxKind.FontTechFunction or SyntaxKind.FontFormatFunction or SyntaxKind.AtRuleFunction) result => result.Item2.Value,
+        (ConditionFlavor.Container, SyntaxKind.StyleQuery or SyntaxKind.ScrollStateQuery) result => result.Item2.Value,
+        _ => SyntaxKind.None,
+    };
 
     private GreenNode? ParseConditionFunctionArgument(SyntaxKind kind)
     {
@@ -517,13 +501,7 @@ internal sealed partial class LanguageParser
             equals = EatToken();
         }
 
-        var comparison = (kind, equals is not null) switch
-        {
-            (SyntaxKind.LessThanToken, false) => SyntaxKind.LessThanComparison,
-            (SyntaxKind.LessThanToken, true) => SyntaxKind.LessThanOrEqualComparison,
-            (_, false) => SyntaxKind.GreaterThanComparison,
-            _ => SyntaxKind.GreaterThanOrEqualComparison,
-        };
+        var comparison = NodeKinds.GetComparisonKind(kind, hasEquals: equals is not null) ?? SyntaxKind.EqualComparison;
 
         return new CssComparisonSyntax(comparison, operatorToken, equals);
     }

@@ -2,6 +2,7 @@
 // Generated from Syntax.tt. Edit the template, then run: dotnet run ./eng/update-all.cs
 #nullable enable
 
+using Meziantou.Framework.Language.Css.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 
@@ -74,7 +75,7 @@ internal sealed partial class CssQualifiedRuleSyntax : CssRuleSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssQualifiedRuleSyntax(Kind, slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssQualifiedRuleSyntax(NodeKinds.GetKind(Kind, slots), slots[0], RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssQualifiedRuleSyntax(Kind, _prelude, _block, diagnostics, GetAnnotations());
 
@@ -118,7 +119,7 @@ internal sealed partial class CssAtRuleSyntax : CssRuleSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssAtRuleSyntax(Kind, RequiredSlot(slots[0]), slots[1], slots[2], slots[3], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssAtRuleSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], slots[2], slots[3], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssAtRuleSyntax(Kind, _atKeywordToken, _prelude, _block, _semicolonToken, diagnostics, GetAnnotations());
 
@@ -464,7 +465,7 @@ internal sealed partial class CssSimpleBlockSyntax : CssComponentValueSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssSimpleBlockSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssSimpleBlockSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
 
@@ -682,7 +683,7 @@ internal sealed partial class CssCombinatorSyntax : CssSyntaxNode
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssCombinatorSyntax(Kind, RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssCombinatorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssCombinatorSyntax(Kind, _token, _secondToken, diagnostics, GetAnnotations());
 
@@ -1058,7 +1059,7 @@ internal sealed partial class CssPseudoSelectorSyntax : CssSimpleSelectorSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPseudoSelectorSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssPseudoSelectorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssPseudoSelectorSyntax(Kind, _colonToken, _secondColonToken, _nameToken, diagnostics, GetAnnotations());
 
@@ -1106,7 +1107,7 @@ internal sealed partial class CssFunctionalPseudoSelectorSyntax : CssSimpleSelec
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssFunctionalPseudoSelectorSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssFunctionalPseudoSelectorSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssFunctionalPseudoSelectorSyntax(Kind, _colonToken, _secondColonToken, _functionToken, _argument, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2160,7 +2161,7 @@ internal sealed partial class CssConditionChainSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionChainSyntax(Kind, slots[0], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionChainSyntax(NodeKinds.GetKind(Kind, slots), slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsSeparatedListSlot(int index) => index is 0;
 
@@ -2416,7 +2417,7 @@ internal sealed partial class CssComparisonSyntax : CssSyntaxNode
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComparisonSyntax(Kind, RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssComparisonSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssComparisonSyntax(Kind, _operatorToken, _equalsToken, diagnostics, GetAnnotations());
 
@@ -2530,7 +2531,7 @@ internal sealed partial class CssConditionFunctionSyntax : CssConditionSyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionFunctionSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CssConditionFunctionSyntax(NodeKinds.GetKind(Kind, slots), RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CssConditionFunctionSyntax(Kind, _functionToken, _argument, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2619,7 +2620,7 @@ public sealed partial class CssQualifiedRuleSyntax : CssRuleSyntax
         if (ReferenceEquals(prelude?.Green, Green.GetSlot(0)) && ReferenceEquals(block.Green, Green.GetSlot(1)))
             return this;
 
-        return SyntaxFactory.CssQualifiedRule(Kind(), prelude, block).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssQualifiedRule(NodeKinds.GetKind(Kind(), prelude?.Green, block.Green), prelude, block).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="prelude"/> in place of its <see cref="Prelude"/>.</summary>
@@ -2682,7 +2683,7 @@ public sealed partial class CssAtRuleSyntax : CssRuleSyntax
         if (atKeywordToken.Node == Green.GetSlot(0) && ReferenceEquals(prelude?.Green, Green.GetSlot(1)) && ReferenceEquals(block?.Green, Green.GetSlot(2)) && semicolonToken.Node == Green.GetSlot(3))
             return this;
 
-        return SyntaxFactory.CssAtRule(Kind(), atKeywordToken, prelude, block, semicolonToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssAtRule(NodeKinds.GetKind(Kind(), atKeywordToken.Node, prelude?.Green, block?.Green, semicolonToken.Node), atKeywordToken, prelude, block, semicolonToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="atKeywordToken"/> in place of its <see cref="AtKeywordToken"/>.</summary>
@@ -3197,7 +3198,7 @@ public sealed partial class CssSimpleBlockSyntax : CssComponentValueSyntax
         if (openToken.Node == Green.GetSlot(0) && values.Green == Green.GetSlot(1) && closeToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssSimpleBlock(Kind(), openToken, values, closeToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssSimpleBlock(NodeKinds.GetKind(Kind(), openToken.Node, values.Green, closeToken.Node), openToken, values, closeToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="openToken"/> in place of its <see cref="OpenToken"/>.</summary>
@@ -3523,7 +3524,7 @@ public sealed partial class CssCombinatorSyntax : CssSyntaxNode
         if (token.Node == Green.GetSlot(0) && secondToken.Node == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.CssCombinator(Kind(), token, secondToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssCombinator(NodeKinds.GetKind(Kind(), token.Node, secondToken.Node), token, secondToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="token"/> in place of its <see cref="Token"/>.</summary>
@@ -4080,7 +4081,7 @@ public sealed partial class CssPseudoSelectorSyntax : CssSimpleSelectorSyntax
         if (colonToken.Node == Green.GetSlot(0) && secondColonToken.Node == Green.GetSlot(1) && nameToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssPseudoSelector(Kind(), colonToken, secondColonToken, nameToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssPseudoSelector(NodeKinds.GetKind(Kind(), colonToken.Node, secondColonToken.Node, nameToken.Node), colonToken, secondColonToken, nameToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="colonToken"/> in place of its <see cref="ColonToken"/>.</summary>
@@ -4143,7 +4144,7 @@ public sealed partial class CssFunctionalPseudoSelectorSyntax : CssSimpleSelecto
         if (colonToken.Node == Green.GetSlot(0) && secondColonToken.Node == Green.GetSlot(1) && functionToken.Node == Green.GetSlot(2) && ReferenceEquals(argument?.Green, Green.GetSlot(3)) && closeParenToken.Node == Green.GetSlot(4))
             return this;
 
-        return SyntaxFactory.CssFunctionalPseudoSelector(Kind(), colonToken, secondColonToken, functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssFunctionalPseudoSelector(NodeKinds.GetKind(Kind(), colonToken.Node, secondColonToken.Node, functionToken.Node, argument?.Green, closeParenToken.Node), colonToken, secondColonToken, functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="colonToken"/> in place of its <see cref="ColonToken"/>.</summary>
@@ -5748,7 +5749,7 @@ public sealed partial class CssConditionChainSyntax : CssConditionSyntax
         if (operands.Green == Green.GetSlot(0))
             return this;
 
-        return SyntaxFactory.CssConditionChain(Kind(), operands).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssConditionChain(NodeKinds.GetKind(Kind(), operands.Green), operands).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="operands"/> in place of its <see cref="Operands"/>.</summary>
@@ -6134,7 +6135,7 @@ public sealed partial class CssComparisonSyntax : CssSyntaxNode
         if (operatorToken.Node == Green.GetSlot(0) && equalsToken.Node == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.CssComparison(Kind(), operatorToken, equalsToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssComparison(NodeKinds.GetKind(Kind(), operatorToken.Node, equalsToken.Node), operatorToken, equalsToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="operatorToken"/> in place of its <see cref="OperatorToken"/>.</summary>
@@ -6302,7 +6303,7 @@ public sealed partial class CssConditionFunctionSyntax : CssConditionSyntax
         if (functionToken.Node == Green.GetSlot(0) && ReferenceEquals(argument?.Green, Green.GetSlot(1)) && closeParenToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.CssConditionFunction(Kind(), functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.CssConditionFunction(NodeKinds.GetKind(Kind(), functionToken.Node, argument?.Green, closeParenToken.Node), functionToken, argument, closeParenToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="functionToken"/> in place of its <see cref="FunctionToken"/>.</summary>

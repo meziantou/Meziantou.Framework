@@ -250,6 +250,14 @@ public sealed class RobotsFile
             }
         }
 
+        // The agents that are named by the same groups share them, so these groups are merged and kept only once
+        var sharedGroups = new HashSet<AgentGroups>();
+        foreach (var (agent, agentGroups) in result)
+        {
+            if (agentGroups.Count > 1 && !sharedGroups.Add(agentGroups) && sharedGroups.TryGetValue(agentGroups, out var shared))
+                result[agent] = shared;
+        }
+
         return result;
     }
 
@@ -304,11 +312,13 @@ public sealed class RobotsFile
         return GetGroup(userAgent)?.CrawlDelay;
     }
 
-    /// <summary>The groups that name an agent, in file order.</summary>
-    private sealed class AgentGroups
+    /// <summary>The groups that name an agent, in file order. Two instances with the same groups are equal.</summary>
+    private sealed class AgentGroups : IEquatable<AgentGroups>
     {
         private readonly List<RobotsGroup> _groups = [];
         private RobotsGroup? _mergedGroup;
+
+        public int Count => _groups.Count;
 
         public void Add(RobotsGroup group)
         {
@@ -325,6 +335,21 @@ public sealed class RobotsFile
 
             // Concurrent calls can merge the groups several times, but all of them return the same instance
             return _mergedGroup ?? Interlocked.CompareExchange(ref _mergedGroup, Merge(), comparand: null) ?? _mergedGroup;
+        }
+
+        public bool Equals([NotNullWhen(true)] AgentGroups? other) => other is not null && _groups.SequenceEqual(other._groups);
+
+        public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as AgentGroups);
+
+        public override int GetHashCode()
+        {
+            var hashCode = new HashCode();
+            foreach (var group in _groups)
+            {
+                hashCode.Add(group);
+            }
+
+            return hashCode.ToHashCode();
         }
 
         private RobotsGroup Merge()

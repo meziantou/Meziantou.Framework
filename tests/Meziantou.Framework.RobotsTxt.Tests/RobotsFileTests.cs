@@ -112,6 +112,17 @@ public sealed class RobotsFileTests
         Assert.True(robots.IsAllowed("MyCrawler", "/private/data"));
         #endregion
     }
+
+    [Fact]
+    public async Task ParseAsync_DefaultLiteralArguments_AreNotAmbiguous()
+    {
+        // 'default' could be a CancellationToken or a RobotsParseOptions: these calls must keep compiling
+        using var reader = new StringReader("User-agent: *");
+        using var stream = new MemoryStream("User-agent: *"u8.ToArray());
+
+        Assert.Single((await RobotsFile.ParseAsync(reader, default)).Groups);
+        Assert.Single((await RobotsFile.ParseAsync(stream, null, default)).Groups);
+    }
 #pragma warning restore xUnit1051
 
     [Fact]
@@ -867,6 +878,18 @@ public sealed class RobotsFileTests
         Assert.Same(robots.GetGroup("A"), robots.GetGroup("a"));
         Assert.Same(robots.GetGroup("Bot"), robots.GetGroup("OtherBot"));
         Assert.NotSame(robots.GetGroup("A"), robots.GetGroup("Bot"));
+    }
+
+    [Fact]
+    public void GetGroup_AgentsOfTheSameGroups_ShareTheMergedGroup()
+    {
+        var robots = RobotsFile.Parse("User-agent: A\nUser-agent: B\nUser-agent: C\nDisallow: /a\nUser-agent: B\nUser-agent: A\nDisallow: /b\nUser-agent: C\nDisallow: /c");
+
+        Assert.NotNull(robots.GetGroup("A"));
+        Assert.Same(robots.GetGroup("A"), robots.GetGroup("B"));
+        Assert.NotSame(robots.GetGroup("A"), robots.GetGroup("C"));
+        Assert.False(robots.IsAllowed("C", "/c"));
+        Assert.True(robots.IsAllowed("A", "/c"));
     }
 
     [Fact]

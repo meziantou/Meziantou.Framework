@@ -37,6 +37,9 @@ internal sealed class RegExpRunner
     private const int TagLook = 6; // captures..., pos, index
     private const int TagLookDone = 7; // captures..., pos, index
 
+    /// <summary>The most capture slots, or registers, that a thread keeps for its next match.</summary>
+    public const int MaxCachedSlotCount = 4096;
+
     [ThreadStatic]
     private static RegExpRunner? s_cached;
 
@@ -62,10 +65,20 @@ internal sealed class RegExpRunner
 
     public static void Return(RegExpRunner runner)
     {
-        // Do not keep the memory of a deep backtracking alive
+        // Do not keep the memory of a deep backtracking, or of a pattern with many groups or loops, alive
         if (runner._stack.Length > MaxCachedStackLength)
         {
             runner._stack = new int[256];
+        }
+
+        if (runner._captures.Length > MaxCachedSlotCount)
+        {
+            runner._captures = [];
+        }
+
+        if (runner._registers.Length > MaxCachedSlotCount)
+        {
+            runner._registers = [];
         }
 
         runner._program = null!;

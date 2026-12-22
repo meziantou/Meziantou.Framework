@@ -78,16 +78,44 @@ internal sealed class RegExpProgramCache
         return program;
     }
 
-    /// <summary>An estimate of the memory of a program, in units of 4 bytes.</summary>
-    private static long GetWeight(RegExpProgram program)
+    /// <summary>
+    /// An estimate of the memory of a program, in units of 4 bytes: everything the program references has a weight, so that no
+    /// kind of pattern makes the cache keep much more than its bound.
+    /// </summary>
+    internal static long GetWeight(RegExpProgram program)
     {
-        long weight = 64 + program.Source.Length + program.Code.Length + (program.Classes.Length * 16);
-        foreach (var value in program.Strings)
+        const int ObjectWeight = 8;
+
+        var weight = 64 + GetWeight(program.Source) + program.Code.Length;
+        foreach (var characterClass in program.Classes)
         {
-            weight += value.Length;
+            weight += characterClass.Weight;
         }
 
-        return weight;
+        foreach (var value in program.Strings)
+        {
+            weight += GetWeight(value);
+        }
+
+        weight += program.Lookarounds.Length * 5L;
+        foreach (var backreference in program.Backreferences)
+        {
+            // The backreferences to the same name share the array
+            weight += ObjectWeight + (backreference.Groups.Length == 1 ? ObjectWeight : 0);
+        }
+
+        // The references to the names, and the properties of the groups object
+        weight += program.GroupNames.Length * 2L;
+        weight += program.GroupProperties.Length;
+        foreach (var key in program.GroupPropertyKeys)
+        {
+            weight += (2 * ObjectWeight) + GetWeight(key.ToString());
+        }
+
+        weight += program.Search.FirstCharacters?.Weight ?? 0;
+        return weight + GetWeight(program.Search.Prefix);
+
+        static long GetWeight(string? value) => value is null ? 0 : ObjectWeight + (value.Length / 2);
     }
 
     /// <summary>

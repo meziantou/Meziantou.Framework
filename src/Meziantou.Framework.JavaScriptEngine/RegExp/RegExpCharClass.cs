@@ -43,11 +43,13 @@ internal sealed class RegExpCharClass
         }
 
         _ranges = [.. ranges];
-        Set = set;
     }
 
-    /// <summary>Gets the set the class was created from.</summary>
-    public CodePointSet Set { get; }
+    /// <summary>
+    /// Gets an estimate of the memory of the class, in units of 4 bytes: the ranges, the object and the values of the
+    /// vectorized search, which are created on first use.
+    /// </summary>
+    public int Weight => 64 + _ranges.Length;
 
     /// <summary>Gets whether the class contains a non-ASCII value.</summary>
     public bool HasNonAscii => _ranges.Length > 0;
@@ -67,7 +69,7 @@ internal sealed class RegExpCharClass
     /// <summary>Gets the index of the first code unit of <paramref name="span"/> in the class, or -1.</summary>
     public int IndexOfAny(ReadOnlySpan<char> span)
     {
-        var search = _search ??= new CodeUnitSearch(Set);
+        var search = _search ??= CreateSearch();
         return search.Kind switch
         {
             CodeUnitSearchKind.Range => span.IndexOfAnyInRange(search.Low, search.High),
@@ -81,7 +83,7 @@ internal sealed class RegExpCharClass
     /// <summary>Gets the index of the first code unit of <paramref name="span"/> not in the class, or -1.</summary>
     public int IndexOfAnyExcept(ReadOnlySpan<char> span)
     {
-        var search = _search ??= new CodeUnitSearch(Set);
+        var search = _search ??= CreateSearch();
         return search.Kind switch
         {
             CodeUnitSearchKind.Range => span.IndexOfAnyExceptInRange(search.Low, search.High),
@@ -90,6 +92,25 @@ internal sealed class RegExpCharClass
             CodeUnitSearchKind.ExceptValues => span.IndexOfAny(search.Values!),
             _ => IndexOfAnyExceptSlow(span),
         };
+    }
+
+    private CodeUnitSearch CreateSearch()
+    {
+        var set = new CodePointSet();
+        for (var c = 0; c < 128; c++)
+        {
+            if (ContainsAscii(c))
+            {
+                set.Add(c);
+            }
+        }
+
+        for (var i = 0; i < _ranges.Length; i += 2)
+        {
+            set.AddRange(_ranges[i], _ranges[i + 1]);
+        }
+
+        return new CodeUnitSearch(set);
     }
 
     private int IndexOfAnySlow(ReadOnlySpan<char> span)

@@ -842,4 +842,28 @@ public sealed class IntlTests
     {
         Assert.Equal("1 hr, 2 min", Evaluate("new Temporal.Duration(0, 0, 0, 0, 1, 2).toLocaleString('en')"));
     }
+
+    // The formats are cached for the process, and a script can use any combination of the options
+    [Fact]
+    public void DateTimeFormat_CacheOfTheFormatsIsBounded()
+    {
+        const string Script = """
+            const result = [];
+            for (const locale of ["en", "fr", "de", "ja"])
+              for (const weekday of [undefined, "long", "short", "narrow"])
+                for (const month of ["numeric", "2-digit", "long", "short", "narrow"])
+                  for (const day of ["numeric", "2-digit"])
+                    for (const year of [undefined, "numeric", "2-digit"])
+                      for (const hour of [undefined, "numeric", "2-digit"])
+                        for (const timeZoneName of [undefined, "short"])
+                          result.push(new Intl.DateTimeFormat(locale, { weekday, month, day, year, hour, timeZoneName, timeZone: "UTC" }).format(0));
+            result.join("|")
+            """;
+        var result = Evaluate(Script);
+        Assert.InRange(Meziantou.Framework.Globalization.Cldr.DateTimeFormatSelection.CachedFormatCount, 1, 2100);
+
+        // The formats created after the cache was cleared are the same
+        Assert.Equal(result, Evaluate(Script));
+        Assert.StartsWith("1/1|1/1, UTC|", result);
+    }
 }

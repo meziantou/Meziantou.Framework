@@ -663,6 +663,38 @@ public sealed class RegExpMatcherTests
         Assert.NotSame(program, cache.GetOrCompile(large, RegExpFlags.None, out _));
     }
 
+    // The weight is in units of 4 bytes: everything a program keeps counts, whatever the length of its code
+    [Fact]
+    public void Cache_WeightOfThePrograms()
+    {
+        (string Name, Func<int, string> CreatePattern, string Flags, int WeightPerItem)[] cases =
+        [
+            ("characters", count => new string('a', count), "", 1),
+            ("ranges", count => "[" + string.Concat(Enumerable.Range(0, count).Select(i => (char)(0x4E00 + (i * 2)))) + "]", "", 2),
+            ("classes", count => string.Concat(Enumerable.Range(0, count).Select(i => "[a" + (char)(0x4E00 + i) + "]")), "", 64),
+            ("groups", count => string.Concat(Enumerable.Repeat("()", count)), "", 6),
+            ("named groups", count => string.Concat(Enumerable.Range(0, count).Select(i => "(?<a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ">)")), "", 20),
+            ("lookarounds", count => string.Concat(Enumerable.Repeat("(?=)", count)), "", 7),
+            ("backreferences", count => "()" + string.Concat(Enumerable.Repeat("\\1", count)), "", 10),
+        ];
+
+        foreach (var (name, createPattern, flags, weightPerItem) in cases)
+        {
+            var small = RegExpProgramCache.GetWeight(Compile(createPattern(10), flags));
+            var large = RegExpProgramCache.GetWeight(Compile(createPattern(1010), flags));
+            Assert.True(large - small >= 1000 * weightPerItem, $"{name}: {small}, {large}");
+        }
+
+        // A short pattern can have thousands of ranges: the cache keeps a part of the programs
+        var cache = new RegExpProgramCache(maxSize: 1000, maxWeight: 10_000);
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.NotNull(cache.GetOrCompile("\\p{L}" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), RegExpFlags.Unicode, out _));
+        }
+
+        Assert.InRange(cache.Count, 0, 10);
+    }
+
     [Fact]
     public void Cache_InvalidPattern()
     {

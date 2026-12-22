@@ -484,7 +484,10 @@ internal static class RegExpBuiltins
         if (captures is null || captures.Length != program.SlotCount)
         {
             captures = new int[program.SlotCount];
-            s_scratchCaptures = captures;
+            if (captures.Length <= RegExpRunner.MaxCachedSlotCount)
+            {
+                s_scratchCaptures = captures;
+            }
         }
 
         return captures;

@@ -77,6 +77,30 @@ internal static class DateTimeFormatSelection
 
     private static readonly ConcurrentDictionary<(DateTimeLocaleData Data, string Key), DateTimeFormatRecord> Formats = new();
 
+    // The options of a script have hundreds of thousands of combinations: the cache is cleared when it is full
+    private const int MaxCachedFormats = 2048;
+
+    // ConcurrentDictionary.Count takes all the locks of the dictionary: the number of entries is tracked separately
+    private static int s_formatCount;
+
+    /// <summary>Gets the number of cached formats (for the tests).</summary>
+    internal static int CachedFormatCount => Formats.Count;
+
+    private static DateTimeFormatRecord GetOrAddFormat<TState>(DateTimeLocaleData data, string key, TState state, Func<(DateTimeLocaleData Data, string Key), TState, DateTimeFormatRecord> create)
+    {
+        if (Formats.TryGetValue((data, key), out var format))
+            return format;
+
+        format = create((data, key), state);
+        if (Interlocked.Increment(ref s_formatCount) > MaxCachedFormats)
+        {
+            Interlocked.Exchange(ref s_formatCount, 1);
+            Formats.Clear();
+        }
+
+        return Formats.GetOrAdd((data, key), format);
+    }
+
     /// <summary>
     /// The formats of CreateDateTimeFormat (steps after the resolution of the options): the formats of the styles when
     /// <paramref name="dateStyle"/> or <paramref name="timeStyle"/> is set, else of the components of the options.
@@ -223,7 +247,7 @@ internal static class DateTimeFormatSelection
     private static DateTimeFormatRecord GetBestFormat(DateTimeLocaleData data, DateTimeComponents options, string? hourCycle)
     {
         var skeleton = options.ToSkeleton(hourCycle);
-        return Formats.GetOrAdd((data, skeleton + "|" + hourCycle), static (key, hourCycle) =>
+        return GetOrAddFormat(data, skeleton + "|" + hourCycle, hourCycle, static (key, hourCycle) =>
         {
             var pattern = key.Data.Generator.GetBestPattern(key.Key[..key.Key.IndexOf('|', StringComparison.Ordinal)]);
             if (DateTimePattern.GetHourCycleOfPattern(pattern) is not null)
@@ -232,13 +256,13 @@ internal static class DateTimeFormatSelection
             }
 
             return new DateTimeFormatRecord(key.Data, pattern);
-        }, hourCycle);
+        });
     }
 
     /// <summary>DateTimeStyleFormat(dateStyle, timeStyle, styles): the pattern of the styles, with the hour cycle of the format.</summary>
     private static DateTimeFormatRecord DateTimeStyleFormat(DateTimeLocaleData data, string? dateStyle, string? timeStyle, string hourCycle)
     {
-        return Formats.GetOrAdd((data, "style|" + dateStyle + "|" + timeStyle + "|" + hourCycle), static (key, state) =>
+        return GetOrAddFormat(data, "style|" + dateStyle + "|" + timeStyle + "|" + hourCycle, (dateStyle, timeStyle, hourCycle), static (key, state) =>
         {
             var (dateStyle, timeStyle, hourCycle) = state;
             var data = key.Data;
@@ -265,7 +289,7 @@ internal static class DateTimeFormatSelection
 
             var numberOverrides = dateStyle is null ? null : ParseNumberOverrides(data.GetString("dateFormats/" + dateStyle + "-numbers"));
             return new DateTimeFormatRecord(data, pattern) { DateStyle = dateStyle, TimeStyle = timeStyle, NumberOverrides = numberOverrides };
-        }, (dateStyle, timeStyle, hourCycle));
+        });
     }
 
     // The "numbers" attribute of a date pattern: "hebr" (every date field) or "d=hanidays;y=..." (the fields of the letters)

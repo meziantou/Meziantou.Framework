@@ -66,9 +66,10 @@ public sealed class ScreenshotTests : IDisposable
         thread.Join();
 
         Assert.Null(exception);
+        Assert.NotNull(screenshot);
         using (screenshot)
         {
-            Assert.Equal(Colors.Blue, screenshot!.GetPixel(39, 29));
+            Assert.Equal(Colors.Blue, screenshot.GetPixel(39, 29));
             Assert.Equal(Colors.White, screenshot.GetPixel(41, 10));
             Assert.Equal(Colors.White, screenshot.GetPixel(10, 31));
         }

@@ -40,6 +40,9 @@ internal sealed class JsPromise : JsObject
     /// <summary>[[PromiseIsHandled]]</summary>
     public bool IsHandled { get; set; }
 
+    /// <summary>Gets or sets the position (from 1) of the promise in the rejections that the engine has not reported yet, or 0.</summary>
+    internal int PendingRejectionNumber { get; set; }
+
     /// <summary>Creates a pending promise whose prototype is %Promise.prototype% of the realm.</summary>
     public static JsPromise Create(JsRealm realm) => new(realm.Intrinsics.PromisePrototype);
 

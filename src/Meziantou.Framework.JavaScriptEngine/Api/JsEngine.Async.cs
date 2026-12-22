@@ -14,8 +14,10 @@ public sealed partial class JsEngine
     private readonly Lock _pendingTasksLock = new();
     private HashSet<PromiseTaskSource>? _pendingTasks;
 
-    // The promises rejected without a handler since the last checkpoint, and the ones reported as unhandled
-    private List<JsPromise>? _pendingRejections;
+    // The promises rejected without a handler since the last checkpoint (in the order of the rejections, null for the ones
+    // handled since: see RemovePendingRejection), and the ones reported as unhandled
+    private List<JsPromise?>? _pendingRejections;
+    private int _handledPendingRejectionCount;
     private System.Runtime.CompilerServices.ConditionalWeakTable<JsPromise, object>? _reportedRejections;
 
     /// <summary>
@@ -190,12 +192,41 @@ public sealed partial class JsEngine
 
         if (operation is JsPromiseRejectionOperation.Reject)
         {
-            (_pendingRejections ??= []).Add(promise);
+            _pendingRejections ??= [];
+            _pendingRejections.Add(promise);
+            promise.PendingRejectionNumber = _pendingRejections.Count;
         }
-        else if (_pendingRejections?.Remove(promise) is not true && _reportedRejections is not null && _reportedRejections.Remove(promise))
+        else if (!RemovePendingRejection(promise) && _reportedRejections is not null && _reportedRejections.Remove(promise))
         {
             RejectionHandled?.Invoke(this, new JsPromiseRejectionEventArgs(promise, promise.Result));
         }
+    }
+
+    /// <summary>Removes a promise from the pending rejections, in constant (amortized) time, keeping the order of the others.</summary>
+    private bool RemovePendingRejection(JsPromise promise)
+    {
+        var index = promise.PendingRejectionNumber - 1;
+        if (_pendingRejections is not { } pending || index < 0 || index >= pending.Count || !ReferenceEquals(pending[index], promise))
+            return false;
+
+        promise.PendingRejectionNumber = 0;
+        pending[index] = null;
+        _handledPendingRejectionCount++;
+
+        // The list does not keep more removed promises than pending ones: a script that handles its rejections at once does
+        // not make it grow
+        if (_handledPendingRejectionCount * 2 >= pending.Count)
+        {
+            pending.RemoveAll(static item => item is null);
+            for (var i = 0; i < pending.Count; i++)
+            {
+                pending[i]!.PendingRejectionNumber = i + 1;
+            }
+
+            _handledPendingRejectionCount = 0;
+        }
+
+        return true;
     }
 
     /// <summary>Reports the promises that are still rejected without a handler (at the end of <see cref="RunJobs"/>).</summary>
@@ -206,9 +237,10 @@ public sealed partial class JsEngine
 
         var promises = pending.ToArray();
         pending.Clear();
+        _handledPendingRejectionCount = 0;
         foreach (var promise in promises)
         {
-            if (promise.IsHandled)
+            if (promise is null || promise.IsHandled)
                 continue;
 
             (_reportedRejections ??= []).AddOrUpdate(promise, value: null!);

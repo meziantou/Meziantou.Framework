@@ -944,6 +944,50 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void UnhandledRejections_KeepTheOrderOfTheRejections()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var unhandled = new List<double>();
+        var handledLater = new List<double>();
+        engine.UnhandledRejection += (_, e) => unhandled.Add(e.Reason.AsNumber());
+        engine.RejectionHandled += (_, e) => handledLater.Add(e.Reason.AsNumber());
+        foreach (var order in new[] { "a => a", "a => a.reverse()", "a => a.sort((x, y) => (x * 7 % 20) - (y * 7 % 20))" })
+        {
+            unhandled.Clear();
+            handledLater.Clear();
+            realm.Execute("globalThis.promises = Array.from({ length: 20 }, (_, i) => Promise.reject(i));");
+            realm.Execute("for (const i of (" + order + ")(Array.from({ length: 20 }, (_, i) => i).filter(i => i % 5 !== 2))) promises[i].catch(() => {}); promises.push(Promise.reject(20));");
+            engine.RunJobs();
+            Assert.Equal([2, 7, 12, 17, 20], unhandled);
+            Assert.Empty(handledLater);
+
+            // A promise is reported as handled once, when it was reported as unhandled
+            realm.Execute("for (const p of promises) p.catch(() => {});");
+            engine.RunJobs();
+            Assert.Equal([2, 7, 12, 17, 20], handledLater);
+            Assert.HasCount(5, unhandled);
+        }
+    }
+
+    [Fact]
+    public void UnhandledRejections_HandledInReverseOrder()
+    {
+        // A search of each promise in the pending rejections would take minutes
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var unhandled = 0;
+        engine.UnhandledRejection += (_, _) => unhandled++;
+        realm.Execute("""
+            const promises = [];
+            for (let i = 0; i < 500_000; i++) promises.push(Promise.reject(i));
+            for (let i = promises.length - 1; i > 0; i--) promises[i].catch(() => {});
+            """);
+        engine.RunJobs();
+        Assert.Equal(1, unhandled);
+    }
+
+    [Fact]
     public void UntrustedCodeConfiguration()
     {
         #region JavaScriptEngine_UntrustedCode

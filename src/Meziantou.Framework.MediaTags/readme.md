@@ -92,7 +92,7 @@ Other things worth knowing before writing:
   comes from the file, or from the `MediaFormat` argument of the stream overloads.
 - Multiplexed and chained OGG streams (a video stream alongside the audio, several concatenated logical
   streams) are refused rather than rewritten.
-- ID3v2 frames this library does not read (publisher, sort names, ratings, `UFID`, `PRIV`, iTunes' own `COMM`
+- ID3v2 frames this library does not read (publisher, sort names, ratings, `PRIV`, iTunes' own `COMM`
   frames, ...) are carried over from the existing ID3v2.3 or ID3v2.4 tag, as are the MP4 `ilst` items it does
   not read. `RemoveTags` removes the ID3v2 frames as well.
 - A field whose value cannot be parsed, such as a Vorbis `TRACKNUMBER=A1`, is exposed in `CustomFields` so

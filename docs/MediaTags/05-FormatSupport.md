@@ -28,13 +28,14 @@ rather than wrapped.
 
 <sup>3</sup> Stored in the embedded ID3v2 tag, not as native chunks.
 
-ReplayGain values are stored with at least 2 decimals for a gain and 6 for a peak, and more when they are needed to read back the same value. A value that cannot be parsed is a custom field.
+ReplayGain values are stored with at least 2 decimals for a gain and 6 for a peak, and more when they are needed to read back the same value. A value that cannot be parsed is a custom field. The gains of an Opus file are [stored in another way](#ogg-vorbis-ogg-opus-and-flac).
 
 ## MP3
 
 - Tags are written as an ID3v2 tag, and an ID3v1 tag at the end of the file unless [`WriteId3v1Tag`](04-WritingTags.md#write-options) is `false`. ID3v1 truncates each field to 30 Latin-1 characters.
-- The ID3v2 frames this library does not read, such as the publisher, the sort names, ratings, `UFID`, `PRIV` or the `COMM` frames of iTunes, are [native fields](03-ReadingTags.md#native-fields). The frames of an ID3v2.3 tag are converted to ID3v2.4, and an ID3v2.2 tag has none. [RemoveTags](cref:Meziantou.Framework.MediaTags.MediaFile.RemoveTags) removes them too.
-- A native frame has a four-character identifier of upper-case letters and digits. A frame a property represents (`TIT2`, `TXXX`, `APIC`, `COMM` and `USLT` without a description…) and the tag alter preservation flag (0x4000) are refused.
+- The ID3v2 frames this library does not read, such as the publisher, the sort names, ratings, `PRIV` or the `COMM` frames of iTunes, are [native fields](03-ReadingTags.md#native-fields). The frames of an ID3v2.3 tag are converted to ID3v2.4, and an ID3v2.2 tag has none. [RemoveTags](cref:Meziantou.Framework.MediaTags.MediaFile.RemoveTags) removes them too.
+- [MusicBrainzTrackId](cref:Meziantou.Framework.MediaTags.MediaTagInfo.MusicBrainzTrackId) is the `UFID` frame of the owner `http://musicbrainz.org`, as MusicBrainz taggers write it, or else a `TXXX` frame named `MusicBrainz Track Id`. It is written as a `UFID` frame, which replaces both. An identifier this frame cannot store, because it is not ASCII or has more than 64 characters, is written as the `TXXX` frame. The `UFID` frames of other owners are native fields.
+- A native frame has a four-character identifier of upper-case letters and digits. A frame a property represents (`TIT2`, `TXXX`, `APIC`, `COMM` and `USLT` without a description, `UFID` of MusicBrainz…) and the tag alter preservation flag (0x4000) are refused.
 - An APEv2 tag at the end of the file, as foobar2000 writes, is read: its values fill the fields the ID3v2 tag does not set, before the ID3v1 tag does. Writing replaces it with the ID3v2 tag: its values are in [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), but its binary items are not kept.
 - A file with only an ID3v1 tag is read. "TAG" in the last 128 bytes of the file is not an ID3v1 tag when the ID3v2 tag covers it, as when a text frame holds it and less than 128 bytes of audio follow the ID3v2 tag.
 - The genre frame (`TCON`) can refer to the ID3v1 genres by number, and to a remix (`RX`) or a cover (`CR`): the name is read. A reference is `17`, or `(17)` before ID3v2.4, where `((` is a literal parenthesis. Genres are written as ID3v2.4 text, which has no escape: a genre `17` reads back as `Rock`, and `(17)` as it is. The frame can also hold several genres, separated by a null character in ID3v2.4 or as in `(51)(39)`. The first one is read, and the others are kept when the tags are written, unless the genre is changed.
@@ -46,8 +47,11 @@ ReplayGain values are stored with at least 2 decimals for a gain and 6 for a pea
 
 - Tags are Vorbis comments. A comment name has ASCII characters from 0x20 to 0x7D, except `=`: writing a custom field with another name fails with [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData). A file can have such a name, which is read: remove the custom field to write the tags.
 - A comment can be repeated, as `ARTIST` often is. The first value is read, and the others are kept when the tags are written, unless the field is changed; see [Change some fields](04-WritingTags.md#change-some-fields).
+- `TOTALTRACKS`, `TOTALDISCS` and `YEAR`, which some applications use, fill the track total, the disc total and the year when `TRACKTOTAL`, `DISCTOTAL` and `DATE` do not. They are written back as `TRACKTOTAL`, `DISCTOTAL` and `DATE`. When a file has both names with different values, both are kept until the property is changed.
 - The vendor string, which identifies the encoder, is kept, even by [RemoveTags](cref:Meziantou.Framework.MediaTags.MediaFile.RemoveTags).
 - `COMPILATION` is `1`, `true` or `yes`, or `0`, `false` or `no`. Another value is a custom field.
+- The gains of an Opus file are the `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` comments that [RFC 7845](https://www.rfc-editor.org/rfc/rfc7845#section-5.2.1) defines. Their reference is -23 LUFS, so [ReplayGain](cref:Meziantou.Framework.MediaTags.MediaTagInfo.ReplayGain) has 5 dB more. `REPLAYGAIN_TRACK_GAIN` and `REPLAYGAIN_ALBUM_GAIN` are read when these comments are missing, and writing replaces them, so a player that only reads the ReplayGain names finds no gain. A gain is rounded to 1/256 dB. One below -123 dB or above 132.99 dB does not fit, and keeps its ReplayGain name, as the peaks do.
+- A custom field named like a gain that is set is not written to an Opus file. In OGG Vorbis and FLAC files, the `R128_` comments are custom fields.
 - The duration of an OGG or Opus file is the one of all its chained streams, without the position its first sample starts at. It is `null` when it cannot be determined for one of them.
 - A FLAC file that ends before the end of its metadata blocks is an error, not a file without tags.
 - A comment whose value cannot be parsed, such as `TRACKNUMBER=A1`, is read into [CustomFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.CustomFields), so writing the tags back keeps it.

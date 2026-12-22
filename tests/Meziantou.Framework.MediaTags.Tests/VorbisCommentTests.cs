@@ -301,6 +301,75 @@ public sealed class VorbisCommentTests
     }
 
     [Fact]
+    public void TryParse_TotalAndYearAliases()
+    {
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["TRACKNUMBER=3", "TOTALTRACKS=12", "DISCNUMBER=1", "TotalDiscs=2", "YEAR=1999"]));
+
+        Assert.Equal(3, tags.TrackNumber);
+        Assert.Equal(12, tags.TrackTotal);
+        Assert.Equal(1, tags.DiscNumber);
+        Assert.Equal(2, tags.DiscTotal);
+        Assert.Equal(1999, tags.Year);
+        Assert.Empty(tags.CustomFields);
+        Assert.Equal(["DATE=1999", "TRACKNUMBER=3", "TRACKTOTAL=12", "DISCNUMBER=1", "DISCTOTAL=2"], ReadRawComments(VorbisCommentWriter.Build(tags)));
+    }
+
+    [Theory]
+    [InlineData("TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999", "TRACKTOTAL=15", "DISCTOTAL=3", "DATE=2001-02-03")]
+    [InlineData("TRACKTOTAL=15", "DISCTOTAL=3", "DATE=2001-02-03", "TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999")]
+    [InlineData("TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999", "TRACKNUMBER=1/15", "DISCNUMBER=1/3", "DATE=2001-02-03")]
+    public void TryParse_TotalAndYearAliases_MainNamesWin(params string[] comments)
+    {
+        var tags = ReadComments(BuildVorbisComment("Vendor", comments));
+
+        Assert.Equal(15, tags.TrackTotal);
+        Assert.Equal(3, tags.DiscTotal);
+        Assert.Equal(2001, tags.Year);
+        Assert.Empty(tags.CustomFields);
+
+        // The other values are kept as long as the properties do not change
+        tags.Title = "Title";
+        var written = ReadRawComments(VorbisCommentWriter.Build(tags));
+        Assert.Equal(["15"], GetValues(written, "TRACKTOTAL"));
+        Assert.Equal(["12"], GetValues(written, "TOTALTRACKS"));
+        Assert.Equal(["3"], GetValues(written, "DISCTOTAL"));
+        Assert.Equal(["2"], GetValues(written, "TOTALDISCS"));
+        Assert.Equal(["2001-02-03"], GetValues(written, "DATE"));
+        Assert.Equal(["1999"], GetValues(written, "YEAR"));
+    }
+
+    [Theory]
+    [InlineData("TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999")]
+    [InlineData("TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999", "TRACKTOTAL=13", "DISCTOTAL=3", "DATE=2001-02-03")]
+    [InlineData("TOTALTRACKS=12", "TOTALDISCS=2", "YEAR=1999", "TRACKTOTAL=12", "DISCTOTAL=2", "DATE=1999")]
+    public void RoundTrip_ChangedTotalsAndYear_ReplaceTheirAliases(params string[] comments)
+    {
+        var tags = ReadComments(BuildVorbisComment("Vendor", comments));
+        tags.TrackTotal = 15;
+        tags.DiscTotal = 4;
+        tags.Year = 2020;
+        Assert.Equal(["DATE=2020", "TRACKTOTAL=15", "DISCTOTAL=4"], ReadRawComments(VorbisCommentWriter.Build(tags)));
+
+        tags.TrackTotal = null;
+        tags.DiscTotal = null;
+        tags.Year = null;
+        Assert.Empty(ReadRawComments(VorbisCommentWriter.Build(tags)));
+    }
+
+    [Fact]
+    public void RoundTrip_AliasThatDoesNotParse_IsWrittenBack()
+    {
+        string[] comments = ["TOTALTRACKS=many", "TOTALDISCS=?", "YEAR=unknown"];
+        var tags = ReadComments(BuildVorbisComment("Vendor", comments));
+
+        Assert.Null(tags.TrackTotal);
+        Assert.Null(tags.DiscTotal);
+        Assert.Null(tags.Year);
+        Assert.Equal("many", tags.CustomFields["TOTALTRACKS"]);
+        Assert.Equal(comments, ReadRawComments(VorbisCommentWriter.Build(tags)));
+    }
+
+    [Fact]
     public void RoundTrip_ReplayGainThatDoesNotParse_IsWrittenBack()
     {
         var tags = ReadComments(BuildVorbisComment("Vendor", ["REPLAYGAIN_TRACK_GAIN=loud"]));
@@ -309,10 +378,69 @@ public sealed class VorbisCommentTests
         Assert.Equal(["REPLAYGAIN_TRACK_GAIN=loud"], ReadRawComments(VorbisCommentWriter.Build(tags)));
     }
 
-    private static MediaTagInfo ReadComments(byte[] data)
+    [Fact]
+    public void Opus_R128Gains_AreReplayGains()
+    {
+        // RFC 7845: 1/256 dB, relative to -23 LUFS. The reference of ReplayGain is -18 LUFS.
+        string[] comments = ["REPLAYGAIN_TRACK_GAIN=-1.00 dB", "r128_track_gain=-573", "R128_ALBUM_GAIN=+111", "REPLAYGAIN_TRACK_PEAK=0.500000", "R128_TRACK_GAIN=1"];
+        var tags = ReadComments(BuildVorbisComment("Vendor", comments), isOpus: true);
+
+        Assert.Equal(new ReplayGainInfo { TrackGain = 5 - (573 / 256d), AlbumGain = 5 + (111 / 256d), TrackPeak = 0.5 }, tags.ReplayGain);
+        Assert.Empty(tags.CustomFields);
+
+        tags.Title = "Title";
+        Assert.Equal(["TITLE=Title", "R128_TRACK_GAIN=-573", "REPLAYGAIN_TRACK_PEAK=0.500000", "R128_ALBUM_GAIN=111"], ReadRawComments(VorbisCommentWriter.Build(tags, isOpus: true)));
+
+        tags.ReplayGain = new ReplayGainInfo { TrackGain = -3.21 };
+        var written = VorbisCommentWriter.Build(tags, isOpus: true);
+        Assert.Equal(["TITLE=Title", "R128_TRACK_GAIN=-2102"], ReadRawComments(written));
+        Assert.Equal(-3.21, ReadComments(written, isOpus: true).ReplayGain!.Value.TrackGain!.Value, 1 / 512d);
+
+        tags.ReplayGain = null;
+        Assert.Equal(["TITLE=Title"], ReadRawComments(VorbisCommentWriter.Build(tags, isOpus: true)));
+    }
+
+    [Theory]
+    [InlineData("REPLAYGAIN_TRACK_GAIN=5.00 dB", "R128_TRACK_GAIN=0")]
+    [InlineData("REPLAYGAIN_TRACK_GAIN=-123.00 dB", "R128_TRACK_GAIN=-32768")]
+    [InlineData("REPLAYGAIN_TRACK_GAIN=-124.00 dB", "REPLAYGAIN_TRACK_GAIN=-124.00 dB")] // Out of the range of R128
+    [InlineData("REPLAYGAIN_TRACK_GAIN=133.00 dB", "REPLAYGAIN_TRACK_GAIN=133.00 dB")]
+    [InlineData("REPLAYGAIN_TRACK_GAIN=NaN dB", "REPLAYGAIN_TRACK_GAIN=NaN dB")]
+    [InlineData("REPLAYGAIN_TRACK_GAIN=loud", "REPLAYGAIN_TRACK_GAIN=loud")]
+    [InlineData("R128_TRACK_GAIN=32768", "R128_TRACK_GAIN=32768")] // Not a valid value, so it is a custom field
+    [InlineData("R128_TRACK_GAIN=-1.5", "R128_TRACK_GAIN=-1.5")]
+    [InlineData("R128_TRACK_GAIN= 1", "R128_TRACK_GAIN= 1")]
+    [InlineData("R128_TRACK_GAIN=1\0", "R128_TRACK_GAIN=1\0")]
+    public void Opus_RoundTrip_Gain(string comment, string expected)
+    {
+        var tags = ReadComments(BuildVorbisComment("Vendor", [comment]), isOpus: true);
+        Assert.Equal([expected], ReadRawComments(VorbisCommentWriter.Build(tags, isOpus: true)));
+    }
+
+    [Fact]
+    public void Opus_CustomFieldsNamedLikeAGain_AreOnlyWrittenWithoutTheGain()
+    {
+        var tags = new MediaTagInfo { CustomFields = { ["r128_track_gain"] = "1", ["REPLAYGAIN_TRACK_GAIN"] = "loud", ["R128_ALBUM_GAIN"] = "2" } };
+        tags.ReplayGain = new ReplayGainInfo { TrackGain = 5 };
+
+        Assert.Equal(["R128_TRACK_GAIN=0", "R128_ALBUM_GAIN=2"], ReadRawComments(VorbisCommentWriter.Build(tags, isOpus: true)));
+    }
+
+    [Fact]
+    public void R128Gains_AreCustomFields_InTheOtherFormats()
+    {
+        string[] comments = ["REPLAYGAIN_TRACK_GAIN=-3.21 dB", "R128_TRACK_GAIN=-573"];
+        var tags = ReadComments(BuildVorbisComment("Vendor", comments));
+
+        Assert.Equal(-3.21, tags.ReplayGain?.TrackGain);
+        Assert.Equal("-573", tags.CustomFields["R128_TRACK_GAIN"]);
+        Assert.Equal(comments, ReadRawComments(VorbisCommentWriter.Build(tags)));
+    }
+
+    private static MediaTagInfo ReadComments(byte[] data, bool isOpus = false)
     {
         var tags = new MediaTagInfo();
-        Assert.True(VorbisCommentReader.TryParse(data, tags));
+        Assert.True(VorbisCommentReader.TryParse(data, tags, isOpus));
         return tags;
     }
 

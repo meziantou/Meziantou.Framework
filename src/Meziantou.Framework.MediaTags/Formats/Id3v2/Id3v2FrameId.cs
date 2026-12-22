@@ -27,6 +27,7 @@ internal static class Id3v2FrameId
     public const string Lyrics = "USLT";
     public const string Picture = "APIC";
     public const string UserDefinedText = "TXXX";
+    public const string UniqueFileIdentifier = "UFID";
 
     // ID3v2.2 equivalents (3-char IDs)
     public const string TitleV22 = "TT2";
@@ -49,4 +50,5 @@ internal static class Id3v2FrameId
     public const string LyricsV22 = "ULT";
     public const string PictureV22 = "PIC";
     public const string UserDefinedTextV22 = "TXX";
+    public const string UniqueFileIdentifierV22 = "UFI";
 }

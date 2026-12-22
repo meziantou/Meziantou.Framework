@@ -5,16 +5,20 @@ namespace Meziantou.Framework.MediaTags;
 /// <summary>
 /// Represents ReplayGain loudness normalization values.
 /// </summary>
+/// <remarks>
+/// The gains of an Opus file are stored relative to -23 LUFS, in steps of 1/256 dB. They are converted, so a gain can read back
+/// rounded to the nearest step.
+/// </remarks>
 [StructLayout(LayoutKind.Auto)]
 public readonly struct ReplayGainInfo : IEquatable<ReplayGainInfo>
 {
-    /// <summary>Gets the track gain in dB.</summary>
+    /// <summary>Gets the track gain in dB, relative to the -18 LUFS reference of ReplayGain.</summary>
     public double? TrackGain { get; init; }
 
     /// <summary>Gets the track peak value.</summary>
     public double? TrackPeak { get; init; }
 
-    /// <summary>Gets the album gain in dB.</summary>
+    /// <summary>Gets the album gain in dB, relative to the -18 LUFS reference of ReplayGain.</summary>
     public double? AlbumGain { get; init; }
 
     /// <summary>Gets the album peak value.</summary>

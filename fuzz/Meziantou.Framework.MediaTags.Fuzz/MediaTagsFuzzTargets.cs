@@ -52,7 +52,11 @@ public static partial class MediaTagsFuzzTargets
 
     private static readonly string[] Mp4ItemTypes = ["©nam", "©ART", "©alb", "aART", "©gen", "©day", "trkn", "disk", "©cmt", "tmpo", "cpil", "stik", "tvsn", "----", "©too"];
 
-    private static readonly byte[][] VorbisCommentsTokens = [.. Tokens, .. FuzzDictionary.Binary("\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26")];
+    private static readonly byte[][] VorbisCommentsTokens = [.. Tokens, .. FuzzDictionary.Binary("\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "TOTALTRACKS=", "TOTALDISCS=", "YEAR=", "DISCTOTAL=", "MOOD=", "2024-07-26")];
+
+    private static readonly string[] OpusGainsTokens = ["\n", "=", "R128_TRACK_GAIN=", "R128_ALBUM_GAIN=", "REPLAYGAIN_TRACK_GAIN=", "REPLAYGAIN_ALBUM_GAIN=", "REPLAYGAIN_TRACK_PEAK=", " dB", "-32768", "32767", "NaN", "MOOD="];
+
+    private static readonly string[] Id3v2IdentifiersTokens = ["\n", "\0", "\nU", "\nT", "Uhttp://musicbrainz.org\0", "Uhttp://example.com\0", "TMusicBrainz Track Id\0", "TMUSICBRAINZ_TRACKID\0", "f1c4a1d2-9d4b-4e0a-8f3e-1c2b3a4d5e6f"];
 
     private static readonly string[] Mp4ItemsTokens = ["com.apple.iTunes", "org.example", ":", "ISRC", "REPLAYGAIN_TRACK_GAIN", "-1.00 dB", "2024-07-26"];
 
@@ -181,6 +185,7 @@ public static partial class MediaTagsFuzzTargets
         switch (tagsMode)
         {
             case 0 when hasReadTags:
+                RoundOpusGains(tags, format);
                 FuzzAssert.Equal(Describe(tags), Describe(readBackTags), "Writing the tags read from the file changes them");
                 break;
 

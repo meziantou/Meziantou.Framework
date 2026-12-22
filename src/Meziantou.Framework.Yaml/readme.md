@@ -1326,6 +1326,9 @@ Use `TryDeserialize` when a failure is expected and an exception is not wanted.
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `MaxDepth` | `64` | Caps the nesting depth of mappings and sequences while reading and writing. `0` means the default. |
+| `MaxInputLength` | `0` | Caps the length of the input, in UTF-8 bytes. `0` means no limit. |
+| `MaxNodeCount` | `0` | Caps the number of scalars, aliases, mappings and sequences of the input. `0` means no limit. |
+| `MaxTagLength` | `1024` | Caps the length of a tag once its `%TAG` prefix is added, in UTF-8 bytes. `0` means the default. |
 | `AllowAnchors` | `true` | Rejects documents declaring anchors. |
 | `AllowAliases` | `true` | Rejects documents using aliases, which prevents alias-expansion amplification. |
 | `MaxAliasExpansionNodeCount` | `100000` | Caps how many nodes aliases may materialize when building a `YamlNode` model. `0` means the default. |
@@ -1337,6 +1340,8 @@ Use `TryDeserialize` when a failure is expected and an exception is not wanted.
 var options = new YamlSerializerOptions
 {
     MaxDepth = 32,
+    MaxInputLength = 1_000_000,
+    MaxNodeCount = 50_000,
     AllowAnchors = false,
     AllowAliases = false,
     UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow,

@@ -46,7 +46,7 @@ public sealed class YamlReader : YamlReaderWriterBase
     {
         ArgumentNullException.ThrowIfNull(yaml);
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
-        return Create(new Utf8YamlTokenSource(yaml, effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName), effectiveOptions);
+        return Create(new Utf8YamlTokenSource(yaml, effectiveOptions.ReaderOptions, effectiveOptions.SourceName), effectiveOptions);
     }
 
     /// <summary>Creates a YAML reader over a text reader.</summary>
@@ -57,7 +57,13 @@ public sealed class YamlReader : YamlReaderWriterBase
     {
         ArgumentNullException.ThrowIfNull(reader);
         var effectiveOptions = options ?? YamlSerializerOptions.Default;
-        return Create(new Utf8YamlTokenSource(reader, effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName), effectiveOptions);
+        return Create(new Utf8YamlTokenSource(reader, effectiveOptions.ReaderOptions, effectiveOptions.SourceName), effectiveOptions);
+    }
+
+    /// <summary>Creates a YAML reader over a text that the library wrote, to which the limits of the size of the input do not apply.</summary>
+    internal static YamlReader CreateForWrittenText(string yaml, YamlSerializerOptions options)
+    {
+        return Create(new Utf8YamlTokenSource(yaml, options.WrittenTextReaderOptions, options.SourceName), options);
     }
 
     /// <summary>Creates a YAML reader over a token source, with its own reference anchor state.</summary>
@@ -72,7 +78,9 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// <returns>A new reader for <paramref name="yaml"/>.</returns>
     /// <remarks>
     /// This is intended for advanced scenarios such as polymorphic deserialization that buffers a node and needs to
-    /// re-parse it while preserving anchors and aliases.
+    /// re-parse it while preserving anchors and aliases. The nodes of the payload are the ones of the input, so
+    /// <see cref="YamlSerializerOptions.MaxInputLength"/>, <see cref="YamlSerializerOptions.MaxNodeCount"/> and
+    /// <see cref="YamlSerializerOptions.MaxTagLength"/> do not apply to it again.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="yaml"/> is <see langword="null"/>.</exception>
     public YamlReader CreateReader(string yaml)
@@ -91,7 +99,7 @@ public sealed class YamlReader : YamlReaderWriterBase
     {
         ArgumentNullException.ThrowIfNull(yaml);
         ArgumentNullException.ThrowIfNull(options);
-        var parser = new Utf8YamlTokenSource(yaml, options.EffectiveMaxDepth, sourceName);
+        var parser = new Utf8YamlTokenSource(yaml, options.WrittenTextReaderOptions, sourceName);
         return new YamlReader(new YamlReaderState(parser, referenceReader, sourceName, options.AllowAnchors, options.AllowAliases, IsJsonSchemaStrict(options)), options);
     }
 

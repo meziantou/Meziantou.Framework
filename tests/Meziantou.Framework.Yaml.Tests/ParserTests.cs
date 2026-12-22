@@ -293,13 +293,13 @@ public class ParserTests : ParserTestHelper
 
     private static void AssertLocationsComputedByBatch(string yaml, bool trickle)
     {
-        var expected = ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null));
-        Assert.Equal(expected, ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }));
+        var expected = ReadTokenLocations(new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null));
+        Assert.Equal(expected, ReadTokenLocations(new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }));
         if (trickle)
         {
             using var reader = CreateTrickleStreamReader(yaml);
             using var expectedReader = CreateTrickleStreamReader(yaml);
-            Assert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(expectedReader, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(reader, maxDepth: 64, sourceName: null) { ComputesMarksByBatch = true }));
+            Assert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(expectedReader, new Utf8YamlReaderOptions(), sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(reader, new Utf8YamlReaderOptions(), sourceName: null) { ComputesMarksByBatch = true }));
         }
     }
 
@@ -347,6 +347,72 @@ public class ParserTests : ParserTestHelper
         }
 
         return result.ToString();
+    }
+
+    // An incomplete token was read again after each line, with an exception each time: the work was quadratic
+    [Theory]
+    [InlineData("[\n", "a,\n", "]\n")]
+    [InlineData("k: \"\n", "  text\n", "  \"\n")]
+    [InlineData("k: |\n", "  text\n", "l: m\n")]
+    [InlineData("k:\n", "  text\n", "l: m\n")]
+    [InlineData("", "# comment\n", "a: b\n")]
+    public void TokenSource_TextReaderOfManyLines_ReadsTheTokensInFewAttempts(string start, string line, string end)
+    {
+        const int Count = 5_000;
+        var yaml = start + string.Concat(Enumerable.Repeat(line, Count)) + end;
+        var expected = ReadTokenLocations(new Utf8YamlTokenSource(yaml, new Utf8YamlReaderOptions(), sourceName: null));
+
+        var exceptionCount = 0;
+        var threadId = Environment.CurrentManagedThreadId;
+        void OnException(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (e.Exception is YamlException && Environment.CurrentManagedThreadId == threadId)
+            {
+                exceptionCount++;
+            }
+        }
+
+        string actual;
+        AppDomain.CurrentDomain.FirstChanceException += OnException;
+        try
+        {
+            actual = ReadTokenLocations(new Utf8YamlTokenSource(new LineReader(yaml), new Utf8YamlReaderOptions(), sourceName: null));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= OnException;
+        }
+
+        Assert.Equal(expected, actual);
+        Assert.True(exceptionCount < 100, $"{exceptionCount} exceptions");
+    }
+
+    // A document that ends with a marker is available without waiting for the text after it
+    [Theory]
+    [InlineData("...\n")]
+    [InlineData("---\n")]
+    [InlineData("...\r\n")]
+    public void TokenSource_LongScalarBeforeADocumentMarker_DoesNotReadMuchFurther(string marker)
+    {
+        var scalar = "|\n" + string.Concat(Enumerable.Repeat("  0123456789\n", 300));
+        var reader = new LineReader(scalar + marker + string.Concat(Enumerable.Repeat("# next\n", 300)));
+        var source = new Utf8YamlTokenSource(reader, new Utf8YamlReaderOptions(), sourceName: null);
+        while (source.Read() && source.Kind is not Utf8YamlTokenKind.Scalar)
+        {
+        }
+
+        Assert.Equal(Utf8YamlTokenKind.Scalar, source.Kind);
+        Assert.True(reader.Position <= scalar.Length + marker.Length, $"{reader.Position - scalar.Length} characters read after the scalar");
+    }
+
+    // A text reader that is not a StringReader, which the parser reads as a string
+    private sealed class LineReader(string text) : TextReader
+    {
+        public int Position { get; private set; }
+
+        public override int Peek() => Position < text.Length ? text[Position] : -1;
+
+        public override int Read() => Position < text.Length ? text[Position++] : -1;
     }
 
     /// <summary>A read-only stream that returns between 1 and 3 bytes per read.</summary>

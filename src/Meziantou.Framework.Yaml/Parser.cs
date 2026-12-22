@@ -41,7 +41,7 @@ public static class Parser
     {
         ArgumentNullException.ThrowIfNull(reader);
         var effectiveMaxDepth = YamlDepthHelper.GetEffectiveMaxDepth(maxDepth, nameof(maxDepth));
-        return CreateParserCore(reader, effectiveMaxDepth, sourceName);
+        return CreateParserCore(reader, new Utf8YamlReaderOptions { MaxDepth = effectiveMaxDepth }, sourceName);
     }
 
     /// <summary>Creates a YAML parser that reads the bytes of a stream, with the default maximum nesting depth.</summary>
@@ -90,14 +90,14 @@ public static class Parser
     {
         ArgumentNullException.ThrowIfNull(stream);
         var effectiveMaxDepth = YamlDepthHelper.GetEffectiveMaxDepth(maxDepth, nameof(maxDepth));
-        return new Utf8YamlParser(stream, effectiveMaxDepth, sourceName);
+        return new Utf8YamlParser(stream, new Utf8YamlReaderOptions { MaxDepth = effectiveMaxDepth }, sourceName);
     }
 
-    private static Utf8YamlParser CreateParserCore(TextReader reader, int maxDepth, string? sourceName)
+    private static Utf8YamlParser CreateParserCore(TextReader reader, Utf8YamlReaderOptions options, string? sourceName)
     {
         if (reader is StringReader stringReader)
-            return new Utf8YamlParser(stringReader.ReadToEnd(), maxDepth, sourceName);
+            return new Utf8YamlParser(stringReader.ReadToEnd(), options, sourceName);
 
-        return new Utf8YamlParser(reader, maxDepth, sourceName);
+        return new Utf8YamlParser(reader, options, sourceName);
     }
 }

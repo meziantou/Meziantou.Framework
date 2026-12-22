@@ -188,7 +188,10 @@ internal static class SvgGlyphRenderer
         }
     }
 
-    /// <summary>Charges the surface the operations of a glyph paint, and finds the part of the image each layer is drawn on.</summary>
+    /// <summary>
+    /// Charges the surface the operations of a glyph paint, and finds the part of the image each layer is drawn on. What is
+    /// charged does not depend on the size of the text: it leaves out the pixels added around a layer.
+    /// </summary>
     /// <param name="ops">The operations, whose boxes are known.</param>
     /// <param name="visible">The box of the image, or of the part of it the clips and the layers above the operations let through.</param>
     /// <param name="pixel">The size of a pixel of the image, in the space of the glyph.</param>
@@ -199,13 +202,13 @@ internal static class SvgGlyphRenderer
     {
         double painted = 0;
         long charged = 0;
-        Add(ops, visible, ref budget);
+        Add(ops, visible, visible, ref budget);
 
-        void Add(List<Op> ops, Bounds visible, ref GlyphBudget budget)
+        void Add(List<Op> ops, Bounds visible, Bounds chargedVisible, ref GlyphBudget budget)
         {
             foreach (var op in ops)
             {
-                var box = op.Box.Intersect(visible);
+                var box = op.Box.Intersect(chargedVisible);
                 switch (op)
                 {
                     case ShapeOp { Fill: not null, Pen: not null }:
@@ -213,23 +216,28 @@ internal static class SvgGlyphRenderer
                         break;
 
                     case GroupOp group:
-                        var inner = group.Clip is null ? visible : visible.Intersect(Bounds.From(group.Clip.Bounds));
+                        var inner = visible;
+                        var chargedInner = chargedVisible;
                         if (group.Clip is not null)
                         {
-                            Charge(inner, count: 1, ref budget);
+                            var clip = Bounds.From(group.Clip.Bounds);
+                            inner = inner.Intersect(clip);
+                            chargedInner = chargedInner.Intersect(clip);
+                            Charge(chargedInner, count: 1, ref budget);
                         }
 
                         if (group.Opacity < 1)
                         {
                             // The box of a stroke comes from its chords: a margin around it holds the curve itself
-                            var margin = (2 * pixel) + (box.IsEmpty ? 0 : (box.Right - box.Left + box.Bottom - box.Top) / 32);
-                            inner = inner.Intersect(new Bounds(box.Left - margin, box.Top - margin, box.Right + margin, box.Bottom + margin));
+                            var visibleBox = op.Box.Intersect(visible);
+                            inner = inner.Intersect(Inflate(visibleBox, GetMargin(visibleBox) + (2 * pixel)));
+                            chargedInner = chargedInner.Intersect(Inflate(box, GetMargin(box)));
                             group.LayerBox = inner;
                             budget.Charge(LayerCost);
-                            Charge(inner, count: 1, ref budget);
+                            Charge(chargedInner, count: 1, ref budget);
                         }
 
-                        Add(group.Children, inner, ref budget);
+                        Add(group.Children, inner, chargedInner, ref budget);
                         break;
 
                     default:
@@ -238,6 +246,10 @@ internal static class SvgGlyphRenderer
                 }
             }
         }
+
+        static double GetMargin(Bounds box) => box.IsEmpty ? 0 : (box.Right - box.Left + box.Bottom - box.Top) / 32;
+
+        static Bounds Inflate(Bounds box, double margin) => new(box.Left - margin, box.Top - margin, box.Right + margin, box.Bottom + margin);
 
         void Charge(Bounds box, int count, ref GlyphBudget budget)
         {

@@ -1438,6 +1438,14 @@ public sealed class ColorFontTests
         var expected = DrawSvgDocument($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{rectangles}</g></svg>");
         AssertClose(expected, DrawSvgDocument($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{groups}</g></svg>"), 2);
         Assert.NotEqual(Draw(20, 20, _ => { }), expected);
+
+        // The pixels around the layers are larger than the groups at small sizes: they are not charged
+        var font = FontSamples.Boxes();
+        font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph{FontSamples.BoxA}'>{groups}</g></svg>"))]);
+        foreach (var size in (double[])[1, 4, 8, 16, 400])
+        {
+            Assert.True(TextLayout.Create("A", FontTestSupport.Load(font), size).HasColorGlyphs);
+        }
     }
 
     /// <summary>Draws A at 16 pixels per em with a font whose SVG table has one document for A.</summary>

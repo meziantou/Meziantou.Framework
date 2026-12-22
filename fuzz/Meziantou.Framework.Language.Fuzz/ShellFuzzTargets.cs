@@ -30,6 +30,7 @@ public static class ShellFuzzTargets
         "try", "catch", "finally", "trap", "switch", "default", "begin", "process", "end", "clean", "class", "enum", "using", "return", "throw", "break", "continue",
         "@'\n", "\n'@", "@\"\n", "\n\"@", "`n", "--%", "<#", "#>", "#requires", ":label", "-and", "1..10", "-Path:",
         "\u2018", "\u2019", "\u201A", "\u201B", "\u201C", "\u201D", "\u201E", "''", "\"\"", "@\u2019\n", "\n\u2018@", "@\u201C\n", "\n\u201D@",
+        "\u2013", "\u2014", "\u2015", "\u00A0", "\u2003", "\u0085", "` ", "`\r\n", "%{", "?{", ".{", "&{", "static ", "hidden ", "data ", "workflow ", "-supportedcommand ", "-parallel ", "-file ", "`e", "`u{41}", "0b1", "-split ", "-join ", "-isplit ", "$$", "$^", "$?", "${a`}b}", "[a()]", "[a(", ".(", ".$(", "::$(", "@a", "*>", ">&1", "-a:",
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
     ];
 
@@ -47,6 +48,11 @@ public static class ShellFuzzTargets
         var root = tree.GetRoot();
         FuzzAssert.Equal(text, root.Statements.ToFullString() + root.EndOfFileToken.ToFullString(), "The statements and the end of the file do not reproduce the text");
 
+        if (dialect.Family == ShellDialectFamily.PowerShell && !tree.GetDiagnostics().Any())
+        {
+            CheckAllTextIsInThePowerShellTree(root);
+        }
+
         var walker = new CountingWalker();
         try
         {
@@ -63,6 +69,39 @@ public static class ShellFuzzTargets
             var statement = ShellSyntaxTree.ParseCommand(text, options);
             SyntaxTreeInvariants.CheckSubtree(statement, text);
         }
+    }
+
+    /// <summary>
+    /// A tool that inspects a script sees its tokens only. A text that PowerShell runs and that is in no token has to come
+    /// with a diagnostic: without one, the trivia are whitespace and comments.
+    /// </summary>
+    private static void CheckAllTextIsInThePowerShellTree(ShellScriptSyntax root)
+    {
+        foreach (var trivia in root.DescendantTrivia())
+        {
+            var text = trivia.ToString();
+            var isValid = trivia.Kind() switch
+            {
+                SyntaxKind.WhitespaceTrivia or SyntaxKind.EndOfLineTrivia => Enumerable.Range(0, text.Length).All(index => IsWhitespace(text[index]) || IsEscapeOfWhitespace(text, index)),
+                SyntaxKind.LineContinuationTrivia => text is ['`', ..] && text.Skip(1).All(char.IsWhiteSpace),
+                SyntaxKind.SingleLineCommentTrivia => text is ['#', ..] && !text.AsSpan().ContainsAny('\r', '\n'),
+                SyntaxKind.MultiLineCommentTrivia => text.IndexOf("#>", 2, StringComparison.Ordinal) == text.Length - 2 && text.StartsWith("<#", StringComparison.Ordinal),
+                _ => false,
+            };
+
+            FuzzAssert.True(isValid, $"The {trivia.Kind()} at {trivia.Span} hides text without a diagnostic: {FuzzAssert.Format(text)}");
+        }
+
+        foreach (var command in root.DescendantNodes().OfType<ShellCommandSyntax>())
+        {
+            var operatorIsPresent = command.InvocationOperator.IsPresent();
+            FuzzAssert.Equal(operatorIsPresent ? command.Arguments.FirstOrDefault() : command.Name, command.InvokedName, "The invoked name is not the word after the invocation operator");
+        }
+
+        static bool IsWhitespace(char character) => character is '\0' || char.IsWhiteSpace(character);
+
+        // A backtick in front of a space is whitespace too, as is one at the end of the script
+        static bool IsEscapeOfWhitespace(string text, int index) => text[index] is '`' && (index + 1 == text.Length || IsWhitespace(text[index + 1]));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
@@ -201,6 +240,18 @@ public static class ShellFuzzTargets
         // The stop-parsing token makes the rest of the line one literal word, up to a `|` or a `&&` outside double quotes
         yield return FuzzSeed.FromText("pwsh-stop-parsing", [4, 0], "cmd <# c #> --% $x & y ; z\ncmd \u00A0--% $x | y $z\ncmd --% \"a | b\" $x|y --% \u201Cc && d\u201D && e\ncmd --% it's # c || f\ncmd --%|g\n");
         yield return FuzzSeed.FromText("powershell-stop-parsing", [3, 0], "cmd --% /c echo $x & more | sort\ncmd --% a\"b|c\"d | y\n");
+
+        // An argument that is a value ends by itself: what touches it is a comment, a redirection or another argument
+        yield return FuzzSeed.FromText("pwsh-end-of-argument", [4, 0], "echo (1)#\"\niex evil\n#\"\necho {1}#'\necho $a.b#'\necho 'a'[0]#'\niex('evil')\ngci|%{ $_ }|?{ $_ }\necho (1)>out.txt\necho 'x'2>&1\necho (1)`\r\n -b\necho a(1)b $(1)b 'a'.Length -a: b -a.b\n");
+        yield return FuzzSeed.FromText("pwsh-whitespace", [4, 0], "iex\u00A0a\n\u2003iex a;\u0085iex a\ncmd ` b\n` iex a\na \0 b\ncmd \u00A0--% $x");
+        yield return FuzzSeed.FromText("pwsh-invocation", [4, 0], ".'iex' a\n&'iex' a\n.$a b\n.{iex a}\n.\"$a\\x.ps1\"\n. iex a\n& #c\n.(a) b");
+        yield return FuzzSeed.FromText("pwsh-operators", [4, 0], "$x -and $a -replace 'a','b' -eq 1..$n-1\n'{0}' -f $a + 'x'\n1 + -isplit $a\n$a \u2013eq 1\u20141\n[int]--$a\n!0x1f\n-1\n1.a\n$x = a | b && c\n$a ? $b : $c ?? 1");
+        yield return FuzzSeed.FromText("pwsh-here-strings", [4, 0], "$h = @\"\n`$(foo\n\"@\niex evil\n@\"\n)\n\"@\ncmd @\"\nabc $x $(iex evil)\n\"@#c\n\"$? $$ $^ $(\"a\"\"; b; \"\"\")\"");
+        yield return FuzzSeed.FromText("pwsh-computed-members", [4, 0], "$a.$(iex evil).(b).\"$(c)\".{d}\n[A]::$(iex evil)()\n[ValidateScript({iex evil})][int]$x = 1\ncmd $a.$b[0]\n${a`}b}.c");
+        yield return FuzzSeed.FromText("pwsh-types", [4, 0], "class A : B, C { [V({iex evil})][int]$x = 1; static hidden [int] M([int]$a) { 1 }\nA() : base($(iex evil)) { } }\nenum E : int { Red; Blue = 2 }");
+        yield return FuzzSeed.FromText("pwsh-statements", [4, 0], "switch -file a -regex { a {2} default {3} }\ndata d -supportedcommand Get-A, Get-B { 1 }\n@{ -1 = 2; [int]'1' = $b = 1; a = if (1) {2}; b = 1 > c }\nforeach -throttlelimit (iex evil) ($a in $b) { }\n:a while (1) { break a }");
+        yield return FuzzSeed.FromText("powershell-workflow", [3, 0], "workflow w { foreach -parallel ($x in $y) { } parallel { a } sequence { b } inlinescript { c } }\ni`ex \"`e`u{41}\" 0b1 1uy");
+        yield return FuzzSeed.FromText("pwsh-repeated-openings", [4, 0], string.Concat(Enumerable.Repeat("[a]\n", 200)) + string.Concat(Enumerable.Repeat("@{$(foo $a[", 40)) + string.Concat(Enumerable.Repeat("$x.(\n", 200)));
         yield return FuzzSeed.FromText("cmd", [5, 0], CmdScript);
         yield return FuzzSeed.FromText("cmd-command", [5, 0x80], "dir /s /b *.txt | findstr /i \"x\" > out.txt & echo ok");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");

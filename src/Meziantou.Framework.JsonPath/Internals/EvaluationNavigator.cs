@@ -17,16 +17,29 @@ internal sealed class EvaluationNavigator<TValue> : JsonPathNavigator<TValue>
         MaximumResults = options?.MaximumResults;
         MaximumIntermediateResults = options?.MaximumIntermediateResults;
         _hasLimits = _cancellationToken.CanBeCanceled || _maximumWork is not null;
-        if (_maximumWork < 0 || MaximumResults < 0 || MaximumIntermediateResults < 0)
-            throw new ArgumentOutOfRangeException(nameof(options), "Evaluation limits must not be negative.");
+        ValidateOptions(options);
         Check();
+    }
+
+    /// <exception cref="ArgumentOutOfRangeException">A limit is negative.</exception>
+    public static void ValidateOptions(JsonPathEvaluationOptions? options)
+    {
+        if (options is not null && (options.MaximumWork < 0 || options.MaximumResults < 0 || options.MaximumIntermediateResults < 0))
+            throw new ArgumentOutOfRangeException(nameof(options), "Evaluation limits must not be negative.");
     }
 
     public int? MaximumResults { get; }
 
     public int? MaximumIntermediateResults { get; }
 
-    public Dictionary<FunctionCallExpression, double> Counts { get; } = [];
+    /// <summary>Gets the navigator of <see cref="System.Text.Json.JsonElement"/>, whose arrays and objects are read with their own enumerators.</summary>
+    public JsonElementNavigator? ElementNavigator => _inner as JsonElementNavigator;
+
+    /// <summary>The results of the <c>count()</c> calls over a query that only depends on the root.</summary>
+    public Dictionary<FunctionCallExpression, double> Counts => field ??= [];
+
+    /// <summary>The nodes of the singular queries that start from the root.</summary>
+    public Dictionary<SingularQuery, (bool Found, TValue? Node)> SingularQueries => field ??= [];
 
     /// <summary>The results of the <c>value()</c> calls over a query that only depends on the root.</summary>
     public Dictionary<FunctionCallExpression, (bool Found, TValue? Node)> Values => field ??= [];
@@ -104,6 +117,18 @@ internal sealed class EvaluationNavigator<TValue> : JsonPathNavigator<TValue>
         Check();
         return true;
     }
+
+    internal override bool TryGetPropertyCount(TValue? value, out int count)
+    {
+        if (!_inner.TryGetPropertyCount(value, out count))
+            return false;
+
+        // Costs as much as enumerating the properties
+        Check(count + 1L);
+        return true;
+    }
+
+    internal override bool IsSameInstance(TValue? left, TValue? right) => _inner.IsSameInstance(left, right);
 
     public override int GetArrayLength(TValue? value)
     {

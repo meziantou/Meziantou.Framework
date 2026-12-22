@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -17,7 +18,17 @@ internal static class JsonPathEvaluator
     /// of 64 that bounds any document produced by System.Text.Json's own parsers.
     /// </summary>
     internal const int MaxRecursionDepth = 256;
+
+    /// <summary>The number of levels of a document that a recursive walk visits between two checks of the stack. A level takes less than 1 KB.</summary>
+    internal const int StackCheckInterval = 8;
     private const int MaxDirectSliceElements = 4;
+
+    /// <summary>
+    /// The work that compiling a pattern counts for, in addition to <see cref="RegexCompilationWorkPerCharacter"/>. It takes
+    /// about a millisecond, whatever the pattern.
+    /// </summary>
+    private const int RegexCompilationWork = 1000;
+    private const int RegexCompilationWorkPerCharacter = 16;
 
     /// <summary>
     /// Backstop for a single <c>match()</c>/<c>search()</c> evaluation. <see cref="RegexOptions.NonBacktracking"/>
@@ -33,6 +44,13 @@ internal static class JsonPathEvaluator
 
     public static JsonPathResult Evaluate(JsonPathExpression expression, JsonNode? root, JsonPathEvaluationMode mode, JsonPathEvaluationOptions? options = null)
     {
+        if (mode is JsonPathEvaluationMode.Lax && options is null && expression.SingularQuery is { } singular)
+        {
+            return TryEvaluatePath(singular, root, JsonNodeNavigator.Instance, trackPath: true, out var match, out var matchPath)
+                ? new JsonPathResult([new JsonPathMatch(match, matchPath)])
+                : new JsonPathResult([]);
+        }
+
         // The matches are built from the nodes directly rather than from a JsonPathResult<JsonNode>, which would be a
         // second list of the same size
         var evaluation = new EvaluationNavigator<JsonNode>(JsonNodeNavigator.Instance, options);
@@ -54,6 +72,13 @@ internal static class JsonPathEvaluator
         JsonPathEvaluationMode mode,
         JsonPathEvaluationOptions? options = null)
     {
+        if (mode is JsonPathEvaluationMode.Lax && options is null && expression.SingularQuery is { } singular)
+        {
+            return TryEvaluatePath(singular, root, navigator, trackPath: true, out var match, out var matchPath)
+                ? new JsonPathResult<TValue>([new JsonPathMatch<TValue>(match, matchPath)])
+                : new JsonPathResult<TValue>([]);
+        }
+
         var evaluation = new EvaluationNavigator<TValue>(navigator, options);
         var nodes = EvaluateNodes(expression, root, evaluation, mode);
         var matches = new List<JsonPathMatch<TValue>>(nodes.Count);
@@ -85,37 +110,92 @@ internal static class JsonPathEvaluator
         return currentNodes;
     }
 
-    public static (bool Found, TValue? Value) EvaluateFirst<TValue>(
+    /// <summary>Finds the first match of a query.</summary>
+    /// <param name="expression">The query.</param>
+    /// <param name="root">The root value.</param>
+    /// <param name="navigator">The navigator.</param>
+    /// <param name="mode">The evaluation mode.</param>
+    /// <param name="options">The limits of the evaluation.</param>
+    /// <param name="trackPath">Whether the caller reads the path of the match. It is <see langword="null"/> otherwise.</param>
+    public static (bool Found, TValue? Value, PathNode? Path) EvaluateFirst<TValue>(
         JsonPathExpression expression,
         TValue? root,
         JsonPathNavigator<TValue> navigator,
         JsonPathEvaluationMode mode,
-        JsonPathEvaluationOptions? options = null)
+        JsonPathEvaluationOptions? options = null,
+        bool trackPath = false)
     {
-        var evaluation = new EvaluationNavigator<TValue>(navigator, options);
-        var context = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: mode is JsonPathEvaluationMode.Strict, limit: int.MaxValue);
+        if (mode is JsonPathEvaluationMode.Lax && options is null or { MaximumResults: null, MaximumIntermediateResults: null } && expression.SingularQuery is { } singular)
+        {
+            var pathNavigator = options is null ? navigator : new EvaluationNavigator<TValue>(navigator, options);
+            return TryEvaluatePath(singular, root, pathNavigator, trackPath, out var node, out var path) ? (true, node, path) : default;
+        }
+
+        return EvaluateFirstMatch(expression, root, new EvaluationNavigator<TValue>(navigator, options), mode, trackPath);
+    }
+
+    /// <summary>Follows a path of names and indexes from the root.</summary>
+    private static bool TryEvaluatePath<TValue>(SingularQuery query, TValue? root, JsonPathNavigator<TValue> navigator, bool trackPath, out TValue? node, out PathNode? path)
+    {
+        node = root;
+        path = null;
+        foreach (var segment in query.Segments)
+        {
+            if (segment.Kind is SingularQuerySegmentKind.Name)
+            {
+                if (navigator.GetKind(node) is not JsonPathNodeKind.Object || !navigator.TryGetPropertyValue(node, segment.Name!, out node))
+                    return false;
+
+                path = ExtendWithName(path, segment.Name!, trackPath);
+            }
+            else
+            {
+                if (navigator.GetKind(node) is not JsonPathNodeKind.Array)
+                    return false;
+
+                var length = navigator.GetArrayLength(node);
+                var index = NormalizeIndex(segment.Index, length);
+                if (index < 0 || index >= length || !navigator.TryGetElement(node, (int)index, out node))
+                    return false;
+
+                path = ExtendWithIndex(path, index, trackPath);
+            }
+        }
+
+        return true;
+    }
+
+    private static (bool Found, TValue? Value, PathNode? Path) EvaluateFirstMatch<TValue>(
+        JsonPathExpression expression,
+        TValue? root,
+        EvaluationNavigator<TValue> evaluation,
+        JsonPathEvaluationMode mode,
+        bool trackPath)
+    {
+        // The path errors of the strict mode name the location of the node
+        var context = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: trackPath || mode is JsonPathEvaluationMode.Strict, limit: int.MaxValue);
         // Bound continuation depth independently of document depth. Long paths use the iterative pipeline.
         if (mode is JsonPathEvaluationMode.Lax && evaluation.MaximumResults is null && evaluation.MaximumIntermediateResults is null && CanStream(expression))
         {
             var first = new NodeSink<TValue>(evaluation, final: true, retention: 1);
-            EvaluateNext(0, root);
+            EvaluateNext(0, root, path: null);
             evaluation.Check();
-            return first.Count > 0 ? (true, first[0].Node) : (false, default);
+            return first.Count > 0 ? (true, first[0].Node, first[0].Path) : default;
 
-            void EvaluateNext(int index, TValue? node)
+            void EvaluateNext(int index, TValue? node, PathNode? path)
             {
                 if (index == expression.Segments.Length)
                 {
-                    first.Add((node, null));
+                    first.Add((node, path));
                     return;
                 }
 
                 var sink = new NodeSink<TValue>(evaluation, retention: 0,
-                    onNode: match => EvaluateNext(index + 1, match.Node), completed: () => first.Count > 0);
+                    onNode: match => EvaluateNext(index + 1, match.Node, match.Path), completed: () => first.Count > 0);
                 var segmentContext = index == expression.Segments.Length - 1
-                    ? new SegmentContext<TValue>(root, evaluation, mode, trackPaths: false, limit: 1)
+                    ? new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: 1)
                     : context;
-                ApplySegment(expression.Segments[index], node, path: null, in segmentContext, sink);
+                ApplySegment(expression.Segments[index], node, path, in segmentContext, sink);
             }
         }
 
@@ -125,10 +205,10 @@ internal static class JsonPathEvaluator
             var final = i == expression.Segments.Length - 1;
             var result = new NodeSink<TValue>(evaluation, final, retention: final ? 1 : int.MaxValue);
             var segmentContext = final && mode is JsonPathEvaluationMode.Lax && evaluation.MaximumResults is null
-                ? new SegmentContext<TValue>(root, evaluation, mode, trackPaths: false, limit: 1)
+                ? new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: 1)
                 : context;
             if (final && mode is JsonPathEvaluationMode.Strict && expression.Segments[i].Kind is SegmentKind.Child)
-                segmentContext = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: false, limit: int.MaxValue);
+                segmentContext = new SegmentContext<TValue>(root, evaluation, mode, trackPath, limit: int.MaxValue);
 
             ApplySegment(expression.Segments[i], nodes, in segmentContext, result);
             nodes = result;
@@ -138,7 +218,7 @@ internal static class JsonPathEvaluator
         if (expression.Segments.Length is 0 && evaluation.MaximumResults is 0)
             throw new JsonPathEvaluationException("The maximum result count was exceeded.");
 
-        return nodes.Count > 0 ? (true, nodes[0].Node) : (false, default);
+        return nodes.Count > 0 ? (true, nodes[0].Node, nodes[0].Path) : default;
     }
 
     private static bool CanStream(JsonPathExpression expression)
@@ -268,6 +348,11 @@ internal static class JsonPathEvaluator
             throw new JsonPathEvaluationException($"Maximum recursion depth of {MaxRecursionDepth} exceeded{location}. The value is too deeply nested, or the navigator exposes a cycle.");
         }
 
+        if (depth % StackCheckInterval is 0)
+        {
+            EnsureSufficientExecutionStack();
+        }
+
         var navigator = context.Navigator;
         switch (kind)
         {
@@ -296,7 +381,7 @@ internal static class JsonPathEvaluator
 
             case JsonPathNodeKind.Object:
                 ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: false);
-                foreach (var property in EnumerateProperties(navigator, node))
+                foreach (var property in EnumerateProperties(navigator, node, needsNames: context.TrackPaths))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -314,7 +399,8 @@ internal static class JsonPathEvaluator
 
             case JsonPathNodeKind.Array:
                 ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: false);
-                using (var elements = new ArrayElements<TValue>(navigator, node))
+                var elements = new ArrayElements<TValue>(navigator, node);
+                try
                 {
                     for (var i = 0; i < elements.Length; i++)
                     {
@@ -335,12 +421,29 @@ internal static class JsonPathEvaluator
                         }
                     }
                 }
+                finally
+                {
+                    elements.Dispose();
+                }
 
                 break;
 
             // Every selector requires an object or an array, and a primitive value has no descendants, so nothing
             // is selected. A descendant segment never reports a path error, even in strict mode.
         }
+    }
+
+    /// <summary>Reports a stack that is almost full, which would otherwise terminate the process.</summary>
+    /// <remarks>
+    /// The depth of a query and the depth of a document are limited, but a filter nested in another one can walk the
+    /// document again for each level of the walk around it, so the two depths multiply. The check leaves at least 64 KB of
+    /// stack, so it is only needed once per filter and every <see cref="StackCheckInterval"/> levels of a document.
+    /// </remarks>
+    /// <exception cref="JsonPathEvaluationException">The stack is almost full.</exception>
+    internal static void EnsureSufficientExecutionStack()
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new JsonPathEvaluationException("The evaluation needs more stack than the thread has: the filters of the query are too deeply nested for a value this deep.");
     }
 
     /// <summary>Gets whether a descendant segment visits a member or an element of a node.</summary>
@@ -474,7 +577,7 @@ internal static class JsonPathEvaluator
         switch (navigator.GetKind(node))
         {
             case JsonPathNodeKind.Object:
-                foreach (var property in EnumerateProperties(navigator, node))
+                foreach (var property in EnumerateProperties(navigator, node, needsNames: context.TrackPaths))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -499,7 +602,8 @@ internal static class JsonPathEvaluator
                     start = 1;
                 }
 
-                using (var elements = new ArrayElements<TValue>(navigator, node))
+                var elements = new ArrayElements<TValue>(navigator, node);
+                try
                 {
                     for (var i = start; i < elements.Length; i++)
                     {
@@ -515,6 +619,10 @@ internal static class JsonPathEvaluator
 
                         result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
                     }
+                }
+                finally
+                {
+                    elements.Dispose();
                 }
 
                 break;
@@ -604,8 +712,26 @@ internal static class JsonPathEvaluator
         }
 
         var useDirectAccess = context.Limit is 1 || ShouldUseDirectArrayAccess(lower, upper, step, len);
-        using var elements = new ArrayElements<TValue>(navigator, node, copyElements: !useDirectAccess);
+        var elements = new ArrayElements<TValue>(navigator, node, useDirectAccess, isReverse: step < 0);
+        try
+        {
+            AddSliceElements(ref elements, path, lower, upper, step, in context, result);
+        }
+        finally
+        {
+            elements.Dispose();
+        }
+    }
 
+    private static void AddSliceElements<TValue>(
+        ref ArrayElements<TValue> elements,
+        PathNode? path,
+        long lower,
+        long upper,
+        long step,
+        in SegmentContext<TValue> context,
+        NodeSink<TValue> result)
+    {
         if (step > 0)
         {
             for (var i = lower; i < upper;)
@@ -628,7 +754,6 @@ internal static class JsonPathEvaluator
                 i += step;
             }
         }
-
         else
         {
             for (var i = upper; lower < i;)
@@ -717,12 +842,13 @@ internal static class JsonPathEvaluator
         NodeSink<TValue> result,
         bool strictFailure)
     {
+        EnsureSufficientExecutionStack();
         var navigator = context.Navigator;
         var root = context.Root;
         switch (navigator.GetKind(node))
         {
             case JsonPathNodeKind.Object:
-                foreach (var property in EnumerateProperties(navigator, node))
+                foreach (var property in EnumerateProperties(navigator, node, needsNames: context.TrackPaths))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -750,7 +876,8 @@ internal static class JsonPathEvaluator
                     start = 1;
                 }
 
-                using (var elements = new ArrayElements<TValue>(navigator, node))
+                var elements = new ArrayElements<TValue>(navigator, node);
+                try
                 {
                     for (var i = start; i < elements.Length; i++)
                     {
@@ -769,6 +896,10 @@ internal static class JsonPathEvaluator
                             result.Add((value, ExtendWithIndex(path, i, context.TrackPaths)));
                         }
                     }
+                }
+                finally
+                {
+                    elements.Dispose();
                 }
 
                 break;
@@ -1149,6 +1280,17 @@ internal static class JsonPathEvaluator
             return false;
         }
 
+        if (leftKind is JsonPathNodeKind.Array or JsonPathNodeKind.Object)
+        {
+            if (navigator.IsSameInstance(left, right))
+                return true;
+
+            if (depth % StackCheckInterval is 0)
+            {
+                EnsureSufficientExecutionStack();
+            }
+        }
+
         switch (leftKind)
         {
             case JsonPathNodeKind.Null:
@@ -1195,22 +1337,36 @@ internal static class JsonPathEvaluator
             return false;
         }
 
-        using var leftElements = new ArrayElements<TValue>(navigator, left);
-        using var rightElements = new ArrayElements<TValue>(navigator, right);
-        for (var i = 0; i < leftElements.Length; i++)
+        var leftElements = new ArrayElements<TValue>(navigator, left);
+        try
         {
-            if (!leftElements.TryGet(i, out var leftValue) || !rightElements.TryGet(i, out var rightValue))
+            var rightElements = new ArrayElements<TValue>(navigator, right);
+            try
             {
-                return false;
-            }
+                for (var i = 0; i < leftElements.Length; i++)
+                {
+                    if (!leftElements.TryGet(i, out var leftValue) || !rightElements.TryGet(i, out var rightValue))
+                    {
+                        return false;
+                    }
 
-            if (!NodesEqual(leftValue, rightValue, navigator, depth + 1))
+                    if (!NodesEqual(leftValue, rightValue, navigator, depth + 1))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            finally
             {
-                return false;
+                rightElements.Dispose();
             }
         }
-
-        return true;
+        finally
+        {
+            leftElements.Dispose();
+        }
     }
 
     private static bool ObjectsEqual<TValue>(TValue? left, TValue? right, EvaluationNavigator<TValue> navigator, int depth)
@@ -1324,10 +1480,12 @@ internal static class JsonPathEvaluator
         Span<byte> leftBuffer = stackalloc byte[JsonNodeNavigator.NumberBufferLength];
         Span<byte> rightBuffer = stackalloc byte[JsonNodeNavigator.NumberBufferLength];
         if (left.TryGetText(navigator, leftBuffer, out var leftText)
-            && right.TryGetText(navigator, rightBuffer, out var rightText)
-            && JsonNumberComparer.TryCompare(leftText, rightText, out var result))
+            && right.TryGetText(navigator, rightBuffer, out var rightText))
         {
-            return result;
+            // The texts of most numbers are too short to count
+            navigator.Check(((long)leftText.Length + rightText.Length) / 16);
+            if (JsonNumberComparer.TryCompare(leftText, rightText, out var result))
+                return result;
         }
 
         // The text of a number is unknown, or is not a number: the doubles are all there is to compare
@@ -1466,6 +1624,31 @@ internal static class JsonPathEvaluator
     }
 
     private static bool TryEvaluateSingularQuery<TValue>(
+        SingularQuery query,
+        TValue? currentNode,
+        TValue? root,
+        EvaluationNavigator<TValue> navigator,
+        out TValue? node)
+    {
+        // A query from the root gives the same node for every node the filter tests, and an index can take a time
+        // proportional to the length of the array
+        if (!query.IsRelative && query.Segments.Length > 0 && navigator.IsPure)
+        {
+            navigator.Check();
+            if (!navigator.SingularQueries.TryGetValue(query, out var result))
+            {
+                result.Found = TryFollowSingularQuery(query, currentNode, root, navigator, out result.Node);
+                navigator.SingularQueries.Add(query, result);
+            }
+
+            node = result.Node;
+            return result.Found;
+        }
+
+        return TryFollowSingularQuery(query, currentNode, root, navigator, out node);
+    }
+
+    private static bool TryFollowSingularQuery<TValue>(
         SingularQuery query,
         TValue? currentNode,
         TValue? root,
@@ -1825,64 +2008,88 @@ internal static class JsonPathEvaluator
     }
 
     /// <summary>
-    /// Runs an I-Regexp pattern (RFC 9485) against a string. Per RFC 9535 §2.4.6/§2.4.7, a pattern that
-    /// cannot be evaluated yields LogicalFalse rather than an error, so every failure mode returns
-    /// <see langword="false"/> instead of propagating out of <c>Evaluate</c>.
+    /// Runs an I-Regexp pattern (RFC 9485) against a string. Per RFC 9535 §2.4.6/§2.4.7, a pattern that is not an
+    /// I-Regexp yields LogicalFalse rather than an error.
     /// </summary>
     /// <param name="func">The call being evaluated, used to cache the compiled pattern.</param>
     /// <param name="input">The string to test.</param>
     /// <param name="iRegexp">The I-Regexp pattern.</param>
     /// <param name="anchored">Whether the pattern must match the whole string (<c>match()</c>) or any substring (<c>search()</c>).</param>
+    /// <param name="evaluation">The navigator, which counts the work.</param>
     /// <returns><see langword="true"/> when the pattern matches; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="JsonPathEvaluationException">The pattern exceeds a limit, so whether it matches is not known.</exception>
     private static bool IsRegexMatch<TValue>(FunctionCallExpression func, string input, string iRegexp, bool anchored, EvaluationNavigator<TValue> evaluation)
     {
         evaluation.Check((long)input.Length + iRegexp.Length + 1);
         // Translating and compiling a NonBacktracking regex costs far more than matching one, so reuse the
         // patterns this call compiled recently rather than rebuilding one for every node the filter visits.
-        var regex = func.GetOrCreateRegex(iRegexp, anchored, CreateRegex).Regex;
-
-        if (regex is null)
+        if (!func.TryGetRegex(iRegexp, out var entry))
         {
+            evaluation.Check(RegexCompilationWork + ((long)iRegexp.Length * RegexCompilationWorkPerCharacter));
+            entry = func.GetOrCreateRegex(iRegexp, anchored, CreateRegex);
+        }
+
+        if (entry.Regex is null)
+        {
+            if (entry.IsTooLarge)
+                throw new JsonPathEvaluationException(entry.Error!);
+
             return false;
         }
 
         try
         {
-            var result = regex.IsMatch(input);
+            var result = IsMatch(entry.Regex, entry.Alphabet, input);
             evaluation.Check();
             return result;
         }
-        catch (RegexMatchTimeoutException)
+        catch (RegexMatchTimeoutException ex)
         {
-            evaluation.Check();
-            return false;
+            throw new JsonPathEvaluationException($"Matching a regular expression took more than {RegexTimeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} second.", ex);
         }
     }
 
-    private static FunctionCallExpression.RegexCacheEntry CreateRegex(string iRegexp, bool anchored)
+    private static bool IsMatch(Regex regex, IRegexpAlphabet? alphabet, string input)
+    {
+        // Only a supplementary character needs the alphabet of the pattern, and few strings have one
+        if (alphabet is null || !input.AsSpan().ContainsAnyInRange((char)IRegexpTranslator.FirstSurrogate, (char)IRegexpTranslator.LastSurrogate))
+            return regex.IsMatch(input);
+
+        var buffer = ArrayPool<char>.Shared.Rent(input.Length);
+        try
+        {
+            var length = alphabet.Encode(input, buffer);
+            return regex.IsMatch(buffer.AsSpan(0, length));
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    internal static FunctionCallExpression.RegexCacheEntry CreateRegex(string iRegexp, bool anchored)
     {
         try
         {
-            var pattern = IRegexpTranslator.Translate(iRegexp, anchored);
-            return new FunctionCallExpression.RegexCacheEntry(
-                new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout));
+            var (pattern, alphabet) = IRegexpTranslator.Translate(iRegexp, anchored);
+            return new FunctionCallExpression.RegexCacheEntry(new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, RegexTimeout), alphabet);
         }
-        catch (FormatException)
+        catch (FormatException ex)
         {
-            // Not a valid I-Regexp.
-            return FunctionCallExpression.RegexCacheEntry.Unusable;
+            return FunctionCallExpression.RegexCacheEntry.Invalid(ex.Message);
         }
-        catch (ArgumentException)
+        catch (ArgumentException ex)
         {
             // A backstop: the translation is meant to only ever emit patterns .NET accepts, and a bug in it must
             // still leave match()/search() with a Boolean result rather than throw out of Evaluate.
-            return FunctionCallExpression.RegexCacheEntry.Unusable;
+            return FunctionCallExpression.RegexCacheEntry.Invalid(ex.Message);
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException ex)
         {
-            // NonBacktracking gave up. It rejects no construct the translation emits, but it does cap how large
-            // an automaton it will build, and a quantifier such as 'a{1000000}' goes past that cap.
-            return FunctionCallExpression.RegexCacheEntry.Unusable;
+            // The pattern exceeds a limit of the translation, or of NonBacktracking. The latter rejects no construct the
+            // translation emits, but it does cap how large an automaton it will build, and a quantifier such as
+            // 'a{1000000}' goes past that cap.
+            return FunctionCallExpression.RegexCacheEntry.TooLarge($"A regular expression of the query or of the document is too large to be evaluated. {ex.Message}");
         }
     }
 
@@ -1963,7 +2170,9 @@ internal static class JsonPathEvaluator
 
     private static int CountProperties<TValue>(TValue? value, EvaluationNavigator<TValue> navigator)
     {
-        var count = 0;
+        if (navigator.TryGetPropertyCount(value, out var count))
+            return count;
+
         foreach (var property in EnumerateProperties(navigator, value))
         {
             _ = property;
@@ -2036,33 +2245,39 @@ internal static class JsonPathEvaluator
 
     /// <summary>
     /// Reads the elements of an array in constant time each. When the navigator's indexer is slower than that, the
-    /// elements are first copied to a pooled buffer, which the caller must return by disposing this instance.
+    /// elements are first copied to a pooled buffer, which the caller must return by disposing this instance. The elements
+    /// of a <see cref="JsonElement"/> are not copied but enumerated, so they must be read in order.
     /// </summary>
-    private readonly struct ArrayElements<TValue> : IDisposable
+    private struct ArrayElements<TValue> : IDisposable
     {
         private readonly EvaluationNavigator<TValue> _navigator;
         private readonly TValue? _array;
         private readonly TValue?[]? _buffer;
+        private readonly bool _isEnumerated;
+        private JsonElement.ArrayEnumerator _elements;
+        private int _position;
 
-        public ArrayElements(EvaluationNavigator<TValue> navigator, TValue? array, bool copyElements = true)
+        /// <param name="navigator">The navigator.</param>
+        /// <param name="array">The array.</param>
+        /// <param name="useDirectAccess">Whether to use the indexer even if it is slow, to read a few elements.</param>
+        /// <param name="isReverse">Whether the elements are read from the last one.</param>
+        public ArrayElements(EvaluationNavigator<TValue> navigator, TValue? array, bool useDirectAccess = false, bool isReverse = false)
         {
             _navigator = navigator;
             _array = array;
             Length = navigator.GetArrayLength(array);
-            if (copyElements && !navigator.HasConstantTimeElementAccess && Length > 1)
+            if (useDirectAccess || navigator.HasConstantTimeElementAccess || Length <= 1)
+                return;
+
+            if (typeof(TValue) == typeof(JsonElement) && !isReverse && navigator.ElementNavigator is not null)
             {
-                navigator.Check(Length);
-                _buffer = ArrayPool<TValue?>.Shared.Rent(Length);
-                try
-                {
-                    navigator.CopyElements(array, _buffer);
-                }
-                catch
-                {
-                    ArrayPool<TValue?>.Shared.Return(_buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<TValue>());
-                    throw;
-                }
+                _isEnumerated = true;
+                _elements = ((JsonElement)(object)array!).EnumerateArray();
+                _position = -1;
+                return;
             }
+
+            _buffer = CopyElements(navigator, array, Length);
         }
 
         public int Length { get; }
@@ -2070,6 +2285,12 @@ internal static class JsonPathEvaluator
         public bool TryGet(int index, out TValue? value)
         {
             _navigator.Check();
+            if (typeof(TValue) == typeof(JsonElement) && _isEnumerated)
+            {
+                value = GetEnumeratedElement(index);
+                return true;
+            }
+
             if (_buffer is not null)
             {
                 value = _buffer[index];
@@ -2079,7 +2300,35 @@ internal static class JsonPathEvaluator
             return _navigator.TryGetElement(_array, index, out value);
         }
 
-        public void Dispose()
+        // The rare or longer steps are in their own methods, so that the JIT can inline the other ones
+        private TValue GetEnumeratedElement(int index)
+        {
+            while (_position < index)
+            {
+                _elements.MoveNext();
+                _position++;
+            }
+
+            return (TValue)(object)_elements.Current;
+        }
+
+        private static TValue?[] CopyElements(EvaluationNavigator<TValue> navigator, TValue? array, int length)
+        {
+            navigator.Check(length);
+            var buffer = ArrayPool<TValue?>.Shared.Rent(length);
+            try
+            {
+                navigator.CopyElements(array, buffer);
+                return buffer;
+            }
+            catch
+            {
+                ArrayPool<TValue?>.Shared.Return(buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<TValue>());
+                throw;
+            }
+        }
+
+        public readonly void Dispose()
         {
             if (_buffer is not null)
             {
@@ -2087,11 +2336,13 @@ internal static class JsonPathEvaluator
                 ArrayPool<TValue?>.Shared.Return(_buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<TValue>());
             }
         }
-
     }
 
     /// <summary>Enumerates the properties of an object, by index when the navigator can, so that no enumerator is allocated.</summary>
-    private static PropertyEnumerator<TValue> EnumerateProperties<TValue>(EvaluationNavigator<TValue> navigator, TValue? value) => new(navigator, value);
+    /// <param name="navigator">The navigator.</param>
+    /// <param name="value">The object.</param>
+    /// <param name="needsNames">Whether the caller reads the names. They can be empty otherwise, as decoding them takes most of the time.</param>
+    private static PropertyEnumerator<TValue> EnumerateProperties<TValue>(EvaluationNavigator<TValue> navigator, TValue? value, bool needsNames = true) => new(navigator, value, needsNames);
 
     /// <summary>The properties of an object, read by index when the navigator can, or from <see cref="JsonPathNavigator{TValue}.GetProperties"/>.</summary>
     private struct PropertyEnumerator<TValue> : IDisposable
@@ -2099,14 +2350,25 @@ internal static class JsonPathEvaluator
         private readonly EvaluationNavigator<TValue> _navigator;
         private readonly TValue? _object;
         private readonly IEnumerator<JsonPathProperty<TValue>>? _enumerator;
+        private readonly JsonElementNavigator? _elementNavigator;
+        private readonly bool _needsNames;
+        private JsonElement.ObjectEnumerator _elementProperties;
         private int _index;
 
-        public PropertyEnumerator(EvaluationNavigator<TValue> navigator, TValue? value)
+        public PropertyEnumerator(EvaluationNavigator<TValue> navigator, TValue? value, bool needsNames)
         {
             _navigator = navigator;
             _object = value;
             _index = -1;
-            if (!navigator.HasIndexedProperties(value))
+            _needsNames = needsNames;
+            // The types are the same in this branch, so the casts do not box the values
+            if (typeof(TValue) == typeof(JsonElement) && navigator.ElementNavigator is { } elementNavigator)
+            {
+                navigator.Check();
+                _elementNavigator = elementNavigator;
+                _elementProperties = ((JsonElement)(object)value!).EnumerateObject();
+            }
+            else if (!navigator.HasIndexedProperties(value))
             {
                 _enumerator = navigator.GetProperties(value).GetEnumerator();
             }
@@ -2116,8 +2378,13 @@ internal static class JsonPathEvaluator
 
         public readonly PropertyEnumerator<TValue> GetEnumerator() => this;
 
+        // The JIT does not inline it otherwise, because of the branch that it then removes for the other types
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
+            if (typeof(TValue) == typeof(JsonElement) && _elementNavigator is not null)
+                return MoveNextElementProperty(_elementNavigator);
+
             if (_enumerator is not null)
             {
                 if (!_enumerator.MoveNext())
@@ -2132,6 +2399,17 @@ internal static class JsonPathEvaluator
 
             _index++;
             Current = property;
+            return true;
+        }
+
+        private bool MoveNextElementProperty(JsonElementNavigator elementNavigator)
+        {
+            if (!_elementProperties.MoveNext())
+                return false;
+
+            _navigator.Check();
+            var member = _elementProperties.Current;
+            Current = new JsonPathProperty<TValue>(_needsNames ? elementNavigator.GetName(member) : "", (TValue)(object)member.Value);
             return true;
         }
 

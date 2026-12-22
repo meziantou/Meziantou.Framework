@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace Meziantou.Framework.Json.Internals;
 
 /// <summary>Compares numbers written as text, such as <c>9007199254740993</c> or <c>1.5e-3</c>, without rounding them.</summary>
@@ -41,7 +39,7 @@ internal static class JsonNumberComparer
         if (leftSign is 0)
             return 0;
 
-        var magnitude = left.Exponent.CompareTo(right.Exponent);
+        var magnitude = Number.CompareExponents(left, right);
         if (magnitude is 0)
         {
             magnitude = CompareDigits(left, right);
@@ -72,14 +70,22 @@ internal static class JsonNumberComparer
         private readonly ReadOnlySpan<byte> _fraction;
         private readonly int _firstDigit;
 
-        private Number(bool isNegative, ReadOnlySpan<byte> integer, ReadOnlySpan<byte> fraction, int firstDigit, int digitCount, BigInteger exponent)
+        // The exponent is the one the text has, plus a shift that depends on where the first significant digit is. The
+        // exponent of the text can have any number of digits, so it is not converted to a number.
+        private readonly ReadOnlySpan<byte> _exponentDigits;
+        private readonly int _exponentSign;
+        private readonly long _exponentShift;
+
+        private Number(bool isNegative, ReadOnlySpan<byte> integer, ReadOnlySpan<byte> fraction, int firstDigit, int digitCount, ReadOnlySpan<byte> exponentDigits, bool isExponentNegative)
         {
             IsNegative = isNegative;
             _integer = integer;
             _fraction = fraction;
             _firstDigit = firstDigit;
             DigitCount = digitCount;
-            Exponent = exponent;
+            _exponentDigits = exponentDigits.TrimStart((byte)'0');
+            _exponentSign = isExponentNegative ? -1 : 1;
+            _exponentShift = (long)integer.Length - firstDigit;
         }
 
         public bool IsNegative { get; }
@@ -87,9 +93,33 @@ internal static class JsonNumberComparer
         /// <summary>Gets the number of significant digits, zero for the number zero.</summary>
         public int DigitCount { get; }
 
-        public BigInteger Exponent { get; }
-
         public int Sign => DigitCount is 0 ? 0 : IsNegative ? -1 : 1;
+
+        /// <summary>Compares the exponents of two numbers, in a time proportional to their lengths.</summary>
+        public static int CompareExponents(in Number left, in Number right)
+        {
+            // Computes the difference of the exponents of the texts from the most significant digit. A digit changes the
+            // difference by at most 18, so once it is that far from 0, the next digits only move it further away. The limit
+            // is also above any difference of the shifts, which are lengths of texts.
+            const long Limit = 1_000_000_000_000;
+            var length = Math.Max(left._exponentDigits.Length, right._exponentDigits.Length);
+            long difference = 0;
+            for (var i = 0; i < length; i++)
+            {
+                difference = (difference * 10) + left.GetExponentDigit(i, length) - right.GetExponentDigit(i, length);
+                if (Math.Abs(difference) > Limit)
+                    return Math.Sign(difference);
+            }
+
+            return Math.Sign(difference + left._exponentShift - right._exponentShift);
+        }
+
+        // Gets a signed digit of the exponent, as if it had leading zeros up to the length
+        private int GetExponentDigit(int index, int length)
+        {
+            index -= length - _exponentDigits.Length;
+            return index < 0 ? 0 : _exponentSign * (_exponentDigits[index] - '0');
+        }
 
         /// <summary>Gets a significant digit, as an ASCII character.</summary>
         public byte GetDigit(int index)
@@ -122,26 +152,20 @@ internal static class JsonNumberComparer
                     return false;
             }
 
-            BigInteger exponent = 0;
+            var exponentDigits = ReadOnlySpan<byte>.Empty;
+            var isExponentNegative = false;
             if (position < text.Length && text[position] is (byte)'e' or (byte)'E')
             {
                 position++;
-                var negativeExponent = false;
                 if (position < text.Length && text[position] is (byte)'+' or (byte)'-')
                 {
-                    negativeExponent = text[position] is (byte)'-';
+                    isExponentNegative = text[position] is (byte)'-';
                     position++;
                 }
 
-                var exponentDigits = ReadDigits(text, ref position);
+                exponentDigits = ReadDigits(text, ref position);
                 if (exponentDigits.IsEmpty)
                     return false;
-
-                exponent = ParseInteger(exponentDigits);
-                if (negativeExponent)
-                {
-                    exponent = -exponent;
-                }
             }
 
             if (position != text.Length)
@@ -161,7 +185,7 @@ internal static class JsonNumberComparer
                 last--;
             }
 
-            result = new Number(isNegative, integer, fraction, first, last - first, exponent + integer.Length - first);
+            result = new Number(isNegative, integer, fraction, first, last - first, exponentDigits, isExponentNegative);
             return true;
         }
 
@@ -179,27 +203,6 @@ internal static class JsonNumberComparer
             }
 
             return text[start..position];
-        }
-
-        // An exponent can have any number of digits, so it does not always fit in a long. It is read 18 digits at a
-        // time, which always fit in a long.
-        private static BigInteger ParseInteger(ReadOnlySpan<byte> digits)
-        {
-            BigInteger result = 0;
-            while (!digits.IsEmpty)
-            {
-                var chunk = digits[..Math.Min(18, digits.Length)];
-                long value = 0;
-                foreach (var digit in chunk)
-                {
-                    value = (value * 10) + (digit - '0');
-                }
-
-                result = (result * BigInteger.Pow(10, chunk.Length)) + value;
-                digits = digits[chunk.Length..];
-            }
-
-            return result;
         }
     }
 }

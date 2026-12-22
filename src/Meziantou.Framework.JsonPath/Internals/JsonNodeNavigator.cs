@@ -19,19 +19,22 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
     /// Parsing on every access would make walking such a value quadratic. This cache belongs to one evaluation so
     /// changes to the wrapped value and to returned detached nodes cannot affect later evaluations. It is created on
     /// first use: most documents wrap no container, and the table is finalizable, so creating one for every evaluation
-    /// would cost more than a short evaluation does.
+    /// would cost more than a short evaluation does. The shared instance has no cache.
     /// </summary>
     private ConditionalWeakTable<JsonValue, JsonNode>? _parsedContainers;
 
-    public static JsonNodeNavigator Instance => new();
+    private readonly bool _cacheContainers;
 
-    internal JsonNodeNavigator()
+    public static JsonNodeNavigator Instance { get; } = new(cacheContainers: false);
+
+    private JsonNodeNavigator(bool cacheContainers)
     {
+        _cacheContainers = cacheContainers;
     }
 
     internal override JsonPathNavigator<JsonNode> CreateEvaluationNavigator()
     {
-        return new JsonNodeNavigator();
+        return new JsonNodeNavigator(cacheContainers: true);
     }
 
     /// <summary>
@@ -63,28 +66,66 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
     public override bool TryGetPropertyValue(JsonNode? value, string name, out JsonNode? result)
     {
         if (AsContainer(value) is JsonObject obj)
-        {
-            if (obj.Options?.PropertyNameCaseInsensitive is true)
-            {
-                foreach (var property in obj)
-                {
-                    if (string.Equals(property.Key, name, StringComparison.Ordinal))
-                    {
-                        result = property.Value;
-                        return true;
-                    }
-                }
-
-                result = null;
-                return false;
-            }
-
-            return obj.TryGetPropertyValue(name, out result);
-        }
+            return TryGetMember(obj, name, out result);
 
         result = null;
         return false;
     }
+
+    /// <summary>Gets a member by its exact name, even when the object ignores the case of names.</summary>
+    /// <exception cref="JsonPathEvaluationException">The object has several members with the same name.</exception>
+    public static bool TryGetMember(JsonObject obj, string name, out JsonNode? member)
+    {
+        if (obj.Options?.PropertyNameCaseInsensitive is not true)
+        {
+            try
+            {
+                return obj.TryGetPropertyValue(name, out member);
+            }
+            catch (ArgumentException ex)
+            {
+                throw CreateDuplicateNameException(ex);
+            }
+        }
+
+        EnsureDistinctNames(obj);
+
+        // The names of the object are distinct even when their case is ignored. When the lookup finds a name in another
+        // case, no other member has the exact name.
+        var index = obj.IndexOf(name);
+        if (index >= 0)
+        {
+            var property = obj.GetAt(index);
+            if (string.Equals(property.Key, name, StringComparison.Ordinal))
+            {
+                member = property.Value;
+                return true;
+            }
+        }
+
+        member = null;
+        return false;
+    }
+
+    /// <summary>Checks that the members of an object can be read, and gets their number.</summary>
+    /// <remarks>
+    /// An object parsed from JSON creates its members the first time they are read. This is when it throws an
+    /// <see cref="ArgumentException"/> if several members have the same name.
+    /// </remarks>
+    /// <exception cref="JsonPathEvaluationException">The object has several members with the same name.</exception>
+    public static int EnsureDistinctNames(JsonObject obj)
+    {
+        try
+        {
+            return obj.Count;
+        }
+        catch (ArgumentException ex)
+        {
+            throw CreateDuplicateNameException(ex);
+        }
+    }
+
+    private static JsonPathEvaluationException CreateDuplicateNameException(ArgumentException ex) => new("An object has several members with the same name.", ex);
 
     public override IEnumerable<JsonPathProperty<JsonNode>> GetProperties(JsonNode? value)
     {
@@ -92,6 +133,8 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
         {
             yield break;
         }
+
+        EnsureDistinctNames(obj);
 
         // Reading the members by index does not box an enumerator, unlike enumerating the object
         for (var i = 0; i < obj.Count; i++)
@@ -104,11 +147,20 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
     // A JsonValue that wraps an object goes through GetProperties, which reads its serialized form
     internal override bool HasIndexedProperties(JsonNode? value) => value is JsonObject;
 
+    internal override bool TryGetPropertyCount(JsonNode? value, out int count)
+    {
+        count = AsContainer(value) is JsonObject obj ? EnsureDistinctNames(obj) : 0;
+        return true;
+    }
+
+    internal override bool IsSameInstance(JsonNode? left, JsonNode? right) => ReferenceEquals(left, right);
+
     internal override bool TryGetPropertyAt(JsonNode? value, int index, out JsonPathProperty<JsonNode> property)
     {
-        // The count is read on every call, as GetProperties does
+        // The count is read on every call, as GetProperties does. The first call creates the members, so the repeated names
+        // are reported from there.
         var obj = (JsonObject)value!;
-        if (index < obj.Count)
+        if (index < (index is 0 ? EnsureDistinctNames(obj) : obj.Count))
         {
             var member = obj.GetAt(index);
             property = new JsonPathProperty<JsonNode>(member.Key, member.Value);
@@ -221,15 +273,20 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
     {
         if (value is JsonValue jsonValue && jsonValue.GetValueKind() is JsonValueKind.Object or JsonValueKind.Array)
         {
+            if (!_cacheContainers)
+                return ParseContainer(jsonValue);
+
             _parsedContainers ??= new();
-            return _parsedContainers.GetValue(jsonValue, wrapped =>
-            {
-                var reader = CreateReader(wrapped);
-                return JsonNode.Parse(ref reader)!;
-            });
+            return _parsedContainers.GetValue(jsonValue, ParseContainer);
         }
 
         return value;
+
+        static JsonNode ParseContainer(JsonValue wrapped)
+        {
+            var reader = CreateReader(wrapped);
+            return JsonNode.Parse(ref reader)!;
+        }
     }
 
     /// <summary>

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Json.Internals;
@@ -13,22 +12,24 @@ namespace Meziantou.Framework.Json.Internals;
 /// is parsed against the RFC 9485 grammar and re-emitted rather than patched up.
 /// </para>
 /// <para>
-/// An I-Regexp matches a sequence of Unicode scalar values whereas .NET matches a sequence of UTF-16 code units,
-/// so every construct that matches one character - <c>.</c>, a character class, <c>\p{...}</c> - is emitted as an
-/// alternation of the non-surrogate code units and the surrogate pairs it covers. That keeps a supplementary
-/// character one unit of matching instead of two, and keeps a lone surrogate half from ever matching.
+/// An I-Regexp matches a sequence of Unicode scalar values whereas .NET matches a sequence of UTF-16 code units, so a
+/// supplementary character must count as one unit instead of two. Listing the surrogate pairs that each <c>.</c>,
+/// character class or <c>\p{...}</c> covers would make the automaton several times larger, and .NET limits its size. The
+/// supplementary characters are instead replaced in the input by one code unit each, taken from the surrogates, which
+/// stand for no character: see <see cref="IRegexpAlphabet"/>. The pattern matches these code units, so every construct that
+/// matches one character stays a single character class.
 /// </para>
 /// </remarks>
 internal static class IRegexpTranslator
 {
-    private const int MaxScalarValue = 0x10FFFF;
-    private const int FirstHighSurrogate = 0xD800;
-    private const int LastHighSurrogate = 0xDBFF;
-    private const int FirstLowSurrogate = 0xDC00;
-    private const int LastLowSurrogate = 0xDFFF;
-    private const int FirstSupplementary = 0x10000;
+    /// <summary>The maximum length of a pattern. Translating and compiling one takes a time proportional to its length.</summary>
+    internal const int MaxPatternLength = 64 * 1024;
+
+    internal const int MaxScalarValue = 0x10FFFF;
+    internal const int FirstSurrogate = 0xD800;
+    internal const int LastSurrogate = 0xDFFF;
+    internal const int FirstSupplementary = 0x10000;
     private const int LastBmp = 0xFFFF;
-    private const int HighSurrogateCount = LastHighSurrogate - FirstHighSurrogate + 1;
 
     /// <summary>
     /// Maximum group nesting. The translator recurses once per <c>(</c>, so an unbounded depth would overflow the
@@ -43,25 +44,36 @@ internal static class IRegexpTranslator
     /// </summary>
     private const string EmptySetPattern = @"[^\u0000-\uFFFF]";
 
-    /// <summary>What <c>.</c> matches: any scalar value but LF and CR (RFC 9485 §5.3).</summary>
-    private static readonly ScalarRange[] DotRanges =
+    /// <summary>The categories a character can have: all of them but <see cref="UnicodeCategory.Surrogate"/>.</summary>
+    private const int AllCategories = ((1 << ((int)UnicodeCategory.OtherNotAssigned + 1)) - 1) & ~(1 << (int)UnicodeCategory.Surrogate);
+
+    /// <summary>The name of each category in a .NET pattern, by <see cref="UnicodeCategory"/> value.</summary>
+    private static readonly string[] CategoryNames =
     [
-        new(0x0000, 0x0009),
-        new(0x000B, 0x000C),
-        new(0x000E, MaxScalarValue),
+        "Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Me", "Nd", "Nl", "No", "Zs", "Zl", "Zp", "Cc",
+        "Cf", "Cs", "Co", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Sm", "Sc", "Sk", "So", "Cn",
     ];
 
-    /// <summary>Scalar ranges of a <c>\p{...}</c> category, which cost a scan of the whole scalar space to build.</summary>
-    private static readonly ConcurrentDictionary<(string CharProp, bool Complement), ScalarRange[]> CategoryRanges = new();
+    /// <summary>What <c>.</c> matches: any scalar value but LF and CR (RFC 9485 §5.3).</summary>
+    private static readonly IRegexpCharSet DotSet = new([new('\n', '\n'), new('\r', '\r')], categories: 0, isNegated: true);
 
     /// <summary>Translates an I-Regexp into a .NET pattern.</summary>
     /// <param name="pattern">The I-Regexp, as written in the JSONPath query.</param>
     /// <param name="anchored">Whether the result must match the whole string (<c>match()</c>) or any substring (<c>search()</c>).</param>
-    /// <returns>The .NET pattern.</returns>
+    /// <returns>The .NET pattern, and the alphabet its input must be written in.</returns>
     /// <exception cref="FormatException"><paramref name="pattern"/> is not a valid I-Regexp.</exception>
-    public static string Translate(string pattern, bool anchored)
+    /// <exception cref="NotSupportedException"><paramref name="pattern"/> exceeds a limit of the translation.</exception>
+    public static (string Pattern, IRegexpAlphabet Alphabet) Translate(string pattern, bool anchored)
     {
-        var builder = new StringBuilder(pattern.Length * 4);
+        var parser = Parse(pattern);
+        var alphabet = IRegexpAlphabet.Create(parser.Sets);
+        var classes = new string[parser.Sets.Count];
+        for (var i = 0; i < classes.Length; i++)
+        {
+            classes[i] = BuildClass(parser.Sets[i], alphabet.GetCodeUnits(i));
+        }
+
+        var builder = new StringBuilder(parser.Text.Length * 2);
 
         // RFC 9485 §5.4. \A and \z rather than ^ and $, which would also let a final line feed go unmatched.
         if (anchored)
@@ -69,157 +81,86 @@ internal static class IRegexpTranslator
             builder.Append(@"\A(?:");
         }
 
-        new Parser(pattern, builder).ParsePattern();
+        var position = 0;
+        foreach (var (textPosition, set) in parser.SetPositions)
+        {
+            builder.Append(parser.Text, position, textPosition - position).Append(classes[set]);
+            position = textPosition;
+        }
 
+        builder.Append(parser.Text, position, parser.Text.Length - position);
         if (anchored)
         {
             builder.Append(@")\z");
         }
 
-        return builder.ToString();
+        return (builder.ToString(), alphabet);
     }
 
-    private static int HighSurrogateOf(int scalar) => FirstHighSurrogate + ((scalar - FirstSupplementary) >> 10);
-
-    private static int LowSurrogateOf(int scalar) => FirstLowSurrogate + ((scalar - FirstSupplementary) & 0x3FF);
-
-    /// <summary>Appends a pattern matching exactly one scalar value of <paramref name="ranges"/>.</summary>
-    /// <param name="builder">Receives the pattern.</param>
-    /// <param name="ranges">The scalar values to match, in any order and possibly overlapping.</param>
-    private static void EmitScalarSet(StringBuilder builder, IReadOnlyList<ScalarRange> ranges)
+    private static Parser Parse(string pattern)
     {
-        var normalized = NormalizeScalarRanges(ranges);
-        var bmp = BuildBmpClass(normalized);
-        var alternatives = BuildSupplementaryAlternatives(normalized);
+        if (pattern.Length > MaxPatternLength)
+            throw new NotSupportedException($"The I-Regexp is longer than {MaxPatternLength} characters.");
 
-        if (bmp is null && alternatives.Count is 0)
-        {
-            builder.Append(EmptySetPattern);
-            return;
-        }
-
-        if (bmp is not null && alternatives.Count is 0)
-        {
-            // A single character class is already a quantifiable unit, so it needs no group of its own.
-            builder.Append(bmp);
-            return;
-        }
-
-        builder.Append("(?:");
-        if (bmp is not null)
-        {
-            builder.Append(bmp).Append('|');
-        }
-
-        for (var i = 0; i < alternatives.Count; i++)
-        {
-            if (i > 0)
-            {
-                builder.Append('|');
-            }
-
-            builder.Append(alternatives[i]);
-        }
-
-        builder.Append(')');
+        var parser = new Parser(pattern);
+        parser.ParsePattern();
+        return parser;
     }
 
-    /// <summary>Builds the character class for the BMP part of a normalized set, or <see langword="null"/> when it is empty.</summary>
-    private static string? BuildBmpClass(List<ScalarRange> normalized)
+    /// <summary>Builds the character class for a set of scalar values.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="codeUnits">The code units that stand for the supplementary characters of the set, in increasing order.</param>
+    private static string BuildClass(IRegexpCharSet set, List<int> codeUnits)
     {
-        var builder = new StringBuilder();
-        foreach (var range in normalized)
+        var builder = new StringBuilder(set.IsNegated ? "[^" : "[");
+        var emptyLength = builder.Length;
+        foreach (var range in set.Ranges)
         {
             if (range.Low > LastBmp)
-            {
                 break;
-            }
 
             AppendClassRange(builder, range.Low, Math.Min(range.High, LastBmp));
         }
 
-        return builder.Length is 0 ? null : $"[{builder}]";
-    }
-
-    /// <summary>
-    /// Builds one alternative per run of high surrogates that share the same low surrogates. Emitting a range at a
-    /// time instead would produce hundreds of alternatives for a category such as <c>\P{Lu}</c>, and the
-    /// non-backtracking engine takes a long time to build an automaton out of those.
-    /// </summary>
-    private static List<string> BuildSupplementaryAlternatives(List<ScalarRange> normalized)
-    {
-        var alternatives = new List<string>();
-        List<ScalarRange>?[]? lowSurrogates = null;
-
-        foreach (var range in normalized)
+        for (var i = 0; i < CategoryNames.Length; i++)
         {
-            if (range.High < FirstSupplementary)
+            if ((set.Categories & (1 << i)) is not 0)
             {
-                continue;
-            }
-
-            lowSurrogates ??= new List<ScalarRange>?[HighSurrogateCount];
-
-            var low = Math.Max(range.Low, FirstSupplementary);
-            var firstHigh = HighSurrogateOf(low);
-            var lastHigh = HighSurrogateOf(range.High);
-            for (var high = firstHigh; high <= lastHigh; high++)
-            {
-                var lowStart = high == firstHigh ? LowSurrogateOf(low) : FirstLowSurrogate;
-                var lowEnd = high == lastHigh ? LowSurrogateOf(range.High) : LastLowSurrogate;
-                (lowSurrogates[high - FirstHighSurrogate] ??= []).Add(new ScalarRange(lowStart, lowEnd));
+                builder.Append(@"\p{").Append(CategoryNames[i]).Append('}');
             }
         }
 
-        if (lowSurrogates is null)
+        // A negated class lists what it does not match: the surrogates that stand for no character of the set
+        var next = FirstSurrogate;
+        for (var i = 0; i < codeUnits.Count;)
         {
-            return alternatives;
-        }
-
-        string? runClass = null;
-        var runStart = 0;
-        for (var index = 0; index <= HighSurrogateCount; index++)
-        {
-            var current = index < HighSurrogateCount && lowSurrogates[index] is { } lows ? BuildClass(lows) : null;
-            if (string.Equals(current, runClass, StringComparison.Ordinal))
+            var low = codeUnits[i];
+            var high = low;
+            i++;
+            while (i < codeUnits.Count && codeUnits[i] == high + 1)
             {
-                continue;
+                high++;
+                i++;
             }
 
-            if (runClass is not null)
+            if (!set.IsNegated)
             {
-                alternatives.Add(BuildHighSurrogateClass(runStart, index - 1) + runClass);
+                AppendClassRange(builder, low, high);
+            }
+            else if (low > next)
+            {
+                AppendClassRange(builder, next, low - 1);
             }
 
-            runClass = current;
-            runStart = index;
+            next = high + 1;
         }
 
-        return alternatives;
-    }
-
-    private static string BuildHighSurrogateClass(int firstIndex, int lastIndex)
-    {
-        var builder = new StringBuilder();
-        if (firstIndex == lastIndex)
+        if (set.IsNegated)
         {
-            AppendEscapedChar(builder, FirstHighSurrogate + firstIndex);
-            return builder.ToString();
+            AppendClassRange(builder, next, LastSurrogate);
         }
 
-        AppendClassRange(builder, FirstHighSurrogate + firstIndex, FirstHighSurrogate + lastIndex);
-        return $"[{builder}]";
-    }
-
-    private static string BuildClass(List<ScalarRange> ranges)
-    {
-        var builder = new StringBuilder("[");
-        foreach (var range in MergeScalarRanges(ranges))
-        {
-            AppendClassRange(builder, range.Low, range.High);
-        }
-
-        return builder.Append(']').ToString();
+        return builder.Length == emptyLength ? EmptySetPattern : builder.Append(']').ToString();
     }
 
     private static void AppendClassRange(StringBuilder builder, int low, int high)
@@ -251,7 +192,7 @@ internal static class IRegexpTranslator
     }
 
     /// <summary>Drops the surrogate code points, which are not scalar values, then sorts and merges.</summary>
-    private static List<ScalarRange> NormalizeScalarRanges(IReadOnlyList<ScalarRange> ranges)
+    private static List<ScalarRange> NormalizeScalarRanges(List<ScalarRange> ranges)
     {
         var scalars = new List<ScalarRange>(ranges.Count);
         foreach (var range in ranges)
@@ -259,15 +200,10 @@ internal static class IRegexpTranslator
             AddScalarRange(scalars, range.Low, range.High);
         }
 
-        return MergeScalarRanges(scalars);
-    }
+        scalars.Sort(static (x, y) => x.Low.CompareTo(y.Low));
 
-    private static List<ScalarRange> MergeScalarRanges(List<ScalarRange> ranges)
-    {
-        ranges.Sort(static (x, y) => x.Low.CompareTo(y.Low));
-
-        var merged = new List<ScalarRange>(ranges.Count);
-        foreach (var range in ranges)
+        var merged = new List<ScalarRange>(scalars.Count);
+        foreach (var range in scalars)
         {
             if (merged.Count > 0 && range.Low <= merged[^1].High + 1)
             {
@@ -287,99 +223,29 @@ internal static class IRegexpTranslator
 
     private static void AddScalarRange(List<ScalarRange> ranges, int low, int high)
     {
-        if (low > LastLowSurrogate || high < FirstHighSurrogate)
+        if (low > LastSurrogate || high < FirstSurrogate)
         {
             ranges.Add(new ScalarRange(low, high));
             return;
         }
 
-        if (low < FirstHighSurrogate)
+        if (low < FirstSurrogate)
         {
-            ranges.Add(new ScalarRange(low, FirstHighSurrogate - 1));
+            ranges.Add(new ScalarRange(low, FirstSurrogate - 1));
         }
 
-        if (high > LastLowSurrogate)
+        if (high > LastSurrogate)
         {
-            ranges.Add(new ScalarRange(LastLowSurrogate + 1, high));
+            ranges.Add(new ScalarRange(LastSurrogate + 1, high));
         }
-    }
-
-    private static List<ScalarRange> ComplementScalarRanges(List<ScalarRange> ranges)
-    {
-        var normalized = NormalizeScalarRanges(ranges);
-        var complement = new List<ScalarRange>(normalized.Count + 1);
-        var next = 0;
-        foreach (var range in normalized)
-        {
-            if (range.Low > next)
-            {
-                AddScalarRange(complement, next, range.Low - 1);
-            }
-
-            next = range.High + 1;
-        }
-
-        if (next <= MaxScalarValue)
-        {
-            AddScalarRange(complement, next, MaxScalarValue);
-        }
-
-        return complement;
-    }
-
-    private static ScalarRange[] GetCategoryRanges(string charProp, bool complement)
-    {
-        // The mask is resolved first so an unknown property never reaches the cache: a pattern taken from the
-        // document could otherwise grow it without bound.
-        var mask = GetCategoryMask(charProp);
-        return CategoryRanges.GetOrAdd((charProp, complement), key => BuildCategoryRanges(mask, key.Complement));
-    }
-
-    private static ScalarRange[] BuildCategoryRanges(int mask, bool complement)
-    {
-        var ranges = new List<ScalarRange>();
-        var start = -1;
-        for (var scalar = 0; scalar <= MaxScalarValue; scalar++)
-        {
-            if (scalar is FirstHighSurrogate)
-            {
-                if (start >= 0)
-                {
-                    ranges.Add(new ScalarRange(start, FirstHighSurrogate - 1));
-                    start = -1;
-                }
-
-                scalar = LastLowSurrogate;
-                continue;
-            }
-
-            var member = (mask & (1 << (int)CharUnicodeInfo.GetUnicodeCategory(scalar))) is not 0;
-            if (member != complement)
-            {
-                if (start < 0)
-                {
-                    start = scalar;
-                }
-            }
-            else if (start >= 0)
-            {
-                ranges.Add(new ScalarRange(start, scalar - 1));
-                start = -1;
-            }
-        }
-
-        if (start >= 0)
-        {
-            ranges.Add(new ScalarRange(start, MaxScalarValue));
-        }
-
-        return [.. ranges];
     }
 
     /// <summary>Maps an <c>IsCategory</c> to the <see cref="UnicodeCategory"/> values it stands for.</summary>
     /// <param name="charProp">The text between <c>\p{</c> and <c>}</c>.</param>
-    /// <returns>A bit mask of <see cref="UnicodeCategory"/> values.</returns>
-    /// <exception cref="FormatException"><paramref name="charProp"/> is not an <c>IsCategory</c>.</exception>
+    /// <returns>
+    /// A bit mask of <see cref="UnicodeCategory"/> values, without <see cref="UnicodeCategory.Surrogate"/>, or 0 when
+    /// <paramref name="charProp"/> is not an <c>IsCategory</c>.
+    /// </returns>
     private static int GetCategoryMask(string charProp)
     {
         return charProp switch
@@ -415,12 +281,12 @@ internal static class IRegexpTranslator
             "Sk" => Mask(UnicodeCategory.ModifierSymbol),
             "Sm" => Mask(UnicodeCategory.MathSymbol),
             "So" => Mask(UnicodeCategory.OtherSymbol),
-            "C" => Mask(UnicodeCategory.Control, UnicodeCategory.Format, UnicodeCategory.Surrogate, UnicodeCategory.PrivateUse, UnicodeCategory.OtherNotAssigned),
+            "C" => Mask(UnicodeCategory.Control, UnicodeCategory.Format, UnicodeCategory.PrivateUse, UnicodeCategory.OtherNotAssigned),
             "Cc" => Mask(UnicodeCategory.Control),
             "Cf" => Mask(UnicodeCategory.Format),
             "Cn" => Mask(UnicodeCategory.OtherNotAssigned),
             "Co" => Mask(UnicodeCategory.PrivateUse),
-            _ => throw new FormatException($"'{charProp}' is not a Unicode category an I-Regexp can name."),
+            _ => 0,
         };
 
         static int Mask(params ReadOnlySpan<UnicodeCategory> categories)
@@ -436,7 +302,7 @@ internal static class IRegexpTranslator
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly struct ScalarRange
+    internal readonly struct ScalarRange
     {
         public ScalarRange(int low, int high)
         {
@@ -449,18 +315,26 @@ internal static class IRegexpTranslator
         public int High { get; }
     }
 
-    /// <summary>A recursive-descent parser over the RFC 9485 §3 grammar that emits the .NET pattern as it goes.</summary>
+    /// <summary>A recursive-descent parser over the RFC 9485 §3 grammar that emits the .NET pattern as it goes, but for the sets of characters.</summary>
     private sealed class Parser
     {
         private readonly string _pattern;
-        private readonly StringBuilder _builder;
+        private readonly Dictionary<string, int> _setIndexes = new(StringComparer.Ordinal);
         private int _position;
 
-        public Parser(string pattern, StringBuilder builder)
+        public Parser(string pattern)
         {
             _pattern = pattern;
-            _builder = builder;
         }
+
+        /// <summary>Gets the .NET pattern without its sets of characters.</summary>
+        public StringBuilder Text { get; } = new();
+
+        /// <summary>Gets the distinct sets of characters.</summary>
+        public List<IRegexpCharSet> Sets { get; } = [];
+
+        /// <summary>Gets where each set goes in <see cref="Text"/>, in order, and its index in <see cref="Sets"/>.</summary>
+        public List<(int TextPosition, int Set)> SetPositions { get; } = [];
 
         public void ParsePattern()
         {
@@ -478,7 +352,7 @@ internal static class IRegexpTranslator
             while (Peek() is '|')
             {
                 _position++;
-                _builder.Append('|');
+                Text.Append('|');
                 ParseBranch(depth);
             }
         }
@@ -502,19 +376,23 @@ internal static class IRegexpTranslator
                 case '(':
                     if (depth >= MaxGroupNestingDepth)
                     {
-                        throw Invalid($"group nesting exceeds the maximum depth of {MaxGroupNestingDepth}");
+                        throw new NotSupportedException($"The groups of the I-Regexp are nested more than {MaxGroupNestingDepth} levels deep.");
                     }
 
                     _position++;
-                    _builder.Append("(?:");
+
+                    // Not a non-capturing group: .NET simplifies the quantifiers of nested groups wrongly when they hold an
+                    // empty branch, such as in "(?:a+|){2}", which does not match an empty string. A capturing group
+                    // prevents the simplification, and costs nothing as the captures are not read.
+                    Text.Append('(');
                     ParseAlternation(depth + 1);
                     Expect(')');
-                    _builder.Append(')');
+                    Text.Append(')');
                     break;
 
                 case '.':
                     _position++;
-                    EmitScalarSet(_builder, DotRanges);
+                    EmitSet(".", DotSet);
                     break;
 
                 case '\\':
@@ -546,7 +424,9 @@ internal static class IRegexpTranslator
 
             if (escaped is 'p' or 'P')
             {
-                EmitScalarSet(_builder, ReadCategoryEscape());
+                var start = _position;
+                var categories = ReadCategoryEscape();
+                EmitSet(_pattern[start.._position], new IRegexpCharSet([], categories, isNegated: false));
                 return;
             }
 
@@ -555,7 +435,7 @@ internal static class IRegexpTranslator
         }
 
         // catEsc = "\p{" charProp "}" / complEsc = "\P{" charProp "}"
-        private ScalarRange[] ReadCategoryEscape()
+        private int ReadCategoryEscape()
         {
             var complement = _pattern[_position + 1] is 'P';
             _position += 2;
@@ -573,13 +453,21 @@ internal static class IRegexpTranslator
             }
 
             var charProp = _pattern[start.._position];
+            var categories = GetCategoryMask(charProp);
+            if (categories is 0)
+            {
+                _position = start;
+                throw Invalid($"'{charProp}' is not a Unicode category an I-Regexp can name");
+            }
+
             _position++;
-            return GetCategoryRanges(charProp, complement);
+            return complement ? AllCategories & ~categories : categories;
         }
 
         // charClassExpr = "[" [ "^" ] ( "-" / CCE1 ) *CCE1 [ "-" ] "]"
         private void ParseCharClassExpression()
         {
+            var start = _position;
             _position++;
             var negated = Peek() is '^';
             if (negated)
@@ -588,6 +476,7 @@ internal static class IRegexpTranslator
             }
 
             var ranges = new List<ScalarRange>();
+            var categories = 0;
             var items = 0;
             while (true)
             {
@@ -623,7 +512,7 @@ internal static class IRegexpTranslator
 
                 if (ch is '\\' && PeekAt(1) is 'p' or 'P')
                 {
-                    ranges.AddRange(ReadCategoryEscape());
+                    categories |= ReadCategoryEscape();
                     items++;
                     continue;
                 }
@@ -644,7 +533,7 @@ internal static class IRegexpTranslator
                 items++;
             }
 
-            EmitScalarSet(_builder, negated ? ComplementScalarRanges(ranges) : ranges);
+            EmitSet(_pattern[start.._position], new IRegexpCharSet(NormalizeScalarRanges(ranges), categories, negated));
         }
 
         // CCchar = ( %x00-2C / %x2E-5A / %x5E-D7FF / %xE000-10FFFF ) / SingleCharEsc
@@ -683,7 +572,7 @@ internal static class IRegexpTranslator
             switch (Peek())
             {
                 case '*' or '+' or '?':
-                    _builder.Append(_pattern[_position]);
+                    Text.Append(_pattern[_position]);
                     _position++;
                     break;
 
@@ -712,17 +601,17 @@ internal static class IRegexpTranslator
                 throw Invalid($"the quantifier {{{min},{max}}} has a maximum below its minimum");
             }
 
-            _builder.Append('{').Append(min);
+            Text.Append('{').Append(min);
             if (max is null)
             {
-                _builder.Append(',');
+                Text.Append(',');
             }
             else if (max.GetValueOrDefault() != min)
             {
-                _builder.Append(',').Append(max.GetValueOrDefault());
+                Text.Append(',').Append(max.GetValueOrDefault());
             }
 
-            _builder.Append('}');
+            Text.Append('}');
         }
 
         // QuantExact = 1*%x30-39
@@ -741,7 +630,7 @@ internal static class IRegexpTranslator
 
             if (!int.TryParse(_pattern.AsSpan(start, _position - start), NumberStyles.None, CultureInfo.InvariantCulture, out var value))
             {
-                throw Invalid("the quantifier is out of range");
+                throw new NotSupportedException("A quantifier of the I-Regexp is out of range.");
             }
 
             return value;
@@ -784,15 +673,25 @@ internal static class IRegexpTranslator
         {
             if (scalar <= LastBmp)
             {
-                AppendEscapedChar(_builder, scalar);
+                AppendEscapedChar(Text, scalar);
                 return;
             }
 
-            // The pair has to stay one unit so that a quantifier applies to the whole scalar value.
-            _builder.Append("(?:");
-            AppendEscapedChar(_builder, HighSurrogateOf(scalar));
-            AppendEscapedChar(_builder, LowSurrogateOf(scalar));
-            _builder.Append(')');
+            // One code unit stands for the pair, as for the other sets
+            EmitSet(char.ConvertFromUtf32(scalar), new IRegexpCharSet([new ScalarRange(scalar, scalar)], categories: 0, isNegated: false));
+        }
+
+        // A pattern usually repeats a few sets, which are told apart by how the pattern writes them
+        private void EmitSet(string source, IRegexpCharSet set)
+        {
+            if (!_setIndexes.TryGetValue(source, out var index))
+            {
+                index = Sets.Count;
+                Sets.Add(set);
+                _setIndexes.Add(source, index);
+            }
+
+            SetPositions.Add((Text.Length, index));
         }
 
         private void Expect(char expected)

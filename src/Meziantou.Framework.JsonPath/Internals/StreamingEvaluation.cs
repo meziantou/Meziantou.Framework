@@ -22,14 +22,15 @@ internal sealed class StreamingEvaluation : IDisposable
     private bool _isFirstBlock = true;
     private bool _isTrailingDataRead;
     private bool _isProbing;
+    private IncompleteTokenScanner _incompleteToken;
     private int _probeOffset;
     private int _probeDepth;
     private JsonReaderState _probeState;
     private JsonReaderState _state;
 
-    private StreamingEvaluation(JsonPathExpression expression, JsonReaderOptions options)
+    private StreamingEvaluation(JsonPathExpression expression, JsonReaderOptions options, JsonPathEvaluationOptions? evaluationOptions)
     {
-        _evaluator = new StreamingEvaluator(expression);
+        _evaluator = new StreamingEvaluator(expression, evaluationOptions);
         _allowMultipleValues = options.AllowMultipleValues;
 
         // Comments are not values, and a JsonNode cannot be parsed from a reader that returns them
@@ -43,17 +44,19 @@ internal sealed class StreamingEvaluation : IDisposable
 
     private bool IsDone => _isTrailingDataRead;
 
-
-    public static IEnumerable<JsonPathMatch> Evaluate(JsonPathExpression expression, Stream utf8Json, JsonReaderOptions options)
+    public static IEnumerable<JsonPathMatch> Evaluate(JsonPathExpression expression, Stream utf8Json, JsonReaderOptions options, JsonPathEvaluationOptions? evaluationOptions = null)
     {
-        using var evaluation = new StreamingEvaluation(expression, options);
+        using var evaluation = new StreamingEvaluation(expression, options, evaluationOptions);
         while (true)
         {
             var needsData = evaluation.Process();
-            foreach (var match in evaluation.TakeMatches())
+            var matches = evaluation._evaluator.Matches;
+            for (var i = 0; i < matches.Count; i++)
             {
-                yield return match;
+                yield return matches[i];
             }
+
+            matches.Clear();
 
             if (evaluation.IsDone)
                 yield break;
@@ -70,17 +73,20 @@ internal sealed class StreamingEvaluation : IDisposable
         }
     }
 
-    public static async IAsyncEnumerable<JsonPathMatch> EvaluateAsync(JsonPathExpression expression, Stream utf8Json, JsonReaderOptions options, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public static async IAsyncEnumerable<JsonPathMatch> EvaluateAsync(JsonPathExpression expression, Stream utf8Json, JsonReaderOptions options, JsonPathEvaluationOptions? evaluationOptions = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        using var evaluation = new StreamingEvaluation(expression, options);
+        using var evaluation = new StreamingEvaluation(expression, options, evaluationOptions);
         while (true)
         {
             var needsData = evaluation.Process();
-            foreach (var match in evaluation.TakeMatches())
+            var matches = evaluation._evaluator.Matches;
+            for (var i = 0; i < matches.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return match;
+                yield return matches[i];
             }
+
+            matches.Clear();
 
             if (evaluation.IsDone)
                 yield break;
@@ -101,16 +107,6 @@ internal sealed class StreamingEvaluation : IDisposable
     {
         ArrayPool<byte>.Shared.Return(_buffer);
         _buffer = [];
-    }
-
-    private JsonPathMatch[] TakeMatches()
-    {
-        if (_evaluator.Matches.Count is 0)
-            return [];
-
-        var matches = _evaluator.Matches.ToArray();
-        _evaluator.Matches.Clear();
-        return matches;
     }
 
     /// <summary>Processes the data read so far.</summary>
@@ -151,7 +147,12 @@ internal sealed class StreamingEvaluation : IDisposable
             }
         }
 
-        if (_evaluator.IsCompleted)
+        if (_evaluator.IsCompleted && _evaluator.Matches.Count > 0)
+        {
+            // The matches are returned before what follows the value is read, which may be invalid
+            needsData = false;
+        }
+        else if (_evaluator.IsCompleted)
         {
             // What follows the value must be whitespace, as JsonDocument.Parse requires. Reading the next token throws
             // otherwise, unless the options allow several values: the evaluation then stops after the first one.
@@ -161,10 +162,16 @@ internal sealed class StreamingEvaluation : IDisposable
             }
         }
 
-        _start += (int)reader.BytesConsumed;
+        if (reader.BytesConsumed > 0)
+        {
+            _start += (int)reader.BytesConsumed;
+            _incompleteToken.Reset();
+        }
+
         _state = reader.CurrentState;
         if (needsWholeValue)
         {
+            _incompleteToken.Reset();
             // The value starts with the first token after the processed data
             _isProbing = true;
             _probeOffset = 0;
@@ -176,21 +183,26 @@ internal sealed class StreamingEvaluation : IDisposable
     }
 
     /// <summary>
-    /// Gets whether to read more data before processing again. While a value to parse is incomplete, its tokens are read
-    /// as they come, from where the previous read stopped, until the value ends. Each byte of the value is then scanned
-    /// once, and the value is parsed as soon as it is complete, without waiting for data that may only come later.
+    /// Gets whether to read more data before processing again. While a token is incomplete, only its end is searched for, in
+    /// the data that was not searched yet: the reader would read the token again from its start. While a value to parse is
+    /// incomplete, its tokens are read as they come, from where the previous read stopped, until the value ends. Each byte of
+    /// the value is then scanned once, and the value is parsed as soon as it is complete, without waiting for data that may
+    /// only come later.
     /// </summary>
     private bool ShouldReadMore()
     {
-        if (!_isProbing)
-            return false;
-
         // At the end of the stream, processing reports the incomplete value
         if (_isFinalBlock)
         {
             _isProbing = false;
             return false;
         }
+
+        if (!_isProbing)
+            return !_isFirstBlock && _incompleteToken.NeedsMoreData(_buffer.AsSpan(_start, _end - _start));
+
+        if (_incompleteToken.NeedsMoreData(_buffer.AsSpan(_start + _probeOffset, _end - _start - _probeOffset)))
+            return true;
 
         var reader = new Utf8JsonReader(_buffer.AsSpan(_start + _probeOffset, _end - _start - _probeOffset), isFinalBlock: false, _probeState);
         while (reader.Read())
@@ -203,11 +215,18 @@ internal sealed class StreamingEvaluation : IDisposable
             else if (reader.TokenType is JsonTokenType.EndObject or JsonTokenType.EndArray && reader.CurrentDepth == _probeDepth)
             {
                 _isProbing = false;
+                _incompleteToken.Reset();
+                _evaluator.IsNextValueComplete = true;
                 return false;
             }
         }
 
-        _probeOffset += (int)reader.BytesConsumed;
+        if (reader.BytesConsumed > 0)
+        {
+            _probeOffset += (int)reader.BytesConsumed;
+            _incompleteToken.Reset();
+        }
+
         _probeState = reader.CurrentState;
         return true;
     }

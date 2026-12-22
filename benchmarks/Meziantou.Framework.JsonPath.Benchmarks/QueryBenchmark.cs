@@ -6,7 +6,8 @@ using BenchmarkDotNet.Attributes;
 namespace Meziantou.Framework.JsonPath.Benchmarks;
 
 /// <summary>
-/// Evaluates common queries on a catalog of 1,000 books, each an object of 6 members, plus a few other members (about 120 KB).
+/// Evaluates common queries on a catalog of 1,000 books, each an object of 6 members, plus an array of 1,000 numbers and a few
+/// other members (about 120 KB).
 /// </summary>
 [MemoryDiagnoser]
 public class QueryBenchmark
@@ -19,6 +20,11 @@ public class QueryBenchmark
     private static readonly global::Meziantou.Framework.Json.JsonPath FilterMatch = global::Meziantou.Framework.Json.JsonPath.Parse("$.store.book[?match(@.author, 'A.*')]");
     private static readonly global::Meziantou.Framework.Json.JsonPath FilterLength = global::Meziantou.Framework.Json.JsonPath.Parse("$.store.book[?length(@.title) > 10]");
     private static readonly global::Meziantou.Framework.Json.JsonPath DescendantName = global::Meziantou.Framework.Json.JsonPath.Parse("$..price");
+
+    private static readonly global::Meziantou.Framework.Json.JsonPath ArrayElements = global::Meziantou.Framework.Json.JsonPath.Parse("$.numbers[*]");
+    private static readonly global::Meziantou.Framework.Json.JsonPath FilterRootQuery = global::Meziantou.Framework.Json.JsonPath.Parse("$.store.book[?@.price > $.expensive]");
+    private static readonly global::Meziantou.Framework.Json.JsonPath FilterObjectLength = global::Meziantou.Framework.Json.JsonPath.Parse("$.store.book[?length(@) == 6]");
+    private static readonly global::Meziantou.Framework.Json.JsonPath HalfOfTheNumbers = global::Meziantou.Framework.Json.JsonPath.Parse("$.numbers[::2]");
 
     private const string Expression = "$.store.book[?@.category == 'fiction' && @.price > 5 || search(@.title, 'abc')]['title', 'author'][0:2]";
 
@@ -65,6 +71,7 @@ public class QueryBenchmark
                 ["bicycle"] = new JsonObject { ["color"] = "red", ["price"] = 399 },
             },
             ["expensive"] = 10,
+            ["numbers"] = new JsonArray([.. Enumerable.Range(0, 1000).Select(i => (JsonNode?)i)]),
         };
 
         var json = root.ToJsonString();
@@ -139,6 +146,16 @@ public class QueryBenchmark
     public int JsonNode_DescendantName() => DescendantName.Evaluate(_jsonNode).Count;
 
     [Benchmark]
+    public int JsonNode_FilterRootQuery() => FilterRootQuery.Evaluate(_jsonNode).Count;
+
+    [Benchmark]
+    public bool JsonNode_TryEvaluateFirst() => WildcardChild.TryEvaluateFirst(_jsonNode, out _);
+
+    // Copying the document takes most of the time when removing the values is linear
+    [Benchmark]
+    public int JsonNode_RemoveHalfOfTheNumbers() => HalfOfTheNumbers.Remove(_jsonNode.DeepClone());
+
+    [Benchmark]
     public int JsonElement_ChildPath() => ChildPath.Evaluate(_jsonDocument).Count;
 
     [Benchmark]
@@ -152,6 +169,15 @@ public class QueryBenchmark
 
     [Benchmark]
     public int JsonElement_FilterStringEquals() => FilterStringEquals.Evaluate(_jsonDocument).Count;
+
+    [Benchmark]
+    public int JsonElement_ArrayElements() => ArrayElements.Evaluate(_jsonDocument).Count;
+
+    [Benchmark]
+    public int JsonElement_FilterRootQuery() => FilterRootQuery.Evaluate(_jsonDocument).Count;
+
+    [Benchmark]
+    public int JsonElement_FilterObjectLength() => FilterObjectLength.Evaluate(_jsonDocument).Count;
 
     [Benchmark]
     public int JsonElement_DescendantName() => DescendantName.Evaluate(_jsonDocument).Count;

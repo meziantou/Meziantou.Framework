@@ -36,6 +36,7 @@ Assert.False(JsonPath.TryParse("$.store.book[", out _));
 
 - Use `JsonDocument` or `JsonElement` to read a document: they are read-only views of the parsed JSON. Dispose the `JsonDocument` once you are done with the results, because the `JsonElement` values they hold belong to it.
 - Use `JsonNode` when you also want to change the document.
+- A `null` `JsonNode` or `JsonDocument` is the JSON value `null`: `$` selects it.
 - When a `JsonValue` wraps a CLR object or array, its matches are detached copies of the serialized value; changes to the wrapped object are reflected by the next evaluation, but changing a match does not change the wrapped object.
 - Use a `Stream` or a `Utf8JsonReader` to read a large document without loading it in memory; see [Read a document without loading it](#read-a-document-without-loading-it).
 - For other object models, see [Custom object models](08-CustomObjectModels.md).
@@ -78,17 +79,37 @@ Assert.Null(missing);
 ```
 <!-- endref -->
 
-With `JsonNode`, `null` is also the value of a member that holds JSON `null`. When the difference matters, use [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) and count the matches, or use `JsonElement`, where JSON `null` is an element of kind `Null`:
+[TryEvaluateFirst](cref:Meziantou.Framework.Json.JsonPath.TryEvaluateFirst) returns whether there is a match, and gives its value and its path:
+
+<!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_TryEvaluateFirst;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = JsonNode.Parse("""{"users":[{"name":"Alice"},{"name":"Bob","email":null}]}""");
+
+// Stops at the first match, and returns its path
+if (JsonPath.Parse("$.users[*].email").TryEvaluateFirst(document, out var match))
+{
+    Assert.Equal("$['users'][1]['email']", match.Path);
+
+    // There is a match, whose value is JSON null
+    Assert.Null(match.Value);
+}
+
+Assert.False(JsonPath.Parse("$.users[*].phone").TryEvaluateFirst(document, out _));
+```
+<!-- endref -->
+
+With `JsonNode`, `null` is also the value of a member that holds JSON `null`. When the difference matters, use [TryEvaluateFirst](cref:Meziantou.Framework.Json.JsonPath.TryEvaluateFirst), or use `JsonElement`, where JSON `null` is an element of kind `Null`:
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_MissingVersusNull;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var path = JsonPath.Parse("$.manager");
 
-// With JsonNode, JSON null is a null value: count the matches to tell it apart from a missing member
+// With JsonNode, JSON null is a null value: TryEvaluateFirst tells it apart from a missing member
 var node = JsonNode.Parse("""{"manager":null}""");
 Assert.Null(node.EvaluateValue(path));
-Assert.Single(node.Evaluate(path));
-Assert.Empty(JsonNode.Parse("{}").Evaluate(path));
+Assert.True(path.TryEvaluateFirst(node, out var match));
+Assert.Null(match.Value);
+Assert.False(path.TryEvaluateFirst(JsonNode.Parse("{}"), out _));
 
 // With JsonElement, JSON null is an element of kind Null, and a missing member is null
 using var document = JsonDocument.Parse("""{"manager":null}""");
@@ -99,11 +120,11 @@ Assert.Null(emptyDocument.EvaluateValue(path));
 ```
 <!-- endref -->
 
-[EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) does not retain all final matches or build their normalized paths. In Lax mode it stops when the first final match is found. Child-only intermediate segments propagate that demand: `$[*].wanted` still searches later items when earlier ones have no `wanted` member. Long paths and paths with intermediate descendant segments may retain intermediate nodes before searching the last segment. Strict mode still validates later branches, so a later path error can throw after an earlier branch matched.
+[EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) and [TryEvaluateFirst](cref:Meziantou.Framework.Json.JsonPath.TryEvaluateFirst) do not retain all final matches. In Lax mode they stop when the first final match is found. Child-only intermediate segments propagate that demand: `$[*].wanted` still searches later items when earlier ones have no `wanted` member. Long paths and paths with intermediate descendant segments may retain intermediate nodes before searching the last segment. Strict mode still validates later branches, so a later path error can throw after an earlier branch matched.
 
 ## Cancel or bound evaluation
 
-Pass [JsonPathEvaluationOptions](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions) to the instance or extension overloads of [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) or [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue). The same options work with `JsonNode`, `JsonDocument`, `JsonElement` and custom navigators.
+Pass [JsonPathEvaluationOptions](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions) to the instance or extension overloads of [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) or [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue), or to [TryEvaluateFirst](cref:Meziantou.Framework.Json.JsonPath.TryEvaluateFirst). The same options work with `JsonNode`, `JsonDocument`, `JsonElement` and custom navigators. [Set, Add and Remove](#set-add-and-remove-values-by-path) and the [streaming methods](#read-a-document-without-loading-it) take them too.
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_EvaluationOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -125,16 +146,16 @@ Assert.Throws<OperationCanceledException>(() => document.Evaluate(path, options)
 ```
 <!-- endref -->
 
-The default options leave evaluation unlimited. Set any combination of:
+The default options leave evaluation unlimited, and so do the overloads without options. **Set limits when you do not control the query**: a short query can select a number of nodes that is exponential in its length, such as `$..*..*..*..*`, or test every node against every other one. Set any combination of:
 
 | Option | Behavior |
 | --- | --- |
 | [CancellationToken](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.CancellationToken) | Checked during traversal, nested queries, comparisons and function evaluation; cancellation throws `OperationCanceledException`. |
-| [MaximumWork](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumWork) | Limits evaluator checkpoints and navigator operations, including nested filter work. String scans and bulk array copies charge for their input length. |
+| [MaximumWork](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumWork) | Limits evaluator checkpoints and navigator operations, including nested filter work. String scans, comparisons of long numbers and bulk array copies charge for their input length. Compiling a regular expression charges for the length of the pattern, the first time the query meets it. |
 | [MaximumResults](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumResults) | Limits final matches, including duplicates. |
 | [MaximumIntermediateResults](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumIntermediateResults) | Limits nodes produced by each intermediate or filter-query segment, including count-only queries. |
 
-Limits are nonnegative; `null` means no limit. A limit exceeded throws [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException), never a partial result. When a final match limit is set, even Lax first-value evaluation scans all final matches to enforce it; it still retains only the first. Intermediate limits can require materializing intermediate segments rather than short-circuiting them.
+Limits are nonnegative; `null` means no limit. A limit exceeded throws [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException), never a partial result. [Set, Add and Remove](#set-add-and-remove-values-by-path) then change nothing, and the streaming methods throw after the matches they already returned. When a final match limit is set, even Lax first-value evaluation scans all final matches to enforce it; it still retains only the first. Intermediate limits can require materializing intermediate segments rather than short-circuiting them.
 
 Work counts are implementation-dependent, not elapsed-time or byte limits. Cancellation is cooperative: the evaluator cannot interrupt a custom navigator operation, a custom function callback or a running regex match. Custom callbacks are checked before and after invocation, and their navigator accesses share the evaluation budget. Regex matches retain their per-call timeout. Use a work budget as well as result limits to bound broad scans that select few results. Do not mutate the document or options while evaluation is running; options are snapshotted once per call.
 
@@ -222,6 +243,7 @@ Assert.Equal(
 - [Remove](cref:Meziantou.Framework.Json.JsonPath.Remove) removes every selected value from its object or array.
 - Each location receives a copy of the value, so you can pass the same value again, and the value never becomes part of the document. `JsonNode` converts strings, numbers and Booleans implicitly, so `Set(document, "debug")` works.
 - The query is evaluated before anything changes: `$[0,1]` removes the first two elements, not the first and the third. The query runs in lax mode, so a missing member selects nothing.
+- Pass [JsonPathEvaluationOptions](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions) as the last argument to [cancel or bound](#cancel-or-bound-evaluation) the evaluation of the query.
 - The root value has no parent: [Set](cref:Meziantou.Framework.Json.JsonPath.Set) and [Remove](cref:Meziantou.Framework.Json.JsonPath.Remove) throw an `InvalidOperationException` for the query `$`. Replace the root yourself instead.
 - An object parsed with `PropertyNameCaseInsensitive` would replace a member whose name differs only by case, such as `Name` for `$.name`. [Set](cref:Meziantou.Framework.Json.JsonPath.Set) throws an `InvalidOperationException` instead, before changing anything.
 - A `JsonValue` that wraps a CLR object or array cannot change: the values inside it are detached copies. Changing them throws an `InvalidOperationException`; replacing the whole `JsonValue` works.
@@ -257,9 +279,10 @@ Assert.Equal(["$['store']['book'][0]['title']", "$['store']['book'][1]['title']"
 ```
 <!-- endref -->
 
-- Only the selected values are parsed into `JsonNode` instances. The other values are read and skipped, so the memory the evaluation needs depends on the size of the selected values, not on the size of the document.
+- Only the selected values are parsed into `JsonNode` instances. The other values are read and skipped, so the memory the evaluation needs depends on the size of the selected values, not on the size of the document. The exception is a long string: each string, name or number is held whole in memory while it is read, even when it is skipped.
 - A filter tests each candidate value, which is then parsed: `$.orders[?@.total > 10]` parses the orders one at a time. Negative indexes and some slices, such as `[-1]` and `[::-1]`, need the length of the array, which is then parsed whole. A filter that uses `$` needs the root value, so the whole document is parsed.
 - The matches are the ones of [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate), in document order rather than in the order of the selectors: `$['b','a']` returns the member `a` first when it comes first in the document. A value that several selectors select is returned as many times.
 - The enumeration reads the stream as it goes: stop it early, with `First()` or `break`, to read only the start of the document. Invalid JSON throws a `JsonException` when the enumeration reaches it.
 - Pass `JsonReaderOptions` to allow comments or trailing commas, or to raise the maximum depth. The stream is not disposed. A UTF-8 byte order mark is skipped. A `Utf8JsonReader` must skip comments rather than return them (`JsonCommentHandling.Skip`), as for `JsonNode.Parse`.
-- The streaming methods always use lax mode, and do not take [JsonPathEvaluationOptions](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions). Pass a cancellation token to [EvaluateStreamAsync](cref:Meziantou.Framework.Json.JsonPath.EvaluateStreamAsync), or stop the enumeration, to end an evaluation early.
+- When an object has several members with the name that the query selects, the enumeration throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) at the second one. See [Repeated names](09-Limitations.md#repeated-names).
+- The streaming methods always use lax mode. They take [JsonPathEvaluationOptions](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions) after the `JsonReaderOptions`; the limits apply to the whole enumeration. You can also pass a cancellation token to [EvaluateStreamAsync](cref:Meziantou.Framework.Json.JsonPath.EvaluateStreamAsync), or stop the enumeration, to end an evaluation early.

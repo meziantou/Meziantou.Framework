@@ -187,7 +187,7 @@ internal sealed partial class Parser
         TokenKind.Plus or TokenKind.Minus or TokenKind.PlusPlus or TokenKind.MinusMinus or TokenKind.Exclamation or TokenKind.Tilde or
         TokenKind.Slash or TokenKind.SlashEqual or TokenKind.Class or TokenKind.Delete or TokenKind.False or TokenKind.Function or
         TokenKind.Import or TokenKind.New or TokenKind.Null or TokenKind.Super or TokenKind.This or TokenKind.True or TokenKind.TypeOf or
-        TokenKind.Void => true,
+        TokenKind.Void or TokenKind.At => true,
         _ => false,
     };
 

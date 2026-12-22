@@ -1122,6 +1122,7 @@ public sealed class InterpreterTests
     [InlineData("var inner; try { @((v) => { inner = v; }) class T { static m() { return T; } } } catch (e) { } typeof inner.m()", "function")]
     [InlineData("var r = []; class C { @((v, c) => { try { C; } catch (e) { r.push(e.constructor.name); } c.addInitializer(function () { r.push(C === this); }); }) static m() {} } r.join()", "ReferenceError,true")]
     [InlineData("var d = Object.getOwnPropertyDescriptor(Symbol, 'metadata'); [typeof Symbol.metadata, Symbol.metadata.description, d.writable, d.configurable].join()", "symbol,Symbol.metadata,false,false")]
+    [InlineData("var r = []; function d(v, c) { r.push(c.kind + ':' + c.name); } function* g() { yield @d class {}; var x = yield @d @((v) => v) class A { @d m() {} }; r.push(typeof x); yield, @d class {}; yield\n@d class B {} } var i = g(); r.push(typeof i.next().value, i.next().value.name, i.next(1).value, i.next().value, i.next().done); r.join()", "class:,method:m,class:A,number,class:,class:B,function,A,,,true")]
     public void Evaluate_Decorators(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -1157,6 +1158,8 @@ public sealed class InterpreterTests
     [InlineData("class C { accessor #x; accessor #x; }")]
     [InlineData("class C { accessor #x; get #x() {} }")]
     [InlineData("class C { static accessor prototype; }")]
+    [InlineData("function* g() { yield @d; }")]
+    [InlineData("function* g() { yield @d function () {}; }")]
     [InlineData("class C { accessor constructor; }")]
     public void Decorators_SyntaxErrors(string code)
     {

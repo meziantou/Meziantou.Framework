@@ -1075,7 +1075,7 @@ internal abstract class FormattingContext
                 }
             }
 
-            builder = new FragmentBuilder(writingDirection);
+            builder = new FragmentBuilder(writingDirection) { ContainingBlocks = context.ContainingBlocks };
 
             // https://drafts.csswg.org/css-contain-2/#skips-its-contents: the contents of the box are not laid out, unless a geometry API
             // needs them (they do not change the size of the box, which has size containment)

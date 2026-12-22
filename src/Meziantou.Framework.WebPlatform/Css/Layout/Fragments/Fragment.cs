@@ -378,7 +378,7 @@ internal sealed class BoxFragment : Fragment
         public PhysicalOffset AnchorScrollShift;
         public StickyPositionConstraints? StickyConstraints;
         public Sides<double?>? ResolvedInsets;
-        public List<OutOfFlowCandidate>? PendingOutOfFlow;
+        public PendingOutOfFlowList? PendingOutOfFlow;
         public PhysicalRect? ReplacedContentRect;
         public PhysicalOffset RelativeOffset;
         public double[]? SvgTransform;
@@ -795,7 +795,7 @@ internal sealed class BoxFragment : Fragment
     /// block container), with their static positions in the coordinates of this fragment: the ancestor lays them out once its
     /// size is known (see <see cref="PositionedLayout.LayoutOutOfFlowDescendants"/>). Null when there are none.
     /// </summary>
-    internal List<OutOfFlowCandidate>? PendingOutOfFlow
+    internal PendingOutOfFlowList? PendingOutOfFlow
     {
         get => _rareData?.PendingOutOfFlow;
         set => GetRareData(value is not null)?.PendingOutOfFlow = value;
@@ -1177,13 +1177,7 @@ internal sealed class BoxFragment : Fragment
             }
         }
 
-        if (PendingOutOfFlow is { } pending)
-        {
-            foreach (var candidate in pending)
-            {
-                candidate.StaticPosition += offset;
-            }
-        }
+        PendingOutOfFlow?.Translate(offset);
 
         _flags &= ~OverflowFlags.OverflowComputed;
     }

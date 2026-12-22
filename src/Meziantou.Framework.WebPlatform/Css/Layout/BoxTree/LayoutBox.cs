@@ -278,6 +278,12 @@ internal sealed class ContainerBox : LayoutBox
     public InitialLetterBox? InitialLetter { get => _rareData?.InitialLetter; internal set => GetRareData().InitialLetter = value; }
 
     /// <summary>
+    /// Whether the box may lay out absolutely positioned descendants: it was the host of one of them (see <see cref="OutOfFlowCandidate.Host"/>)
+    /// in this layout pass or in a previous one.
+    /// </summary>
+    internal bool HostsOutOfFlowBoxes { get; set; }
+
+    /// <summary>
     /// The exclusion areas (https://drafts.csswg.org/css-exclusions/#exclusion-area) added to the wrapping context of the inline
     /// content of the box by its last layout (see <see cref="WrappingContext"/>), in the line-relative coordinates of its content
     /// box, or null.

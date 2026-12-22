@@ -365,7 +365,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     {
         var writingDirection = content.WritingDirection;
         var multiColumnFlow = new MultiColumnFlow(box, writingDirection, content.InlineSize, content.PercentageBlockSize);
-        var stripBuilder = new FragmentBuilder(writingDirection);
+        var stripBuilder = new FragmentBuilder(writingDirection) { ContainingBlocks = context.ContainingBlocks };
         var stripContent = new ContentArea(writingDirection, LogicalOffset.Zero, columnWidth, content.BlockSize)
         {
             MultiColumnFlow = multiColumnFlow,
@@ -1198,7 +1198,6 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         var result = new List<(OutOfFlowCandidate, PhysicalOffset)>();
         var own = stripBuilder.TakeOutOfFlowCandidates();
         var ownIndex = 0;
-        var candidates = new List<OutOfFlowCandidate>();
         for (var i = 0; i <= children.Length; i++)
         {
             while (own is not null && ownIndex < own.Count && own[ownIndex].ChildIndex <= i)
@@ -1209,9 +1208,9 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
 
             if (i < children.Length)
             {
-                candidates.Clear();
+                var candidates = new PendingOutOfFlowList();
                 PositionedLayout.CollectCandidates(children[i], children[i].Offset, candidates);
-                foreach (var candidate in candidates)
+                foreach (var candidate in candidates.ToCandidates())
                 {
                     result.Add((candidate, candidate.StaticPosition));
                 }

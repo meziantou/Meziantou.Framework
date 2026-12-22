@@ -144,7 +144,7 @@ catch
 ```
 <!-- endref -->
 
-`CreateFromDirectory` aborts the archive when a file cannot be read. An archive written to a stream has no temporary file: when it is aborted, it is left without its central directory, so it cannot be opened.
+`CreateFromDirectory` aborts the archive when a file cannot be read. When the archive to create is in the directory, it is not added to itself. An archive written to a stream has no temporary file: when it is aborted, it is left without its central directory, so it cannot be opened.
 
 ## Write an encrypted archive
 

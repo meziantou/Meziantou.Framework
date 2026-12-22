@@ -166,7 +166,7 @@ public static class SevenZipFile
         var archive = Create(destinationArchiveFileName, readerOptions: null, options);
         try
         {
-            entries.RemoveAll(entry => IsDestination(entry.Info, destinationArchiveFileName, archive.FileTarget?.TemporaryFileName));
+            archive.FileTarget?.RemoveFrom(entries);
             SortForCompression(entries, archive.WriterSettings!);
             archive.SetTotalLength(entries.Sum(entry => entry.Info is FileInfo { LinkTarget: null } file ? file.Length : 0));
             foreach (var (info, entryName) in entries)
@@ -207,17 +207,6 @@ public static class SevenZipFile
     }
 
     private static bool IsDirectory(FileSystemInfo info) => info is DirectoryInfo && info.LinkTarget is null;
-
-    /// <summary>Gets a value indicating whether a file is the archive being created, whose temporary file is in the same directory.</summary>
-    private static bool IsDestination(FileSystemInfo info, string archiveFileName, string? temporaryFileName)
-    {
-        if (!string.Equals(info.Name, Path.GetFileName(archiveFileName), StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        // The paths of the same file can differ (a link to a directory, the case)
-        return string.Equals(info.FullName, Path.GetFullPath(archiveFileName), StringComparison.Ordinal)
-            || (temporaryFileName is not null && File.Exists(Path.Combine(Path.GetDirectoryName(info.FullName) ?? "", temporaryFileName)));
-    }
 
     /// <summary>
     /// Sorts the files of solid blocks by filter, because a block has the same filters for all its files, then by extension

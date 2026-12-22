@@ -118,7 +118,8 @@ public static class ZipFile
     /// <summary>
     /// Creates an archive from the files and the directories of a directory: their content, their last write time and, on
     /// Unix, their permissions (on Windows, their attributes). The symbolic links are stored as links, as Info-ZIP does with
-    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete.
+    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete, and it is not added to the
+    /// archive when it is in the source directory.
     /// </summary>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
@@ -146,6 +147,7 @@ public static class ZipFile
         using var archive = Open(destinationArchiveFileName, ZipArchiveMode.Create, readerOptions: null, options);
         try
         {
+            archive.FileTarget?.RemoveFrom(entries);
             foreach (var (info, entryName) in entries)
             {
                 if (info is DirectoryInfo directory && directory.LinkTarget is null)
@@ -168,7 +170,8 @@ public static class ZipFile
     /// <summary>
     /// Creates an archive from the files and the directories of a directory: their content, their last write time and, on
     /// Unix, their permissions (on Windows, their attributes). The symbolic links are stored as links, as Info-ZIP does with
-    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete.
+    /// its <c>-y</c> option. An existing archive is replaced once the new one is complete, and it is not added to the
+    /// archive when it is in the source directory.
     /// </summary>
     /// <param name="sourceDirectoryName">The directory to archive.</param>
     /// <param name="destinationArchiveFileName">The path of the archive to create.</param>
@@ -186,6 +189,7 @@ public static class ZipFile
         {
             try
             {
+                archive.FileTarget?.RemoveFrom(entries);
                 foreach (var (info, entryName) in entries)
                 {
                     cancellationToken.ThrowIfCancellationRequested();

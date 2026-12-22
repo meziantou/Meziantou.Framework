@@ -964,6 +964,108 @@ public sealed class ZipArchiveWriteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task CreateFromDirectory_DestinationInTheSource(bool async)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "a.txt"), "a");
+            var path = Path.Combine(root, "archive.zip");
+            for (var i = 0; i < 2; i++)
+            {
+                if (async)
+                {
+                    await ZipFile.CreateFromDirectoryAsync(root, path, cancellationToken: TestContext.Current.CancellationToken);
+                }
+                else
+                {
+                    ZipFile.CreateFromDirectory(root, path);
+                }
+
+                using var archive = ZipFile.OpenRead(path);
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateFromDirectory_DestinationInTheSource_SimilarNames(bool archiveExists)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            var sub = Directory.CreateDirectory(Path.Combine(source, "sub")).FullName;
+            var archivePath = Path.Combine(source, "archive.zip");
+            File.WriteAllText(Path.Combine(sub, "archive.zip"), "another file");
+            File.WriteAllText(Path.Combine(source, "ARCHIVE.zip"), "another file, or the archive");
+            var isCaseSensitive = !File.Exists(archivePath);
+            if (archiveExists)
+            {
+                File.WriteAllText(archivePath, "previous archive");
+            }
+
+            ZipFile.CreateFromDirectory(source, archivePath);
+            using var archive = ZipFile.OpenRead(archivePath);
+            string[] expected = isCaseSensitive ? ["ARCHIVE.zip", "sub/", "sub/archive.zip"] : ["sub/", "sub/archive.zip"];
+            Assert.Equal(expected, archive.Entries.Select(GetName).Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string GetName(ArchiveEntry entry) => entry.IsDirectory ? entry.FullName.TrimEnd('/') + "/" : entry.FullName;
+    }
+
+    [Fact]
+    public void CreateFromDirectory_DestinationInTheSource_Links()
+    {
+        // Creating a link needs a privilege on Windows
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            var archivePath = Path.Combine(source, "archive.zip");
+            ZipFile.CreateFromDirectory(source, archivePath);
+
+            // The path of the archive goes through a link to the directory
+            var directoryLink = Path.Combine(root, "link");
+            Directory.CreateSymbolicLink(directoryLink, source);
+            ZipFile.CreateFromDirectory(source, Path.Combine(directoryLink, "archive.zip"));
+            AssertEntries();
+
+            // The path of the archive is a link to a file that has another name
+            var fileLink = Path.Combine(root, "latest.zip");
+            File.CreateSymbolicLink(fileLink, archivePath);
+            ZipFile.CreateFromDirectory(source, fileLink);
+            AssertEntries();
+
+            void AssertEntries()
+            {
+                using var archive = ZipFile.OpenRead(archivePath);
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CreateFromDirectory_LockedFile_KeepsThePreviousArchive(bool async)
     {
         var root = Directory.CreateTempSubdirectory("mfc-zip-").FullName;

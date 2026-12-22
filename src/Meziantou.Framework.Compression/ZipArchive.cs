@@ -91,8 +91,6 @@ public sealed class ZipArchive : Archive
     // The bytes of the comment of the archive, until it is changed
     private byte[]? _originalComment;
 
-    // The file of an archive opened by ZipFile to be written: the new archive replaces it
-    private readonly ArchiveFileTarget? _fileTarget;
     private bool _modified;
     private bool _aborted;
     private bool _closed;
@@ -175,7 +173,7 @@ public sealed class ZipArchive : Archive
         }
 
         Mode = mode;
-        _fileTarget = fileTarget;
+        FileTarget = fileTarget;
         _options = readerOptions ?? new ArchiveReaderOptions();
         _compressionOptions = compressionOptions?.Clone() ?? new ZipCompressionOptions();
         if (volumeResolver is not null)
@@ -270,6 +268,9 @@ public sealed class ZipArchive : Archive
             throw;
         }
     }
+
+    /// <summary>Gets the file of an archive opened by <see cref="ZipFile"/> to be written: the new archive replaces it.</summary>
+    internal ArchiveFileTarget? FileTarget { get; }
 
     /// <summary>Gets the mode of the archive.</summary>
     public ZipArchiveMode Mode { get; }
@@ -679,7 +680,7 @@ public sealed class ZipArchive : Archive
                 }
                 finally
                 {
-                    _fileTarget?.Dispose();
+                    FileTarget?.Dispose();
                 }
             }
         }
@@ -711,7 +712,7 @@ public sealed class ZipArchive : Archive
             }
             finally
             {
-                _fileTarget?.Dispose();
+                FileTarget?.Dispose();
             }
 
             await base.DisposeAsyncCore().ConfigureAwait(false);
@@ -762,13 +763,13 @@ public sealed class ZipArchive : Archive
         {
             var records = _entries.ConvertAll(GetRecord);
             await _writer!.WriteCentralDirectoryAsync(async, records, comment, cancellationToken).ConfigureAwait(false);
-            if (_fileTarget is { TemporaryFileName: not null })
+            if (FileTarget is { TemporaryFileName: not null })
             {
-                await _fileTarget.CommitAsync((FileStream)_stream, async).ConfigureAwait(false);
+                await FileTarget.CommitAsync((FileStream)_stream, async).ConfigureAwait(false);
             }
             else
             {
-                _fileTarget?.SetWritten();
+                FileTarget?.SetWritten();
             }
 
             return;
@@ -781,19 +782,19 @@ public sealed class ZipArchive : Archive
                 await _writer.FlushAsync(async, cancellationToken).ConfigureAwait(false);
             }
 
-            if (_fileTarget?.TryCreateTemporary() is { } temporary)
+            if (FileTarget?.TryCreateTemporary() is { } temporary)
             {
                 await using (temporary.ConfigureAwait(false))
                 {
                     await WriteUpdatedArchiveAsync(async, temporary, comment, cancellationToken).ConfigureAwait(false);
-                    await _fileTarget.CommitAsync(temporary, async).ConfigureAwait(false);
+                    await FileTarget.CommitAsync(temporary, async).ConfigureAwait(false);
                 }
 
                 return;
             }
 
             await RewriteStreamAsync(async, comment, cancellationToken).ConfigureAwait(false);
-            _fileTarget?.SetWritten();
+            FileTarget?.SetWritten();
         }
     }
 

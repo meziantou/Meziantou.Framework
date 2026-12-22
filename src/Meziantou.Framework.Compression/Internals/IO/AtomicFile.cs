@@ -75,7 +75,8 @@ internal static class AtomicFile
         }
     }
 
-    private static string ResolveTarget(string path)
+    /// <summary>Gets the path of the file that is replaced: the final target of <paramref name="path"/> when it is a symbolic link.</summary>
+    public static string ResolveTarget(string path)
     {
         var info = new FileInfo(Path.GetFullPath(path));
         return info.LinkTarget is null ? info.FullName : info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? info.FullName;

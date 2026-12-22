@@ -94,6 +94,41 @@ internal sealed class ArchiveFileTarget : IDisposable
         return stream;
     }
 
+    /// <summary>
+    /// Removes the archive that is replaced from the files to archive, which are listed before the archive is opened: it is
+    /// not added to itself. A file whose name only differs by its case is another file when the file system says so.
+    /// </summary>
+    public void RemoveFrom(List<(FileSystemInfo Info, string EntryName)> entries)
+    {
+        // The files that are listed do not include an archive that did not exist
+        if (File is null)
+            return;
+
+        // The archive can be a link to the file that is replaced
+        var destinations = new[] { Path, AtomicFile.ResolveTarget(Path) };
+        var paths = new HashSet<string>(entries.Select(entry => entry.Info.FullName), StringComparer.Ordinal);
+        entries.RemoveAll(entry => entry.Info is FileInfo && Array.Exists(destinations, destination => IsSameFile(entry.Info.FullName, destination)));
+
+        bool IsSameFile(string path, string destination)
+        {
+            if (string.Equals(path, destination, StringComparison.Ordinal))
+                return true;
+
+            var destinationName = System.IO.Path.GetFileName(destination);
+            var name = System.IO.Path.GetFileName(path);
+            if (!string.Equals(name, destinationName, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // The paths of the same file can differ: a link to a directory, or the case. The temporary file is next to the archive
+            var directory = System.IO.Path.GetDirectoryName(path)!;
+            if (TemporaryFileName is not { } temporaryFileName || !System.IO.File.Exists(System.IO.Path.Combine(directory, temporaryFileName)))
+                return false;
+
+            // Both names are listed when the file system is case-sensitive, because the archive exists
+            return string.Equals(name, destinationName, StringComparison.Ordinal) || !paths.Contains(System.IO.Path.Combine(directory, destinationName));
+        }
+    }
+
     /// <summary>Creates the temporary file.</summary>
     /// <returns>The temporary file, or <see langword="null"/> when the file can be written, but not its directory.</returns>
     public FileStream? TryCreateTemporary()

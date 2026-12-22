@@ -362,6 +362,77 @@ public sealed class SevenZipFileTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateFromDirectory_DestinationInTheSource_SimilarNames(bool archiveExists)
+    {
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            var sub = Directory.CreateDirectory(Path.Combine(source, "sub")).FullName;
+            var archivePath = Path.Combine(source, "archive.7z");
+            File.WriteAllText(Path.Combine(sub, "archive.7z"), "another file");
+            File.WriteAllText(Path.Combine(source, "ARCHIVE.7z"), "another file, or the archive");
+            var isCaseSensitive = !File.Exists(archivePath);
+            if (archiveExists)
+            {
+                File.WriteAllText(archivePath, "previous archive");
+            }
+
+            SevenZipFile.CreateFromDirectory(source, archivePath);
+            using var archive = SevenZipFile.OpenRead(archivePath);
+            string[] expected = isCaseSensitive ? ["ARCHIVE.7z", "sub/", "sub/archive.7z"] : ["sub/", "sub/archive.7z"];
+            Assert.Equal(expected, archive.Entries.Select(GetName).Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string GetName(ArchiveEntry entry) => entry.IsDirectory ? entry.FullName.TrimEnd('/') + "/" : entry.FullName;
+    }
+
+    [Fact]
+    public void CreateFromDirectory_DestinationInTheSource_Links()
+    {
+        // Creating a link needs a privilege on Windows
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mfc-").FullName;
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            var archivePath = Path.Combine(source, "archive.7z");
+            SevenZipFile.CreateFromDirectory(source, archivePath);
+
+            // The path of the archive goes through a link to the directory
+            var directoryLink = Path.Combine(root, "link");
+            Directory.CreateSymbolicLink(directoryLink, source);
+            SevenZipFile.CreateFromDirectory(source, Path.Combine(directoryLink, "archive.7z"));
+            AssertEntries();
+
+            // The path of the archive is a link to a file that has another name
+            var fileLink = Path.Combine(root, "latest.7z");
+            File.CreateSymbolicLink(fileLink, archivePath);
+            SevenZipFile.CreateFromDirectory(source, fileLink);
+            AssertEntries();
+
+            void AssertEntries()
+            {
+                using var archive = SevenZipFile.OpenRead(archivePath);
+                Assert.Equal("a.txt", Assert.Single(archive.Entries).FullName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void CreateFromDirectory_LockedFile_KeepsThePreviousArchive()
     {

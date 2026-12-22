@@ -366,7 +366,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
             }
             else
             {
-                _current.ReadAttribute(name, type, default);
+                _current.ReadAttribute(name, type, default, _metadata);
             }
 
             Advance(ref consumed, headerLength);
@@ -386,13 +386,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
             ChargePreview(_previewScope!, size);
         }
 
-        _current.ReadAttribute(name, type, remaining.Slice(headerLength, size));
-        if (name is "channels")
-        {
-            // Each channel is kept as an object with its name
-            _metadata.Charge((long)_current.Channels.Count * DecodedMetadataBuilder.EntryOverheadBytes);
-        }
-
+        _current.ReadAttribute(name, type, remaining.Slice(headerLength, size), _metadata);
         Advance(ref consumed, headerLength + size);
         return ParseStatus.Complete;
     }

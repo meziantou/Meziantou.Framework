@@ -1008,6 +1008,21 @@ public sealed class ExrDecoderTests
     }
 
     [Fact]
+    public void TheChannelsAreChargedBeforeTheyAreCreated()
+    {
+        // The bytes of the list fit in the limit, and 1,000 of its 50,000 channels
+        const int Count = 50_000;
+        var channels = Enumerable.Range(0, Count).Select(i => HalfChannel(string.Create(CultureInfo.InvariantCulture, $"{i:D5}"))).ToArray();
+        var data = ExrFileBuilder.ScanLines(1, 1, None, channels).Build();
+        var options = new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = data.Length + (1000 * 64) } } };
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, options));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
+        Assert.InRange(allocated, 0, 1024 * 1024);
+    }
+
+    [Fact]
     public void AFileOfHundredsOfPartsIsFarBelowTheMetadataLimit()
     {
         const int PartCount = 500;

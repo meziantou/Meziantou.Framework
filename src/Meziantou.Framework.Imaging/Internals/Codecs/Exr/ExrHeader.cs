@@ -159,14 +159,15 @@ internal sealed class ExrHeader
     /// <param name="name">The attribute name.</param>
     /// <param name="type">The attribute type name.</param>
     /// <param name="value">The value, or an empty span when <see cref="IsRead"/> is <see langword="false"/> for the name.</param>
-    public void ReadAttribute(string name, string type, ReadOnlySpan<byte> value)
+    /// <param name="metadata">What the channels are charged to, each one before it is created.</param>
+    public void ReadAttribute(string name, string type, ReadOnlySpan<byte> value, DecodedMetadataBuilder metadata)
     {
         AddName(name);
         switch (name)
         {
             case "channels":
                 ExpectType(name, type, "chlist");
-                _channels = ReadChannels(value);
+                _channels = ReadChannels(value, metadata);
                 break;
 
             case "compression":
@@ -797,7 +798,7 @@ internal sealed class ExrHeader
         _hasTiles = true;
     }
 
-    private ExrChannel[] ReadChannels(ReadOnlySpan<byte> value)
+    private ExrChannel[] ReadChannels(ReadOnlySpan<byte> value, DecodedMetadataBuilder metadata)
     {
         var channels = new List<ExrChannel>();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -822,6 +823,8 @@ internal sealed class ExrHeader
             if (end > MaxNameLength)
                 throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"a channel name has {end} bytes; at most {MaxNameLength} are allowed."));
 
+            // Each channel is kept as an object with its name
+            metadata.Charge(DecodedMetadataBuilder.EntryOverheadBytes);
             var name = Encoding.UTF8.GetString(value.Slice(offset, end));
             offset += end + 1;
             if (value.Length - offset < 16)

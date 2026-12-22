@@ -23,7 +23,8 @@ public sealed partial class YamlSerializerContextGenerator
         ContextModel model,
         ImmutableArray<DerivedTypeMappingModel> derivedTypeMappings,
         ImmutableArray<ITypeSymbol> types,
-        Dictionary<ITypeSymbol, int> indexByType)
+        Dictionary<ITypeSymbol, int> indexByType,
+        string? contextErrors = null)
     {
         var builder = new StringBuilder();
         var pendingMembers = new StringBuilder();
@@ -68,6 +69,14 @@ public sealed partial class YamlSerializerContextGenerator
         AppendGeneratedTypeAttributes(builder, string.Empty);
         builder.Append("partial class ").Append(contextTypeName).AppendLine();
         builder.AppendLine("{");
+        if (contextErrors is not null)
+        {
+            EmitInvalidContextMembers(builder, compilation, model, types, contextErrors);
+            builder.AppendLine("}");
+            builder.AppendLine(new string('}', containingTypes.Count));
+            return builder.ToString();
+        }
+
         EmitSourceGenerationConverterFields(builder, model.SourceGenerationOptions);
         EmitRuntimeCustomConverterHelpers(model.KnownTypes, builder, model.SourceGenerationOptions, runtimeCustomConverterTypes);
         builder.AppendLine();
@@ -265,6 +274,52 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Emits the members of a context that has errors, so that the code using the context compiles and the diagnostics of the
+    /// analyzer are the only errors. The members throw, in case the analyzers are disabled.
+    /// </summary>
+    private static void EmitInvalidContextMembers(StringBuilder builder, Compilation compilation, ContextModel model, ImmutableArray<ITypeSymbol> types, string contextErrors)
+    {
+        var throwExpression = "throw new global::System.InvalidOperationException(" + ToLiteral("The YAML serializer context '" + model.ContextSymbol.ToDisplayString() + "' is not valid. " + contextErrors) + ")";
+        var contextTypeName = EscapeIdentifier(model.TypeName);
+        if (model.ContextSymbol.GetMembers("Default").IsEmpty)
+        {
+            builder.Append("    public static ").Append(contextTypeName).Append(" Default => ").Append(throwExpression).AppendLine(";");
+            builder.AppendLine();
+        }
+
+        if (!model.ContextSymbol.InstanceConstructors.Any(static ctor => ctor.Parameters.Length == 0 && !ctor.IsImplicitlyDeclared))
+        {
+            builder.Append("    public ").Append(contextTypeName).AppendLine("() : base() { }");
+            builder.AppendLine();
+        }
+
+        if (model.ContextSymbol.GetMembers("GetTypeInfo").IsEmpty)
+        {
+            builder.AppendLine("    public override global::Meziantou.Framework.Yaml.YamlTypeInfo? GetTypeInfo(global::System.Type type, global::Meziantou.Framework.Yaml.YamlSerializerOptions options)");
+            builder.Append("        => ").Append(throwExpression).AppendLine(";");
+            builder.AppendLine();
+        }
+
+        var typeInfoPropertyNames = CreateTypeInfoPropertyNames(model, types);
+        for (var i = 0; i < types.Length; i++)
+        {
+            // Only the types of the attributes of the context are used through its properties
+            var type = types[i];
+            if (!model.SerializableTypes.Any(serializableType => SymbolEqualityComparer.Default.Equals(serializableType.TypeSymbol, type)) ||
+                type is IErrorTypeSymbol or INamedTypeSymbol { IsUnboundGenericType: true } or INamedTypeSymbol { IsStatic: true } or INamedTypeSymbol { IsRefLikeType: true } or IPointerTypeSymbol or IFunctionPointerTypeSymbol ||
+                type.SpecialType == SpecialType.System_Void ||
+                GetUnusableTypeReason(type, model.ContextSymbol, compilation, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default)) is not null ||
+                !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+            {
+                continue;
+            }
+
+            builder.Append("    internal ").Append(GetTypeInfoTypeName(type)).Append(' ').Append(typeInfoPropertyNames[i]).Append(" => ").Append(throwExpression).AppendLine(";");
+            builder.AppendLine();
+        }
     }
 
     private static string GetTypeDeclarationKeyword(INamedTypeSymbol type)
@@ -625,12 +680,18 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("            return;");
             builder.AppendLine("        }");
             builder.AppendLine();
+            if (TryGetPolymorphismInfo(knownTypes, interfaceType, derivedTypeMappings, sourceGenerationOptions, out var writtenPolymorphism))
+            {
+                EmitWriteDerivedTypesWithConverter(knownTypes, builder, writtenPolymorphism, indexByType, sourceGenerationOptions);
+            }
+
             builder.AppendLine("        if (writer.TryWriteReference(value)) { return; }");
 
             if (TryGetPolymorphismInfo(knownTypes, interfaceType, derivedTypeMappings, sourceGenerationOptions, out var interfacePolymorphism) && interfacePolymorphism.DerivedTypes.Length != 0)
             {
                 EmitWriteLifecycleCallbackHelpers(builder, typeName);
                 EmitWritePolymorphicDispatch(
+                    knownTypes,
                     builder,
                     typeName,
                     interfacePolymorphism,
@@ -665,6 +726,11 @@ public sealed partial class YamlSerializerContextGenerator
             if (named.TypeKind == TypeKind.Class)
             {
                 builder.AppendLine();
+                if (TryGetPolymorphismInfo(knownTypes, named, derivedTypeMappings, sourceGenerationOptions, out var writtenPolymorphism))
+                {
+                    EmitWriteDerivedTypesWithConverter(knownTypes, builder, writtenPolymorphism, indexByType, sourceGenerationOptions);
+                }
+
                 builder.AppendLine("        if (writer.TryWriteReference(value)) { return; }");
             }
 
@@ -720,6 +786,7 @@ public sealed partial class YamlSerializerContextGenerator
                 // otherwise the value is written as the declared type, like the reflection-based writer.
                 var dispatchBuilder = polymorphism.InfersDerivedTypesAtRuntime ? new StringBuilder() : builder;
                 EmitWritePolymorphicDispatch(
+                    knownTypes,
                     dispatchBuilder,
                     typeName,
                     polymorphism,
@@ -834,7 +901,7 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 builder.Append(indent).AppendLine("switch (pair.Key)");
                 builder.Append(indent).AppendLine("{");
-                foreach (var (member, scalar) in enumNames)
+                foreach (var (member, scalar) in GetWrittenEnumNames(enumNames))
                 {
                     builder.Append(indent).Append("    case ").Append(member).Append(": writer.WritePropertyName(").Append(ToLiteral(scalar)).AppendLine("); break;");
                 }
@@ -920,7 +987,90 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine();
     }
 
+    /// <summary>
+    /// Emits the dispatch of the derived types that are not written as an object made of their members: their converter, or the
+    /// writer of their collection, writes the value. The discriminator can then only be a tag.
+    /// </summary>
+    /// <remarks>
+    /// The writer of a collection tracks the references itself, so this comes before the base type tracks the value.
+    /// </remarks>
+    private static void EmitWriteDerivedTypesWithConverter(
+        KnownTypes knownTypes,
+        StringBuilder builder,
+        PolymorphismInfoModel polymorphism,
+        Dictionary<ITypeSymbol, int> indexByType,
+        SourceGenerationOptionsModel sourceGenerationOptions)
+    {
+        if (polymorphism.DerivedTypes.Length == 0)
+        {
+            return;
+        }
+
+        var dispatchBuilder = polymorphism.InfersDerivedTypesAtRuntime ? new StringBuilder() : builder;
+        var styleOverride = polymorphism.DiscriminatorStyleOverrideValue ?? GetDiscriminatorStyle(sourceGenerationOptions);
+        const string StyleExpression = "writer.Options.PolymorphismOptions.DiscriminatorStyle";
+        foreach (var derived in polymorphism.DerivedTypes)
+        {
+            if (!indexByType.TryGetValue(derived.DerivedType, out var derivedIndex))
+            {
+                continue;
+            }
+
+            // A derived type written as an object can still have a converter in the options used at run time
+            var derivedTypeName = derived.DerivedType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var hasRuntimeConverterCondition = IsWrittenAsObject(knownTypes, derived.DerivedType, sourceGenerationOptions) ? "runtimeConverters.TryGetConverter(typeof(" + derivedTypeName + "), out _) && " : "";
+            dispatchBuilder.Append("        if (").Append(hasRuntimeConverterCondition).Append("value.GetType() == typeof(").Append(derivedTypeName).AppendLine("))");
+            dispatchBuilder.AppendLine("        {");
+            if (derived.Discriminator is not null && (styleOverride is not int propertyStyle || DiscriminatorStyleWritesProperty(propertyStyle)))
+            {
+                var nameExpression = GetDiscriminatorPropertyNameExpression(polymorphism, sourceGenerationOptions).Replace("options.", "writer.Options.", StringComparison.Ordinal);
+                if (styleOverride is null)
+                {
+                    dispatchBuilder.Append("            if (").Append(StyleExpression).AppendLine(" is not global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Tag)");
+                }
+
+                dispatchBuilder.AppendLine("            {");
+                dispatchBuilder.Append("                throw new global::System.NotSupportedException(\"The type discriminator property '\" + (").Append(nameExpression).Append(") + $\"' cannot be added to the value of the derived type '{typeof(").Append(derivedTypeName)
+                    .AppendLine(")}', which is not written as an object. Use a tag discriminator (YamlTypeDiscriminatorStyle.Tag).\");");
+                dispatchBuilder.AppendLine("            }");
+            }
+
+            if (derived.Tag is not null && (styleOverride is not int tagStyle || DiscriminatorStyleWritesTag(tagStyle)))
+            {
+                if (styleOverride is null)
+                {
+                    dispatchBuilder.Append("            if (").Append(StyleExpression).AppendLine(" is not global::Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Property)");
+                }
+
+                dispatchBuilder.Append("            { writer.WriteTag(").Append(ToLiteral(derived.Tag)).AppendLine("); }");
+            }
+
+            dispatchBuilder.Append("            WriteValue").Append(derivedIndex).Append("(writer, (").Append(derivedTypeName).AppendLine(")value, runtimeConverters);");
+            dispatchBuilder.AppendLine("            return;");
+            dispatchBuilder.AppendLine("        }");
+        }
+
+        if (polymorphism.InfersDerivedTypesAtRuntime && dispatchBuilder.Length != 0)
+        {
+            EmitRuntimeClosedTypeInferenceCondition(builder, dispatchBuilder, "writer");
+        }
+    }
+
+    /// <summary>Indicates <c>EmitWriteValue</c> writes the type as an object, with a <c>WriteMembers</c> method.</summary>
+    private static bool IsWrittenAsObject(KnownTypes knownTypes, ITypeSymbol type, SourceGenerationOptionsModel sourceGenerationOptions)
+        => type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named &&
+           GetYamlConverterAttributeTypeName(knownTypes, named, named) is null &&
+           !TryGetStaticOptionsConverterType(knownTypes, sourceGenerationOptions, named, out _) &&
+           !TryGetCSharpUnionCases(knownTypes, named, out _, sourceGenerationOptions) &&
+           !IsKnownScalar(knownTypes, named) &&
+           !IsYamlNodeType(knownTypes, named) &&
+           !IsUntypedObject(named) &&
+           !TryGetSequenceElementType(knownTypes, named, out _, out _) &&
+           !TryGetDictionaryTypes(knownTypes, named, out _, out _, out _) &&
+           !TryGetPairShape(knownTypes, named, out _, out _, out _, out _);
+
     private static void EmitWritePolymorphicDispatch(
+        KnownTypes knownTypes,
         StringBuilder builder,
         string typeName,
         PolymorphismInfoModel polymorphism,
@@ -968,8 +1118,9 @@ public sealed partial class YamlSerializerContextGenerator
         {
             var derived = polymorphism.DerivedTypes[i];
             var derivedTypeName = derived.DerivedType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            if (!indexByType.TryGetValue(derived.DerivedType, out var derivedIndex))
+            if (!indexByType.TryGetValue(derived.DerivedType, out var derivedIndex) || !IsWrittenAsObject(knownTypes, derived.DerivedType, sourceGenerationOptions))
             {
+                // EmitWriteDerivedTypesWithConverter writes the types that are not written as objects
                 continue;
             }
 
@@ -2901,7 +3052,7 @@ public sealed partial class YamlSerializerContextGenerator
              mergeEnabledExpression.Contains("options.", StringComparison.Ordinal) ||
              (extensionData is null && unmappedMemberHandling is null) ||
              GetDuplicateKeyHandling(sourceGenerationOptions) is null ||
-             constructor.Parameters.Any(DisallowsNull) ||
+             constructor.Parameters.Any(p => !p.HasExplicitDefaultValue || DisallowsNull(p)) ||
              members.Any(m => m.DisallowNullOnDeserialize || RequiresRuntimeIncludeFields(m, sourceGenerationOptions))))
         {
             builder.AppendLine("        var options = reader.Options;");
@@ -3612,6 +3763,15 @@ public sealed partial class YamlSerializerContextGenerator
             HasRequiredMembersNotSetByConstructor(typeWithRequiredMembers, selectedConstructor))
         {
             return accessors.GetConstructorExpression(selectedConstructor, arguments);
+        }
+
+        if (arguments.Length == 0 &&
+            typeSymbol is INamedTypeSymbol { IsValueType: true } structWithRequiredMembers &&
+            structWithRequiredMembers.InstanceConstructors.FirstOrDefault(static constructor => constructor.Parameters.Length == 0) is { } structConstructor &&
+            HasRequiredMembersNotSetByConstructor(structWithRequiredMembers, structConstructor))
+        {
+            // The accessor needs a constructor that exists in the metadata
+            return structConstructor.IsImplicitlyDeclared ? "default(" + typeName + ")" : accessors.GetConstructorExpression(structConstructor, arguments);
         }
 
         return "new " + typeName + "(" + arguments + ")";

@@ -1146,6 +1146,9 @@ NativeAOT and trimming understand.
 | `MFY005` | Error | A `[YamlSourceGenerationOptions]` value is invalid. |
 | `MFY006` | Error | A converter type is invalid. |
 | `MFY007` | Error | A serializable type, or the element or key type of a serializable collection, is not supported. |
+| `MFY008` | Error | The context type, or one of its containing types, is `file`-local. |
+| `MFY009` | Error | A parameter of the deserialization constructor is not supported (`ref` or `out`, a span, or a type the context cannot use). |
+| `MFY010` | Error | The type of a member cannot be used by the context: not accessible, `file`-local, or obsolete with an error. |
 | `MFY020` | Error | `[YamlDerivedTypeMapping]` declares a type that is not assignable to the base type. |
 | `MFY021` | Warning | The base type of a `[YamlDerivedTypeMapping]` has no `[YamlPolymorphic]`; serializer defaults are used. |
 | `MFY022` | Warning | An open generic derived type cannot be closed for the base type and is ignored. |

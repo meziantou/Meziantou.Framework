@@ -518,10 +518,11 @@ public sealed class YamlWriter : YamlReaderWriterBase
             throw new ArgumentException("The alias contains a character that is not allowed: a space, a line break, a flow indicator or a control character.", nameof(alias));
         }
 
-        WriteValuePrefixForAlias();
-
-        // An alias has no tag: the one written for a value that turns out to be an alias is not the one of the next node
+        // An alias node has no tag and no anchor of its own
         _pendingTag = null;
+        _pendingAnchor = null;
+
+        WriteValuePrefixForAlias();
         Write('*');
         Write(alias);
         CompleteValueAfterScalar();

@@ -25,6 +25,146 @@ internal sealed class GeneratedContainer
     public GeneratedPerson? Person { get; set; }
 }
 
+internal static partial class GeneratedCompilationModels
+{
+    public sealed record ConstructorOnly(int X);
+
+    public struct RequiredStruct
+    {
+        public required string Name { get; init; }
+        public int Value { get; set; }
+    }
+
+    public struct RequiredStructWithConstructor
+    {
+        public RequiredStructWithConstructor() => Value = 5;
+
+        public required string Name { get; init; }
+        public int Value { get; set; }
+    }
+
+    public sealed class RequiredSetByConstructor(string name)
+    {
+        public required string Name { get; set; } = name;
+        public required int Id { get; init; }
+        public int Other { get; init; } = 3;
+    }
+
+    public sealed class InParameter(in int x)
+    {
+        public required int X { get; set; } = x;
+    }
+
+    public enum Alias
+    {
+        [YamlEnumMemberName("a")]
+        A = 1,
+
+        [YamlEnumMemberName("b")]
+        B = 1,
+
+        [YamlEnumMemberName("c")]
+        @class = 2,
+    }
+
+    public sealed class WithEnum
+    {
+        public Alias Value { get; set; }
+        public Alias? Nullable { get; set; }
+        public Dictionary<Alias, Alias>? Map { get; set; }
+    }
+
+    public sealed class UnusualMembers
+    {
+        public int X { get; set; }
+
+        public Span<int> Span => default;
+
+        [Obsolete("Do not use", error: true)]
+        public int Y { get; set; }
+    }
+
+    [YamlPolymorphic]
+    [YamlDerivedType(typeof(ConvertedDerived), "converted", Tag = "!converted")]
+    [YamlDerivedType(typeof(ListDerived), "list", Tag = "!list")]
+    [YamlDerivedType(typeof(ObjectDerived), "object", Tag = "!object")]
+    public abstract class ConvertedBase;
+
+    [YamlConverter(typeof(ConvertedDerivedConverter))]
+    public sealed class ConvertedDerived : ConvertedBase
+    {
+        public string? Name { get; set; }
+    }
+
+    public sealed class ListDerived : ConvertedBase, ICollection<int>
+    {
+        private readonly List<int> _items = [];
+
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+        public void Add(int item) => _items.Add(item);
+        public void Clear() => _items.Clear();
+        public bool Contains(int item) => _items.Contains(item);
+        public void CopyTo(int[] array, int arrayIndex) => _items.CopyTo(array, arrayIndex);
+        public bool Remove(int item) => _items.Remove(item);
+        public IEnumerator<int> GetEnumerator() => _items.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    public sealed class ObjectDerived : ConvertedBase
+    {
+        public int Value { get; set; }
+    }
+
+    public sealed class ConvertedDerivedConverter : YamlConverter<ConvertedDerived>
+    {
+        public override ConvertedDerived? Read(YamlReader reader)
+        {
+            reader.Read();
+            reader.Read();
+            var name = reader.GetScalarValue();
+            reader.Read();
+            reader.Read();
+            return new ConvertedDerived { Name = name };
+        }
+
+        public override void Write(YamlWriter writer, ConvertedDerived value)
+        {
+            writer.WriteStartMapping();
+            writer.WritePropertyName("name");
+            writer.WriteString(value.Name);
+            writer.WriteEndMapping();
+        }
+    }
+
+    public sealed class ObjectDerivedConverter : YamlConverter<ObjectDerived>
+    {
+        public override ObjectDerived? Read(YamlReader reader) => throw new NotSupportedException();
+
+        public override void Write(YamlWriter writer, ObjectDerived value) => writer.WriteScalar(value.Value);
+    }
+
+    [YamlSerializable(typeof(ConstructorOnly))]
+    [YamlSourceGenerationOptions(
+        PropertyNameCaseInsensitive = true,
+        Schema = YamlSchemaKind.Core,
+        DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins,
+        UnmappedMemberHandling = YamlUnmappedMemberHandling.Skip,
+        PreferredObjectCreationHandling = YamlObjectCreationHandling.Replace)]
+    internal sealed partial class AllReadingOptionsContext : YamlSerializerContext;
+
+    [YamlSerializable(typeof(RequiredStruct))]
+    [YamlSerializable(typeof(RequiredStructWithConstructor))]
+    [YamlSerializable(typeof(RequiredSetByConstructor))]
+    [YamlSerializable(typeof(InParameter))]
+    [YamlSerializable(typeof(WithEnum))]
+    [YamlSerializable(typeof(Alias))]
+    [YamlSerializable(typeof(UnusualMembers))]
+    [YamlSerializable(typeof(ConvertedBase))]
+    [YamlSerializable(typeof(List<ConvertedBase>))]
+    internal sealed partial class Context : YamlSerializerContext;
+}
+
 internal sealed class GeneratedTransitiveConfig
 {
     public GeneratedTransitiveBar? Foo { get; set; }
@@ -2821,6 +2961,122 @@ public class YamlSerializerSourceGenerationTests
             context.GeneratedNullableAnnotationsPayload);
 
         Assert.Contains("Name: null", yaml);
+    }
+
+    [Fact]
+    public void GeneratedContext_AllReadingOptionsSetAtBuildTime_ReadsRequiredConstructorParameters()
+    {
+        var context = GeneratedCompilationModels.AllReadingOptionsContext.Default;
+
+        Assert.Equal(3, YamlSerializer.Deserialize("x: 3", context.GeneratedCompilationModelsConstructorOnly)!.X);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize("{}", context.GeneratedCompilationModelsConstructorOnly));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RequiredMembersOfStructOrSetByConstructor(bool sourceGenerated)
+    {
+        var options = sourceGenerated ? GeneratedCompilationModels.Context.Default.Options : new YamlSerializerOptions();
+
+        var value = YamlSerializer.Deserialize<GeneratedCompilationModels.RequiredStruct>("Name: a\nValue: 2", options);
+        Assert.Equal("a", value.Name);
+        Assert.Equal(2, value.Value);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<GeneratedCompilationModels.RequiredStruct>("Value: 2", options));
+
+        var withConstructor = YamlSerializer.Deserialize<GeneratedCompilationModels.RequiredStructWithConstructor>("Name: a", options);
+        Assert.Equal("a", withConstructor.Name);
+        Assert.Equal(5, withConstructor.Value);
+
+        var item = YamlSerializer.Deserialize<GeneratedCompilationModels.RequiredSetByConstructor>("Name: a\nId: 1", options)!;
+        Assert.Equal("a", item.Name);
+        Assert.Equal(1, item.Id);
+        Assert.Equal(3, item.Other);
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<GeneratedCompilationModels.RequiredSetByConstructor>("Name: a", options));
+    }
+
+    [Fact]
+    public void GeneratedContext_RequiredMemberSetByConstructorWithInParameter()
+        => Assert.Equal(4, YamlSerializer.Deserialize("X: 4", GeneratedCompilationModels.Context.Default.GeneratedCompilationModelsInParameter)!.X);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EnumWithAliasesAndKeywordNames(bool sourceGenerated)
+    {
+        var options = sourceGenerated ? GeneratedCompilationModels.Context.Default.Options : new YamlSerializerOptions();
+        var value = new GeneratedCompilationModels.WithEnum
+        {
+            Value = GeneratedCompilationModels.Alias.B,
+            Nullable = GeneratedCompilationModels.Alias.@class,
+            Map = new() { [GeneratedCompilationModels.Alias.@class] = GeneratedCompilationModels.Alias.A },
+        };
+
+        var yaml = YamlSerializer.Serialize(value, options);
+        Assert.Equal("Value: b\nNullable: c\nMap:\n  c: b\n", yaml);
+
+        var result = YamlSerializer.Deserialize<GeneratedCompilationModels.WithEnum>("Value: b\nNullable: c\nMap: {c: b}", options)!;
+        Assert.Equal(GeneratedCompilationModels.Alias.A, result.Value);
+        Assert.Equal(GeneratedCompilationModels.Alias.@class, result.Nullable);
+        Assert.Equal(GeneratedCompilationModels.Alias.A, result.Map![GeneratedCompilationModels.Alias.@class]);
+        Assert.Equal(GeneratedCompilationModels.Alias.B, YamlSerializer.Deserialize<GeneratedCompilationModels.Alias>("b", options));
+    }
+
+    [Fact]
+    public void GeneratedContext_SkipsReadOnlySpanAndSerializesObsoleteMember()
+    {
+        var typeInfo = GeneratedCompilationModels.Context.Default.GeneratedCompilationModelsUnusualMembers;
+        const string Yaml = "X: 1\nY: 2\n";
+
+        Assert.Equal(Yaml, YamlSerializer.Serialize(YamlSerializer.Deserialize(Yaml, typeInfo)!, typeInfo));
+    }
+
+    [Fact]
+    public void GeneratedContext_DerivedTypeNotWrittenAsObject_UsesItsConverterWithTagDiscriminator()
+    {
+        var context = GeneratedCompilationModels.Context.Default;
+        var options = context.CreateOptions(static options => options with { PolymorphismOptions = new() { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag } });
+        var values = new List<GeneratedCompilationModels.ConvertedBase>
+        {
+            new GeneratedCompilationModels.ConvertedDerived { Name = "a" },
+            new GeneratedCompilationModels.ListDerived { 1, 2 },
+            new GeneratedCompilationModels.ObjectDerived { Value = 3 },
+        };
+
+        var yaml = YamlSerializer.Serialize(values, options);
+
+        Assert.Equal("- !converted\n  name: a\n- !list\n  - 1\n  - 2\n- !object\n  Value: 3\n", yaml);
+        var result = YamlSerializer.Deserialize<List<GeneratedCompilationModels.ConvertedBase>>(YamlSerializer.Serialize(new List<GeneratedCompilationModels.ConvertedBase> { values[0], values[2] }, options), options)!;
+        Assert.Equal("a", Assert.IsType<GeneratedCompilationModels.ConvertedDerived>(result[0]).Name);
+
+        // The writer of the collection tracks the references: the alias has no tag, and the next node does not get it
+        var list = values[1];
+        var preserveOptions = options with { ReferenceHandling = YamlReferenceHandling.Preserve };
+        yaml = YamlSerializer.Serialize(new List<GeneratedCompilationModels.ConvertedBase> { list, list, values[0] }, preserveOptions);
+        Assert.Equal(1, yaml.Split("!list").Length - 1);
+        Assert.Equal(1, yaml.Split('*').Length - 1);
+        Assert.EndsWith("- !converted\n  name: a\n", yaml);
+    }
+
+    [Fact]
+    public void GeneratedContext_DerivedTypeNotWrittenAsObject_ThrowsWithPropertyDiscriminator()
+    {
+        var options = GeneratedCompilationModels.Context.Default.Options;
+
+        foreach (var value in new GeneratedCompilationModels.ConvertedBase[] { new GeneratedCompilationModels.ConvertedDerived { Name = "a" }, new GeneratedCompilationModels.ListDerived { 1 } })
+        {
+            var exception = Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(value, options));
+            Assert.Contains("'$type' cannot be added", exception.Message);
+        }
+
+        GeneratedCompilationModels.ConvertedBase objectValue = new GeneratedCompilationModels.ObjectDerived { Value = 3 };
+        Assert.Equal("$type: object\nValue: 3\n", YamlSerializer.Serialize(objectValue, options));
+
+        var runtimeConverterOptions = GeneratedCompilationModels.Context.Default.CreateOptions(static options => options with { Converters = [new GeneratedCompilationModels.ObjectDerivedConverter()] });
+        Assert.Throws<NotSupportedException>(() => YamlSerializer.Serialize(objectValue, runtimeConverterOptions));
+
+        runtimeConverterOptions = runtimeConverterOptions with { PolymorphismOptions = new() { DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag } };
+        Assert.Equal("!object 3\n", YamlSerializer.Serialize(objectValue, runtimeConverterOptions));
     }
 
     [Fact]

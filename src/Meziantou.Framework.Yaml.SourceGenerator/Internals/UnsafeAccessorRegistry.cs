@@ -40,7 +40,52 @@ internal sealed class UnsafeAccessorRegistry
     /// <summary>
     /// Indicates whether the generated context can reference <paramref name="symbol"/> directly.
     /// </summary>
-    public bool IsAccessible(ISymbol symbol) => _compilation.IsSymbolAccessibleWithin(symbol, _contextSymbol);
+    /// <remarks>
+    /// A member marked <c>[Obsolete(error: true)]</c> is accessible, but a reference to it does not compile and the error
+    /// cannot be disabled, so it is reached as an inaccessible member.
+    /// </remarks>
+    public bool IsAccessible(ISymbol symbol)
+        => _compilation.IsSymbolAccessibleWithin(symbol, _contextSymbol) && (!IsObsoleteError(symbol) || IsInObsoleteContext(_contextSymbol));
+
+    /// <summary>Indicates a reference to <paramref name="symbol"/> is an error because of <see cref="ObsoleteAttribute"/>.</summary>
+    public static bool IsObsoleteError(ISymbol symbol)
+    {
+        for (var current = symbol; current is not null; current = GetOverriddenMember(current))
+        {
+            if (HasObsoleteErrorAttribute(current) || (current is IMethodSymbol { AssociatedSymbol: { } associatedSymbol } && HasObsoleteErrorAttribute(associatedSymbol)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool HasObsoleteErrorAttribute(ISymbol symbol)
+            => symbol.GetAttributes().Any(static attribute => IsObsoleteAttribute(attribute) && attribute.ConstructorArguments is [_, { Value: true }, ..]);
+
+        static ISymbol? GetOverriddenMember(ISymbol symbol) => symbol switch
+        {
+            IMethodSymbol method => method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            _ => null,
+        };
+    }
+
+    /// <summary>Indicates the code of <paramref name="contextSymbol"/> is itself obsolete: it can then use any obsolete symbol.</summary>
+    public static bool IsInObsoleteContext(INamedTypeSymbol contextSymbol)
+    {
+        for (var current = contextSymbol; current is not null; current = current.ContainingType)
+        {
+            if (current.GetAttributes().Any(IsObsoleteAttribute))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsObsoleteAttribute(AttributeData attribute) => KnownTypes.HasFullName(attribute.AttributeClass, "System", "ObsoleteAttribute");
 
     /// <summary>
     /// Returns an expression reading <paramref name="property"/> from <paramref name="receiver"/>.

@@ -2123,6 +2123,35 @@ public sealed class InterpreterTests
         Assert.Equal("300:R", Run(builder.ToString()));
     }
 
+    // IsIdentifierRef of a parenthesized expression is false: it does not name an anonymous function
+    [Theory]
+    [InlineData("var a; [(a) = function () {}] = []; a.name", "")]
+    [InlineData("var a; ({ x: (a) = () => {} } = {}); a.name", "")]
+    [InlineData("var a; ({ x: ((a)) = class {} } = {}); a.name", "")]
+    [InlineData("var a; [[(a) = class {}]] = [[]]; a.name", "")]
+    [InlineData("var a; [{ x: [(a) = () => {}] }] = [{ x: [] }]; a.name", "")]
+    [InlineData("var a; for ([(a) = () => {}] of [[]]); a.name", "")]
+    [InlineData("var a; for ({ x: (a) = () => {} } of [[]]); a.name", "")]
+    [InlineData("var a; for ((a) of [() => {}]); a.name", "")]
+    [InlineData("var a; [/* c */ (a) = () => {}] = []; Object.hasOwn(a, 'name') + a.name", "true")]
+    [InlineData("var a; [(a) = class { static name = 'n'; }] = []; a.name", "n")]
+    [InlineData("with ({ q: 1 }) { [(q) = () => {}] = []; q.name }", "")]
+    [InlineData("var a; (a) = () => {}; a.name", "")]
+    [InlineData("var a; (a) ??= () => {}; a.name", "")]
+    [InlineData("var a; (a) ||= class {}; a.name", "")]
+    [InlineData("var a = 1; (a) &&= function () {}; a.name", "")]
+    [InlineData("var a; a ??= () => {}; a.name", "a")]
+    [InlineData("var a; [/* c */ a = () => {}] = []; a.name", "a")]
+    [InlineData("var a; [a = (() => {})] = []; a.name", "a")]
+    [InlineData("var a, b; ({ a = class {}, x: b = function () {} } = {}); a.name + b.name", "ab")]
+    [InlineData("var a, b; [a = () => {}, ...[(b) = () => {}]] = []; a.name + '|' + b.name", "a|")]
+    [InlineData("with ({ q: 1 }) { [q = () => {}] = []; q.name }", "q")]
+    [InlineData("(({ a = () => {}, b: c = () => {} }, [d = () => {}], e = class {}) => a.name + c.name + d.name + e.name)({}, [])", "acde")]
+    public void AnonymousFunctionName_ParenthesizedTarget(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
     private static (string? Result, Exception? Error) RunOnThread(string code, int maxStackSize)
     {
         string? result = null;

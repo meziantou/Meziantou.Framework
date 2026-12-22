@@ -82,7 +82,7 @@ internal sealed partial class CodeGenerator
         var hasValue = _builder.DefineLabel();
         _builder.EmitJump(OpCode.JumpIfNotUndefinedKeep, hasValue);
         _builder.Emit(OpCode.Pop);
-        EmitNamedEvaluation(assignment.Right, assignment.Left);
+        EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment, assignment.Left));
         _builder.MarkLabel(hasValue);
     }
 

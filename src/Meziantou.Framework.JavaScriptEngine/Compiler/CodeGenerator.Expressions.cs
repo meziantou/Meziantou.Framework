@@ -1115,7 +1115,7 @@ internal sealed partial class CodeGenerator
             }
 
             var kind = EmitReferenceBase(left, valueMayRunCode: MayRunCode(assignment.Right));
-            EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment));
+            EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment, assignment.Left));
             EmitPutReference(left, kind);
             return;
         }
@@ -1152,7 +1152,9 @@ internal sealed partial class CodeGenerator
     }
 
     /// <summary>The target that names an anonymous function of the right side: none when the left side is parenthesized (IsIdentifierRef of a CoverParenthesizedExpression is false).</summary>
-    private static Node? GetNamedEvaluationTarget(AssignmentExpression assignment) => assignment.Left.Start == assignment.Start ? assignment.Left : null;
+    /// <param name="assignment">The assignment, or the element of a destructuring pattern with its default value: it starts at the parenthesis of its left side.</param>
+    /// <param name="left">The left side.</param>
+    private static Node? GetNamedEvaluationTarget(Node assignment, Node left) => left.Start == assignment.Start ? left : null;
 
     private void EmitLogicalAssignment(AssignmentExpression assignment)
     {
@@ -1171,7 +1173,7 @@ internal sealed partial class CodeGenerator
             _ => OpCode.JumpIfNotNullishKeep,
         }, shortCircuit);
         _builder.Emit(OpCode.Pop);
-        EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment));
+        EmitNamedEvaluation(assignment.Right, GetNamedEvaluationTarget(assignment, assignment.Left));
         EmitPutReference(left, kind);
         _builder.EmitJump(OpCode.Jump, endLabel);
 

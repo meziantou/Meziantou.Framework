@@ -33,11 +33,12 @@ public abstract partial class ArchiveReader : IDisposable, IAsyncDisposable
     private ArchiveEntry? _entry;
     private bool _completed;
     private bool _disposed;
-    private int _maxEntryCount = int.MaxValue;
+    private readonly int _maxEntryCount;
     private int _entryCount;
 
-    private protected ArchiveReader()
+    private protected ArchiveReader(ArchiveReaderOptions? options)
     {
+        _maxEntryCount = options?.MaxEntryCount ?? int.MaxValue;
     }
 
     /// <summary>Gets the format of the archive.</summary>

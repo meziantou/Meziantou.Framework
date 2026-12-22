@@ -16,13 +16,14 @@ internal sealed class TarForwardReader : ArchiveReader
     /// <param name="stream">The archive, decompressed.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the reader is disposed.</param>
     /// <param name="compressionFormat">The compression of the archive.</param>
-    /// <param name="maxMemoryUsage">The maximum size of the map of a sparse file.</param>
-    public TarForwardReader(Stream stream, bool leaveOpen, CompressionFormat compressionFormat, long maxMemoryUsage)
+    /// <param name="options">The options to read the archive.</param>
+    public TarForwardReader(Stream stream, bool leaveOpen, CompressionFormat compressionFormat, ArchiveReaderOptions options)
+        : base(options)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
         CompressionFormat = compressionFormat;
-        _reader = new TarHeaderReader(stream, maxMemoryUsage);
+        _reader = new TarHeaderReader(stream, options.MaxMemoryUsage);
     }
 
     public override ArchiveFormat Format => ArchiveFormat.Tar;

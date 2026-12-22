@@ -34,9 +34,9 @@ internal sealed class ZipForwardReader : ArchiveReader
     private bool _started;
     private bool _sourceDisposed;
     private int _generation;
-    private int _entryCount;
 
     public ZipForwardReader(Stream stream, ArchiveReaderOptions? options, bool leaveOpen)
+        : base(options)
     {
         _options = options ?? new ArchiveReaderOptions();
         if (_options.VolumeResolver is { } resolver)
@@ -147,9 +147,6 @@ internal sealed class ZipForwardReader : ArchiveReader
 
     private async ValueTask<ZipArchiveEntry> ReadLocalHeaderAsync(bool async, CancellationToken cancellationToken)
     {
-        if (_entryCount >= _options.MaxEntryCount)
-            throw new InvalidDataException($"The zip archive has more than {_options.MaxEntryCount} entries, the maximum number of entries.");
-
         var length = ZipEntryInfo.LocalHeaderLength;
         if (await _input.FillAsync(async, length, cancellationToken).ConfigureAwait(false) >= length)
         {
@@ -161,7 +158,6 @@ internal sealed class ZipForwardReader : ArchiveReader
 
         var info = ParseLocalHeader(_input.Buffered[..length], _options);
         _input.Advance(length);
-        _entryCount++;
 
         DataMode mode;
         if (!info.HasDataDescriptor)

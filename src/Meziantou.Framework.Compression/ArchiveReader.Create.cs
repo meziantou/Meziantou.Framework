@@ -44,7 +44,6 @@ public abstract partial class ArchiveReader
             }
 
             disposeSource = false;
-            reader._maxEntryCount = options.MaxEntryCount;
             return reader;
         }
         finally
@@ -95,7 +94,6 @@ public abstract partial class ArchiveReader
             }
 
             disposeSource = false;
-            reader._maxEntryCount = options.MaxEntryCount;
             return reader;
         }
         finally
@@ -149,7 +147,7 @@ public abstract partial class ArchiveReader
             ArchiveFormat.Zip => ZipArchive.CreateForwardReader(source, options, leaveOpen),
             ArchiveFormat.Rar => RarArchive.CreateForwardReader(source, options, leaveOpen),
             ArchiveFormat.SevenZip => throw new NotSupportedException("A 7z archive cannot be read forward only: open it from a seekable stream with ArchiveFile.Open or SevenZipArchive."),
-            ArchiveFormat.Tar => new TarForwardReader(source, leaveOpen, CompressionFormat.None, options.MaxMemoryUsage),
+            ArchiveFormat.Tar => new TarForwardReader(source, leaveOpen, CompressionFormat.None, options),
             _ => throw new InvalidDataException("The data are not an archive of a supported format."),
         };
     }
@@ -159,6 +157,6 @@ public abstract partial class ArchiveReader
         if (!FormatDetector.IsTarHeader(block.AsSpan(0, read)) && !FormatDetector.IsEmptyTarHeader(block.AsSpan(0, read)))
             throw FormatDetector.CreateNotATarException(compression);
 
-        return new TarForwardReader(new PrefixedStream(block, read, decompressed, leaveOpen: false), leaveOpen: false, compression, options.MaxMemoryUsage);
+        return new TarForwardReader(new PrefixedStream(block, read, decompressed, leaveOpen: false), leaveOpen: false, compression, options);
     }
 }

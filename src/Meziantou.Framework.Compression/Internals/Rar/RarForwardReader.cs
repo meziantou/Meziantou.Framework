@@ -15,7 +15,6 @@ internal sealed class RarForwardReader : ArchiveReader, IRarEntrySource
     private readonly ArchiveReaderOptions _options;
     private readonly RarKeyStore _keys;
     private readonly List<Stream> _volumes = [];
-    private int _entryCount;
     private bool _isSolid;
 
     // Whether a move to the next entry did not complete: it was cancelled, or the stream failed
@@ -42,6 +41,7 @@ internal sealed class RarForwardReader : ArchiveReader, IRarEntrySource
     private bool _currentOpened;
 
     public RarForwardReader(Stream stream, ArchiveReaderOptions? options, bool leaveOpen)
+        : base(options)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
@@ -116,10 +116,6 @@ internal sealed class RarForwardReader : ArchiveReader, IRarEntrySource
 
             if (header is RarFileHeader { Kind: RarHeaderKind.File, SplitBefore: false } file)
             {
-                if (_entryCount >= _options.MaxEntryCount)
-                    throw new InvalidDataException($"The archive has more than the maximum number of entries ({_options.MaxEntryCount}).");
-
-                _entryCount++;
                 var data = new RarEntryData(file, _volumeIndex);
                 if (data.IsCompressed && !ContinuesSolidStream(file))
                 {

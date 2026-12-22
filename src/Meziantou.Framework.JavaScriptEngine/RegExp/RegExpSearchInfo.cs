@@ -43,7 +43,7 @@ internal sealed class RegExpSearchInfo
 
     public static RegExpSearchInfo Create(RegExpNode root, bool unicode)
     {
-        var anchored = IsAnchored(root);
+        var anchored = IsAnchored(root, depth: 0);
         var (prefix, prefixIgnoreCase) = GetPrefix(root, unicode);
         RegExpCharClass? first = null;
         if (prefix is null && !anchored)
@@ -58,14 +58,20 @@ internal sealed class RegExpSearchInfo
         return new RegExpSearchInfo(prefix, first, anchored, prefixIgnoreCase);
     }
 
-    private static bool IsAnchored(RegExpNode node)
+    // The searches below only read the start of the tree: the shortcuts are not used for a pattern nested deeper
+    private const int MaxDepth = 64;
+
+    private static bool IsAnchored(RegExpNode node, int depth)
     {
+        if (depth > MaxDepth)
+            return false;
+
         return node switch
         {
             RegExpAssertionNode { Kind: RegExpAssertionKind.Start, Multiline: false } => true,
-            RegExpSequenceNode sequence => sequence.Items.Length > 0 && IsAnchored(sequence.Items[0]),
-            RegExpAlternationNode alternation => Array.TrueForAll(alternation.Alternatives, IsAnchored),
-            RegExpGroupNode group => IsAnchored(group.Body),
+            RegExpSequenceNode sequence => sequence.Items.Length > 0 && IsAnchored(sequence.Items[0], depth + 1),
+            RegExpAlternationNode alternation => Array.TrueForAll(alternation.Alternatives, alternative => IsAnchored(alternative, depth + 1)),
+            RegExpGroupNode group => IsAnchored(group.Body, depth + 1),
             _ => false,
         };
     }
@@ -140,7 +146,7 @@ internal sealed class RegExpSearchInfo
     /// <summary>Gets the first code units of the matches of a node (null for any), and whether the node can match the empty string.</summary>
     public static (CodePointSet? Set, bool CanBeEmpty) GetFirstCharacters(RegExpNode node, bool unicode, int depth)
     {
-        if (depth > 64)
+        if (depth > MaxDepth)
             return (null, true);
 
         switch (node)

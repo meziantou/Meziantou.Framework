@@ -16,7 +16,8 @@ internal sealed class RegExpParser
     /// <summary>The message of the error reported for a pattern nested too deeply to be parsed on the stack.</summary>
     public const string TooLargeMessage = "Regular expression too large";
 
-    private const int MaxNestingDepth = 256;
+    // The same limit as the nesting of the code. A shallower pattern is rejected when the stack of the thread is too small
+    internal const int MaxNestingDepth = Parser.MaxNestingDepth;
 
     // The punctuators a backslash may escape in a class of the "v" flag (ClassSetReservedPunctuator)
     private const string ClassSetReservedPunctuators = "&-!#%,:;<=>@`~";
@@ -1615,25 +1616,25 @@ internal sealed class RegExpParser
             return result;
         }
     }
+}
 
-    /// <summary>Stops the parsing at the first early error of the pattern.</summary>
-#pragma warning disable CA1064 // It never leaves the parser: TryParse returns its message
-    private sealed class RegExpSyntaxException : Exception
+/// <summary>Stops the compilation at the first early error of the pattern, or when it is nested too deeply for the stack.</summary>
+#pragma warning disable CA1064 // It never leaves the compiler of the patterns, which returns its message
+internal sealed class RegExpSyntaxException : Exception
 #pragma warning restore CA1064
+{
+    public RegExpSyntaxException()
     {
-        public RegExpSyntaxException()
-        {
-        }
+    }
 
-        public RegExpSyntaxException(string message)
-            : base(message)
-        {
-        }
+    public RegExpSyntaxException(string message)
+        : base(message)
+    {
+    }
 
-        public RegExpSyntaxException(string message, Exception innerException)
-            : base(message, innerException)
-        {
-        }
+    public RegExpSyntaxException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }
 

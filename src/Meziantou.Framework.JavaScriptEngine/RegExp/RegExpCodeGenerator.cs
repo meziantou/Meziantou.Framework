@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine;
@@ -89,6 +90,10 @@ internal sealed class RegExpCodeGenerator
 
     private void Emit(RegExpNode node, bool backward)
     {
+        // The parser limits the nesting, but this pass can need more stack for a level than the parser
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new RegExpSyntaxException(RegExpParser.TooLargeMessage);
+
         switch (node)
         {
             case RegExpEmptyNode:

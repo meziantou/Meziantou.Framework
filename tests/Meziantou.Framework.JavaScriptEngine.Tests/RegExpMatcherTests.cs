@@ -1169,12 +1169,68 @@ public sealed class RegExpMatcherTests
     [Fact]
     public void Parse_TooDeep()
     {
-        var pattern = new string('(', 300) + new string(')', 300);
+        var pattern = new string('(', 1501) + new string(')', 1501);
         Assert.False(RegExpParser.TryParse(pattern, RegExpFlags.None, out _, out var error));
         Assert.Equal(RegExpParser.TooLargeMessage, error);
 
-        pattern = new string('(', 200) + new string(')', 200);
-        Assert.True(RegExpParser.TryParse(pattern, RegExpFlags.None, out var result, out _));
-        Assert.Equal(200, result!.GroupCount);
+        // The default size of the stack of a thread depends on the platform, and the frames are larger in Debug
+        pattern = new string('(', 1500) + new string(')', 1500);
+        var groupCount = 0;
+        var thread = new Thread(() => groupCount = RegExpParser.TryParse(pattern, RegExpFlags.None, out var result, out _) ? result!.GroupCount : -1, maxStackSize: 16 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(1500, groupCount);
+    }
+
+    // The nesting that the browsers accept is compiled and matched. On a small stack, the pattern is rejected instead of
+    // overflowing the stack
+    [Theory]
+    [InlineData("(", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")+", "", "aa", "aa")]
+    [InlineData("(?:", "a", "|b)", "", "a", "a")]
+    [InlineData("(?:x|", "a", ")", "", "a", "a")]
+    [InlineData("(?:", "a", ")??", "", "a", "")]
+    [InlineData("(?:", "a", "b?)", "", "a", "a")]
+    [InlineData("(?=", "a", ")", "", "a", "")]
+    [InlineData("(?!(?!", "a", "))", "", "a", "")]
+    [InlineData("(?<=", "a", ")", "", "a", "")]
+    [InlineData("(?i:", "a", ")", "", "A", "A")]
+    [InlineData("(", "^a", ")", "", "a", "a")]
+    [InlineData("[", "a", "]", "v", "a", "a")]
+    [InlineData("[^", "a", "]", "v", "a", "a")]
+    public void Compile_DeepNesting(string open, string body, string close, string flags, string input, string expected)
+    {
+        var levels = 1500 / open.Count(c => c is '(' or '[');
+        var pattern = string.Concat(Enumerable.Repeat(open, levels)) + body + string.Concat(Enumerable.Repeat(close, levels));
+
+        RunOnThread(16 * 1024 * 1024, () => Assert.Equal(expected, Exec(pattern, flags, input)![0]));
+        RunOnThread(256 * 1024, () =>
+        {
+            if (RegExpProgram.Compile(pattern, ParseFlags(flags), out var error) is null)
+            {
+                Assert.Equal(RegExpParser.TooLargeMessage, error);
+            }
+
+            if (RegExpProgram.CompileUnoptimized(pattern, ParseFlags(flags), out error) is null)
+            {
+                Assert.Equal(RegExpParser.TooLargeMessage, error);
+            }
+        });
+
+        static RegExpFlags ParseFlags(string flags)
+        {
+            Assert.True(RegExpFlagsExtensions.TryParse(flags, out var result));
+            return result;
+        }
+
+        static void RunOnThread(int stackSize, Action action)
+        {
+            Exception? exception = null;
+            var thread = new Thread(() => exception = Record.Exception(action), stackSize);
+            thread.Start();
+            thread.Join();
+            Assert.Null(exception);
+        }
     }
 }

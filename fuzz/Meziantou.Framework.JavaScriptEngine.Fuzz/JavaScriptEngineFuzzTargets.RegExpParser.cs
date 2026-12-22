@@ -35,7 +35,9 @@ public static partial class JavaScriptEngineFuzzTargets
         {
             FuzzAssert.True(result is not null, "TryParse returned true without a result");
             FuzzAssert.Equal(result.GroupCount + 1, result.GroupNames.Length, "The group names do not have an entry per group");
-            FuzzAssert.True(RegExpProgram.Compile(pattern, flags, out var compileError) is not null, "A valid pattern does not compile: " + compileError);
+
+            // The code generator can need more stack than the parser for a deep pattern
+            FuzzAssert.True(RegExpProgram.Compile(pattern, flags, out var compileError) is not null || compileError is JavaScriptEngine.RegExpParser.TooLargeMessage, "A valid pattern does not compile: " + compileError);
         }
         else
         {

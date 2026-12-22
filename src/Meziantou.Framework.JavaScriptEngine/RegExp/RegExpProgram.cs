@@ -120,25 +120,29 @@ internal sealed class RegExpProgram
     internal RegExpSearchInfo Search { get; }
 
     /// <summary>Compiles a pattern.</summary>
-    public static RegExpProgram? Compile(string pattern, RegExpFlags flags, out string? error)
+    public static RegExpProgram? Compile(string pattern, RegExpFlags flags, out string? error) => Compile(pattern, flags, optimize: true, out error);
+
+    private static RegExpProgram? Compile(string pattern, RegExpFlags flags, bool optimize, out string? error)
     {
         if (!RegExpParser.TryParse(pattern, flags, out var parsed, out error))
             return null;
 
-        return RegExpCodeGenerator.Generate(parsed!, flags, pattern);
+        try
+        {
+            return RegExpCodeGenerator.Generate(parsed!, flags, pattern, optimize);
+        }
+        catch (RegExpSyntaxException exception)
+        {
+            error = exception.Message;
+            return null;
+        }
     }
 
     /// <summary>
     /// Compiles a pattern without the shortcuts of the matchers (see <see cref="RegExpCodeGenerator.Generate"/>): a slower
     /// program that must give the same results, the reference of the differential tests.
     /// </summary>
-    internal static RegExpProgram? CompileUnoptimized(string pattern, RegExpFlags flags, out string? error)
-    {
-        if (!RegExpParser.TryParse(pattern, flags, out var parsed, out error))
-            return null;
-
-        return RegExpCodeGenerator.Generate(parsed!, flags, pattern, optimize: false);
-    }
+    internal static RegExpProgram? CompileUnoptimized(string pattern, RegExpFlags flags, out string? error) => Compile(pattern, flags, optimize: false, out error);
 
     /// <summary>
     /// Finds the first match at or after <paramref name="lastIndex"/> (only at <paramref name="lastIndex"/> when

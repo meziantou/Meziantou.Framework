@@ -428,6 +428,16 @@ public sealed class YamlStreamPreservingFormattingTests
         AssertPreserved("? - a\n  - b\n: 1 # c\nd: 2\n", stream);
     }
 
+    [Theory]
+    [InlineData("[a, b]: 1 # c\n", "x\ny", "? [a, \"x\\ny\"]\n: 1 # c\n")]
+    [InlineData("[a, b]: 1 # c\n", "x", "[a, x]: 1 # c\n")]
+    public void ChangedItemOfAFlowCollectionKey_KeepsAValidKey(string yaml, string text, string expected)
+    {
+        var stream = Load(yaml);
+        ((YamlSequence)Root(stream)[0].Key)[1] = new YamlValue(text);
+        AssertPreserved(expected, stream);
+    }
+
     // The comments that are more indented than the entries follow the last one: they are not a part of the added block scalar
     [Theory]
     [InlineData("args:\n  - a\n  # - b\n", "args:\n  - a\n  # - b\nscript: |\n  one\n  two\n")]

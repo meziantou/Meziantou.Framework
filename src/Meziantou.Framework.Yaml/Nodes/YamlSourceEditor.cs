@@ -14,6 +14,9 @@ internal static class YamlSourceEditor
 {
     private const char ByteOrderMark = '\uFEFF';
 
+    // YAML 1.2.2, 7.4: an implicit key is on one line, and has at most 1,024 characters
+    private const int MaxImplicitKeyLength = 1024;
+
     // The version of all the models: a stream whose text was written at the current version has not changed since. A
     // stream that keeps its text observes the version, which sets its lowest bit. The next change of a node, document or
     // stream of any model increments an observed version, so that it differs from all the versions that streams keep.
@@ -495,7 +498,7 @@ internal static class YamlSourceEditor
                 if (ReferenceEquals(mapping.MappingStart, snapshot.Header) && !HasChangedMissingValue(mapping, source))
                 {
                     var flow = slot.IsFlow || mapping.Style is YamlStyle.Flow;
-                    if (SameEntries(mapping, snapshot) ? TryAddEntryEdits(mapping, snapshot, flow, source, edits) : !flow && TryAddMappingEntryEdits(mapping, snapshot, source, edits))
+                    if ((SameEntries(mapping, snapshot) ? TryAddEntryEdits(mapping, snapshot, flow, source, edits) : !flow && TryAddMappingEntryEdits(mapping, snapshot, source, edits)) && FitsInKey())
                         return true;
                 }
 
@@ -505,7 +508,7 @@ internal static class YamlSourceEditor
                 if (ReferenceEquals(sequence.SequenceStart, snapshot.Header))
                 {
                     var flow = slot.IsFlow || sequence.Style is YamlStyle.Flow;
-                    if (SameItems(sequence, snapshot) ? TryAddItemEdits(sequence, flow, source, edits) : !flow && TryAddSequenceItemEdits(sequence, snapshot, source, edits))
+                    if ((SameItems(sequence, snapshot) ? TryAddItemEdits(sequence, flow, source, edits) : !flow && TryAddSequenceItemEdits(sequence, snapshot, source, edits)) && FitsInKey())
                         return true;
                 }
 
@@ -514,6 +517,24 @@ internal static class YamlSourceEditor
 
         edits.RemoveRange(editCount, edits.Count - editCount);
         return TryReplaceNode(node, node, slot, source, edits);
+
+        // The changes in a collection that is a key without a '?' must keep the key on one line, and short enough
+        bool FitsInKey()
+        {
+            if (slot.Kind is not (SlotKind.Key or SlotKind.FlowKey) || edits.Count == editCount)
+                return true;
+
+            var length = KeyEnd(node) - StartOf(node).Index;
+            for (var i = editCount; i < edits.Count; i++)
+            {
+                if (edits[i].Text.Contains('\n', StringComparison.Ordinal))
+                    return false;
+
+                length += edits[i].Text.Length - (edits[i].End - edits[i].Start);
+            }
+
+            return length <= MaxImplicitKeyLength;
+        }
     }
 
     // The edits of the nodes of a mapping whose entries are the ones of the text
@@ -1030,8 +1051,6 @@ internal static class YamlSourceEditor
     // Writes a key without a '?'. It must be on one line, and cannot have more than 1,024 characters.
     private static bool TryReplaceImplicitKey(YamlNode key, int start, int end, Slot slot, bool inFlow, string source, List<Edit> edits)
     {
-        const int MaxImplicitKeyLength = 1024;
-
         var indicator = end;
         while (indicator < source.Length && source[indicator] is ' ' or '\t')
         {
@@ -1041,7 +1060,7 @@ internal static class YamlSourceEditor
         var text = Emit(key, ColumnOf(source, start), inFlow, out _);
         var needsSpace = start == end && start > 0 && source[start - 1] is '?';
         var fits = !text.Contains('\n', StringComparison.Ordinal)
-            && Encoding.UTF8.GetByteCount(text) + indicator - end <= MaxImplicitKeyLength
+            && text.Length + indicator - end <= MaxImplicitKeyLength
             && (inFlow || !IsBlockCollection(key));
         if (slot.IsFlow)
         {

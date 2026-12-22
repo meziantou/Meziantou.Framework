@@ -126,15 +126,11 @@ public sealed class JsModuleLoadRequest
         {
             loader.LoadImportedModule(this);
         }
-        catch (JsTerminationException)
-        {
-            throw;
-        }
         catch (JsException ex) when (TryMarkCompleted())
         {
             FinishOnEngineThread(module: null, ex.Value, errorMessage: null);
         }
-        catch (Exception ex) when (TryMarkCompleted())
+        catch (Exception ex) when (ex is not JsTerminationException && TryMarkCompleted())
         {
             FinishOnEngineThread(module: null, default, "Cannot load the module '" + Specifier + "': " + ex.Message);
         }

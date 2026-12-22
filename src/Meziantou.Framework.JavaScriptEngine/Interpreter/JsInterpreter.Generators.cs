@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
 
 internal static partial class JsInterpreter
@@ -98,39 +100,84 @@ internal static partial class JsInterpreter
         AsyncFunctionStep(driver, default, isThrow: false, isStart: true);
     }
 
+    /// <summary>Runs the frame of an async function until an await registers its continuations, or until the function completes.</summary>
     private static void AsyncFunctionStep(AsyncFunctionDriver driver, JsValue value, bool isThrow, bool isStart = false)
     {
         var frame = driver.Frame;
-        JsValue result;
-        try
+        while (true)
         {
-            result = isStart ? RunWithDepth(frame.Realm.Engine, frame) : Resume(frame, value, isThrow);
-        }
-        catch (JsException ex)
-        {
-            driver.Capability.Reject(ex.Value);
-            return;
-        }
-        catch (Exception ex)
-        {
-            // A termination or a .NET exception: the function cannot complete, its promise is rejected
-            var error = CreateAbortError(frame.Realm, ex);
-            if (driver.Module is { } module)
+            JsValue result;
+            var isRejected = false;
+            Exception? abort = null;
+            try
             {
-                Modules.ModuleOperations.AsyncModuleExecutionRejected(module, error);
+                result = isStart ? RunWithDepth(frame.Realm.Engine, frame) : Resume(frame, value, isThrow);
+                if (frame.State == FrameState.SuspendedAwait)
+                {
+                    if (TryAwait(frame, result, driver, static (state, v) => AsyncFunctionStep((AsyncFunctionDriver)state!, v, isThrow: false), static (state, v) => AsyncFunctionStep((AsyncFunctionDriver)state!, v, isThrow: true), out value))
+                        return;
+
+                    // The exception is thrown at the await: the function resumes in this loop, not in a nested call, as it
+                    // can reach any number of such awaits
+                    isStart = false;
+                    isThrow = true;
+                    continue;
+                }
+            }
+            catch (JsException ex)
+            {
+                result = ex.Value;
+                isRejected = true;
+                abort = null;
+            }
+            catch (Exception ex) when (RecordAbort(ex, out abort))
+            {
+                throw new UnreachableException();
+            }
+            finally
+            {
+                if (abort is not null)
+                {
+                    AbortAsyncFunction(driver, abort);
+                }
             }
 
-            driver.Capability.Reject(error);
-            throw;
-        }
+            if (isRejected)
+            {
+                driver.Capability.Reject(result);
+            }
+            else
+            {
+                driver.Capability.Resolve(result);
+            }
 
-        if (frame.State == FrameState.SuspendedAwait)
-        {
-            AwaitValue(frame, result, driver, static (state, v) => AsyncFunctionStep((AsyncFunctionDriver)state!, v, isThrow: false), static (state, v) => AsyncFunctionStep((AsyncFunctionDriver)state!, v, isThrow: true));
             return;
         }
+    }
 
-        driver.Capability.Resolve(result);
+    /// <summary>A termination or a .NET exception stopped the function: it cannot complete, its promise is rejected.</summary>
+    private static void AbortAsyncFunction(AsyncFunctionDriver driver, Exception exception)
+    {
+        var error = CreateAbortError(driver.Frame.Realm, exception);
+        if (driver.Module is { } module)
+        {
+            Modules.ModuleOperations.AsyncModuleExecutionRejected(module, error);
+        }
+
+        driver.Capability.Reject(error);
+    }
+
+    /// <summary>
+    /// An exception filter that records a termination or a .NET exception that stops an async function, an async generator or
+    /// a module, and does not catch it: the finally block of the same try statement settles the promises. A catch block
+    /// that rethrows nests the exception dispatch in each .NET level of the nested calls of async functions, which overflows
+    /// the stack. The promises are not settled by the filter itself: it runs before the finally blocks of the nested calls,
+    /// so the current realm and the frames are still the ones of the code that threw the exception.
+    /// </summary>
+    internal static bool RecordAbort(Exception exception, out Exception? abort)
+    {
+        abort = exception;
+        return false;
     }
 
     /// <summary>
@@ -146,8 +193,11 @@ internal static partial class JsInterpreter
         return realm.CreateError(ErrorType.Error, message);
     }
 
-    /// <summary>Await(value): the continuations run in a promise job when the promise settles.</summary>
-    private static void AwaitValue(Frame frame, JsValue value, object state, PromiseContinuation onFulfilled, PromiseContinuation onRejected)
+    /// <summary>
+    /// Await(value): the continuations run in a promise job when the promise settles. False when PromiseResolve throws (e.g.
+    /// a getter of constructor): nothing is awaited, the caller throws <paramref name="error"/> at the await.
+    /// </summary>
+    internal static bool TryAwait(Frame frame, JsValue value, object state, PromiseContinuation onFulfilled, PromiseContinuation onRejected, out JsValue error)
     {
         JsPromise promise;
         try
@@ -156,14 +206,15 @@ internal static partial class JsInterpreter
         }
         catch (JsException ex)
         {
-            // PromiseResolve threw (e.g. a getter of constructor): the exception is thrown at the await
-            onRejected(state, ex.Value);
-            return;
+            error = ex.Value;
+            return false;
         }
 
         // The continuations are the closures of Await, created in the realm of the frame: the job runs in this realm (e.g.
         // the HostPromiseRejectionTracker of the promise of the async function uses it), not in the one that settles the promise
         JsPromise.PerformPromiseThen(promise, onFulfilled, onRejected, state, frame.Realm);
+        error = default;
+        return true;
     }
 
     // ------------------------------------------------------------------------------------------------------------------

@@ -504,24 +504,33 @@ internal static class ModuleOperations
         var stack = new List<JsCyclicModule>();
         var capability = PromiseCapability.CreateIntrinsic(cyclic.Realm);
         cyclic.TopLevelCapability = capability;
+        Exception? abort = null;
         try
         {
             InnerModuleEvaluation(cyclic, stack, 0);
         }
         catch (JsException ex)
         {
+            abort = null;
             SetEvaluationError(stack, ex.Value, ex.Location);
             capability.Reject(ex.Value);
             return capability.Promise;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (JsInterpreter.RecordAbort(ex, out abort))
         {
-            // A termination or a .NET exception: the modules being evaluated cannot complete, they are evaluated with an
-            // error that describes it, and the exception goes to the host
-            var error = JsInterpreter.CreateAbortError(cyclic.Realm, ex);
-            SetEvaluationError(stack, error, location: null);
-            capability.Reject(error);
-            throw;
+            throw new UnreachableException();
+        }
+        finally
+        {
+            if (abort is not null)
+            {
+                // A termination or a .NET exception: the modules being evaluated cannot complete, they are evaluated with an
+                // error that describes it, and the exception goes to the host (not caught and rethrown: the evaluation of a
+                // module can evaluate other modules, through the deferred namespaces)
+                var error = JsInterpreter.CreateAbortError(cyclic.Realm, abort);
+                SetEvaluationError(stack, error, location: null);
+                capability.Reject(error);
+            }
         }
 
         if (!cyclic.IsAsyncEvaluation)

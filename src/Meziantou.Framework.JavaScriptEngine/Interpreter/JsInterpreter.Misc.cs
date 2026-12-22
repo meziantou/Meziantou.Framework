@@ -108,9 +108,6 @@ internal static partial class JsInterpreter
 
     /// <summary>Runs a generator frame suspended at its start.</summary>
     internal static JsValue RunGeneratorFrame(Frame frame) => RunWithDepth(frame.Realm.Engine, frame);
-
-    /// <summary>Await in the frame of an async generator: the continuations resume it.</summary>
-    internal static void AwaitInFrame(Frame frame, JsValue value, object state, PromiseContinuation onFulfilled, PromiseContinuation onRejected) => AwaitValue(frame, value, state, onFulfilled, onRejected);
 }
 
 /// <summary>A DisposeCapability stored in a register.</summary>

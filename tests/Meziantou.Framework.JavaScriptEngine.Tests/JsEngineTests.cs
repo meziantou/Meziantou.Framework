@@ -2189,6 +2189,78 @@ public sealed class JsEngineTests
             """).AsString());
     }
 
+    // A termination or a .NET exception leaves nested calls of async functions and async generators, whose promises are
+    // rejected, without a dispatch of the exception nested in each level, which overflows the stack
+    [Theory]
+    [InlineData("async function f(n) { if (n === 0) { stop(); } f(n - 1); } const start = n => f(n);")]
+    [InlineData("async function* f(n) { if (n === 0) { stop(); } f(n - 1).next(); } const start = n => { f(n).next(); };")]
+    [InlineData("async function f(n) { if (n === 0) { stop(); } await { get then() { f(n - 1); } }; } const start = n => f(n);")]
+    public void DeepAsyncCalls_TerminationAndHostExceptionPropagate(string functions)
+    {
+        // The deepest calls that the stack accepts are measured first
+        var code = "let depth = 0; let stop = () => { };" + functions + """
+            for (let i = 1; ; i = Math.ceil(i * 1.1) + 1) {
+              let reached = false;
+              stop = () => { reached = true; };
+              start(i);
+              if (!reached) break;
+              depth = Math.floor(i * 0.8);
+            }
+            """;
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue, MaxStatements = 1_000_000 });
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("boom", realm.CreateFunction("boom", 0, (_, _) => throw new IOException("Boom")));
+            }
+
+            realm.Execute(code);
+            Assert.True(realm.Execute("depth").AsNumber() >= 8);
+            Assert.Throws<IOException>(() => realm.Execute("stop = boom; start(depth);"));
+            Assert.Throws<JsTerminationException>(() => realm.Execute("stop = () => { while (true); }; start(depth);"));
+            Assert.Equal(3, realm.Execute("1 + 2").AsNumber());
+        });
+    }
+
+    // The error that replaces an exception at the boundary of a ShadowRealm is not thrown from the catch block of the
+    // exception: the errors through nested wrapped functions do not overflow the stack
+    [Theory]
+    [InlineData("const wrap = new ShadowRealm().evaluate('f => f'); function recurse() { count++; wrap(recurse)(); }")]
+    [InlineData("function recurse() { count++; new ShadowRealm().evaluate('f => f()')(recurse); }")]
+    [InlineData("const wrap = new ShadowRealm().evaluate('f => 1'); function recurse() { count++; wrap(Object.defineProperty(() => { }, 'length', { get: recurse })); }")]
+    public void DeepRecursionThroughWrappedFunctionsThrowsATypeError(string functions)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue });
+            Assert.Equal("true,TypeError", engine.CreateRealm().Execute("let count = 0;" + functions + "try { recurse(); } catch (e) { [count > 10, e.name].join(); }").AsString());
+        });
+    }
+
+    // The reject function of a capability can be a function of the script: it is not called from the catch block of the
+    // exception. The error is a TypeError when the stack ends in the constructor of the capability
+    [Theory]
+    [InlineData("P.try(recurse);")]
+    [InlineData("P.all({ get [Symbol.iterator]() { return recurse(); } });")]
+    [InlineData("P.race({ [Symbol.iterator]() { return { next: recurse }; } });")]
+    [InlineData("P.all({ [Symbol.iterator]() { return { next: recurse, return: recurse }; } });")]
+    public void DeepRecursionThroughPromiseCapabilitiesThrowsAnError(string operation)
+    {
+        RunOnThread(1024 * 1024, () =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = int.MaxValue });
+            var result = engine.CreateRealm().Execute($$"""
+                class P extends Promise { constructor(executor) { super(resolve => executor(resolve, e => { throw e; })); } }
+                let count = 0;
+                function recurse() { if (count++ > 5000) throw new RangeError(); {{operation}} }
+                try { recurse(); } catch (e) { [count > 10, e.name].join(); }
+                """).AsString();
+            Assert.True(result is "true,RangeError" or "true,TypeError", result);
+        });
+    }
+
     // OrdinaryHasInstance and InstanceofOperator call each other for each bound function: a loop, as a script can create a
     // chain of any length
     [Theory]
@@ -2222,6 +2294,47 @@ public sealed class JsEngineTests
             try { ({}) instanceof (() => { }).bind(); } catch (e) { results.push(e.name); }
             results.join();
             """).AsString());
+    }
+
+    // An await whose operand throws (the constructor getter of a promise) throws in the function, which resumes in a loop
+    [Theory]
+    [InlineData("(async () => { let n = 0; for (let i = 0; i < 20_000; i++) { try { await p; } catch (e) { n += e; } } result = n; })();")]
+    [InlineData("(async function* () { let n = 0; for (let i = 0; i < 20_000; i++) { try { await p; } catch (e) { n += e; } } result = n; })().next();")]
+    [InlineData("(async function* () { let n = 0; for (let i = 0; i < 20_000; i++) { try { yield p; } catch (e) { n += e; } } result = n; })().next();")]
+    [InlineData("(async () => { let n = 0; for (let i = 0; i < 20_000; i++) { try { for await (const x of [p]); } catch (e) { n += e; } } result = n; })();")]
+    [InlineData("const g = (async function* () { })(); g.next(); for (let i = 0; i < 20_000; i++) g.return(p).catch(e => { result += e; });")]
+    [InlineData("const g = (async function* () { while (true) yield 1; })(); for (let i = 0; i < 20_000; i++) g.next().then(r => { result += r.value; });")]
+    public void Await_ThrowingOperand_ResumesInALoop(string code)
+    {
+        RunOnThread(512 * 1024, () =>
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                globalThis.result = 0;
+                const p = Promise.resolve(1);
+                Object.defineProperty(p, 'constructor', { get() { throw 1; } });
+                """ + code);
+            engine.RunJobs();
+            Assert.Equal(20_000, realm.Execute("result").AsNumber());
+        });
+    }
+
+    [Fact]
+    public void Await_OperandStoppedByATermination_RejectsTheAsyncFunction()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MaxStatements = 10_000 });
+        var realm = engine.CreateRealm();
+        realm.Execute("""
+            globalThis.r = [];
+            const p = Promise.resolve(1);
+            Object.defineProperty(p, 'constructor', { get() { while (true); } });
+            async function f() { await 0; try { await p; } finally { r.push('finally'); } }
+            f().catch(e => r.push(e.message));
+            """);
+        Assert.Throws<JsTerminationException>(engine.RunJobs);
+        engine.RunJobs();
+        Assert.Equal("The execution was terminated: The script exceeded its statement limit", realm.Execute("r.join()").AsString());
     }
 
     private static void RunOnThread(int maxStackSize, Action action)

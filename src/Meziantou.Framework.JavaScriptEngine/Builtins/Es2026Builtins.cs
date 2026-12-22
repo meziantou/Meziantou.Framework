@@ -274,35 +274,40 @@ internal sealed class ArrayFromAsyncOperation
         if (!_mapping)
             return DefineIteratorValue(nextValue);
 
+        JsValue error;
         try
         {
             var mappedValue = JsOperations.Call(_mapper, _thisArg, [nextValue, (double)_index]);
             Await(mappedValue, ResumePoint.IteratorMappedValue);
+            return false;
         }
         catch (JsException exception)
         {
-            // IfAbruptCloseAsyncIterator
-            CloseIterator(exception.Value);
+            error = exception.Value;
         }
 
+        // IfAbruptCloseAsyncIterator, after the catch block: the return method would run above the frames of the exception
+        CloseIterator(error);
         return false;
     }
 
     /// <summary>CreateDataPropertyOrThrow(A, Pk, mappedValue), closing the iterator when it fails: returns true when the next iteration must start.</summary>
     private bool DefineIteratorValue(JsValue value)
     {
+        JsValue error;
         try
         {
             _result.CreateDataPropertyOrThrow(PropertyKey.FromInteger(_index), value);
+            _index++;
+            return true;
         }
         catch (JsException exception)
         {
-            CloseIterator(exception.Value);
-            return false;
+            error = exception.Value;
         }
 
-        _index++;
-        return true;
+        CloseIterator(error);
+        return false;
     }
 
     /// <summary>AsyncIteratorClose(iteratorRecord, ThrowCompletion(error)): the promise is rejected with <paramref name="error"/>.</summary>
@@ -413,19 +418,26 @@ internal sealed class ArrayFromAsyncOperation
             return;
         }
 
-        JsPromise valueWrapper;
+        JsPromise? valueWrapper = null;
+        JsValue wrapperError = default;
         try
         {
             valueWrapper = JsPromise.PromiseResolve(_realm, value);
         }
         catch (JsException exception)
         {
+            wrapperError = exception.Value;
+        }
+
+        if (valueWrapper is null)
+        {
+            // The iterator is closed after the catch block: the return method would run above the frames of the exception
             if (!done && closeOnRejection)
             {
                 IteratorOperations.IteratorCloseOnThrow(_iterator!);
             }
 
-            capability.Reject(exception.Value);
+            capability.Reject(wrapperError);
             return;
         }
 

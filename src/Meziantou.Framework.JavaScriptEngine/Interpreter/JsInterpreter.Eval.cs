@@ -141,14 +141,20 @@ internal static partial class JsInterpreter
         };
 
         JsValue result;
+        JsException? exception = null;
         try
         {
             result = RunWithDepth(engine, frame);
         }
         catch (JsException ex)
         {
-            throw JsWrappedFunction.CreateTypeErrorCopy(callerRealm, ex.Value);
+            // The copy is thrown after the catch block (see JsWrappedFunction.Call)
+            exception = ex;
+            result = default;
         }
+
+        if (exception is not null)
+            throw JsWrappedFunction.CreateTypeErrorCopy(callerRealm, exception.Value);
 
         return JsWrappedFunction.GetWrappedValue(callerRealm, result);
     }

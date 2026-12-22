@@ -745,6 +745,74 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         Assert.DoesNotContain("MFY0", result.GeneratedSource);
     }
 
+    // The generated code and the library files added to the compilation cannot rely on ImplicitUsings
+    [Fact]
+    public void ProjectWithoutGlobalUsings_GeneratedCodeCompiles()
+    {
+        const string Source = """
+            #nullable enable
+            using Meziantou.Framework.Yaml;
+            using Meziantou.Framework.Yaml.Serialization;
+
+            namespace Sample;
+
+            public enum Kind { None, First }
+
+            [YamlPolymorphic]
+            [YamlDerivedType(typeof(Dog), "dog", Tag = "!dog")]
+            public abstract class Animal { public string? Name { get; set; } }
+
+            public sealed class Dog : Animal { public int Age { get; set; } }
+
+            public record Person(string Name, int? Age, System.Collections.Generic.IReadOnlyList<string>? Tags = null);
+
+            public struct Point { public int X { get; set; } public double Y { get; set; } }
+
+            public class Item : IYamlOnDeserialized, IYamlOnSerializing
+            {
+                public required string Id { get; init; }
+                public Kind Kind { get; set; }
+                public System.Guid Guid { get; set; }
+                public System.DateTimeOffset Date { get; set; }
+                public System.TimeSpan? Duration { get; set; }
+                public System.Uri? Link { get; set; }
+                public byte[]? Data { get; set; }
+                public Animal? Animal { get; set; }
+                public Person? Person { get; set; }
+                public Point? Point { get; set; }
+                public object? Untyped { get; set; }
+                public int[]? Array { get; set; }
+                public System.Collections.Generic.HashSet<string>? Set { get; set; }
+                public System.Collections.Immutable.ImmutableArray<int> Immutable { get; set; }
+                public System.Collections.Generic.Dictionary<int, Point>? Points { get; set; }
+                public System.Collections.Generic.KeyValuePair<string, int> Pair { get; set; }
+
+                [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+                public System.Collections.Generic.List<Person> People { get; } = [];
+
+                [YamlInclude]
+                private int Hidden { get; set; }
+
+                [YamlExtensionData]
+                public System.Collections.Generic.Dictionary<string, object?>? Extra { get; set; }
+
+                public void OnDeserialized() { }
+
+                public void OnSerializing() { }
+            }
+
+            [YamlSerializable(typeof(Item))]
+            [YamlSerializable(typeof(System.Collections.Generic.List<Item>))]
+            public partial class SampleContext : YamlSerializerContext;
+            """;
+
+        var result = RunGenerator(Source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+        Assert.Contains("partial class SampleContext", result.GeneratedSource);
+    }
+
     [Fact]
     public void FileLocalContext_IsReportedAndTheOtherContextsAreGenerated()
     {

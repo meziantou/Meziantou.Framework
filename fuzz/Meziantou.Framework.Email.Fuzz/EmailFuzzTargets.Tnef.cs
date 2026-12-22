@@ -99,5 +99,8 @@ public static partial class EmailFuzzTargets
         message.Recipients.Add(new MapiRecipientBuilder("Bob", "bob@example.com"));
         message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
         yield return ("writer", TnefFile.ToByteArray(message));
+
+        // Two subjects in the attributes of the old versions of Microsoft Mail, without a checksum
+        yield return ("repeated-attributes", [0x78, 0x9F, 0x3E, 0x22, 1, 0, 1, 0x04, 0x80, 0x01, 0x00, 2, 0, 0, 0, .. "a"u8, 0, 0, 0, 1, 0x04, 0x80, 0x01, 0x00, 2, 0, 0, 0, .. "b"u8, 0, 0, 0]);
     }
 }

@@ -8,6 +8,9 @@ namespace Meziantou.Framework.Email.Internals;
 internal sealed class PstContext
 {
     private static readonly ConcurrentDictionary<int, Encoding> Encodings = new();
+
+    /// <summary>The folders of the hierarchy, with the folder that lists each one.</summary>
+    private readonly Dictionary<uint, uint> _folderParents = new() { [Nids.RootFolder] = 0 };
     private NameToIdMap? _nameToIdMap;
 
     public PstContext(NdbReader reader)
@@ -24,6 +27,21 @@ internal sealed class PstContext
 
     /// <summary>The code page of the 8-bit strings of the objects that do not specify one.</summary>
     public Encoding DefaultEncoding { get; }
+
+    /// <summary>
+    /// Records the folder that lists a folder, and returns whether it is its parent: the first folder read that lists it.
+    /// A malformed file can list a folder in several folders, or in one of its own subfolders. Each folder has one parent, so that the hierarchy is always a finite tree.
+    /// </summary>
+    public bool TryAddFolder(uint nid, uint parentNid)
+    {
+        if (_folderParents.TryGetValue(nid, out var existing))
+        {
+            return existing == parentNid;
+        }
+
+        _folderParents.Add(nid, parentNid);
+        return true;
+    }
 
     public static Encoding GetEncoding(int codePage)
     {

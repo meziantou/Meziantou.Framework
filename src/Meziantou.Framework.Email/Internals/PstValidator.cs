@@ -36,6 +36,7 @@ internal static class PstValidator
         }
 
         // The nodes: their data and their subnodes exist and can be read
+        var nodeValidator = new NodeValidator(file.Context, issues);
         foreach (var entry in nodes)
         {
             var nid = BinaryPrimitives.ReadUInt32LittleEndian(entry);
@@ -54,9 +55,10 @@ internal static class PstValidator
             }
 
             var node = new NdbNode(reader, nid, bidData, bidSub);
-            Check(issues, () => ValidateNode(file.Context, node, depth: 0), nodeId: nid);
+            Check(issues, () => nodeValidator.Validate(node), nodeId: nid);
         }
 
+        ValidateFolders(reader, issues);
         ValidateAllocations(reader, allocations, issues);
         return issues;
     }
@@ -88,18 +90,126 @@ internal static class PstValidator
         return result;
     }
 
-    private static void ValidateNode(PstContext context, NdbNode node, int depth)
+    /// <summary>Checks that the folders are a tree: each folder is in the hierarchy table of one folder.</summary>
+    private static void ValidateFolders(NdbReader reader, List<PstValidationIssue> issues)
     {
-        var data = node.ReadDataBlocks();
-        foreach (var subnode in node.GetSubnodes().Values)
+        var parents = new Dictionary<uint, uint> { [Nids.RootFolder] = 0 };
+        var pending = new Queue<(uint Nid, int Depth)>([(Nids.RootFolder, 0)]);
+        while (pending.TryDequeue(out var folder))
         {
-            if (depth < node.Reader.Options.MaxTreeDepth)
+            TableContext table;
+            try
             {
-                ValidateNode(context, subnode, depth + 1);
+                if (reader.GetNode(Nids.WithType(folder.Nid, NidType.HierarchyTable)) is not { } node)
+                {
+                    continue;
+                }
+
+                table = new TableContext(node);
+            }
+            catch (EmailException)
+            {
+                // The issue is reported with the node of the table
+                continue;
+            }
+
+            for (var i = 0; i < table.RowCount; i++)
+            {
+                var nid = table.GetRowId(i);
+                if (!PstFolder.IsFolder(nid))
+                {
+                    continue;
+                }
+
+                if (!parents.TryAdd(nid, folder.Nid))
+                {
+                    var message = nid == Nids.RootFolder
+                        ? $"The root folder 0x{nid:X} is a subfolder of the folder 0x{folder.Nid:X}."
+                        : $"The folder 0x{nid:X} is a subfolder of the folder 0x{folder.Nid:X} and of the folder 0x{parents[nid]:X}.";
+                    issues.Add(new PstValidationIssue(message, nodeId: nid));
+                }
+                else if (folder.Depth >= reader.Options.MaxFolderDepth)
+                {
+                    issues.Add(new PstValidationIssue($"The folder 0x{nid:X} is nested deeper than the limit of {reader.Options.MaxFolderDepth} levels.", nodeId: nid));
+                }
+                else
+                {
+                    pending.Enqueue((nid, folder.Depth + 1));
+                }
             }
         }
+    }
 
-        // The structures of the LTP layer: a heap, and a property or a table context
+    /// <summary>Checks the nodes and their subnodes. The subnode blocks of a malformed file can refer to each other, or be shared: each one is read once.</summary>
+    private sealed class NodeValidator
+    {
+        private readonly PstContext _context;
+        private readonly List<PstValidationIssue> _issues;
+        private readonly int _maxDepth;
+        private readonly HashSet<(ulong BidData, ulong BidSub)> _nodes = [];
+        private readonly HashSet<ulong> _subnodeBlocks = [];
+        private readonly HashSet<ulong> _path = [];
+        private readonly HashSet<ulong> _cyclicBlocks = [];
+
+        public NodeValidator(PstContext context, List<PstValidationIssue> issues)
+        {
+            _context = context;
+            _issues = issues;
+
+            // An embedded message is a subnode of its attachment, which is a subnode of its message
+            _maxDepth = (int)Math.Min(1000, (long)context.Options.MaxTreeDepth + (2L * context.Options.MaxEmbeddedMessageDepth));
+        }
+
+        public void Validate(NdbNode node)
+        {
+            _path.Clear();
+            Validate(node, node.Nid, depth: 0);
+        }
+
+        private void Validate(NdbNode node, uint rootNid, int depth)
+        {
+            var bidSub = node.BidSub & ~1UL;
+            if (bidSub != 0 && _path.Contains(bidSub))
+            {
+                if (_cyclicBlocks.Add(bidSub))
+                {
+                    _issues.Add(new PstValidationIssue($"The subnode block 0x{bidSub:X} of node 0x{rootNid:X} refers to itself.", nodeId: rootNid, blockId: bidSub));
+                }
+
+                return;
+            }
+
+            if (!_nodes.Add((node.BidData & ~1UL, bidSub)))
+            {
+                return;
+            }
+
+            if (bidSub != 0 && !_subnodeBlocks.Contains(bidSub))
+            {
+                if (depth >= _maxDepth)
+                {
+                    _issues.Add(new PstValidationIssue($"The subnodes of node 0x{rootNid:X} are nested deeper than the limit of {_maxDepth} levels.", nodeId: rootNid, blockId: bidSub));
+                    return;
+                }
+
+                _subnodeBlocks.Add(bidSub);
+                _path.Add(bidSub);
+                foreach (var subnode in node.GetSubnodes().Values)
+                {
+                    Validate(subnode, rootNid, depth + 1);
+                }
+
+                _path.Remove(bidSub);
+            }
+
+            ValidateContent(_context, node);
+        }
+    }
+
+    /// <summary>Checks the structures of the LTP layer of a node: a heap, and a property or a table context.</summary>
+    private static void ValidateContent(PstContext context, NdbNode node)
+    {
+        var data = node.ReadDataBlocks();
         if (data.Length == 0 || data[0].Length < 4 || data[0][2] != HeapOnNode.Signature)
         {
             return;

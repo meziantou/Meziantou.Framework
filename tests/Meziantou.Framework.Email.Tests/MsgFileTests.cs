@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Meziantou.Framework.Email.Fuzz;
 using Meziantou.Framework.Email.Internals.Cfb;
 
 namespace Meziantou.Framework.Email.Tests;
@@ -198,6 +199,51 @@ public sealed class MsgFileTests
         var embedded = item.Attachments[0].GetEmbeddedMessage()!.Attachments[0].GetEmbeddedMessage()!.Attachments[0].GetEmbeddedMessage()!;
         Assert.Equal("3", embedded.Subject);
         Assert.Throws<EmailResourceLimitException>(() => embedded.Attachments[0].GetEmbeddedMessage());
+    }
+
+    [Fact]
+    public void EmbeddedMessages_CountLimit()
+    {
+        var message = new MapiMessageBuilder { Subject = "outer" };
+        for (var i = 0; i < 3; i++)
+        {
+            var child = new MapiMessageBuilder { Subject = "child" };
+            child.Attachments.Add(MapiAttachmentBuilder.FromMessage(new MapiMessageBuilder { Subject = "inner" }));
+            message.Attachments.Add(MapiAttachmentBuilder.FromMessage(child));
+        }
+
+        // 3 messages that each have a message. A message that is read again is not counted again.
+        var bytes = MsgFile.ToByteArray(message);
+        var item = MsgFile.Load(bytes, new PstReadOptions { MaxEmbeddedMessageCount = 6 });
+        Assert.HasCount(3, MapiMessageBuilder.FromMessage(item).Attachments);
+        Assert.HasCount(3, MapiMessageBuilder.FromMessage(item).Attachments);
+        Assert.HasCount(3, EmailMessage.FromMapi(item).Attachments);
+
+        item = MsgFile.Load(bytes, new PstReadOptions { MaxEmbeddedMessageCount = 5 });
+        Assert.Throws<EmailResourceLimitException>(() => MapiMessageBuilder.FromMessage(item));
+    }
+
+    [Fact]
+    public void CompoundFile_StoragesWithTheSameChildren_Throws()
+    {
+        // 2^30 messages in a small file
+        var item = MsgFile.Load(MalformedFiles.MsgWithSharedStorages(30));
+        Assert.Throws<InvalidEmailDataException>(() => MapiMessageBuilder.FromMessage(item));
+
+        item = MsgFile.Load(MalformedFiles.MsgWithSharedStorages(30));
+        Assert.Throws<InvalidEmailDataException>(() => EmailMessage.FromMapi(item));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NamedProperties_SharedNames(bool overlap)
+    {
+        // The names of the 7,000 entries would need 100 MB when each one is decoded
+        var bytes = MalformedFiles.MsgWithSharedNames(count: 7000, nameLength: 4000, overlap);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("a", MsgFile.Load(bytes).Subject);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
     }
 
     [Fact]

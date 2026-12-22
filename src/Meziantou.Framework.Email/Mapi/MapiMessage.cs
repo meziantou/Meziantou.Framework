@@ -35,6 +35,9 @@ public class MapiMessage
 
     internal int EmbeddingDepth { get; }
 
+    /// <summary>Gets the counter of the embedded messages of the item, which its embedded messages share.</summary>
+    internal EmbeddedMessageCounter EmbeddedMessageCounter { get; set; } = new();
+
     /// <summary>Gets the identifier of the node of the item in the Outlook data file. For an embedded message, it is the identifier of a subnode of its attachment. It is 0 for an item that is not in an Outlook data file, such as the message of an .msg file.</summary>
     public uint NodeId => Source.NodeId;
 
@@ -181,7 +184,7 @@ public class MapiMessage
             return property?.Value switch
             {
                 string value => value,
-                byte[] bytes => DecodeHtml(bytes),
+                byte[] bytes => DecodeHtml(bytes, Properties.GetInt32(PropertyIds.InternetCodepage)),
                 _ => null,
             };
         }
@@ -234,6 +237,13 @@ public class MapiMessage
     /// <summary>Returns the subject.</summary>
     /// <returns>The subject.</returns>
     public override string ToString() => Subject ?? "";
+
+    /// <summary>Decodes an HTML body with its code page (PidTagInternetCodepage), or UTF-8.</summary>
+    internal static string DecodeHtml(byte[] bytes, int? internetCodePage)
+    {
+        var encoding = internetCodePage is int codePage and > 0 and < 65536 ? PstContext.GetEncoding(codePage) : Encoding.UTF8;
+        return encoding.GetString(bytes).TrimEnd('\0');
+    }
 
     internal static void CheckDepth(PstReadOptions options, int embeddingDepth)
     {
@@ -291,11 +301,6 @@ public class MapiMessage
             || (messageClass.Length > expected.Length && messageClass[expected.Length] == '.' && messageClass.StartsWith(expected, StringComparison.OrdinalIgnoreCase));
     }
 
-    private string DecodeHtml(byte[] bytes)
-    {
-        var encoding = Properties.GetInt32(PropertyIds.InternetCodepage) is int codePage and > 0 and < 65536 ? PstContext.GetEncoding(codePage) : Encoding.UTF8;
-        return encoding.GetString(bytes).TrimEnd('\0');
-    }
 
     private string? DecapsulateRtf(RtfEncapsulationFormat format)
     {

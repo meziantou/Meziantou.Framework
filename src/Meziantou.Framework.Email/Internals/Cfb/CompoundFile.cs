@@ -12,15 +12,20 @@ internal sealed class CompoundFile
     public const uint MaxRegularSector = 0xFFFFFFFA;
     public const uint NoStream = 0xFFFFFFFF;
 
+    /// <summary>The size under which a stream is in the mini stream.</summary>
+    public const uint MiniStreamCutoff = 4096;
+
     public static ReadOnlySpan<byte> Signature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
     private readonly ReadOnlyMemory<byte> _data;
     private readonly int _sectorSize;
     private readonly int _miniSectorSize;
-    private readonly uint _miniStreamCutoff;
     private readonly uint[] _fat;
     private readonly uint[] _miniFat;
     private readonly List<CfbEntry> _entries = [];
+
+    /// <summary>The storage that contains each entry, for the storages whose children are read.</summary>
+    private readonly Dictionary<int, int> _parents = [];
     private readonly long _maxStreamSize;
     private byte[]? _miniStream;
 
@@ -44,7 +49,14 @@ internal sealed class CompoundFile
 
         _sectorSize = 1 << sectorShift;
         _miniSectorSize = 1 << miniSectorShift;
-        _miniStreamCutoff = BinaryPrimitives.ReadUInt32LittleEndian(header[56..]);
+
+        // [MS-CFB] 2.2: this field must be 4,096
+        var miniStreamCutoff = BinaryPrimitives.ReadUInt32LittleEndian(header[56..]);
+        if (miniStreamCutoff != MiniStreamCutoff)
+        {
+            throw new InvalidEmailDataException($"The compound file has an invalid mini stream cutoff ({miniStreamCutoff}).");
+        }
+
         var fatSectorCount = BinaryPrimitives.ReadUInt32LittleEndian(header[44..]);
         var firstDirectorySector = BinaryPrimitives.ReadUInt32LittleEndian(header[48..]);
         var firstMiniFatSector = BinaryPrimitives.ReadUInt32LittleEndian(header[60..]);
@@ -134,7 +146,7 @@ internal sealed class CompoundFile
             throw new EmailResourceLimitException($"The stream '{entry.Name}' is larger than the limit of {_maxStreamSize} bytes.");
         }
 
-        if (entry.Size < _miniStreamCutoff)
+        if (entry.Size < MiniStreamCutoff)
         {
             _miniStream ??= ReadChain(Root.StartSector, Root.Size);
             return ReadMiniChain(entry.StartSector, entry.Size);
@@ -166,6 +178,12 @@ internal sealed class CompoundFile
             var entry = _entries[id];
             if (entry.Type is CfbEntryType.Storage or CfbEntryType.Stream)
             {
+                // A compound file is a tree: with an entry in several storages, a small file can have billions of objects
+                if (!_parents.TryAdd(id, storage.Id) && _parents[id] != storage.Id)
+                {
+                    throw new InvalidEmailDataException($"The entry '{entry.Name}' of the compound file is in several storages.");
+                }
+
                 result.TryAdd(entry.Name, entry);
             }
 
@@ -262,6 +280,11 @@ internal sealed class CompoundFile
     private byte[] ReadMiniChain(uint start, long size)
     {
         var miniStream = _miniStream!;
+        if (size > miniStream.Length)
+        {
+            throw new InvalidEmailDataException("A stream of the compound file is larger than the mini stream.");
+        }
+
         var result = new byte[size];
         var position = 0;
         var sector = start;

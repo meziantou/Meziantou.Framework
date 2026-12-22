@@ -1,3 +1,5 @@
+using Meziantou.Framework.Email.Fuzz;
+
 namespace Meziantou.Framework.Email.Tests;
 
 /// <summary>Converts the mailboxes of TestData between Outlook data files, folders of mbox files and Maildir folders.</summary>
@@ -235,6 +237,22 @@ public sealed class MailboxConverterTests : IDisposable
         MailboxConverter.Convert(root.FullPath, msg, MailboxFormat.Msg);
         Assert.Equal([("Read", true), ("Unread", false)], Directory.EnumerateFiles(Path.Combine(msg, "Inbox")).Select(path => MsgFile.Load(path)).Select(item => (item.Subject!, item.IsRead)).OrderBy(pair => pair.Item1, StringComparer.Ordinal));
         Assert.Equal("Archived", MsgFile.Load(Path.Combine(msg, "Archive", "2026", "Archived.msg")).Subject);
+    }
+
+    [Theory]
+    [InlineData(MailboxFormat.Pst)]
+    [InlineData(MailboxFormat.Mbox)]
+    [InlineData(MailboxFormat.Maildir)]
+    [InlineData(MailboxFormat.Eml)]
+    [InlineData(MailboxFormat.Msg)]
+    public void Pst_WithCyclicFolders(MailboxFormat format)
+    {
+        // The folder A/B has the subfolders of the parent of A: each folder is converted once
+        var pstPath = Path.Combine(_directory, "cyclic.pst");
+        File.WriteAllBytes(pstPath, MalformedFiles.PstWithCyclicFolders());
+        var result = MailboxConverter.Convert(pstPath, Path.Combine(_directory, format is MailboxFormat.Pst ? "copy.pst" : "copy"), format);
+        Assert.Equal(1, result.MessageCount);
+        Assert.Empty(result.Errors);
     }
 
     [Fact]

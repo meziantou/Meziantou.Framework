@@ -8,11 +8,11 @@ namespace Meziantou.Framework.Email.Storage;
 /// <summary>The message store of an Outlook data file: its display name, its properties and its special folders.</summary>
 public sealed class PstStore
 {
-    private readonly PstFile _file;
+    private readonly int _maxFolderDepth;
 
     internal PstStore(PstFile file)
     {
-        _file = file;
+        _maxFolderDepth = file.Reader.Options.MaxFolderDepth;
         var node = file.Reader.GetNode(Nids.MessageStore) ?? throw new InvalidEmailDataException("The file has no message store (node 0x21).");
         var pc = new PropertyContext(node);
         Properties = new MapiPropertyCollection(new PstPropertySource(file.Context, pc.Heap, node), pc.Properties);
@@ -52,32 +52,22 @@ public sealed class PstStore
         }
 
         var nid = BinaryPrimitives.ReadUInt32LittleEndian(entryId.AsSpan(20));
-        return FindFolder(RootFolder, nid, depth: 0, []);
-    }
 
-    private PstFolder? FindFolder(PstFolder folder, uint nid, int depth, HashSet<uint> visited)
-    {
-        if (!visited.Add(folder.NodeId))
+        // The folder objects are created through their parent, so that each one knows its parent. The special folders are near the root folder.
+        var pending = new Queue<PstFolder>([RootFolder]);
+        while (pending.TryDequeue(out var folder))
         {
-            return null;
-        }
-
-        if (folder.NodeId == nid)
-        {
-            return folder;
-        }
-
-        // The folder objects are created through their parent, so that each one knows its parent
-        if (depth > _file.Context.Options.MaxTreeDepth)
-        {
-            return null;
-        }
-
-        foreach (var child in folder.Folders)
-        {
-            if (FindFolder(child, nid, depth + 1, visited) is { } found)
+            if (folder.NodeId == nid)
             {
-                return found;
+                return folder;
+            }
+
+            if (folder.Depth < _maxFolderDepth)
+            {
+                foreach (var child in folder.Folders)
+                {
+                    pending.Enqueue(child);
+                }
             }
         }
 

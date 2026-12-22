@@ -1,8 +1,21 @@
+using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
+
 namespace Meziantou.Framework.Language.Ini;
 
 /// <summary>Builds a new tree by visiting an old one and returning replacements.</summary>
 public class IniSyntaxRewriter : IniSyntaxVisitor<SyntaxNode?>
 {
+    /// <exception cref="InsufficientExecutionStackException">The document is nested too deeply to rewrite.</exception>
+    public override SyntaxNode? Visit(IniSyntaxNode? node)
+    {
+        // The rewrite recurses, and a tree can nest deeper than the stack holds: this throws an exception that can be caught
+        // rather than overflowing the stack.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+
+        return base.Visit(node);
+    }
+
     public override SyntaxNode? VisitIniDocument(IniDocumentSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -64,29 +77,11 @@ public class IniSyntaxRewriter : IniSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : IniSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            // A rewrite that returns a node of another kind is a bug in the rewriter, not a request to remove the node.
-            var visited = (TNode?)Visit(list[i]);
-            if (rewritten is null && (visited is null || ReferenceEquals(visited, list[i])))
-            {
-                if (visited is not null)
-                    continue;
-            }
-
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
+        => SyntaxListRewriter.VisitList(list, Visit);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {

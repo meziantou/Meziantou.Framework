@@ -382,4 +382,80 @@ public sealed class ShellEditingTests
         var built = SyntaxFactory.CmdSetStatement(SyntaxFactory.Token(SyntaxKind.KeywordToken, "set"), default, SyntaxFactory.Token(SyntaxKind.VariableNameToken, "x"), SyntaxFactory.Token(SyntaxKind.EqualsToken, "="), null);
         Assert.Empty(built.Redirections);
     }
+
+    /// <summary>
+    /// The separators of a statement list do not all mean the same, so the one written for a new statement only separates.
+    /// </summary>
+    [Theory]
+    [InlineData("a & b", 1, "a & b;c")]
+    [InlineData("a & b", 0, "a &c; b")]
+    [InlineData("a &", 0, "a &c;")]
+    [InlineData("a; b", 1, "a; b;c")]
+    [InlineData("a\nb", 0, "a;c\nb")]
+    [InlineData("a\nb\n", 1, "a\nb;c\n")]
+    [InlineData("a # comment\nb", 0, "a;c # comment\nb")]
+    [InlineData("cat <<E\nx\nE\n", 1, "cat <<E\nx\nE\nc")]
+    [InlineData("cat <<E\nx\nE", 1, "cat <<E\nx\nE\nc")]
+    [InlineData("cat <<E\nx\nE\nb", 1, "cat <<E\nx\nE\nc;b")]
+    [InlineData("cat <<E\nx\nE\n", 0, "cat <<E;c\nx\nE\n")]
+    public void InsertingAPosixStatementSeparatesItOnly(string text, int index, string expected)
+        => AssertInsertAfter(text, index, expected, ShellDialect.Bash);
+
+    [Theory]
+    [InlineData("a & b", 1, "a & b &c")]
+    [InlineData("a\r\nb", 1, "a\r\nb&c")]
+    [InlineData("a\r\nb", 0, "a&c\r\nb")]
+    [InlineData(":label", 0, ":label\r\nc")]
+    [InlineData("if exist x (a)", 0, "if exist x (a)\r\nc")]
+    [InlineData("for %%i in (1 2) do (a)", 0, "for %%i in (1 2) do (a)\r\nc")]
+    public void InsertingACmdStatementUsesAnAmpersandOrALine(string text, int index, string expected)
+        => AssertInsertAfter(text, index, expected, ShellDialect.Cmd);
+
+    [Fact]
+    public void AddingToADetachedStatementListDoesNotCopyAnAmpersand()
+    {
+        var statements = ShellSyntaxTree.ParseText("a & b", ShellDialect.Bash).GetRoot().Statements.Statements;
+        var detached = new SeparatedSyntaxList<ShellStatementSyntax>(new SyntaxNodeOrTokenList(statements.GetWithSeparators()));
+
+        Assert.Equal("a & b\nc", detached.Add(SyntaxFactory.Command(ShellDialect.Bash, "c")).ToFullString());
+    }
+
+    private static void AssertInsertAfter(string text, int index, string expected, ShellDialect dialect)
+    {
+        var tree = ShellSyntaxTree.ParseText(text, dialect);
+        var statements = tree.GetRoot().Statements.Statements;
+        var added = SyntaxFactory.Command(dialect, "c");
+
+        var updated = tree.GetRoot().InsertNodesAfter(statements[index], [added]).ToFullString();
+
+        Assert.Equal(expected, updated);
+        Assert.Equal(expected.TrimEnd(';'), statements.Insert(index + 1, added).ToFullString() + tree.GetRoot().EndOfFileToken.ToFullString());
+        Assert.Equal(statements.Count + 1, ShellSyntaxTree.ParseText(updated, dialect).GetRoot().Statements.Statements.Count);
+    }
+
+    [Fact]
+    public void Rewriter_NullRemovesAStatementWithItsSeparator()
+    {
+        var tree = ShellSyntaxTree.ParseText("a; evil b; c -x d | evil", ShellDialect.Bash);
+
+        Assert.Equal("a; c -x d", new CommandRemover("evil").Visit(tree.GetRoot())?.ToFullString());
+    }
+
+    [Fact]
+    public void Rewriter_ThrowsRatherThanOverflowingTheStack()
+    {
+        var root = ShellSyntaxTree.ParseText("echo $((1" + string.Concat(Enumerable.Repeat("+1", 20_000)) + "))", ShellDialect.Bash).GetRoot();
+        Exception? exception = null;
+
+        var thread = new Thread(() => exception = Record.Exception(() => new CommandRemover("evil").Visit(root)), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InsufficientExecutionStackException>(exception);
+    }
+
+    private sealed class CommandRemover(string name) : ShellSyntaxRewriter
+    {
+        public override SyntaxNode? VisitCommand(ShellCommandSyntax node) => node.NameValue == name ? null : base.VisitCommand(node);
+    }
 }

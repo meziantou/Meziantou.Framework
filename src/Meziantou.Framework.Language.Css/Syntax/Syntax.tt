@@ -155,6 +155,16 @@ internal sealed partial class <#= node.Name #> : <#= node.Base #>
     };
 <# } #>
 
+<# if (Array.Exists(node.Slots, slot => slot.Kind is "n" or "n?" or "l" or "s")) { #>
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+<# for (var i = 0; i < node.Slots.Length; i++) { if (node.Slots[i].Kind is "n" or "n?" or "l" or "s") { #>
+        <#= i #> => child is <#= node.Slots[i].Type #>,
+<# } } #>
+        _ => false,
+    };
+
+<# } #>
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new <#= node.Name #>(<#= GreenArguments(node, "diagnostics, GetAnnotations()") #>);
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new <#= node.Name #>(<#= GreenArguments(node, "GetDiagnostics(), annotations") #>);

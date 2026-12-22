@@ -56,6 +56,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     }
 
     internal override bool IsListSlot(int index) => index is 0;
+    internal override bool CanContain(int index, GreenNode child) => index is 0 && child is IniEntrySyntax;
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new IniDocumentSyntax(_entries, _endOfFileToken, Options, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new IniDocumentSyntax(_entries, _endOfFileToken, Options, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Ini.IniDocumentSyntax(this, parent, position);

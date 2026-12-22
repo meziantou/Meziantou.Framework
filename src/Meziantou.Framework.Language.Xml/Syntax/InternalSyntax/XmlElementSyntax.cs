@@ -37,6 +37,7 @@ internal sealed class XmlElementSyntax : XmlNodeSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new XmlElementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+    internal override bool CanContain(int index, GreenNode child) => (index is 0 && child is XmlElementStartTagSyntax) || (index is 1 && child is XmlNodeSyntax) || (index is 2 && child is XmlElementEndTagSyntax);
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new XmlElementSyntax(_startTag, _content, _endTag, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new XmlElementSyntax(_startTag, _content, _endTag, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Xml.XmlElementSyntax(this, parent, position);

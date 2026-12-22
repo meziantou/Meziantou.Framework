@@ -1367,7 +1367,7 @@ key without separator
     {
         var root = IniSyntaxTree.ParseText("a=1\nb=2\n").GetRoot();
 
-        Assert.Throws<InvalidCastException>(() => new ReplaceWithDocumentRewriter().Visit(root));
+        Assert.Throws<InvalidOperationException>(() => new ReplaceWithDocumentRewriter().Visit(root));
     }
 
     [Fact]

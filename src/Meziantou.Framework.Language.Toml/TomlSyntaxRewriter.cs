@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
 
 namespace Meziantou.Framework.Language.Toml;
 
@@ -172,30 +173,11 @@ public class TomlSyntaxRewriter : TomlSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
-    /// <summary>Rewrites each node of a list, dropping the ones the rewrite returns <see langword="null"/> for.</summary>
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
     /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : TomlSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var visited = VisitListElement(list[i]);
-            if (rewritten is null && (visited is null || ReferenceEquals(visited, list[i])))
-            {
-                if (visited is not null)
-                    continue;
-            }
-
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
+        => SyntaxListRewriter.VisitList(list, Visit);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {
@@ -221,55 +203,5 @@ public class TomlSyntaxRewriter : TomlSyntaxVisitor<SyntaxNode?>
     /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SeparatedSyntaxList<TNode> VisitList<TNode>(SeparatedSyntaxList<TNode> list)
         where TNode : TomlSyntaxNode
-    {
-        var withSeparators = list.GetWithSeparators();
-        List<SyntaxNodeOrToken>? rewritten = null;
-        var skipNextSeparator = false;
-        for (var i = 0; i < withSeparators.Count; i++)
-        {
-            var item = withSeparators[i];
-            if (item.AsNode(out var node))
-            {
-                var visited = VisitListElement((TNode)node);
-                if (visited is null)
-                {
-                    rewritten ??= [.. withSeparators.Take(i)];
-                    if (i + 1 < withSeparators.Count)
-                    {
-                        skipNextSeparator = true;
-                    }
-                    else if (rewritten.Count > 0)
-                    {
-                        // The last element has no separator after it, so the one before it goes.
-                        rewritten.RemoveAt(rewritten.Count - 1);
-                    }
-
-                    continue;
-                }
-
-                if (rewritten is null && ReferenceEquals(visited, node))
-                    continue;
-
-                rewritten ??= [.. withSeparators.Take(i)];
-                rewritten.Add(visited);
-            }
-            else
-            {
-                if (skipNextSeparator)
-                {
-                    skipNextSeparator = false;
-                    continue;
-                }
-
-                var visited = VisitToken(item.AsToken());
-                if (rewritten is null && visited == item.AsToken())
-                    continue;
-
-                rewritten ??= [.. withSeparators.Take(i)];
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(rewritten));
-    }
+        => SyntaxListRewriter.VisitList(list, Visit, VisitToken);
 }

@@ -261,7 +261,7 @@ Assert.Empty(tree.GetDiagnostics());
 
 `MaxRecursionDepth` bounds how deeply the parser descends. Input that nests beyond it reports `SHELL0100` and keeps the remainder as skipped text, so deeply nested input cannot overflow the stack.
 
-The depth limit bounds nesting, not length. An operator or member chain such as `$x.a.b.c...` is built by a loop rather than by recursion, so it is accepted at any length and produces a tree as deep as the chain is long. Building, walking, and editing such a tree uses no recursion either.
+The depth limit bounds nesting, not length. An operator or member chain such as `$x.a.b.c...` is built by a loop rather than by recursion, so it is accepted at any length and produces a tree as deep as the chain is long. Building it, enumerating its nodes, and editing it use no recursion either. `ShellSyntaxWalker` and `ShellSyntaxRewriter` recurse: on a chain that is too long for the stack, they throw an `InsufficientExecutionStackException`, which can be caught.
 
 ## Coming from version 2
 

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
 
 namespace Meziantou.Framework.Language.Css;
 
@@ -65,54 +66,21 @@ public partial class CssSyntaxRewriter : CssSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : CssSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var visited = Visit(list[i]) as TNode;
-            if (rewritten is null && visited is not null && ReferenceEquals(visited, list[i]))
-                continue;
+        => SyntaxListRewriter.VisitList(list, Visit);
 
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
-
-    /// <summary>Rewrites the elements of a separated list, keeping its separators in place.</summary>
+    /// <summary>Rewrites the elements of a separated list and its separators.</summary>
+    /// <remarks>
+    /// An element the rewrite returns <see langword="null"/> for is removed, together with the separator after it, or
+    /// the one before it when it is the last element, and the trivia they hold.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SeparatedSyntaxList<TNode> VisitList<TNode>(SeparatedSyntaxList<TNode> list)
         where TNode : CssSyntaxNode
-    {
-        var withSeparators = list.GetWithSeparators();
-        List<SyntaxNodeOrToken>? rewritten = null;
-        for (var i = 0; i < withSeparators.Count; i++)
-        {
-            var item = withSeparators[i];
-            SyntaxNodeOrToken visited;
-            if (item.AsNode(out var node))
-            {
-                visited = Visit((CssSyntaxNode)node) ?? node;
-            }
-            else
-            {
-                visited = VisitToken(item.AsToken());
-            }
-
-            if (rewritten is null && visited == item)
-                continue;
-
-            rewritten ??= [.. withSeparators.Take(i)];
-            rewritten.Add(visited);
-        }
-
-        return rewritten is null ? list : new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(rewritten));
-    }
+        => SyntaxListRewriter.VisitList(list, Visit, VisitToken);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {

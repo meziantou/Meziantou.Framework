@@ -38,6 +38,12 @@ internal sealed partial class CmdCallStatementSyntax : ShellStatementSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdCallStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdCallStatementSyntax(_callKeyword, _target, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CmdCallStatementSyntax(_callKeyword, _target, GetDiagnostics(), annotations);
@@ -73,6 +79,12 @@ internal sealed partial class CmdElseClauseSyntax : ShellSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdElseClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdElseClauseSyntax(_elseKeyword, _body, diagnostics, GetAnnotations());
 
@@ -143,6 +155,14 @@ internal sealed partial class CmdForStatementSyntax : ShellStatementSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdForStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), RequiredSlot(slots[4]), RequiredSlot(slots[5]), slots[6], RequiredSlot(slots[7]), RequiredSlot(slots[8]), RequiredSlot(slots[9]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 2 or 6;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellWordSyntax,
+        6 => child is ShellWordSyntax,
+        9 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdForStatementSyntax(_forKeyword, _switchToken, _switchArguments, _variableToken, _inKeyword, _openParenToken, _items, _closeParenToken, _doKeyword, _body, diagnostics, GetAnnotations());
 
@@ -232,6 +252,14 @@ internal sealed partial class CmdIfStatementSyntax : ShellStatementSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdIfStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), RequiredSlot(slots[4]), slots[5], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellExpressionSyntax,
+        4 => child is ShellStatementSyntax,
+        5 => child is CmdElseClauseSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdIfStatementSyntax(_ifKeyword, _caseInsensitiveToken, _notKeyword, _condition, _body, _elseClause, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CmdIfStatementSyntax(_ifKeyword, _caseInsensitiveToken, _notKeyword, _condition, _body, _elseClause, GetDiagnostics(), annotations);
@@ -314,6 +342,13 @@ internal sealed partial class CmdParenthesizedBlockSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 3;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        3 => child is ShellRedirectionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdParenthesizedBlockSyntax(_openParenToken, _statements, _closeParenToken, _redirections, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new CmdParenthesizedBlockSyntax(_openParenToken, _statements, _closeParenToken, _redirections, GetDiagnostics(), annotations);
@@ -367,6 +402,13 @@ internal sealed partial class CmdSetStatementSyntax : ShellStatementSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new CmdSetStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], slots[3], slots[4], slots[5], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 5;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        4 => child is ShellWordSyntax,
+        5 => child is ShellRedirectionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new CmdSetStatementSyntax(_setKeyword, _switchToken, _nameToken, _equalsToken, _value, _redirections, diagnostics, GetAnnotations());
 
@@ -448,6 +490,12 @@ internal sealed partial class PosixArithmeticExpansionSyntax : ShellWordPartSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixArithmeticExpansionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixArithmeticExpansionSyntax(_openToken, _expression, _closeToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixArithmeticExpansionSyntax(_openToken, _expression, _closeToken, GetDiagnostics(), annotations);
@@ -497,6 +545,12 @@ internal sealed partial class PosixArrayAssignmentSyntax : ShellSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixArrayAssignmentSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 3;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellWordSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixArrayAssignmentSyntax(_nameToken, _equalsToken, _openParenToken, _elements, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -556,6 +610,13 @@ internal sealed partial class PosixCaseClauseSyntax : ShellSyntaxNode
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordSyntax,
+        3 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseClauseSyntax(_openParenToken, _patterns, _closeParenToken, _body, _terminatorToken, GetDiagnostics(), annotations);
@@ -610,6 +671,13 @@ internal sealed partial class PosixCaseStatementSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 4;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordSyntax,
+        4 => child is PosixCaseClauseSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _clauses, _esacKeyword, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCaseStatementSyntax(_caseKeyword, _subject, _subjectTerminatorToken, _inKeyword, _clauses, _esacKeyword, GetDiagnostics(), annotations);
@@ -650,6 +718,12 @@ internal sealed partial class PosixCompoundStatementSyntax : ShellStatementSynta
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixCompoundStatementSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixCompoundStatementSyntax(Kind, _openToken, _statements, _closeToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixCompoundStatementSyntax(Kind, _openToken, _statements, _closeToken, GetDiagnostics(), annotations);
@@ -689,6 +763,12 @@ internal sealed partial class PosixDelimitedExpressionStatementSyntax : ShellSta
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixDelimitedExpressionStatementSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixDelimitedExpressionStatementSyntax(Kind, _openToken, _expression, _closeToken, diagnostics, GetAnnotations());
 
@@ -734,6 +814,13 @@ internal sealed partial class PosixElifClauseSyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixElifClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        3 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixElifClauseSyntax(_elifKeyword, _condition, _thenKeyword, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixElifClauseSyntax(_elifKeyword, _condition, _thenKeyword, _body, GetDiagnostics(), annotations);
@@ -769,6 +856,12 @@ internal sealed partial class PosixElseClauseSyntax : ShellSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixElseClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixElseClauseSyntax(_elseKeyword, _body, diagnostics, GetAnnotations());
 
@@ -836,6 +929,13 @@ internal sealed partial class PosixForStatementSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 2 or 4;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        4 => child is ShellWordSyntax,
+        7 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _doKeyword, _body, _doneKeyword, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixForStatementSyntax(Kind, _keyword, _variableToken, _additionalVariableTokens, _inKeyword, _items, _listTerminatorToken, _doKeyword, _body, _doneKeyword, GetDiagnostics(), annotations);
@@ -883,6 +983,12 @@ internal sealed partial class PosixFunctionDefinitionSyntax : ShellStatementSynt
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixFunctionDefinitionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        4 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixFunctionDefinitionSyntax(_functionKeyword, _nameToken, _openParenToken, _closeParenToken, _body, diagnostics, GetAnnotations());
 
@@ -978,6 +1084,15 @@ internal sealed partial class PosixIfStatementSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 4;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        3 => child is ShellStatementListSyntax,
+        4 => child is PosixElifClauseSyntax,
+        5 => child is PosixElseClauseSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixIfStatementSyntax(_ifKeyword, _condition, _thenKeyword, _body, _elifClauses, _elseClause, _fiKeyword, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixIfStatementSyntax(_ifKeyword, _condition, _thenKeyword, _body, _elifClauses, _elseClause, _fiKeyword, GetDiagnostics(), annotations);
@@ -1017,6 +1132,12 @@ internal sealed partial class PosixPrefixedStatementSyntax : ShellStatementSynta
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixPrefixedStatementSyntax(Kind, RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixPrefixedStatementSyntax(Kind, _keyword, _nameToken, _statement, diagnostics, GetAnnotations());
 
@@ -1058,6 +1179,12 @@ internal sealed partial class PosixProcessSubstitutionSyntax : ShellWordPartSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixProcessSubstitutionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixProcessSubstitutionSyntax(_openToken, _statements, _closeToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixProcessSubstitutionSyntax(_openToken, _statements, _closeToken, GetDiagnostics(), annotations);
@@ -1095,6 +1222,13 @@ internal sealed partial class PosixRedirectedStatementSyntax : ShellStatementSyn
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixRedirectedStatementSyntax(RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellStatementSyntax,
+        1 => child is ShellRedirectionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixRedirectedStatementSyntax(_statement, _redirections, diagnostics, GetAnnotations());
 
@@ -1144,6 +1278,13 @@ internal sealed partial class PosixWhileStatementSyntax : ShellStatementSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PosixWhileStatementSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        3 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PosixWhileStatementSyntax(Kind, _keyword, _condition, _doKeyword, _body, _doneKeyword, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PosixWhileStatementSyntax(Kind, _keyword, _condition, _doKeyword, _body, _doneKeyword, GetDiagnostics(), annotations);
@@ -1186,6 +1327,12 @@ internal sealed partial class PowerShellArrayLiteralSyntax : ShellExpressionSynt
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellArrayLiteralSyntax(_elements, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellArrayLiteralSyntax(_elements, GetDiagnostics(), annotations);
@@ -1225,6 +1372,13 @@ internal sealed partial class PowerShellAssignmentExpressionSyntax : ShellExpres
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellAssignmentExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellAssignmentExpressionSyntax(_target, _operatorToken, _value, diagnostics, GetAnnotations());
 
@@ -1288,6 +1442,12 @@ internal sealed partial class PowerShellAttributeSyntax : ShellSyntaxNode
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellAttributeSyntax(_openBracketToken, _nameToken, _openParenToken, _arguments, _closeParenToken, _closeBracketToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellAttributeSyntax(_openBracketToken, _nameToken, _openParenToken, _arguments, _closeParenToken, _closeBracketToken, GetDiagnostics(), annotations);
@@ -1328,6 +1488,13 @@ internal sealed partial class PowerShellBinaryExpressionSyntax : ShellExpression
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellBinaryExpressionSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellBinaryExpressionSyntax(Kind, _left, _operatorToken, _right, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellBinaryExpressionSyntax(Kind, _left, _operatorToken, _right, GetDiagnostics(), annotations);
@@ -1363,6 +1530,13 @@ internal sealed partial class PowerShellCastExpressionSyntax : ShellExpressionSy
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellCastExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is PowerShellTypeLiteralSyntax,
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellCastExpressionSyntax(_type, _operand, diagnostics, GetAnnotations());
 
@@ -1414,6 +1588,13 @@ internal sealed partial class PowerShellCatchClauseSyntax : ShellSyntaxNode
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellTypeLiteralSyntax,
+        2 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellCatchClauseSyntax(_catchKeyword, _typeFilters, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellCatchClauseSyntax(_catchKeyword, _typeFilters, _body, GetDiagnostics(), annotations);
@@ -1459,6 +1640,12 @@ internal sealed partial class PowerShellDataStatementSyntax : ShellStatementSynt
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellDataStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 2;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellDataStatementSyntax(_dataKeyword, _nameToken, _parameterTokens, _body, diagnostics, GetAnnotations());
 
@@ -1512,6 +1699,13 @@ internal sealed partial class PowerShellDoStatementSyntax : ShellStatementSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellDoStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), RequiredSlot(slots[5]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellScriptBlockSyntax,
+        4 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellDoStatementSyntax(_doKeyword, _body, _conditionKeyword, _openParenToken, _condition, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellDoStatementSyntax(_doKeyword, _body, _conditionKeyword, _openParenToken, _condition, _closeParenToken, GetDiagnostics(), annotations);
@@ -1547,6 +1741,12 @@ internal sealed partial class PowerShellElseClauseSyntax : ShellSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellElseClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellElseClauseSyntax(_elseKeyword, _body, diagnostics, GetAnnotations());
 
@@ -1596,6 +1796,13 @@ internal sealed partial class PowerShellElseIfClauseSyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellElseIfClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellStatementListSyntax,
+        4 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellElseIfClauseSyntax(_elseIfKeyword, _openParenToken, _condition, _closeParenToken, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellElseIfClauseSyntax(_elseIfKeyword, _openParenToken, _condition, _closeParenToken, _body, GetDiagnostics(), annotations);
@@ -1638,6 +1845,12 @@ internal sealed partial class PowerShellExpandableStringSyntax : ShellExpression
 
     internal override bool IsListSlot(int index) => index is 1;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellSyntaxNode,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellExpandableStringSyntax(Kind, _openToken, _parts, _closeToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellExpandableStringSyntax(Kind, _openToken, _parts, _closeToken, GetDiagnostics(), annotations);
@@ -1676,6 +1889,13 @@ internal sealed partial class PowerShellExpressionStatementSyntax : ShellStateme
 
     internal override bool IsListSlot(int index) => index is 1;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellSyntaxNode,
+        1 => child is ShellRedirectionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellExpressionStatementSyntax(_expression, _redirections, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellExpressionStatementSyntax(_expression, _redirections, GetDiagnostics(), annotations);
@@ -1712,6 +1932,12 @@ internal sealed partial class PowerShellFinallyClauseSyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellFinallyClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellFinallyClauseSyntax(_finallyKeyword, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellFinallyClauseSyntax(_finallyKeyword, _body, GetDiagnostics(), annotations);
@@ -1747,6 +1973,12 @@ internal sealed partial class PowerShellFlowStatementSyntax : ShellStatementSynt
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellFlowStatementSyntax(Kind, RequiredSlot(slots[0]), slots[1], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellFlowStatementSyntax(Kind, _keyword, _value, diagnostics, GetAnnotations());
 
@@ -1803,6 +2035,14 @@ internal sealed partial class PowerShellForEachStatementSyntax : ShellStatementS
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellForEachStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), RequiredSlot(slots[5]), RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellExpressionSyntax,
+        4 => child is ShellSyntaxNode,
+        6 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellForEachStatementSyntax(_forEachKeyword, _openParenToken, _variable, _inKeyword, _collection, _closeParenToken, _body, diagnostics, GetAnnotations());
 
@@ -1868,6 +2108,15 @@ internal sealed partial class PowerShellForStatementSyntax : ShellStatementSynta
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellForStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], slots[4], slots[5], slots[6], RequiredSlot(slots[7]), RequiredSlot(slots[8]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellSyntaxNode,
+        4 => child is ShellSyntaxNode,
+        6 => child is ShellSyntaxNode,
+        8 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellForStatementSyntax(_forKeyword, _openParenToken, _initializer, _firstSemicolonToken, _condition, _secondSemicolonToken, _iterator, _closeParenToken, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellForStatementSyntax(_forKeyword, _openParenToken, _initializer, _firstSemicolonToken, _condition, _secondSemicolonToken, _iterator, _closeParenToken, _body, GetDiagnostics(), annotations);
@@ -1930,6 +2179,13 @@ internal sealed partial class PowerShellFunctionDefinitionSyntax : ShellStatemen
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is PowerShellParameterSyntax,
+        5 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellFunctionDefinitionSyntax(Kind, _keyword, _nameToken, _openParenToken, _parameters, _closeParenToken, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellFunctionDefinitionSyntax(Kind, _keyword, _nameToken, _openParenToken, _parameters, _closeParenToken, _body, GetDiagnostics(), annotations);
@@ -1974,6 +2230,13 @@ internal sealed partial class PowerShellHashEntrySyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellHashEntrySyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellSyntaxNode,
+        2 => child is ShellSyntaxNode,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellHashEntrySyntax(_key, _equalsToken, _value, _separatorToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellHashEntrySyntax(_key, _equalsToken, _value, _separatorToken, GetDiagnostics(), annotations);
@@ -2015,6 +2278,12 @@ internal sealed partial class PowerShellHashLiteralSyntax : ShellExpressionSynta
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellHashLiteralSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellHashEntrySyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellHashLiteralSyntax(_openToken, _entries, _closeBraceToken, diagnostics, GetAnnotations());
 
@@ -2074,6 +2343,15 @@ internal sealed partial class PowerShellIfStatementSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 5;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellStatementListSyntax,
+        4 => child is PowerShellScriptBlockSyntax,
+        5 => child is PowerShellElseIfClauseSyntax,
+        6 => child is PowerShellElseClauseSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellIfStatementSyntax(_ifKeyword, _openParenToken, _condition, _closeParenToken, _body, _elseIfClauses, _elseClause, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellIfStatementSyntax(_ifKeyword, _openParenToken, _condition, _closeParenToken, _body, _elseIfClauses, _elseClause, GetDiagnostics(), annotations);
@@ -2117,6 +2395,13 @@ internal sealed partial class PowerShellIndexExpressionSyntax : ShellExpressionS
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellIndexExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellIndexExpressionSyntax(_target, _openBracketToken, _index, _closeBracketToken, diagnostics, GetAnnotations());
 
@@ -2172,6 +2457,13 @@ internal sealed partial class PowerShellInvocationExpressionSyntax : ShellExpres
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellInvocationExpressionSyntax(_target, _openParenToken, _arguments, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellInvocationExpressionSyntax(_target, _openParenToken, _arguments, _closeParenToken, GetDiagnostics(), annotations);
@@ -2207,6 +2499,12 @@ internal sealed partial class PowerShellLabeledStatementSyntax : ShellStatementS
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellLabeledStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellLabeledStatementSyntax(_labelToken, _statement, diagnostics, GetAnnotations());
 
@@ -2280,6 +2578,12 @@ internal sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpr
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellMemberAccessExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, GetDiagnostics(), annotations);
@@ -2315,6 +2619,12 @@ internal sealed partial class PowerShellNamedBlockSyntax : ShellStatementSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellNamedBlockSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellNamedBlockSyntax(Kind, _keyword, _body, diagnostics, GetAnnotations());
 
@@ -2374,6 +2684,13 @@ internal sealed partial class PowerShellParamBlockSyntax : ShellStatementSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is PowerShellAttributeSyntax,
+        3 => child is PowerShellParameterSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellParamBlockSyntax(_attributes, _paramKeyword, _openParenToken, _parameters, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellParamBlockSyntax(_attributes, _paramKeyword, _openParenToken, _parameters, _closeParenToken, GetDiagnostics(), annotations);
@@ -2420,6 +2737,14 @@ internal sealed partial class PowerShellParameterSyntax : ShellSyntaxNode
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is PowerShellAttributeSyntax,
+        1 => child is ShellExpressionSyntax,
+        3 => child is ShellSyntaxNode,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellParameterSyntax(_attributes, _variable, _equalsToken, _defaultValue, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellParameterSyntax(_attributes, _variable, _equalsToken, _defaultValue, GetDiagnostics(), annotations);
@@ -2459,6 +2784,12 @@ internal sealed partial class PowerShellParenthesizedExpressionSyntax : ShellExp
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellParenthesizedExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellParenthesizedExpressionSyntax(_openParenToken, _statements, _closeParenToken, diagnostics, GetAnnotations());
 
@@ -2500,6 +2831,12 @@ internal sealed partial class PowerShellScriptBlockSyntax : ShellExpressionSynta
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellScriptBlockSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellScriptBlockSyntax(_openBraceToken, _statements, _closeBraceToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellScriptBlockSyntax(_openBraceToken, _statements, _closeBraceToken, GetDiagnostics(), annotations);
@@ -2540,6 +2877,12 @@ internal sealed partial class PowerShellSubExpressionSyntax : ShellExpressionSyn
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellSubExpressionSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellSubExpressionSyntax(Kind, _openToken, _statements, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellSubExpressionSyntax(Kind, _openToken, _statements, _closeParenToken, GetDiagnostics(), annotations);
@@ -2579,6 +2922,13 @@ internal sealed partial class PowerShellSwitchClauseSyntax : ShellSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellSwitchClauseSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellSyntaxNode,
+        1 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellSwitchClauseSyntax(_pattern, _body, _separatorToken, diagnostics, GetAnnotations());
 
@@ -2642,6 +2992,13 @@ internal sealed partial class PowerShellSwitchStatementSyntax : ShellStatementSy
 
     internal override bool IsListSlot(int index) => index is 1 or 6;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellStatementListSyntax,
+        6 => child is PowerShellSwitchClauseSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _openBraceToken, _clauses, _closeBraceToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _openBraceToken, _clauses, _closeBraceToken, GetDiagnostics(), annotations);
@@ -2690,6 +3047,14 @@ internal sealed partial class PowerShellTernaryExpressionSyntax : ShellExpressio
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellTernaryExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellExpressionSyntax,
+        4 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellTernaryExpressionSyntax(_condition, _questionToken, _whenTrue, _colonToken, _whenFalse, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellTernaryExpressionSyntax(_condition, _questionToken, _whenTrue, _colonToken, _whenFalse, GetDiagnostics(), annotations);
@@ -2729,6 +3094,13 @@ internal sealed partial class PowerShellTrapStatementSyntax : ShellStatementSynt
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellTrapStatementSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellTypeLiteralSyntax,
+        2 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellTrapStatementSyntax(_trapKeyword, _typeFilter, _body, diagnostics, GetAnnotations());
 
@@ -2775,6 +3147,14 @@ internal sealed partial class PowerShellTryStatementSyntax : ShellStatementSynta
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellTryStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 2;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is PowerShellScriptBlockSyntax,
+        2 => child is PowerShellCatchClauseSyntax,
+        3 => child is PowerShellFinallyClauseSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellTryStatementSyntax(_tryKeyword, _body, _catchClauses, _finallyClause, diagnostics, GetAnnotations());
 
@@ -2844,6 +3224,14 @@ internal sealed partial class PowerShellTypeDefinitionSyntax : ShellStatementSyn
     {
         4 => SyntaxFactory.Token(SyntaxKind.CommaToken),
         _ => base.CreateSeparator(index),
+    };
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is PowerShellAttributeSyntax,
+        4 => child is PowerShellTypeLiteralSyntax,
+        6 => child is ShellStatementListSyntax,
+        _ => false,
     };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellTypeDefinitionSyntax(Kind, _attributes, _keyword, _nameToken, _colonToken, _baseTypes, _openBraceToken, _members, _closeBraceToken, diagnostics, GetAnnotations());
@@ -2926,6 +3314,12 @@ internal sealed partial class PowerShellUnaryExpressionSyntax : ShellExpressionS
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellUnaryExpressionSyntax(Kind, slots[0], RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellUnaryExpressionSyntax(Kind, _prefixOperatorToken, _operand, _postfixOperatorToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellUnaryExpressionSyntax(Kind, _prefixOperatorToken, _operand, _postfixOperatorToken, GetDiagnostics(), annotations);
@@ -2965,6 +3359,12 @@ internal sealed partial class PowerShellUsingStatementSyntax : ShellStatementSyn
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellUsingStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellUsingStatementSyntax(_usingKeyword, _kindToken, _target, diagnostics, GetAnnotations());
 
@@ -3050,6 +3450,13 @@ internal sealed partial class PowerShellWhileStatementSyntax : ShellStatementSyn
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellWhileStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellStatementListSyntax,
+        4 => child is PowerShellScriptBlockSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellWhileStatementSyntax(_whileKeyword, _openParenToken, _condition, _closeParenToken, _body, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellWhileStatementSyntax(_whileKeyword, _openParenToken, _condition, _closeParenToken, _body, GetDiagnostics(), annotations);
@@ -3090,6 +3497,12 @@ internal sealed partial class ShellAssignmentSyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellAssignmentSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellWordSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellAssignmentSyntax(_nameToken, _equalsToken, _value, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellAssignmentSyntax(_nameToken, _equalsToken, _value, GetDiagnostics(), annotations);
@@ -3129,6 +3542,13 @@ internal sealed partial class ShellBinaryExpressionSyntax : ShellExpressionSynta
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellBinaryExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellExpressionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellBinaryExpressionSyntax(_left, _operatorToken, _right, diagnostics, GetAnnotations());
 
@@ -3172,6 +3592,12 @@ internal sealed partial class ShellCommandListSyntax : ShellStatementSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellStatementSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellCommandListSyntax(_pipelines, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellCommandListSyntax(_pipelines, GetDiagnostics(), annotations);
@@ -3212,6 +3638,12 @@ internal sealed partial class ShellCommandSubstitutionSyntax : ShellWordPartSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellCommandSubstitutionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellCommandSubstitutionSyntax(_openToken, _statements, _closeToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellCommandSubstitutionSyntax(_openToken, _statements, _closeToken, GetDiagnostics(), annotations);
@@ -3245,6 +3677,12 @@ internal sealed partial class ShellCommandSyntax : ShellStatementSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellCommandSyntax(slots[0], GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 0;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellCommandSyntax(_elements, diagnostics, GetAnnotations());
 
@@ -3294,6 +3732,14 @@ internal sealed partial class ShellConditionalExpressionSyntax : ShellExpression
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellConditionalExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellExpressionSyntax,
+        2 => child is ShellExpressionSyntax,
+        4 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellConditionalExpressionSyntax(_condition, _questionToken, _whenTrue, _colonToken, _whenFalse, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellConditionalExpressionSyntax(_condition, _questionToken, _whenTrue, _colonToken, _whenFalse, GetDiagnostics(), annotations);
@@ -3325,6 +3771,12 @@ internal sealed partial class ShellEmbeddedExpressionSyntax : ShellWordPartSynta
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellEmbeddedExpressionSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellSyntaxNode,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellEmbeddedExpressionSyntax(_expression, diagnostics, GetAnnotations());
 
@@ -3458,6 +3910,12 @@ internal sealed partial class ShellGroupedExpressionSyntax : ShellExpressionSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellGroupedExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellGroupedExpressionSyntax(_openParenToken, _expression, _closeParenToken, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellGroupedExpressionSyntax(_openParenToken, _expression, _closeParenToken, GetDiagnostics(), annotations);
@@ -3522,6 +3980,12 @@ internal sealed partial class ShellOperandExpressionSyntax : ShellExpressionSynt
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellOperandExpressionSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellWordSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellOperandExpressionSyntax(_word, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellOperandExpressionSyntax(_word, GetDiagnostics(), annotations);
@@ -3568,6 +4032,12 @@ internal sealed partial class ShellPipelineSyntax : ShellStatementSyntax
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellStatementSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellPipelineSyntax(_bangToken, _commands, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellPipelineSyntax(_bangToken, _commands, GetDiagnostics(), annotations);
@@ -3609,6 +4079,12 @@ internal sealed partial class ShellQuotedStringSyntax : ShellWordPartSyntax
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellQuotedStringSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 1;
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordPartSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellQuotedStringSyntax(_openQuoteToken, _parts, _closeQuoteToken, diagnostics, GetAnnotations());
 
@@ -3682,6 +4158,12 @@ internal sealed partial class ShellRedirectionSyntax : ShellSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellRedirectionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        2 => child is ShellWordSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellRedirectionSyntax(_ioNumberToken, _operatorToken, _target, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellRedirectionSyntax(_ioNumberToken, _operatorToken, _target, GetDiagnostics(), annotations);
@@ -3717,6 +4199,12 @@ internal sealed partial class ShellScriptSyntax : ShellSyntaxNode
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellScriptSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellStatementListSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellScriptSyntax(_statements, _endOfFileToken, diagnostics, GetAnnotations());
 
@@ -3794,6 +4282,12 @@ internal sealed partial class ShellStatementListSyntax : ShellSyntaxNode
         _ => base.CreateSeparator(index),
     };
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellStatementSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellStatementListSyntax(_statements, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellStatementListSyntax(_statements, GetDiagnostics(), annotations);
@@ -3833,6 +4327,12 @@ internal sealed partial class ShellUnaryExpressionSyntax : ShellExpressionSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ShellUnaryExpressionSyntax(Kind, slots[0], RequiredSlot(slots[1]), slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellExpressionSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellUnaryExpressionSyntax(Kind, _prefixOperatorToken, _operand, _postfixOperatorToken, diagnostics, GetAnnotations());
 
@@ -3912,6 +4412,12 @@ internal sealed partial class ShellWordSyntax : ShellSyntaxNode
 
     internal override bool IsListSlot(int index) => index is 0;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellWordPartSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ShellWordSyntax(_parts, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ShellWordSyntax(_parts, GetDiagnostics(), annotations);
@@ -3951,6 +4457,13 @@ internal sealed partial class ZshAlwaysStatementSyntax : ShellStatementSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ZshAlwaysStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        0 => child is ShellStatementSyntax,
+        2 => child is ShellStatementSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ZshAlwaysStatementSyntax(_body, _alwaysKeyword, _alwaysBody, diagnostics, GetAnnotations());
 
@@ -4010,6 +4523,13 @@ internal sealed partial class ZshForeachStatementSyntax : ShellStatementSyntax
 
     internal override bool IsListSlot(int index) => index is 3;
 
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        3 => child is ShellWordSyntax,
+        5 => child is ShellStatementListSyntax,
+        _ => false,
+    };
+
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ZshForeachStatementSyntax(_keyword, _variableToken, _openParenToken, _items, _closeParenToken, _body, _endKeyword, diagnostics, GetAnnotations());
 
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new ZshForeachStatementSyntax(_keyword, _variableToken, _openParenToken, _items, _closeParenToken, _body, _endKeyword, GetDiagnostics(), annotations);
@@ -4061,6 +4581,13 @@ internal sealed partial class ZshRepeatStatementSyntax : ShellStatementSyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new ZshRepeatStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], RequiredSlot(slots[4]), slots[5], GetDiagnostics(), GetAnnotations());
+
+    internal override bool CanContain(int index, GreenNode child) => index switch
+    {
+        1 => child is ShellWordSyntax,
+        4 => child is ShellStatementListSyntax,
+        _ => false,
+    };
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new ZshRepeatStatementSyntax(_repeatKeyword, _count, _listTerminatorToken, _doKeyword, _body, _doneKeyword, diagnostics, GetAnnotations());
 

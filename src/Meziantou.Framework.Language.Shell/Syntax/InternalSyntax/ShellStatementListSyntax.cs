@@ -1,0 +1,61 @@
+using Meziantou.Framework.Language.InternalSyntax;
+using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
+
+namespace Meziantou.Framework.Language.Shell.Syntax.InternalSyntax;
+
+internal sealed partial class ShellStatementListSyntax
+{
+    /// <inheritdoc cref="GetStatementSeparatorFactory"/>
+    internal override Func<GreenNode?, GreenNode>? GetSeparatorFactory(int index, IReadOnlyList<GreenNode?> items, SyntaxTree? tree)
+        => index is 0 ? GetStatementSeparatorFactory(items, tree) : base.GetSeparatorFactory(index, items, tree);
+
+    /// <summary>Returns a function that gives the separator to write after a statement, which only separates it from the next one.</summary>
+    /// <remarks>
+    /// The separators of the list do not all mean the same: <c>&amp;</c> runs the statement in the background in a POSIX shell,
+    /// and separates two statements in <c>cmd</c>, where <c>;</c> is a delimiter of the arguments. So a separator is reused
+    /// only when it is the neutral one of the dialect. A line break separates statements in every dialect.
+    /// </remarks>
+    internal static Func<GreenNode?, GreenNode> GetStatementSeparatorFactory(IReadOnlyList<GreenNode?> items, SyntaxTree? tree)
+    {
+        // Without a tree, an ampersand does not tell which dialect the list was written for
+        var family = (tree as ShellSyntaxTree)?.Dialect.Family;
+        var hasAmpersand = items.Any(item => item is GreenToken { RawKind: (int)SyntaxKind.AmpersandToken });
+        var isCmd = family is ShellDialectFamily.Cmd;
+        var kind = isCmd ? SyntaxKind.AmpersandToken : SyntaxKind.SemicolonToken;
+        var separator = family is null && hasAmpersand
+            ? null
+            : SeparatorHelper.FindReusable(items, item => item.RawKind == (int)kind) ?? SyntaxFactory.Token(kind);
+
+        return statement =>
+        {
+            var lastToken = statement?.GetLastTerminal() as GreenToken;
+            if (EndsLine(lastToken))
+                return SyntaxFactory.MissingToken(kind);
+
+            return separator is null || TakesTheRestOfTheLine(statement, lastToken) ? LineBreak(kind, isCmd) : separator;
+        };
+    }
+
+    /// <summary>Writes a line break the way the parsers do: the text has no separator, and the break is around the place of one.</summary>
+    private static GreenNode LineBreak(SyntaxKind kind, bool isCmd)
+        => SyntaxFactory.MissingToken(SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, isCmd ? "\r\n" : "\n"), kind);
+
+    private static bool EndsLine(GreenToken? token)
+    {
+        if (token is null)
+            return false;
+
+        // The closing delimiter of a here-document holds its line break
+        var text = token.TrailingTrivia is { FullWidth: > 0 } trivia ? trivia.ToFullString() : token.Text;
+
+        return text is [.., '\r' or '\n'];
+    }
+
+    /// <summary>Whether what is written after <paramref name="statement"/> on its line would be a part of it.</summary>
+    private static bool TakesTheRestOfTheLine(GreenNode? statement, GreenToken? lastToken)
+        => statement is PosixHereDocumentSyntax
+            or CmdLabelStatementSyntax
+            or CmdIfStatementSyntax // cmd reads `if … (a) & b` as two commands that both depend on the condition
+            or CmdForStatementSyntax
+            || GreenNodeList.ToArray(lastToken?.TrailingTrivia) is [.., { RawKind: (int)SyntaxKind.SingleLineCommentTrivia or (int)SyntaxKind.CmdRemCommentTrivia or (int)SyntaxKind.CmdDoubleColonCommentTrivia }];
+}

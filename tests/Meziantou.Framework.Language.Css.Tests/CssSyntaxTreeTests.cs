@@ -1259,4 +1259,33 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal(tokens, forward);
         Assert.Equal(tokens.Reverse(), backward);
     }
+
+    [Theory]
+    [InlineData("a, .b, c{}", "a, c{}")]
+    [InlineData(".b, c{}", "c{}")]
+    [InlineData("a, .b{}", "a{}")]
+    public void Rewriter_NullRemovesASelectorWithItsComma(string text, string expected)
+    {
+        var rewritten = new SelectorRemover().Visit(CssSyntaxTree.ParseText(text).GetRoot());
+
+        Assert.Equal(expected, rewritten?.ToFullString());
+    }
+
+    [Fact]
+    public void Rewriter_ANodeOfAnotherTypeThrows()
+    {
+        var root = CssSyntaxTree.ParseText("a{x:y; z:w}").GetRoot();
+
+        Assert.Throws<InvalidOperationException>(() => new DeclarationReplacer().Visit(root));
+    }
+
+    private sealed class SelectorRemover : CssSyntaxRewriter
+    {
+        public override SyntaxNode? VisitComplexSelector(CssComplexSelectorSyntax node) => node.ToString().Trim() == ".b" ? null : base.VisitComplexSelector(node);
+    }
+
+    private sealed class DeclarationReplacer : CssSyntaxRewriter
+    {
+        public override SyntaxNode? VisitDeclaration(CssDeclarationSyntax node) => node.DescendantNodes().First();
+    }
 }

@@ -38,6 +38,7 @@ internal sealed class TomlDocumentSyntax : TomlSyntaxNode
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new TomlDocumentSyntax(EndLines(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
     internal override bool IsListSlot(int index) => index is 0;
+    internal override bool CanContain(int index, GreenNode child) => index is 0 && child is TomlEntrySyntax;
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new TomlDocumentSyntax(_entries, _endOfFileToken, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new TomlDocumentSyntax(_entries, _endOfFileToken, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Toml.TomlDocumentSyntax(this, parent, position);

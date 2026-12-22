@@ -36,6 +36,7 @@ internal sealed class TomlArraySyntax : TomlValueSyntax
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new TomlArraySyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
     internal override bool IsSeparatedListSlot(int index) => index is 1;
+    internal override bool CanContain(int index, GreenNode child) => index is 1 && child is TomlValueSyntax;
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new TomlArraySyntax(_openBracketToken, _elements, _closeBracketToken, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new TomlArraySyntax(_openBracketToken, _elements, _closeBracketToken, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Toml.TomlArraySyntax(this, parent, position);

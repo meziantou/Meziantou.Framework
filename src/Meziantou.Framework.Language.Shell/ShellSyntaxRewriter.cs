@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
+
 namespace Meziantou.Framework.Language.Shell;
 
 /// <summary>Builds a new tree by visiting an old one and returning replacements.</summary>
@@ -21,6 +24,16 @@ namespace Meziantou.Framework.Language.Shell;
 /// </example>
 public partial class ShellSyntaxRewriter : ShellSyntaxVisitor<SyntaxNode?>
 {
+    /// <exception cref="InsufficientExecutionStackException">The script is nested too deeply to rewrite.</exception>
+    public override SyntaxNode? Visit(ShellSyntaxNode? node)
+    {
+        // The rewrite recurses, and a tree can nest deeper than the stack holds: this throws an exception that can be caught
+        // rather than overflowing the stack.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+
+        return base.Visit(node);
+    }
+
     /// <summary>Rewrites a token, putting the trivia around it through <see cref="VisitTrivia"/>.</summary>
     /// <remarks>
     /// Nothing else reaches a token's trivia, so an override of <see cref="VisitTrivia"/> would never be called if
@@ -58,54 +71,21 @@ public partial class ShellSyntaxRewriter : ShellSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : ShellSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var visited = Visit(list[i]) as TNode;
-            if (rewritten is null && visited is not null && ReferenceEquals(visited, list[i]))
-                continue;
+        => SyntaxListRewriter.VisitList(list, Visit);
 
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
-
-    /// <summary>Rewrites the elements of a separated list, keeping its separators in place.</summary>
+    /// <summary>Rewrites the elements of a separated list and its separators.</summary>
+    /// <remarks>
+    /// An element the rewrite returns <see langword="null"/> for is removed, together with the separator after it, or
+    /// the one before it when it is the last element, and the trivia they hold.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SeparatedSyntaxList<TNode> VisitList<TNode>(SeparatedSyntaxList<TNode> list)
         where TNode : ShellSyntaxNode
-    {
-        var withSeparators = list.GetWithSeparators();
-        List<SyntaxNodeOrToken>? rewritten = null;
-        for (var i = 0; i < withSeparators.Count; i++)
-        {
-            var item = withSeparators[i];
-            SyntaxNodeOrToken visited;
-            if (item.AsNode(out var node))
-            {
-                visited = Visit((ShellSyntaxNode)node) ?? node;
-            }
-            else
-            {
-                visited = VisitToken(item.AsToken());
-            }
-
-            if (rewritten is null && visited == item)
-                continue;
-
-            rewritten ??= [.. withSeparators.Take(i)];
-            rewritten.Add(visited);
-        }
-
-        return rewritten is null ? list : new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(rewritten));
-    }
+        => SyntaxListRewriter.VisitList(list, Visit, VisitToken);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {

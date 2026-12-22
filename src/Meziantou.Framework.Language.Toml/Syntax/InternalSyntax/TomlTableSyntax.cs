@@ -36,6 +36,7 @@ internal sealed class TomlTableSyntax : TomlEntrySyntax
     };
 
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new TomlTableSyntax(Kind, RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override bool CanContain(int index, GreenNode child) => index is 1 && child is TomlKeySyntax;
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new TomlTableSyntax(Kind, _openBracketToken, _key, _closeBracketToken, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Toml.TomlTableSyntax(this, parent, position);

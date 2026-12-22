@@ -70,7 +70,7 @@ Assert.Empty(tree.GetDiagnostics());
 ```
 <!-- endref -->
 
-The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length; building, walking and editing its tree do not recurse either.
+The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length, and gives a tree as deep as the chain is long. `DescendantNodes()` and `ReplaceNode` do not recurse, so they work on it. A walker or a rewriter recurses, and throws an `InsufficientExecutionStackException` when the chain is too long for the stack: see [Deep trees](../03-Concepts/08-VisitorsAndRewriters.md#deep-trees).
 
 ## Diagnostics
 

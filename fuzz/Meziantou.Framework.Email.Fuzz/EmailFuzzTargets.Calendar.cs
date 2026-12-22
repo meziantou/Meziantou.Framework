@@ -131,9 +131,16 @@ public static partial class EmailFuzzTargets
             return;
         }
 
+        // Outlook has the offsets of a time zone in minutes: the start is the same in UTC, but not in the local time
+        var occurrences = ev.GetOccurrences().Take(20).ToList();
+        if (ev.FindTimeZone(start) is { } timeZone && occurrences.Prepend(start.Value).Any(occurrence => timeZone.GetUtcOffset(occurrence) is { } offset && offset.Ticks % TimeSpan.TicksPerMinute != 0))
+        {
+            return;
+        }
+
         var appointment = (MapiAppointment)MsgFile.Load(MsgFile.ToByteArray(builder));
         var copy = new VCalendar().AddAppointment(appointment);
-        FuzzAssert.True(ev.GetOccurrences().Take(20).SequenceEqual(copy.GetOccurrences().Take(20)), "The appointment does not have the occurrences of its event");
+        FuzzAssert.True(occurrences.SequenceEqual(copy.GetOccurrences().Take(20)), "The appointment does not have the occurrences of its event");
     }
 
     private static void CheckDates(IEnumerable<DateTime> dates, bool allowDuplicates = false)
@@ -448,11 +455,12 @@ public static partial class EmailFuzzTargets
             FuzzAssert.Equal(Describe(lines, name), Describe(Internals.ContentLineReader.Parse(card.ToString()), name), "The properties " + name + " are written differently");
         }
 
-        static string Describe(IEnumerable<ContentLine> lines, string name) => NormalizeLineBreaks(string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
+        // The line breaks are normalized before the lines are joined: a CR at the end of a value is not a part of the line break that follows it
+        static string Describe(IEnumerable<ContentLine> lines, string name) => string.Join("\n", lines.Where(line => line.Name == name && line.GetValues().Count > 0).Select(line => NormalizeLineBreaks(line.Group + "." + Parameters(line.Parameters) + ":" + string.Join(",", line.GetValues()))));
     }
 
     // The number of properties, and the group and the parameters of each one
-    private static string DescribeProperties(string text) => NormalizeLineBreaks(string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
+    private static string DescribeProperties(string text) => string.Join("\n", Internals.ContentLineReader.Parse(text).Select(line => NormalizeLineBreaks(line.Group + "." + line.Name + ":" + Parameters(line.Parameters))));
 
     private static string DescribeValue(VCardValue value) => value.Value + ":" + Types(value.Types) + ":" + value.Group + ":" + Parameters(value.Parameters);
 

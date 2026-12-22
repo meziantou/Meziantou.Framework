@@ -45,6 +45,12 @@ internal static class MimeParameters
             }
 
             var baseName = name[..star];
+            if (baseName.Length == 0)
+            {
+                // *=value: a parameter without a name cannot be written
+                continue;
+            }
+
             var rest = name[(star + 1)..];
             var encoded = rest.EndsWith('*', StringComparison.Ordinal) || rest.Length == 0;
             var sectionText = rest.TrimEnd('*');

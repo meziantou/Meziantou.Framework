@@ -815,6 +815,27 @@ public sealed class MimeMessageTests
         Assert.Equal(expected, MimeContentType.Parse(contentType.ToString()).Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
     }
 
+    [Fact]
+    public void ContentType_ParameterWithoutNameIsIgnored()
+    {
+        var contentType = MimeContentType.Parse("text/plain; *=utf-8''a; *0=b; charset=x");
+        Assert.Equal(["charset=x"], contentType.Parameters.Select(parameter => parameter.Key + "=" + parameter.Value));
+        Assert.Equal("text/plain; charset=x", contentType.ToString());
+    }
+
+    [Theory]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\f')]
+    public void MailboxAddress_LineBreakInAddressIsWrittenAsItIsRead(char lineBreak)
+    {
+        var message = new EmailMessage { From = new MailboxAddress("Alice", "a" + lineBreak + "b@example.com") };
+        var first = EmailMessage.FromMime(MimeMessage.Load(message.ToMime().ToByteArray()));
+        var second = EmailMessage.FromMime(MimeMessage.Load(first.ToMime().ToByteArray()));
+        Assert.Equal("\"a b\"@example.com", first.From?.Address);
+        Assert.Equal(first.From, second.From);
+    }
+
     [Theory]
     [InlineData("alice@ (", "alice@")]
     [InlineData("\"alice", "alice")]

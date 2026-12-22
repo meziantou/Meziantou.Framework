@@ -181,6 +181,9 @@ public sealed class MailboxAddress : IEquatable<MailboxAddress>
             address = string.Concat(address.Where(c => c is not ('<' or '>' or '\r' or '\n')));
         }
 
+        // A header is written on one line: its other line breaks, such as U+0085, are replaced the same way (MimeHeader)
+        address = address.ReplaceLineEndings(" ");
+
         // In angle brackets, an address that starts with @ and contains a colon is read as an obsolete route followed by the
         // address after the last colon (<@a,@b:local@domain>): only that part can be written
         address = address.Trim();

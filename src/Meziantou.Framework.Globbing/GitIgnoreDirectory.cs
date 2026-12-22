@@ -37,26 +37,40 @@ public sealed class GitIgnoreDirectory
     // The path relative to the root directory of the matcher
     private readonly string _path;
 
-    private readonly GlobCollection[] _patterns;
+    private readonly GitIgnoreMatcher.DirectoryRules _rules;
 
-    internal GitIgnoreDirectory(GitIgnoreMatcher matcher, string path, GlobCollection[] patterns)
+    internal GitIgnoreDirectory(GitIgnoreMatcher matcher, string path, GitIgnoreMatcher.DirectoryRules rules)
     {
         _matcher = matcher;
         _path = path;
-        _patterns = patterns;
+        _rules = rules;
     }
 
     /// <summary>Determines whether an entry of the directory is ignored.</summary>
     /// <param name="name">The name of the entry, without its directory.</param>
     /// <param name="itemType">The type of the entry. A symbolic link is a file, even when its target is a directory.</param>
     /// <returns><see langword="true"/> if a rule ignores the entry; otherwise, <see langword="false"/>.</returns>
-    public bool IsIgnored(ReadOnlySpan<char> name, PathItemType itemType) => GitIgnoreMatcher.IsExcluded(_patterns, _path, name, itemType);
+    public bool IsIgnored(ReadOnlySpan<char> name, PathItemType itemType) => _rules.IsExcluded(_path, name, itemType);
 
     /// <summary>Gets the rules that apply to the entries of a subdirectory, reading its <c>.gitignore</c> file.</summary>
-    /// <param name="name">The name of the subdirectory.</param>
+    /// <param name="name">The name of the subdirectory, or its path relative to this directory.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is rooted, or leaves this directory.</exception>
+    /// <exception cref="IOException">A <c>.gitignore</c> file exists but cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">A <c>.gitignore</c> file exists but cannot be read.</exception>
     public GitIgnoreDirectory GetSubdirectory(ReadOnlySpan<char> name)
     {
-        var path = _path.Length is 0 ? name.ToString() : string.Concat(_path, "/", name);
-        return new GitIgnoreDirectory(_matcher, path, _matcher.AddGitIgnoreFile(_patterns, path));
+        var relativePath = GitIgnoreMatcher.NormalizePath(name, nameof(name));
+        if (relativePath.IsEmpty)
+            return this;
+
+        var path = _path;
+        var rules = _rules;
+        foreach (var range in relativePath.Split('/'))
+        {
+            path = path.Length is 0 ? relativePath[range].ToString() : string.Concat(path, "/", relativePath[range]);
+            rules = _matcher.GetSubdirectoryRules(rules, path);
+        }
+
+        return new GitIgnoreDirectory(_matcher, path, rules);
     }
 }

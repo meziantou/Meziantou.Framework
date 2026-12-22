@@ -115,7 +115,7 @@ public sealed class Clipboard : EventTarget
                 {
                     if (ClipboardFormats.GetWellKnownMimeType(representation.Name) is { Essence: "text/plain" })
                     {
-                        completion.TrySetResult(Encoding.UTF8.GetString(representation.Data.Span));
+                        completion.TrySetResult(ClipboardFormats.DecodeText(representation.Data.Span));
                         return;
                     }
                 }

@@ -11,6 +11,12 @@ internal static class GlobParser
     // expansions multiply. This bounds the number of patterns that a single pattern can expand into.
     private const int MaxExpandedPatternCount = 1024;
 
+    // The parser and the matcher recurse once per nested brace expression, per expanded brace expression, and per '**'.
+    // These limits keep a pattern from overflowing the stack, which would terminate the process.
+    private const int MaxBraceNestingDepth = 64;
+    private const int MaxExpansionDepth = 64;
+    private const int MaxRecursiveWildcardCount = 128;
+
     public static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         return TryParse(pattern, dialect, options, matchGitDirectoryContent: true, out result, out errorMessage);
@@ -25,11 +31,12 @@ internal static class GlobParser
     public static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         var expansionBudget = MaxExpandedPatternCount;
-        return TryParse(pattern, dialect, options, matchGitDirectoryContent, ref expansionBudget, out result, out errorMessage);
+        return TryParse(pattern, dialect, options, matchGitDirectoryContent, expansionDepth: 0, ref expansionBudget, out result, out errorMessage);
     }
 
+    /// <param name="expansionDepth">The number of brace expressions that were expanded to give the pattern.</param>
     /// <param name="expansionBudget">The number of patterns that brace expressions can still be expanded into.</param>
-    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryParse(ReadOnlySpan<char> pattern, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, int expansionDepth, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
         var originalPattern = pattern;
@@ -118,6 +125,9 @@ internal static class GlobParser
         List<Segment>? subSegments = null;
         var currentSegmentMatchLeadingDot = settings.MatchLeadingDot;
         var isAtPatternStart = true;
+
+        // The positions where the items of the previous bracket expressions start, when an unterminated one is valid
+        var bracketItems = settings.ReadsUnterminatedBracketAsLiteral && pattern.Contains('[') ? new bool[pattern.Length] : null;
 
         Span<char> sbSpan = stackalloc char[128];
         var currentLiteral = new ValueStringBuilder(sbSpan);
@@ -259,14 +269,14 @@ internal static class GlobParser
                         break;
 
                     case '{' when settings.SupportsBraceExpression:
-                        if (!TryParseAlternation(pattern, i, settings, out var alternation, out var alternationEnd, out var alternativeRanges, out errorMessage))
+                        if (!TryParseAlternation(pattern, i, nestingDepth: 1, settings, out var alternation, out var alternationEnd, out var alternativeRanges, out errorMessage))
                             return false;
 
                         if (alternation is null)
                         {
                             // An alternative holds a '/' or a '**', whose meaning depends on the text around the
                             // braces: parse the pattern once per alternative instead.
-                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, ref expansionBudget, out result, out errorMessage);
+                            return TryExpandAlternation(originalPattern, pattern, i, alternationEnd, alternativeRanges, dialect, options, matchGitDirectoryContent, exclude, expansionDepth, ref expansionBudget, out result, out errorMessage);
                         }
 
                         AddSubsegment(ref subSegments, ref currentLiteral, settings.IgnoreCase, alternation);
@@ -274,7 +284,7 @@ internal static class GlobParser
                         break;
 
                     case '[' when settings.SupportsBracketExpression:
-                        switch (ParseBracketExpression(pattern, i, settings, out var bracketExpression, out var bracketExpressionEnd, out errorMessage))
+                        switch (ParseBracketExpression(pattern, i, settings, bracketItems, out var bracketExpression, out var bracketExpressionEnd, out errorMessage))
                         {
                             case BracketExpressionParseResult.Parsed:
                                 AddSubsegment(ref subSegments, ref currentLiteral, settings.IgnoreCase, bracketExpression);
@@ -336,6 +346,12 @@ internal static class GlobParser
                 // single '*' only matches the names directly in the directory: 'docs/*' does not match 'docs/a/b'.
                 segments.Add(PathOrContentSegment.Instance);
                 matchLeadingDot.Add(settings.MatchLeadingDot);
+            }
+
+            if (segments.Count(segment => segment is RecursiveMatchAllSegment) > MaxRecursiveWildcardCount)
+            {
+                errorMessage = $"the pattern holds more than {MaxRecursiveWildcardCount} '**'";
+                return false;
             }
 
             errorMessage = null;
@@ -419,17 +435,23 @@ internal static class GlobParser
     }
 
     /// <summary>Parses the brace expression whose '{' is at <paramref name="start"/>.</summary>
+    /// <param name="nestingDepth">The number of brace expressions that are open, including this one.</param>
     /// <param name="segment">
     ///     The alternation, or <see langword="null"/> when an alternative holds a '/' or a '**': their meaning depends
     ///     on the text around the braces, so the pattern must be expanded.
     /// </param>
     /// <param name="end">The index of the character that follows the closing '}'.</param>
     /// <param name="alternativeRanges">The start and the end of each alternative in <paramref name="pattern"/>.</param>
-    private static bool TryParseAlternation(ReadOnlySpan<char> pattern, int start, GlobParserSettings settings, out AlternationSegment? segment, out int end, out List<(int Start, int End)> alternativeRanges, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryParseAlternation(ReadOnlySpan<char> pattern, int start, int nestingDepth, GlobParserSettings settings, out AlternationSegment? segment, out int end, out List<(int Start, int End)> alternativeRanges, [NotNullWhen(false)] out string? errorMessage)
     {
         segment = null;
         end = start;
         alternativeRanges = [];
+        if (nestingDepth > MaxBraceNestingDepth)
+        {
+            errorMessage = $"the brace expressions are nested more than {MaxBraceNestingDepth} levels deep";
+            return false;
+        }
 
         var requiresExpansion = false;
         var alternatives = new List<Segment[]>();
@@ -520,7 +542,7 @@ internal static class GlobParser
                         break;
 
                     case '[' when settings.SupportsBracketExpression:
-                        switch (ParseBracketExpression(pattern, i, settings, out var bracketExpression, out var bracketExpressionEnd, out errorMessage))
+                        switch (ParseBracketExpression(pattern, i, settings, visitedItems: null, out var bracketExpression, out var bracketExpressionEnd, out errorMessage))
                         {
                             case BracketExpressionParseResult.Parsed:
                                 FlushLiteral(parts, ref currentLiteral, settings.IgnoreCase);
@@ -541,7 +563,7 @@ internal static class GlobParser
                         break;
 
                     case '{':
-                        if (!TryParseAlternation(pattern, i, settings, out var nested, out var nestedEnd, out _, out errorMessage))
+                        if (!TryParseAlternation(pattern, i, nestingDepth + 1, settings, out var nested, out var nestedEnd, out _, out errorMessage))
                             return false;
 
                         if (nested is null)
@@ -594,9 +616,14 @@ internal static class GlobParser
     ///     of the patterns matches.
     /// </summary>
     /// <param name="originalPattern">The pattern given to the parser, which <paramref name="pattern"/> is a part of.</param>
-    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
+    private static bool TryExpandAlternation(ReadOnlySpan<char> originalPattern, ReadOnlySpan<char> pattern, int start, int end, List<(int Start, int End)> alternativeRanges, GlobDialect dialect, GlobOptions options, bool matchGitDirectoryContent, bool exclude, int expansionDepth, ref int expansionBudget, [NotNullWhen(true)] out Glob? result, [NotNullWhen(false)] out string? errorMessage)
     {
         result = null;
+        if (expansionDepth >= MaxExpansionDepth)
+        {
+            errorMessage = $"the pattern holds more than {MaxExpansionDepth} brace expressions with a '/' or a '**'";
+            return false;
+        }
 
         // The text around the braces comes from the original pattern, which keeps what the parser trimmed before
         // reading the braces, such as a leading '!'. Should the parser read a copy instead, rebuild that '!'.
@@ -625,7 +652,7 @@ internal static class GlobParser
             // A '!' that starts the expanded pattern would negate it
             var escapeExclamationMark = prefix.IsEmpty && alternative is ['!', ..];
             var expanded = string.Concat(prefix, escapeExclamationMark ? "\\" : "", alternative, suffix);
-            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, ref expansionBudget, out var glob, out errorMessage))
+            if (!TryParse(expanded, dialect, options, matchGitDirectoryContent, expansionDepth + 1, ref expansionBudget, out var glob, out errorMessage))
                 return false;
 
             alternatives.Add(glob);
@@ -791,7 +818,7 @@ internal static class GlobParser
                 segments.Add(lastSegment);
                 matchLeadingDot.Add(true);
             }
-            else if (segments[^2] is RecursiveMatchAllSegment && segments[^1] is EndsWithSegment endsWith) // **/*.txt
+            else if (segments[^2] is RecursiveMatchAllSegment && segments[^1] is EndsWithSegment endsWith && !ContainsPathSeparator(endsWith.Value, dialect)) // **/*.txt
             {
                 var lastSegment = new MatchAllEndsWithSegment(endsWith.Value, ignoreCase);
                 segments.RemoveRange(segments.Count - 2, 2);
@@ -816,7 +843,7 @@ internal static class GlobParser
             // which IsPartialMatch reads to skip the directories that start with a dot.
             Segment? lastSegment = segments[^1] switch
             {
-                EndsWithSegment endsWith => new MatchAllEndsWithSegment(endsWith.Value, endsWith.IgnoreCase, rejectLeadingDot: true),
+                EndsWithSegment endsWith when !ContainsPathSeparator(endsWith.Value, dialect) => new MatchAllEndsWithSegment(endsWith.Value, endsWith.IgnoreCase, rejectLeadingDot: true),
                 LiteralSegment or RaggedSegment or StartsWithSegment or ContainsSegment
                     or CharacterSetSegment or CharacterSetInverseSegment or CharacterRangeSegment or CharacterRangeInverseSegment
                     or CharacterRangeIgnoreCaseSegment or CharacterRangeIgnoreCaseInverseSegment or CharacterClassSegment
@@ -833,7 +860,14 @@ internal static class GlobParser
             }
         }
 
-        return new Glob([.. segments], [.. matchLeadingDot], pathSeparatorAware, exclude ? GlobMode.Exclude : GlobMode.Include, matchType, dialect);
+        return new Glob([.. segments], [.. matchLeadingDot], pathSeparatorAware, exclude ? GlobMode.Exclude : GlobMode.Include, matchType, dialect) { IgnoreCase = ignoreCase };
+
+        // An escaped '\' is an ordinary character of the pattern but a separator of the paths on Windows, so no segment
+        // of a path holds it. MatchAllEndsWithSegment compares the end of the whole path, which can hold it.
+        static bool ContainsPathSeparator(string value, GlobDialect dialect)
+        {
+            return !PathReader.UsesSlashSeparatorOnly(dialect) && PathReader.IndexOfSeparator(value) >= 0;
+        }
     }
 
     private static void AppendLiteral(ref ValueStringBuilder currentLiteral, ref bool currentSegmentMatchLeadingDot, List<Segment>? subSegments, char c, bool defaultMatchLeadingDot)
@@ -883,8 +917,14 @@ internal static class GlobParser
     }
 
     /// <summary>Parses the bracket expression whose '[' is at <paramref name="start"/>.</summary>
+    /// <param name="visitedItems">
+    ///     The positions where the items of the previous bracket expressions of the pattern start, or
+    ///     <see langword="null"/> when an unterminated bracket expression is invalid. Reading an item from the same
+    ///     position gives the same result, so reaching one that did not lead to a ']' tells that this expression is
+    ///     unterminated too, without reading the pattern up to its end again.
+    /// </param>
     /// <param name="end">The index of the character that follows the closing ']'.</param>
-    private static BracketExpressionParseResult ParseBracketExpression(ReadOnlySpan<char> pattern, int start, GlobParserSettings settings, out Segment? segment, out int end, out string? errorMessage)
+    private static BracketExpressionParseResult ParseBracketExpression(ReadOnlySpan<char> pattern, int start, GlobParserSettings settings, bool[]? visitedItems, out Segment? segment, out int end, out string? errorMessage)
     {
         segment = null;
         end = start;
@@ -921,6 +961,16 @@ internal static class GlobParser
             {
                 i++;
                 break;
+            }
+
+            // The first item is not recorded, as a ']' is an ordinary character there. The parser continues after an
+            // expression that is terminated, so a recorded position always belongs to an unterminated one.
+            if (visitedItems is not null && !isFirst)
+            {
+                if (visitedItems[i])
+                    return BracketExpressionParseResult.NotABracketExpression;
+
+                visitedItems[i] = true;
             }
 
             isFirst = false;
@@ -1008,7 +1058,9 @@ internal static class GlobParser
 
         // The dialects that follow a specification accept a separator in a bracket expression, which simply never
         // matches as a path segment does not contain any separator.
-        if (settings.RejectsSeparatorInBracketExpression && ranges.Exists(range => range.IsInRange(Path.DirectorySeparatorChar) || range.IsInRange(Path.AltDirectorySeparatorChar)))
+        // Only the separator of the patterns is rejected, so that a pattern is valid on every OS: '[A-z]' holds a '\',
+        // which is a separator of the paths on Windows.
+        if (settings.RejectsSeparatorInBracketExpression && ranges.Exists(range => range.IsInRange('/')))
         {
             errorMessage = "range contains a path separator";
             return BracketExpressionParseResult.Invalid;

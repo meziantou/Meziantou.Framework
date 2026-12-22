@@ -1647,6 +1647,23 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Observable_From_AbortReportsTheErrorsOfTheReturnMethodOfTheIterator()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              window.onerror = message => { log.push(message); return true; };
+              const controller = new AbortController();
+              const iterable = { [Symbol.iterator]: () => ({ next: () => ({ value: 1, done: false }), return() { throw new Error('boom'); } }) };
+              Observable.from(iterable).subscribe(() => controller.abort(), { signal: controller.signal });
+              document.title = log.join() + '|' + controller.signal.aborted;
+            </script>
+            """);
+        Assert.Equal("Error: boom|true", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_UnsubscribingRunsTheTeardownsAndAbortsTheSignal()
     {
         var document = Load("""

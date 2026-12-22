@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
@@ -15,6 +16,12 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     /// <summary>The content type of a TLS handshake record, the first byte a TDS 8.0 client sends.</summary>
     private const byte TlsHandshakeRecordType = 0x16;
 
+    /// <summary>
+    /// The number of canceled requests of a connection that can still be running when it reads the next request. Each
+    /// holds its request, up to <see cref="TdsServerOptions.MaxMessageSize"/>.
+    /// </summary>
+    internal const int MaxAbandonedRequests = 8;
+
     /// <summary>The ALPN protocol identifier of TDS 8.0.</summary>
     private static readonly SslApplicationProtocol Tds80ApplicationProtocol = new("tds/8.0");
 
@@ -24,6 +31,12 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly string _connectionId;
     private readonly AbandonedRequests _abandonedRequests = new();
+
+    // The socket of the connection, when the server accepted it itself, to notice that the client disconnects during the login
+    private readonly Socket? _socket;
+
+    // Set when the authentication handler did not stop when its token was canceled, so its items are disposed when it completes
+    private bool _authenticationHandlerAbandoned;
 
     // Set once the client is authenticated
     private TdsTransactionManager? _transactions;
@@ -38,7 +51,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         TdsAuthenticationDelegate authenticationHandler,
         TdsQueryDelegate queryHandler,
         ILogger logger,
-        string connectionId)
+        string connectionId,
+        Socket? socket = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(authenticationHandler);
@@ -51,6 +65,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         _queryHandler = queryHandler;
         _logger = logger;
         _connectionId = connectionId;
+        _socket = socket;
     }
 
     public async Task ProcessAsync(Stream input, Stream output, EndPoint remoteEndPoint, CancellationToken cancellationToken)
@@ -64,13 +79,23 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         SslStream? sslStream = null;
         var usingTls = false;
         TdsPreLoginNegotiationResult? negotiationResult;
+
+        // The client has a limited time to log in, so a client that connects and stalls does not hold the connection
+        var loginCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (_options.LoginTimeout != Timeout.InfiniteTimeSpan)
+        {
+            loginCancellationTokenSource.CancelAfter(_options.LoginTimeout);
+        }
+
+        var loginCancellationToken = loginCancellationTokenSource.Token;
+        var loginCompleted = false;
         try
         {
             // The first byte tells the two modes apart: a TDS 8.0 client (Encrypt=Strict) starts with a TLS
             // handshake record, any other client starts with a PRELOGIN packet. The byte is put back in front of
             // the stream so the TLS handshake or the packet reader sees the whole message.
             var firstByte = new byte[1];
-            if (await input.ReadAsync(firstByte, cancellationToken).ConfigureAwait(false) == 0)
+            if (await input.ReadAsync(firstByte, loginCancellationToken).ConfigureAwait(false) == 0)
             {
                 return;
             }
@@ -88,14 +113,14 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                     return;
                 }
 
-                sslStream = await AuthenticateStrictAsync(transportInput, serverCertificate, cancellationToken).ConfigureAwait(false);
+                sslStream = await AuthenticateStrictAsync(transportInput, serverCertificate, loginCancellationToken).ConfigureAwait(false);
                 usingTls = true;
                 input = sslStream;
                 output = sslStream;
                 writer = new TdsPacketWriter(output, loginPacketSize);
             }
 
-            var preLoginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
+            var preLoginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, loginCancellationToken).ConfigureAwait(false);
             if (preLoginPacket is null)
             {
                 return;
@@ -104,7 +129,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             if (preLoginPacket.Type != TdsPacketType.PreLogin)
             {
                 _logger.LogDebug("Unexpected first TDS packet type {PacketType}", preLoginPacket.Type);
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login sequence", _protocol), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login sequence", _protocol), loginCancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -133,13 +158,13 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Failed to parse PRELOGIN payload");
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login packet", _protocol), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login packet", _protocol), loginCancellationToken).ConfigureAwait(false);
                 return;
             }
 
             // The server answers PRELOGIN with a tabular result message ([MS-TDS] 2.2.6.5). The packets of the TLS handshake
             // that may follow are PRELOGIN packets.
-            await writer.WriteAsync(TdsPacketType.TabularResult, preLoginResponse, cancellationToken).ConfigureAwait(false);
+            await writer.WriteAsync(TdsPacketType.TabularResult, preLoginResponse, loginCancellationToken).ConfigureAwait(false);
             if (negotiationResult.Value.RejectConnection)
             {
                 _logger.LogDebug("PRELOGIN encryption negotiation failed. ClientMode={ClientMode}, ServerResponse={ServerResponse}", clientEncryptionMode, negotiationResult.Value.ResponseEncryptionMode);
@@ -148,17 +173,17 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             if (negotiationResult.Value.UpgradeToTls)
             {
-                sslStream = await UpgradeToTlsAsync(transportInput, transportOutput, serverCertificate!, loginPacketSize, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
+                sslStream = await UpgradeToTlsAsync(transportInput, transportOutput, serverCertificate!, loginPacketSize, _options.MaxMessageSize, loginCancellationToken).ConfigureAwait(false);
                 usingTls = true;
                 input = sslStream;
                 output = sslStream;
                 writer = new TdsPacketWriter(output, loginPacketSize);
             }
 
-            var loginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
+            var loginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, loginCancellationToken).ConfigureAwait(false);
             if (loginPacket is null || loginPacket.Type != TdsPacketType.Login7)
             {
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Missing LOGIN7 packet", _protocol), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Missing LOGIN7 packet", _protocol), loginCancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -173,7 +198,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Failed to parse LOGIN7 payload");
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid login packet", _protocol), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid login packet", _protocol), loginCancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -190,7 +215,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 SspiToken = login.Sspi,
             };
 
-            var authenticationResult = await AuthenticateAsync(input, writer, authenticationContext, cancellationToken).ConfigureAwait(false);
+            var authenticationResult = await AuthenticateAsync(input, writer, authenticationContext, loginCancellationToken).ConfigureAwait(false);
             if (authenticationResult is null)
             {
                 return;
@@ -198,7 +223,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             if (!authenticationResult.IsAuthenticated)
             {
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateLoginError(authenticationResult, _protocol), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateLoginError(authenticationResult, _protocol), loginCancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -225,7 +250,9 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             // The packet size that the login response announces applies to the messages that follow it
             var usesMars = TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload);
             var packetSize = TdsPacketSize.Negotiate(_options.PacketSize, login.PacketSize, usingTls, usesMars);
-            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize, _protocol.IsJsonSupported ? login.JsonSupportVersion : (byte)0), cancellationToken).ConfigureAwait(false);
+            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize, _protocol.IsJsonSupported ? login.JsonSupportVersion : (byte)0), loginCancellationToken).ConfigureAwait(false);
+            loginCompleted = true;
+            loginCancellationTokenSource.Dispose();
 
             if (usesMars)
             {
@@ -240,8 +267,13 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         {
             _logger.LogDebug(ex, "TLS authentication failed");
         }
+        catch (OperationCanceledException ex) when (!loginCompleted && loginCancellationToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "The client did not log in within {LoginTimeout}", _options.LoginTimeout);
+        }
         finally
         {
+            loginCancellationTokenSource.Dispose();
             if (sslStream is not null)
             {
                 await sslStream.DisposeAsync().ConfigureAwait(false);
@@ -409,6 +441,10 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                         AbandonRequest(requestCancellationTokenSource, executionTask);
                         requestCancellationTokenSource = null;
                         await response.EndWithAttentionAsync().ConfigureAwait(false);
+
+                        // A client that cancels request after request while the handlers are slow to stop would make
+                        // them pile up: stop reading until enough of them complete
+                        await _abandonedRequests.WaitUntilFewerThanAsync(MaxAbandonedRequests, cancellationToken).ConfigureAwait(false);
                         continue;
                     }
 
@@ -631,6 +667,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     {
         private readonly Lock _lock = new();
         private readonly HashSet<Task> _tasks = [];
+        private TaskCompletionSource? _removed;
 
         public void Add(Task task)
         {
@@ -642,9 +679,35 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
         public void Remove(Task task)
         {
+            TaskCompletionSource? removed;
             lock (_lock)
             {
                 _tasks.Remove(task);
+                removed = _removed;
+                _removed = null;
+            }
+
+            removed?.TrySetResult();
+        }
+
+        /// <summary>Waits until fewer than <paramref name="count"/> requests are running.</summary>
+        public async Task WaitUntilFewerThanAsync(int count, CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                Task removed;
+                lock (_lock)
+                {
+                    if (_tasks.Count < count)
+                    {
+                        return;
+                    }
+
+                    _removed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    removed = _removed.Task;
+                }
+
+                await removed.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 

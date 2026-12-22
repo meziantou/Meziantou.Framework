@@ -35,6 +35,8 @@ public class RuleXMark<T> : Mark<T>
 
     internal override MarkTraits GetTraits(MarkData data) => data.Y is not null && data.Y1 is null && data.Y2 is null ? MarkTraits.BandY : MarkTraits.None;
 
+    internal override bool UsesFill => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.X = Evaluate(rows, X);

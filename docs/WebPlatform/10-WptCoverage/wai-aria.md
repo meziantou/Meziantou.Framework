@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of wai-aria, and why the tes
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 524 | 524 | 0 | 100% |
-| [Tentative](#tentative-tests) | 66 | 109 | 0 | 61% |
+| [Tentative](#tentative-tests) | 78 | 109 | 0 | 72% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **590** | **633** | **0** | **93%** |
+| **All** | **602** | **633** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -53,11 +53,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accessibility_properties_basic.tentative.html`](https://wpt.fyi/results/wai-aria/accessibility_properties_basic.tentative.html) | Pass | 3 / 3 | CF |  |  |
-| [`aria-actions/aria-actions-host-accname-descendants.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html) | Fail | 4 / 20 |  | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are not excluded from the accessible name of the element computed from its contents |
-| [`aria-actions/aria-actions-host-accname-dynamic.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html) | Fail | 4 / 5 |  | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are not excluded from the accessible name of the element computed from its contents |
+| [`aria-actions/aria-actions-host-accname-descendants.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html) | Fail | 12 / 20 |  | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are excluded from the accessible name computed from the contents of the element, but not from the one computed from its labels, `aria-labelledby` or popover, nor kept in its description, and an ID can wrongly reference an element of its shadow tree |
+| [`aria-actions/aria-actions-host-accname-dynamic.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html) | Pass | 5 / 5 |  |  |  |
 | [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Pass | 5 / 5 | CF |  |  |
-| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Fail | 6 / 7 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are not excluded from the accessible name of the element computed from its contents |
-| [`aria-actions/aria-actions-host-accname-rendered-children.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html) | Fail | 2 / 5 |  | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are not excluded from the accessible name of the element computed from its contents |
+| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Pass | 7 / 7 | CF |  |  |
+| [`aria-actions/aria-actions-host-accname-rendered-children.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html) | Fail | 4 / 5 |  | NOT IMPLEMENTED | the tentative `aria-actions` attribute: the elements it references are excluded from the accessible name computed from the contents of the element, but not from the one computed from its labels, `aria-labelledby` or popover, nor kept in its description, and an ID can wrongly reference an element of its shadow tree |
 | [`aria-actions/aria-actions-target-accname-from-aria-label.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html) | Pass | 7 / 7 | CF |  |  |
 | [`aria-actions/idl-reflection.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/idl-reflection.tentative.html) | Fail | 11 / 20 | C | NOT IMPLEMENTED | the tentative `ariaActionsElements` reflection of `aria-actions` on `Element` and `ElementInternals` |
 | [`checked/checked.tentative.html`](https://wpt.fyi/results/wai-aria/checked/checked.tentative.html) | Pass | 4 / 4 | CF |  |  |

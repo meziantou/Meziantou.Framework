@@ -74,7 +74,7 @@ public sealed class HexbinMark<T> : Mark<T>
                 Stroke = data.Stroke is null && StrokeColor is null ? stroke : GetStroke(context, data, points[0]),
                 StrokeWidth = StrokeWidth ?? 0.5,
                 LineJoin = SceneLineJoin.Round,
-                Tooltip = data.Titles?[points[0]] ?? NumberFormats.Default(points.Count),
+                Tooltip = data.Titles?[points[0]] ?? NumberFormats.Label(points.Count),
             });
         }
     }

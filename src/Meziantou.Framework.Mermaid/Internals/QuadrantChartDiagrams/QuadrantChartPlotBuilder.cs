@@ -1,5 +1,6 @@
 using System.Text;
 using Meziantou.Framework.Charts;
+using Meziantou.Framework.Mermaid.Internals.Charts;
 
 namespace Meziantou.Framework.Mermaid.Internals.QuadrantChartDiagrams;
 
@@ -25,7 +26,7 @@ internal static class QuadrantChartPlotBuilder
         // As in Mermaid, the title is drawn with the primary text color (quadrantTitleFill)
         plot.Theme = plot.Theme with { Foreground = theme.PrimaryTextColor };
 
-        var titleSpace = string.IsNullOrEmpty(plot.Title) ? 0 : TitlePadding + measurer.Measure(plot.Title, new SceneFont(plot.Theme.TitleFontSize, Weight: SceneFont.BoldWeight)).Height + TitleGap;
+        var titleSpace = string.IsNullOrEmpty(plot.Title) ? 0 : TitlePadding + PlotTitle.GetHeight(measurer, plot.Title, plot.Theme, Math.Max(1, chart.Width) - (2 * TitlePadding), chart.Height + TitlePadding + TitleGap) + TitleGap;
 
         var xAxisLeft = ToPlainText(chart.XAxisLeftLabel);
         var xAxisRight = ToPlainText(chart.XAxisRightLabel);

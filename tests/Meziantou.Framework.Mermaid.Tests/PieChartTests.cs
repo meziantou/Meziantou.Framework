@@ -222,6 +222,34 @@ public sealed class PieChartTests
     }
 
     [Fact]
+    public void LongTitlesDoNotOverlapTheDiagrams()
+    {
+        var pie = new PieChart();
+        pie.AddSlice("A", 1);
+        var sankey = new SankeyChart { Width = 300, Height = 100 };
+        sankey.AddLink("A", "B", 1);
+        var quadrant = new QuadrantChart { Quadrant1Label = "Q1" };
+        var treemap = new TreemapChart();
+        treemap.AddNode("A").AddChild("B", 1);
+        foreach (var chart in (MermaidChart[])[pie, sankey, quadrant, treemap])
+        {
+            chart.Title = "Title";
+            var scene = chart.CreateScene();
+            chart.Title = string.Join(' ', Enumerable.Repeat("A long title", 30));
+            var wrapped = chart.CreateScene();
+
+            // The chart grows by the lines of the title, which push the shapes down
+            var added = GetTitle(wrapped).Count - GetTitle(scene).Count;
+            Assert.InRange(added, 1, 4);
+            var lineHeight = GetTitle(wrapped)[1].Y - GetTitle(wrapped)[0].Y;
+            Assert.Equal(scene.Height + (added * lineHeight), wrapped.Height, 1e-6);
+            Assert.All(GetTitle(wrapped), line => Assert.InRange(line.MeasuredWidth, 0, wrapped.Width));
+        }
+
+        static List<SceneText> GetTitle(Scene scene) => [.. scene.Root.Children.OfType<SceneText>().Where(text => text.Font.Weight == SceneFont.BoldWeight)];
+    }
+
+    [Fact]
     public void ThemeOfItsOwnDerivesTheColors()
     {
         var diagram = new PieChart { Theme = DiagramTheme.Default with { PrimaryColor = SceneColor.Parse("#ff0000") } };

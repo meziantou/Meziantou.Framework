@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,435 | 1,454 | 0 | 99% |
+| [Stable](#stable-tests) | 1,438 | 1,454 | 0 | 99% |
 | [Tentative](#tentative-tests) | 38 | 43 | 0 | 88% |
 | [Reftests](#reftests) | 333 | 342 | 0 | 97% |
 | [Crash tests](#crash-tests) | 39 | 39 | 0 | 100% |
-| **All** | **1,845** | **1,878** | **0** | **98%** |
+| **All** | **1,848** | **1,878** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 11 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 9 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -173,8 +173,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scoped/scope-containment-remembered-size.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-containment-remembered-size.html) | Pass | 3 / 3 | C |  |  |
 | [`scoped/scope-containment-sibling-offset.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-containment-sibling-offset.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/scope-display-none.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-display-none.html) | Pass | 4 / 4 | C |  |  |
-| [`scoped/scope-during-transition-1.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-during-transition-1.html) | Error | 1 / 3 | C | NOT IMPLEMENTED | the scoped view transitions: `view-transition-scope` is computed to `all` on the scope of an active transition, where the test expects the value of the author |
-| [`scoped/scope-during-transition-capture.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-during-transition-capture.html) | Fail | 2 / 3 |  | NOT IMPLEMENTED | the scoped view transitions: `view-transition-scope` is computed to `all` on the scope of an active transition, where the test expects the value of the author |
+| [`scoped/scope-during-transition-1.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-during-transition-1.html) | Pass | 3 / 3 | C |  |  |
+| [`scoped/scope-during-transition-capture.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/scope-during-transition-capture.html) | Pass | 3 / 3 |  |  |  |
 | [`scoped/start-view-transition-on-disconnected-element.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/start-view-transition-on-disconnected-element.html) | Pass | 4 / 4 | C |  |  |
 | [`scoped/start-view-transition.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/start-view-transition.html) | Pass | 1 / 1 | C |  |  |
 | [`scoped/view-transition-scope-added-during-callback.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/view-transition-scope-added-during-callback.html) | Pass | 1 / 1 | C |  |  |

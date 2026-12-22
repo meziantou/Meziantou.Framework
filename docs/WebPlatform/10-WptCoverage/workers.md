@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of workers, and why the test
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,598 | 1,599 | 0 | 99.9% |
+| [Stable](#stable-tests) | 1,599 | 1,599 | 0 | 100% |
 | [Tentative](#tentative-tests) | 5 | 10 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1,603** | **1,609** | **0** | **99.6%** |
+| **All** | **1,604** | **1,609** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -309,7 +309,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`semantics/run-a-worker/002.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`semantics/run-a-worker/003.html`](https://wpt.fyi/results/workers/semantics/run-a-worker/003.html) | Pass | 2 / 2 | CFS |  |  |
 | [`semantics/structured-clone/dedicated.html`](https://wpt.fyi/results/workers/semantics/structured-clone/dedicated.html) | Pass | 152 / 152 | CFS |  |  |
-| [`semantics/structured-clone/shared.html`](https://wpt.fyi/results/workers/semantics/structured-clone/shared.html) | Fail | 151 / 152 | CF | NOT IMPLEMENTED | 1 subtest: an `OffscreenCanvas` can be transferred to a shared worker (another agent cluster), the test expects a `messageerror` event |
+| [`semantics/structured-clone/shared.html`](https://wpt.fyi/results/workers/semantics/structured-clone/shared.html) | Pass | 152 / 152 | CF |  |  |
 | [`semantics/xhr/001.html`](https://wpt.fyi/results/workers/semantics/xhr/001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`semantics/xhr/002.html`](https://wpt.fyi/results/workers/semantics/xhr/002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`semantics/xhr/003.html`](https://wpt.fyi/results/workers/semantics/xhr/003.html) | Pass | 1 / 1 | CFS |  |  |

@@ -13,6 +13,12 @@ internal sealed class SankeyNode(string name, int index)
     /// <summary>The links that reach the node.</summary>
     public List<SankeyLink> TargetLinks { get; } = [];
 
+    /// <summary>Gets or sets a value that indicates whether the targets moved since <see cref="SourceLinks"/> was sorted.</summary>
+    public bool HasStaleSourceLinks { get; set; }
+
+    /// <summary>Gets or sets a value that indicates whether the sources moved since <see cref="TargetLinks"/> was sorted.</summary>
+    public bool HasStaleTargetLinks { get; set; }
+
     public double Value { get; set; }
 
     /// <summary>The value in the unit of <see cref="SankeyLink.Weight"/>.</summary>

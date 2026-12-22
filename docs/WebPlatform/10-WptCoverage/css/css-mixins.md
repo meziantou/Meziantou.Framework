@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-mixins, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 549 | 557 | 0 | 99% |
+| [Stable](#stable-tests) | 553 | 557 | 0 | 99% |
 | [Tentative](#tentative-tests) | 167 | 184 | 0 | 91% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **716** | **741** | **0** | **97%** |
+| **All** | **720** | **741** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
@@ -33,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`functions/dashed-function-eval.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-eval.html) | Pass | 94 / 94 | S |  |  |
 | [`functions/dashed-function-parsing.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-parsing.html) | Pass | 52 / 52 | CS |  |  |
 | [`functions/dashed-function-standard-property.html`](https://wpt.fyi/results/css/css-mixins/functions/dashed-function-standard-property.html) | Pass | 4 / 4 | CS |  |  |
-| [`functions/function-attr.html`](https://wpt.fyi/results/css/css-mixins/functions/function-attr.html) | Fail | 20 / 24 | CS | BUG | 4 subtests: an `attr()`-tainted argument or default value rejected by the type of the parameter gives the default value of the parameter, where the test expects the declaration to be invalid at computed-value time (the inherited value) |
+| [`functions/function-attr.html`](https://wpt.fyi/results/css/css-mixins/functions/function-attr.html) | Pass | 24 / 24 | CS |  |  |
 | [`functions/function-conditionals.html`](https://wpt.fyi/results/css/css-mixins/functions/function-conditionals.html) | Pass | 22 / 22 | CS |  |  |
 | [`functions/function-container-dynamic.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-dynamic.html) | Pass | 1 / 1 | CS |  |  |
 | [`functions/function-container-self.html`](https://wpt.fyi/results/css/css-mixins/functions/function-container-self.html) | Pass | 1 / 1 | CS |  |  |

@@ -85,8 +85,8 @@ internal static class SvgParsing
         return false;
     }
 
-    /// <summary>Parses a number surrounded by optional whitespace.</summary>
-    public static bool TryParseSingleNumber(string? value, out float result)
+    /// <summary>Parses a number, or a percentage when it is allowed (50% is 0.5), surrounded by optional whitespace.</summary>
+    public static bool TryParseSingleNumber(string? value, out float result, bool allowsPercentage = false)
     {
         result = 0;
         if (value is null)
@@ -96,6 +96,12 @@ internal static class SvgParsing
         SkipWhitespace(value, ref position);
         if (!TryParseNumber(value, ref position, out var number))
             return false;
+
+        if (allowsPercentage && position < value.Length && value[position] == '%')
+        {
+            number /= 100;
+            position++;
+        }
 
         SkipWhitespace(value, ref position);
         if (position != value.Length || !float.IsFinite((float)number))

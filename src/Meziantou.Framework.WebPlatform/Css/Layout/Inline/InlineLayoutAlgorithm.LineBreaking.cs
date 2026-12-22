@@ -121,6 +121,8 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </remarks>
     private LineEnd BreakLine(LinePosition start, double availableSize, bool isFirstLine, IntrinsicSizeMode mode)
     {
+        var lineStart = start;
+
         // (the characters removed by the spelling change of the hyphenation break of the previous line are not on the line, the
         // letters that replace them are)
         var spellingChangeWidth = MeasureLineStartSpellingChange(start);
@@ -139,8 +141,9 @@ internal sealed partial class InlineLayoutAlgorithm
         // displacing content from the end of the line as if wrapping, until the last soft wrap opportunity" that fits
         var displaces = _blockEllipsis is not null && mode == IntrinsicSizeMode.None;
 
-        // The content that does not fit with the ellipsis is displaced entirely; with -webkit-line-clamp, only when it does not fit
-        // without the ellipsis either: the content that fits without it is kept and truncated by the ellipsis (see LineClamp.IsLegacy)
+        // When no soft wrap opportunity fits with the ellipsis, the characters that do not fit are displaced (see BreakAtCharacters);
+        // with -webkit-line-clamp, only when the content does not fit without the ellipsis either: the content that fits without it
+        // is kept and truncated by the ellipsis (see LineClamp.IsLegacy)
         var displacesAll = displaces && !_blockEllipsisIsLegacy;
 
         var withoutEllipsisLimit = displaces ? availableSize + GetBlockEllipsisReservedSize(_blockEllipsis) : double.PositiveInfinity;
@@ -610,15 +613,15 @@ internal sealed partial class InlineLayoutAlgorithm
             return true;
         }
 
-        // Whether the content of the line that does not fit (of the width) is displaced entirely by the block overflow ellipsis
+        // Whether the content of the line that does not fit (of the width) is displaced by the block overflow ellipsis when no
+        // soft wrap opportunity fits
         bool DisplacesAll(double contentWidth) => (displacesAll && !(startsWithAtomic && contentWidth <= withoutEllipsisLimit)) || contentWidth > legacyLimit;
 
         LineEnd ToLineEnd(BreakCandidate candidate) => new() { Item = candidate.Item, Position = candidate.Position, IsHyphenated = candidate.IsHyphen, ContentStart = contentStart, Width = candidate.Width };
 
         // The end of a line whose content does not fit: the last opportunity that fits, or the last one inside a phrase, or the
-        // last emergency one; with the block
-        // overflow ellipsis, "If this results in the entire contents of the line box being displaced, the line box is considered
-        // to contain a strut": the line is empty
+        // last emergency one; with the block overflow ellipsis, the last character that fits, or none: "If this results in the
+        // entire contents of the line box being displaced, the line box is considered to contain a strut" (the line is empty)
         bool HasAvoided() => avoided is not null && Array.Exists(avoided, candidate => candidate.Exists);
 
         LineEnd ToFallbackEnd()
@@ -641,7 +644,46 @@ internal sealed partial class InlineLayoutAlgorithm
             if (emergency.Exists)
                 return ToLineEnd(emergency);
 
+            if (displaces && !_breaksAtCharacters)
+                return BreakAtCharacters(lineStart, availableSize - FitTolerance, isFirstLine);
+
             return new LineEnd { Item = start.Item, Position = start.Position, ContentStart = start.Position };
+        }
+    }
+
+    /// <summary>
+    /// Finds the end of a line whose block overflow ellipsis does not fit at any soft wrap opportunity: the line can then be broken
+    /// around each typographic character unit, whatever the value of <c>text-wrap-mode</c> and <c>word-break</c>, without hyphen
+    /// (https://drafts.csswg.org/css-overflow-4/#block-ellipsis).
+    /// </summary>
+    private LineEnd BreakAtCharacters(LinePosition start, double availableSize, bool isFirstLine)
+    {
+        var opportunities = _opportunities;
+        var text = _text.AsSpan(0, _length);
+        var characterOpportunities = new LineBreakOpportunity[_length];
+        for (var position = start.Position; position < text.Length; position += StringInfo.GetNextTextElementLength(text[position..]))
+        {
+            if (opportunities[position] == LineBreakOpportunity.Mandatory)
+            {
+                characterOpportunities[position] = LineBreakOpportunity.Mandatory;
+            }
+            else if (text[position] is not ((char)0x202C or (char)0x2069))
+            {
+                // (the control codes that close an isolate or an embedding stay with the character before them, see ComputeBreakOpportunities)
+                characterOpportunities[position] = LineBreakOpportunity.Allowed;
+            }
+        }
+
+        _opportunities = characterOpportunities;
+        _breaksAtCharacters = true;
+        try
+        {
+            return BreakLine(start, availableSize, isFirstLine, IntrinsicSizeMode.None);
+        }
+        finally
+        {
+            _opportunities = opportunities;
+            _breaksAtCharacters = false;
         }
     }
 

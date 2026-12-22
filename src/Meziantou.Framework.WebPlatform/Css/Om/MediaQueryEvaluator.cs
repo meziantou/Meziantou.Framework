@@ -92,7 +92,7 @@ internal sealed record MediaEnvironment
     /// <summary>standard | high (https://drafts.csswg.org/mediaqueries-5/#dynamic-range).</summary>
     public string DynamicRange { get; init; } = "standard";
 
-    /// <summary>fullscreen | standalone | minimal-ui | browser | picture-in-picture (https://drafts.csswg.org/mediaqueries-5/#display-mode).</summary>
+    /// <summary>application | fullscreen | standalone | minimal-ui | browser | picture-in-picture (https://drafts.csswg.org/mediaqueries-5/#display-mode).</summary>
     public string DisplayMode { get; init; } = "browser";
 
     /// <summary>continuous | folded (https://w3c.github.io/device-posture/#the-device-posture-media-feature).</summary>
@@ -797,7 +797,7 @@ internal static class MediaQueryEvaluator
             ["scripting"] = Keywords(["none", "initial-only", "enabled"], environment => environment.ScriptingEnabled ? "enabled" : "none"),
 
             // https://w3c.github.io/manifest/#the-display-mode-media-feature, https://drafts.csswg.org/mediaqueries-5/#display-modes
-            ["display-mode"] = Keywords(["fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture"], environment => environment.DisplayMode),
+            ["display-mode"] = Keywords(["application", "fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture"], environment => environment.DisplayMode),
             ["display-state"] = Keywords(["normal", "minimized", "maximized", "fullscreen"], _ => "normal"),
             ["resizable"] = Keywords(["true", "false"], _ => "true"),
             ["shape"] = Keywords(["rect", "round"], _ => "rect"),

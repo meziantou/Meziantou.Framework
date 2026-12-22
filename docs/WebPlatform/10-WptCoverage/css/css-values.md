@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 9,733 | 9,789 | 0 | 99% |
+| [Stable](#stable-tests) | 9,737 | 9,789 | 0 | 99% |
 | [Tentative](#tentative-tests) | 792 | 801 | 0 | 99% |
 | [Reftests](#reftests) | 228 | 231 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **10,775** | **10,843** | **0** | **99%** |
+| **All** | **10,779** | **10,843** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (1 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 11 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`attr-pseudo-elem-invalidation.html`](https://wpt.fyi/results/css/css-values/attr-pseudo-elem-invalidation.html) | Pass | 6 / 6 | CFS |  |  |
 | [`attr-pseudo-element-originating.html`](https://wpt.fyi/results/css/css-values/attr-pseudo-element-originating.html) | Pass | 6 / 6 | S |  |  |
 | [`attr-revert-rule.html`](https://wpt.fyi/results/css/css-values/attr-revert-rule.html) | Pass | 1 / 1 | CFS |  |  |
-| [`attr-security-animation.html`](https://wpt.fyi/results/css/css-values/attr-security-animation.html) | Fail | 12 / 14 | CS | BUG | 2 subtests: the value and the `attr()` taint of an animation below another animation with a neutral keyframe |
+| [`attr-security-animation.html`](https://wpt.fyi/results/css/css-values/attr-security-animation.html) | Pass | 14 / 14 | CS |  |  |
 | [`attr-security-if.html`](https://wpt.fyi/results/css/css-values/attr-security-if.html) | Fail | 18 / 22 | C | TEST BUG | 4 of 20 subtests: the subtests expect `image-set()` to be invalid at computed-value time when the resolution of an option is chosen by an `if()` whose condition uses an attr()-tainted value; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"): the `1x`/`3x` substitution value is tainted but the URLs of the options are not; Chrome passes because it also invalidates an `image-set()` whose resolution or `type()` is attr()-tainted, a rule that is not in the specification (see `attr-security-image-set.html`); Firefox passes these 4 subtests too, Safari fails them |
 | [`attr-security-image-set.html`](https://wpt.fyi/results/css/css-values/attr-security-image-set.html) | Fail | 6 / 16 | C | TEST BUG | 10 of 16 subtests: the test expects `image-set()` to be invalid at computed-value time when the resolution or the `type()` of an option comes from `attr()`; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"), and the URLs of the options are not tainted; Chrome passes because it invalidates an `image-set()` whose option selection (resolution or `type()`) is attr()-tainted, a Chromium rule not in the specification (no spec issue found); Firefox fails all 10, Safari the `-webkit-image-set()` ones |
 | [`attr-security-transition-2.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-2.html) | Pass | 1 / 1 | CFS |  |  |
@@ -213,7 +213,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`random-item-in-keyframe.html`](https://wpt.fyi/results/css/css-values/random-item-in-keyframe.html) | Pass | 1 / 1 | FS |  |  |
 | [`random-item-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-item-in-shorthand.html) | Pass | 8 / 8 | F |  |  |
 | [`random-item-invalid.html`](https://wpt.fyi/results/css/css-values/random-item-invalid.html) | Pass | 14 / 14 | CFS |  |  |
-| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Fail | 5 / 7 | FS | NOT IMPLEMENTED | the `<random-key>` of `random-item()` in a `{}` block |
+| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Pass | 7 / 7 | FS |  |  |
 | [`random-item-serialize.html`](https://wpt.fyi/results/css/css-values/random-item-serialize.html) | Pass | 15 / 15 | FS |  |  |
 | [`random-item-taint-animation.html`](https://wpt.fyi/results/css/css-values/random-item-taint-animation.html) | Fail | 2 / 4 |  | BUG | 2 subtests: the animation taint of the selected item or of the key of `random-item()` does not make `animation-name` invalid |
 | [`random-item-unresolvable-argument.html`](https://wpt.fyi/results/css/css-values/random-item-unresolvable-argument.html) | Pass | 3 / 3 | FS |  |  |

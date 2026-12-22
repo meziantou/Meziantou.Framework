@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-backgrounds, and 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 3,430 | 3,434 | 0 | 99.8% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 589 | 599 | 0 | 98% |
+| [Reftests](#reftests) | 590 | 599 | 0 | 98% |
 | [Crash tests](#crash-tests) | 10 | 10 | 0 | 100% |
-| **All** | **4,029** | **4,043** | **0** | **99.6%** |
+| **All** | **4,030** | **4,043** | **0** | **99.6%** |
 
 ## Failure reasons
 
@@ -21,7 +21,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 8 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -214,7 +213,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`background-clip/clip-border-area-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-solid.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Pass | 1 / 1 | CF |  |  |
 | [`background-clip/clip-border-area-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text.html) | Pass | 1 / 1 | CF |  |  |
-| [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the backgrounds of the rows and columns of a table are not clipped by the `border-shape` of their cells |
+| [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Pass | 1 / 1 | none |  |  |
 | [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 | CFS |  |  |
 | [`background-clip/clip-text-animated-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-animated-text.html) | Pass | 1 / 1 | CF |  |  |
 | [`background-clip/clip-text-background-table-cell.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-text-background-table-cell.html) | Fail | 0 / 1 | CS | TEST RUNNER | depends on the font: the ink of the `t` of `Text` in Arimo (the `sans-serif` of the runner, metric-compatible with Arial) ends 0.89px past the advance of the text (canvas `measureText()`: 74.25px for an advance of 73.36px in Chromium too), so the background of the inline-block of the reference, clipped to the intersection of its border box and the text (https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text), cuts the hook of the `t` (as in Chromium with the same font), where the row of the test, 2px wider (the cell has a 1px padding), shows it: 3 pixels (x=82, y=41..43) differ by up to 30, 6 are allowed. The 658 other different pixels differ by up to 5 (the gradient of the row spans 42px, the one of the reference 40px), which the test allows |

@@ -131,6 +131,7 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<button id=target>  Save   changes </button>", "Save changes")]
     [InlineData("<button id=target aria-label=Close>x</button>", "Close")]
     [InlineData("<button id=target aria-actions='a b'>File <span id=a>Open</span> <span id=b>Close</span> <span id=c>menu</span></button>", "File menu")]
+    [InlineData("<div id=target role=option aria-actions='a b'>File <div><button id=a>Open</button> <p><button id=b>Close</button></p> <span id=c>menu</span></div></div>", "File menu")]
     [InlineData("<span id=a>Hello</span><span id=b>World</span><div id=target role=group aria-labelledby='a b'></div>", "Hello World")]
     [InlineData("<label>Email <input id=target></label>", "Email")]
     [InlineData("<label for=target>Name</label><input id=target>", "Name")]

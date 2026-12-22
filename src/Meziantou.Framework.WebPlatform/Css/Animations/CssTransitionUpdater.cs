@@ -152,7 +152,8 @@ internal static class CssTransitionUpdater
 
             // Step 4: a running transition whose end value changed is canceled, reversed or replaced (the end value of a
             // transition started by the layout is a value that the layout resolved: the layout compares it, see UpdateFromLayout)
-            if (running is not null && !running.IsStartedByLayout && !string.Equals(running.EndValue, afterValue, StringComparison.Ordinal))
+            // The end value is another one when only its attr()-taint changed (https://drafts.csswg.org/css-values-5/#attr-security)
+            if (running is not null && !running.IsStartedByLayout && (!string.Equals(running.EndValue, afterValue, StringComparison.Ordinal) || running.IsEndValueTainted != IsTainted(after, property)))
             {
                 ReplaceRunningTransition(before?.WithCurrentAnimations() ?? style, context, transitions!, running, afterValue, parameters, changes, IsTainted(after, property), startedByLayout: false);
                 changed = true;
@@ -414,6 +415,7 @@ internal static class CssTransitionUpdater
         {
             StartValue = startValue,
             EndValue = endValue,
+            IsEndValueTainted = endTainted,
             ReversingAdjustedStartValue = reversingAdjustedStartValue,
             ReversingShorteningFactor = reversingShorteningFactor,
             IsStartedByLayout = startedByLayout,

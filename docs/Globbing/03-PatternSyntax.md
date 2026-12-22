@@ -63,7 +63,7 @@ Assert.False(sources.IsMatch("tests/unit/AppTests.cs"));
 
 Inside the braces, escape a `,`, a `}` or a wildcard with a `\` to match it as an ordinary character: `{a\,b,c}` matches `a,b` or `c`. A `**` is a recursive wildcard when it makes a whole path segment of the pattern as written or of one alternative, as in `{**/bin,obj}`. An alternative cannot make a path segment empty: `src/{,a}` matches `src/a` only. Write `src{,/a}` to match `src` too.
 
-A brace expression that holds a `/` or a `**` expands into one pattern per alternative, and expansions multiply: [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) rejects a pattern that expands into more than 1,024 patterns.
+A brace expression that holds a `/` or a `**` expands into one pattern per alternative, and expansions multiply: [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) rejects a pattern that expands into more than 1,024 patterns, or that holds more than 64 of these expressions.
 
 ## Files and directories
 
@@ -175,7 +175,7 @@ The segments `.` and `..` are resolved when the pattern is parsed: `a/./b` is `a
 
 ## Invalid patterns
 
-[Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) throws an `ArgumentException` when the pattern is invalid, for instance when a bracket or a brace is not closed, or a range is reversed (`[z-a]`). Use [Glob.TryParse](cref:Meziantou.Framework.Globbing.Glob.TryParse) for a pattern that comes from a user or a configuration file:
+[Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) throws an `ArgumentException` when the pattern is invalid, for instance when a bracket or a brace is not closed, a range is reversed (`[z-a]`), or brackets hold a `/`, even in a range (`[+-A]`). A pattern is valid or invalid on every operating system: `[A-z]` holds a `\`, which it never matches on Windows, as `\` separates the segments of a path there. Use [Glob.TryParse](cref:Meziantou.Framework.Globbing.Glob.TryParse) for a pattern that comes from a user or a configuration file:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobTests.cs;region=Glob_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -192,4 +192,9 @@ Assert.Throws<ArgumentException>("pattern", () => Glob.Parse("src/[abc", GlobDia
 
 ## Patterns from untrusted sources
 
-The cost of matching one path grows polynomially with the length of the pattern and of the path, whatever the number of wildcards, so a pattern cannot be made exponentially slow on purpose. Still limit the length of a pattern that comes from an untrusted source, as a long pattern matched against long paths costs more.
+The cost of matching one path grows polynomially with the length of the pattern and of the path, whatever the number of wildcards, so a pattern cannot be made exponentially slow on purpose. [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) also rejects the patterns that would use too much of the stack, whatever the dialect:
+
+- more than 64 levels of nested braces,
+- more than 128 `**`.
+
+Still limit the length of a pattern that comes from an untrusted source, as a long pattern matched against long paths costs more. When you enumerate files with such a pattern, set [StayInDirectory](06-EnumeratingFiles.md#stay-in-the-directory): an absolute pattern could otherwise list any directory of the computer, or connect to a network share.

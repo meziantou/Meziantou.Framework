@@ -15,18 +15,24 @@ internal static class ImageRedactor
 
     /// <summary>Erases the pixels of an image under the areas.</summary>
     /// <param name="document">The document the new image is added to.</param>
-    /// <param name="decoded">The decoded image, or <see langword="null"/> when the image has no pixels.</param>
+    /// <param name="decoded">The decoded image, or <see langword="null"/> when the image has no pixels. The method erases its pixels, and disposes of it.</param>
     /// <param name="dictionary">The image dictionary, with the keys of inline images expanded.</param>
     /// <param name="matrix">The matrix from the unit square of the image to the default user space of the page.</param>
     /// <param name="areas">The areas, in default user space.</param>
     /// <returns>The outcome: the image is kept as it is, removed (no pixel is left), or replaced by a new image.</returns>
     public static (ImageRedactionKind Kind, PdfReference? Image) Redact(PdfDocument document, DecodedImage? decoded, PdfDictionary dictionary, PdfMatrix matrix, IReadOnlyList<PdfRectangle> areas)
     {
-        // An image without pixels, or painted in a degenerate parallelogram, paints nothing
-        if (decoded is null || !matrix.TryInvert(out var inverse))
+        if (decoded is null)
             return (ImageRedactionKind.Removed, null);
 
-        using var image = decoded.Image.CloneAs<Rgba32>();
+        // The image was decoded for this redaction: its pixels are erased in place, as a copy would double the memory of a
+        // large image, and released now rather than at the end of the page
+        using var image = decoded.Image;
+
+        // An image painted in a degenerate parallelogram paints nothing
+        if (!matrix.TryInvert(out var inverse))
+            return (ImageRedactionKind.Removed, null);
+
         var width = image.Width;
         var height = image.Height;
         var erased = false;

@@ -46,7 +46,7 @@ internal sealed class SizeLegendRenderer : ILegendBlock
         return ticks.Length is 0 ? [maximum] : [.. ticks.Reverse().Take(3)];
     }
 
-    public void Measure(double maxWidth, bool vertical)
+    public void Measure(double maxWidth, double maxHeight, bool vertical)
     {
         _items.Clear();
         var titleMetrics = _title is null ? default : _measurer.Measure(_title, Font with { Weight = SceneFont.BoldWeight });
@@ -67,7 +67,7 @@ internal sealed class SizeLegendRenderer : ILegendBlock
 
             var labelY = Math.Max(bottom - (2 * radii[i]), previous + _textHeight + 1);
             previous = labelY;
-            var label = NumberFormats.Default(values[i]);
+            var label = ValueFormats.Format(values[i], _scale.Kind);
             _items.Add((radii[i], labelY, label, _measurer.Measure(label, TickFont).Width));
             height = Math.Max(height, labelY + (_textHeight / 2));
         }

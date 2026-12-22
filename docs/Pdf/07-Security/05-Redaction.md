@@ -128,4 +128,4 @@ To remove the content from the whole file, redact every place that shows it: the
 - The images of these forms that cannot be decoded, and the forms that cannot be decoded or that are nested more than 32 levels deep.
 - The parts of the paths that cross an area: their coordinates stay in the file, clipped out of the area.
 
-When a content stream the areas touch, or an image under an area that no `/BBox` clips out of the areas, cannot be decoded, the method throws, and the page is not changed. An image larger than the limits of the image configuration (a side of more than 32768 pixels by default) throws `PdfResourceLimitException`.
+When a content stream the areas touch, or an image under an area that no `/BBox` clips out of the areas, cannot be decoded, the method throws, and the page is not changed. An image larger than the limits of the image configuration (a side of more than 32768 pixels by default) throws `PdfResourceLimitException`. So does a damaged image of more than 16,777,216 pixels whose data holds less than a quarter of them, even in a form whose `/BBox` clips it out of the areas.

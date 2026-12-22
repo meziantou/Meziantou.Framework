@@ -67,6 +67,8 @@ public sealed class NetworkMark<T> : Mark<T>
 
     internal override MarkTraits GetTraits(MarkData data) => MarkTraits.Frame | MarkTraits.HideXAxis | MarkTraits.HideYAxis;
 
+    internal override bool UsesFill => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.Extra[SourceColumn] = Evaluate(rows, Source)!.ToCategorical();

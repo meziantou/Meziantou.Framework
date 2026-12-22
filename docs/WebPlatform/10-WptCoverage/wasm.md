@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of wasm, and why the tests t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 191,746 | 191,801 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 1,272 | 1,931 | 0 | 66% |
+| [Stable](#stable-tests) | 191,757 | 191,801 | 0 | 99.9% |
+| [Tentative](#tentative-tests) | 1,292 | 1,931 | 0 | 67% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **193,018** | **193,732** | **0** | **99.6%** |
+| **All** | **193,049** | **193,732** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (2 passed by two browsers or more)
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 19 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 18 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -86,7 +85,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`core/gc/binary-gc.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/binary-gc.wast.js.html) | Pass | 4 / 4 | CFS |  |  |
 | [`core/gc/br_on_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast.wast.js.html) | Pass | 58 / 58 | FS |  |  |
 | [`core/gc/br_on_cast_fail.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast_fail.wast.js.html) | Pass | 58 / 58 | FS |  |  |
-| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Fail | 30 / 33 | CFS | BUG | the module at line 62 of the test is rejected ("expected (ref extern), got (ref null extern)"): `extern.convert_any` and `any.convert_extern` do not keep the non-nullability of their operand |
+| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Pass | 33 / 33 | CFS |  |  |
 | [`core/gc/i31.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/i31.wast.js.html) | Pass | 88 / 88 | CFS |  |  |
 | [`core/gc/ref_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_cast.wast.js.html) | Pass | 70 / 70 | CFS |  |  |
 | [`core/gc/ref_eq.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_eq.wast.js.html) | Pass | 99 / 99 | CFS |  |  |
@@ -280,7 +279,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`core/type-rec.wast.js.html`](https://wpt.fyi/results/wasm/core/type-rec.wast.js.html) | Pass | 66 / 66 | CFS |  |  |
 | [`core/type.wast.js.html`](https://wpt.fyi/results/wasm/core/type.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
 | [`core/unreachable.wast.js.html`](https://wpt.fyi/results/wasm/core/unreachable.wast.js.html) | Pass | 86 / 86 | CFS |  |  |
-| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Fail | 246 / 254 | CF | BUG | 4 invalid modules (lines 722, 733, 748 and 761 of the test) are accepted by the validation of the unreachable code |
+| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Pass | 254 / 254 | CF |  |  |
 | [`core/unreached-valid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-valid.wast.js.html) | Pass | 22 / 22 | CFS |  |  |
 | [`core/unwind.wast.js.html`](https://wpt.fyi/results/wasm/core/unwind.wast.js.html) | Pass | 54 / 54 | CFS |  |  |
 | [`core/utf8-custom-section-id.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-custom-section-id.wast.js.html) | Pass | 354 / 354 | CFS |  |  |
@@ -403,7 +402,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`jsapi/function/table.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/table.tentative.any.js) | Pass | 2 / 2 | none |  |  |
 | [`jsapi/function/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/type.tentative.any.js) | Pass | 4 / 4 | none |  |  |
 | [`jsapi/gc/casts.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/casts.tentative.any.js) | Pass | 22 / 22 | none |  |  |
-| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Fail | 34 / 54 | none | NOT IMPLEMENTED | 10 subtests: `[[Set]]` and `[[Delete]]` on a WebAssembly GC object throw an error, where the tests expect them to return false (ignored in non-strict mode), and the assignment to be made on an object that inherits from it |
+| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Pass | 54 / 54 | none |  |  |
 | [`jsapi/gc/i31.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/i31.tentative.any.js) | Pass | 12 / 12 | none |  |  |
 | [`jsapi/global/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/global/type.tentative.any.js) | Pass | 26 / 26 | none |  |  |
 | [`jsapi/memory/constructor-shared.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-shared.tentative.any.js) | Pass | 6 / 6 | none |  |  |

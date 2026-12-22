@@ -45,6 +45,19 @@ internal sealed class RenderContext
         return constant ?? DefaultColor;
     }
 
+    /// <summary>Gets a value that indicates whether the x axis is vertical, so the curves that follow it (monotone, steps) must swap the coordinates of their points.</summary>
+    public bool HasVerticalCurves => Coordinates is CartesianSystem { Transposed: true };
+
+    /// <summary>Maps the start of a bar or of a rectangle. A start the scale has no position for, such as zero on a log scale, is the start of the axis.</summary>
+    public static double MapStart(ResolvedScale scale, ChannelValues? values, int index)
+    {
+        if (values is null)
+            return double.NaN;
+
+        var position = scale.Map(values, index);
+        return double.IsNaN(position) && scale is ResolvedContinuousScale && double.IsFinite(values.GetNumber(index)) ? scale.Baseline : position;
+    }
+
     public double MapX(ChannelValues? values, int index) => values is null || X is null ? double.NaN : X.Map(values, index);
 
     public double MapY(ChannelValues? values, int index) => values is null || Y is null ? double.NaN : Y.Map(values, index);

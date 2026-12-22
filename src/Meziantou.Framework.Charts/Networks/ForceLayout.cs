@@ -4,10 +4,17 @@ namespace Meziantou.Framework.Charts;
 /// The force-directed layout of d3-force (ISC license), run for a fixed number of ticks so it is deterministic: the nodes
 /// start on d3's phyllotaxis spiral, and the jiggle that separates coincident nodes comes from d3's seeded LCG. The forces
 /// are, in this order, the link force (springs of a given length), the many-body force (a repulsion between every pair of
-/// nodes, summed exactly instead of with d3's Barnes–Hut approximation) and the centering force.
+/// nodes, summed exactly for the small networks, and with the Barnes–Hut approximation for the others) and the
+/// centering force.
 /// </summary>
 internal sealed class ForceLayout
 {
+    // Under this number of nodes, the exact sum is as fast as the quadtree
+    internal const int MaxExactCount = 256;
+
+    // The square of the Barnes–Hut theta, which is 0.9: the nodes of a cell narrower than theta times its distance count as a single one
+    private const double Theta2 = 0.81;
+
     private const double InitialRadius = 10;
     private static readonly double InitialAngle = Math.PI * (3 - Math.Sqrt(5));
 
@@ -16,6 +23,7 @@ internal sealed class ForceLayout
     private readonly double[] _linkStrengths;
     private readonly double[] _linkBiases;
     private readonly Func<double> _random = CirclePacking.CreateRandom();
+    private readonly ForceQuadtree? _quadtree;
 
     public ForceLayout(int count, IReadOnlyList<(int Source, int Target)> links)
     {
@@ -25,6 +33,7 @@ internal sealed class ForceLayout
         Y = new double[count];
         VX = new double[count];
         VY = new double[count];
+        _quadtree = count > MaxExactCount ? new ForceQuadtree(count) : null;
         for (var i = 0; i < count; i++)
         {
             var radius = InitialRadius * Math.Sqrt(0.5 + i);
@@ -133,39 +142,106 @@ internal sealed class ForceLayout
 
     private void ApplyManyBody()
     {
+        if (_quadtree is null)
+        {
+            ApplyManyBodyExactly();
+        }
+        else if (_quadtree.Build(X, Y))
+        {
+            ApplyManyBodyWithQuadtree(_quadtree);
+        }
+    }
+
+    private void ApplyManyBodyExactly()
+    {
+        var strength = ManyBodyStrength * Alpha;
         for (var i = 0; i < _count; i++)
         {
-            for (var j = 0; j < _count; j++)
+            for (var j = i + 1; j < _count; j++)
             {
-                if (i == j)
-                    continue;
-
-                var x = X[j] - X[i];
-                var y = Y[j] - Y[i];
-                var l = (x * x) + (y * y);
-                if (x is 0)
-                {
-                    x = Jiggle();
-                    l += x * x;
-                }
-
-                if (y is 0)
-                {
-                    y = Jiggle();
-                    l += y * y;
-                }
-
-                // d3's distanceMin² is 1: closer nodes do not push harder than nodes at a distance of 1
-                if (l < 1)
-                {
-                    l = Math.Sqrt(l);
-                }
-
-                var w = ManyBodyStrength * Alpha / l;
-                VX[i] += x * w;
-                VY[i] += y * w;
+                // The force between two nodes moves them in opposite directions
+                var (x, y) = GetForce(X[j] - X[i], Y[j] - Y[i], strength);
+                VX[i] += x;
+                VY[i] += y;
+                VX[j] -= x;
+                VY[j] -= y;
             }
         }
+    }
+
+    private void ApplyManyBodyWithQuadtree(ForceQuadtree quadtree)
+    {
+        var strength = ManyBodyStrength * Alpha;
+        var stack = new Stack<int>();
+        for (var i = 0; i < _count; i++)
+        {
+            var (vx, vy) = (0.0, 0.0);
+            stack.Push(0);
+            while (stack.TryPop(out var index))
+            {
+                ref readonly var cell = ref quadtree.Cells[index];
+                if (cell.Count is 0)
+                    continue;
+
+                var x = cell.CenterX - X[i];
+                var y = cell.CenterY - Y[i];
+                if (cell.Width * cell.Width / Theta2 < (x * x) + (y * y))
+                {
+                    var (fx, fy) = GetForce(x, y, strength * cell.Count);
+                    vx += fx;
+                    vy += fy;
+                    continue;
+                }
+
+                if (cell.FirstChild > 0)
+                {
+                    for (var child = 3; child >= 0; child--)
+                    {
+                        stack.Push(cell.FirstChild + child);
+                    }
+
+                    continue;
+                }
+
+                for (var node = cell.FirstNode; node >= 0; node = quadtree.NextNodes[node])
+                {
+                    if (node == i)
+                        continue;
+
+                    var (fx, fy) = GetForce(X[node] - X[i], Y[node] - Y[i], strength);
+                    vx += fx;
+                    vy += fy;
+                }
+            }
+
+            VX[i] += vx;
+            VY[i] += vy;
+        }
+    }
+
+    private (double X, double Y) GetForce(double x, double y, double strength)
+    {
+        var l = (x * x) + (y * y);
+        if (x is 0)
+        {
+            x = Jiggle();
+            l += x * x;
+        }
+
+        if (y is 0)
+        {
+            y = Jiggle();
+            l += y * y;
+        }
+
+        // The smallest distance is 1: closer nodes do not push harder than nodes at a distance of 1
+        if (l < 1)
+        {
+            l = Math.Sqrt(l);
+        }
+
+        var w = strength / l;
+        return (x * w, y * w);
     }
 
     private void ApplyCenter()

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of webmcp, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 180 | 221 | 26 | 81% |
+| [Stable](#stable-tests) | 195 | 221 | 26 | 88% |
 | [Tentative](#tentative-tests) | 0 | 87 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **185** | **313** | **26** | **59%** |
+| **All** | **200** | **313** | **26** | **64%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 57 (0 passed by two browsers or more)
 
@@ -67,7 +67,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`imperative/executeTool-detach-toolcancel.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-detach-toolcancel.https.html) | Pass | 2 / 2 | C |  |  |
 | [`imperative/executeTool-error-window-onerror.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-error-window-onerror.https.html) | Pass | 6 / 6 | C |  |  |
 | [`imperative/executeTool-events.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-events.https.html) | Fail | 2 / 3 | C | TEST BUG | `executeTool()` resolves with the JSON serialization of the result of the tool, so a tool that returns `'iframe result'` gives `'"iframe result"'` (https://webmachinelearning.github.io/webmcp/#invoke-the-execute-callback); the test expects the string itself: Chrome passes as Chromium resolves with a string result as is, a divergence reported in the open issue https://github.com/webmachinelearning/webmcp/issues/361, where a Chromium engineer said that Chrome and the WPT assertions are wrong |
-| [`imperative/executeTool-invalid-dictionary.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-invalid-dictionary.https.html) | Fail | 2 / 3 | C | BUG | `executeTool()` rejects an input that is serialized to a JSON value that is not an object with a `DataError`, the test expects a `TypeError` |
+| [`imperative/executeTool-invalid-dictionary.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-invalid-dictionary.https.html) | Pass | 3 / 3 | C |  |  |
 | [`imperative/executeTool-reentrant-cancellation.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-reentrant-cancellation.https.html) | Pass | 3 / 3 | C |  |  |
 | [`imperative/executeTool-signal-cross-origin.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-signal-cross-origin.https.html) | Pass | 3 / 3 | C |  |  |
 | [`imperative/executeTool-target-detachment.https.html`](https://wpt.fyi/results/webmcp/imperative/executeTool-target-detachment.https.html) | Pass | 4 / 4 | C |  |  |
@@ -96,7 +96,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`imperative/register-tool-input-schema-registers-same-name.https.html`](https://wpt.fyi/results/webmcp/imperative/register-tool-input-schema-registers-same-name.https.html) | Pass | 1 / 1 | C |  |  |
 | [`imperative/register-tool-title.https.html`](https://wpt.fyi/results/webmcp/imperative/register-tool-title.https.html) | Pass | 3 / 3 | C |  |  |
 | [`imperative/register_tool_description_validation.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_description_validation.https.html) | Pass | 2 / 2 | C |  |  |
-| [`imperative/register_tool_invalid_json_schema.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_invalid_json_schema.https.html) | Fail | 6 / 20 | C | BUG | `registerTool()` accepts an input schema that `toJSON()` serializes to a value that is not an object, the test expects a `TypeError` |
+| [`imperative/register_tool_invalid_json_schema.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_invalid_json_schema.https.html) | Pass | 20 / 20 | C |  |  |
 | [`imperative/register_tool_name_validation.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_name_validation.https.html) | Pass | 2 / 2 | C |  |  |
 | [`imperative/register_tool_no_schema.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_no_schema.https.html) | Pass | 1 / 1 | C |  |  |
 | [`imperative/register_tool_signal.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_signal.https.html) | Pass | 4 / 4 | C |  |  |

@@ -4178,15 +4178,7 @@
     "total": 1
   },
   "html/semantics/forms/form-submission-0/implicit-submission.optional.html": {
-    "total": 20,
-    "failures": {
-      "Submit event is not blocked with no submit button when second input is type=date": "FAIL",
-      "Submit event is not blocked with no submit button when second input is type=datetime-local": "FAIL",
-      "Submit event is not blocked with no submit button when second input is type=month": "FAIL",
-      "Submit event is not blocked with no submit button when second input is type=time": "FAIL",
-      "Submit event is not blocked with no submit button when second input is type=week": "FAIL",
-      "Submit event when pressing Enter in checkbox input with a submit button": "FAIL"
-    }
+    "total": 20
   },
   "html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html": {
     "total": 1

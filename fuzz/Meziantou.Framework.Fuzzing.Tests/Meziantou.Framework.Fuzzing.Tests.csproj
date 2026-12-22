@@ -13,6 +13,9 @@
     <Compile Include="../Shared/FuzzCampaign*.cs" LinkBase="Shared" />
     <!-- The tests read them from the repository: CI runs the tests of the projects whose files changed -->
     <None Include="../../.github/workflows/fuzz-*.yml" LinkBase="Workflows" />
+    <None Include="../fuzz-projects.json" Link="fuzz-projects.json" />
+    <None Include="../../eng/component-labels.json" Link="component-labels.json" />
+    <None Include="../../src/*/*.csproj" Visible="false" />
     <None Include="../../dotnet-tools.json" Link="dotnet-tools.json" />
     <None Include="../Directory.Build.targets" Link="Directory.Build.targets" />
   </ItemGroup>

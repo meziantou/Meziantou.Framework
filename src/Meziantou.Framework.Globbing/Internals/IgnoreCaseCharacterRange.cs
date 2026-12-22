@@ -13,10 +13,6 @@ namespace Meziantou.Framework.Globbing.Internals;
 /// </remarks>
 internal sealed class IgnoreCaseCharacterRange
 {
-    // The characters that are not their own case key, sorted by key. The table does not depend on the range, so creating
-    // a range does not walk its characters, which would be slow for a wide range such as '[a-�]'.
-    private static readonly (char[] Keys, char[] Characters) FoldedCharacters = CreateFoldedCharacters();
-
     private readonly CharacterRange _range;
 
     public IgnoreCaseCharacterRange(CharacterRange range)
@@ -31,13 +27,20 @@ internal sealed class IgnoreCaseCharacterRange
         if (_range.IsInRange(c))
             return true;
 
+        // An ASCII character is only equal to an ASCII one, so the table is not needed when one of the sides is ASCII
+        if (char.IsAscii(c))
+            return char.IsAsciiLetter(c) && _range.IsInRange((char)(c ^ 0x20));
+
+        if (char.IsAscii(_range.Max))
+            return false;
+
         // Two characters are equal when their keys are equal: 'c' matches when the range holds its key, if the key is its
         // own key, or one of the characters whose key it is
         var key = GetCaseKey(c);
         if (_range.IsInRange(key) && GetCaseKey(key) == key)
             return true;
 
-        var (keys, characters) = FoldedCharacters;
+        var (keys, characters) = CaseTable.FoldedCharacters;
         var index = keys.AsSpan().BinarySearch(key);
         if (index < 0)
             return false;
@@ -88,5 +91,13 @@ internal sealed class IgnoreCaseCharacterRange
             return c;
 
         return upper;
+    }
+
+    // In its own class, as creating the table reads the case of every character: most ranges are ASCII and never use it
+    private static class CaseTable
+    {
+        // The characters that are not their own case key, sorted by key. The table does not depend on the range, so
+        // creating a range does not walk its characters, which would be slow for a range that ends at U+FFFF.
+        public static readonly (char[] Keys, char[] Characters) FoldedCharacters = CreateFoldedCharacters();
     }
 }

@@ -1446,21 +1446,13 @@
     "total": 4
   },
   "css/css-view-transitions/scoped/scope-during-transition-1.html": {
-    "harness": "ERROR",
-    "total": 3,
-    "failures": {
-      "view-transition-scope computed value remains none throughout a finished transition": "FAIL",
-      "view-transition-scope computed value remains none throughout an aborted transition": "FAIL"
-    }
+    "total": 3
   },
   "css/css-view-transitions/scoped/scope-during-transition-2.html": {
     "reftest": "PASS"
   },
   "css/css-view-transitions/scoped/scope-during-transition-capture.html": {
-    "total": 3,
-    "failures": {
-      "Active transition scopes outer capture regardless of view-transition-scope: none": "FAIL"
-    }
+    "total": 3
   },
   "css/css-view-transitions/scoped/scope-mathml-root.html": {
     "reftest": "FAIL"

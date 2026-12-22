@@ -66,7 +66,7 @@ Without TLS, the password travels with the obfuscation of the TDS protocol only,
 
 `TdsAuthenticationResult.Fail(message)` rejects the connection with a SQL Server-style error: the client throws a `SqlException` with that message, and the server closes the connection. The error number defaults to 18456, the number SQL Server uses for failed logins, the state to 1 and the class to 14; pass `errorNumber`, `errorState` and `errorClass` to change them.
 
-The handler runs for every connection, before its first query: keep it fast. An exception thrown by the handler closes the connection without a login error, so the client only sees a broken connection: return [Fail](cref:Meziantou.Framework.Tds.Handler.TdsAuthenticationResult.Fail) instead. Its `CancellationToken` is canceled when the server stops.
+The handler runs for every connection, before its first query: keep it fast. An exception thrown by the handler closes the connection without a login error, so the client only sees a broken connection: return [Fail](cref:Meziantou.Framework.Tds.Handler.TdsAuthenticationResult.Fail) instead. Its `CancellationToken` is canceled when the server stops, when the client disconnects, and when the client does not complete the login within [LoginTimeout](cref:Meziantou.Framework.Tds.TdsServerOptions.LoginTimeout) (30 seconds by default). See [Limit the resources of the clients](03-HostingTheServer.md#limit-the-resources-of-the-clients).
 
 ## Integrated Windows authentication (SSPI)
 

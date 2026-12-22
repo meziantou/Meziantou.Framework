@@ -78,7 +78,8 @@ var options = new ScannerOptions
 <!-- endref -->
 
 - It is `false` by default, as it removes dependencies from the result: `obj/project.assets.json`, which holds the resolved NuGet packages, is usually ignored.
-- The rules come from the `.gitignore` files and from the `.git/info/exclude` file. When the scan starts in a subfolder of a repository, the files of the parent folders apply. The global excludes file (`core.excludesFile`) is not read.
+- The rules come from the `.gitignore` files and from the `.git/info/exclude` file. When the scan starts in a subfolder of a repository, the files of the parent folders apply. The global excludes file (`core.excludesFile`) is not read. The case of the names is ignored when the `core.ignorecase` setting of the repository is `true`, as git does.
+- The scan fails when a `.gitignore` file exists but cannot be read, instead of scanning the files it ignores.
 - A folder that contains a `.git` folder or file, such as a submodule, is another repository with its own rules, unless the repository that contains it ignores it.
 - The files that are not in a repository are scanned, and the `.git` folders are not.
 - Only the rules are evaluated: a file that git tracks although a rule ignores it is not scanned.

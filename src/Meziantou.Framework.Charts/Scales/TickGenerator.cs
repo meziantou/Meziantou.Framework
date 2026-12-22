@@ -161,6 +161,80 @@ internal static class TickGenerator
         return ticks;
     }
 
+    /// <summary>The ticks of a scale of durations, in milliseconds: multiples of a round duration (15 seconds, 5 minutes, 3 hours...).</summary>
+    public static double[] DurationTicks(double start, double stop, int count)
+    {
+        var step = GetDurationStep(start, stop, count);
+        if (step is null)
+            return Ticks(start, stop, count);
+
+        var reverse = stop < start;
+        var first = Math.Ceiling((Math.Min(start, stop) / step.Value) - 1e-9);
+        var last = Math.Floor((Math.Max(start, stop) / step.Value) + 1e-9);
+        if (!(last >= first) || last - first > 100_000)
+            return [];
+
+        var ticks = new double[(int)(last - first) + 1];
+        for (var i = 0; i < ticks.Length; i++)
+        {
+            ticks[i] = (reverse ? last - i : first + i) * step.Value;
+        }
+
+        return ticks;
+    }
+
+    /// <summary>Extends a domain of durations to round durations.</summary>
+    public static (double Start, double Stop) NiceDuration(double start, double stop, int count)
+    {
+        // The step may grow with the domain, as for the numbers
+        var previousStep = double.NaN;
+        for (var iteration = 0; iteration < 10; iteration++)
+        {
+            var step = GetDurationStep(start, stop, count);
+            if (step is null)
+                return Nice(start, stop, count);
+
+            if (step == previousStep)
+                break;
+
+            (start, stop) = start <= stop
+                ? (Math.Floor(start / step.Value) * step.Value, Math.Ceiling(stop / step.Value) * step.Value)
+                : (Math.Ceiling(start / step.Value) * step.Value, Math.Floor(stop / step.Value) * step.Value);
+            previousStep = step.Value;
+        }
+
+        return (start, stop);
+    }
+
+    /// <summary>The round duration closest to the space between <paramref name="count"/> ticks, or <see langword="null"/> when it is under a second: the ticks are then round numbers of milliseconds.</summary>
+    private static double? GetDurationStep(double start, double stop, int count)
+    {
+        const double Second = 1000;
+        const double Minute = 60 * Second;
+        const double Hour = 60 * Minute;
+        const double Day = 24 * Hour;
+        ReadOnlySpan<double> steps =
+        [
+            Second, 2 * Second, 5 * Second, 10 * Second, 15 * Second, 30 * Second,
+            Minute, 2 * Minute, 5 * Minute, 10 * Minute, 15 * Minute, 30 * Minute,
+            Hour, 2 * Hour, 3 * Hour, 6 * Hour, 12 * Hour, Day,
+        ];
+        var target = Math.Abs(stop - start) / Math.Max(1, count);
+        if (!double.IsFinite(target) || target < Second)
+            return null;
+
+        if (target >= Day)
+            return Math.Max(1, Math.Abs(TickStep(start / Day, stop / Day, count))) * Day;
+
+        var index = 1;
+        while (steps[index] <= target)
+        {
+            index++;
+        }
+
+        return target / steps[index - 1] < steps[index] / target ? steps[index - 1] : steps[index];
+    }
+
     private static (double I1, double I2, double Increment) TickSpec(double start, double stop, double count)
     {
         var step = (stop - start) / Math.Max(0, count);

@@ -103,9 +103,11 @@ public sealed class ViolinMark<T> : Mark<T>
 
         var result = data.Select(firstRows);
         result.Y = null;
-        result.Titles ??= [.. firstRows.Select((row, index) => data.X.GetCategory(row) + ": median " + NumberFormats.Default(median[index]))];
-        result.Y1 = ChannelValues.FromNumbers([.. minimums]);
-        result.Y2 = ChannelValues.FromNumbers([.. maximums]);
+        result.Titles ??= [.. firstRows.Select((row, index) => data.X.GetCategory(row) + ": median " + ValueFormats.Format(median[index], y.Kind))];
+        result.Y1 = ChannelValues.FromNumbers([.. minimums], y.Kind);
+        result.Y2 = ChannelValues.FromNumbers([.. maximums], y.Kind);
+
+        // Numbers, whatever the kind of the values: the kinds of the facets can be different
         result.Extra[LowerQuartile] = ChannelValues.FromNumbers([.. q1]);
         result.Extra[Median] = ChannelValues.FromNumbers([.. median]);
         result.Extra[UpperQuartile] = ChannelValues.FromNumbers([.. q3]);
@@ -118,12 +120,13 @@ public sealed class ViolinMark<T> : Mark<T>
         if (data.X is null || context.X is null || context.Y is null || data.Sets is null)
             return;
 
-        var maxDensity = KernelDensity.MaxDensity(data.Sets);
+        // The violins of all the facets share the scale of the densities, as they share the axes
+        var maxDensity = data.GetShared("density", static whole => KernelDensity.MaxDensity(whole.Sets ?? []));
         var bandwidth = BarMark<T>.GetBandwidth(context.X, data);
         for (var i = 0; i < data.Count; i++)
         {
             // The rows of a facet whose values are not numbers are not summarized: they have no curve
-            var start = context.MapX(data.X, i);
+            var start = BarMark<T>.GetBandStart(context.X, context.MapX(data.X, i), bandwidth);
             var curve = data.Sets[i];
             var count = curve.Count / 2;
             if (double.IsNaN(start) || !(maxDensity > 0) || count is 0)

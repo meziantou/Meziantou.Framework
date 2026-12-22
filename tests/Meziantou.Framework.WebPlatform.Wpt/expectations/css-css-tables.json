@@ -926,10 +926,7 @@
     "reftest": "PASS"
   },
   "css/css-tables/tentative/colspan-redistribution.html": {
-    "total": 32,
-    "failures": {
-      "table 31": "FAIL"
-    }
+    "total": 32
   },
   "css/css-tables/tentative/column-widths.html": {
     "total": 33

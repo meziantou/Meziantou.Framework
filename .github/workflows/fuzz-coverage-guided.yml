@@ -1,7 +1,7 @@
 # Weekly coverage-guided fuzzing of the fuzz projects (fuzz/*.Fuzz, see fuzz/README.md). Each schedule fuzzes the projects
-# of its night (fuzz/fuzz-projects.json); a manual run fuzzes one component, or all of them. eng/run-fuzz.ps1 runs dotnet fuzz
-# (Meziantou.FuzzTesting) on every target of a project, on x64 and on arm64, so that the hardware intrinsics paths of both
-# (SSE/AVX and AdvSimd) are fuzzed. The corpus each target reaches is kept in an artifact (save-corpus), which the next
+# of its night (fuzz/fuzz-projects.json); a manual run fuzzes the projects of one component, or all of them.
+# eng/run-fuzz.ps1 runs dotnet fuzz (Meziantou.FuzzTesting) on every target of a project, on x64 and on arm64, so that
+# the hardware intrinsics paths of both (SSE/AVX and AdvSimd) are fuzzed. The corpus each target reaches is kept in an artifact (save-corpus), which the next
 # campaign restores, so every campaign starts where the previous one stopped. It writes a result.json and a failure.md file
 # per target, so the report job opens an issue for every failing target (or comments on the open one with the same title)
 # with the failing inputs and the commands that reproduce them.
@@ -11,14 +11,13 @@ on:
   workflow_dispatch:
     inputs:
       component:
-        description: Component to fuzz (all fuzzes every project)
+        description: Component to fuzz, with all its projects (all fuzzes every project)
         type: choice
         default: all
         options:
           - all
-          - aspnetcore-authentication-httpbasic
+          - aspnetcore
           - aspnetcore-components
-          - aspnetcore-testing
           - file-referencer
           - ansi-formatting
           - assertions
@@ -43,16 +42,10 @@ on:
           - fonts
           - framework
           - geo
-          - geo-geopackage
           - geo-geoparquet
           - geo-maps
-          - globalization-dates
+          - globalization
           - globalization-display-names
-          - globalization-lists
-          - globalization-locales
-          - globalization-plural-rules
-          - globalization-relative-time
-          - globalization-units
           - globbing
           - graphviz
           - hashing
@@ -60,22 +53,17 @@ on:
           - html-to-markdown
           - http-caching
           - http
-          - htpasswd
-          - http-recording
           - human-readable-serializer
           - imaging
-          - imaging-vector-graphics
           - javascript-engine
           - jsonpath
           - language
           - markdown
           - media-tags
-          - msquic
+          - quic
           - ntp
           - opentelemetry-collector
           - pdf
-          - pdf-trusted-lists
-          - pdf-vector-graphics
           - pooled-memory-stream
           - process-wrapper
           - public-api-generator
@@ -85,7 +73,7 @@ on:
           - scheduling
           - simple-query-language
           - slug
-          - snapshot-testing-imaging
+          - snapshot-testing
           - syntax-highlighting
           - tagged-values
           - tds-server
@@ -95,20 +83,13 @@ on:
           - text-diff
           - toml
           - type-converter
-          - unicode-dictionaries
           - unicode
-          - unicode-hyphenation
           - uri
           - vector-graphics
           - versioning
           - wasm-engine
-          - wasm-engine-wasi
-          - webplatform-devtools
           - webplatform
-          - webplatform-javascript
-          - webplatform-systemcodecs
-          - webtransport
-          - mark-of-the-web
+          - win32
           - yaml
       duration_seconds:
         description: Time budget of each target, in seconds
@@ -153,8 +134,8 @@ jobs:
       shards: ${{ steps.select.outputs.shards }}
     steps:
       # Every fuzz/*.Fuzz project, the component label of its issues, and the night of its weekly campaign (0 is Sunday, see
-      # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and gets an option
-      # of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
+      # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and its
+      # component is an option of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
       - uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: fuzz/fuzz-projects.json

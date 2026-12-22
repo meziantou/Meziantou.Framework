@@ -40,13 +40,13 @@ public abstract class HierarchyMark<T> : Mark
         {
             State = nodes,
             Text = [.. nodes.Select(node => Label is null ? node.Name : Label(node))],
-            Titles = [.. nodes.Select(node => Title is null ? GetDefaultTitle(node) : Title(node))],
+            Titles = Title is null ? GetDefaultTitles(nodes) : [.. nodes.Select(node => Title(node))],
             DataAttributes = DataAttributes is null ? null : [.. nodes.Select(node => DataAttributeValues.Evaluate(DataAttributes(node)))],
         };
 
         if (Fill is not null || FillColor is null)
         {
-            data.Fill = ChannelValues.FromObjects([.. nodes.Select(node => Fill is null ? GetGroup(node) : Fill(node))]);
+            data.Fill = ChannelValues.FromObjects(Fill is null ? GetGroups(nodes) : [.. nodes.Select(Fill)]);
         }
 
         return data;
@@ -76,23 +76,58 @@ public abstract class HierarchyMark<T> : Mark
         return element;
     }
 
-    private static string? GetGroup(HierarchyNode<T> node)
+    /// <summary>The name of the ancestor at depth 1 of each node. The nodes are in pre-order: the group of a node starts at the last node of depth 1.</summary>
+    private static string?[] GetGroups(List<HierarchyNode<T>> nodes)
     {
-        if (node.Depth is 0)
-            return null;
-
-        var group = node;
-        while (group.Depth > 1)
+        var groups = new string?[nodes.Count];
+        string? group = null;
+        for (var i = 0; i < groups.Length; i++)
         {
-            group = group.Parent!;
+            group = nodes[i].Depth switch { 0 => null, 1 => nodes[i].Name, _ => group ?? GetAncestorName(nodes[i]) };
+            groups[i] = group;
         }
 
-        return group.Name;
+        return groups;
+
+        // The root of the mark can be a node of a larger tree
+        static string GetAncestorName(HierarchyNode<T> node)
+        {
+            while (node.Depth > 1)
+            {
+                node = node.Parent!;
+            }
+
+            return node.Name;
+        }
     }
 
-    private static string GetDefaultTitle(HierarchyNode<T> node)
+    /// <summary>The path and the value of each node. The nodes are in pre-order, so the path of a node extends the path of its parent, which is already known.</summary>
+    private static string?[] GetDefaultTitles(List<HierarchyNode<T>> nodes)
     {
-        var path = string.Join(" / ", node.Ancestors().Reverse().Where(ancestor => ancestor.Name.Length > 0).Select(ancestor => ancestor.Name));
-        return path + ": " + NumberFormats.Default(node.Value);
+        var titles = new string?[nodes.Count];
+        var paths = new Dictionary<HierarchyNode<T>, string>(nodes.Count);
+        for (var i = 0; i < titles.Length; i++)
+        {
+            var node = nodes[i];
+            string path;
+            if (node.Parent is { } parent && paths.TryGetValue(parent, out var parentPath))
+            {
+                path = node.Name.Length is 0 ? parentPath : parentPath.Length is 0 ? node.Name : parentPath + " / " + node.Name;
+            }
+            else
+            {
+                path = string.Join(" / ", node.Ancestors().Reverse().Where(ancestor => ancestor.Name.Length > 0).Select(ancestor => ancestor.Name));
+            }
+
+            // The path of a leaf is only in its own title
+            if (!node.IsLeaf)
+            {
+                paths.Add(node, path);
+            }
+
+            titles[i] = path + ": " + NumberFormats.Label(node.Value);
+        }
+
+        return titles;
     }
 }

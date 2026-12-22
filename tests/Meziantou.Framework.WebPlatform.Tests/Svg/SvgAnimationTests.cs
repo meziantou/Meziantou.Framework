@@ -40,6 +40,19 @@ public sealed class SvgAnimationTests : IDisposable
 
     private static string GetComputedValue(Element element, string property) => element.OwnerDocument!.DefaultView!.GetComputedStyle(element).GetPropertyValue(property);
 
+    [Theory]
+    [InlineData("0.25", 0.25)]
+    [InlineData("50%", 0.5)]
+    [InlineData(" -10% ", -0.1)]
+    [InlineData("50 %", 0)]
+    [InlineData("50%%", 0)]
+    [InlineData("%", 0)]
+    public void StopOffset_IsANumberOrAPercentage(string value, double expected)
+    {
+        var document = Load("<linearGradient><stop id=target offset='" + value + "' /></linearGradient>");
+        Assert.Equal(expected, ((SvgStopElement)document.GetElementById("target")!).Offset.BaseVal, 0.0001);
+    }
+
     [Fact]
     public void Animate_AnimatesTheAnimatedValueOfAnAttribute()
     {

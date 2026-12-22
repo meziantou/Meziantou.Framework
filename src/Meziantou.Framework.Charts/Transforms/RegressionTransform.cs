@@ -53,6 +53,7 @@ public sealed class RegressionTransform : Transform
             var fit = Regression.Fit(points, Degree);
             var minimum = points.Min(point => point.X);
             var maximum = points.Max(point => point.X);
+            var title = fit.ToString();
             var count = Degree <= 1 ? 2 : Samples;
             for (var i = 0; i < count; i++)
             {
@@ -60,13 +61,13 @@ public sealed class RegressionTransform : Transform
                 xs.Add(value);
                 ys.Add(fit.Evaluate(value));
                 rows.Add(group[0]);
-                titles.Add(fit.ToString());
+                titles.Add(title);
             }
         }
 
         var result = data.Select(rows);
         result.X = ChannelValues.FromNumbers([.. xs], x.Kind);
-        result.Y = ChannelValues.FromNumbers([.. ys]);
+        result.Y = ChannelValues.FromNumbers([.. ys], y.Kind);
         result.Y1 = null;
         result.Y2 = null;
         result.Titles = [.. titles];

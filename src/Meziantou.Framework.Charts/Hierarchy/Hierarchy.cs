@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Charts;
 /// <summary>Creates trees of <see cref="HierarchyNode{T}"/> from nested objects, from rows with a parent identifier, or from paths.</summary>
 public static class Hierarchy
 {
+    // The names of deeper trees cannot be read, and a cycle never ends
+    private const int MaxDepth = 1000;
+
     /// <summary>Creates a tree from nested objects.</summary>
     /// <typeparam name="T">The type of the objects.</typeparam>
     /// <param name="root">The root object.</param>
@@ -23,7 +26,7 @@ public static class Hierarchy
 
             foreach (var item in items)
             {
-                if (node.Depth >= 1000)
+                if (node.Depth >= MaxDepth)
                     throw new ArgumentException("The tree is deeper than 1000 levels, or has a cycle.", nameof(children));
 
                 stack.Push(new HierarchyNode<T>(item, GetName(item, name), node));
@@ -102,26 +105,28 @@ public static class Hierarchy
     /// <param name="value">The own value of a row, to compute the values of the nodes; or <see langword="null"/> to leave them at zero.</param>
     /// <param name="separator">The separator of the segments of the paths. The default is <c>/</c>.</param>
     /// <returns>The root node: a node with an empty name, whose children are the first segments of the paths.</returns>
+    /// <exception cref="ArgumentException">A path has more than 1,000 segments.</exception>
     public static HierarchyNode<T?> FromPaths<T>(IEnumerable<T> rows, Func<T, string> path, Func<T, double>? value = null, char separator = '/')
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(path);
         var root = new HierarchyNode<T?>(default, string.Empty, parent: null);
-        var nodes = new Dictionary<string, HierarchyNode<T?>>(StringComparer.Ordinal) { [string.Empty] = root };
+        var nodes = new Dictionary<(HierarchyNode<T?> Parent, string Name), HierarchyNode<T?>>();
         var nodesWithRow = new HashSet<HierarchyNode<T?>>();
         var values = new Dictionary<HierarchyNode<T?>, double>();
         foreach (var row in rows)
         {
             var segments = path(row).Split(separator, StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length > MaxDepth)
+                throw new ArgumentException("A path is deeper than 1000 levels.", nameof(rows));
+
             var parent = root;
-            var key = string.Empty;
-            for (var i = 0; i < segments.Length; i++)
+            foreach (var segment in segments)
             {
-                key += separator + segments[i];
-                if (!nodes.TryGetValue(key, out var node))
+                if (!nodes.TryGetValue((parent, segment), out var node))
                 {
-                    node = new HierarchyNode<T?>(default, segments[i], parent);
-                    nodes.Add(key, node);
+                    node = new HierarchyNode<T?>(default, segment, parent);
+                    nodes.Add((parent, segment), node);
                 }
 
                 parent = node;

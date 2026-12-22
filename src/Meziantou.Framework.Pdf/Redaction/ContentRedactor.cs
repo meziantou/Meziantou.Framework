@@ -1127,9 +1127,10 @@ internal sealed class ContentRedactor : IDisposable
                 }
 
                 DecodedImage? decoded;
+                bool lacksData;
                 try
                 {
-                    decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache);
+                    decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache, checkData: true, out lacksData);
                 }
                 catch (PdfException) when (_isClippedOut)
                 {
@@ -1137,6 +1138,7 @@ internal sealed class ContentRedactor : IDisposable
                     return;
                 }
 
+                ThrowIfDataIsMissing(lacksData);
                 if (ReplaceImage(name, decoded, stream.Dictionary, new ContentOp("Do", [.. operands])))
                 {
                     _owner._result.AddSource(stream);
@@ -1277,9 +1279,10 @@ internal sealed class ContentRedactor : IDisposable
 
             var limits = _owner._document.Reader?.DecodeLimits ?? Filters.PdfDecodeLimits.Default;
             DecodedImage? decoded;
+            bool lacksData;
             try
             {
-                decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner._renderCache);
+                decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner._renderCache, checkData: true, out lacksData);
             }
             catch (PdfException) when (_isClippedOut)
             {
@@ -1287,7 +1290,18 @@ internal sealed class ContentRedactor : IDisposable
                 return;
             }
 
+            ThrowIfDataIsMissing(lacksData);
             ReplaceImage(name: null, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), original);
+        }
+
+        /// <summary>
+        /// Refuses an image that declares many more pixels than its data holds, even when a form clips it out of the areas:
+        /// unlike an image that cannot be decoded, the pixels it has are readable, so it is not kept silently.
+        /// </summary>
+        private static void ThrowIfDataIsMissing(bool lacksData)
+        {
+            if (lacksData)
+                throw new PdfResourceLimitException("An image under a redacted area is too large for its data, which holds less than a quarter of its pixels");
         }
 
         /// <summary>Replaces an image by a copy without its pixels in the areas, painted as an image XObject.</summary>

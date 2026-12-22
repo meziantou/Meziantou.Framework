@@ -329,6 +329,17 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(8, GetRect(document, "b").Y);
     }
 
+    [Theory]
+    [InlineData("baseline", "<div style='height: 30px'></div><div style='height: 80px'></div><div>X</div><div>X</div>", 20)] // Synthesized from the highest first item
+    [InlineData("baseline", "<div style='height: 30px'></div><div style='padding-top: 80px'>X</div><div>X</div>", 78)] // The first item of a track with a baseline
+    [InlineData("last baseline", "<div>X</div><div>X</div><div style='height: 30px'></div><div style='height: 80px'></div>", 80)] // Synthesized from the lowest last item
+    public void GridLanes_BaselinesOfTheContainer(string alignment, string items, double expected)
+    {
+        // The box next to the container is aligned with the baseline of the container
+        var document = Parse($"<div style='display: flex; align-items: {alignment}'><div style='display: grid-lanes; grid-template-columns: 50px 50px'>{items}</div><div id=a style='width: 10px; height: 10px'></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Y);
+    }
+
     [Fact]
     public void IntrinsicSize_OfAnInlineGrid()
     {

@@ -49,7 +49,9 @@ dotnet package add Meziantou.Framework.Globbing
 - Enumerate files that match a glob pattern (the example creates the files in a
   [`TemporaryDirectory`](https://www.nuget.org/packages/Meziantou.Framework.TemporaryDirectory/)). `EnumerateFiles`
   returns full paths; pass `GlobPathFormat.RelativePath` to get paths relative to the directory, or call
-  `EnumerateFileInfos` to get `FileInfo` objects. The enumeration starts at the literal base directory of the pattern.
+  `EnumerateFileInfos` to get `FileInfo` objects. The enumeration starts at the literal base directory of the pattern,
+  and does not go into the symbolic links to directories unless `GlobEnumerationOptions.FollowDirectoryLinks` is set. Set
+  `GlobEnumerationOptions.StayInDirectory` for a pattern that comes from an untrusted source.
 
     <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobTests.cs;region=Glob_EnumerateFiles;format=md-fenced-code-block;dedent=true -->
     ```csharp

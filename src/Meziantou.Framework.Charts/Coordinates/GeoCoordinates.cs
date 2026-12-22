@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Charts;
 /// </remarks>
 public sealed class GeoCoordinates : Coordinates
 {
+    // A smaller step only fills the map with lines: the graticule of the world would have millions of points
+    private const double MinGraticuleStep = 0.01;
+
     private GeoProjection _projection = new EquirectangularProjection();
     private double? _graticuleStep;
 
@@ -32,14 +35,14 @@ public sealed class GeoCoordinates : Coordinates
     public GeoBounds? Extent { get; set; }
 
     /// <summary>Gets or sets the step of the graticule (the meridians and the parallels drawn under the marks), in degrees, or <see langword="null"/> for none.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a positive number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number of at least 0.01.</exception>
     public double? GraticuleStep
     {
         get => _graticuleStep;
         set
         {
-            if (value is { } step && !(step > 0 && double.IsFinite(step)))
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The step must be a positive number.");
+            if (value is { } step && !(step >= MinGraticuleStep && double.IsFinite(step)))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The step must be a finite number of at least 0.01 degree.");
 
             _graticuleStep = value;
         }

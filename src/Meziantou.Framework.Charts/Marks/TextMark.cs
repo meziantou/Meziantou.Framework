@@ -48,6 +48,8 @@ public sealed class TextMark<T> : Mark<T>
     /// <summary>Gets or sets the rotation of the text in degrees, clockwise.</summary>
     public double Rotation { get; set; }
 
+    internal override bool UsesStroke => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.X = Evaluate(rows, X);

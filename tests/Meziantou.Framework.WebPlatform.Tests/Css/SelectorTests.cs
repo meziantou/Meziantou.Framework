@@ -692,10 +692,10 @@ public sealed class SelectorTests
         Assert.Equal(new Specificity(0, 1, 0), selector.Selectors[0].Specificity);
         Assert.Equal("foo-", Assert.IsType<ClassPrefixSelector>(selector.Selectors[0].Compounds[0].Selectors[0]).Prefix);
 
-        // In quirks mode, the classes are ASCII lowercased, but the prefix is matched case-sensitively
-        var quirks = Parse("<div class=FOO-bar></div>");
+        // In quirks mode, the prefix is matched ASCII case-insensitively, like a class
+        var quirks = Parse("<div class=FOO-bar></div><div class=Foo--bar></div>");
         Assert.Single(quirks.QuerySelectorAll(".foo-*"));
-        Assert.Empty(quirks.QuerySelectorAll(".FOO-*"));
+        Assert.Single(quirks.QuerySelectorAll(".FOO-*"));
     }
 
     [Fact]

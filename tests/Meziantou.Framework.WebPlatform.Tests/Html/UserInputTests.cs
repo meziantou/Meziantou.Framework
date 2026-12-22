@@ -735,6 +735,27 @@ public sealed class UserInputTests : IDisposable
         Assert.Equal(1, submitted);
     }
 
+    [Theory]
+    [InlineData("<input id=a><input>", 0)] // Two fields that block the implicit submission
+    [InlineData("<input id=a><input type=date>", 1)]
+    [InlineData("<input id=a><input type=datetime-local><input type=time>", 1)]
+    [InlineData("<input id=a><input type=number>", 0)]
+    public void Keyboard_Enter_ImplicitSubmissionWithoutSubmitButton(string content, int expected)
+    {
+        var document = Load("<form id=f>" + content + "</form>");
+        var submitted = 0;
+        document.GetElementById("f")!.AddEventListener("submit", e =>
+        {
+            submitted++;
+            e.PreventDefault();
+        });
+        ((HtmlElement)document.GetElementById("a")!).Focus();
+
+        document.BrowsingContext!.Input.Keyboard.Press("Enter");
+
+        Assert.Equal(expected, submitted);
+    }
+
     [Fact]
     public void Keyboard_InsertText_FiresInputEventsWithoutKeyboardEvents()
     {

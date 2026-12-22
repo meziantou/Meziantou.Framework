@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 15,440 | 15,461 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 517 | 591 | 0 | 87% |
-| [Reftests](#reftests) | 1,868 | 1,892 | 0 | 99% |
+| [Reftests](#reftests) | 1,872 | 1,892 | 0 | 99% |
 | [Crash tests](#crash-tests) | 53 | 53 | 0 | 100% |
-| **All** | **17,878** | **17,997** | **0** | **99%** |
+| **All** | **17,882** | **17,997** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 17 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 14 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -687,7 +687,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/grid-column-shortest-serialization.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-column-shortest-serialization.html) | Pass | 16 / 16 | CFS |  |  |
 | [`parsing/grid-column-shorthand.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-column-shorthand.html) | Pass | 48 / 48 | CFS |  |  |
 | [`parsing/grid-columns-rows-get-set-multiple.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-columns-rows-get-set-multiple.html) | Pass | 40 / 40 | CFS |  |  |
-| [`parsing/grid-content-sized-columns-resolution.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-content-sized-columns-resolution.html) | Fail | 36 / 42 | S | TEST BUG | 5 of 42 subtests: the expected track sizes are the ones of WebKit, which distributes the space of the spanning items to the tracks in another order; Chrome and Firefox fail these subtests too (see `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html`) |
+| [`parsing/grid-content-sized-columns-resolution.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-content-sized-columns-resolution.html) | Fail | 36 / 42 | S | TEST BUG | 6 of 42 subtests: the expected track sizes are the ones of WebKit, which distributes the space of the spanning items to the tracks in another order; Chrome and Firefox fail these subtests too (see `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html`) |
 | [`parsing/grid-row-invalid.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-invalid.html) | Pass | 31 / 31 | CFS |  |  |
 | [`parsing/grid-row-shortest-serialization.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-shortest-serialization.html) | Pass | 15 / 15 | CFS |  |  |
 | [`parsing/grid-row-shorthand.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-shorthand.html) | Pass | 48 / 48 | CFS |  |  |
@@ -1597,9 +1597,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-001a.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-001a.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-001b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-001b.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-002a.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002a.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the first baseline of a grid lanes container is not synthesized from the first item of each track when it has no baseline |
+| [`grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-003a.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003a.html) | Pass | 1 / 1 | C |  |  |
-| [`grid-lanes/baseline/column-grid-lanes-container-baseline-003b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003b.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the last baseline of a grid lanes container is not synthesized from the last item of each track when it has no baseline |
+| [`grid-lanes/baseline/column-grid-lanes-container-baseline-003b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003b.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-003c.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-003c.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-004a.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-004a.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-004b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-004b.html) | Pass | 1 / 1 | CS |  |  |
@@ -1611,8 +1611,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-007a.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-007a.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-007b.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-007b.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-container-baseline-008.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-008.html) | Fail | 0 / 1 | C | TEST BUG | the reference is a multi-column container whose last item has a block-end margin of 10px: the balanced columns contain it (the reference is 116px tall), where Chrome truncates the margin at the end of the last column (106px, as tall as the grid lanes container of the test); the margins adjoining a break are truncated (https://drafts.csswg.org/css-break-4/#break-margins), but the end of the content is not a break. Passes in Chrome only |
-| [`grid-lanes/baseline/column-grid-lanes-container-baseline-009.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-009.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the baselines of a grid lanes container are not synthesized from the items placed first or last in each track when they have no baseline: another item with a text gives the baseline |
-| [`grid-lanes/baseline/column-grid-lanes-container-baseline-010.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-010.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the baselines of a grid lanes container are not synthesized from an empty item placed first in its track by the dense packing, or from the border box of an empty container |
+| [`grid-lanes/baseline/column-grid-lanes-container-baseline-009.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-009.html) | Pass | 1 / 1 |  |  |  |
+| [`grid-lanes/baseline/column-grid-lanes-container-baseline-010.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-010.html) | Pass | 1 / 1 |  |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-item-baseline-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-item-baseline-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-item-baseline-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-item-baseline-002.html) | Pass | 1 / 1 | C |  |  |
 | [`grid-lanes/baseline/column-grid-lanes-item-baseline-003.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/baseline/column-grid-lanes-item-baseline-003.html) | Pass | 1 / 1 | C |  |  |

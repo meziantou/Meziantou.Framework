@@ -477,7 +477,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-combined-shadow.html": {
     "reftest": "PASS"
@@ -572,7 +572,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-double-path.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html": {
     "reftest": "PASS"

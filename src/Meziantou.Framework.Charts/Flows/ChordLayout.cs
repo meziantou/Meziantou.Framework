@@ -3,30 +3,60 @@ namespace Meziantou.Framework.Charts;
 /// <summary>
 /// The chord layout of d3-chord (ISC license), for a square matrix of flows: <c>matrix[i][j]</c> flows from node i to
 /// node j. Each node gets an arc whose length is the total of its row, and each pair of nodes gets a chord whose ends
-/// are the flows between them.
+/// are the flows between them. The matrix only has its flows, so its size is the number of links instead of the square of
+/// the number of nodes.
 /// </summary>
 internal static class ChordLayout
 {
     private const double Tau = 2 * Math.PI;
 
     /// <summary>Lays the matrix out around a circle, with a gap of <paramref name="padAngle"/> radians after each arc.</summary>
-    public static (ChordGroup[] Groups, List<Chord> Chords) Compute(double[][] matrix, double padAngle)
+    /// <param name="n">The number of nodes.</param>
+    /// <param name="flows">The value of each flow, by the index of its source and of its target.</param>
+    /// <param name="padAngle">The gap.</param>
+    public static (ChordGroup[] Groups, List<Chord> Chords) Compute(int n, IReadOnlyDictionary<(int Source, int Target), double> flows, double padAngle)
     {
-        var n = matrix.Length;
         var groupSums = new double[n];
+
+        // The nodes linked to each node, in order
+        var neighbors = new List<int>[n];
+        for (var i = 0; i < n; i++)
+        {
+            neighbors[i] = [];
+        }
+
+        foreach (var ((source, target), value) in flows)
+        {
+            if (value is 0)
+                continue;
+
+            neighbors[source].Add(target);
+
+            // Not twice for the flows in both directions
+            if (source != target && flows.GetValueOrDefault((target, source)) is 0)
+            {
+                neighbors[target].Add(source);
+            }
+        }
+
+        foreach (var list in neighbors)
+        {
+            list.Sort();
+        }
 
         // The scale from a value to an angle, so the arcs and the gaps fill the circle. The total is the sum of the values
         // scaled by a power of two, which keeps their ratios exactly, so that it cannot overflow for huge values.
-        var exponent = matrix.SelectMany(row => row).DefaultIfEmpty().Max() is > 0 and var max ? -Math.ILogB(max) : 0;
+        var exponent = flows.Values.DefaultIfEmpty().Max() is > 0 and var max ? -Math.ILogB(max) : 0;
         var k = 0.0;
         for (var i = 0; i < n; i++)
         {
             var sum = 0.0;
             var scaledSum = 0.0;
-            for (var j = 0; j < n; j++)
+            foreach (var j in neighbors[i])
             {
-                sum += matrix[i][j];
-                scaledSum += Math.ScaleB(matrix[i][j], exponent);
+                var value = flows.GetValueOrDefault((i, j));
+                sum += value;
+                scaledSum += Math.ScaleB(value, exponent);
             }
 
             groupSums[i] = sum;
@@ -41,28 +71,30 @@ internal static class ChordLayout
         }
 
         var groups = new ChordGroup[n];
-        var chords = new Chord?[n * n];
+        var chords = new Dictionary<(int First, int Second), Chord>();
         var x = 0.0;
         for (var i = 0; i < n; i++)
         {
             var x0 = x;
-            for (var j = 0; j < n; j++)
+            foreach (var j in neighbors[i])
             {
-                if (matrix[i][j] is 0 && matrix[j][i] is 0)
-                    continue;
-
+                var value = flows.GetValueOrDefault((i, j));
                 var start = x;
-                x += Math.ScaleB(matrix[i][j], exponent) * k;
-                var subgroup = new ChordSubgroup(i, start, x, matrix[i][j]);
-                Chord chord;
+                x += Math.ScaleB(value, exponent) * k;
+                var subgroup = new ChordSubgroup(i, start, x, value);
+                var key = (Math.Min(i, j), Math.Max(i, j));
+                if (!chords.TryGetValue(key, out var chord))
+                {
+                    chord = new Chord();
+                    chords.Add(key, chord);
+                }
+
                 if (i < j)
                 {
-                    chord = chords[(i * n) + j] ??= new Chord();
                     chord.Source = subgroup;
                 }
                 else
                 {
-                    chord = chords[(j * n) + i] ??= new Chord();
                     chord.Target = subgroup;
                     if (i == j)
                     {
@@ -81,7 +113,14 @@ internal static class ChordLayout
             x += dx;
         }
 
-        return (groups, [.. chords.Where(chord => chord is not null).Select(chord => chord!)]);
+        return (groups, [.. chords.OrderBy(chord => chord.Key).Select(chord => chord.Value)]);
+    }
+
+    /// <summary>Lays a full matrix out: the value of the flow from node i to node j is <c>matrix[i][j]</c>.</summary>
+    internal static (ChordGroup[] Groups, List<Chord> Chords) Compute(double[][] matrix, double padAngle)
+    {
+        var flows = matrix.SelectMany((row, source) => row.Select((value, target) => (Key: (source, target), Value: value))).ToDictionary(flow => flow.Key, flow => flow.Value);
+        return Compute(matrix.Length, flows, padAngle);
     }
 
     /// <summary>The ribbon of a chord, as d3's <c>ribbon</c>: the arcs of its ends joined by quadratic curves through the center.</summary>

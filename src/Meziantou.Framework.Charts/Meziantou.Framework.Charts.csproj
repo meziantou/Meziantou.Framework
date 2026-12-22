@@ -30,8 +30,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The tests check the layout algorithms with exact values -->
+    <!-- The tests check the layout algorithms with exact values, and the fuzz tests compare them with direct computations -->
     <InternalsVisibleTo Include="Meziantou.Framework.Charts.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Charts.Fuzz" />
   </ItemGroup>
 
 </Project>

@@ -75,10 +75,45 @@ internal sealed class BorderShapeGeometry
     public StrokeStyle Stroke { get; }
 
     /// <summary>
-    /// The path the backgrounds are clipped to: the second shape, or the stroked shape (the middle of the border). The
-    /// specification does not define it; this is the behavior of Blink (and of the tests).
+    /// The path the backgrounds are clipped to: the outer edge of the border (https://drafts.csswg.org/css-borders-4/#border-shape),
+    /// or an empty path when the first shape is collapsed (its stroke is not empty).
     /// </summary>
-    public DisplayPath BackgroundPath => InnerShape ?? Shape;
+    public DisplayPath BackgroundPath => IsCollapsed(Shape) ? new DisplayPath() : OuterPath;
+
+    /// <summary>
+    /// Whether a shape has no area (e.g. <c>circle(0%)</c>, or <c>polygon(0 0, 50% 50%, 100% 100%)</c>): all its points, the
+    /// control points of its curves included, are on a line.
+    /// </summary>
+    private static bool IsCollapsed(DisplayPath path)
+    {
+        var points = path.Points;
+        if (points.Count == 0)
+            return true;
+
+        var origin = points[0];
+        var direction = default(PhysicalOffset);
+        foreach (var point in points)
+        {
+            var offset = new PhysicalOffset(point.X - origin.X, point.Y - origin.Y);
+            var length = Math.Sqrt((offset.X * offset.X) + (offset.Y * offset.Y));
+            if (length <= Epsilon)
+                continue;
+
+            if (direction == default)
+            {
+                direction = new PhysicalOffset(offset.X / length, offset.Y / length);
+                continue;
+            }
+
+            // The distance of the point to the line
+            if (Math.Abs((offset.X * direction.Y) - (offset.Y * direction.X)) > Epsilon)
+                return false;
+        }
+
+        return true;
+    }
+
+    private const double Epsilon = 1e-6;
 
     /// <summary>The outer edge of the border: the first shape, with its stroke when it is stroked.</summary>
     public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? Offset(Shape, StrokeWidth / 2) : Shape;

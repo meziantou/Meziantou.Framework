@@ -12,14 +12,47 @@ public sealed class FuzzWorkflowTests
     public void EveryFuzzProjectIsFuzzedWeekly()
     {
         // Each project is in fuzz/fuzz-projects.json, with the component label of its issues, which a manual run of the
-        // workflow can select
+        // workflow can select. The projects of a group of libraries share a component.
         var projects = GetProjects("*.Fuzz");
         var table = FuzzCampaigns.ReadAll();
         Assert.Equal(projects, table.Select(campaign => campaign.Project).Order(StringComparer.Ordinal));
 
         var workflows = GetFuzzWorkflows();
         var workflow = workflows.Single(workflow => workflow.Name is FuzzCampaigns.WorkflowName).Text;
-        Assert.Equal(["all", .. table.Select(campaign => campaign.Component)], Matches(workflow, @"^          - (?<value>[a-z-]+)$"));
+        Assert.Equal(["all", .. table.Select(campaign => campaign.Component).Distinct(StringComparer.Ordinal)], Matches(workflow, @"^          - (?<value>[a-z0-9-]+)$"));
+    }
+
+    [Fact]
+    public void EveryLibraryHasOneComponentLabel()
+    {
+        // eng/component-labels.json gives the component:* labels of the issues, and the folders of src/ of each one
+        var components = ReadComponents();
+        Assert.Equal(components.Select(component => component.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal), components.Select(component => component.Name));
+        Assert.All(components, component => Assert.NotEmpty(component.Projects));
+        Assert.All(components, component => Assert.Matches("^[a-z0-9]+(-[a-z0-9]+)*$", component.Name));
+
+        // A missing project is only in the first list, a project that has two labels or no longer exists only in the second one
+        var sourceDirectory = Path.Combine(FuzzCampaigns.RepositoryRoot, "src");
+        var libraries = Directory.EnumerateDirectories(sourceDirectory)
+            // Git does not remove the directory of a deleted project when it has ignored files
+            .Where(directory => Directory.EnumerateFiles(directory, "*.csproj").Any() || Directory.EnumerateDirectories(directory).Any(child => Directory.EnumerateFiles(child, "*.csproj").Any()))
+            .Select(directory => Path.GetFileName(directory))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(libraries, components.SelectMany(component => component.Projects).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void EveryFuzzProjectHasTheComponentLabelOfItsLibrary()
+    {
+        var labels = ReadComponents().SelectMany(component => component.Projects, (component, project) => (component.Name, Project: project)).ToDictionary(item => item.Project, item => item.Name, StringComparer.Ordinal);
+        Assert.All(FuzzCampaigns.ReadAll(), campaign =>
+        {
+            // The library has the name of the fuzz project. A fuzz project of several libraries (Meziantou.Framework.Dns.Fuzz)
+            // has the label that the libraries it references share.
+            var library = campaign.Project[..^".Fuzz".Length];
+            string[] expected = labels.TryGetValue(library, out var label) ? [label] : [.. GetReferencedLibraries(campaign.Project).Select(reference => labels[reference]).Distinct(StringComparer.Ordinal)];
+            Assert.Equal([$"{campaign.Project}: {campaign.Component}"], expected.Select(name => $"{campaign.Project}: {name}"));
+        });
     }
 
     [Fact]
@@ -59,6 +92,22 @@ public sealed class FuzzWorkflowTests
         Assert.Contains(references, reference => reference.Item1 is "Meziantou.FuzzTesting.Xunit");
         Assert.Contains(references, reference => reference.Item1 is "Meziantou.FuzzTesting.Abstractions");
         Assert.All(references, reference => Assert.Equal(toolVersion, reference.Item2));
+    }
+
+    private static List<(string Name, List<string> Projects)> ReadComponents()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(FuzzCampaigns.RepositoryRoot, "eng", "component-labels.json")));
+        return [.. document.RootElement.EnumerateArray().Select(component => (
+            component.GetProperty("name").GetString()!,
+            component.GetProperty("projects").EnumerateArray().Select(project => project.GetString()!).ToList()))];
+    }
+
+    private static List<string> GetReferencedLibraries(string fuzzProject)
+    {
+        return [.. XDocument.Load(Path.Combine(FuzzCampaigns.RepositoryRoot, "fuzz", fuzzProject, fuzzProject + ".csproj")).Descendants("ProjectReference")
+            .Select(reference => ((string?)reference.Attribute("Include"))?.Replace('\\', '/'))
+            .Where(path => path?.Contains("/src/", StringComparison.Ordinal) is true)
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)];
     }
 
     private static List<string> GetProjects(string pattern)

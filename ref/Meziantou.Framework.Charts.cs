@@ -223,6 +223,12 @@ namespace Meziantou.Framework.Charts
         public override string ToString() => throw null;
     }
 
+    public sealed class CompositeTransform : Meziantou.Framework.Charts.Transform
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Charts.Transform> Transforms { get => throw null; }
+        public CompositeTransform(params Meziantou.Framework.Charts.Transform[] transforms) { }
+    }
+
     public abstract class ContinuousScale : Meziantou.Framework.Charts.Scale
     {
         public bool Clamp { get => throw null; set { } }
@@ -255,6 +261,7 @@ namespace Meziantou.Framework.Charts
 
     public sealed class CumulativeTransform : Meziantou.Framework.Charts.Transform
     {
+        public bool FromZero { get => throw null; set { } }
     }
 
     public enum Curve
@@ -447,6 +454,7 @@ namespace Meziantou.Framework.Charts
 
     public sealed class Legend
     {
+        public double? MaxHeight { get => throw null; set { } }
         public Meziantou.Framework.Charts.LegendPosition Position { get => throw null; set { } }
         public string? Title { get => throw null; set { } }
         public bool? Visible { get => throw null; set { } }
@@ -812,6 +820,7 @@ namespace Meziantou.Framework.Charts
         public System.DateTimeOffset? End { get => throw null; set { } }
         public System.DateTimeOffset? Start { get => throw null; set { } }
         public System.Func<System.DateTimeOffset, string>? TimeFormat { get => throw null; set { } }
+        public System.TimeZoneInfo? TimeZone { get => throw null; set { } }
     }
 
     public abstract class Transform

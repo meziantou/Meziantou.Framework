@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-text, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,718 | 5,770 | 0 | 99% |
 | [Tentative](#tentative-tests) | 127 | 127 | 0 | 100% |
-| [Reftests](#reftests) | 1,610 | 1,665 | 0 | 97% |
+| [Reftests](#reftests) | 1,606 | 1,665 | 0 | 96% |
 | [Crash tests](#crash-tests) | 44 | 44 | 0 | 100% |
-| **All** | **7,499** | **7,606** | **0** | **99%** |
+| **All** | **7,495** | **7,606** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (1 passed by two browsers or more)
-- **TEST BUG**: 45 (1 passed by two browsers or more)
+- **TEST BUG**: 49 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 
@@ -1651,15 +1651,15 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`white-space/text-wrap-balance-inline-block-001.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-inline-block-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`white-space/text-wrap-balance-line-clamp-001.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`white-space/text-wrap-balance-line-clamp-002.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-002.html) | Pass | 1 / 1 | C |  |  |
-| [`white-space/text-wrap-balance-line-clamp-003.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-003.html) | Pass | 1 / 1 | none |  |  |
-| [`white-space/text-wrap-balance-line-clamp-004.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-004.html) | Pass | 1 / 1 | none |  |  |
+| [`white-space/text-wrap-balance-line-clamp-003.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-003.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the whole content of the line to be displaced when no soft wrap opportunity leaves room for the block ellipsis. The CSSWG resolved to remove characters off the end of the line instead (https://github.com/w3c/csswg-drafts/issues/14448, https://drafts.csswg.org/css-overflow-4/#block-ellipsis), which `block-ellipsis-013.html` to `block-ellipsis-017.html` and `block-ellipsis-043.html` to `block-ellipsis-048.html` check |
+| [`white-space/text-wrap-balance-line-clamp-004.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-004.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the whole content of the line to be displaced when no soft wrap opportunity leaves room for the block ellipsis. The CSSWG resolved to remove characters off the end of the line instead (https://github.com/w3c/csswg-drafts/issues/14448, https://drafts.csswg.org/css-overflow-4/#block-ellipsis), which `block-ellipsis-013.html` to `block-ellipsis-017.html` and `block-ellipsis-043.html` to `block-ellipsis-048.html` check |
 | [`white-space/text-wrap-balance-line-clamp-005.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-005.html) | Fail | 0 / 1 | CF | BUG | the margin box of the boxes starts at 15.8px (8px + 1ch of the 13px monospace font), so their content starts at 18.8px while their 3px borders are painted on whole pixels (16px to 19px); the `I` of Cousine, drawn from 18.8px, covers 8% of the last pixel of the border in the reference, where the `overflow: hidden` of the test clips it at the pixel-snapped padding edge (19px): 1 pixel differs (Chrome and Firefox, which pass, round the glyph origins to whole pixels or use a font whose ink does not reach the border); a fix needs either glyph origins on whole pixels or clips that are not pixel-snapped, both of which change many other tests |
 | [`white-space/text-wrap-balance-line-clamp-006.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-006.html) | Pass | 1 / 1 | CF |  |  |
 | [`white-space/text-wrap-balance-line-clamp-007.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-007.html) | Pass | 1 / 1 | C |  |  |
-| [`white-space/text-wrap-balance-line-clamp-008.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-008.html) | Pass | 1 / 1 | none |  |  |
+| [`white-space/text-wrap-balance-line-clamp-008.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-008.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the whole content of the line to be displaced when no soft wrap opportunity leaves room for the block ellipsis. The CSSWG resolved to remove characters off the end of the line instead (https://github.com/w3c/csswg-drafts/issues/14448, https://drafts.csswg.org/css-overflow-4/#block-ellipsis), which `block-ellipsis-013.html` to `block-ellipsis-017.html` and `block-ellipsis-043.html` to `block-ellipsis-048.html` check |
 | [`white-space/text-wrap-balance-line-clamp-009.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-009.html) | Pass | 1 / 1 | C |  |  |
 | [`white-space/text-wrap-balance-line-clamp-010.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-010.html) | Pass | 1 / 1 | C |  |  |
-| [`white-space/text-wrap-balance-line-clamp-011.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-011.html) | Pass | 1 / 1 | none |  |  |
+| [`white-space/text-wrap-balance-line-clamp-011.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-011.html) | Fail | 0 / 1 | none | TEST BUG | the test expects the whole content of the line to be displaced when no soft wrap opportunity leaves room for the block ellipsis. The CSSWG resolved to remove characters off the end of the line instead (https://github.com/w3c/csswg-drafts/issues/14448, https://drafts.csswg.org/css-overflow-4/#block-ellipsis), which `block-ellipsis-013.html` to `block-ellipsis-017.html` and `block-ellipsis-043.html` to `block-ellipsis-048.html` check |
 | [`white-space/text-wrap-balance-line-clamp-012.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-012.html) | Pass | 1 / 1 | FS |  |  |
 | [`white-space/text-wrap-balance-overflow-001.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-overflow-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`white-space/text-wrap-balance-overflow-002.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-overflow-002.html) | Pass | 1 / 1 | CFS |  |  |

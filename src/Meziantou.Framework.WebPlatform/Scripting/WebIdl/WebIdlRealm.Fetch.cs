@@ -136,17 +136,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Define("hasHeader", 2, (_, args) => Adapter.FromBoolean(FetchHeaders.Contains(((Headers)Unwrap(args[0])!).List, Adapter.ToString(args[1]))));
             Define("extractMimeType", 1, (_, args) => HeaderList.ExtractMimeType(((Headers)Unwrap(args[0])!).List) is { } mimeType ? Adapter.FromString(mimeType.ToString()) : Adapter.Null);
 
-            // As in Chromium and WebKit, the type of the blob of a form body is the value of its Content-Type header (in lowercase),
-            // not the serialized MIME type
-            Define("extractBlobType", 1, (_, args) =>
-            {
-                var headers = ((Headers)Unwrap(args[0])!).List;
-                var mimeType = HeaderList.ExtractMimeType(headers);
-                return Adapter.FromString(mimeType is { Essence: "multipart/form-data" or "application/x-www-form-urlencoded" } && HeaderList.Get(headers, "Content-Type") is { } contentType
-                    ? Infra.InfraAscii.ToAsciiLowercase(contentType)
-                    : mimeType?.ToString() ?? "");
-            });
-
             // The environment settings object of the realm (https://html.spec.whatwg.org/multipage/webappapis.html#environment-settings-object)
             Define("parseUrl", 1, (_, args) =>
             {

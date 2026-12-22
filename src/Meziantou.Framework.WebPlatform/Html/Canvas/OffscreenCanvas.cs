@@ -368,7 +368,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
 
     ITransferredData IStructuredTransferable.Transfer()
     {
-        var data = new TransferredCanvas(_width, _height, Placeholder, InheritsRightToLeft, InheritedLanguage);
+        var data = new TransferredCanvas(_width, _height, Placeholder, InheritsRightToLeft, InheritedLanguage, GlobalScope.Current?.AgentClusterKey);
         IsDetached = true;
         Placeholder = null;
         _width = 0;
@@ -377,12 +377,16 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     }
 
     /// <summary>The data of a transferred canvas: the receiving steps create a canvas of the same size, with the same placeholder.</summary>
-    private sealed class TransferredCanvas(ulong width, ulong height, HtmlCanvasElement? placeholder, bool inheritsRightToLeft, string? inheritedLanguage) : ITransferredData
+    private sealed class TransferredCanvas(ulong width, ulong height, HtmlCanvasElement? placeholder, bool inheritsRightToLeft, string? inheritedLanguage, object? agentCluster) : ITransferredData
     {
         private OffscreenCanvas? _received;
 
         public object Receive(GlobalScope? target)
         {
+            // The canvas cannot leave the agent cluster
+            if (agentCluster is not null && target?.AgentClusterKey is { } targetAgentCluster && !ReferenceEquals(agentCluster, targetAgentCluster))
+                throw new DomException("The OffscreenCanvas cannot be received in another agent cluster", "DataCloneError");
+
             if (_received is null)
             {
                 _received = new OffscreenCanvas(width, height) { Placeholder = placeholder, InheritsRightToLeft = inheritsRightToLeft, InheritedLanguage = inheritedLanguage };

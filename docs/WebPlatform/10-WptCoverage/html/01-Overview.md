@@ -11,19 +11,19 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 154,040 | 154,692 | 1 | 99.5% |
+| [Stable](#stable-tests) | 154,062 | 154,692 | 1 | 99.5% |
 | [Tentative](#tentative-tests) | 3,575 | 6,640 | 0 | 54% |
 | [Reftests](#reftests) | 1,482 | 1,577 | 0 | 94% |
 | [Crash tests](#crash-tests) | 230 | 230 | 0 | 100% |
-| **All** | **159,327** | **163,139** | **1** | **98%** |
+| **All** | **159,349** | **163,139** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 29 (2 passed by two browsers or more)
+- **BUG**: 28 (1 passed by two browsers or more)
 - **TEST BUG**: 118 (4 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 507 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 506 (3 passed by two browsers or more)
 - **REQUIRES**: 120 (2 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 111
@@ -35,7 +35,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md) | 3,236 | 3,288 | 0 | 98% |
-| [`canvas`](canvas.md) | 5,827 | 5,978 | 0 | 97% |
+| [`canvas`](canvas.md) | 5,843 | 5,978 | 0 | 98% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md) | 576 | 595 | 0 | 97% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md) | 652 | 652 | 0 | 100% |
 | [`dom`](dom.md) | 70,657 | 70,681 | 0 | 99.9% |
@@ -46,12 +46,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`meta`](meta.md) | 3 | 3 | 0 | 100% |
 | [`obsolete`](obsolete.md) | 55 | 55 | 0 | 100% |
 | [`rendering`](rendering.md) | 11,376 | 11,416 | 0 | 99.6% |
-| [`semantics`](semantics.md) | 20,749 | 21,072 | 0 | 98% |
+| [`semantics`](semantics.md) | 20,755 | 21,072 | 0 | 98% |
 | [`syntax`](syntax.md) | 8,880 | 8,895 | 0 | 99.8% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,657 | 3,658 | 1 | 99.9% |
-| **Total (17 directories)** | **154,040** | **154,692** | **1** | **99.5%** |
+| **Total (17 directories)** | **154,062** | **154,692** | **1** | **99.5%** |
 
 ## Tentative tests
 

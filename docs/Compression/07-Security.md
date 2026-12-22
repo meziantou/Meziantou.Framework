@@ -38,7 +38,7 @@ When you extract the entries yourself with [ExtractToFile](cref:Meziantou.Framew
 
 ## Memory
 
-The size of the dictionary of LZMA, the model of PPMd and the window of RAR come from the archive, and can be large. [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits what a decoder allocates (2 GiB by default): an archive that needs more throws an `InvalidDataException`. The LZ windows grow with the data they produce, so a small archive that declares a large dictionary allocates little. While a window grows, the limit includes the window it replaces: when the limit is close to the size of the dictionary, the whole window is allocated at once.
+The size of the dictionary of LZMA, the model of PPMd and the windows of RAR and Zstandard come from the archive, and can be large. [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits what a decoder allocates (2 GiB by default): an archive that needs more throws an `InvalidDataException`. The LZ windows grow with the data they produce, so a small archive that declares a large dictionary allocates little. While a window grows, the limit includes the window it replaces: when the limit is close to the size of the dictionary, the whole window is allocated at once.
 
 The streams that decompress XZ, LZMA and lzip data have the same limit, 2 GiB by default: set `MaxMemoryUsage` of [XzDecompressionOptions](cref:Meziantou.Framework.Compression.XzDecompressionOptions.MaxMemoryUsage), [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions.MaxMemoryUsage) or [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions.MaxMemoryUsage) to a smaller value for untrusted data. With several threads, the limit of XZ applies to the total of the blocks in memory.
 
@@ -50,7 +50,7 @@ In a 7z archive, the limit applies to:
 
 Each entry of a 7z archive that is open at the same time as another one has its own decoders, so the limit applies to each of them.
 
-Before .NET 11, which has a streaming Zstandard decoder, the Zstandard data (zip entries and `.tar.zst` archives) are decoded whole in memory: the compressed data and the decoded data are both limited by `MaxMemoryUsage`.
+The limit also applies to the data that are decompressed to detect the format of an archive, and to the maps of the sparse files of a tar archive.
 
 ## Size of the content
 
@@ -66,6 +66,13 @@ An entry can decompress to much more than its compressed size. [Length](cref:Mez
 An archive that exceeds a limit throws an `InvalidDataException`. The entries extracted before stay on the disk: extract an untrusted archive to a new directory, and delete the directory when the extraction fails. There is no limit by default.
 
 The coders of a 7z solid block can be chained, and an inner coder could decode gigabytes of data for an entry of 1 byte. The library rejects a block whose inner coders decode much more than the size of its content.
+
+[ArchiveReaderOptions](cref:Meziantou.Framework.Compression.ArchiveReaderOptions) has limits that apply while an archive is read. An archive that exceeds one of them throws an `InvalidDataException`:
+
+- [MaxEntryCount](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxEntryCount) limits the number of entries of an archive opened for random access, and the number of entries that an [ArchiveReader](cref:Meziantou.Framework.Compression.ArchiveReader) returns;
+- [MaxTemporaryFileSize](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxTemporaryFileSize) limits the temporary file that a compressed tar archive is decompressed to when it is opened for random access.
+
+A sparse file of a tar archive can declare a large length with little data: the holes are read as zeros.
 
 ## Passwords
 

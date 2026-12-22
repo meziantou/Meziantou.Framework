@@ -36,41 +36,47 @@ public static class ArchiveFile
     /// <summary>Detects the format of the data of a seekable stream, from its current position, and restores the position.</summary>
     /// <param name="stream">A seekable stream.</param>
     /// <returns>The format of the archive and its compression.</returns>
-    public static ArchiveFormatInfo DetectFormat(Stream stream)
+    public static ArchiveFormatInfo DetectFormat(Stream stream) => DetectFormat(stream, options: null);
+
+    /// <summary>
+    /// Detects the format of the data of a seekable stream, from its current position, and restores the position. The start
+    /// of compressed data is decompressed, within the limit of <see cref="ArchiveReaderOptions.MaxMemoryUsage"/>, to find
+    /// out whether they contain a tar archive: the format of the archive is unknown when they need more memory.
+    /// </summary>
+    /// <param name="stream">A seekable stream.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <returns>The format of the archive and its compression.</returns>
+    public static ArchiveFormatInfo DetectFormat(Stream stream, ArchiveReaderOptions? options)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        if (!stream.CanSeek)
-            throw new ArgumentException("The stream must be seekable. Use ArchiveReader.Create to read a stream that is not.", nameof(stream));
-
-        var position = stream.Position;
-        try
+        ThrowIfNotSeekable(stream);
+        var (format, compression) = FormatDetector.DetectOuter(stream);
+        if (compression is not CompressionFormat.None && FormatDetector.IsCompressedTar(compression, stream, (options ?? new ArchiveReaderOptions()).MaxMemoryUsage))
         {
-            var header = new byte[FormatDetector.PeekLength];
-            var read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
-            stream.Position = position;
-            var (format, compression) = FormatDetector.DetectOuter(header.AsSpan(0, read));
-            if (compression is not CompressionFormat.None)
-                return new(FormatDetector.IsCompressedTar(compression, stream) ? ArchiveFormat.Tar : ArchiveFormat.Unknown, compression);
-
-            if (format is ArchiveFormat.Unknown && FormatDetector.IsExecutable(header.AsSpan(0, read)))
-                return new(FormatDetector.DetectSelfExtracting(stream), CompressionFormat.None);
-
-            return new(format, CompressionFormat.None);
+            format = ArchiveFormat.Tar;
         }
-        finally
-        {
-            stream.Position = position;
-        }
+
+        return new(format, compression);
     }
 
     /// <summary>Detects the format of a file.</summary>
     /// <param name="path">The path of the file.</param>
     /// <returns>The format of the archive and its compression.</returns>
-    public static ArchiveFormatInfo DetectFormat(string path)
+    public static ArchiveFormatInfo DetectFormat(string path) => DetectFormat(path, options: null);
+
+    /// <summary>
+    /// Detects the format of a file. The start of compressed data is decompressed, within the limit of
+    /// <see cref="ArchiveReaderOptions.MaxMemoryUsage"/>, to find out whether they contain a tar archive: the format of the
+    /// archive is unknown when they need more memory.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="options">The options to read the archive.</param>
+    /// <returns>The format of the archive and its compression.</returns>
+    public static ArchiveFormatInfo DetectFormat(string path, ArchiveReaderOptions? options)
     {
         ArgumentNullException.ThrowIfNull(path);
         using var stream = File.OpenRead(path);
-        return DetectFormat(stream);
+        return DetectFormat(stream, options);
     }
 
     /// <summary>
@@ -78,22 +84,41 @@ public static class ArchiveFile
     /// <see cref="ArchiveReaderOptions.VolumeResolver"/>). A compressed tar archive is decompressed to a temporary file,
     /// deleted when the archive is disposed.
     /// </summary>
-    /// <param name="path">The path of the archive, or of its first volume.</param>
+    /// <param name="path">The path of the archive, or of its first volume, or of the <c>.zip</c> file of a split zip archive.</param>
     /// <param name="options">The options to read the archive.</param>
     /// <returns>The archive.</returns>
     /// <exception cref="InvalidDataException">The file is not an archive of a supported format, or it is corrupted.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive or the reader owns the stream, and the method disposes it when it throws")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive owns the stream, and the method disposes it when it throws")]
     public static Archive Open(string path, ArchiveReaderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var info = DetectFormat(path);
-        return info.Format switch
+        var stream = File.OpenRead(path);
+        var disposeStream = true;
+        try
         {
-            ArchiveFormat.Zip => ZipFile.OpenRead(path, options),
-            ArchiveFormat.SevenZip => SevenZipFile.OpenRead(path, options),
-            ArchiveFormat.Rar => RarFile.OpenRead(path, options),
-            _ => Open(File.OpenRead(path), options, leaveOpen: false),
-        };
+            var (format, compression) = FormatDetector.DetectOuter(stream);
+            switch (format)
+            {
+                // The volumes are next to the file
+                case ArchiveFormat.Zip:
+                    return ZipFile.OpenRead(path, options);
+                case ArchiveFormat.SevenZip:
+                    return SevenZipFile.OpenRead(path, options);
+                case ArchiveFormat.Rar:
+                    return RarFile.OpenRead(path, options);
+                default:
+                    var archive = Open(stream, format, compression, options, leaveOpen: false);
+                    disposeStream = false;
+                    return archive;
+            }
+        }
+        finally
+        {
+            if (disposeStream)
+            {
+                stream.Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -111,31 +136,9 @@ public static class ArchiveFile
         var disposeStream = !leaveOpen;
         try
         {
-            var info = DetectFormat(stream);
-            Archive archive;
-            switch (info)
-            {
-                case { Format: ArchiveFormat.Zip }:
-                    archive = new ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen, options, compressionOptions: null);
-                    break;
-                case { Format: ArchiveFormat.SevenZip }:
-                    archive = new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen, options, compressionOptions: null);
-                    break;
-                case { Format: ArchiveFormat.Rar }:
-                    archive = new RarArchive(stream, options, leaveOpen);
-                    break;
-                case { Format: ArchiveFormat.Tar, CompressionFormat: CompressionFormat.None }:
-                    archive = new TarRandomAccessArchive(stream, leaveOpen, CompressionFormat.None);
-                    break;
-                case { Format: ArchiveFormat.Tar }:
-                    archive = OpenCompressedTar(stream, info.CompressionFormat, leaveOpen, options?.MaxMemoryUsage ?? new ArchiveReaderOptions().MaxMemoryUsage);
-                    break;
-                case { CompressionFormat: not CompressionFormat.None }:
-                    throw new InvalidDataException($"The data are a {info.CompressionFormat} stream that does not contain a tar archive. Decompress it with a stream, such as XzStream or BZip2Stream.");
-                default:
-                    throw new InvalidDataException("The data are not an archive of a supported format.");
-            }
-
+            ThrowIfNotSeekable(stream);
+            var (format, compression) = FormatDetector.DetectOuter(stream);
+            var archive = Open(stream, format, compression, options, leaveOpen);
             disposeStream = false;
             return archive;
         }
@@ -146,6 +149,25 @@ public static class ArchiveFile
                 stream.Dispose();
             }
         }
+    }
+
+    private static Archive Open(Stream stream, ArchiveFormat format, CompressionFormat compression, ArchiveReaderOptions? options, bool leaveOpen)
+    {
+        return format switch
+        {
+            ArchiveFormat.Zip => new ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen, options, compressionOptions: null),
+            ArchiveFormat.SevenZip => new SevenZipArchive(stream, SevenZipArchiveMode.Read, leaveOpen, options, compressionOptions: null),
+            ArchiveFormat.Rar => new RarArchive(stream, options, leaveOpen),
+            ArchiveFormat.Tar => new TarRandomAccessArchive(stream, leaveOpen, CompressionFormat.None, options ?? new ArchiveReaderOptions()),
+            _ when compression is not CompressionFormat.None => OpenCompressedTar(stream, compression, options ?? new ArchiveReaderOptions(), leaveOpen),
+            _ => throw new InvalidDataException("The data are not an archive of a supported format."),
+        };
+    }
+
+    private static void ThrowIfNotSeekable(Stream stream)
+    {
+        if (!stream.CanSeek)
+            throw new ArgumentException("The stream must be seekable. Use ArchiveReader.Create to read a stream that is not.", nameof(stream));
     }
 
     /// <summary>Extracts an archive file of any supported format to a directory.</summary>
@@ -214,18 +236,17 @@ public static class ArchiveFile
         }
     }
 
-    private static TarRandomAccessArchive OpenCompressedTar(Stream stream, CompressionFormat compression, bool leaveOpen, long maxMemoryUsage)
+    private static TarRandomAccessArchive OpenCompressedTar(Stream stream, CompressionFormat compression, ArchiveReaderOptions options, bool leaveOpen)
     {
         var temporary = TemporaryFileStream.Create();
         try
         {
-            using (var decompressed = FormatDetector.CreateDecompressionStream(compression, stream, leaveOpen, maxMemoryUsage))
+            using (var decompressed = FormatDetector.CreateDecompressionStream(compression, stream, leaveOpen, options.MaxMemoryUsage))
             {
-                decompressed.CopyTo(temporary);
+                FormatDetector.DecompressTar(decompressed, compression, temporary, options.MaxTemporaryFileSize);
             }
 
-            temporary.Position = 0;
-            return new TarRandomAccessArchive(temporary, leaveOpen: false, compression);
+            return new TarRandomAccessArchive(temporary, leaveOpen: false, compression, options);
         }
         catch
         {

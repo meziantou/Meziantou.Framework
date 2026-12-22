@@ -33,6 +33,8 @@ public abstract partial class ArchiveReader : IDisposable, IAsyncDisposable
     private ArchiveEntry? _entry;
     private bool _completed;
     private bool _disposed;
+    private int _maxEntryCount = int.MaxValue;
+    private int _entryCount;
 
     private protected ArchiveReader()
     {
@@ -51,31 +53,55 @@ public abstract partial class ArchiveReader : IDisposable, IAsyncDisposable
 
     /// <summary>Moves to the next entry of the archive, skipping the content of the current entry that is not read.</summary>
     /// <returns><see langword="true"/> when there is a next entry; <see langword="false"/> at the end of the archive.</returns>
-    /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or has more entries than <see cref="ArchiveReaderOptions.MaxEntryCount"/>.</exception>
     public bool MoveToNextEntry()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfTooManyEntries();
         if (_completed)
             return false;
 
-        _entry = ReadNextEntry();
-        _completed = _entry is null;
-        return !_completed;
+        return SetEntry(ReadNextEntry());
     }
 
     /// <summary>Moves to the next entry of the archive, skipping the content of the current entry that is not read.</summary>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns><see langword="true"/> when there is a next entry; <see langword="false"/> at the end of the archive.</returns>
-    /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
+    /// <exception cref="InvalidDataException">The archive is corrupted, or has more entries than <see cref="ArchiveReaderOptions.MaxEntryCount"/>.</exception>
     public async ValueTask<bool> MoveToNextEntryAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfTooManyEntries();
         if (_completed)
             return false;
 
-        _entry = await ReadNextEntryAsync(cancellationToken).ConfigureAwait(false);
-        _completed = _entry is null;
-        return !_completed;
+        return SetEntry(await ReadNextEntryAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    private bool SetEntry(ArchiveEntry? entry)
+    {
+        _entry = null;
+        if (entry is null)
+        {
+            _completed = true;
+            return false;
+        }
+
+        _entryCount++;
+        ThrowIfTooManyEntries();
+        _entry = entry;
+        return true;
+    }
+
+    private void ThrowIfTooManyEntries()
+    {
+        if (_entryCount > _maxEntryCount)
+            throw CreateTooManyEntriesException(_maxEntryCount);
+    }
+
+    internal static InvalidDataException CreateTooManyEntriesException(int maxEntryCount)
+    {
+        return new(string.Create(CultureInfo.InvariantCulture, $"The archive has more entries than the maximum number of entries ({maxEntryCount})."));
     }
 
     /// <summary>Opens the content of the current entry. The stream is valid until the reader moves to the next entry.</summary>

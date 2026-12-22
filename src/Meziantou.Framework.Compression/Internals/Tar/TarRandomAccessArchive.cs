@@ -1,4 +1,5 @@
-using System.Formats.Tar;
+using System.Runtime.CompilerServices;
+using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Tar;
 
@@ -9,94 +10,42 @@ internal sealed class TarRandomAccessArchive : Archive
     private readonly bool _leaveOpen;
     private readonly List<ArchiveEntry> _entries = [];
 
-    public TarRandomAccessArchive(Stream stream, bool leaveOpen, CompressionFormat compressionFormat)
+    /// <param name="stream">The archive, decompressed.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the archive is disposed.</param>
+    /// <param name="compressionFormat">The compression of the archive.</param>
+    /// <param name="options">The options to read the archive.</param>
+    public TarRandomAccessArchive(Stream stream, bool leaveOpen, CompressionFormat compressionFormat, ArchiveReaderOptions options)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
         CompressionFormat = compressionFormat;
-        try
-        {
-#if NET11_0_OR_GREATER
-            using var reader = new TarReader(stream, leaveOpen: true);
-#else
-            // The reader of .NET 10 allocates the content of a metadata entry before reading it, whatever its size
-            using var reader = new TarReader(new TarHeaderCheckingStream(stream), leaveOpen: true);
-#endif
-            while (true)
-            {
-                TarEntry? entry;
-                try
-                {
-                    entry = reader.GetNextEntry(copyData: false);
-                }
-                catch (FormatException ex)
-                {
-                    throw new InvalidDataException("The tar archive is corrupted.", ex);
-                }
-                catch (ObjectDisposedException)
-                {
-                    throw;
-                }
-                catch (InvalidOperationException ex)
-                {
-                    // An extended attributes header larger than allowed, or a time (mtime, atime, ctime) out of the range of a date (fuzz regressions)
-                    throw new InvalidDataException("The tar archive is corrupted.", ex);
-                }
-                catch (OverflowException ex)
-                {
-                    throw new InvalidDataException("The tar archive is corrupted.", ex);
-                }
-                catch (ArgumentOutOfRangeException ex)
-                {
-                    throw new InvalidDataException("The tar archive is corrupted.", ex);
-                }
 
-                if (entry is null)
-                    break;
-
-                var adapter = TarEntryAdapter.Create(entry, e => TarEntryAdapter.Window(_stream, e));
-                if (adapter is not null)
-                {
-                    adapter.DataOffset = GetDataOffset(stream, entry);
-                    _entries.Add(adapter);
-                }
-            }
-        }
-        catch (EndOfStreamException ex)
+        // The maps of all the sparse files stay in memory
+        var remainingMemory = options.MaxMemoryUsage;
+        var reader = new TarHeaderReader(stream, options.MaxMemoryUsage);
+        while (reader.ReadNext() is { } header)
         {
-            throw new InvalidDataException("The tar archive is truncated.", ex);
+            if (header.StoredLength > stream.Length - header.DataOffset)
+                throw new InvalidDataException("The tar archive is truncated.");
+
+            if (_entries.Count >= options.MaxEntryCount)
+                throw ArchiveReader.CreateTooManyEntriesException(options.MaxEntryCount);
+
+            remainingMemory -= (header.SparseMap?.Length ?? 0) * (long)Unsafe.SizeOf<TarSparseSegment>();
+            if (remainingMemory < 0)
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"The maps of the sparse files of the tar archive need more than the memory limit ({options.MaxMemoryUsage} bytes)."));
+
+            _entries.Add(new TarEntryAdapter(header, OpenContent));
         }
     }
 
     public override ArchiveFormat Format => ArchiveFormat.Tar;
 
-    /// <summary>
-    /// Gets the offset of the content of an entry. On a seekable stream, the content stream of <see cref="TarReader"/> reads
-    /// the archive stream at its own offset, which it does not expose: reading its first byte moves the archive stream
-    /// right after it.
-    /// </summary>
-    private static long GetDataOffset(Stream stream, TarEntry entry)
-    {
-        if (entry.DataStream is not { Length: > 0 } data)
-            return -1;
-
-        var position = stream.Position;
-        data.Position = 0;
-        if (data.ReadByte() < 0)
-            throw new InvalidDataException("The tar archive is truncated.");
-
-        var offset = stream.Position - 1;
-        if (data.Length > stream.Length - offset)
-            throw new InvalidDataException("The tar archive is truncated.");
-
-        data.Position = 0;
-        stream.Position = position;
-        return offset;
-    }
-
     public CompressionFormat CompressionFormat { get; }
 
     private protected override IReadOnlyList<ArchiveEntry> GetEntries() => _entries;
+
+    private Stream OpenContent(TarEntryHeader header) => header.CreateContentStream(new BoundedReadStream(_stream, header.DataOffset, header.StoredLength));
 
     protected override void Dispose(bool disposing)
     {

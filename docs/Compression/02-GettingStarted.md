@@ -39,9 +39,9 @@ ArchiveFile.ExtractToDirectory(path, destination);
 ```
 <!-- endref -->
 
-- The other volumes of a multi-volume archive are found next to the first one. Open a stream with [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) to give them yourself.
-- A compressed tar archive is decompressed to a temporary file, which is deleted when the archive is disposed.
-- [ArchiveFile.DetectFormat](cref:Meziantou.Framework.Compression.ArchiveFile.DetectFormat) tells the format of a file without opening it, as an [ArchiveFormatInfo](cref:Meziantou.Framework.Compression.ArchiveFormatInfo): the [ArchiveFormat](cref:Meziantou.Framework.Compression.ArchiveFormat) and the [CompressionFormat](cref:Meziantou.Framework.Compression.CompressionFormat) around it.
+- The other volumes of a multi-volume archive are found next to the first one. A split zip archive (`name.z01`, `name.z02`, `name.zip`) can be opened from its `.zip` file, too. Open a stream with [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) to give them yourself.
+- A compressed tar archive is decompressed to a temporary file, which is deleted when the archive is disposed. [ArchiveReaderOptions.MaxTemporaryFileSize](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxTemporaryFileSize) limits its size.
+- [ArchiveFile.DetectFormat](cref:Meziantou.Framework.Compression.ArchiveFile.DetectFormat) tells the format of a file without opening it, as an [ArchiveFormatInfo](cref:Meziantou.Framework.Compression.ArchiveFormatInfo): the [ArchiveFormat](cref:Meziantou.Framework.Compression.ArchiveFormat) and the [CompressionFormat](cref:Meziantou.Framework.Compression.CompressionFormat) around it. To find out whether a compressed file contains a tar archive, it decompresses the start of the file: give it the [ArchiveReaderOptions](cref:Meziantou.Framework.Compression.ArchiveReaderOptions) to limit the memory of the decoder. A tar archive without entries contains only zeros, so data that start with a block of 512 zeros, with only zeros after it, are a tar archive.
 
 Every entry is an [ArchiveEntry](cref:Meziantou.Framework.Compression.ArchiveEntry), with its name, its length, its times, its attributes and the target of a link. The stream that [Open](cref:Meziantou.Framework.Compression.ArchiveEntry.Open) returns checks the CRC or the hash of the content, and throws an `InvalidDataException` at its end when they do not match.
 
@@ -72,6 +72,17 @@ while (archiveReader.MoveToNextEntry())
 <!-- endref -->
 
 The content of an entry can be read until the reader moves to the next entry, and the content that is not read is skipped. In a zip archive read forward only, the length and the CRC of an entry written with a data descriptor are known only once its content is read: until then, [Length](cref:Meziantou.Framework.Compression.ArchiveEntry.Length) is -1.
+
+After the last entry of a compressed tar archive, the reader reads the compressed data to their end, to verify their checksum: a tar archive has no checksum for the content of its files. When the archive comes from a connection that stays open after it, the last move to the next entry waits for the end of the connection.
+
+### Read the stream asynchronously
+
+[ArchiveReader.CreateAsync](cref:Meziantou.Framework.Compression.ArchiveReader.CreateAsync) reads the start of the stream asynchronously, and [MoveToNextEntryAsync](cref:Meziantou.Framework.Compression.ArchiveReader.MoveToNextEntryAsync) and the asynchronous reads of the content read the rest. Use them for the streams that refuse synchronous reads, such as the body of an ASP.NET Core request:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_Async;format=md-fenced-code-block;dedent=true -->
+<!-- endref -->
+
+There is no asynchronous version of [ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open): the archives opened for random access read their index synchronously, from a seekable stream.
 
 ## Errors
 

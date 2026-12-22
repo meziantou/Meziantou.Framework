@@ -45,6 +45,18 @@ internal static class PropertyValueCodec
     /// <exception cref="ArgumentException">The value cannot be converted to the type.</exception>
     public static byte[] Encode(MapiPropertyType type, object value, Encoding string8Encoding)
     {
+        try
+        {
+            return EncodeValue(type, value, string8Encoding);
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException or InvalidCastException)
+        {
+            throw new ArgumentException($"A value of type {value.GetType()} cannot be stored in a property of type {type}: {ex.Message}", nameof(value), ex);
+        }
+    }
+
+    private static byte[] EncodeValue(MapiPropertyType type, object value, Encoding string8Encoding)
+    {
         if (PropertyTypes.IsMultiValued(type))
         {
             return EncodeMultiple(type, value, string8Encoding);
@@ -90,7 +102,17 @@ internal static class PropertyValueCodec
             throw new ArgumentException($"A value of a multi-valued property must be a collection, not {value.GetType()}.", nameof(value));
         }
 
-        var items = values.Cast<object>().Select(item => Encode(elementType, item, string8Encoding)).ToList();
+        var items = new List<byte[]>();
+        foreach (var item in values)
+        {
+            if (item is null)
+            {
+                throw new ArgumentException($"A property of type {type} cannot have a null value.", nameof(value));
+            }
+
+            items.Add(EncodeValue(elementType, item, string8Encoding));
+        }
+
         if (PropertyTypes.GetFixedSize(elementType) > 0)
         {
             return [.. items.SelectMany(item => item)];

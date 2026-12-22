@@ -58,6 +58,11 @@ internal static class MsgWriter
     }
 
     /// <summary>Writes the property stream of an object, and a stream per variable-size value ([MS-OXMSG] 2.4.2).</summary>
+    /// <remarks>
+    /// The size of a string is the size of its stream plus the size of the terminator, which is not in the stream ([MS-OXMSG] 2.4.2.2). An empty string
+    /// has a stream with a terminator, because Outlook does not open a file with an empty stream for a string (note 2 of [MS-OXMSG]).
+    /// The streams of the values of a multi-valued string end with the terminator, which their lengths count ([MS-OXMSG] 2.1.4.2).
+    /// </remarks>
     private static void WriteProperties(CfbWriterStorage storage, List<WriterProperty> properties, byte[] header)
     {
         using var stream = new MemoryStream();
@@ -76,7 +81,9 @@ internal static class MsgWriter
             }
             else if (tag.Type == MapiPropertyType.ObjectReference)
             {
+                // An embedded message
                 BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], 0xFFFFFFFF);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], 1);
             }
             else if (tag.Type is MapiPropertyType.MultipleUnicode or MapiPropertyType.MultipleString8 or MapiPropertyType.MultipleBinary)
             {
@@ -96,9 +103,10 @@ internal static class MsgWriter
             }
             else
             {
-                var data = AddTerminator(tag.Type, value);
+                var terminatorSize = AddTerminator(tag.Type, []).Length;
+                var data = value.Length == 0 ? AddTerminator(tag.Type, value) : value;
                 storage.AddStream(MsgNames.Stream(tag), data);
-                BinaryPrimitives.WriteInt32LittleEndian(entry[8..], data.Length);
+                BinaryPrimitives.WriteInt32LittleEndian(entry[8..], data.Length + terminatorSize);
             }
 
             stream.Write(entry);
@@ -107,7 +115,7 @@ internal static class MsgWriter
         storage.AddStream(MsgNames.Properties, stream.ToArray());
     }
 
-    /// <summary>Adds the null terminator of a string: [MS-OXMSG] 2.1.3 counts it in the size of the value.</summary>
+    /// <summary>Adds the null terminator of a string.</summary>
     internal static byte[] AddTerminator(MapiPropertyType type, byte[] value) => type switch
     {
         MapiPropertyType.Unicode => [.. value, 0, 0],

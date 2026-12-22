@@ -200,8 +200,10 @@ public static class RtfEncapsulation
         return (word, (int)parameter, hasParameter);
     }
 
+    /// <summary>Returns the code page of a character set, or 0 for the character sets that depend on the document, such as 1 (DEFAULT_CHARSET).</summary>
     private static int GetCodePage(int charset) => charset switch
     {
+        0 => 1252,
         77 => 10000,
         128 => 932,
         129 => 949,

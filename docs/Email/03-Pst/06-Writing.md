@@ -76,7 +76,7 @@ using (var writer = PstWriter.Create(stream, leaveOpen: true))
 ```
 <!-- endref -->
 
-[Properties](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder.Properties) sets any other property, tagged or named.
+[Properties](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder.Properties) sets any other property, tagged or named. A value that the type of its property cannot store throws an `ArgumentException` when the item is written, and so does a name longer than 4,096 characters.
 
 ## Copying items
 

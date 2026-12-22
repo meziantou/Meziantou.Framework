@@ -563,6 +563,33 @@ public sealed class PstWriterTests
         Assert.Equal(Text, item.Attachments.Single().GetEmbeddedMessage()!.Subject);
     }
 
+    public static TheoryData<MapiPropertyType, object> InvalidValues => new()
+    {
+        { MapiPropertyType.Integer32, "abc" },
+        { MapiPropertyType.Integer32, long.MaxValue },
+        { MapiPropertyType.Currency, decimal.MaxValue },
+        { MapiPropertyType.Unicode, 5 },
+        { MapiPropertyType.Time, "2026-01-01" },
+        { MapiPropertyType.ClassId, "abc" },
+        { MapiPropertyType.MultipleInteger32, new object[] { 1, "abc" } },
+        { MapiPropertyType.MultipleUnicode, new object?[] { "a", null } },
+        { MapiPropertyType.MultipleUnicode, new object[] { "a", 5 } },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidValues))]
+    public void AddItem_ValueOfAnotherType(MapiPropertyType type, object value)
+    {
+        var message = new MapiMessageBuilder { Subject = "a" };
+        message.Properties.Set(new MapiPropertyTag(0x6600, type), value);
+        using var stream = new MemoryStream();
+        using var writer = PstWriter.Create(stream, leaveOpen: true);
+        var exception = Assert.Throws<ArgumentException>(() => writer.RootFolder.AddItem(message));
+        Assert.Contains(type.ToString(), exception.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => MsgFile.ToByteArray(message));
+        Assert.Throws<ArgumentException>(() => TnefFile.ToByteArray(message));
+    }
+
     private static byte[] Write(PstWriterOptions options, Action<PstWriter> write)
     {
         using var stream = new MemoryStream();

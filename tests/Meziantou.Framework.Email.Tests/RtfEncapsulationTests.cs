@@ -88,6 +88,14 @@ public sealed class RtfEncapsulationTests
     }
 
     [Fact]
+    public void Decapsulate_AnsiCharset()
+    {
+        // The character set 0 is the code page 1252, whatever the code page of the document; the character set 1 is the one of the document
+        var rtf = @"{\rtf1\ansi\ansicpg1251\fromhtml1 {\fonttbl{\f0\fswiss\fcharset0 Arial;}{\f1\fswiss\fcharset1 Arial;}{\f2\fswiss Arial;}}\f0\'e9\f1\'e9\f2\'e9}"u8;
+        Assert.Equal("\u00E9\u0439\u0439", RtfEncapsulation.Decapsulate(rtf));
+    }
+
+    [Fact]
     public void Decapsulate_Text()
     {
         var rtf = @"{\rtf1\ansi\ansicpg1252\fromtext \deff0{\fonttbl{\f0\fmodern Courier New;}}\f0\fs20 Line 1\par Line\tab 2\line {\*\htmltag ignored}\htmlrtf kept\htmlrtf0 \{x\}}"u8;

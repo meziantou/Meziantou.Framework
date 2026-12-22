@@ -1245,6 +1245,10 @@ internal static class RegExpBuiltins
 
         var builder = new StringBuilder(template.Length + matched.Length);
         builder.Append(template, 0, dollar);
+
+        // Without named groups, "$<" is a literal. Once no ">" is left, it is one until the end of the template: the rest
+        // of the template is not searched again for each "$<"
+        var canReferenceNamedCapture = namedCaptures is not null;
         var i = dollar;
         while (i < template.Length)
         {
@@ -1311,16 +1315,17 @@ internal static class RegExpBuiltins
 
                 case '<':
                     {
-                        var greaterThan = template.IndexOf('>', i, StringComparison.Ordinal);
-                        if (greaterThan < 0 || namedCaptures is null)
+                        var greaterThan = canReferenceNamedCapture ? template.IndexOf('>', i, StringComparison.Ordinal) : -1;
+                        if (greaterThan < 0)
                         {
+                            canReferenceNamedCapture = false;
                             builder.Append("$<");
                             i += 2;
                             break;
                         }
 
                         var groupName = template[(i + 2)..greaterThan];
-                        var capture = namedCaptures.Get(groupName);
+                        var capture = namedCaptures!.Get(groupName);
                         if (!capture.IsUndefined)
                         {
                             StringOperations.Append(builder, JsOperations.ToString(capture));

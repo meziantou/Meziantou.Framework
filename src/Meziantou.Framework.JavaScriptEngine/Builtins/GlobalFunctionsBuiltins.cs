@@ -123,6 +123,10 @@ internal static class GlobalFunctionsBuiltins
         for (; i < digits.Length; i++)
         {
             big = (big * radix) + NumberParsing.GetDigitValue(digits[i]);
+
+            // The value is at least 2^1024, and the next digits only make it greater: it is rounded to Infinity
+            if (big.GetBitLength() > 1024)
+                return double.PositiveInfinity;
         }
 
         return BigIntOperations.ToNumber(big);

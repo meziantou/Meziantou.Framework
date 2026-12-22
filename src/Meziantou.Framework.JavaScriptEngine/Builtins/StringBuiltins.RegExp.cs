@@ -103,7 +103,7 @@ internal static class StringRegExpBuiltins
             template = JsOperations.ToString(replaceValue);
         }
 
-        var position = input.IndexOf(searchString, StringComparison.Ordinal);
+        var position = StringSearch.IndexOf(input, searchString, 0);
         if (position < 0)
             return input;
 
@@ -157,11 +157,12 @@ internal static class StringRegExpBuiltins
 
         var advanceBy = Math.Max(1, searchLength);
         var positions = new List<int>();
-        var position = StringIndexOf(input, searchString, 0);
+        var position = StringSearch.IndexOf(input, searchString, 0);
         while (position >= 0)
         {
             positions.Add(position);
-            position = StringIndexOf(input, searchString, position + advanceBy);
+            JsEngine.CountCurrentWork(1);
+            position = StringSearch.IndexOf(input, searchString, position + advanceBy);
         }
 
         var endOfLastMatch = 0;
@@ -194,7 +195,8 @@ internal static class StringRegExpBuiltins
     /// <summary>
     /// Replaces the occurrences of a non-empty string with a constant string (no function, no <c>$</c>), and counts the same
     /// work as the general path of <see cref="ReplaceAll"/>. False when the input or the result is large: the general path
-    /// checks the limits of the script while the result grows.
+    /// checks the limits of the script while the result grows. False when the search string is long:
+    /// <see cref="string.Replace(string, string?, StringComparison)"/> does not search it in linear time.
     /// </summary>
     private static bool TryReplaceAllOrdinal(string input, string searchString, string replacement, [NotNullWhen(true)] out string? result)
     {
@@ -203,13 +205,13 @@ internal static class StringRegExpBuiltins
         // The general path searches the matches again: a large string is rejected before the search, and the search stops
         // as soon as the result is too large (the length only exceeds the limit when the replacements make it grow)
         const long MaxLength = (JsEngine.LargeAllocationBytes - 1) / sizeof(char);
-        if (input.Length > MaxLength)
+        if (input.Length > MaxLength || searchString.Length > StringSearch.MaxShortValueLength)
             return false;
 
         var matchCount = 0;
         var endOfLastMatch = 0;
         long resultLength = input.Length;
-        var position = StringIndexOf(input, searchString, 0);
+        var position = StringSearch.IndexOf(input, searchString, 0);
         while (position >= 0)
         {
             matchCount++;
@@ -218,13 +220,13 @@ internal static class StringRegExpBuiltins
                 return false;
 
             endOfLastMatch = position + searchString.Length;
-            position = StringIndexOf(input, searchString, endOfLastMatch);
+            position = StringSearch.IndexOf(input, searchString, endOfLastMatch);
         }
 
         result = matchCount == 0 ? input : input.Replace(searchString, replacement, StringComparison.Ordinal);
 
-        // The length of each part appended by the general path, plus one: two parts per match, and the end of the input
-        JsEngine.CountCurrentWork(resultLength + (2L * matchCount) + (endOfLastMatch < input.Length ? 1 : 0));
+        // One per match, and the length of each part appended by the general path, plus one: two parts per match, and the end of the input
+        JsEngine.CountCurrentWork(resultLength + (3L * matchCount) + (endOfLastMatch < input.Length ? 1 : 0));
         return true;
     }
 
@@ -292,7 +294,7 @@ internal static class StringRegExpBuiltins
         }
 
         var searchStart = 0;
-        var matchIndex = StringIndexOf(input, separatorString, 0);
+        var matchIndex = StringSearch.IndexOf(input, separatorString, 0);
         while (matchIndex >= 0)
         {
             array.Push(input[searchStart..matchIndex]);
@@ -301,21 +303,10 @@ internal static class StringRegExpBuiltins
                 return array;
 
             searchStart = matchIndex + separatorLength;
-            matchIndex = StringIndexOf(input, separatorString, searchStart);
+            matchIndex = StringSearch.IndexOf(input, separatorString, searchStart);
         }
 
         array.Push(input[searchStart..]);
         return array;
-    }
-
-    /// <summary>StringIndexOf(string, searchValue, fromIndex), or -1 for not-found.</summary>
-    private static int StringIndexOf(string input, string searchValue, int fromIndex)
-    {
-        if (fromIndex > input.Length)
-            return -1;
-
-        // Not a slice of the input: replaceAll and split call this once per match, and the comparison hooks of the fuzzer
-        // copy a whole span operand (a string operand is truncated), which allocated gigabytes for a long input (#6698)
-        return input.IndexOf(searchValue, fromIndex, StringComparison.Ordinal);
     }
 }

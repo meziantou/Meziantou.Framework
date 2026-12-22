@@ -139,62 +139,89 @@ internal static class ListFormatting
 
         if (size == 2)
         {
-            DeconstructPattern(parts, templates.GetTwo(list[1]), [new CldrListPart("element", list[0])], [new CldrListPart("element", list[1])]);
+            DeconstructPattern(parts, templates.GetTwo(list[1]), list[0], list[1], mergeStart: 0);
             return parts;
         }
 
-        List<CldrListPart> tail = [new CldrListPart("element", list[size - 1])];
+        // The placeable {1} of the pattern of an element is the rest of the list: the parts before the {1} of each pattern,
+        // the last element, then the parts after the {1} of each pattern, from the last one. Building the rest of the list
+        // for each element would copy it each time
+        var end = templates.GetEnd(list[size - 1]);
+        for (var i = 0; i < size - 1; i++)
+        {
+            AppendPattern(parts, GetPattern(i), list[i], afterRest: false);
+        }
+
+        parts.Add(new CldrListPart("element", list[size - 1]));
         for (var i = size - 2; i >= 0; i--)
         {
-            var pattern = i == 0 ? templates.Start : i < size - 2 ? templates.Middle : templates.GetEnd(list[size - 1]);
-            var result = new List<CldrListPart>();
-            DeconstructPattern(result, pattern, [new CldrListPart("element", list[i])], tail);
-            tail = result;
+            AppendPattern(parts, GetPattern(i), list[i], afterRest: true);
         }
 
-        return tail;
+        return parts;
+
+        string GetPattern(int index) => index == 0 ? templates.Start : index < size - 2 ? templates.Middle : end;
     }
 
-    /// <summary>DeconstructPattern(pattern, placeables) for the placeables {0} and {1}.</summary>
-    private static void DeconstructPattern(List<CldrListPart> result, string pattern, List<CldrListPart> first, List<CldrListPart> second)
+    /// <summary>Appends the parts of a pattern before its placeable {1} (every pattern of CLDR has it once), or after it.</summary>
+    private static void AppendPattern(List<CldrListPart> result, string pattern, string element, bool afterRest)
     {
-        var position = 0;
-        while (position < pattern.Length)
+        const string Rest = "{1}";
+        var rest = pattern.IndexOf(Rest, StringComparison.Ordinal);
+        if (afterRest)
         {
-            var open = pattern.IndexOf('{', position, StringComparison.Ordinal);
-            if (open < 0 || open + 2 >= pattern.Length || pattern[open + 2] != '}' || pattern[open + 1] is not ('0' or '1'))
-            {
-                if (open < 0)
-                {
-                    AddLiteral(result, pattern[position..]);
-                    return;
-                }
-
-                // Not a placeable: keep the brace as a literal
-                AddLiteral(result, pattern[position..(open + 1)]);
-                position = open + 1;
-                continue;
-            }
-
-            if (open > position)
-            {
-                AddLiteral(result, pattern[position..open]);
-            }
-
-            result.AddRange(pattern[open + 1] == '0' ? first : second);
-            position = open + 3;
-        }
-    }
-
-    private static void AddLiteral(List<CldrListPart> result, string value)
-    {
-        if (result.Count > 0 && result[^1].Type is "literal")
-        {
-            result[^1] = new CldrListPart("literal", result[^1].Value + value);
+            // A literal at the end of the rest of the list and the one after it are a single part
+            DeconstructPattern(result, pattern.AsSpan(rest + Rest.Length), element, second: "", mergeStart: 0);
         }
         else
         {
-            result.Add(new CldrListPart("literal", value));
+            // A literal at the start of the rest of the list and the one before it are two parts
+            DeconstructPattern(result, pattern.AsSpan(0, rest), element, second: "", mergeStart: result.Count);
+        }
+    }
+
+    /// <summary>
+    /// DeconstructPattern(pattern, placeables) for the placeables {0} and {1}. A literal of the pattern is merged with a
+    /// literal just before it when its index in <paramref name="result"/> is at least <paramref name="mergeStart"/>.
+    /// </summary>
+    private static void DeconstructPattern(List<CldrListPart> result, ReadOnlySpan<char> pattern, string first, string second, int mergeStart)
+    {
+        while (!pattern.IsEmpty)
+        {
+            var open = pattern.IndexOf('{');
+            if (open < 0)
+            {
+                AddLiteral(result, pattern, mergeStart);
+                return;
+            }
+
+            if (open + 2 >= pattern.Length || pattern[open + 2] != '}' || pattern[open + 1] is not ('0' or '1'))
+            {
+                // Not a placeable: keep the brace as a literal
+                AddLiteral(result, pattern[..(open + 1)], mergeStart);
+                pattern = pattern[(open + 1)..];
+                continue;
+            }
+
+            if (open > 0)
+            {
+                AddLiteral(result, pattern[..open], mergeStart);
+            }
+
+            result.Add(new CldrListPart("element", pattern[open + 1] == '0' ? first : second));
+            pattern = pattern[(open + 3)..];
+        }
+    }
+
+    private static void AddLiteral(List<CldrListPart> result, ReadOnlySpan<char> value, int mergeStart)
+    {
+        if (result.Count > mergeStart && result[^1].Type is "literal")
+        {
+            result[^1] = new CldrListPart("literal", string.Concat(result[^1].Value, value));
+        }
+        else
+        {
+            result.Add(new CldrListPart("literal", value.ToString()));
         }
     }
 }

@@ -575,4 +575,16 @@ public sealed class RegExpBuiltinsTests
         regexp.CreateDataPropertyOrThrow(new PropertyKey("exec"), context.Realm.CreateBuiltinFunction("exec", 1, (_, _, _, _) => 1));
         Assert.Equal("TypeError", ErrorName(() => Context.Invoke(regexp, "test", "a")));
     }
+
+    // Searching the > of each $< until the end of the template took minutes (#7050)
+    [Theory]
+    [InlineData("(?<n>x)", "'$<'.repeat(4e6)", "'$<'.repeat(4e6)")]
+    [InlineData("(?<n>x)", "'$<n>' + '$<'.repeat(4e6)", "'x' + '$<'.repeat(4e6)")]
+    [InlineData("x", "'$<'.repeat(4e6) + '>'", "'$<'.repeat(4e6) + '>'")]
+    [InlineData("(?<n>x)", "'$<n>$<$<n>$<m>$<n'", "'x$<n'")]
+    public void Replace_TemplateWithManyNamedReferences(string pattern, string template, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.True(engine.CreateRealm().Execute($"'x'.replace(/{pattern}/, {template}) === {expected}").AsBoolean());
+    }
 }

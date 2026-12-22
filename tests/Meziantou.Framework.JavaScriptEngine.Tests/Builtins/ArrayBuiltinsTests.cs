@@ -991,4 +991,39 @@ public sealed class ArrayBuiltinsTests
         context.AssertThrows("TypeError", () => CallArray(context, "values", JsValue.Undefined));
         context.AssertThrows("TypeError", () => context.Realm.Intrinsics.ArrayIteratorPrototype.Get(new PropertyKey("next")).AsObject().Call(context.Object(), []));
     }
+
+    // The strings are compared many times, and share a long prefix: the length compared is work, checked by the limits (#7050)
+    [Theory]
+    [InlineData("items.slice().sort()")]
+    [InlineData("items.toSorted()")]
+    [InlineData("items.map(s => ({ toString: () => s })).sort().map(String)")]
+    public void Sort_CountsTheLengthOfTheComparisons(string code)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var prefix = 'a'.repeat(100000), strings = ['3', '1', '', '2', '1x'].map(s => prefix + s), items = Array.from({ length: 100 }, (_, i) => strings[i % 5])");
+        var start = engine.WorkCounter;
+        Assert.Equal(Repeat("", 20) + Repeat("1", 20) + Repeat("1x", 20) + Repeat("2", 20) + Repeat("3", 20), realm.Execute(code + ".map(s => s.slice(100000) + ',').join('')").AsString());
+        Assert.True(engine.WorkCounter - start > 100 * 90_000, $"Work: {engine.WorkCounter - start}");
+
+        // Comparing a string to itself costs nothing
+        start = engine.WorkCounter;
+        realm.Execute("Array.from({ length: 100 }, () => strings[0]).sort()");
+        Assert.True(engine.WorkCounter - start < 90_000, $"Work: {engine.WorkCounter - start}");
+
+        static string Repeat(string value, int count) => string.Concat(Enumerable.Repeat(value + ",", count));
+    }
+
+    [Fact]
+    public void Sort_WithABuiltinComparer_CountsTheComparisons()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var items = Array.from({ length: 1000 }, (_, i) => i * 7919 % 1000)");
+        var start = engine.WorkCounter;
+        realm.Execute("items.sort(Math.max)");
+
+        // Reading and writing the elements counts 2,000
+        Assert.True(engine.WorkCounter - start >= 5000, $"Work: {engine.WorkCounter - start}");
+    }
 }

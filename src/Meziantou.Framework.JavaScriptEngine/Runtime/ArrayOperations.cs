@@ -365,10 +365,13 @@ internal static class ArrayOperations
         if (values.Length < 2)
             return;
 
+        // The comparisons count work: the comparer can be a built-in function, which has no interrupt point
+        var engine = JsEngine.Current;
         if (comparer is not null)
         {
             MergeSort(values, (x, y) =>
             {
+                engine?.CountWork(1);
                 var v = JsOperations.ToNumber(comparer.Call(JsValue.Undefined, [x, y]));
                 return v < 0 ? -1 : v > 0 ? 1 : 0;
             });
@@ -395,7 +398,7 @@ internal static class ArrayOperations
                 pairs[i] = (JsOperations.ToString(values[i]), values[i]);
             }
 
-            MergeSort(pairs.AsSpan(), (x, y) => string.CompareOrdinal(x.Key, y.Key));
+            MergeSort(pairs.AsSpan(), (x, y) => CompareStrings(x.Key, y.Key, engine));
             for (var i = 0; i < values.Length; i++)
             {
                 values[i] = pairs[i].Value;
@@ -404,7 +407,29 @@ internal static class ArrayOperations
             return;
         }
 
-        MergeSort(values, (x, y) => string.CompareOrdinal(JsOperations.ToString(x), JsOperations.ToString(y)));
+        MergeSort(values, (x, y) => CompareStrings(JsOperations.ToString(x), JsOperations.ToString(y), engine));
+    }
+
+    /// <summary>
+    /// Compares two strings by code units, and counts the length compared as work: a sort compares the strings many times,
+    /// and long strings can share a long prefix.
+    /// </summary>
+    private static int CompareStrings(string x, string y, JsEngine? engine)
+    {
+        const int ChunkLength = 1 << 14;
+        engine?.CountWork(1);
+        if (ReferenceEquals(x, y))
+            return 0;
+
+        var position = 0;
+        var end = Math.Min(x.Length, y.Length) - ChunkLength;
+        while (position < end && x.AsSpan(position, ChunkLength).SequenceEqual(y.AsSpan(position, ChunkLength)))
+        {
+            position += ChunkLength;
+            engine?.CountWork(ChunkLength);
+        }
+
+        return position == 0 ? string.CompareOrdinal(x, y) : x.AsSpan(position).SequenceCompareTo(y.AsSpan(position));
     }
 
     /// <summary>A stable merge sort; the comparison may throw (the sort stops) or be inconsistent (the order is then unspecified).</summary>

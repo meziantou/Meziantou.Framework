@@ -359,4 +359,116 @@ public sealed class StringBuiltinsTests
             return (result, engine.WorkCounter - start);
         }
     }
+
+    // The searches of the short and the long strings, and the Two-Way algorithm, give the results of .NET. The strings of
+    // two letters have many partial matches and periods
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Test data, with a fixed seed")]
+    public void StringSearch_GivesTheResultsOfDotNet()
+    {
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 20_000; iteration++)
+        {
+            var text = CreateText(random, random.Next(400));
+            string value;
+            if (random.Next(2) == 0 && text.Length > 0)
+            {
+                // A part of the text, maybe with another last character
+                var start = random.Next(text.Length);
+                value = text.Substring(start, random.Next(text.Length - start) + 1);
+                value = random.Next(3) == 0 ? value[..^1] + "c" : value;
+            }
+            else
+            {
+                value = CreateText(random, random.Next(1, 200));
+            }
+
+            var from = random.Next(text.Length + 1);
+            var end = random.Next(from, text.Length + 1);
+            var message = $"'{value}' in '{text}' [{from}, {end})";
+            var first = text.AsSpan(from, end - from).IndexOf(value, StringComparison.Ordinal);
+            var last = text.AsSpan(from, end - from).LastIndexOf(value, StringComparison.Ordinal);
+            Assert.Equal(first, StringSearch.TwoWay(text.AsSpan(from, end - from), value, last: false), message);
+            Assert.Equal(last, StringSearch.TwoWay(text.AsSpan(from, end - from), value, last: true), message);
+            Assert.Equal(first < 0 ? -1 : first + from, StringSearch.IndexOf(text, from, end, value), message);
+            Assert.Equal(last < 0 ? -1 : last + from, StringSearch.LastIndexOf(text, from, end, value), message);
+        }
+
+        static string CreateText(Random random, int length)
+        {
+            // A period, repeated with some errors
+            var period = new char[random.Next(1, 12)];
+            for (var i = 0; i < period.Length; i++)
+            {
+                period[i] = random.Next(2) == 0 ? 'a' : 'b';
+            }
+
+            return string.Create(length, (random, period), static (span, state) =>
+            {
+                for (var i = 0; i < span.Length; i++)
+                {
+                    span[i] = state.random.Next(60) == 0 ? 'b' : state.period[i % state.period.Length];
+                }
+            });
+        }
+    }
+
+    // The matches at and across the limits of the chunks of a long search
+    [Theory]
+    [InlineData("z")]
+    [InlineData("zyx")]
+    [InlineData("zaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaay")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaz")]
+    public void StringSearch_AcrossChunks(string value)
+    {
+        const int Length = (StringSearch.ChunkLength * 2) + 1000;
+        foreach (var chunkEnd in (ReadOnlySpan<int>)[StringSearch.ChunkLength, StringSearch.ChunkLength * 2, Length - StringSearch.ChunkLength])
+        {
+            for (var position = chunkEnd - value.Length - 1; position <= chunkEnd + 1; position++)
+            {
+                var text = new string('a', position) + value + new string('a', Length - position - value.Length);
+                Assert.Equal(position, StringSearch.IndexOf(text, value, 0));
+                Assert.Equal(position, StringSearch.LastIndexOf(text, 0, text.Length, value));
+                Assert.Equal(-1, StringSearch.IndexOf(text, value, position + 1));
+                Assert.Equal(-1, StringSearch.LastIndexOf(text, 0, position + value.Length - 1, value));
+            }
+        }
+    }
+
+    // A periodic string matches a part of itself at half of the positions of the text: comparing it at each of them takes
+    // minutes (#7050)
+    [Theory]
+    [InlineData("text.indexOf(value)", "-1")]
+    [InlineData("text.lastIndexOf(value)", "-1")]
+    [InlineData("text.includes(value)", "false")]
+    [InlineData("text.replace(value, '') === text", "true")]
+    [InlineData("text.replaceAll(value, '') === text", "true")]
+    [InlineData("text.split(value).length", "1")]
+    [InlineData("(text + value + text).indexOf(value) === text.length", "true")]
+    [InlineData("(text + value + text).lastIndexOf(value) === text.length", "true")]
+    public void SearchOfAPeriodicString_TakesALinearTime(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var k = 1000000, value = 'ab'.repeat(k) + 'bb' + 'ab'.repeat(k), text = 'ab'.repeat(8000000)");
+        var start = engine.WorkCounter;
+        Assert.Equal(expected, realm.Execute("String(" + code + ")").AsString());
+        Assert.True(engine.WorkCounter - start > 1_000_000, "The search counts its work");
+    }
+
+    [Fact]
+    public void SearchOfALongString_CanBeStopped()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("cancel", realm.CreateFunction("cancel", 0, (_, _) => { cancellation.Cancel(); return default; }));
+        }
+
+        realm.Execute("var text = 'a'.repeat(1000000)");
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("cancel(); text.indexOf('b')"));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+    }
 }

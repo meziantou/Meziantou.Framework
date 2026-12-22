@@ -318,7 +318,7 @@ internal static class StringBuiltins
         var searchString = ToSearchString(Arg(arguments, 0), "includes");
         var position = JsOperations.ToIntegerOrInfinity(Arg(arguments, 1));
         var start = Clamp(position, 0, s.Length);
-        return s.AsSpan(start).IndexOf(searchString, StringComparison.Ordinal) >= 0;
+        return StringSearch.IndexOf(s, searchString, start) >= 0;
     }
 
     /// <summary>String.prototype.indexOf(searchString [, position])</summary>
@@ -328,8 +328,7 @@ internal static class StringBuiltins
         var searchString = JsOperations.ToString(Arg(arguments, 0));
         var position = JsOperations.ToIntegerOrInfinity(Arg(arguments, 1));
         var start = Clamp(position, 0, s.Length);
-        var index = s.AsSpan(start).IndexOf(searchString, StringComparison.Ordinal);
-        return index < 0 ? -1 : index + start;
+        return StringSearch.IndexOf(s, searchString, start);
     }
 
     /// <summary>String.prototype.isWellFormed()</summary>
@@ -354,7 +353,7 @@ internal static class StringBuiltins
         if (searchLength == 0)
             return start;
 
-        return s.AsSpan(0, start + searchLength).LastIndexOf(searchString, StringComparison.Ordinal);
+        return StringSearch.LastIndexOf(s, 0, start + searchLength, searchString);
     }
 
     /// <summary>String.prototype.localeCompare(that): without ECMA-402, the NFC normalizations are compared by code units.</summary>

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Builtins;
 
 public sealed class GlobalFunctionsTests
@@ -109,5 +111,41 @@ public sealed class GlobalFunctionsTests
         Assert.Equal("AA%zz%u00", realm.Call("unescape", "%u0041%41%zz%u00").AsString());
         Assert.Equal("%u004", realm.Call("unescape", "%u004").AsString());
         Assert.Equal("\u0004", realm.Call("unescape", "%04").AsString());
+    }
+
+    // The integers around the largest finite number, and strings of digits that took minutes (#7050)
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(16)]
+    [InlineData(36)]
+    public void ParseInt_LargeValues(int radix)
+    {
+        using var realm = new TestRealm();
+
+        // Rounded to 2^1024 from the middle of 2^1024 and of the largest finite number (round half to even)
+        var limit = BigInteger.Pow(2, 1024) - BigInteger.Pow(2, 970);
+        Assert.Equal(double.MaxValue, Parse(limit - 1));
+        Assert.Equal(double.PositiveInfinity, Parse(limit));
+        Assert.Equal(double.PositiveInfinity, Parse(BigInteger.Pow(2, 1024) - 1));
+        Assert.Equal(double.PositiveInfinity, Parse(BigInteger.Pow(2, 1024)));
+        Assert.Equal(double.NegativeInfinity, realm.Call("parseInt", "-" + Format(BigInteger.Pow(2, 1024)), radix).AsNumber());
+        Assert.Equal(Math.Pow(2, 1000), Parse(BigInteger.Pow(2, 1000) + 1));
+        Assert.Equal(Math.Pow(2, 1000), realm.Call("parseInt", new string('0', 100_000) + Format(BigInteger.Pow(2, 1000)), radix).AsNumber());
+
+        Assert.Equal(double.PositiveInfinity, realm.Call("parseInt", new string('1', 5_000_000), radix).AsNumber());
+
+        double Parse(BigInteger value) => realm.Call("parseInt", Format(value), radix).AsNumber();
+
+        string Format(BigInteger value)
+        {
+            var builder = new StringBuilder();
+            for (; !value.IsZero; value /= radix)
+            {
+                builder.Insert(0, "0123456789abcdefghijklmnopqrstuvwxyz"[(int)(value % radix)]);
+            }
+
+            return builder.ToString();
+        }
     }
 }

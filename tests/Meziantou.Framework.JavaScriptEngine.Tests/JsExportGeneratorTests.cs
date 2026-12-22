@@ -305,6 +305,180 @@ public sealed class JsExportGeneratorTests
         }
     }
 
+    [Fact]
+    public void Generator_ObsoleteAndExperimentalMembers_CompileWithoutWarnings()
+    {
+        const string Source = """
+            #nullable enable
+            #pragma warning disable CS0612, CS0618, CS0672, CS0809, EXP001, EXP002, EXP003, EXP004, EXP005, EXP006, EXP007, EXP008, OBS001, OBS002
+            using System;
+            using System.Collections.Generic;
+            using System.Diagnostics.CodeAnalysis;
+            using Meziantou.Framework.JavaScriptEngine;
+
+            [JsExport]
+            public partial class Members : MembersBase
+            {
+                public Members() { }
+
+                [Obsolete("Use the other constructor", error: true)]
+                public Members(int value) { }
+
+                [Obsolete]
+                public int WarningWithoutMessage => 1;
+
+                [Obsolete("Use another member")]
+                public int Warning => 1;
+
+                [Obsolete("Use another member", DiagnosticId = "OBS001")]
+                public int WarningWithId() => 1;
+
+                [Obsolete("Use another member", error: true)]
+                public int ErrorProperty => 1;
+
+                [Obsolete("Use another member", error: true)]
+                public int ErrorField;
+
+                [Obsolete("Use another member", error: true)]
+                public void ErrorMethod() { }
+
+                // Not an overload for the scripts
+                [Obsolete("Use another member", error: true)]
+                public void Overloaded(string value) { }
+
+                public void Overloaded(int value) { }
+
+                // Hides the member of the base class
+                [Obsolete("Not supported", error: true)]
+                public new void Hidden() { }
+
+                // C# reads the attribute of the declaration, not the one of the override
+                public override void ErrorOnDeclaration() { }
+
+                [Obsolete("Use another member", error: true)]
+                public override void ErrorOnOverride() { }
+
+                [JsName("renamed")]
+                public override int Renamed { get; set; }
+
+                public int ErrorSetter { get; [Obsolete("Use another member", error: true)] set; }
+
+                public int ErrorGetter { [Obsolete("Use another member", error: true)] get; set; }
+
+                public int WarningAccessors { [Obsolete] get; [Obsolete("", DiagnosticId = "OBS002")] set; }
+
+                [Experimental("EXP001")]
+                public int ExperimentalMember => 1;
+
+                public int ExperimentalAccessor { get; [Experimental("EXP002")] set; }
+
+                public ExperimentalResult ExperimentalType() => new();
+
+                public List<ExperimentalItem[]> ExperimentalTypeArgument => [];
+
+                public void ExperimentalParameter(ExperimentalArgument value) { }
+
+                public ExperimentalContainer.Nested? ExperimentalContainingType { get; set; }
+
+                [Obsolete]
+                public ErrorType? ErrorTypeResult() => null;
+
+                [Obsolete]
+                public void ErrorTypeParameter(ErrorType value) { }
+
+                [Obsolete]
+                public ErrorType? ErrorTypeProperty { get; set; }
+
+                [Obsolete]
+                public ErrorType? ErrorTypeField;
+            }
+
+            public class MembersBase
+            {
+                public void Hidden() { }
+
+                [Obsolete("Use another member", error: true)]
+                public virtual void ErrorOnDeclaration() { }
+
+                public virtual void ErrorOnOverride() { }
+
+                public virtual int Renamed { get; [Obsolete("Use another member", error: true)] set; }
+            }
+
+            [JsExport]
+            [Experimental("EXP003")]
+            public sealed partial class ExperimentalResult { }
+
+            [JsExport]
+            [Experimental("EXP004")]
+            public sealed partial class ExperimentalItem { }
+
+            [JsExport]
+            [Experimental("EXP005")]
+            public partial class ExperimentalArgument { }
+
+            [Experimental("EXP006")]
+            public partial class ExperimentalContainer
+            {
+                [JsExport]
+                public sealed partial class Nested { }
+            }
+
+            [JsExport]
+            public sealed partial class DerivedFromExperimental : ExperimentalArgument
+            {
+                [Experimental("EXP007")]
+                public DerivedFromExperimental() { }
+            }
+
+            [JsExport]
+            public static partial class ExperimentalStatic
+            {
+                [Experimental("EXP008")]
+                public static int Field;
+            }
+
+            [JsExport]
+            [Obsolete("Use another class", error: true)]
+            public partial class ErrorType
+            {
+                public ErrorType(ErrorType? other) { }
+
+                public ErrorType? Self(ErrorType other) => other;
+            }
+            """;
+
+        var result = RunGenerator(Source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.OutputDiagnostics.Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        var members = Assert.Single(result.GeneratedSources, source => source.Contains("partial class @Members ", StringComparison.Ordinal));
+        Assert.Contains("#pragma warning disable EXP001, EXP002, EXP003, EXP004, EXP005, EXP006, OBS001, OBS002 ", members, StringComparison.Ordinal);
+        Assert.Contains("return new global::Members();", members, StringComparison.Ordinal);
+        Assert.Contains("DefineMethod(realm, prototype!, \"overloaded\", 1, (thisValue, arguments) =>\n", members, StringComparison.Ordinal);
+        Assert.Contains("GetArgument<int>(realm, arguments, 0)", members, StringComparison.Ordinal);
+        foreach (var name in (string[])["warningWithoutMessage", "warning", "warningWithId", "errorOnOverride", "warningAccessors", "experimentalMember", "experimentalAccessor", "experimentalType", "experimentalTypeArgument", "experimentalParameter", "experimentalContainingType", "errorTypeResult"])
+        {
+            Assert.Contains("\"" + name + "\"", members, StringComparison.Ordinal);
+        }
+
+        foreach (var name in (string[])["errorProperty", "errorField", "errorMethod", "hidden", "errorOnDeclaration", "errorGetter", "errorTypeParameter"])
+        {
+            Assert.DoesNotContain("\"" + name + "\"", members, StringComparison.Ordinal);
+        }
+
+        // Without a setter
+        foreach (var (name, property) in ((string, string)[])[("errorSetter", "ErrorSetter"), ("renamed", "Renamed"), ("errorTypeProperty", "ErrorTypeProperty"), ("errorTypeField", "ErrorTypeField")])
+        {
+            Assert.Contains("\"" + name + "\", (thisValue, arguments) => realm.FromDotNet(GetThis<global::Members>(thisValue).@" + property + "), null);", members, StringComparison.Ordinal);
+        }
+
+        // An obsolete class can use the obsolete types
+        var errorType = Assert.Single(result.GeneratedSources, source => source.Contains("partial class @ErrorType ", StringComparison.Ordinal));
+        Assert.Contains("\"self\"", errorType, StringComparison.Ordinal);
+        Assert.Contains("return new global::ErrorType(", errorType, StringComparison.Ordinal);
+    }
+
 #if NET11_0_OR_GREATER
     [Fact]
     public void Generator_Ieee754Types_AreConverted()

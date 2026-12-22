@@ -95,6 +95,7 @@ The members of the JavaScript class:
 - The public static members are properties of the constructor.
 - The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`). [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member, or one accessor of a property: a property whose setter is ignored is read-only for the scripts. `ToString`, `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
 - The indexers, the operators, the events and the write-only properties are not exposed.
+- A member marked with `[Obsolete]` is exposed, unless the attribute makes its use an error (`error: true`): the C# code cannot use such a member, and neither can the scripts. This applies to the constructors and to the accessors of the properties too. A member marked with `[Experimental]`, or whose type is, is exposed: the generated code disables the diagnostic.
 - The scripts can extend the class with `extends`, and a method called with another `this` (`Counter.prototype.increment.call({})`) throws a `TypeError`.
 
 ### Arguments and results

@@ -224,7 +224,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
     private static ConstructorModel? SelectConstructor(INamedTypeSymbol type, Location typeLocation, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
         var constructors = type.InstanceConstructors
-            .Where(constructor => constructor.DeclaredAccessibility == Accessibility.Public && !knownTypes.HasIgnoreAttribute(constructor))
+            .Where(constructor => constructor.DeclaredAccessibility == Accessibility.Public && !knownTypes.HasIgnoreAttribute(constructor) && !IsObsoleteError(constructor) && !HasObsoleteErrorParameter(constructor, type))
             .ToList();
         if (constructors.Count == 0)
             return null;
@@ -250,7 +250,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
 
         var parameters = CreateParameters(constructor, location, knownTypes, diagnostics);
-        return parameters is null ? null : new ConstructorModel(parameters);
+        return parameters is null ? null : new ConstructorModel(constructor, parameters);
     }
 
     private static bool HasRequiredMembers(INamedTypeSymbol type)
@@ -358,6 +358,10 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                     declaredNames.Add(member.Name);
                 }
 
+                // The C# code cannot use the member either
+                if (IsObsoleteError(original) || (member is IMethodSymbol method && HasObsoleteErrorParameter(method, model.Type)))
+                    continue;
+
                 if (hasNameAttribute && string.IsNullOrWhiteSpace(jsName))
                 {
                     diagnostics.Add(DiagnosticInfo.Create(InvalidName, location, member.ToDisplayString()));
@@ -365,7 +369,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 }
 
                 jsName ??= ToCamelCase(member.Name);
-                var memberModel = CreateMember(member, jsName, location, ignoredAccessors, knownTypes, diagnostics);
+                var memberModel = CreateMember(model.Type, member, jsName, location, ignoredAccessors, knownTypes, diagnostics);
                 if (memberModel is null)
                     continue;
 
@@ -423,7 +427,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
     }
 
-    private static MemberModel? CreateMember(ISymbol member, string jsName, Location? location, HashSet<ISymbol> ignoredAccessors, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
+    private static MemberModel? CreateMember(INamedTypeSymbol type, ISymbol member, string jsName, Location? location, HashSet<ISymbol> ignoredAccessors, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
         switch (member)
         {
@@ -451,13 +455,13 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 if (property.ReturnsByRef || property.ReturnsByRefReadonly)
                     return ReportUnsupported(member, location, "it returns a reference", diagnostics);
 
-                var hasGetter = GetOwnOrInheritedAccessor(property, getter: true) is { DeclaredAccessibility: Accessibility.Public } getter && !IsIgnoredAccessor(getter);
-                var hasSetter = GetOwnOrInheritedAccessor(property, getter: false) is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter && !IsIgnoredAccessor(setter);
+                var hasGetter = GetOwnOrInheritedAccessor(property, getter: true) is { DeclaredAccessibility: Accessibility.Public } getter && !IsIgnoredAccessor(getter) && !IsObsoleteError(GetOriginalDefinition(getter));
+                var hasSetter = GetOwnOrInheritedAccessor(property, getter: false) is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter && !IsIgnoredAccessor(setter) && !IsObsoleteError(GetOriginalDefinition(setter)) && !HasObsoleteErrorParameter(setter, type);
                 return CreateAccessor(member, property.Type, jsName, hasGetter, hasSetter, location, knownTypes, diagnostics);
             }
 
             case IFieldSymbol field:
-                return CreateAccessor(member, field.Type, jsName, hasGetter: true, hasSetter: !field.IsReadOnly && !field.IsConst, location, knownTypes, diagnostics);
+                return CreateAccessor(member, field.Type, jsName, hasGetter: true, hasSetter: !field.IsReadOnly && !field.IsConst && (IsInObsoleteContext(type) || !UsesObsoleteErrorType(field.Type)), location, knownTypes, diagnostics);
 
             default:
                 return null;
@@ -650,6 +654,167 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
     }
 
+    // [Obsolete(message, error: true)]: the member cannot be used, even with the warnings disabled. The compiler reads the
+    // attribute of the declaration of a virtual member, not the one of its overrides.
+    private static bool IsObsoleteError(ISymbol symbol) => FindAttribute(symbol, "System.ObsoleteAttribute") is { ConstructorArguments: [_, { Value: true }] };
+
+    // The compiler does not report the use of the obsolete types and members in an obsolete type
+    private static bool IsInObsoleteContext(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (FindAttribute(current, "System.ObsoleteAttribute") is not null)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The generated code names the types of the parameters, to convert the arguments
+    private static bool HasObsoleteErrorParameter(IMethodSymbol method, INamedTypeSymbol exportedType)
+        => !IsInObsoleteContext(exportedType) && method.Parameters.Any(parameter => UsesObsoleteErrorType(parameter.Type));
+
+    private static bool UsesObsoleteErrorType(ITypeSymbol type)
+    {
+        return type switch
+        {
+            IArrayTypeSymbol array => UsesObsoleteErrorType(array.ElementType),
+            INamedTypeSymbol named => IsObsoleteError(named) || named.TypeArguments.Any(UsesObsoleteErrorType) || (named.ContainingType is not null && UsesObsoleteErrorType(named.ContainingType)),
+            _ => false,
+        };
+    }
+
+    // The compiler recognizes these attributes by name: an assembly can declare its own copy of them
+    private static AttributeData? FindAttribute(ISymbol symbol, string attributeName)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (attribute.AttributeClass is { } attributeClass
+                && attributeName.EndsWith(attributeClass.Name, StringComparison.Ordinal)
+                && attributeClass.ToDisplayString() == attributeName)
+            {
+                return attribute;
+            }
+        }
+
+        return null;
+    }
+
+    // The identifiers of the warnings that the compiler reports on the use of the types and members of the generated code:
+    // the ones of [Experimental], and the ones that [Obsolete] sets with its DiagnosticId
+    private static SortedSet<string> GetDiagnosticIds(TypeModel model)
+    {
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        var visitedTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        AddType(model.Type);
+        AddType(model.ExportedBase);
+        if (model.Constructor is { } constructor)
+        {
+            AddMember(constructor.Symbol);
+        }
+
+        foreach (var member in model.Members)
+        {
+            AddMember(member.Symbol);
+        }
+
+        return ids;
+
+        void AddMember(ISymbol member)
+        {
+            AddType(member.ContainingType);
+            Add(member);
+            Add(GetOriginalDefinition(member));
+            switch (member)
+            {
+                case IMethodSymbol method:
+                    AddType(method.ReturnType);
+                    foreach (var parameter in method.Parameters)
+                    {
+                        AddType(parameter.Type);
+                    }
+
+                    break;
+
+                case IPropertySymbol property:
+                    AddType(property.Type);
+                    foreach (var accessor in (IMethodSymbol?[])[GetOwnOrInheritedAccessor(property, getter: true), GetOwnOrInheritedAccessor(property, getter: false)])
+                    {
+                        if (accessor is not null)
+                        {
+                            Add(GetOriginalDefinition(accessor));
+                        }
+                    }
+
+                    break;
+
+                case IFieldSymbol field:
+                    AddType(field.Type);
+                    break;
+            }
+        }
+
+        void AddType(ITypeSymbol? type)
+        {
+            if (type is null || !visitedTypes.Add(type))
+                return;
+
+            Add(type);
+            if (type.ContainingAssembly is not null)
+            {
+                Add(type.ContainingAssembly);
+            }
+
+            if (type.ContainingModule is not null)
+            {
+                Add(type.ContainingModule);
+            }
+
+            AddType(type.ContainingType);
+            switch (type)
+            {
+                case INamedTypeSymbol named:
+                    foreach (var typeArgument in named.TypeArguments)
+                    {
+                        AddType(typeArgument);
+                    }
+
+                    break;
+
+                case IArrayTypeSymbol array:
+                    AddType(array.ElementType);
+                    break;
+            }
+        }
+
+        void Add(ISymbol symbol)
+        {
+            if (FindAttribute(symbol, "System.Diagnostics.CodeAnalysis.ExperimentalAttribute") is { ConstructorArguments: [{ Value: string experimentalId }] })
+            {
+                AddId(experimentalId);
+            }
+
+            if (FindAttribute(symbol, "System.ObsoleteAttribute") is { } obsolete)
+            {
+                foreach (var argument in obsolete.NamedArguments)
+                {
+                    if (argument.Key == "DiagnosticId" && argument.Value.Value is string obsoleteId)
+                    {
+                        AddId(obsoleteId);
+                    }
+                }
+            }
+        }
+
+        void AddId(string id)
+        {
+            if (SyntaxFacts.IsValidIdentifier(id))
+            {
+                ids.Add(id);
+            }
+        }
+    }
+
     private static string? FormatDefaultValue(object? value, ITypeSymbol type)
     {
         if (value is null)
@@ -740,6 +905,12 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         writer.WriteLine("// <auto-generated/>");
         writer.WriteLine("#nullable enable");
         writer.WriteLine("#pragma warning disable CS0612, CS0618 // The members can be obsolete");
+        var diagnosticIds = GetDiagnosticIds(model);
+        if (diagnosticIds.Count > 0)
+        {
+            writer.WriteLine("#pragma warning disable " + string.Join(", ", diagnosticIds) + " // The types and the members can be experimental, or obsolete with a DiagnosticId");
+        }
+
         writer.WriteLine();
 
         if (!type.ContainingNamespace.IsGlobalNamespace)
@@ -1008,7 +1179,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed record ConstructorModel(ImmutableEquatableArray<ParameterModel> Parameters);
+    private sealed record ConstructorModel(IMethodSymbol Symbol, ImmutableEquatableArray<ParameterModel> Parameters);
 
     private sealed record MemberModel(MemberKind Kind, ISymbol Symbol, string JsName, ResultKind ResultKind, ImmutableEquatableArray<ParameterModel> Parameters, bool HasGetter, bool HasSetter, string? SetterType, bool SetterIsRequired);
 

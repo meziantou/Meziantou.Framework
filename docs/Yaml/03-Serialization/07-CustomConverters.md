@@ -62,7 +62,7 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
 
 The static class [YamlScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar) exposes the parsers of the built-in converters, such as [TryParseInt64](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64), [TryParseDouble](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble) and [IsNull](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull), to read scalars the same way.
 
-A converter also receives the null scalars (`~`, `null`) of its type: when `null` is valid for the type, check [YamlScalar.IsNull](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull) in [Read](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter{T}.Read), as in the [generic example below](#generic-types).
+A converter also receives the null scalars (`~`, `null`) of its type: when `null` is valid for the type, check [YamlScalar.IsNull](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull) in [Read](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter{T}.Read), as in the [generic example below](#generic-types). In the same way, a converter of a reference type receives the `null` values in [Write](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter{T}.Write).
 
 ## Read a mapping
 
@@ -197,6 +197,8 @@ private sealed class BoxConverter<T> : YamlConverter<Box<T>?> // used for Box<in
 ## Converter factories
 
 To handle a family of types with a converter created for each type, derive from [YamlConverterFactory](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory): [CanConvert](cref:Meziantou.Framework.Yaml.Serialization.YamlConverter.CanConvert) tells whether the factory handles a type, and [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) returns the converter for it. Add the factory to [YamlSerializerOptions.Converters](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Converters).
+
+When several converters of the options handle a type, the first one of the list is used, factories included, with reflection and with source generation.
 
 A source-generated context creates the converters of its factories when it is created, or when its metadata is first used. [CreateConverter](cref:Meziantou.Framework.Yaml.Serialization.YamlConverterFactory.CreateConverter) can still ask the [TypeInfoResolver](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.TypeInfoResolver) of the options it receives for the metadata of a type, including a type of that context.
 

@@ -587,6 +587,7 @@ public sealed class TransformTests
 
         var smooth = new CompositeTransform(new BinTransform { Edges = [0, 2, 3, 5] }, new WindowTransform { Size = 3 }).Apply(data);
         Assert.Equal([1.5, 5 / 3.0, 2], (smooth.Y ?? smooth.Y2)!.Numbers);
+        Assert.Equal(["[0, 2): 1.5", "[2, 3): 1.66667", "[3, 5]: 2"], smooth.Titles);
     }
 
     [Fact]
@@ -620,9 +621,39 @@ public sealed class TransformTests
         Assert.Equal([0, 0, 0, 1, 5, 1], result.Y1!.Numbers);
         Assert.Equal([1, 5, 1, 2, 7, 6], result.Y2!.Numbers);
 
+        // The added points follow the steps of the area
+        data.X = ChannelValues.FromNumbers([0, 1, 4, 0, 4]);
+        foreach (var (curve, value) in ((Curve, double)[])[(Curve.StepAfter, 1), (Curve.StepBefore, 5), (Curve.Step, 1), (Curve.Linear, 2), (Curve.MonotoneX, 2)])
+        {
+            data.AreaCurve = curve;
+            result = new StackTransform().Apply(data);
+            Assert.Equal(5 + value, result.Y2!.Numbers[4]);
+        }
+
         // Bars have a shape per row: nothing to add
         data.IsArea = false;
         Assert.Equal(5, new StackTransform().Apply(data).Count);
+    }
+
+    [Fact]
+    public void Stack_AddsNoPointToAnAreaWhoseRowsAreNotSorted()
+    {
+        var data = new MarkData(3) { X = ChannelValues.FromNumbers([0, 2, 1]), Y = ChannelValues.FromNumbers([1, 1, 1]), IsArea = true };
+        var result = new StackTransform().Apply(data);
+        Assert.Equal([0, 2, 1], result.X!.Numbers);
+        Assert.Equal([1, 1, 1], result.Y2!.Numbers);
+
+        // The x value of the other series is between two pairs of rows: it is added once
+        data = new MarkData(4)
+        {
+            X = ChannelValues.FromNumbers([0, 2, 1, 1.5]),
+            Y = ChannelValues.FromNumbers([1, 1, 1, 1]),
+            Fill = ChannelValues.FromCategories(["a", "a", "a", "b"]),
+            IsArea = true,
+        };
+        result = new StackTransform().Apply(data);
+        Assert.Equal([0, 1.5, 2, 1, 1.5], result.X!.Numbers);
+        Assert.Equal([1, 1, 1, 1, 2], result.Y2!.Numbers);
     }
 
     [Fact]

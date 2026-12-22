@@ -59,6 +59,9 @@ internal sealed class MarkData
     /// <summary>Gets a value that indicates whether each series is a shape through all its rows whose top and bottom must follow the other series when they are stacked (areas), rather than a shape per row.</summary>
     public bool IsArea { get; set; }
 
+    /// <summary>How the points of the areas are joined, which gives the value of an area between two of its rows.</summary>
+    public Curve AreaCurve { get; set; }
+
     /// <summary>The start of the tooltips that a transform computes, before the value of the row: the transforms that change the value update these tooltips.</summary>
     public string?[]? TitlePrefixes { get; set; }
 
@@ -151,6 +154,7 @@ internal sealed class MarkData
         result.Titles = Select(Titles, indices);
         result.TitlePrefixes = Select(TitlePrefixes, indices);
         result.IsArea = IsArea;
+        result.AreaCurve = AreaCurve;
         result.DataAttributes = Select(DataAttributes, indices);
         result.FacetX = FacetX?.Select(indices);
         result.FacetY = FacetY?.Select(indices);

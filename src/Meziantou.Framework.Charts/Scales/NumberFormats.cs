@@ -5,6 +5,9 @@ namespace Meziantou.Framework.Charts;
 /// <summary>Number formats for the tick labels of the scales (<see cref="ContinuousScale.TickFormat"/>). They use the invariant culture.</summary>
 public static class NumberFormats
 {
+    // 2^53: a double has every integer up to it
+    private const double MaxExactInteger = 9007199254740992;
+
     private static readonly string[] SiPrefixes = ["", "k", "M", "G", "T", "P", "E"];
     private static readonly string[] SmallSiPrefixes = ["", "m", "\u00B5", "n", "p"];
 
@@ -91,36 +94,73 @@ public static class NumberFormats
     /// <summary>
     /// Formats a value for the labels and the tooltips the marks generate. Nothing tells the reader that such a value is
     /// rounded, so the digits of its integer part are all exact; the decimals are rounded to 6 significant digits, to remove
-    /// the noise of the computed values.
+    /// the noise of the computed values. The numbers over 2^53, whose last digits a double does not have, have an exponent.
     /// </summary>
     internal static string Label(double value)
     {
         var magnitude = Math.Abs(value);
-        if (!(magnitude is >= 1e5 and < 1e15))
+        if (!(magnitude is >= 1e5 and <= MaxExactInteger))
             return Default(value);
 
-        return Math.Round(value, MidpointRounding.AwayFromZero).ToString("#,##0", CultureInfo.InvariantCulture);
+        // A long, because the format of a double only has 15 digits
+        return ((long)Math.Round(value, MidpointRounding.AwayFromZero)).ToString("#,##0", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Creates the format of the labels of values an application chose: as many decimals as the value that needs the most, so the labels line up.</summary>
-    internal static Func<double, string> ForValues(IReadOnlyList<double> values)
+    /// <summary>
+    /// Creates the format of the labels of values an application chose, which shows the digits of these values, so that two
+    /// values never have the same label.
+    /// </summary>
+    /// <param name="values">The values.</param>
+    /// <param name="aligned">Whether all the labels have as many decimals as the value that needs the most, so they line up, instead of the decimals of their own value.</param>
+    internal static Func<double, string> ForValues(IReadOnlyList<double> values, bool aligned)
     {
-        var decimals = 0;
-        foreach (var value in values)
+        var numbers = values.Where(value => double.IsFinite(value) && value != 0).ToArray();
+
+        // The computed values, such as 1 / 3, are rounded to 6 digits, or to those that tell them apart
+        var digits = 6;
+        var count = CountDistinct(15);
+        while (digits < 15 && CountDistinct(digits) < count)
         {
-            if (!double.IsFinite(value) || value == 0)
-                continue;
-
-            if (Math.Abs(value) is >= 1e15 or < 1e-6)
-                return Default;
-
-            // The noise of a computed value, such as 0.1 + 0.2, needs no decimal
-            var rounded = RoundSignificant(value, 12);
-            var count = CountDecimals(rounded);
-            decimals = Math.Max(decimals, count is > 6 ? Math.Min(count, CountDecimals(RoundSignificant(value, 6))) : count);
+            digits++;
         }
 
-        return Fixed(decimals);
+        if (!aligned || Array.Exists(numbers, value => Math.Abs(value) is >= 1e15 or < 1e-6))
+            return value => FormatDigits(RemoveNoise(value, digits));
+
+        return Fixed(numbers.Select(value => CountDecimals(RemoveNoise(value, digits))).DefaultIfEmpty().Max());
+
+        int CountDistinct(int digits) => numbers.Select(value => RemoveNoise(value, digits)).Distinct().Count();
+    }
+
+    /// <summary>Returns a value as it was written when it has at most 15 digits, else without the noise of a computation, such as 0.1 + 0.2, or rounded to a number of digits when it needs all of them, such as 1 / 3.</summary>
+    private static double RemoveNoise(double value, int digits)
+    {
+        if (!double.IsFinite(value) || (Math.Abs(value) <= MaxExactInteger && double.IsInteger(value)) || Round(value, 15) == value)
+            return value;
+
+        var rounded = Round(value, 12);
+        return rounded == Round(value, 11) ? rounded : Round(value, digits);
+
+        // The text is the exact decimal rounding of the value, whatever its magnitude
+        static double Round(double value, int digits) => double.Parse(value.ToString("E" + (digits - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Formats a number with all its digits, up to 15.</summary>
+    private static string FormatDigits(double value)
+    {
+        if (!double.IsFinite(value))
+            return value.ToString(CultureInfo.InvariantCulture);
+
+        return Math.Abs(value) switch
+        {
+            0 => "0",
+            < 1e-6 => value.ToString("0.##############E+0", CultureInfo.InvariantCulture),
+            < 1e15 => value.ToString("#,##0.####################", CultureInfo.InvariantCulture),
+
+            // A round number, such as 1E+15, is easier to read with an exponent
+            <= MaxExactInteger when RoundSignificant(value, 6) != value => Label(value),
+            _ => value.ToString("0.##############E+0", CultureInfo.InvariantCulture),
+        };
     }
 
     private static int CountDecimals(double value)

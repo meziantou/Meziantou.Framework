@@ -49,6 +49,7 @@ public sealed class WindowTransform : Transform
 
         var result = data.Select([.. Enumerable.Range(0, data.Count)]);
         var channel = ChannelValues.FromNumbers(reduced, GroupTransform.GetKind(Reducer, amounts));
+        result.UpdateTitles(channel);
         if (data.Y is null && data.Y1 is not null)
         {
             // An interval, such as a bar of a histogram, keeps its start

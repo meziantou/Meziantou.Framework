@@ -92,6 +92,8 @@ internal sealed class PlotRenderer
             top += 6;
         }
 
+        var titlesBottom = top;
+
         // The legends take their space before the plot area: side by side above or under it, stacked on its right
         var legends = new List<ILegendBlock>();
         if (_color is not null && (_plot.Legend.Visible ?? LegendRenderer.IsVisibleByDefault(_color)))
@@ -139,7 +141,8 @@ internal sealed class PlotRenderer
                 var rowHeight = 0.0;
                 foreach (var legend in legends)
                 {
-                    legend.Measure(maxWidth, _plot.Legend.MaxHeight ?? (height / 3), vertical: false);
+                    // The titles and the legend leave at least half of the height to the marks and their axes
+                    legend.Measure(maxWidth, _plot.Legend.MaxHeight ?? Math.Max(0, Math.Min(height / 3, (height / 2) - (titlesBottom - Padding))), vertical: false);
                     if (x > 0 && x + legend.Width > maxWidth)
                     {
                         x = 0;
@@ -261,10 +264,10 @@ internal sealed class PlotRenderer
         if (string.IsNullOrEmpty(text))
             return top;
 
-        // A small chart keeps most of its height for the marks
+        // The title and the subtitle share a third of the height: a small chart keeps most of it for the marks
         var maxWidth = _plot.Width - (2 * Padding);
         var lines = TextFitting.Wrap(_measurer, text, font, maxWidth);
-        var maxLines = (int)Math.Clamp(_plot.Height / 3 / _measurer.Measure(text, font).Height, 1, MaxTitleLines);
+        var maxLines = (int)Math.Clamp(((_plot.Height / 3) - (top - Padding)) / _measurer.Measure(text, font).Height, 1, MaxTitleLines);
         for (var i = 0; i < Math.Min(lines.Count, maxLines); i++)
         {
             var line = lines[i];

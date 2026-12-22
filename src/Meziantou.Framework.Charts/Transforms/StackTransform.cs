@@ -6,8 +6,8 @@ namespace Meziantou.Framework.Charts;
 /// areas become stacked areas. With <see cref="BarMark{T}.Group"/>, each group has its own stack.
 /// </summary>
 /// <remarks>
-/// An area that has no row for an x value of another series, between two of its own rows, gets a point there, interpolated
-/// from these two rows, so the areas never overlap.
+/// An area that has no row for an x value of another series, between two of its own rows, gets a point there, so the areas
+/// never overlap: the value of the step for the curves made of steps, else a linear interpolation between these two rows.
 /// </remarks>
 public sealed class StackTransform : Transform
 {
@@ -128,6 +128,8 @@ public sealed class StackTransform : Transform
         var count = 0;
         foreach (var rows in MarkData.GroupBy(data.Count, data.SeriesKey))
         {
+            // The rows of a series may not be in the order of the axis: an x value between two of them can be the one of a third
+            var own = rows.Where(row => !x.IsMissing(row)).Select(row => ranks[x.GetGroupKey(row)]).ToHashSet();
             for (var i = 1; i < rows.Count; i++)
             {
                 var (previous, next) = (rows[i - 1], rows[i]);
@@ -138,11 +140,15 @@ public sealed class StackTransform : Transform
                 var direction = Math.Sign(end - start);
                 for (var rank = start + direction; rank != end && direction is not 0; rank += direction)
                 {
+                    if (own.Contains(rank))
+                        continue;
+
                     var ratio = (GetPosition(rank) - GetPosition(start)) / (GetPosition(end) - GetPosition(start));
-                    var value = ((1 - ratio) * y.Numbers[previous]) + (ratio * y.Numbers[next]);
+                    var value = Interpolate(data.AreaCurve, y.Numbers[previous], y.Numbers[next], ratio);
                     if (double.IsNaN(value))
                         continue;
 
+                    own.Add(rank);
                     (added[previous] ??= []).Add((firstRows[rank], value));
                     count++;
                 }
@@ -173,6 +179,15 @@ public sealed class StackTransform : Transform
         return (result, ChannelValues.FromNumbers([.. values], y.Kind));
 
         double GetPosition(int rank) => x.IsContinuous ? x.Numbers[firstRows[rank]] : rank;
+
+        // The value the area has between two rows, so that the added point does not change its shape
+        static double Interpolate(Curve curve, double previous, double next, double ratio) => curve switch
+        {
+            Curve.StepAfter => previous,
+            Curve.StepBefore => next,
+            Curve.Step => ratio < 0.5 ? previous : next,
+            _ => ((1 - ratio) * previous) + (ratio * next),
+        };
     }
 
     internal static List<List<int>> GroupByX(ChannelValues x, int count, ChannelValues? group = null)

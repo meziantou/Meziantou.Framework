@@ -144,7 +144,7 @@ public static class ChartsFuzzTargets
             2 => new LogScale { Ticks = numbers },
             3 => new LinearScale { Minimum = numbers.Length > 0 ? numbers[0] : null },
             4 => new LogScale { Maximum = numbers.Length > 0 ? numbers[0] : null },
-            5 => new TimeScale { TimeZone = TimeZoneInfo.CreateCustomTimeZone("fuzz", TimeSpan.FromMinutes((options * 3) - 380), "fuzz", "fuzz") },
+            5 => new TimeScale { TimeZone = CreateTimeZone(TimeSpan.FromMinutes((options * 3) - 380)) },
             6 => new LinearScale { Minimum = numbers.Length > 0 ? numbers[0] : null, Maximum = numbers.Length > 1 ? numbers[1] : null, Reverse = true },
             _ => null,
         };
@@ -207,7 +207,7 @@ public static class ChartsFuzzTargets
                 CheckRowsAreDrawn(values, options);
                 break;
             case 4:
-                CheckStackedAreas(values);
+                CheckStackedAreas(values, options);
                 break;
             case 5:
                 CheckWindow(values, options);
@@ -505,6 +505,12 @@ public static class ChartsFuzzTargets
         var explicitTicks = (options & 8) != 0;
         var plot = new Plot { Height = 2000 };
         plot.YScale = new LinearScale { Minimum = ticks[0], Maximum = ticks[^1], Ticks = explicitTicks ? ticks : null, Nice = false };
+        if (explicitTicks)
+        {
+            var format = NumberFormats.ForValues(ticks, aligned: (options & 16) != 0);
+            FuzzAssert.Equal(ticks.Length, ticks.Select(format).Distinct(StringComparer.Ordinal).Count(), "Two ticks have the same label");
+        }
+
         plot.Add(new DotMark<double>([ticks[0], ticks[^1]], _ => 1, value => value));
         var dots = GetShapes<SceneCircle>(plot);
         FuzzAssert.Equal(2, dots.Count, "The bounds of the domain are not drawn");
@@ -581,15 +587,21 @@ public static class ChartsFuzzTargets
     }
 
     /// <summary>A stacked area has a point for every x value between its ends, on top of the areas under it.</summary>
-    private static void CheckStackedAreas(byte[] values)
+    private static void CheckStackedAreas(byte[] values, byte options)
     {
-        var rows = values.Select(value => (X: (double)(value & 7), Series: (value >> 3) & 3, Y: (value >> 5) + 1.0)).DistinctBy(row => (row.X, row.Series)).OrderBy(row => row.X).ToArray();
+        var rows = values.Select(value => (X: (double)(value & 7), Series: (value >> 3) & 3, Y: (value >> 5) + 1.0)).DistinctBy(row => (row.X, row.Series)).ToArray();
+        if ((options & 8) == 0)
+        {
+            rows = [.. rows.OrderBy(row => row.X)];
+        }
+
         var data = new MarkData(rows.Length)
         {
             X = ChannelValues.FromNumbers([.. rows.Select(row => row.X)]),
             Y = ChannelValues.FromNumbers([.. rows.Select(row => row.Y)]),
             Fill = ChannelValues.FromCategories([.. rows.Select(row => row.Series.ToString(CultureInfo.InvariantCulture))]),
             IsArea = true,
+            AreaCurve = (Curve)((options & 7) % 6),
         };
         var stacked = new StackTransform().Apply(data);
         var points = Enumerable.Range(0, stacked.Count).Select(i => (X: stacked.X!.Numbers[i], Series: stacked.Fill!.GetCategory(i), Start: stacked.Y1!.Numbers[i], End: stacked.Y2!.Numbers[i])).ToArray();
@@ -597,7 +609,12 @@ public static class ChartsFuzzTargets
         {
             var (first, last) = (series.Min(point => point.X), series.Max(point => point.X));
             var expected = rows.Select(row => row.X).Distinct().Where(x => x >= first && x <= last).Order();
-            FuzzAssert.True(expected.SequenceEqual(series.Select(point => point.X)), "An area does not have a point for each x value");
+            FuzzAssert.True(expected.SequenceEqual(series.Select(point => point.X).Order()), "An area does not have a point for each x value");
+            foreach (var row in rows.Where(row => row.Series.ToString(CultureInfo.InvariantCulture) == series.Key))
+            {
+                var point = series.Single(point => point.X == row.X);
+                CheckClose(row.Y, point.End - point.Start, "The value of an area changed");
+            }
         }
 
         foreach (var stack in points.GroupBy(point => point.X))
@@ -765,6 +782,14 @@ public static class ChartsFuzzTargets
         7 => new TimeScale(),
         _ => null,
     };
+
+    /// <summary>A time zone with daylight saving time, from April 1 to October 1, so an hour of each year is repeated and another one is skipped.</summary>
+    private static TimeZoneInfo CreateTimeZone(TimeSpan offset)
+    {
+        var time = new DateTime(1, 1, 1, 2, 0, 0);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, 4, 1), TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, 10, 1));
+        return TimeZoneInfo.CreateCustomTimeZone("fuzz", offset, "fuzz", "fuzz", "fuzz", [rule]);
+    }
 
     private static Transform? CreateTransform(int selector, byte options) => selector switch
     {
@@ -1088,6 +1113,7 @@ public static class ChartsFuzzTargets
         yield return FuzzSeed.FromText("log-bound", [(byte)PlotKind.Bar, 4, 2, 6 | (4 << 5)], Numbers);
         yield return FuzzSeed.FromText("one-bound", [(byte)PlotKind.Line, 0, 8, 6 | (3 << 5)], Numbers);
         yield return FuzzSeed.FromText("time-zone", [(byte)PlotKind.Line, 0, 8, 6 | (5 << 5)], "Times\n@0,1\n@1,2\n@2,5\n");
+        yield return FuzzSeed.FromText("time-zone-repeated-hour", [(byte)PlotKind.Line, 0, 8, 6 | (5 << 5)], "Times\n@273.8,1\n@274.4,2\n");
         yield return FuzzSeed.FromText("histogram-of-dates", [(byte)PlotKind.Bar, 2, 0, 6], "Times\n@0,1\n@1,2\n@2,5\n@30,1\n@400,1\n");
         yield return FuzzSeed.FromText("histogram-of-durations", [(byte)PlotKind.Bar, 1, 0, 6], "Durations\n~1000,1\n~60000,2\n~65000,5\n~3600000,1\n");
         yield return FuzzSeed.FromText("polar-transposed", [(byte)PlotKind.Bar, 4, 2, 3], Numbers);

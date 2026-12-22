@@ -91,7 +91,7 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
             values = [.. explicitTicks];
 
             // The first two ticks say nothing about the decimals of the others
-            explicitFormat = NumberFormats.ForValues(values);
+            explicitFormat = NumberFormats.ForValues(values, aligned: Transform is not ContinuousTransformKind.Log);
         }
         else
         {
@@ -149,8 +149,8 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
             ChannelKind.Time => TimeFormats.FormatTick(ToTimeZone(value)),
             ChannelKind.Duration => DurationFormats.Format(value),
             ChannelKind.TimeOfDay => DurationFormats.FormatTimeOfDay(value) ?? DurationFormats.Format(value),
-            _ when explicitFormat is not null && Transform is not ContinuousTransformKind.Log => explicitFormat(value),
-            _ when isLog || explicitFormat is not null => NumberFormats.Default(value),
+            _ when explicitFormat is not null => explicitFormat(value),
+            _ when isLog => NumberFormats.Default(value),
             _ => NumberFormats.ForStep(value, step),
         };
     }
@@ -160,19 +160,33 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
         if (_timeZone is null)
             return TickGenerator.TimeTicks(min, max, _tickCount);
 
-        // The ticks of the calendar of the time zone. Those of the hour a change of offset skips are the same instants as
-        // those of the next one.
-        var ticks = TickGenerator.TimeTicks(ToTimeZone(min), ToTimeZone(max), _tickCount);
-        return [.. ticks.Select(FromTimeZone).Distinct().Order()];
+        // The ticks of the calendar of the time zone. The clock can go back between the two ends of the domain, so the
+        // ticks are those between the ends with the offset of each of them.
+        var interval = TimeInterval.Choose(min, max, _tickCount);
+        double[] offsets = [ToTimeZone(min) - min, ToTimeZone(max) - max];
+        var clockTicks = offsets.Distinct().SelectMany(offset => interval.Range(min + offset, max + offset)).Distinct();
+
+        // The clock shows the times of a repeated hour twice: both are ticks, unless the ticks are further apart (a day that
+        // starts twice has a single tick). The ticks of the hour a change of offset skips are the same instants as those of
+        // the next one.
+        var occurrences = interval.Duration <= TimeSpan.FromHours(1).TotalMilliseconds ? int.MaxValue : 1;
+        return [.. clockTicks.SelectMany(tick => FromTimeZone(tick).Where(instant => instant >= min && instant <= max).Order().Take(occurrences)).Distinct().Order()];
     }
 
     /// <summary>Converts an instant to the clock of the time zone of the axis. The times out of the range of <see cref="DateTime"/> stay as they are.</summary>
     private double ToTimeZone(double value)
         => _timeZone is null || !TimeFormats.IsInRange(value) ? value : value + _timeZone.GetUtcOffset(TimeFormats.FromMilliseconds(value)).TotalMilliseconds;
 
-    /// <summary>Converts a time of the clock of the time zone of the axis to an instant.</summary>
-    private double FromTimeZone(double value)
-        => _timeZone is null || !TimeFormats.IsInRange(value) ? value : value - _timeZone.GetUtcOffset(DateTime.SpecifyKind(TimeFormats.FromMilliseconds(value), DateTimeKind.Unspecified)).TotalMilliseconds;
+    /// <summary>Converts a time of the clock of the time zone of the axis to the instants when the clock shows it: two of them in the hour that is repeated when the clock goes back.</summary>
+    private double[] FromTimeZone(double value)
+    {
+        if (_timeZone is null || !TimeFormats.IsInRange(value))
+            return [value];
+
+        var time = DateTime.SpecifyKind(TimeFormats.FromMilliseconds(value), DateTimeKind.Unspecified);
+        TimeSpan[] offsets = _timeZone.IsAmbiguousTime(time) ? _timeZone.GetAmbiguousTimeOffsets(time) : [_timeZone.GetUtcOffset(time)];
+        return Array.ConvertAll(offsets, offset => value - offset.TotalMilliseconds);
+    }
 
     protected override void OnConfigure(int tickCount)
     {
@@ -200,7 +214,10 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
 
             case not ContinuousTransformKind.Log when Kind is ChannelKind.Time:
                 var interval = TimeInterval.Choose(start, end, _tickCount);
-                (start, end) = (FromTimeZone(interval.Floor(ToTimeZone(start))), FromTimeZone(interval.Ceiling(ToTimeZone(end))));
+
+                // In a repeated hour, the instant that keeps the values in the domain
+                start = FromTimeZone(interval.Floor(ToTimeZone(start))).Where(instant => instant <= start).DefaultIfEmpty(start).Max();
+                end = FromTimeZone(interval.Ceiling(ToTimeZone(end))).Where(instant => instant >= end).DefaultIfEmpty(end).Min();
                 break;
 
             case not ContinuousTransformKind.Log when Kind is ChannelKind.Duration or ChannelKind.TimeOfDay:

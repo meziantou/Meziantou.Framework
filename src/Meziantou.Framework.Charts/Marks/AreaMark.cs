@@ -50,6 +50,7 @@ public sealed class AreaMark<T> : Mark<T>
         data.Y = Evaluate(rows, Y);
         data.Y1 = Evaluate(rows, Y1);
         data.IsArea = true;
+        data.AreaCurve = Curve;
         data.Series = Evaluate(rows, Series)?.ToCategorical();
         if (Series is null)
         {

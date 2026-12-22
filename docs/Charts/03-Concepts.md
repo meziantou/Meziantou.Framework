@@ -102,7 +102,7 @@ Plots that have an [ArcMark\<T\>](cref:Meziantou.Framework.Charts.ArcMark{T}) us
 
 A transform derives the rows a mark draws from its data:
 
-- [StackTransform](cref:Meziantou.Framework.Charts.StackTransform) stacks the rows that share an x value: stacked bars, stacked areas, normalized stacks and streamgraphs. Each subgroup of grouped bars ([BarMark\<T\>.Group](cref:Meziantou.Framework.Charts.BarMark{T}.Group)) has its own stack. An area without a row for an x value of another series gets a point there, interpolated between its own rows.
+- [StackTransform](cref:Meziantou.Framework.Charts.StackTransform) stacks the rows that share an x value: stacked bars, stacked areas, normalized stacks and streamgraphs. Each subgroup of grouped bars ([BarMark\<T\>.Group](cref:Meziantou.Framework.Charts.BarMark{T}.Group)) has its own stack. An area without a row for an x value of another series gets a point there, which follows its own steps, or a straight line between its own rows for the other curves.
 - [BinTransform](cref:Meziantou.Framework.Charts.BinTransform) counts the values in bins: histograms. The bins of dates start on days, weeks or months. A rule chooses about 1,000 bins at most, and [Count](cref:Meziantou.Framework.Charts.BinTransform.Count) 10,000.
 - [GroupTransform](cref:Meziantou.Framework.Charts.GroupTransform) combines the rows of a group with a sum, a mean, a count, a minimum, a maximum or a median.
 - [CumulativeTransform](cref:Meziantou.Framework.Charts.CumulativeTransform) computes running totals, as the floating bars of a waterfall, or as bars from zero with [FromZero](cref:Meziantou.Framework.Charts.CumulativeTransform.FromZero).
@@ -147,8 +147,8 @@ The x and y scales get an axis, and the color and size scales get a legend, unle
 
 The texts that are too long for the chart are cut, so the marks always have some room:
 
-- The title and the subtitle wrap, each on 5 lines at most, and on a third of the height of the chart.
-- The legend takes at most a third of the height above or under the plot area, and the height of the plot area on its right. It ends with the number of categories it does not show, such as `+ 200 more`. [Legend.MaxHeight](cref:Meziantou.Framework.Charts.Legend.MaxHeight) changes this limit.
+- The title and the subtitle wrap, each on 5 lines at most, and share a third of the height of the chart.
+- The legend takes at most a third of the height above or under the plot area, and half of it with the titles. On the right of the plot area, it takes its height. It ends with the number of categories it does not show, such as `+ 200 more`. [Legend.MaxHeight](cref:Meziantou.Framework.Charts.Legend.MaxHeight) changes this limit.
 - The category labels of a polar chart take at most a quarter of its width on each side, and the leaf labels of a tree two thirds of its space. The tooltip of a label has its full text.
 
 ## The scene

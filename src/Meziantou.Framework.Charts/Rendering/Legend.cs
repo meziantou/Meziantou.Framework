@@ -16,7 +16,8 @@ public sealed class Legend
 
     /// <summary>
     /// Gets or sets the largest height of the legend, or <see langword="null"/> for the default: a third of the height of
-    /// the chart above or under the plot area, and the height of the plot area on its right. When the categories need more
+    /// the chart above or under the plot area, or less when the titles and the legend would take more than half of it
+    /// together, and the height of the plot area on its right. When the categories need more
     /// rows, the legend ends with the number of those it does not show, such as <c>+ 200 more</c>. Use
     /// <see cref="double.PositiveInfinity"/> to always show them all.
     /// </summary>

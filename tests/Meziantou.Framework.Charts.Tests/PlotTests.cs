@@ -344,6 +344,12 @@ public sealed class PlotTests
         Assert.Single(bins.Select(bin => Math.Round(bin.Y + bin.Height, 6, MidpointRounding.AwayFromZero)).Distinct());
         Assert.All(bins, bin => Assert.True(bin.Height > 0));
 
+        // A bin with a single row has a height, as its bar would
+        var small = new Plot { YScale = new LogScale() };
+        small.Add(new RectMark<int>([1, 2, 2, 3, 3]) { X = i => i, Transform = new BinTransform { Edges = [0, 2, 3, 4] } });
+        Assert.HasCount(3, GetMarkShapes<SceneRectangle>(small));
+        Assert.All(GetMarkShapes<SceneRectangle>(small), bin => Assert.True(bin.Height > 10));
+
         var stacks = new Plot { YScale = new LogScale() };
         stacks.Add(new BarMark<Sale>(SampleData.Sales, sale => sale.Region, sale => sale.Amount) { Fill = sale => sale.Year, Transform = new StackTransform() });
         Assert.HasCount(SampleData.Sales.Length, GetMarkShapes<SceneRectangle>(stacks));
@@ -376,13 +382,35 @@ public sealed class PlotTests
         Assert.Equal(["0.0", "1.0", "1.5", "2.0"], GetLabels([0, 1, 1.5, 2]));
         Assert.Equal(["0", "3", "5"], GetLabels([0, 3, 5]));
 
-        static string[] GetLabels(double[] ticks)
+        // The noise of the computed values is removed, but two values never have the same label
+        Assert.Equal(["0.3", "1.0"], GetLabels([0.1 + 0.2, 1]));
+        Assert.Equal(["0.333333", "0.666667"], GetLabels([1 / 3.0, 2 / 3.0]));
+        Assert.Equal(["0.3333333", "0.3333334"], GetLabels([1 / 3.0, (1 / 3.0) + 1e-7]));
+        Assert.Equal(["1.0000001", "1.0000002"], GetLabels([1.0000001, 1.0000002]));
+        Assert.Equal(["1.2345678E-7", "1"], GetLabels([1.2345678e-7, 1]));
+        Assert.Equal(["1,234,567,890,123,456", "1,234,567,890,123,457"], GetLabels([1234567890123456, 1234567890123457], new LinearScale { Minimum = 1234567890123450, Maximum = 1234567890123460 }));
+
+        // Each label of a log axis has its own decimals
+        Assert.Equal(["0.001", "1.0000001", "1.0000002", "1,000"], GetLabels([0.001, 1.0000001, 1.0000002, 1000], new LogScale { Minimum = 0.001, Maximum = 1000 }));
+        Assert.Equal(["1", "3.16228", "1E+20"], GetLabels([1, Math.Sqrt(10), 1e20], new LogScale { Minimum = 1, Maximum = 1e20 }));
+
+        static string[] GetLabels(double[] ticks, ContinuousScale? scale = null)
         {
-            var plot = new Plot { YScale = new LinearScale { Minimum = 0, Maximum = 5, Ticks = ticks } };
-            plot.Add(new DotMark<int>([1, 2], i => i, i => i));
-            return [.. GetAxisTexts(plot, SceneTextAnchor.End).Select(text => text.Text)];
+            scale ??= new LinearScale { Minimum = 0, Maximum = 5 };
+            scale.Ticks = ticks;
+            var resolved = Assert.IsType<ResolvedContinuousScale>(ScaleResolver.ResolvePosition(scale, [], band: false, zero: false, exact: false));
+            resolved.Configure(0, 1000, 10);
+            return [.. resolved.GetTicks().Select(tick => tick.Label)];
         }
     }
+
+    [Theory]
+    [InlineData(123456, "123,456")]
+    [InlineData(1e15, "1,000,000,000,000,000")]
+    [InlineData(1234567890123456, "1,234,567,890,123,456")]
+    [InlineData(-9007199254740991, "-9,007,199,254,740,991")]
+    [InlineData(1.5e20, "1.5E+20")]
+    public void Labels_HaveAllTheDigitsOfTheIntegers(double value, string expected) => Assert.Equal(expected, NumberFormats.Label(value));
 
     [Fact]
     public void ASingleBoundPastTheData_DoesNotReverseTheAxis()
@@ -637,6 +665,16 @@ public sealed class PlotTests
         Assert.Throws<ArgumentOutOfRangeException>("value", () => plot.Legend.MaxHeight = 0);
         Assert.Throws<ArgumentOutOfRangeException>("value", () => plot.Legend.MaxHeight = double.NaN);
 
+        // With long titles, in a small chart
+        var small = new Plot { Height = 200, Title = string.Join(' ', Enumerable.Repeat("A long title", 40)), Subtitle = string.Join(' ', Enumerable.Repeat("A long subtitle", 40)) };
+        small.Add(new DotMark<int>(Enumerable.Range(0, 300), i => i, i => i) { Fill = i => "Series " + i });
+        foreach (var position in (LegendPosition[])[LegendPosition.Top, LegendPosition.Bottom])
+        {
+            small.Legend.Position = position;
+            var smallDots = GetMarkShapes<SceneCircle>(small);
+            Assert.InRange(smallDots.Max(dot => dot.CenterY) - smallDots.Min(dot => dot.CenterY), 30, small.Height);
+        }
+
         static List<SceneText> GetLegend(Plot plot)
             => [.. plot.CreateScene().Root.Children.OfType<SceneGroup>().Single(group => group.CssClass == "legend").Children.OfType<SceneText>()];
     }
@@ -685,6 +723,41 @@ public sealed class PlotTests
         Assert.Contains(ticks, tick => Math.Abs(tick - dots[1].CenterX) < 1e-6);
 
         static string TimeFormatsForTests(double value) => DateTimeOffset.FromUnixTimeMilliseconds((long)value).ToString("dd HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void TimeScale_DrawsTheTicksOfARepeatedHour()
+    {
+        // The clock goes back from 2:00 to 1:00 on 2024-11-03 at 06:00 UTC, and forward from 2:00 to 3:00 on 2024-03-10
+        var start = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 10);
+        var end = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 11, 3);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end);
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(-5), "test", "test", "test", [rule]);
+
+        Assert.Equal(["05:10", "05:15", "05:20", "05:25", "05:30", "05:35", "05:40", "05:45", "05:50"], GetTicks(new(2024, 11, 3, 5, 10, 0), new(2024, 11, 3, 5, 50, 0), nice: false));
+        Assert.Equal(["06:10", "06:15", "06:20", "06:25", "06:30", "06:35", "06:40", "06:45", "06:50"], GetTicks(new(2024, 11, 3, 6, 10, 0), new(2024, 11, 3, 6, 50, 0), nice: false));
+
+        // The clock shows an earlier time at the end than at the start
+        Assert.Equal(["05:45", "05:50", "05:55", "06:00", "06:05", "06:10"], GetTicks(new(2024, 11, 3, 5, 44, 0), new(2024, 11, 3, 6, 14, 0), nice: false, count: 6));
+        Assert.Equal(["03:00", "04:00", "05:00", "06:00", "07:00", "08:00"], GetTicks(new(2024, 11, 3, 3, 0, 0), new(2024, 11, 3, 8, 0, 0), nice: false, count: 6));
+
+        // The hour that is skipped has no tick
+        Assert.Equal(["05:00", "06:00", "07:00", "08:00"], GetTicks(new(2024, 3, 10, 5, 0, 0), new(2024, 3, 10, 8, 0, 0), nice: false, count: 4));
+
+        // The rounded domain has all the values
+        Assert.Equal("06:00", GetTicks(new(2024, 11, 3, 6, 11, 0), new(2024, 11, 3, 6, 49, 0), nice: true, count: 3)[0]);
+        Assert.Equal("05:00", GetTicks(new(2024, 11, 3, 5, 11, 0), new(2024, 11, 3, 5, 49, 0), nice: true, count: 3)[0]);
+
+        string[] GetTicks(DateTime first, DateTime last, bool nice, int count = 10)
+        {
+            var options = new TimeScale { TimeZone = zone, TickFormat = value => DateTimeOffset.FromUnixTimeMilliseconds((long)value).ToString("HH:mm", CultureInfo.InvariantCulture) };
+            var values = ChannelValues.FromObjects([DateTime.SpecifyKind(first, DateTimeKind.Utc), DateTime.SpecifyKind(last, DateTimeKind.Utc)]);
+            var scale = new ResolvedContinuousScale(ContinuousTransformKind.Linear, ChannelKind.Time, values.Numbers[0], values.Numbers[1], options, 0, nice);
+            scale.Configure(0, 100, count);
+            Assert.InRange(values.Numbers[0], scale.DomainStart, scale.DomainEnd);
+            Assert.InRange(values.Numbers[1], scale.DomainStart, scale.DomainEnd);
+            return [.. scale.GetTicks().Select(tick => tick.Label)];
+        }
     }
 
     [Fact]

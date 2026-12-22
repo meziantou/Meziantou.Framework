@@ -6,8 +6,14 @@ internal sealed class AtomicsWaiter
     /// <summary>Gets or sets whether a notification removed the waiter from its list ([[Result]] is "ok").</summary>
     public bool Notified { get; set; }
 
-    /// <summary>Gets or sets whether the waiter is in its list.</summary>
-    public bool IsInList { get; set; }
+    /// <summary>Gets or sets the node of the waiter in its list, or null when it is not in the list.</summary>
+    public LinkedListNode<AtomicsWaiter>? Node { get; set; }
+
+    /// <summary>Gets whether the waiter is in its list.</summary>
+    public bool IsInList => Node is not null;
+
+    /// <summary>Gets the engine of an asynchronous waiter.</summary>
+    public JsEngine? Engine { get; init; }
 
     /// <summary>Gets the event of a synchronous waiter (the agent is suspended on it).</summary>
     public ManualResetEventSlim? Event { get; init; }
@@ -38,25 +44,62 @@ internal static class AtomicsWaiterList
             Lists.Add((block, byteIndex), list);
         }
 
-        list.AddLast(waiter);
-        waiter.IsInList = true;
+        waiter.Node = list.AddLast(waiter);
     }
 
     /// <summary>RemoveWaiter(WL, waiterRecord); must be called in the critical section.</summary>
     public static void RemoveWaiter(JsSharedDataBlock block, int byteIndex, AtomicsWaiter waiter)
     {
-        if (!waiter.IsInList)
+        if (waiter.Node is not { } node)
             return;
 
-        waiter.IsInList = false;
+        waiter.Node = null;
         if (Lists.TryGetValue((block, byteIndex), out var list))
         {
-            list.Remove(waiter);
+            list.Remove(node);
             if (list.Count == 0)
             {
                 Lists.Remove((block, byteIndex));
             }
         }
+    }
+
+    /// <summary>
+    /// Removes the asynchronous waiters of a disposed engine: the lists are static, and the callback of a waiter references
+    /// its engine. Their promises stay pending. Returns the number of waiters removed.
+    /// </summary>
+    public static int RemoveWaiters(JsEngine engine)
+    {
+        var removed = 0;
+        using (Enter())
+        {
+            // The count changes in the critical section
+            if (engine.PendingAtomicsWaitAsyncCount == 0)
+                return 0;
+
+            foreach (var (location, list) in Lists)
+            {
+                for (var node = list.First; node is not null;)
+                {
+                    var next = node.Next;
+                    if (ReferenceEquals(node.Value.Engine, engine))
+                    {
+                        node.Value.Node = null;
+                        list.Remove(node);
+                        removed++;
+                    }
+
+                    node = next;
+                }
+
+                if (list.Count == 0)
+                {
+                    Lists.Remove(location);
+                }
+            }
+        }
+
+        return removed;
     }
 
     /// <summary>RemoveWaiters(WL, c) and NotifyWaiter for each removed waiter: returns the number of waiters notified. Must be called in the critical section.</summary>
@@ -70,7 +113,7 @@ internal static class AtomicsWaiterList
         {
             var waiter = node.Value;
             list.RemoveFirst();
-            waiter.IsInList = false;
+            waiter.Node = null;
             waiter.Notified = true;
             notified++;
             if (waiter.Event is { } waitEvent)

@@ -508,11 +508,16 @@ internal static class AtomicsBuiltins
 
             if (capability is not null)
             {
+                // Nothing runs the jobs of a disposed engine: the promise stays pending
+                if (engine.IsDisposed)
+                    return CreateWaitAsyncResult(realm, isAsync: true, capability.Promise);
+
                 engine.IncrementPendingAtomicsWaitAsync();
 
                 // NotifyWaiter of an asynchronous waiter: EnqueueResolveInAgentJob (from any thread)
                 waiter = new AtomicsWaiter
                 {
+                    Engine = engine,
                     OnResolved = notified => engine.EnqueueAtomicsWaitAsyncResolution(ResolveWaitAsync, capability, notified ? "ok" : "timed-out", realm),
                 };
 

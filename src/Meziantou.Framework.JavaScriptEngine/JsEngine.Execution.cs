@@ -223,7 +223,11 @@ public sealed partial class JsEngine
     }
 
     /// <summary>Ends the outermost entry: the next entry is not terminated by the termination of this one.</summary>
-    private void EndExecution() => _pendingTermination = null;
+    private void EndExecution()
+    {
+        _pendingTermination = null;
+        ClearKeptObjectsAfterSequence();
+    }
 
     private long GetNextInterruptCheck(JsEngineOptions options)
     {

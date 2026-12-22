@@ -199,6 +199,46 @@ public sealed class InterpreterTests
     }
 
     [Fact]
+    public void ShapeTransitions_DoNotKeepTheUnusedShapes()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        realm.Execute("function create(...names) { const o = {}; for (const name of names) o[name] = name; return o; }");
+        var kept = realm.Evaluate("globalThis.kept = create('kept1', 'kept2')").AsObject();
+        var shapes = CreateShapes(realm);
+        for (var i = 0; i < 20 && CountAlive(shapes) > 300; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        // The first transitions of the engine are strong
+        Assert.True(CountAlive(shapes) <= 300, $"{CountAlive(shapes)} shapes are alive");
+
+        // The shapes in use are still shared, and the collected ones are created again
+        Assert.Same(kept.Map, realm.Evaluate("create('kept1', 'kept2')").AsObject().Map);
+        Assert.Same(realm.Evaluate("globalThis.a = create('id4999', 'x')").AsObject().Map, realm.Evaluate("create('id4999', 'x')").AsObject().Map);
+        Assert.Equal("id4999,x,kept1,kept2", realm.Evaluate("Object.keys(a).concat(Object.keys(kept)).join()").AsString());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<WeakReference<Shape>> CreateShapes(JsRealm realm)
+        {
+            var result = new List<WeakReference<Shape>>();
+            for (var i = 0; i < 5000; i++)
+            {
+                var name = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                result.Add(new((Shape)realm.Evaluate($"create('id{name}', 'value')").AsObject().Map!));
+            }
+
+            return result;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int CountAlive(List<WeakReference<Shape>> shapes) => shapes.Count(static shape => shape.TryGetTarget(out _));
+    }
+
+    [Fact]
     public void LazyFunctionPrototype_HostReads()
     {
         using var engine = new JsEngine();

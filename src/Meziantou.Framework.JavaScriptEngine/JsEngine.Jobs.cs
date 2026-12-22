@@ -12,6 +12,9 @@ public sealed partial class JsEngine
     private PriorityQueue<JsJob, (long DueTimestamp, long Sequence)>? _timeoutJobs;
     private long _timeoutJobSequence;
     private JobQueue _jobQueue = new(parent: null);
+
+    // The largest capacity of the list of the kept objects that is used again
+    private const int MaxRetainedKeptObjectsCapacity = 1024;
     private List<JsCell>? _keptAlive;
 
     /// <summary>Gets or sets the host-defined operations (job scheduling, rejection tracking, job callbacks, error reporting).</summary>
@@ -62,6 +65,8 @@ public sealed partial class JsEngine
             RunJob(job);
         }
 
+        // The objects kept by the scripts of the execution scope, when no job ran
+        ClearKeptObjectsAfterSequence();
         NotifyUnhandledRejections();
     }
 
@@ -153,8 +158,45 @@ public sealed partial class JsEngine
     /// <summary>AddToKeptObjects(value): keeps the target of a WeakRef alive until <see cref="ClearKeptObjects"/>.</summary>
     internal void AddToKeptObjects(JsCell value) => (_keptAlive ??= []).Add(value);
 
-    /// <summary>ClearKeptObjects(): called when a synchronous sequence of executions completes (after each job, and by the host after a script).</summary>
-    internal void ClearKeptObjects() => _keptAlive?.Clear();
+    /// <summary>Gets the number of calls of <see cref="ClearKeptObjects"/> that cleared the list: a target added since then is still kept.</summary>
+    internal int KeptObjectsVersion { get; private set; }
+
+    /// <summary>ClearKeptObjects()</summary>
+    private void ClearKeptObjects()
+    {
+        if (_keptAlive is not { Count: > 0 } keptAlive)
+            return;
+
+        KeptObjectsVersion++;
+        keptAlive.Clear();
+        if (keptAlive.Capacity > MaxRetainedKeptObjectsCapacity)
+        {
+            _keptAlive = null;
+        }
+    }
+
+    /// <summary>
+    /// Calls <see cref="ClearKeptObjects"/> when a synchronous sequence of executions is complete: no code runs, and the
+    /// promise jobs enqueued by the script or by the job have run. As in the browsers, a target that a WeakRef returned
+    /// stays alive in the promise jobs that follow.
+    /// </summary>
+    private void ClearKeptObjectsAfterSequence()
+    {
+        if (_keptAlive is not { Count: > 0 })
+            return;
+
+        // The entries of the execution scopes do not run code themselves
+        if (_frames.Count > 0 || _hostEntryDepth > _executionScopes.Count)
+            return;
+
+        for (var queue = _jobQueue; queue is not null; queue = queue.Parent)
+        {
+            if (queue.PromiseJobs.Count > 0)
+                return;
+        }
+
+        ClearKeptObjects();
+    }
 
     private bool TryDequeueJob(out JsJob job)
     {
@@ -211,6 +253,12 @@ public sealed partial class JsEngine
 
     internal void RunJob(in JsJob job)
     {
+        RunJobEntry(job);
+        ClearKeptObjectsAfterSequence();
+    }
+
+    private void RunJobEntry(in JsJob job)
+    {
         // A job is an entry into JavaScript, unless it runs in an execution scope or from a running script
         using var entry = EnterHostEntry();
         var previousRealm = CurrentRealm;
@@ -231,7 +279,6 @@ public sealed partial class JsEngine
         finally
         {
             SwitchRealm(previousRealm);
-            ClearKeptObjects();
         }
     }
 

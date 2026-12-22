@@ -54,8 +54,13 @@ public sealed partial class JsEngine
         }
     }
 
-    // The source is canceled, not disposed: the waiters can still register on its token
-    private void CancelAtomicsLifetime() => Volatile.Read(ref _atomicsLifetime)?.Cancel();
+    /// <summary>Removes the asynchronous waiters of the engine, which is disposed. A waiter is not added after that (it is checked in the critical section of the waiters).</summary>
+    private void DisposeAtomicsWaiters()
+    {
+        // The source is canceled, not disposed: the waiters can still register on its token
+        Volatile.Read(ref _atomicsLifetime)?.Cancel();
+        Interlocked.Add(ref _pendingAtomicsWaitAsyncCount, -AtomicsWaiterList.RemoveWaiters(this));
+    }
 
     /// <summary>Gets the number of the waiters of <c>Atomics.waitAsync</c> whose promise is not resolved yet (the host keeps the agent alive while it is not zero).</summary>
     internal int PendingAtomicsWaitAsyncCount => Volatile.Read(ref _pendingAtomicsWaitAsyncCount);

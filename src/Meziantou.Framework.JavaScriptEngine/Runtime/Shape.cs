@@ -19,6 +19,11 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// created per engine (<see cref="ShapeRoots"/>), so the transition trees are not shared between threads and are freed
 /// with their engine.
 /// </para>
+/// <para>
+/// A shape references its parent, and most of its children weakly (<see cref="TransitionTable"/>): the shapes of the
+/// property names a script creates (identifiers used as keys) are collected with their objects, while the objects, the
+/// inline caches and the caches of the engine keep the shapes in use.
+/// </para>
 /// </remarks>
 internal sealed class Shape : PropertyMap
 {
@@ -45,9 +50,10 @@ internal sealed class Shape : PropertyMap
     // the first to extend it (the table then has more entries than this shape: only the first Count entries belong to it).
     private readonly ShapeTable? _table;
 
-    // The transitions: the first one inline (most shapes have one child), the others in a dictionary
+    // The transitions: the first one inline (most shapes have one child), the others in a dictionary. The first one is not
+    // weak: a shape keeps at most one chain of MaxPropertyCount shapes alive
     private Shape? _transition;
-    private Dictionary<TransitionKey, Shape>? _transitions;
+    private TransitionTable? _transitions;
 
     private Shape(ShapeKind kind, JsEngine? owner = null)
     {
@@ -218,7 +224,7 @@ internal sealed class Shape : PropertyMap
             return transition;
 
         var transitionKey = new TransitionKey(key, flags);
-        if (_transitions is not null && _transitions.TryGetValue(transitionKey, out var existing))
+        if (_transitions?.Find(transitionKey) is { } existing)
             return existing;
 
         var child = new Shape(this, ShapeTable.Append(_table, Count, key, flags));
@@ -228,7 +234,7 @@ internal sealed class Shape : PropertyMap
         }
         else
         {
-            (_transitions ??= []).Add(transitionKey, child);
+            (_transitions ??= new()).Add(transitionKey, child, isWeak: !Owner!.ShapeRoots.TryUseStrongTransition());
         }
 
         // The objects that reach a shape usually get as many properties as the objects that reached it before. Only the
@@ -276,6 +282,58 @@ internal sealed class Shape : PropertyMap
     }
 
     private readonly record struct TransitionKey(PropertyKey Key, PropertyFlags Flags);
+
+    /// <summary>The transitions of a shape, except the first one.</summary>
+    private sealed class TransitionTable
+    {
+        // The children: a Shape, or a WeakReference<Shape>
+        private readonly Dictionary<TransitionKey, object> _shapes = [];
+
+        // The number of transitions from which the ones to collected shapes are removed
+        private int _cleanupCount = 32;
+
+        public Shape? Find(in TransitionKey key)
+        {
+            if (!_shapes.TryGetValue(key, out var value))
+                return null;
+
+            if (value is Shape shape)
+                return shape;
+
+            return ((WeakReference<Shape>)value).TryGetTarget(out var target) ? target : null;
+        }
+
+        /// <summary>Adds the transition to a new shape. The key can be in the table, when its shape was collected.</summary>
+        public void Add(in TransitionKey key, Shape shape, bool isWeak)
+        {
+            if (!isWeak)
+            {
+                _shapes[key] = shape;
+                return;
+            }
+
+            if (_shapes.TryGetValue(key, out var value) && value is WeakReference<Shape> reference)
+            {
+                reference.SetTarget(shape);
+                return;
+            }
+
+            if (_shapes.Count >= _cleanupCount)
+            {
+                foreach (var (existingKey, existing) in _shapes)
+                {
+                    if (existing is WeakReference<Shape> existingReference && !existingReference.TryGetTarget(out _))
+                    {
+                        _shapes.Remove(existingKey);
+                    }
+                }
+
+                _cleanupCount = Math.Max(32, _shapes.Count * 2);
+            }
+
+            _shapes.Add(key, new WeakReference<Shape>(shape));
+        }
+    }
 
     /// <summary>The keys and attributes of a branch of shapes (shared by a shape and its first descendants).</summary>
     private sealed class ShapeTable
@@ -362,9 +420,24 @@ internal enum ShapeKind : byte
 /// <summary>The empty shapes of an engine: the roots of its transition trees.</summary>
 internal sealed class ShapeRoots(JsEngine owner)
 {
+    // The first transitions of the engine are not weak: most scripts create few shapes, and a weak reference is an object to
+    // finalize
+    private const int MaxStrongTransitionCount = 256;
+    private int _strongTransitionCount;
+
     private readonly Shape _ordinary = Shape.CreateRoot(ShapeKind.Ordinary, owner);
     private readonly Shape _array = Shape.CreateRoot(ShapeKind.Array, owner);
     private readonly Shape _indexedExotic = Shape.CreateRoot(ShapeKind.IndexedExotic, owner);
+
+    /// <summary>Gets whether a new transition can keep its shape alive.</summary>
+    public bool TryUseStrongTransition()
+    {
+        if (_strongTransitionCount >= MaxStrongTransitionCount)
+            return false;
+
+        _strongTransitionCount++;
+        return true;
+    }
 
     public Shape GetRoot(ShapeKind kind)
     {

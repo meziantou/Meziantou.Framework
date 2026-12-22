@@ -1297,6 +1297,49 @@ public sealed class BinaryDataTests
         Assert.Equal("ok", promise.Result.AsString());
     }
 
+    [Fact]
+    public void Atomics_WaitAsync_DisposedEngineLeavesTheWaiterLists()
+    {
+        using var context = new FundamentalsTestContext();
+        var shared = New(context, "Int32Array", New(context, "SharedArrayBuffer", 8));
+        var block = ((JsTypedArray)shared).ViewedArrayBuffer.SharedBlock!;
+        var realm = WaitInDisposedEngine(block);
+
+        // Another engine still waits at the same location, and is the only one to be notified
+        var promise = (JsPromise)Get(context.CallStatic("Atomics", "waitAsync", shared, 0, 0), "value").AsObject();
+        for (var i = 0; i < 20 && IsAlive(realm); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(IsAlive(realm));
+        Assert.Equal(1, context.CallStatic("Atomics", "notify", shared, 0).AsNumber());
+        context.Engine.RunJobsAndWaitForAtomicsWaiters();
+        Assert.Equal("ok", promise.Result.AsString());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference<JsRealm> WaitInDisposedEngine(JsSharedDataBlock block)
+        {
+            using var other = new FundamentalsTestContext();
+            var view = New(other, "Int32Array", JsArrayBuffer.CreateShared(other.Realm, block));
+            other.CallStatic("Atomics", "waitAsync", view, 0, 0);
+            other.CallStatic("Atomics", "waitAsync", view, 0, 0);
+            other.CallStatic("Atomics", "waitAsync", view, 1, 0);
+            Assert.Equal(3, other.Engine.PendingAtomicsWaitAsyncCount);
+            other.Engine.Dispose();
+            Assert.Equal(0, other.Engine.PendingAtomicsWaitAsyncCount);
+
+            // A disposed engine does not wait anymore
+            other.CallStatic("Atomics", "waitAsync", view, 0, 0);
+            Assert.Equal(0, other.Engine.PendingAtomicsWaitAsyncCount);
+            return new WeakReference<JsRealm>(other.Realm);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool IsAlive(WeakReference<JsRealm> realm) => realm.TryGetTarget(out _);
+    }
+
     // ------------------------------------------------------------------------------------------------------------------
     // Uint8Array base64 and hex
     // ------------------------------------------------------------------------------------------------------------------

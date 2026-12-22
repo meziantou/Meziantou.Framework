@@ -11,6 +11,9 @@ public sealed partial class JsEngine
 
     private volatile bool _isDisposed;
 
+    /// <summary>Gets whether the engine was disposed.</summary>
+    internal bool IsDisposed => _isDisposed;
+
     // Completed when a job is ready: a job queued from outside the engine (the posted work, the generic and timeout jobs), or
     // the promise jobs that a thread leaves in the queue when it leaves the engine. Wakes WaitForJobsAsync. Created by the
     // first waiter.
@@ -366,7 +369,7 @@ public sealed partial class JsEngine
     private void DisposeAsyncState()
     {
         _isDisposed = true;
-        CancelAtomicsLifetime();
+        DisposeAtomicsWaiters();
         SignalJobs();
         PromiseTaskSource[] pending;
         lock (_pendingTasksLock)

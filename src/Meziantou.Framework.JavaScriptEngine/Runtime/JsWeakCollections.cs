@@ -85,13 +85,21 @@ internal sealed class JsWeakRef(JsObject prototype, JsCell target) : JsObject(pr
 {
     private readonly WeakReference<JsCell> _target = new(target);
 
+    // The version of the kept objects of the engine that have the target: a loop that calls deref adds it once
+    private int _keptObjectsVersion = -1;
+
     /// <summary>WeakRefDeref(weakRef): the target (added to the kept objects), or undefined once it was collected.</summary>
     public JsValue Deref(JsEngine engine)
     {
         if (!_target.TryGetTarget(out var target))
             return JsValue.Undefined;
 
-        engine.AddToKeptObjects(target);
+        if (_keptObjectsVersion != engine.KeptObjectsVersion)
+        {
+            _keptObjectsVersion = engine.KeptObjectsVersion;
+            engine.AddToKeptObjects(target);
+        }
+
         return new JsValue(target);
     }
 }

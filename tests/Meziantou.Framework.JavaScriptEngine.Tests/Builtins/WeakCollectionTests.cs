@@ -348,6 +348,67 @@ public sealed class WeakCollectionTests
         Assert.True(IsDerefUndefined(weakRef));
     }
 
+    /// <summary>An application that never calls RunJobs does not keep the targets.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WeakRef_TargetIsReleasedAtTheEndOfTheScript(bool useScope)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        if (useScope)
+        {
+            // An execution scope is one entry: its kept objects are released when it ends, or when it runs the jobs
+            using var scope = engine.EnterExecutionScope();
+            realm.Execute("var ref = new WeakRef({}); ref.deref(); ref.deref(); 0");
+            CollectGarbage();
+            Assert.True(realm.Execute("ref.deref() !== undefined").AsBoolean());
+            engine.RunJobs();
+            CollectGarbage();
+            Assert.True(realm.Execute("ref.deref() === undefined").AsBoolean());
+            realm.Execute("ref = new WeakRef({}); 0");
+        }
+        else
+        {
+            realm.Execute("var ref = new WeakRef({}); ref.deref(); ref.deref(); 0");
+        }
+
+        CollectGarbage();
+        Assert.True(realm.Execute("ref.deref() === undefined").AsBoolean());
+    }
+
+    /// <summary>The promise jobs that follow a script are in the same synchronous sequence, as in the browsers.</summary>
+    [Fact]
+    public void WeakRef_TargetIsKeptUntilTheEndOfThePromiseJobs()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("gc", realm.CreateFunction("gc", 0, (_, _) =>
+            {
+                CollectGarbage();
+                return default;
+            }));
+        }
+
+        realm.Execute("""
+            var log = [];
+            var ref = new WeakRef({});
+            (async () => {
+              for (let i = 0; i < 3; i++) { await undefined; gc(); log.push(ref.deref() !== undefined); }
+              await undefined;
+              gc();
+              log.push(ref.deref() !== undefined);
+            })();
+            """);
+        CollectGarbage();
+        engine.RunJobs();
+        Assert.Equal("true,true,true,true", realm.Execute("log.join()").AsString());
+        CollectGarbage();
+        Assert.True(realm.Execute("ref.deref() === undefined").AsBoolean());
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static JsValue CreateWeakRef(CollectionsTestEngine test, out WeakReference<JsObject> target)
     {

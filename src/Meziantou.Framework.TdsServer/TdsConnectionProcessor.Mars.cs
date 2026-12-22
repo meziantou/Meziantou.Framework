@@ -16,6 +16,7 @@ internal sealed partial class TdsConnectionProcessor
             input,
             output,
             _logger,
+            _options.MaxMarsSessions,
             (sessionStream, sessionCancellationToken) => ProcessRequestsAsync(sessionStream, new TdsPacketWriter(sessionStream, packetSize), remoteEndPoint, authenticationResult, transactions, sessionCancellationToken));
 
         await connection.RunAsync(cancellationToken).ConfigureAwait(false);

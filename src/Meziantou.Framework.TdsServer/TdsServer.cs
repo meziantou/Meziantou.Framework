@@ -16,6 +16,7 @@ public sealed class TdsServer : IDisposable
     private readonly List<TcpListener> _listeners = [];
     private TdsSqlServerBrowserResponder? _browserResponder;
     private CancellationTokenSource? _cts;
+    private int _connectionCount;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="TdsServer"/> class.</summary>
@@ -138,12 +139,14 @@ public sealed class TdsServer : IDisposable
 
     private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
     {
+        var consecutiveFailures = 0;
         while (!cancellationToken.IsCancellationRequested)
         {
             TcpClient client;
             try
             {
                 client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                consecutiveFailures = 0;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -153,39 +156,95 @@ public sealed class TdsServer : IDisposable
             {
                 return;
             }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted)
+            {
+                // A client reset its connection while it was waiting in the backlog. Only this connection is lost.
+                _logger.LogDebug(ex, "A TDS client closed its connection before it was accepted");
+                continue;
+            }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Stopped accepting TDS connections after a listener failure");
-                return;
+                // A failure such as running out of file descriptors goes away once connections close: keep accepting,
+                // after a delay so that a persistent failure does not spin
+                consecutiveFailures++;
+                _logger.LogError(ex, "Failed to accept a TDS connection");
+                try
+                {
+                    await Task.Delay(GetRetryDelay(consecutiveFailures), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                continue;
+            }
+
+            if (Interlocked.Increment(ref _connectionCount) > _options.MaxConcurrentConnections)
+            {
+                Interlocked.Decrement(ref _connectionCount);
+                _logger.LogDebug("Closed a TDS connection: the server already serves {MaxConcurrentConnections} connections", _options.MaxConcurrentConnections);
+                CloseRejectedClient(client);
+                continue;
             }
 
             _ = ProcessClientAsync(client, cancellationToken);
         }
     }
 
-    private async Task ProcessClientAsync(TcpClient client, CancellationToken cancellationToken)
+    internal static TimeSpan GetRetryDelay(int consecutiveFailures)
     {
-        // Disposed last, once the socket is closed: it waits for the handlers, which must not keep the socket open
-        var processor = new TdsConnectionProcessor(_options, _authenticationHandler, _queryHandler, _logger, Guid.NewGuid().ToString("N"));
-        await using var processorScope = processor.ConfigureAwait(false);
-        using var clientScope = client;
+        // 10 ms, 20 ms, 40 ms... up to 1 second
+        return TimeSpan.FromMilliseconds(Math.Min(1000, 10 << Math.Min(consecutiveFailures - 1, 7)));
+    }
+
+    private static void CloseRejectedClient(TcpClient client)
+    {
         try
         {
-            var endpoint = client.Client.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0);
-            TdsTcpKeepAlive.Configure(client.Client, _options.TcpKeepAliveTime, _logger);
+            // Reset the connection, so the server does not keep it in TIME_WAIT
+            client.Client.LingerState = new LingerOption(enable: true, seconds: 0);
+        }
+        catch (SocketException)
+        {
+        }
 
-            // Streamed rows are sent as they come, as Kestrel does, instead of waiting for the client to acknowledge the previous ones
-            client.NoDelay = true;
-            using var stream = client.GetStream();
-            await processor.ProcessAsync(stream, stream, endpoint, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        client.Dispose();
+    }
+
+    private async Task ProcessClientAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        try
         {
+            // Leave the accept loop before reading, which may complete synchronously
+            await Task.Yield();
+
+            // Disposed last, once the socket is closed: it waits for the handlers, which must not keep the socket open
+            var processor = new TdsConnectionProcessor(_options, _authenticationHandler, _queryHandler, _logger, Guid.NewGuid().ToString("N"), client.Client);
+            await using var processorScope = processor.ConfigureAwait(false);
+            using var clientScope = client;
+            try
+            {
+                var endpoint = client.Client.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0);
+                TdsTcpKeepAlive.Configure(client.Client, _options.TcpKeepAliveTime, _logger);
+
+                // Streamed rows are sent as they come, as Kestrel does, instead of waiting for the client to acknowledge the previous ones
+                client.NoDelay = true;
+                using var stream = client.GetStream();
+                await processor.ProcessAsync(stream, stream, endpoint, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                // This runs on a fire-and-forget task, so an escaping exception would otherwise be unobserved.
+                _logger.LogDebug(ex, "TDS connection closed with exception");
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            // This runs on a fire-and-forget task, so an escaping exception would otherwise be unobserved.
-            _logger.LogDebug(ex, "TDS connection closed with exception");
+            Interlocked.Decrement(ref _connectionCount);
         }
     }
 }

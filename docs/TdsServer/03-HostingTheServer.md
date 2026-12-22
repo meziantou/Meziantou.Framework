@@ -157,8 +157,11 @@ builder.AddTdsServer(options =>
 | [ProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.ProgramName) | `Microsoft SQL Server` ([DefaultProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultProgramName)) | The program name the server reports to the clients when they log in, from 1 to 255 characters. |
 | [ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) | none | The callback called when an authenticated connection closes. See [Connection lifetime](#connection-lifetime). |
 | [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) | 30 seconds | How long a connection stays idle before the server checks that the client is still there; `null` to leave the sockets unchanged. See [Detect the clients that vanish](#detect-the-clients-that-vanish). |
+| [LoginTimeout](cref:Meziantou.Framework.Tds.TdsServerOptions.LoginTimeout) | 30 seconds ([DefaultLoginTimeout](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultLoginTimeout)) | How long a client has to log in once connected; `Timeout.InfiniteTimeSpan` for no limit. See [Limit the resources of the clients](#limit-the-resources-of-the-clients). |
+| [MaxConcurrentConnections](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxConcurrentConnections) | none | The number of connections the standalone server serves at once. In an ASP.NET Core application, use the limit of Kestrel. |
+| [MaxMarsSessions](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMarsSessions) | 100 ([DefaultMaxMarsSessions](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultMaxMarsSessions)) | The number of MARS sessions a connection can have open at once. |
 
-The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a client can make the server allocate, including before it logs in. A larger request closes the connection. Raise the limit when clients send large SQL batches or parameters.
+The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a request can make the server allocate, including before the client logs in. A larger request closes the connection. Raise the limit when clients send large SQL batches or parameters.
 
 Clients and tools read the server version to know which features the server supports, and some of them reject a server that reports an old version, so the server reports the version of SQL Server 2022 by default. Set [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) to mimic another version. The login response only contains the major, minor and build numbers, which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports `16.00.1000` for the default value. The [SQL Server Browser responder](10-ConnectingClients.md#connect-with-an-instance-name) advertises the four parts of the version.
 
@@ -224,6 +227,17 @@ The handler is called once for each connection whose authentication handler retu
 A client that loses power or network does not close its connection. The server uses TCP keep-alive to notice it: after [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) without traffic, the system sends a probe every second, and closes the connection after 10 probes without an answer. With the default of 30 seconds, an idle client that vanishes is detected after about 40 seconds. The operating system of the client answers the probes, so a connection is not closed because a query takes long.
 
 An outage longer than that closes the idle connections, which could otherwise survive it. Set a longer time, or `null` to leave the sockets unchanged. When the client has not acknowledged a response yet, the TCP retransmission timeout of the system applies instead.
+
+## Limit the resources of the clients
+
+A client that reaches the port can open connections without logging in, and a logged-in client can send requests that hold memory or handlers. The server bounds what each one can take:
+
+- **Login**: a client has [LoginTimeout](cref:Meziantou.Framework.Tds.TdsServerOptions.LoginTimeout), 30 seconds by default, from the moment the server accepts its connection until the login response, for the PRELOGIN exchange, the TLS handshake, the LOGIN7 message, the authentication handler and the SSPI exchange. Then the server cancels the token of the authentication handler and closes the connection, so a client that connects and sends nothing does not hold a connection. The token is also canceled when the client disconnects during the authentication.
+- **Connections**: set [MaxConcurrentConnections](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxConcurrentConnections) to bound the connections of the standalone server: it closes at once the connections beyond the limit. In an ASP.NET Core application, set `KestrelServerLimits.MaxConcurrentConnections` instead.
+- **Memory of a connection**: a request holds up to [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize). A MARS connection has one request per session, so it holds up to [MaxMarsSessions](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMarsSessions) times as much. The server closes the connection of a client that opens more sessions, or that sends more MARS packets than the window the server advertised.
+- **Canceled requests**: up to 8 canceled requests of a connection can be running. Beyond that, the server stops reading the connection until one of them completes. See [Concurrency](05-HandlingQueries.md#concurrency).
+
+The standalone server keeps accepting connections when accepting one fails, for instance when the process runs out of file descriptors, or when a client resets its connection before the server accepts it.
 
 ## Trimming and Native AOT
 

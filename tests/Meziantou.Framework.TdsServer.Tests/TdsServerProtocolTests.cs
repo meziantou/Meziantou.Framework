@@ -5590,6 +5590,407 @@ public sealed class TdsServerProtocolTests
         }
     }
 
+    [Fact]
+    public void ConnectionLimits_ValidateTheValues()
+    {
+        var options = new TdsServerOptions();
+        Assert.Equal(TimeSpan.FromSeconds(30), options.LoginTimeout);
+        Assert.Equal(TdsServerOptions.DefaultLoginTimeout, options.LoginTimeout);
+        Assert.Null(options.MaxConcurrentConnections);
+        Assert.Equal(TdsServerOptions.DefaultMaxMarsSessions, options.MaxMarsSessions);
+
+        foreach (var value in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.FromDays(30) })
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.LoginTimeout = value);
+        }
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentConnections = 0);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxMarsSessions = 0);
+
+        options.LoginTimeout = Timeout.InfiniteTimeSpan;
+        Assert.Equal(Timeout.InfiniteTimeSpan, options.LoginTimeout);
+        options.MaxConcurrentConnections = 1;
+        Assert.Equal(1, options.MaxConcurrentConnections);
+        options.MaxConcurrentConnections = null;
+        Assert.Null(options.MaxConcurrentConnections);
+        options.MaxMarsSessions = 1;
+        Assert.Equal(1, options.MaxMarsSessions);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RawClient_ClientThatDoesNotLogIn_IsDisconnectedAfterTheLoginTimeout(bool hosted, bool sendPreLogin)
+    {
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port);
+        var stream = client.GetStream();
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        if (sendPreLogin)
+        {
+            await stream.WriteAsync(RawTdsConnection.CreateTdsMessage(0x12, [0x01, 0x00, 0x06, 0x00, 0x01, 0xFF, 0x02]), cancellationTokenSource.Token);
+            _ = await RawTdsClient.ReadTdsMessageAsync(stream, cancellationTokenSource.Token);
+        }
+
+        // The client stalls: the server closes the connection
+        Assert.Equal(0, await ReadUntilClosedAsync(stream, cancellationTokenSource.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_SlowAuthenticationHandler_IsCanceledAfterTheLoginTimeout(bool hosted)
+    {
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { LoginTimeout = TimeSpan.FromMilliseconds(500) },
+            async (context, cancellationToken) =>
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    canceled.TrySetResult();
+                    throw;
+                }
+
+                return TdsAuthenticationResult.Success("master");
+            },
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        using var client = await RawTdsConnection.ConnectAsync(server.Port);
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RawClient_ClientThatDisconnectsDuringTheAuthentication_CancelsTheAuthenticationHandler(bool hosted, bool reset)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { LoginTimeout = Timeout.InfiniteTimeSpan },
+            async (context, cancellationToken) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    canceled.TrySetResult();
+                    throw;
+                }
+
+                return TdsAuthenticationResult.Success("master");
+            },
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        using (var client = await RawTdsConnection.ConnectAsync(server.Port))
+        {
+            await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            if (reset)
+            {
+                client.Reset();
+            }
+        }
+
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task RawClient_SlowAuthenticationHandler_TheClientLogsInAndSendsRequests()
+    {
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            async (context, cancellationToken) =>
+            {
+                // The server watches the connection while the handler runs, and stops when it returns
+                await Task.Delay(200, cancellationToken);
+                return TdsAuthenticationResult.Success("master");
+            },
+            (context, cancellationToken) => ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.NVarChar, context.CommandText!)));
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("first"));
+        Assert.True(ContainsUtf16((await client.ReadMessageAsync()).Payload, "first"));
+    }
+
+    [Fact]
+    public async Task TdsServer_MaxConcurrentConnections_ClosesTheConnectionsBeyondTheLimit()
+    {
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions { MaxConcurrentConnections = 1 },
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        using (var first = await RawTdsConnection.LoginAsync(server.Port))
+        {
+            using var second = new TcpClient();
+            await second.ConnectAsync(IPAddress.Loopback, server.Port);
+            using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            Assert.Equal(0, await ReadUntilClosedAsync(second.GetStream(), cancellationTokenSource.Token));
+
+            // The first connection still works
+            await first.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+            _ = await first.ReadMessageAsync();
+        }
+
+        // Once the first connection closes, the server accepts a new one
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            try
+            {
+                using var third = await RawTdsConnection.LoginAsync(server.Port);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or SocketException)
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TdsServer_ClientsThatResetTheirConnectionBeforeItIsAccepted_DoNotStopTheServer()
+    {
+        // On Windows, accepting a connection that the client reset while it was in the backlog fails
+        var logger = new CollectingLogger();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()),
+            logger);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var clients = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            while (stopwatch.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    socket.Connect(IPAddress.Loopback, server.Port);
+                    socket.LingerState = new LingerOption(enable: true, seconds: 0);
+                }
+                catch (SocketException)
+                {
+                }
+            }
+        })).ToArray();
+        await Task.WhenAll(clients);
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+        _ = await client.ReadMessageAsync();
+        Assert.DoesNotContain(logger.Entries, entry => entry.Contains("Failed to accept", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TdsServer_RetryDelay_GrowsUpToOneSecond()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(10), TdsServer.GetRetryDelay(1));
+        Assert.Equal(TimeSpan.FromMilliseconds(20), TdsServer.GetRetryDelay(2));
+        Assert.Equal(TimeSpan.FromMilliseconds(640), TdsServer.GetRetryDelay(7));
+        Assert.Equal(TimeSpan.FromSeconds(1), TdsServer.GetRetryDelay(8));
+        Assert.Equal(TimeSpan.FromSeconds(1), TdsServer.GetRetryDelay(int.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(false, new uint[] { 5 })]
+    [InlineData(false, new uint[] { 1, 1 })]
+    [InlineData(true, new uint[] { 5 })]
+    [InlineData(true, new uint[] { 1, 1 })]
+    public async Task RawClient_Mars_DataOutsideTheReceiveWindow_ClosesTheConnection(bool hosted, uint[] sequenceNumbers)
+    {
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars: true);
+        await client.SendSmpAsync(0x01, sessionId: 0, sequenceNumber: 0, window: 4);
+        foreach (var sequenceNumber in sequenceNumbers)
+        {
+            await client.SendSmpAsync(0x08, sessionId: 0, sequenceNumber, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1")));
+        }
+
+        // A packet the server accepted may be answered before the connection closes
+        _ = await Assert.ThrowsAnyAsync<IOException>(async () =>
+        {
+            while (true)
+            {
+                _ = await client.ReadSmpAsync();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_Mars_TooManySessions_ClosesTheConnection(bool hosted)
+    {
+        const byte Syn = 0x01, Fin = 0x04, Data = 0x08;
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions { MaxMarsSessions = 2 },
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.NVarChar, context.CommandText!)));
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars: true);
+        await client.SendSmpAsync(Syn, sessionId: 0, sequenceNumber: 0, window: 4);
+        await client.SendSmpAsync(Syn, sessionId: 1, sequenceNumber: 0, window: 4);
+
+        // A closed session leaves room for another one
+        await client.SendSmpAsync(Fin, sessionId: 0, sequenceNumber: 0, window: 4);
+        Assert.Equal(Fin, (await client.ReadSmpAsync()).Flags);
+        await client.SendSmpAsync(Syn, sessionId: 2, sequenceNumber: 0, window: 4);
+        await client.SendSmpAsync(Data, sessionId: 2, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("third")));
+        var response = await client.ReadSmpAsync();
+        Assert.Equal((Data, (ushort)2), (response.Flags, response.SessionId));
+        Assert.True(ContainsUtf16(response.Data, "third"));
+
+        await client.SendSmpAsync(Syn, sessionId: 3, sequenceNumber: 0, window: 4);
+        _ = await Assert.ThrowsAnyAsync<IOException>(async () =>
+        {
+            while (true)
+            {
+                _ = await client.ReadSmpAsync();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RawClient_Attention_TheRequestsThatIgnoreTheirCancellationAreLimited(bool hosted, bool mars)
+    {
+        using var started = new SemaphoreSlim(0);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            async (context, cancellationToken) =>
+            {
+                started.Release();
+
+                // The handler ignores its cancellation token
+                await release.Task;
+                return CreateScalarResultSet(TdsColumnType.NVarChar, context.CommandText!);
+            });
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars);
+        var sequenceNumber = 0u;
+        if (mars)
+        {
+            await client.SendSmpAsync(0x01, sessionId: 0, sequenceNumber: 0, window: 4);
+        }
+
+        try
+        {
+            for (var i = 0; i < TdsConnectionProcessor.MaxAbandonedRequests; i++)
+            {
+                await SendAsync(0x01, RawTdsConnection.CreateSqlBatch("canceled"));
+                Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
+
+                // The attention is acknowledged at once, while the handler keeps running
+                await SendAsync(0x06, []);
+                var acknowledgment = await ReadAsync();
+                Assert.Equal(0x0020, BinaryPrimitives.ReadUInt16LittleEndian(acknowledgment.AsSpan(1)));
+            }
+
+            // The connection does not read the next request until a canceled one completes
+            await SendAsync(0x01, RawTdsConnection.CreateSqlBatch("next"));
+            Assert.False(await started.WaitAsync(TimeSpan.FromMilliseconds(500)));
+
+            release.SetResult();
+            Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.True(ContainsUtf16(await ReadAsync(), "next"));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        async Task SendAsync(byte type, byte[] payload)
+        {
+            if (mars)
+            {
+                await client.SendSmpAsync(0x08, sessionId: 0, ++sequenceNumber, window: 4 + sequenceNumber, RawTdsConnection.CreateTdsMessage(type, payload));
+            }
+            else
+            {
+                await client.SendMessageAsync(type, payload);
+            }
+        }
+
+        async Task<byte[]> ReadAsync()
+        {
+            if (!mars)
+            {
+                return (await client.ReadMessageAsync()).Payload;
+            }
+
+            while (true)
+            {
+                var smp = await client.ReadSmpAsync();
+                if (smp.Flags is 0x08)
+                {
+                    return smp.Data[8..];
+                }
+            }
+        }
+    }
+
+    /// <summary>Reads until the server closes the connection, and returns the result of the last read, 0.</summary>
+    private static async Task<int> ReadUntilClosedAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[4096];
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, cancellationToken);
+                if (read is 0)
+                {
+                    return 0;
+                }
+            }
+        }
+        catch (IOException)
+        {
+            // A reset
+            return 0;
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(1)]
@@ -7113,6 +7514,8 @@ public sealed class TdsServerProtocolTests
             {
                 hostedOptions.AddTcpListener(0, IPAddress.Loopback);
                 hostedOptions.TcpKeepAliveTime = options.TcpKeepAliveTime;
+                hostedOptions.LoginTimeout = options.LoginTimeout;
+                hostedOptions.MaxMarsSessions = options.MaxMarsSessions;
             });
 
             var app = builder.Build();

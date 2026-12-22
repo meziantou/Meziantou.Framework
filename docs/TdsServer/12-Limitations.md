@@ -22,6 +22,8 @@ The library implements the protocol of SQL Server, not a database. This page lis
 - **Pooled connections are not reported when they are reused**: the server ignores the connection resets that clients request when they take a connection from their pool. See [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
 - **A handler that ignores its cancellation token** delays the rollback and the notification of a closed connection, and the graceful stop of an ASP.NET Core application.
 - [TdsServer.Dispose](cref:Meziantou.Framework.Tds.TdsServer.Dispose) does not wait for the handlers, nor for the connection closed handler.
+- **A connection stops reading when 8 of its canceled requests are still running**, until one of them completes: a handler that ignores its cancellation token can stall the connection of a client that cancels its requests. See [Limit the resources of the clients](03-HostingTheServer.md#limit-the-resources-of-the-clients).
+- **The standalone server has no limit on the number of connections by default.** Set [MaxConcurrentConnections](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxConcurrentConnections), or use the limits of Kestrel in an ASP.NET Core application.
 
 ## Authentication and encryption
 

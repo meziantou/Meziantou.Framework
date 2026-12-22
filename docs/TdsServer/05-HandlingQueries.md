@@ -210,7 +210,7 @@ To release the resources of a connection when it closes, see [Connection lifetim
 
 ## Concurrency
 
-A connection runs one request at a time: the handler is not called again for the same connection until it returns and its response is sent. The exception is a canceled request: the client can send the next one while the abandoned handler is still running. Different connections call the handler concurrently.
+A connection runs one request at a time: the handler is not called again for the same connection until it returns and its response is sent. The exception is a canceled request: the client can send the next one while the abandoned handler is still running. Up to 8 canceled requests of a connection can be running: beyond that, the connection still acknowledges the cancellation at once, but does not read the next request until one of them completes. Different connections call the handler concurrently.
 
 A connection with Multiple Active Result Sets (`MultipleActiveResultSets=True`) is the exception: the client opens several sessions on the connection, one per open `SqlDataReader`, and each session runs its requests independently of the others. The handler can then be called concurrently for the same connection, and a slow request does not hold up the requests of the other sessions. The server sends the rows of a session as fast as the client reads them, so a reader the client leaves open does not block the other readers.
 

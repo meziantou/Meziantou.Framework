@@ -34,14 +34,19 @@ internal sealed class TdsSmpConnection : IDisposable
     private readonly Lock _sessionsLock = new();
     private readonly Dictionary<ushort, Session> _sessions = [];
 
+    /// <summary>The tasks of the sessions that did not complete yet, accessed under <see cref="_sessionsLock"/>.</summary>
+    private readonly HashSet<Task> _sessionTasks = [];
+    private readonly int _maxSessions;
+
     /// <summary>Cancels the packets being written. A session shares the connection, so it can only cancel its own waits.</summary>
     private CancellationToken _connectionCancellationToken;
 
-    public TdsSmpConnection(Stream input, Stream output, ILogger logger, Func<Stream, CancellationToken, Task> sessionHandler)
+    public TdsSmpConnection(Stream input, Stream output, ILogger logger, int maxSessions, Func<Stream, CancellationToken, Task> sessionHandler)
     {
         _input = input;
         _output = output;
         _logger = logger;
+        _maxSessions = maxSessions;
         _sessionHandler = sessionHandler;
     }
 
@@ -84,7 +89,6 @@ internal sealed class TdsSmpConnection : IDisposable
     {
         var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _connectionCancellationToken = sessionsCancellation.Token;
-        var sessionTasks = new List<Task>();
         var header = new byte[HeaderLength];
         try
         {
@@ -98,6 +102,7 @@ internal sealed class TdsSmpConnection : IDisposable
                 var flags = (SmpFlags)header[1];
                 var sessionId = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2, 2));
                 var length = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4, 4));
+                var sequenceNumber = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8, 4));
                 var window = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12, 4));
                 if (length < HeaderLength || length - HeaderLength > MaxDataLength || (flags != SmpFlags.Data && length != HeaderLength))
                 {
@@ -110,21 +115,29 @@ internal sealed class TdsSmpConnection : IDisposable
                         var newSession = new Session(this, sessionId, window);
                         lock (_sessionsLock)
                         {
+                            // Each session buffers its requests: the limit bounds the memory of the connection
+                            if (_sessions.Count >= _maxSessions)
+                            {
+                                throw new InvalidDataException($"The client opened more than {_maxSessions} MARS sessions.");
+                            }
+
                             if (!_sessions.TryAdd(sessionId, newSession))
                             {
                                 throw new InvalidDataException($"The SMP session {sessionId} is already open.");
                             }
                         }
 
-                        sessionTasks.Add(RunSessionAsync(newSession, sessionsCancellation.Token));
+                        TrackSessionTask(RunSessionAsync(newSession, sessionsCancellation.Token));
                         break;
 
                     case SmpFlags.Data:
+                        // Data for a session this side already closed was in flight when it closed: drop it
+                        var dataSession = GetSession(sessionId);
+                        dataSession?.OnDataSequenceNumber(sequenceNumber);
+
                         var data = new byte[length - HeaderLength];
                         await _input.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-
-                        // Data for a session this side already closed was in flight when it closed: drop it
-                        GetSession(sessionId)?.OnDataReceived(data, window);
+                        dataSession?.OnDataReceived(data, window);
                         break;
 
                     case SmpFlags.Ack:
@@ -162,20 +175,43 @@ internal sealed class TdsSmpConnection : IDisposable
             }
 
             await sessionsCancellation.CancelAsync().ConfigureAwait(false);
-            foreach (var sessionTask in sessionTasks)
+            Task[] sessionTasks;
+            lock (_sessionsLock)
             {
-                try
-                {
-                    await sessionTask.ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "MARS session closed with exception");
-                }
+                sessionTasks = [.. _sessionTasks];
             }
+
+            // TrackSessionTask logs their exceptions
+            await Task.WhenAll(sessionTasks).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
             sessionsCancellation.Dispose();
         }
+    }
+
+    /// <summary>Keeps the task of a session until it completes, so the connection waits for it when it closes.</summary>
+    private void TrackSessionTask(Task task)
+    {
+        lock (_sessionsLock)
+        {
+            _sessionTasks.Add(task);
+        }
+
+        _ = task.ContinueWith(
+            completedTask =>
+            {
+                if (completedTask.Exception is { } exception)
+                {
+                    _logger.LogDebug(exception, "MARS session closed with exception");
+                }
+
+                lock (_sessionsLock)
+                {
+                    _sessionTasks.Remove(completedTask);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private Session? GetSession(ushort sessionId)
@@ -330,6 +366,7 @@ internal sealed class TdsSmpConnection : IDisposable
         private uint _peerWindow;
         private uint _consumedPacketCount;
         private uint _advertisedWindow = InitialWindow;
+        private uint? _lastReceivedSequenceNumber;
         private bool _isClosedByPeer;
         private TaskCompletionSource? _windowChanged;
 
@@ -351,6 +388,29 @@ internal sealed class TdsSmpConnection : IDisposable
 
         /// <summary>Gets or sets a value indicating whether the FIN packet was sent. Accessed under the write lock of the connection.</summary>
         public bool IsFinSent { get; set; }
+
+        /// <summary>
+        /// Checks the sequence number of a DATA packet: it must follow the previous one, and must not exceed the window the
+        /// server advertised. The session buffers the packets until it reads them, so a client that ignores the window
+        /// would make the server buffer as much as it sends.
+        /// </summary>
+        public void OnDataSequenceNumber(uint sequenceNumber)
+        {
+            lock (_lock)
+            {
+                if (_lastReceivedSequenceNumber is { } last && sequenceNumber <= last)
+                {
+                    throw new InvalidDataException($"The SMP DATA packet {sequenceNumber} of session {Id} does not follow the packet {last}.");
+                }
+
+                if (sequenceNumber > _advertisedWindow)
+                {
+                    throw new InvalidDataException($"The SMP DATA packet {sequenceNumber} of session {Id} exceeds the receive window {_advertisedWindow}.");
+                }
+
+                _lastReceivedSequenceNumber = sequenceNumber;
+            }
+        }
 
         public void OnDataReceived(byte[] data, uint peerWindow)
         {

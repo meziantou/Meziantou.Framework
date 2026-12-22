@@ -1,6 +1,8 @@
 using Meziantou.Framework.Yaml.Events;
+using Meziantou.Framework.Yaml.Nodes;
 using TagDirective = Meziantou.Framework.Yaml.Tokens.TagDirective;
 using VersionDirective = Meziantou.Framework.Yaml.Tokens.VersionDirective;
+using YamlStream = Meziantou.Framework.Yaml.Nodes.YamlStream;
 
 namespace Meziantou.Framework.Yaml.Tests;
 public sealed class EmitterEdgeCaseTests
@@ -114,6 +116,49 @@ public sealed class EmitterEdgeCaseTests
         Assert.Contains("\\\"", yaml);
         Assert.Contains("\\\\", yaml);
         Assert.Contains("\\n", yaml);
+    }
+
+    [Theory]
+    [InlineData("é € 日本 🚀")]
+    [InlineData("é")]
+    [InlineData("line €\nline 🚀\n")]
+    public void Emit_NonUnicodeEncoding_KeepsEveryCharacter(string text)
+    {
+        foreach (var encoding in new[] { Encoding.Latin1, Encoding.ASCII, Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback) })
+        {
+            foreach (var style in new[] { ScalarStyle.Any, ScalarStyle.Plain, ScalarStyle.SingleQuoted, ScalarStyle.DoubleQuoted, ScalarStyle.Literal, ScalarStyle.Folded })
+            {
+                var stream = new YamlStream { new YamlStreamDocument { Contents = new YamlMapping { { new YamlValue("ключ"), new YamlValue(text) { Style = style } } } } };
+                var output = new MemoryStream();
+                using (var writer = new StreamWriter(output, encoding, leaveOpen: true))
+                {
+                    stream.WriteTo(writer);
+                }
+
+                var yaml = encoding.GetString(output.ToArray());
+                var mapping = (YamlMapping)YamlStream.Load(new StringReader(yaml))[0].Contents!;
+                Assert.Equal(text, ((YamlValue)mapping["ключ"]!).Value);
+            }
+        }
+    }
+
+    [Fact]
+    public void Emit_NonUnicodeEncoding_EscapesTheCharactersThatAreNotAscii()
+    {
+        var output = new MemoryStream();
+        using (var writer = new StreamWriter(output, Encoding.Latin1, leaveOpen: true) { NewLine = "\n" })
+        {
+            YamlStream.Load(new StringReader("a: \"é € 日本 🚀\"\n")).WriteTo(writer);
+        }
+
+        Assert.Equal("a: \"\\xE9 \\u20AC \\u65E5\\u672C \\U0001F680\"\n", Encoding.ASCII.GetString(output.ToArray()));
+    }
+
+    [Fact]
+    public void Emit_NonUnicodeEncoding_AnchorThatCannotBeEncoded_Throws()
+    {
+        using var writer = new StreamWriter(new MemoryStream(), Encoding.Latin1);
+        Assert.Throws<YamlException>(() => new YamlValue("a") { Anchor = "日本" }.WriteTo(writer));
     }
 
     [Fact]

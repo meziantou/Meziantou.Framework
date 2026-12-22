@@ -270,6 +270,12 @@ public partial class Emitter : IEmitter
 
     private void AnalyzeAnchor(string? anchor, bool isAlias)
     {
+        // A name has no escape: a character that the encoding does not support would give the same name to several anchors
+        if (anchor is not null && !_isUnicode && !IsEncodable(anchor))
+        {
+            throw new YamlException($"The anchor '{anchor}' cannot be written: the encoding of the output does not support all its characters.");
+        }
+
         _anchorData.Anchor = anchor;
         _anchorData.IsAlias = isAlias;
     }
@@ -404,16 +410,7 @@ public partial class Emitter : IEmitter
         // special characters that would require special encoding
         if (!_isUnicode)
         {
-            try
-            {
-                var encodedBytes = _output.Encoding.GetBytes(value);
-                var decodedString = _output.Encoding.GetString(encodedBytes, 0, encodedBytes.Length);
-                special_characters = decodedString != value;
-            }
-            catch (EncoderFallbackException)
-            {
-                special_characters = true;
-            }
+            special_characters = !IsEncodable(value);
         }
 
         if (!_analyzesEveryCharacter)
@@ -703,6 +700,22 @@ public partial class Emitter : IEmitter
         if (block_indicators)
         {
             _scalarData.IsBlockPlainAllowed = false;
+        }
+    }
+
+    // Whether the encoding of the output, which is not a Unicode encoding, keeps every character of the text
+    private bool IsEncodable(string text)
+    {
+        if (Ascii.IsValid(text))
+            return true;
+
+        try
+        {
+            return _output.Encoding.GetString(_output.Encoding.GetBytes(text)) == text;
+        }
+        catch (EncoderFallbackException)
+        {
+            return false;
         }
     }
 
@@ -1489,8 +1502,8 @@ public partial class Emitter : IEmitter
         {
             char character = value[index];
 
-
-            if (!IsPrintable(character) || IsBreak(character) || character is '"' or '\\' or '\uFEFF')
+            // An encoding that is not a Unicode encoding may not support a character that is not ASCII, which is then escaped
+            if (!IsPrintable(character) || IsBreak(character) || character is '"' or '\\' or '\uFEFF' || (!_isUnicode && !char.IsAscii(character)))
             {
                 Write('\\');
 
@@ -1849,7 +1862,16 @@ public partial class Emitter : IEmitter
             }
             if (string.IsNullOrEmpty(_scalarData.Value) && !IsEmptyPlainScalarAllowed())
             {
-                style = ScalarStyle.SingleQuoted;
+                // A null without text, such as the item of "- a\n-", keeps its value when its sequence changes to the flow
+                // style. A scalar whose style is not set, such as one created from an empty string, is a string.
+                if (scalar.Style is ScalarStyle.Plain && scalar.IsPlainImplicit && _flowLevel != 0 && !_isSimpleKeyContext)
+                {
+                    _scalarData.Value = "null";
+                }
+                else
+                {
+                    style = ScalarStyle.SingleQuoted;
+                }
             }
             if (noTag && !scalar.IsPlainImplicit)
             {

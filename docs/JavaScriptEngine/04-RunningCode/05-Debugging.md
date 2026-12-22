@@ -92,6 +92,7 @@ The callbacks are called on the thread of the engine, and the script waits until
 
 - The callback can use the engine: read the properties of objects, call functions, run code in the realm of the event. The code it runs raises no event.
 - The time and the allocations of the callback, and the code it runs, do not count in the limits of the script. A pause never exceeds the [Timeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Timeout). The [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken) still stops the script once the callback returns.
+- The code that the callback runs has the limits of a new entry. When it exceeds one and the callback catches the [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), the script continues.
 - An exception thrown by the callback is thrown at the statement. To stop the script, throw a [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException): the script cannot catch it.
 
 ## Write your own debugger

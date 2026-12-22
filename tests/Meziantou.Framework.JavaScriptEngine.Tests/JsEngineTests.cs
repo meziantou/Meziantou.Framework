@@ -3114,6 +3114,105 @@ public sealed class JsEngineTests
         }
     }
 
+    // Each iteration of the loops raises an event: the events do not postpone the checks of the limits
+    [Theory]
+    [InlineData("{ let s = 0; while (true) { s++ } }")]
+    [InlineData("function f() { let s = 0; s++; } while (true) { f(); }")]
+    public void Debugger_DoesNotPreventTheLimitsFromStoppingTheScript(string code)
+    {
+        // The debugger bounds the test when a limit does not stop the script
+        static JsDebugger CreateDebugger()
+        {
+            var stopwatch = Stopwatch.StartNew();
+            return new DelegateDebugger(_ =>
+            {
+                if (stopwatch.Elapsed > TimeSpan.FromMinutes(1))
+                    throw new InvalidOperationException("The limits did not stop the script");
+            });
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(50), Debugger = CreateDebugger() }))
+        {
+            var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        }
+
+        using (var engine = new JsEngine(new JsEngineOptions { Debugger = CreateDebugger() }))
+        {
+            var realm = engine.CreateRealm();
+            var exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var scope = engine.EnterExecutionScope(new JsExecutionLimits { Timeout = TimeSpan.FromMilliseconds(50) });
+                realm.Execute(code);
+            });
+            Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+            exception = Assert.Throws<JsTerminationException>(() =>
+            {
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                using var scope = engine.EnterExecutionScope(new JsExecutionLimits { CancellationToken = cancellation.Token });
+                realm.Execute(code);
+            });
+            Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        }
+    }
+
+    [Fact]
+    public void Debugger_CancellationDuringACallbackKeepsTheDebugger()
+    {
+        var count = 0;
+        using var cancellation = new CancellationTokenSource();
+        using var engine = new JsEngine(new JsEngineOptions { CancellationToken = cancellation.Token, Debugger = new DelegateDebugger(_ => count++) });
+        var realm = engine.CreateRealm();
+        DefineCancel(realm, cancellation);
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("1; cancel(); 2; 3;"));
+        Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
+        Assert.Equal(2, count);
+
+        // The debugger is still called once a new token replaces the canceled one
+        engine.Options.CancellationToken = CancellationToken.None;
+        Assert.Equal(5, realm.Execute("4; 5").AsNumber());
+        Assert.Equal(4, count);
+    }
+
+    [Fact]
+    public void Debugger_TerminationOfTheCodeOfACallback()
+    {
+        // The code run by the callback exceeds its limit, and the callback handles it: the script continues
+        var reasons = new List<JsTerminationReason>();
+        var debugger = new DelegateDebugger(e => reasons.Add(Assert.Throws<JsTerminationException>(() => e.Realm.Execute("while (true) { }")).Reason));
+        using (var engine = new JsEngine(new JsEngineOptions { MaxStatements = 100, Debugger = debugger }))
+        {
+            Assert.Equal(10, engine.CreateRealm().Execute("let s = 0; for (let i = 0; i < 10; i++) s++; s").AsNumber());
+            Assert.HasCount(13, reasons);
+            Assert.True(reasons.TrueForAll(reason => reason == JsTerminationReason.StatementLimit));
+        }
+
+        // The debugger stops the script: a host function that catches the termination cannot let the script continue
+        using (var engine = new JsEngine(new JsEngineOptions { Debugger = new DelegateDebugger(e => { if (e.Location.Line == 2) throw new JsTerminationException(JsTerminationReason.Canceled, "Stopped by the debugger"); }) }))
+        {
+            var realm = engine.CreateRealm();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("tryCall", realm.CreateFunction("tryCall", 1, (_, arguments) =>
+                {
+                    try
+                    {
+                        return engine.Call(arguments[0], JsValue.Undefined);
+                    }
+                    catch (JsTerminationException)
+                    {
+                        return JsValue.Undefined;
+                    }
+                }));
+            }
+
+            var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("var x = 0; tryCall(() => {\n1;\n}); x = 1;"));
+            Assert.Equal("Stopped by the debugger", exception.Message);
+            Assert.Equal(0, realm.Execute("x").AsNumber());
+        }
+    }
+
     [Fact]
     public void Debugger_AsyncAndGeneratorStatementsRaiseEventsWhenTheyRun()
     {

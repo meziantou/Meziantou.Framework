@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.BZip2;
+using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression;
 
@@ -10,6 +11,17 @@ namespace Meziantou.Framework.Compression;
 /// block and of each stream, and throws an <see cref="InvalidDataException"/> for invalid data. The compression produces
 /// the data of <c>bzip2</c>, which ends when the stream is disposed.
 /// </summary>
+/// <remarks>
+/// <para>
+/// As <c>bzip2</c>, the decompression ignores the data after the last stream, such as padding, but it throws an
+/// <see cref="InvalidDataException"/> when they are another stream that is truncated, or whose header is damaged. A read returns
+/// the data that are already decompressed, without waiting for more data.
+/// </para>
+/// <para>
+/// When a write fails or is canceled, the compressed data miss a part of the input: the next writes throw an
+/// <see cref="IOException"/>, and disposing the stream does not write the end of the data, so that they do not look valid.
+/// </para>
+/// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Compression.Tests/BZip2StreamTests.cs" ref:region="BZip2Stream_RoundTrip" ref:dedent="true">
 /// var data = "Hello, bzip2! Hello, bzip2!"u8.ToArray();
@@ -29,10 +41,16 @@ namespace Meziantou.Framework.Compression;
 /// </example>
 public sealed class BZip2Stream : Stream
 {
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The inner stream disposes it")]
+    // The data of a write are compressed in slices, so that the compressed data of a large write are not all in memory
+    private const int WriteSliceLength = 1 << 18;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed unless the stream stays open")]
     private readonly Stream _stream;
-    private readonly Stream _inner;
-    private readonly CompressionMode _mode;
+    private readonly bool _leaveOpen;
+    private readonly BZip2DecoderStream? _decoder;
+    private readonly BZip2EncoderStream? _encoder;
+    private readonly PendingWriteStream? _output;
+    private Exception? _writeFailure;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="BZip2Stream"/> class to compress or decompress a stream.</summary>
@@ -44,21 +62,22 @@ public sealed class BZip2Stream : Stream
         ArgumentNullException.ThrowIfNull(stream);
 
         _stream = stream;
-        _mode = mode;
+        _leaveOpen = leaveOpen;
         switch (mode)
         {
             case CompressionMode.Decompress:
                 if (!stream.CanRead)
                     throw new ArgumentException("The stream is not readable.", nameof(stream));
 
-                _inner = new BZip2DecoderStream(stream, leaveOpen);
+                _decoder = new BZip2DecoderStream(stream, leaveOpen: true);
                 break;
 
             case CompressionMode.Compress:
                 if (!stream.CanWrite)
                     throw new ArgumentException("The stream is not writable.", nameof(stream));
 
-                _inner = new BZip2EncoderStream(stream, 9, leaveOpen);
+                _output = new PendingWriteStream();
+                _encoder = new BZip2EncoderStream(_output, 9, leaveOpen: true);
                 break;
 
             default:
@@ -90,18 +109,19 @@ public sealed class BZip2Stream : Stream
             throw new ArgumentException("The stream is not writable.", nameof(stream));
 
         _stream = stream;
-        _mode = CompressionMode.Compress;
-        _inner = new BZip2EncoderStream(stream, options.BlockSize, leaveOpen);
+        _leaveOpen = leaveOpen;
+        _output = new PendingWriteStream();
+        _encoder = new BZip2EncoderStream(_output, options.BlockSize, leaveOpen: true, maxDegreeOfParallelism: options.MaxDegreeOfParallelism);
     }
 
     /// <summary>Gets the stream the compressed data are read from or written to.</summary>
     public Stream BaseStream => _stream;
 
     /// <inheritdoc />
-    public override bool CanRead => !_disposed && _mode is CompressionMode.Decompress;
+    public override bool CanRead => !_disposed && _decoder is not null;
 
     /// <inheritdoc />
-    public override bool CanWrite => !_disposed && _mode is CompressionMode.Compress;
+    public override bool CanWrite => !_disposed && _encoder is not null;
 
     /// <inheritdoc />
     public override bool CanSeek => false;
@@ -124,18 +144,10 @@ public sealed class BZip2Stream : Stream
     }
 
     /// <inheritdoc />
-    public override int Read(Span<byte> buffer)
-    {
-        EnsureMode(CompressionMode.Decompress);
-        return _inner.Read(buffer);
-    }
+    public override int Read(Span<byte> buffer) => EnsureDecoder().Read(buffer);
 
     /// <inheritdoc />
-    public override int ReadByte()
-    {
-        EnsureMode(CompressionMode.Decompress);
-        return _inner.ReadByte();
-    }
+    public override int ReadByte() => EnsureDecoder().ReadByte();
 
     /// <inheritdoc />
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -145,11 +157,7 @@ public sealed class BZip2Stream : Stream
     }
 
     /// <inheritdoc />
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-    {
-        EnsureMode(CompressionMode.Decompress);
-        return _inner.ReadAsync(buffer, cancellationToken);
-    }
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => EnsureDecoder().ReadAsync(buffer, cancellationToken);
 
     /// <inheritdoc />
     public override void Write(byte[] buffer, int offset, int count)
@@ -161,16 +169,26 @@ public sealed class BZip2Stream : Stream
     /// <inheritdoc />
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        EnsureMode(CompressionMode.Compress);
-        _inner.Write(buffer);
+        var encoder = EnsureEncoder();
+        try
+        {
+            while (!buffer.IsEmpty)
+            {
+                var length = Math.Min(buffer.Length, WriteSliceLength);
+                encoder.Write(buffer[..length]);
+                _output!.CopyPendingTo(_stream);
+                buffer = buffer[length..];
+            }
+        }
+        catch (Exception ex)
+        {
+            _writeFailure = ex;
+            throw;
+        }
     }
 
     /// <inheritdoc />
-    public override void WriteByte(byte value)
-    {
-        EnsureMode(CompressionMode.Compress);
-        _inner.WriteByte(value);
-    }
+    public override void WriteByte(byte value) => Write([value]);
 
     /// <inheritdoc />
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -180,16 +198,75 @@ public sealed class BZip2Stream : Stream
     }
 
     /// <inheritdoc />
-    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        EnsureMode(CompressionMode.Compress);
-        return _inner.WriteAsync(buffer, cancellationToken);
+        var encoder = EnsureEncoder();
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            while (!buffer.IsEmpty)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var length = Math.Min(buffer.Length, WriteSliceLength);
+                encoder.Write(buffer.Span[..length]);
+                await _output!.CopyPendingToAsync(_stream, cancellationToken).ConfigureAwait(false);
+                buffer = buffer[length..];
+            }
+        }
+        catch (Exception ex)
+        {
+            _writeFailure = ex;
+            throw;
+        }
     }
 
-    /// <summary>Does nothing: a bzip2 block is written when it is full, or when the stream is disposed.</summary>
+    /// <summary>
+    /// Writes the blocks that are full to the base stream, and flushes it. The other data are written when their block is full,
+    /// or when the stream is disposed: flushing the stream does not change the compressed data.
+    /// </summary>
     public override void Flush()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_encoder is null)
+            return;
+
+        var encoder = EnsureEncoder();
+        try
+        {
+            encoder.Flush();
+            _output!.CopyPendingTo(_stream);
+        }
+        catch (Exception ex)
+        {
+            _writeFailure = ex;
+            throw;
+        }
+
+        _stream.Flush();
+    }
+
+    /// <inheritdoc cref="Flush" />
+    /// <param name="cancellationToken">The token to cancel the operation.</param>
+    public override async Task FlushAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_encoder is null)
+            return;
+
+        var encoder = EnsureEncoder();
+        try
+        {
+            encoder.Flush();
+            await _output!.CopyPendingToAsync(_stream, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _writeFailure = ex;
+            throw;
+        }
+
+        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -204,16 +281,74 @@ public sealed class BZip2Stream : Stream
         if (disposing && !_disposed)
         {
             _disposed = true;
-            _inner.Dispose();
+            try
+            {
+                // The encoder writes the end of the data to the pending output
+                _decoder?.Dispose();
+                _encoder?.Dispose();
+                if (_encoder is not null && _writeFailure is null)
+                {
+                    _output!.CopyPendingTo(_stream);
+                    _stream.Flush();
+                }
+            }
+            finally
+            {
+                _output?.Dispose();
+                if (!_leaveOpen)
+                {
+                    _stream.Dispose();
+                }
+            }
         }
 
         base.Dispose(disposing);
     }
 
-    private void EnsureMode(CompressionMode mode)
+    /// <inheritdoc />
+    public override async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            try
+            {
+                _decoder?.Dispose();
+                _encoder?.Dispose();
+                if (_encoder is not null && _writeFailure is null)
+                {
+                    await _output!.CopyPendingToAsync(_stream, CancellationToken.None).ConfigureAwait(false);
+                    await _stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _output?.Dispose();
+                if (!_leaveOpen)
+                {
+                    await _stream.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+
+        await base.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private BZip2DecoderStream EnsureDecoder()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_mode != mode)
-            throw new NotSupportedException(mode is CompressionMode.Decompress ? "The stream compresses data: it cannot be read." : "The stream decompresses data: it cannot be written.");
+        return _decoder ?? throw new NotSupportedException("The stream compresses data: it cannot be read.");
+    }
+
+    private BZip2EncoderStream EnsureEncoder()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_encoder is null)
+            throw new NotSupportedException("The stream decompresses data: it cannot be written.");
+
+        if (_writeFailure is not null)
+            throw new IOException("A previous write to the stream failed: the compressed data are incomplete.", _writeFailure);
+
+        return _encoder;
     }
 }

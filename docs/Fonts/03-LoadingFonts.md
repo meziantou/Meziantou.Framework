@@ -14,10 +14,15 @@ description: Load fonts from files, streams and memory, PostScript Type 1 fonts 
 | `FontLoader.LoadAsync(Stream, environment, useEmbeddedBitmaps, cancellationToken)` | A stream, asynchronously |
 | `FontLoader.LoadType1(ReadOnlySpan<byte>, metrics, environment)` | A PostScript Type 1 font, with the metrics of its AFM file |
 
-The result is an array of [FontFace](cref:Meziantou.Framework.Fonts.FontFace): one for a font, one per font of a collection. The faces of a collection share the bytes of the file.
+The result is an array of [FontFace](cref:Meziantou.Framework.Fonts.FontFace): one for a font, one per font of a collection. The faces of a collection share the bytes of the file, and what is read from the tables they have in common.
 
 - What every use of the font needs is validated when it is loaded: the table directory, the required tables, their headers, the sizes of the metrics tables and the structure of the character map. The data of a glyph is validated when the glyph is decoded.
+- The character map is a Unicode one, the one of a symbol font (its characters are found at their code and at U+F000 plus their code), or a Macintosh Roman one. A font that has none of them loads, and maps no character: its glyphs are only reached by their identifiers.
+- A WOFF file whose header does not agree with its content (its length, the size of the font it holds) is an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException), as the WOFF recommendation requires.
+- A malformed table the text can be drawn without does not prevent the font from loading. The font is used without its kerning, its colors (`COLR`, `CPAL`) or its variations (`fvar`, `gvar`), and with the names that can still be read (`name`).
 - `useEmbeddedBitmaps` makes the one-bit bitmaps of the font (`EBLC` and `EBDT`), made for screens of low resolution, replace its outlines at the sizes they are made for. It is off by default, so that the rendering of a text does not change with the tables a font happens to have.
+
+The browser (WebAssembly) cannot read WOFF2 files: loading one there throws a `PlatformNotSupportedException`. Use a TrueType, OpenType or WOFF file.
 
 ## PostScript Type 1 fonts
 
@@ -48,7 +53,7 @@ Assert.Equal(-50, kerned.GetLegacyKerning(glyph, kerned.MapCodePoint('O')));
 ```
 <!-- endref -->
 
-Multiple master fonts, CID-keyed fonts and stroked fonts (`PaintType 2`) are [UnsupportedFontFeatureException](cref:Meziantou.Framework.Fonts.UnsupportedFontFeatureException). Every charstring is run when the font is loaded: a malformed one fails the loading with an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) that names the glyph.
+Multiple master fonts, CID-keyed fonts and stroked fonts (`PaintType 2`) are [UnsupportedFontFeatureException](cref:Meziantou.Framework.Fonts.UnsupportedFontFeatureException). Every charstring is run when the font is loaded: a malformed one gives an empty glyph, which keeps its advance width. When none of the charstrings can be read, the loading fails with an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) that names the first glyph.
 
 ## WOFF metadata and private data
 
@@ -89,10 +94,10 @@ A font is untrusted input, like an image: its composite glyphs can refer to each
 | [FontResourceLimits](cref:Meziantou.Framework.Fonts.FontResourceLimits) | Default | What it bounds |
 | --- | --- | --- |
 | [MaxEncodedBytes](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxEncodedBytes) | 256 MiB | The bytes read from a font file |
-| [MaxFontBytes](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxFontBytes) | 256 MiB | The bytes a font keeps in memory, checked before a WOFF or WOFF2 file is expanded |
-| [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity) | 1,000,000 | The elementary operations (outline points, components, charstring operators, instructions, the records a lookup of a bitmap glyph searches, the regions of the deltas of a color glyph) to produce one glyph, also when the charstrings of a Type 1 font are converted (the whole font: this limit plus 64 per byte of the file, as for the glyphs of the subset of an instance) |
+| [MaxFontBytes](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxFontBytes) | 256 MiB | The bytes a font keeps in memory, checked before a WOFF or WOFF2 file is expanded. The tables that the faces of a collection read are bounded too, by twice the length of the collection plus 64 KiB: only a collection whose tables overlap reads more |
+| [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity) | 1,000,000 | The elementary operations (outline points, components, charstring operators, instructions, the values the instructions push, the strikes and the records a lookup of a bitmap glyph searches, its pixels, the color stops and the regions of the deltas of a color glyph) to produce one glyph, also when the charstrings of a Type 1 font are converted (the whole font: this limit plus 64 per byte of the file, as for the glyphs of the subset of an instance) |
 | [MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs) | 1,000,000 | The glyphs of a shaped text |
-| [MaxCollectionFaces](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxCollectionFaces) | 1,024 | The faces of a font collection (`.ttc`, `.otc`), checked before they are read: each face is read when the collection is loaded |
+| [MaxCollectionFaces](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxCollectionFaces) | 1,024 | The faces of a font collection (`.ttc`, `.otc`), checked before they are read, and before a WOFF2 file is expanded: each face is read when the collection is loaded |
 
 The limit of the temporary buffers is the `maxLiveAllocationBytes` of the environment. Lower the limits when you accept fonts from users.
 

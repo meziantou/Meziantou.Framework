@@ -30,6 +30,9 @@ internal sealed class CblcTable
     // A component of a component of ...: a font cannot nest its glyphs deeper than that
     private const int MaxCompositeDepth = 8;
 
+    // The pixels of a row that cost an operation of the budget of a glyph, as those of the encoded images do.
+    private const int PixelsPerOperation = 16;
+
     private readonly int _sizeCount;
     private readonly uint _dataTag;
 
@@ -66,16 +69,17 @@ internal sealed class CblcTable
     /// </param>
     /// <param name="isMonochromeTable">Whether the tables are <c>EBLC</c> and <c>EBDT</c> (or <c>bloc</c> and <c>bdat</c>).</param>
     /// <param name="glyph">The image.</param>
-    /// <param name="budget">The budget of the lookup: each record of an index subtable and each glyph of a list of an index subtable that is searched costs one operation.</param>
+    /// <param name="budget">The budget of the lookup: each strike, each record of an index subtable and each glyph of a list of an index subtable that is searched costs one operation.</param>
     /// <returns><see langword="false"/> when no such strike has an image for the glyph.</returns>
     public bool TryGetGlyph(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int dataOffset, int glyphId, double size, bool isExactSize, bool isMonochromeTable, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         glyph = default;
+        if (isExactSize && (size is < 1 or > 255 || size != Math.Floor(size)))
+            return false;
+
+        budget.Charge(_sizeCount);
         if (isExactSize)
         {
-            if (size is < 1 or > 255 || size != Math.Floor(size))
-                return false;
-
             // The first strike for this size, horizontally and vertically, that has the glyph.
             for (var i = 0; i < _sizeCount; i++)
             {
@@ -162,7 +166,7 @@ internal sealed class CblcTable
     /// <param name="data">The data table.</param>
     /// <param name="glyph">The glyph, from <see cref="TryGetGlyph"/>.</param>
     /// <param name="pixels">The pixels of the box of the glyph, row by row from the top.</param>
-    /// <param name="budget">The budget of the glyph: a row of pixels, a component, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
+    /// <param name="budget">The budget of the glyph: a component, a row of pixels and each 16 pixels of it, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
     public void Decode(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, in BitmapGlyph glyph, Span<byte> pixels, ref GlyphBudget budget)
         => Draw(locations, data, glyph.Strike, glyph.GlyphId, pixels, coverage: default, glyph.Width, glyph.Height, 0, 0, 0, ref budget);
 
@@ -174,7 +178,7 @@ internal sealed class CblcTable
     /// <param name="data">The data table.</param>
     /// <param name="glyph">The glyph, from <see cref="TryGetGlyph"/>.</param>
     /// <param name="coverage">The coverage of the pixels of the box of the glyph, row by row from the top.</param>
-    /// <param name="budget">The budget of the glyph: a row of pixels, a component, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
+    /// <param name="budget">The budget of the glyph: a component, a row of pixels and each 16 pixels of it, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
     public void DecodeCoverage(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, in BitmapGlyph glyph, Span<double> coverage, ref GlyphBudget budget)
         => Draw(locations, data, glyph.Strike, glyph.GlyphId, pixels: default, coverage, glyph.Width, glyph.Height, 0, 0, 0, ref budget);
 
@@ -214,19 +218,22 @@ internal sealed class CblcTable
         var depth = image.BitDepth;
         var rowBits = GetRowBits(image.Width, depth, image.IsByteAligned);
         var maximum = depth == 32 ? 0 : (1 << depth) - 1;
-        for (var row = 0; row < image.Height; row++)
-        {
-            budget.Charge(1);
-            var targetY = y + row;
-            if ((uint)targetY >= (uint)height)
-                continue;
 
-            for (var column = 0; column < image.Width; column++)
+        // The rows and the columns of the image that are in the box.
+        var firstRow = Math.Max(0, -y);
+        var lastRow = Math.Min(image.Height, height - y);
+        var firstColumn = Math.Max(0, -x);
+        var lastColumn = Math.Min(image.Width, width - x);
+        if (firstRow >= lastRow || firstColumn >= lastColumn)
+            return;
+
+        budget.Charge((lastRow - firstRow) * (1L + ((lastColumn - firstColumn + PixelsPerOperation - 1) / PixelsPerOperation)));
+        for (var row = firstRow; row < lastRow; row++)
+        {
+            var targetY = y + row;
+            for (var column = firstColumn; column < lastColumn; column++)
             {
                 var targetX = x + column;
-                if ((uint)targetX >= (uint)width)
-                    continue;
-
                 var index = (row * rowBits) + (column * depth);
                 if (pixels.IsEmpty)
                 {

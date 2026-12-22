@@ -210,7 +210,10 @@ internal sealed class InstalledFontFallback
         return null;
     }
 
-    /// <summary>Loads a face at the style of the primary font, once: a file that cannot be loaded is skipped.</summary>
+    /// <summary>
+    /// Loads a face at the style of the primary font, once: a file that cannot be loaded is skipped. A file that cannot be
+    /// read (it is locked) may be readable later: it is tried again for the next cluster.
+    /// </summary>
     private Font? Load(SystemFontDescriptor face)
     {
         lock (_lock)
@@ -224,9 +227,13 @@ internal sealed class InstalledFontFallback
         {
             font = InstalledFontFiles.ApplyStyle(InstalledFontFiles.Load(face, _options.LoadOptions), _weight, _isItalic);
         }
-        catch (Exception exception) when (exception is ImageException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (ImageException)
         {
             font = null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
         }
 
         // The first font loaded for a face is kept, so that a face always gives the same font.

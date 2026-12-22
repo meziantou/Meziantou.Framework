@@ -268,47 +268,109 @@ internal static class KhmerShaper
             info[i].Mask |= forms;
         }
 
-        var subscripts = 0;
-        for (var i = start + 1; i < end; i++)
+        MoveToStart(buffer, start, end, firstBit, hasCfar);
+    }
+
+    /// <summary>
+    /// Moves the subscript ro and the vowels drawn before the syllable to its start, each one in its turn, and marks the
+    /// subscript ro: the last one that moves ends first. A glyph that moves takes what it passes into its cluster first.
+    /// </summary>
+    /// <remarks>
+    /// The glyphs are moved in one pass, as a syllable has no bound on its length: the glyphs the pass went past are a
+    /// queue, which a glyph that moves enters by its start and the others by its end. The merges of their clusters are
+    /// emulated (<see cref="ClusterMerges"/>): each glyph moves inside the range just merged.
+    /// </remarks>
+    internal static void MoveToStart(GlyphBuffer buffer, int start, int end, int firstBit, bool hasCfar)
+    {
+        var info = buffer.Info;
+        var hasMoves = false;
+        for (var i = start + 1; i < end && !hasMoves; i++)
         {
-            // "When a COENG + (Cons | IndV) combination are found (and subscript count is less than two) the
-            // character combination is handled according to the subscript type of the character following the
-            // COENG. [...] Subscript Type 2 - The COENG + RO characters are reordered to immediately before the base
-            // glyph. Then the COENG + RO characters are assigned to have the 'pref' OpenType feature applied to them."
-            if (info[i].SyllableCategory == Coeng && subscripts <= 2 && i + 1 < end)
+            hasMoves = info[i].SyllableCategory == VowelPre || (info[i].SyllableCategory == Coeng && i + 1 < end && info[i + 1].SyllableCategory == Ra);
+        }
+
+        if (!hasMoves)
+            return;
+
+        // Each step of the pass puts two glyphs at most at the start of the queue and one at its end, and merges the
+        // clusters once at most.
+        var length = end - start;
+        var rentedGlyphs = length > 32 ? ArrayPool<GlyphInfo>.Shared.Rent(3 * length) : null;
+        var rentedRegions = length > 32 ? ArrayPool<int>.Shared.Rent(3 * length) : null;
+        try
+        {
+            var merges = new ClusterMerges(info, rentedRegions is null ? stackalloc int[3 * length] : rentedRegions.AsSpan(0, 3 * length));
+            var queue = rentedGlyphs is null ? stackalloc GlyphInfo[3 * length] : rentedGlyphs.AsSpan(0, 3 * length);
+            var queueStart = 2 * length;
+            var queueEnd = queueStart;
+            queue[queueEnd++] = info[start];
+            var subscripts = 0;
+            var hasSubscriptRo = false;
+            for (var i = start + 1; i < end; i++)
             {
-                subscripts++;
-                if (info[i + 1].SyllableCategory != Ra)
-                    continue;
-
-                info[i].Mask |= 1u << (firstBit + Pref);
-                info[i + 1].Mask |= 1u << (firstBit + Pref);
-                buffer.MergeClusters(start, i + 2);
-                var coeng = info[i];
-                var ro = info[i + 1];
-                info[start..i].CopyTo(info[(start + 2)..]);
-                info[start] = coeng;
-                info[start + 1] = ro;
-
-                // What follows a subscript ro can take another form: the feature for it tells a subscript written
-                // after the ro from one written before.
-                if (hasCfar)
+                // After a subscript ro moved, the pass goes on from the second of its two places, where the last glyph
+                // of the queue is now.
+                if (queueEnd - queueStart == i - start)
                 {
-                    for (var j = i + 2; j < end; j++)
-                    {
-                        info[j].Mask |= 1u << (firstBit + Cfar);
-                    }
+                    queue[queueEnd++] = info[i];
                 }
 
-                subscripts = 2;
+                ref var current = ref queue[queueEnd - 1];
+
+                // "When a COENG + (Cons | IndV) combination are found (and subscript count is less than two) the
+                // character combination is handled according to the subscript type of the character following the
+                // COENG. [...] Subscript Type 2 - The COENG + RO characters are reordered to immediately before the base
+                // glyph. Then the COENG + RO characters are assigned to have the 'pref' OpenType feature applied to them."
+                if (current.SyllableCategory == Coeng && subscripts <= 2 && i + 1 < end)
+                {
+                    subscripts++;
+                    if (info[i + 1].SyllableCategory != Ra)
+                        continue;
+
+                    // What follows a subscript ro can take another form: the feature for it tells a subscript written
+                    // after the ro from one written before.
+                    if (hasCfar && !hasSubscriptRo)
+                    {
+                        foreach (ref var following in info[(i + 2)..end])
+                        {
+                            following.Mask |= 1u << (firstBit + Cfar);
+                        }
+                    }
+
+                    hasSubscriptRo = true;
+                    merges.Merge(start, i + 2);
+                    var coeng = current;
+                    var ro = info[i + 1];
+                    coeng.Mask |= 1u << (firstBit + Pref);
+                    ro.Mask |= 1u << (firstBit + Pref);
+                    queueEnd--;
+                    queue[--queueStart] = ro;
+                    queue[--queueStart] = coeng;
+                    subscripts = 2;
+                }
+                else if (current.SyllableCategory == VowelPre)
+                {
+                    // The vowel drawn before the syllable, or the first part of a vowel with two parts.
+                    merges.Merge(start, i + 1);
+                    var vowel = current;
+                    queueEnd--;
+                    queue[--queueStart] = vowel;
+                }
             }
-            else if (info[i].SyllableCategory == VowelPre)
+
+            queue[queueStart..queueEnd].CopyTo(info[start..]);
+            merges.Apply(info);
+        }
+        finally
+        {
+            if (rentedGlyphs is not null)
             {
-                // The vowel drawn before the syllable, or the first part of a vowel with two parts.
-                buffer.MergeClusters(start, i + 1);
-                var vowel = info[i];
-                info[start..i].CopyTo(info[(start + 1)..]);
-                info[start] = vowel;
+                ArrayPool<GlyphInfo>.Shared.Return(rentedGlyphs);
+            }
+
+            if (rentedRegions is not null)
+            {
+                ArrayPool<int>.Shared.Return(rentedRegions);
             }
         }
     }

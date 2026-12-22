@@ -8,7 +8,7 @@ internal sealed partial class LayoutApplier
     /// <summary>Type 1: one glyph becomes another glyph.</summary>
     private bool ApplySingleSubstitution(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        ref var info = ref _buffer.Info[index];
+        ref var info = ref _buffer.Glyphs[index];
         var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), info.Glyph);
         if (coverage < 0)
             return false;
@@ -34,6 +34,7 @@ internal sealed partial class LayoutApplier
         }
 
         SetGlyph(ref info, glyph, history: 0, impliedClass: 0);
+        OnGlyphsChanged(index, index);
         index++;
         return true;
     }
@@ -41,12 +42,14 @@ internal sealed partial class LayoutApplier
     /// <summary>Type 2: one glyph becomes a sequence of glyphs.</summary>
     private bool ApplyMultipleSubstitution(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), _buffer.Info[index].Glyph);
+        var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), _buffer.Glyphs[index].Glyph);
         if (FontBinary.UInt16(data, subtable) != 1 || coverage < 0 || coverage >= FontBinary.UInt16(data, subtable + 4))
             return false;
 
-        var sequence = subtable + FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
-        var count = FontBinary.UInt16(data, sequence);
+        // A null offset is an empty sequence, as in the reference shaper.
+        var sequenceOffset = FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
+        var sequence = subtable + sequenceOffset;
+        var count = sequenceOffset == 0 ? 0 : FontBinary.UInt16(data, sequence);
         switch (count)
         {
             // The specification asks for at least one glyph; fonts use an empty sequence to remove a glyph.
@@ -55,42 +58,46 @@ internal sealed partial class LayoutApplier
                 {
                     // The glyph is not written to the output: the pass goes on after it.
                     _buffer.OutputDelete(index);
+                    OnGlyphsChanged(index, index);
                     index++;
                 }
                 else
                 {
-                    ChargeMove(index + 1);
                     _buffer.Delete(index);
+                    OnGlyphsMoved(index, index - 1);
                 }
 
                 return true;
 
             case 1:
-                SetGlyph(ref _buffer.Info[index], FontBinary.UInt16(data, sequence + 2), history: 0, impliedClass: 0);
+                SetGlyph(ref _buffer.Glyphs[index], FontBinary.UInt16(data, sequence + 2), history: 0, impliedClass: 0);
+                OnGlyphsChanged(index, index);
                 index++;
                 return true;
         }
 
         // The parts of a ligature that is taken apart are bases; the glyphs of the sequence remember their rank, so
         // that a mark is only attached to the first of them.
-        var impliedClass = _buffer.Info[index].IsLigature ? GlyphInfo.BaseGlyph : 0;
+        var impliedClass = _buffer.Glyphs[index].IsLigature ? GlyphInfo.BaseGlyph : 0;
 
         // The glyphs of a glyph that is a ligature, or that follows a component of one, keep what ties them to it;
         // the others are numbered in their sequence.
-        var isTiedToLigature = _buffer.Info[index].LigatureId != 0;
+        var isTiedToLigature = _buffer.Glyphs[index].LigatureId != 0;
         Span<GlyphInfo> glyphs;
         if (_isOutputting)
         {
             // The glyphs go to the output: the pass goes on after the glyph they replace.
             glyphs = _buffer.OutputSequence(index, count);
+            OnGlyphsChanged(index, index);
             index++;
         }
         else
         {
-            ChargeMove(index + 1);
+            // The glyphs are before the gap of the pass, when there is one.
             _buffer.Resize(index, 1, count);
-            glyphs = _buffer.Info.Slice(index, count);
+            glyphs = _buffer.GetGlyphsFrom(index)[..count];
             index += count;
+            OnGlyphsMoved(index - count, index - 1);
         }
 
         for (var i = 0; i < count; i++)
@@ -110,18 +117,20 @@ internal sealed partial class LayoutApplier
     /// <summary>Type 3: one glyph becomes one of several alternates, chosen by the value of the feature.</summary>
     private bool ApplyAlternateSubstitution(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        ref var info = ref _buffer.Info[index];
+        ref var info = ref _buffer.Glyphs[index];
         var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), info.Glyph);
         if (FontBinary.UInt16(data, subtable) != 1 || coverage < 0 || coverage >= FontBinary.UInt16(data, subtable + 4))
             return false;
 
         // The value of the feature at the glyph counts the alternates from 1.
         var value = (int)((info.Mask & _mask) >> BitOperations.TrailingZeroCount(_mask));
-        var alternates = subtable + FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
-        if (value < 1 || value > FontBinary.UInt16(data, alternates))
+        var alternatesOffset = FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
+        var alternates = subtable + alternatesOffset;
+        if (alternatesOffset == 0 || value < 1 || value > FontBinary.UInt16(data, alternates))
             return false;
 
         SetGlyph(ref info, FontBinary.UInt16(data, alternates + (value * 2)), history: 0, impliedClass: 0);
+        OnGlyphsChanged(index, index);
         index++;
         return true;
     }
@@ -129,17 +138,26 @@ internal sealed partial class LayoutApplier
     /// <summary>Type 4: a sequence of glyphs becomes one glyph.</summary>
     private bool ApplyLigatureSubstitution(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), _buffer.Info[index].Glyph);
+        var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), _buffer.Glyphs[index].Glyph);
         if (FontBinary.UInt16(data, subtable) != 1 || coverage < 0 || coverage >= FontBinary.UInt16(data, subtable + 4))
             return false;
 
         // The ligatures that start with the glyph, by order of preference.
-        var set = subtable + FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
+        var setOffset = FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
+        if (setOffset == 0)
+            return false;
+
+        var set = subtable + setOffset;
         var count = FontBinary.UInt16(data, set);
         var positions = GetPositions();
         for (var i = 0; i < count; i++)
         {
-            var ligature = set + FontBinary.UInt16(data, set + 2 + (i * 2));
+            _buffer.ChargeComparisons(1);
+            var ligatureOffset = FontBinary.UInt16(data, set + 2 + (i * 2));
+            if (ligatureOffset == 0)
+                continue;
+
+            var ligature = set + ligatureOffset;
             var componentCount = FontBinary.UInt16(data, ligature + 2);
             if (componentCount is 0 or > MaxSequenceLength)
                 continue;
@@ -161,12 +179,13 @@ internal sealed partial class LayoutApplier
         var first = positions[0];
         if (positions.Length == 1)
         {
-            SetGlyph(ref _buffer.Info[first], ligature, history: 0, impliedClass: 0);
+            SetGlyph(ref _buffer.Glyphs[first], ligature, history: 0, impliedClass: 0);
+            OnGlyphsChanged(first, first);
             index = first + 1;
             return;
         }
 
-        var info = _buffer.Info;
+        var info = _buffer.Glyphs;
 
         // A base with its marks stays a base, and marks together stay a mark: marks that follow can still be attached
         // to the result as to a single glyph. Anything else is a ligature, with one component per glyph it replaces,
@@ -237,13 +256,20 @@ internal sealed partial class LayoutApplier
         if (_isOutputting)
         {
             _buffer.OutputLigature(positions);
+            OnGlyphsChanged(first, last);
             index = last + 1;
         }
         else
         {
-            ChargeMove(positions[1]);
+            if (!_isSimplePass)
+            {
+                // The rules of a contextual lookup can form ligatures again and again over the same glyphs.
+                _buffer.ChargeComparisons(0, passedOver: last - first);
+            }
+
             _buffer.Remove(positions[1..]);
             index = last - (positions.Length - 1) + 1;
+            OnGlyphsMoved(first, index - 1);
         }
     }
 
@@ -267,7 +293,7 @@ internal sealed partial class LayoutApplier
         if (_nesting != 0)
             return false;
 
-        ref var info = ref _buffer.Info[index];
+        ref var info = ref _buffer.Glyphs[index];
         var coverage = GetFirstCoverage(data, subtable + FontBinary.UInt16(data, subtable + 2), info.Glyph);
         if (FontBinary.UInt16(data, subtable) != 1 || coverage < 0)
             return false;
@@ -283,8 +309,9 @@ internal sealed partial class LayoutApplier
             return false;
         }
 
-        _buffer.MarkUnsafeToBreak(first, last + 1);
+        MarkUnsafeToBreak(first, last + 1);
         SetGlyph(ref info, FontBinary.UInt16(data, substitutes + 2 + (coverage * 2)), history: 0, impliedClass: 0);
+        OnGlyphsChanged(index, index);
         return true;
     }
 }

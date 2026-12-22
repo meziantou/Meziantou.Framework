@@ -32,7 +32,9 @@ With the variable Noto Sans, the letter `o` is 605 units wide in the default ins
 - [WithCoordinates](cref:Meziantou.Framework.Fonts.FontFace.WithCoordinates) takes one value per axis, in the order of [Axes](cref:Meziantou.Framework.Fonts.FontFace.Axes); an axis without a value stays at its default, and a value out of range is brought to the nearest end.
 - The face of an instance shares the bytes of the font and is cheap to create. It is a [FontFace](cref:Meziantou.Framework.Fonts.FontFace) like any other: decode its outlines, read its metrics and shape text with it. [Instance](cref:Meziantou.Framework.Fonts.FontFace.Instance) gives its coordinates; it is `null` for the default instance.
 - Creating an instance other than the default one throws an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when a table that varies the font is malformed: loading the font only reads the headers of those tables, and the regions of their variation data are read when such an instance is created. When every axis is at its default, [WithCoordinates](cref:Meziantou.Framework.Fonts.FontFace.WithCoordinates) returns the default face without reading them.
-- A font that does not vary has no axis.
+- A font that does not vary has no axis. Neither does a font whose `fvar` table is malformed, or whose `gvar` table, which varies the TrueType outlines, cannot be read: it is used as a static font.
+- The advances of the glyphs vary with the `HVAR` and `VVAR` tables. When the font does not have them, or when they are malformed, the advances of TrueType glyphs vary with their outlines (`gvar`).
+- The face of an instance keeps the advances it computes: reuse it rather than creating it again for each text.
 - [GlyphHinter](cref:Meziantou.Framework.Fonts.GlyphHinter) hints an instance with its own outlines: the TrueType instructions run with the control values the `cvar` table varies, and the hints of CFF2 outlines and the alignment zones of their private DICT are blended for the instance.
 
 - [FontSubsetter](08-Subsetting.md#subset-an-instance-of-a-variable-font) turns an instance into a static font.

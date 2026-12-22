@@ -40,8 +40,10 @@ public static class FontSubsetter
     private const int HasTwoByTwo = 0x0080;
     private const int HasInstructions = 0x0100;
 
-    // The components a glyph may reference through every level of composites
-    private const int MaxComponents = 65536;
+    // The components the glyphs of a closure may reference whatever the length of the table. Beyond, they are bounded by the
+    // records the table can hold: the shortest one is the flags, the glyph and two arguments of a byte
+    private const int MinMaxComponents = 65536;
+    private const int MinComponentLength = 6;
 
     /// <summary>Gets the glyphs a subset keeps: the requested glyphs, the glyph 0 (<c>.notdef</c>) and the components of the composite glyphs.</summary>
     /// <param name="face">The face.</param>
@@ -63,6 +65,8 @@ public static class FontSubsetter
         if (face.Outlines != FontOutlineKind.TrueType || !face.TryGetTable(FontTags.Glyf, out var glyf) || !TryReadLoca(face, out var loca))
             return result;
 
+        // Each glyph is read once, and the glyphs of a valid font do not overlap: all their components fit in the table
+        var maxComponents = Math.Max(MinMaxComponents, glyf.Length / MinComponentLength);
         var pending = new Stack<int>(result);
         var components = 0;
         while (pending.Count > 0)
@@ -74,8 +78,8 @@ public static class FontSubsetter
 
             foreach (var component in EnumerateComponents(data))
             {
-                if (++components > MaxComponents)
-                    throw FontErrors.InvalidTable(FontTags.Glyf, "has composite glyphs that reference more components than the limit.");
+                if (++components > maxComponents)
+                    throw FontErrors.InvalidTable(FontTags.Glyf, "has composite glyphs that reference more components than the table can hold.");
 
                 if (component < face.GlyphCount && result.Add(component))
                 {
@@ -94,7 +98,8 @@ public static class FontSubsetter
     /// <returns>The font file.</returns>
     /// <remarks>
     /// The subset of an instance of a variable font (<see cref="FontFace.Instance"/>) is a static font: its glyphs are those
-    /// of the instance, rounded to font units, and it has no table of variations. A glyph of an instance that is malformed, or
+    /// of the instance, rounded to font units, its metrics, its weight, its width and its slant are those of the instance,
+    /// and it has no table of variations. A glyph of an instance that is malformed, or
     /// that exceeds <see cref="FontResourceLimits.MaxGlyphComplexity"/>, is empty; all the glyphs together may spend that
     /// limit plus 64 operations per byte of the font.
     /// </remarks>
@@ -185,8 +190,62 @@ public static class FontSubsetter
         AddRequiredTables(face, tables);
         GlyfInstanceWriter.Write(face, closure, tables);
         AddOptionalTables(face, tables, keepHinting: false);
+        WriteInstanceMetrics(face, face.Instance!, tables);
         return WriteSfnt(FontTags.TrueType, tables);
     }
+
+    /// <summary>
+    /// Writes in the tables of a static font what an instance of a variable font varies: the metrics of the <c>MVAR</c>
+    /// table, then the weight, the width and the slant the axes give (OpenType specification, "Registered design-variation
+    /// axis tags"). The metrics of the glyphs are written with them (<see cref="GlyfInstanceWriter"/>).
+    /// </summary>
+    private static void WriteInstanceMetrics(FontFace face, FontInstance instance, SortedDictionary<uint, byte[]> tables)
+    {
+        MvarTable.ApplyDeltas(instance.MetricDeltas, tables);
+
+        var os2 = tables.GetValueOrDefault(FontTags.Os2);
+        var hasOs2 = os2 is { Length: >= 8 };
+        var post = tables[FontTags.Post];
+        for (var i = 0; i < face.Axes.Length; i++)
+        {
+            // The fonts of Apple that are older than the registered axes (Skia) give their weight and their width relative
+            // to the normal ones, from 0.5 to 3: such a value is not a class or a percentage.
+            var axis = face.Axes[i];
+            var hasRegisteredUnits = axis.Maximum >= 10 << 16;
+            var value = instance.UserCoordinates[i] / 65536.0;
+            switch (axis.Tag)
+            {
+                case FontTags.WeightAxis when hasOs2 && hasRegisteredUnits:
+                    BinaryPrimitives.WriteUInt16BigEndian(os2.AsSpan(4), (ushort)face.Weight);
+                    break;
+
+                case FontTags.WidthAxis when hasOs2 && hasRegisteredUnits:
+                    BinaryPrimitives.WriteUInt16BigEndian(os2.AsSpan(6), (ushort)GetWidthClass(value));
+                    break;
+
+                case FontTags.SlantAxis:
+                    BinaryPrimitives.WriteInt32BigEndian(post.AsSpan(4), (int)(Math.Clamp(value, -90, 90) * 65536));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the class of the <c>OS/2</c> table whose percentage of the normal width is the nearest one to a value of the axis
+    /// of widths: OpenType specification, "OS/2", "usWidthClass".
+    /// </summary>
+    private static int GetWidthClass(double percentage) => percentage switch
+    {
+        < 56.25 => 1,
+        < 68.75 => 2,
+        < 81.25 => 3,
+        < 93.75 => 4,
+        < 106.25 => 5,
+        < 118.75 => 6,
+        < 137.5 => 7,
+        < 175 => 8,
+        _ => 9,
+    };
 
     private static void AddRequiredTables(FontFace face, SortedDictionary<uint, byte[]> tables)
     {
@@ -225,13 +284,21 @@ public static class FontSubsetter
     /// <param name="fontName">The name of the font in the table.</param>
     /// <returns>The CFF table.</returns>
     /// <remarks>
+    /// <para>
+    /// The subset of a face with CFF outlines has the font matrices of the font. A font without matrix whose units per em
+    /// are not 1000, the default value of a CFF table, gets the matrix of its units per em.
+    /// </para>
+    /// <para>
     /// The subset of a face with CFF2 outlines is made of its outlines, those of the instance for an instance of a
     /// variable font (<see cref="FontFace.Instance"/>): it has no hint. A glyph of a CFF2 table that is malformed, or that
-    /// exceeds <see cref="FontResourceLimits.MaxGlyphComplexity"/>, is empty; all the glyphs together may spend that limit
-    /// plus 64 operations per byte of the font.
+    /// exceeds <see cref="FontResourceLimits.MaxGlyphComplexity"/>, is empty.
+    /// </para>
+    /// <para>
+    /// All the glyphs together may spend that limit plus 64 operations per byte of the font.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The face does not have CFF or CFF2 outlines.</exception>
-    /// <exception cref="FontResourceLimitException">The glyphs of a face with CFF2 outlines are larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or exceed the complexity limit of the font.</exception>
+    /// <exception cref="FontResourceLimitException">The charstrings of the glyphs are larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or exceed the complexity limit of the font.</exception>
     /// <exception cref="InvalidFontException">The CFF table is malformed.</exception>
     public static byte[] SubsetCff(FontFace face, IEnumerable<int> glyphs, string fontName)
     {
@@ -243,7 +310,7 @@ public static class FontSubsetter
         if (face.Outlines != FontOutlineKind.Cff || !face.TryGetTable(FontTags.Cff, out var table))
             throw new ArgumentException("The face does not have CFF outlines", nameof(face));
 
-        return CffSubsetWriter.Write(table.Span, GetClosure(face, glyphs), fontName, face.Data.Environment);
+        return CffSubsetWriter.Write(face, table.Span, GetClosure(face, glyphs), fontName);
     }
 
     /// <summary>Writes an sfnt from its tables, sorted by tag, and sets the checksum adjustment of its <c>head</c> table.</summary>

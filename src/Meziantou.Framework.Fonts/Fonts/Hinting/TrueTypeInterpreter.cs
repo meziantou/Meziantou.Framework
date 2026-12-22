@@ -16,7 +16,8 @@ namespace Meziantou.Framework.Fonts;
 /// fixed-point unit vectors. Everything the font gives is bounded: the stack, the storage area, the control values,
 /// the functions and the twilight points are sized from the <c>maxp</c> table (at most 65,535 entries each), the
 /// calls are nested at most <see cref="MaxCallDepth"/> deep, and every instruction, every repetition of an
-/// instruction and every point an instruction moves is charged to the <see cref="GlyphBudget"/>. A program that
+/// instruction, every point an instruction moves and every value an instruction pushes or moves on the stack is
+/// charged to the <see cref="GlyphBudget"/>. A program that
 /// breaks a rule of the specification (an invalid opcode, a point that does not exist, a stack that underflows)
 /// stops with a <see cref="HintingException"/>: the glyph is then drawn without hinting.
 /// </para>
@@ -28,6 +29,15 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
     /// <summary>What a font may push beyond the size of the stack it declares: fonts commonly declare a little less than they use.</summary>
     public const int StackSlack = 32;
+
+    /// <summary>The functions a font can define, at least: some fonts declare fewer functions than they define, which FreeType accepts too.</summary>
+    public const int MinFunctionCount = 64;
+
+    /// <summary>
+    /// The twilight points a font has beyond those it declares: one per phantom point, as in FreeType. A font that
+    /// uses the point whose number is the count it declares is hinted.
+    /// </summary>
+    public const int TwilightSlack = TrueTypeHinter.PhantomPointCount;
 
     // The version of the interpreter GETINFO reports, and how the glyphs are rendered: in black and white.
     private const int InterpreterVersion = 40;
@@ -88,9 +98,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         _code = code;
         _allocator = allocator;
         _axisCount = axisCount;
-        _twilightCount = FontBinary.UInt16(maxp, 16);
+        _twilightCount = FontBinary.UInt16(maxp, 16) + TwilightSlack;
         _storageCount = FontBinary.UInt16(maxp, 18);
-        _functionCount = FontBinary.UInt16(maxp, 20);
+        _functionCount = Math.Max(FontBinary.UInt16(maxp, 20), MinFunctionCount);
         _stackCapacity = FontBinary.UInt16(maxp, 24) + StackSlack;
         _cvtCount = cvtCount;
         try
@@ -375,7 +385,7 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
                 CopyIndexed();
                 break;
             case 0x26:
-                MoveIndexed();
+                MoveIndexed(ref budget);
                 break;
             case 0x27:
                 AlignPoints();
@@ -429,10 +439,10 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
                 MoveIndirectAbsolutePoint((opcode & 1) != 0);
                 break;
             case 0x40:
-                PushBytes(_code[CheckedIndex(_ip + 1)], 2);
+                PushBytes(_code[CheckedIndex(_ip + 1)], 2, ref budget);
                 return;
             case 0x41:
-                PushWords(_code[CheckedIndex(_ip + 1)], 2);
+                PushWords(_code[CheckedIndex(_ip + 1)], 2, ref budget);
                 return;
             case 0x42:
                 WriteStorage();
@@ -626,21 +636,22 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
                 break;
             case 0x91 when _axisCount > 0:
                 // GETVARIATION: the normalized coordinate of each axis, in the order of the axes.
+                budget.Charge(_axisCount);
                 for (var i = 0; i < _axisCount; i++)
                 {
                     Push(i < Coordinates.Length ? Coordinates[i] : 0);
                 }
 
                 break;
-            case 0x92:
-                // GETDATA
+            case 0x92 when _axisCount > 0 || !_instructionDefinitions[0x92].IsDefined:
+                // GETDATA. A font that is not variable can define this opcode itself, as 0x91.
                 Push(17);
                 break;
             case >= 0xB0 and <= 0xB7:
-                PushBytes(opcode - 0xAF, 1);
+                PushBytes(opcode - 0xAF, 1, ref budget);
                 return;
             case >= 0xB8 and <= 0xBF:
-                PushWords(opcode - 0xB7, 1);
+                PushWords(opcode - 0xB7, 1, ref budget);
                 return;
             case >= 0xC0 and <= 0xDF:
                 MoveDirectRelativePoint(opcode);
@@ -684,8 +695,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         return Stack[--_stackCount];
     }
 
-    private void PushBytes(int count, int headerLength)
+    private void PushBytes(int count, int headerLength, ref GlyphBudget budget)
     {
+        budget.Charge(count);
         var start = _ip + headerLength;
         if (start + count > _rangeEnd)
             throw Error("A push instruction is truncated.");
@@ -698,8 +710,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         _ip = start + count;
     }
 
-    private void PushWords(int count, int headerLength)
+    private void PushWords(int count, int headerLength, ref GlyphBudget budget)
     {
+        budget.Charge(count);
         var start = _ip + headerLength;
         if (start + (count * 2) > _rangeEnd)
             throw Error("A push instruction is truncated.");
@@ -736,12 +749,14 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         Push(Stack[_stackCount - index]);
     }
 
-    private void MoveIndexed()
+    private void MoveIndexed(ref GlyphBudget budget)
     {
         var index = Pop();
         if (index <= 0 || index > _stackCount)
             throw Error("MINDEX refers to an element the stack does not have.");
 
+        // The values above the element move down.
+        budget.Charge(index - 1);
         var stack = Stack;
         var position = _stackCount - index;
         var value = stack[position];
@@ -1071,8 +1086,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
     private void SetSuperRound(int value, RoundMode mode)
     {
-        // The period, the phase and the threshold, in 26.6 pixels; the 45-degree period is the grid along a diagonal.
-        var gridPeriod = mode == RoundMode.Super45 ? 45 : 64;
+        // The period, the phase and the threshold, computed as 2.14 numbers then truncated to 26.6 pixels; the
+        // 45-degree period is the grid along a diagonal, half the square root of two.
+        var gridPeriod = mode == RoundMode.Super45 ? 0x2D41 : 0x4000;
         var period = (value & 0xC0) switch
         {
             0x00 => gridPeriod / 2,
@@ -1081,9 +1097,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
             _ => gridPeriod,
         };
 
-        _state.RoundPeriod = period;
-        _state.RoundPhase = ((value & 0x30) >> 4) * period / 4;
-        _state.RoundThreshold = (value & 0x0F) == 0 ? period - 1 : ((value & 0x0F) - 4) * period / 8;
+        _state.RoundPeriod = period >> 8;
+        _state.RoundPhase = (((value & 0x30) >> 4) * period / 4) >> 8;
+        _state.RoundThreshold = ((value & 0x0F) == 0 ? period - 1 : ((value & 0x0F) - 4) * period / 8) >> 8;
         _state.RoundMode = RoundMode.Super;
     }
 
@@ -1303,8 +1319,11 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
     /// <summary>Multiplies by a 16.16 fixed-point number, rounded to the nearest integer, halves away from zero.</summary>
     internal static int MultiplyFixed(long a, long b) => MultiplyDivide(a, b, 0x10000);
 
-    /// <summary>Multiplies by a 2.14 fixed-point number, rounded to the nearest integer.</summary>
-    private static int MultiplyFix14(long a, int b) => Saturate(((a * b) + 0x2000) >> 14);
+    /// <summary>Multiplies by a 2.14 fixed-point number, rounded to the nearest integer, halves away from zero.</summary>
+    private static int MultiplyFix14(long a, int b) => RoundFix14(a * b);
+
+    /// <summary>Rounds a 2.14 fixed-point number to the nearest integer, halves away from zero.</summary>
+    private static int RoundFix14(long value) => Saturate((value + 0x2000 + (value >> 63)) >> 14);
 
     // ---- Rounding ----------------------------------------------------------------------------------------------
 
@@ -1382,23 +1401,30 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
     private int DualProject(int dx, int dy) => DotFix14(dx, dy, _state.DualX, _state.DualY);
 
-    private static int DotFix14(int ax, int ay, int bx, int by) => Saturate((((long)ax * bx) + ((long)ay * by) + 0x2000) >> 14);
+    private static int DotFix14(int ax, int ay, int bx, int by) => RoundFix14(((long)ax * bx) + ((long)ay * by));
 
     /// <summary>Gets the distance between two points along the projection vector, where they are.</summary>
     private int ProjectCurrent(in HintPoint a, in HintPoint b) => Project(a.X - b.X, a.Y - b.Y);
 
     /// <summary>
     /// Gets the distance between two points along the dual projection vector, where they were before the
-    /// instructions: from their positions in the font, scaled, when both are points of the glyph, which is more
-    /// precise than the difference of two rounded positions.
+    /// instructions, as MDRP and MD measure it: from their positions in the font, scaled, when both are points of the
+    /// glyph, which is more precise than the difference of two rounded positions.
     /// </summary>
     private int ProjectOriginal(int zoneA, in HintPoint a, int zoneB, in HintPoint b)
     {
         if (zoneA == 1 && zoneB == 1 && HasUnscaledPositions)
             return MultiplyFixed(DualProject(a.UnscaledX - b.UnscaledX, a.UnscaledY - b.UnscaledY), Scale);
 
-        return DualProject(a.OriginalX - b.OriginalX, a.OriginalY - b.OriginalY);
+        return ProjectScaledOriginal(a, b);
     }
+
+    /// <summary>
+    /// Gets the distance between two points along the dual projection vector, where they were before the
+    /// instructions, from their positions in pixels: what MIRP compares with a control value, and what IP measures as
+    /// soon as one of its zones is the twilight zone.
+    /// </summary>
+    private int ProjectScaledOriginal(in HintPoint a, in HintPoint b) => DualProject(a.OriginalX - b.OriginalX, a.OriginalY - b.OriginalY);
 
     /// <summary>Moves a point along the freedom vector so that its projection changes by a distance.</summary>
     private void Move(ref HintPoint point, int distance, bool touch = true)
@@ -1452,9 +1478,9 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         var distance = GetControlValue(cvt);
         if (_state.Zp0 == 0)
         {
-            // A point of the twilight zone is created where the control value says, along the projection vector.
-            point.OriginalX = MultiplyFix14(distance, _state.ProjectionX);
-            point.OriginalY = MultiplyFix14(distance, _state.ProjectionY);
+            // A point of the twilight zone is created where the control value says, along the freedom vector.
+            point.OriginalX = MultiplyFix14(distance, _state.FreedomX);
+            point.OriginalY = MultiplyFix14(distance, _state.FreedomY);
             point.X = point.OriginalX;
             point.Y = point.OriginalY;
         }
@@ -1504,7 +1530,10 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
     {
         var cvt = Pop();
         var index = Pop();
-        var cvtDistance = GetControlValue(cvt);
+
+        // The control value -1 is a distance of zero: the specification does not say it, but FreeType does it, as the
+        // rasterizer of Microsoft.
+        var cvtDistance = cvt == -1 ? 0 : GetControlValue(cvt);
         ref var reference = ref GetPoint(_state.Zp0, _state.Rp0);
         ref var point = ref GetPoint(_state.Zp1, index);
         if (_state.SingleWidthCutIn > 0 && Math.Abs((long)cvtDistance - _state.SingleWidthValue) < _state.SingleWidthCutIn)
@@ -1521,7 +1550,8 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
             point.Y = point.OriginalY;
         }
 
-        var original = ProjectOriginal(_state.Zp1, point, _state.Zp0, reference);
+        // Unlike MDRP, the distance in the outline is the one of the scaled positions, in every zone.
+        var original = ProjectScaledOriginal(point, reference);
         var current = ProjectCurrent(point, reference);
         if (_state.AutoFlip && (original ^ cvtDistance) < 0)
         {
@@ -1575,10 +1605,12 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         ref var point = ref GetPoint(_state.Zp1, index);
         if (_state.Zp1 == 0)
         {
-            point.OriginalX = reference.OriginalX;
-            point.OriginalY = reference.OriginalY;
-            point.X = point.OriginalX;
-            point.Y = point.OriginalY;
+            // A point of the twilight zone is created at the distance from the reference point.
+            point.X = reference.OriginalX;
+            point.Y = reference.OriginalY;
+            Move(ref point, distance, touch: false);
+            point.OriginalX = point.X;
+            point.OriginalY = point.Y;
         }
 
         Move(ref point, distance - ProjectCurrent(point, reference));
@@ -1641,23 +1673,23 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         var pb0 = GetPoint(_state.Zp0, b0);
         var pb1 = GetPoint(_state.Zp0, b1);
 
-        long dax = pa1.X - pa0.X;
-        long day = pa1.Y - pa0.Y;
-        long dbx = pb1.X - pb0.X;
-        long dby = pb1.Y - pb0.Y;
-        long dx = pb0.X - pa0.X;
-        long dy = pb0.Y - pa0.Y;
+        var dax = (long)pa1.X - pa0.X;
+        var day = (long)pa1.Y - pa0.Y;
+        var dbx = (long)pb1.X - pb0.X;
+        var dby = (long)pb1.Y - pb0.Y;
+        var dx = (long)pb0.X - pa0.X;
+        var dy = (long)pb0.Y - pa0.Y;
 
-        // The sums of products of two differences do not always fit in a long.
-        var discriminant = ((Int128)dax * -dby) + ((Int128)day * dbx);
-        var dotProduct = ((Int128)dax * dbx) + ((Int128)day * dby);
+        // Each product is rounded to 26.6, as in FreeType: the place of the intersection of two short lines depends on it.
+        var discriminant = (long)MultiplyDivide(dax, -dby, 64) + MultiplyDivide(day, dbx, 64);
+        var dotProduct = (long)MultiplyDivide(dax, dbx, 64) + MultiplyDivide(day, dby, 64);
 
         // Lines too close to parallel meet at the middle of the four points.
-        if (Int128.Abs(discriminant) * 19 > Int128.Abs(dotProduct))
+        if (Math.Abs(discriminant) * 19 > Math.Abs(dotProduct))
         {
-            var value = ((Int128)dx * -dby) + ((Int128)dy * dbx);
-            point.X = Saturate(pa0.X + (long)MultiplyDivide(dax, value, discriminant));
-            point.Y = Saturate(pa0.Y + (long)MultiplyDivide(day, value, discriminant));
+            var value = (long)MultiplyDivide(dx, -dby, 64) + MultiplyDivide(dy, dbx, 64);
+            point.X = Saturate(pa0.X + (long)MultiplyDivide(value, dax, discriminant));
+            point.Y = Saturate(pa0.Y + (long)MultiplyDivide(value, day, discriminant));
         }
         else
         {
@@ -1774,15 +1806,17 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         var count = TakeLoop();
         ref var first = ref GetPoint(_state.Zp0, _state.Rp1);
         ref var second = ref GetPoint(_state.Zp1, _state.Rp2);
-        // The ratio of the original distances is taken in font units when every point is a point of a simple glyph.
+
+        // The ratio of the original distances is taken in font units when every point is a point of a simple glyph, and
+        // in pixels, for every point, as soon as one zone is the twilight zone, whose points have no position in the font.
         var unscaled = HasUnscaledPositions && _state.Zp0 == 1 && _state.Zp1 == 1 && _state.Zp2 == 1;
-        var originalRange = unscaled ? DualProject(second.UnscaledX - first.UnscaledX, second.UnscaledY - first.UnscaledY) : ProjectOriginal(_state.Zp1, second, _state.Zp0, first);
+        var originalRange = unscaled ? DualProject(second.UnscaledX - first.UnscaledX, second.UnscaledY - first.UnscaledY) : ProjectScaledOriginal(second, first);
         var currentRange = ProjectCurrent(second, first);
         for (var i = 0; i < count; i++)
         {
             budget.Charge(1);
             ref var point = ref GetPoint(_state.Zp2, Pop());
-            var original = unscaled ? DualProject(point.UnscaledX - first.UnscaledX, point.UnscaledY - first.UnscaledY) : ProjectOriginal(_state.Zp2, point, _state.Zp0, first);
+            var original = unscaled ? DualProject(point.UnscaledX - first.UnscaledX, point.UnscaledY - first.UnscaledY) : ProjectScaledOriginal(point, first);
             var current = ProjectCurrent(point, first);
             var target = originalRange != 0 ? MultiplyDivide(original, currentRange, originalRange) : unscaled ? MultiplyFixed(original, Scale) : original;
             Move(ref point, target - current);
@@ -1850,18 +1884,20 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
             (originalA, originalB, currentA, currentB, unscaledA, unscaledB) = (a.OriginalY, b.OriginalY, a.Y, b.Y, a.UnscaledY, b.UnscaledY);
         }
 
-        if (originalA > originalB)
+        // The order of the two points is the one of their positions in the font: they can be scaled to the same place.
+        if (unscaledA > unscaledB)
         {
             (originalA, originalB) = (originalB, originalA);
             (currentA, currentB) = (currentB, currentA);
             (unscaledA, unscaledB) = (unscaledB, unscaledA);
         }
 
-        var shiftA = currentA - originalA;
-        var shiftB = currentB - originalB;
+        var shiftA = (long)currentA - originalA;
+        var shiftB = (long)currentB - originalB;
 
-        // The points between are placed with the ratio of the two distances, as a 16.16 fixed-point number.
-        var ratio = unscaledA != unscaledB ? MultiplyDivide(currentB - currentA, 0x10000, unscaledB - unscaledA) : 0;
+        // The points between are placed with the ratio of the two distances, as a 16.16 fixed-point number; when the two
+        // points are at one place of the font, they go to the first one.
+        var ratio = unscaledA != unscaledB ? MultiplyDivide((long)currentB - currentA, 0x10000, (long)unscaledB - unscaledA) : 0;
         for (var k = 1; k <= count; k++)
         {
             ref var point = ref contour[(from + k) % contour.Length];
@@ -1870,17 +1906,15 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
             int value;
             if (original <= originalA)
             {
-                value = original + shiftA;
+                value = Saturate(original + shiftA);
             }
             else if (original >= originalB)
             {
-                value = original + shiftB;
+                value = Saturate(original + shiftB);
             }
             else
             {
-                value = unscaledA != unscaledB
-                    ? currentA + MultiplyFixed(unscaled - unscaledA, ratio)
-                    : currentA + MultiplyDivide(original - originalA, currentB - currentA, originalB - originalA);
+                value = Saturate(currentA + (long)MultiplyFixed((long)unscaled - unscaledA, ratio));
             }
 
             if (isX)

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -58,6 +60,11 @@ internal static class FallbackMarkPositioner
     {
         var info = buffer.Info;
         GlyphScratch? scratch = null;
+
+        // The outline of a glyph is decoded once for the run, whatever the number of times the text has it, and all of
+        // them share one budget.
+        var boxes = new Dictionary<int, GlyphBox>();
+        var budget = new GlyphBudget(face.Data.Limits);
         try
         {
             for (var i = 0; i < info.Length; i++)
@@ -77,7 +84,7 @@ internal static class FallbackMarkPositioner
                 if (end > i + 1)
                 {
                     scratch ??= new GlyphScratch(face.Data.Environment.CreateAllocator("TextShaper"));
-                    PositionAroundBase(buffer, face, scratch, i, end, isRightToLeft);
+                    PositionAroundBase(buffer, face, scratch, boxes, ref budget, i, end, isRightToLeft);
 
                     // The marks are placed from their base: a break between them would place them elsewhere.
                     buffer.MarkUnsafeToBreak(i, end);
@@ -94,11 +101,13 @@ internal static class FallbackMarkPositioner
 
     private static bool IsMark(in GlyphInfo info) => info.Category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
-    private static void PositionAroundBase(GlyphBuffer buffer, FontFace face, GlyphScratch scratch, int baseIndex, int end, bool isRightToLeft)
+    private static void PositionAroundBase(GlyphBuffer buffer, FontFace face, GlyphScratch scratch, Dictionary<int, GlyphBox> boxes, ref GlyphBudget budget, int baseIndex, int end, bool isRightToLeft)
     {
         var info = buffer.Info;
         var positions = buffer.Positions;
-        GetExtents(face, scratch, info[baseIndex].Glyph, out _, out var baseBottom, out _, out var baseTop);
+
+        // The box of the base is only needed by a mark that has a place: a variation selector has none.
+        GlyphBox? baseBox = null;
         var advance = face.GetAdvanceWidth(info[baseIndex].Glyph);
         var gap = face.UnitsPerEm / 16;
         var componentCount = (info[baseIndex].Props & GlyphInfo.LigatureWithComponents) != 0 && info[baseIndex].LigatureId != 0 ? Math.Max((int)info[baseIndex].LigatureComponent, 1) : 1;
@@ -110,8 +119,8 @@ internal static class FallbackMarkPositioner
         var lastComponent = -1;
         var left = 0;
         var width = advance;
-        var top = baseTop;
-        var bottom = baseBottom;
+        var top = 0;
+        var bottom = 0;
         for (var i = baseIndex + 1; i < end; i++)
         {
             var combiningClass = GetClass(info[i].CodePoint);
@@ -132,8 +141,9 @@ internal static class FallbackMarkPositioner
                     // The marks of one class on one component stack; the others start from the base again.
                     lastClass = combiningClass;
                     lastComponent = component;
-                    top = baseTop;
-                    bottom = baseBottom;
+                    baseBox ??= GetBox(face, scratch, boxes, ref budget, info[baseIndex].Glyph);
+                    top = baseBox.Value.Top;
+                    bottom = baseBox.Value.Bottom;
                     left = 0;
                     width = advance;
                     if (component >= 0)
@@ -143,7 +153,7 @@ internal static class FallbackMarkPositioner
                     }
                 }
 
-                GetExtents(face, scratch, info[i].Glyph, out var markLeft, out var markBottom, out var markRight, out var markTop);
+                var (markLeft, markBottom, markRight, markTop) = GetBox(face, scratch, boxes, ref budget, info[i].Glyph);
                 var markWidth = markRight - markLeft;
                 var x = combiningClass switch
                 {
@@ -243,20 +253,21 @@ internal static class FallbackMarkPositioner
     }
 
     /// <summary>Gets the box of the outline of a glyph, in whole font units; a glyph without outline has an empty box at the origin.</summary>
-    private static void GetExtents(FontFace face, GlyphScratch scratch, int glyph, out int left, out int bottom, out int right, out int top)
+    private static GlyphBox GetBox(FontFace face, GlyphScratch scratch, Dictionary<int, GlyphBox> boxes, ref GlyphBudget budget, int glyph)
     {
-        var sink = new GlyphBoundsSink();
-        var budget = new GlyphBudget(face.Data.Limits);
-        face.DecodeOutline(glyph, sink, scratch, ref budget);
-        if (sink.IsEmpty)
-        {
-            left = bottom = right = top = 0;
-            return;
-        }
+        if (boxes.TryGetValue(glyph, out var box))
+            return box;
 
-        left = (int)Math.Floor(sink.MinX);
-        bottom = (int)Math.Floor(sink.MinY);
-        right = (int)Math.Ceiling(sink.MaxX);
-        top = (int)Math.Ceiling(sink.MaxY);
+        var sink = new GlyphBoundsSink();
+        face.DecodeOutline(glyph, sink, scratch, ref budget);
+        box = sink.IsEmpty
+            ? default
+            : new GlyphBox((int)Math.Floor(sink.MinX), (int)Math.Floor(sink.MinY), (int)Math.Ceiling(sink.MaxX), (int)Math.Ceiling(sink.MaxY));
+        boxes.Add(glyph, box);
+        return box;
     }
+
+    /// <summary>The box of the outline of a glyph, in whole font units.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct GlyphBox(int Left, int Bottom, int Right, int Top);
 }

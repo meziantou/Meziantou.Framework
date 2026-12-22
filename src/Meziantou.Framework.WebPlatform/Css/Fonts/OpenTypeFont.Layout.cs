@@ -32,10 +32,14 @@ internal readonly record struct PairAdjustment(GlyphAdjustment First, GlyphAdjus
 /// </summary>
 internal sealed partial class OpenTypeFont
 {
-    private readonly ConcurrentDictionary<int, bool> _verticalAlternates = new();
+    // The answers about the GSUB table are kept by the features that the instance replaces, which are few in a font, and not
+    // by instance: a page can have any number of them (an animation of font-variation-settings)
+    private readonly ConcurrentDictionary<(int Glyph, int FeatureSubstitutions), bool> _verticalAlternates = new();
     private readonly ConcurrentDictionary<uint, bool> _positioningFeatures = new();
-    private readonly ConcurrentDictionary<(ushort Glyph, uint Feature, uint Script, uint Value), ushort> _mathSubstitutions = new();
+    private readonly ConcurrentDictionary<(ushort Glyph, uint Feature, uint Script, uint Value, int FeatureSubstitutions), ushort> _mathSubstitutions = new();
     private readonly ConcurrentDictionary<(int CodePoint, bool IsVertical, string? Language), (ushort Glyph, double Offset, double Advance)> _halfWidthAdjustments = new();
+
+    private int _featureSubstitutions = int.MinValue;
 
     /// <summary>
     /// The maximum number of cached adjustments of <see cref="GetHalfWidthAdjustment"/>: the key contains the language of the
@@ -51,20 +55,24 @@ internal sealed partial class OpenTypeFont
     /// whose Vertical_Orientation is Tr is upright with its vertical alternate when the font has one, else rotated
     /// (https://www.unicode.org/reports/tr50/#vo).
     /// </summary>
-    public bool HasVerticalAlternate(int glyph)
+    public bool HasVerticalAlternate(int glyph, FontVariationInstance? instance = null)
     {
-        return _verticalAlternates.GetOrAdd(glyph, static (glyph, face) =>
+        return _verticalAlternates.GetOrAdd((glyph, GetFeatureSubstitutions(instance)), static (key, face) =>
         {
             try
             {
-                return LayoutQueries.HasVerticalAlternate(face, glyph);
+                return LayoutQueries.HasVerticalAlternate(face, key.Glyph);
             }
             catch (FontException)
             {
                 return false;
             }
-        }, Face);
+        }, instance?.Face ?? Face);
     }
+
+    /// <summary>The features of the GSUB table that an instance, or the default one, replaces (see <see cref="FontVariationInstance.FeatureSubstitutions"/>).</summary>
+    private int GetFeatureSubstitutions(FontVariationInstance? instance)
+        => instance?.FeatureSubstitutions ?? FontVariationInstance.GetFeatureSubstitutions(Face, ref _featureSubstitutions);
 
     /// <summary>Whether the GPOS table of the font has a feature, in any script and language system.</summary>
     public bool HasPositioningFeature(uint feature) => _positioningFeatures.GetOrAdd(feature, static (feature, face) => LayoutQueries.HasFeature(face, isPositioning: true, feature), Face);
@@ -151,11 +159,11 @@ internal sealed partial class OpenTypeFont
     /// Returns the glyph that the lookups of a feature of the GSUB table substitute for a glyph (e.g. <c>rtlm</c>, the
     /// right-to-left mirrored forms), or the glyph itself when the feature does not substitute it by one glyph.
     /// </summary>
-    public ushort GetSingleSubstitution(ushort glyph, uint feature, uint script = OpenTypeTag.DefaultScript)
+    public ushort GetSingleSubstitution(ushort glyph, uint feature, uint script = OpenTypeTag.DefaultScript, FontVariationInstance? instance = null)
     {
         try
         {
-            return (ushort)LayoutQueries.GetSingleSubstitution(Face, feature, glyph, script);
+            return (ushort)LayoutQueries.GetSingleSubstitution(instance?.Face ?? Face, feature, glyph, script);
         }
         catch (FontException)
         {
@@ -168,13 +176,14 @@ internal sealed partial class OpenTypeFont
     /// the glyph itself: the feature of the script <c>math</c>, else of the default script. An alternate that the font does
     /// not have is the previous one (a font may have a single script style).
     /// </summary>
-    public ushort GetMathSubstitution(ushort glyph, uint feature, uint value = 1)
+    public ushort GetMathSubstitution(ushort glyph, uint feature, uint value = 1, FontVariationInstance? instance = null)
     {
+        var featureSubstitutions = GetFeatureSubstitutions(instance);
         foreach (var script in (ReadOnlySpan<uint>)[OpenTypeTag.MathScript, OpenTypeTag.DefaultScript])
         {
             for (var alternate = value; alternate > 0; alternate--)
             {
-                var result = _mathSubstitutions.GetOrAdd((glyph, feature, script, alternate), static (key, face) =>
+                var result = _mathSubstitutions.GetOrAdd((glyph, feature, script, alternate, featureSubstitutions), static (key, face) =>
                 {
                     try
                     {
@@ -184,7 +193,7 @@ internal sealed partial class OpenTypeFont
                     {
                         return key.Glyph;
                     }
-                }, Face);
+                }, instance?.Face ?? Face);
 
                 if (result != glyph)
                     return result;

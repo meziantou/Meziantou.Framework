@@ -35,6 +35,18 @@ internal sealed class FontCffWriter
     /// </summary>
     public int[]? Charset { get; set; }
 
+    /// <summary>Gets or sets the predefined charset the Top DICT refers to, instead of a charset: 0 (ISOAdobe), 1 (Expert) or 2 (ExpertSubset).</summary>
+    public int? PredefinedCharset { get; set; }
+
+    /// <summary>Gets or sets the predefined encoding the Top DICT refers to: 0 (standard) or 1 (expert).</summary>
+    public int? PredefinedEncoding { get; set; }
+
+    /// <summary>Gets or sets the font matrix of the Top DICT, as numbers of the PostScript language.</summary>
+    public string[]? FontMatrix { get; set; }
+
+    /// <summary>Gets the font matrix of each font DICT, as numbers of the PostScript language; <see langword="null"/>, or no entry, for a font DICT without matrix.</summary>
+    public List<string[]?> FontDictMatrices { get; } = [];
+
     /// <summary>Gets or sets the type of the charstrings the Top DICT declares, when it is not the default one (2).</summary>
     public int? CharstringType { get; set; }
 
@@ -66,7 +78,11 @@ internal sealed class FontCffWriter
 
         // The charset: the given identifiers, or one range that gives the glyphs after .notdef the identifiers 1, 2, 3...
         var charset = new FontWriter();
-        if (Charset is not null)
+        if (PredefinedCharset is not null)
+        {
+            // Its number replaces the position of a charset
+        }
+        else if (Charset is not null)
         {
             charset.Byte(0);
             foreach (var identifier in Charset)
@@ -136,7 +152,18 @@ internal sealed class FontCffWriter
                 dict.Byte(6);
             }
 
-            WriteDictOffset(dict, charsetOffset);
+            if (FontMatrix is not null)
+            {
+                WriteFontMatrix(dict, FontMatrix);
+            }
+
+            if (PredefinedEncoding is { } encoding)
+            {
+                WriteDictInteger(dict, encoding);
+                dict.Byte(16);
+            }
+
+            WriteDictOffset(dict, PredefinedCharset ?? charsetOffset);
             dict.Byte(15);
             WriteDictOffset(dict, charStringsOffset);
             dict.Byte(17);
@@ -166,6 +193,11 @@ internal sealed class FontCffWriter
             for (var i = 0; i < privates.Count; i++)
             {
                 var dict = new FontWriter();
+                if (i < FontDictMatrices.Count && FontDictMatrices[i] is { } matrix)
+                {
+                    WriteFontMatrix(dict, matrix);
+                }
+
                 WriteDictInteger(dict, privates[i].Dict.Length);
                 WriteDictOffset(dict, privateOffsets[i]);
                 dict.Byte(18);
@@ -281,6 +313,47 @@ internal sealed class FontCffWriter
                 writer.Int16(value);
                 break;
         }
+    }
+
+    /// <summary>Writes a font matrix, whose numbers are real numbers of a DICT: two characters per byte.</summary>
+    private static void WriteFontMatrix(FontWriter writer, string[] matrix)
+    {
+        foreach (var number in matrix)
+        {
+            var nibbles = new List<int>();
+            for (var i = 0; i < number.Length; i++)
+            {
+                if (number[i] == 'E' && number[i + 1] == '-')
+                {
+                    nibbles.Add(0x0C);
+                    i++;
+                    continue;
+                }
+
+                nibbles.Add(number[i] switch
+                {
+                    '.' => 0x0A,
+                    'E' => 0x0B,
+                    '-' => 0x0E,
+                    _ => number[i] - '0',
+                });
+            }
+
+            nibbles.Add(0x0F);
+            if (nibbles.Count % 2 != 0)
+            {
+                nibbles.Add(0x0F);
+            }
+
+            writer.Byte(30);
+            for (var i = 0; i < nibbles.Count; i += 2)
+            {
+                writer.Byte((byte)((nibbles[i] << 4) | nibbles[i + 1]));
+            }
+        }
+
+        writer.Byte(12);
+        writer.Byte(7);
     }
 
     /// <summary>Writes an integer of a DICT in five bytes, whatever its value.</summary>

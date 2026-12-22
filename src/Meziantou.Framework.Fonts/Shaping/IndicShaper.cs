@@ -133,6 +133,12 @@ internal sealed class IndicShaper
 
     private static readonly int[] PatternKinds = [ConsonantSyllable, VowelSyllable, StandaloneCluster, SymbolCluster, BrokenCluster];
 
+    /// <summary>The answers of the font kept, beyond which the model starts again from none: more than the consonants of a font need.</summary>
+    internal const int MaxAnswers = 16384;
+
+    // The memory of an answer: its key and its entry in the dictionary.
+    private const int AnswerSize = 40;
+
     private readonly FontFace _face;
     private readonly UnicodeScript _script;
     private readonly int _firstBit;
@@ -147,7 +153,11 @@ internal sealed class IndicShaper
     private readonly int[] _belowLookups;
     private readonly int[] _postLookups;
     private readonly int[] _vattuLookups;
-    private readonly Dictionary<(int Feature, int First, int Second), bool> _answers = [];
+    private readonly LookupDigests? _digests;
+
+    // The answers of the font about glyphs, which come from the text: a limited number of them is kept. The third glyph
+    // is -1 for a question about two glyphs.
+    private readonly Dictionary<(int Feature, int First, int Second, int Third), bool> _answers = [];
     private GlyphBuffer? _queryBuffer;
     private LayoutApplier? _query;
 
@@ -156,10 +166,12 @@ internal sealed class IndicShaper
     /// <param name="script">The script of the run.</param>
     /// <param name="scriptTag">The tag the substitution table of the font has for the script.</param>
     /// <param name="firstBit">The bit of the first feature of the plan in the masks of the glyphs.</param>
+    /// <param name="digests">The glyphs each lookup of the substitution table may apply at, or <see langword="null"/> to try each lookup.</param>
     /// <param name="getLookups">Gives the lookups of a feature of the substitution table, for the script and the language of the run.</param>
-    public IndicShaper(FontFace face, UnicodeScript script, uint scriptTag, int firstBit, Func<string, int[]> getLookups)
+    public IndicShaper(FontFace face, UnicodeScript script, uint scriptTag, int firstBit, LookupDigests? digests, Func<string, int[]> getLookups)
     {
         _face = face;
+        _digests = digests;
         _script = script;
         _firstBit = firstBit;
 
@@ -190,6 +202,12 @@ internal sealed class IndicShaper
         _vattuLookups = getLookups("vatu");
         _hasPrebaseFeature = _prebaseLookups.Length > 0;
     }
+
+    /// <summary>Gets the number of answers of the font kept.</summary>
+    internal int AnswerCount => _answers.Count;
+
+    /// <summary>Gets an estimate of the memory the answers of the font take.</summary>
+    internal long RetainedMemory => (long)_answers.Capacity * AnswerSize;
 
     private enum RephMode
     {
@@ -384,7 +402,7 @@ internal sealed class IndicShaper
     /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
     public void ReorderBeforeBasicForms(GlyphBuffer buffer)
     {
-        SetConsonantPositions(buffer.Info);
+        SetConsonantPositions(buffer);
         InsertDottedCircles(buffer);
         var info = buffer.Info;
         for (var start = 0; start < info.Length;)
@@ -408,61 +426,74 @@ internal sealed class IndicShaper
     /// "Retrieving dynamic character properties from Indic fonts": a consonant has a below-base form, a post-base
     /// form or a pre-base-reordering form when the font replaces it and the halant by one glyph.
     /// </summary>
-    private void SetConsonantPositions(Span<GlyphInfo> info)
+    private void SetConsonantPositions(GlyphBuffer buffer)
     {
         var virama = _face.MapCodePoint(_virama);
         if (virama == 0)
             return;
 
-        foreach (ref var glyph in info)
+        foreach (ref var glyph in buffer.Info)
         {
             if (glyph.SyllablePosition != Base)
                 continue;
 
             // The lookups of a font of either version of the specifications are found in fonts of the other one:
             // both orders are tried.
-            if (WouldSubstitute(Blwf, _belowLookups, virama, glyph.Glyph) || WouldSubstitute(Blwf, _belowLookups, glyph.Glyph, virama)
-                || WouldSubstitute(Init + 1, _vattuLookups, virama, glyph.Glyph) || WouldSubstitute(Init + 1, _vattuLookups, glyph.Glyph, virama))
+            if (WouldSubstitute(buffer, Blwf, _belowLookups, virama, glyph.Glyph) || WouldSubstitute(buffer, Blwf, _belowLookups, glyph.Glyph, virama)
+                || WouldSubstitute(buffer, Init + 1, _vattuLookups, virama, glyph.Glyph) || WouldSubstitute(buffer, Init + 1, _vattuLookups, glyph.Glyph, virama))
             {
                 glyph.SyllablePosition = BelowConsonant;
             }
-            else if (WouldSubstitute(Pstf, _postLookups, virama, glyph.Glyph) || WouldSubstitute(Pstf, _postLookups, glyph.Glyph, virama)
-                || WouldSubstitute(Pref, _prebaseLookups, virama, glyph.Glyph) || WouldSubstitute(Pref, _prebaseLookups, glyph.Glyph, virama))
+            else if (WouldSubstitute(buffer, Pstf, _postLookups, virama, glyph.Glyph) || WouldSubstitute(buffer, Pstf, _postLookups, glyph.Glyph, virama)
+                || WouldSubstitute(buffer, Pref, _prebaseLookups, virama, glyph.Glyph) || WouldSubstitute(buffer, Pref, _prebaseLookups, glyph.Glyph, virama))
             {
                 glyph.SyllablePosition = PostConsonant;
             }
         }
     }
 
-    private bool WouldSubstitute(int feature, int[] lookups, int first, int second)
+    /// <summary>
+    /// Asks the font whether a feature replaces two glyphs, or three, by one. The question is asked once for the glyphs,
+    /// and its work is charged to the budget of the run that asks it first.
+    /// </summary>
+    private bool WouldSubstitute(GlyphBuffer buffer, int feature, int[] lookups, int first, int second, int third = -1)
     {
         if (lookups.Length == 0 || _face.Gsub is not { } table)
             return false;
 
-        if (_answers.TryGetValue((feature, first, second), out var answer))
+        if (_answers.TryGetValue((feature, first, second, third), out var answer))
             return answer;
 
         if (_query is null)
         {
             _queryBuffer = new GlyphBuffer(_face.Data.Limits);
             _query = new LayoutApplier(_queryBuffer, _face);
-            _query.Begin(table, _face.GsubData, isPositioning: false, isRightToLeft: false);
+            _query.Begin(table, _face.GsubData, isPositioning: false, isRightToLeft: false, digests: _digests);
         }
+
+        // The lookups that do not start at the first glyph are passed over, at a small cost of their own.
+        buffer.Charge(1 + (lookups.Length >> 6));
 
         // A rule with a context is not a property of the consonant alone, except for the fonts of the first version
         // of the specifications and of Malayalam, whose rules have one.
         var withoutContext = !_isOldSpecification && _script != UnicodeScript.Malayalam;
-        ReadOnlySpan<int> glyphs = [first, second];
+        ReadOnlySpan<int> glyphs = [first, second, third];
+        glyphs = third < 0 ? glyphs[..2] : glyphs;
         foreach (var lookup in lookups)
         {
-            if (_query.WouldSubstitute(lookup, glyphs, withoutContext))
+            if (_query.WouldSubstitute(lookup, glyphs, withoutContext, buffer))
             {
                 answer = true;
                 break;
             }
         }
 
-        _answers.Add((feature, first, second), answer);
+        if (_answers.Count >= MaxAnswers)
+        {
+            _answers.Clear();
+        }
+
+        _answers.Add((feature, first, second, third), answer);
         return answer;
     }
 
@@ -520,9 +551,10 @@ internal sealed class IndicShaper
             if (_rephLookups.Length > 0 && start + 3 <= end
                 && ((_rephMode == RephMode.Implicit && !IsJoiner(info[start + 2])) || (_rephMode == RephMode.Explicit && info[start + 2].SyllableCategory == Joiner)))
             {
-                // The font decides whether its ra and halant make a reph: with the joiner, when one is asked for.
-                var rephLength = _rephMode == RephMode.Explicit ? 3 : 2;
-                if (WouldSubstituteReph(info, start, 2) || (_rephMode == RephMode.Explicit && WouldSubstituteReph(info, start, rephLength)))
+                // The font decides whether its ra and halant make a reph: with the joiner, when one is asked for. The
+                // font says what its reph is made of: the glyphs are asked about, whatever their characters are.
+                if (WouldSubstitute(buffer, Rphf, _rephLookups, info[start].Glyph, info[start + 1].Glyph)
+                    || (_rephMode == RephMode.Explicit && WouldSubstitute(buffer, Rphf, _rephLookups, info[start].Glyph, info[start + 1].Glyph, info[start + 2].Glyph)))
                 {
                     limit += 2;
                     while (limit < end && IsJoiner(info[limit]))
@@ -628,6 +660,10 @@ internal sealed class IndicShaper
         // matra drawn before the syllable stays with the consonant instead.
         {
             var last = Start;
+
+            // The place of the last glyph before the current one that is not a matra drawn before the syllable, or
+            // PreMatra when there is none: such matras and their halants can be as many as the text is long.
+            var lastOther = PreMatra;
             for (var i = start; i < end; i++)
             {
                 if (((1u << info[i].SyllableCategory) & (JoinerCategories | (1u << Nukta) | (1u << RegisterShifter) | (1u << ConsonantMedial) | (1u << Halant))) != 0)
@@ -635,25 +671,24 @@ internal sealed class IndicShaper
                     info[i].SyllablePosition = last;
                     if (info[i].SyllableCategory == Halant && info[i].SyllablePosition == PreMatra)
                     {
-                        for (var j = i; j > start; j--)
-                        {
-                            if (info[j - 1].SyllablePosition != PreMatra)
-                            {
-                                info[i].SyllablePosition = info[j - 1].SyllablePosition;
-                                break;
-                            }
-                        }
+                        info[i].SyllablePosition = lastOther;
                     }
                 }
                 else if (info[i].SyllablePosition != ModifiersAndVedic)
                 {
-                    // A modifier before a matra drawn after the syllable goes with that matra.
+                    // A modifier before a matra drawn after the syllable goes with that matra, whose place is not the
+                    // one of a matra drawn before the syllable.
                     if (info[i].SyllableCategory == MatraPost && i > start && info[i - 1].SyllableCategory == SyllableModifier)
                     {
                         info[i - 1].SyllablePosition = info[i].SyllablePosition;
                     }
 
                     last = info[i].SyllablePosition;
+                }
+
+                if (info[i].SyllablePosition != PreMatra)
+                {
+                    lastOther = info[i].SyllablePosition;
                 }
             }
         }
@@ -805,7 +840,7 @@ internal sealed class IndicShaper
         {
             for (var i = @base + 1; i + 1 < end; i++)
             {
-                if (WouldSubstitute(Pref, _prebaseLookups, info[i].Glyph, info[i + 1].Glyph))
+                if (WouldSubstitute(buffer, Pref, _prebaseLookups, info[i].Glyph, info[i + 1].Glyph))
                 {
                     info[i].Mask |= Bit(Pref);
                     info[i + 1].Mask |= Bit(Pref);
@@ -888,27 +923,6 @@ internal sealed class IndicShaper
                 ArrayPool<GlyphInfo>.Shared.Return(rented);
             }
         }
-    }
-
-    private bool WouldSubstituteReph(ReadOnlySpan<GlyphInfo> info, int start, int length)
-    {
-        // The font says what its reph is made of: the glyphs are asked about, whatever their characters are.
-        if (length == 2)
-            return WouldSubstitute(Rphf, _rephLookups, info[start].Glyph, info[start + 1].Glyph);
-
-        // With the joiner: the answer is not kept, a text has few of these.
-        if (_face.Gsub is null)
-            return false;
-
-        _ = WouldSubstitute(Rphf, _rephLookups, info[start].Glyph, info[start + 1].Glyph);
-        ReadOnlySpan<int> glyphs = [info[start].Glyph, info[start + 1].Glyph, info[start + 2].Glyph];
-        foreach (var lookup in _rephLookups)
-        {
-            if (_query!.WouldSubstitute(lookup, glyphs, withoutContext: !_isOldSpecification && _script != UnicodeScript.Malayalam))
-                return true;
-        }
-
-        return false;
     }
 
     private uint Bit(int feature) => 1u << (_firstBit + feature);

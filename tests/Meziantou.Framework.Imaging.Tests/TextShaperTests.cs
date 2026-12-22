@@ -119,6 +119,34 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void ADecomposedCharacterIsComposedAsFarAsTheFontCanWhateverTheTextAroundItIs()
+    {
+        // The Indic model decomposes every letter: the letter and its nukta are the precomposed letter again, in a text
+        // without mark as in a text that has some.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0933] = FontSamples.BoxA;
+        builder.CharacterMap[0x093C] = FontSamples.BoxB;
+        builder.CharacterMap[0x0934] = FontSamples.BoxC;
+        builder.CharacterMap[0x0947] = FontSamples.BoxB;
+        var font = FontTestSupport.Load(builder);
+        Assert.Equal("4", Glyphs(font, "\u0934", UnicodeScript.Devanagari));
+        Assert.Equal("4", Glyphs(font, "\u0933\u093C", UnicodeScript.Devanagari));
+        Assert.Equal("4 1 2 3", Glyphs(font, "\u0934 \u0933\u0947", UnicodeScript.Devanagari));
+
+        // U+1E69 is an s with a dot below, then a dot above. The font has the s with a dot above only: the s takes it,
+        // and the dot below follows.
+        builder = FontSamples.Boxes();
+        builder.CharacterMap['s'] = FontSamples.BoxA;
+        builder.CharacterMap[0x0323] = FontSamples.BoxB;
+        builder.CharacterMap[0x0307] = FontSamples.Boxa;
+        builder.CharacterMap[0x1E61] = FontSamples.BoxC;
+        font = FontTestSupport.Load(builder);
+        Assert.Equal("4 3", Glyphs(font, "\u1E69", UnicodeScript.Latin));
+        Assert.Equal("4 3", Glyphs(font, "s\u0307\u0323", UnicodeScript.Latin));
+        Assert.Equal("4 3 1 2 3", Glyphs(font, "\u1E69 s\u0323", UnicodeScript.Latin));
+    }
+
+    [Fact]
     public void ACharacterAndWhatContinuesItAreOneCluster()
     {
         var builder = FontSamples.Boxes();
@@ -136,6 +164,22 @@ public sealed class TextShaperTests
         Assert.Equal("2=0+960|3=0@-64,0+480|2=4@32,0+1056", Format(Shape(font, "\U0001F600\U0001F3FB\U0001F600")));
         Assert.Equal("4=0+768|4=0+768|4=4+768|4=4+768|4=8+768", Format(Shape(font, "\U0001F1E6\U0001F1E6\U0001F1E6\U0001F1E6\U0001F1E6")));
         Assert.Equal("2=0+1024|1=0+0|2=0+1024", Format(Shape(font, "\U0001F600\u200D\U0001F600")));
+    }
+
+    [Fact]
+    public void AValueThatIsNotACharacterIsShapedAsAMissingCharacter()
+    {
+        // A buffer can be given any number: a surrogate, or a value beyond Unicode, after a joiner or not.
+        foreach (var codePoint in new[] { 0xD800, 0xDFFF, 0x110000, int.MaxValue, -2, int.MinValue })
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            buffer.Add(0x200D, 0);
+            buffer.Add(codePoint, 1);
+            buffer.Add(codePoint, 2);
+            buffer.Add('A', 3);
+            TextShaper.Shape(buffer, Boxes.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []);
+            Assert.Equal("1=0+0|0=1+512|0=2+512|2=3+1024", Format(buffer));
+        }
     }
 
     [Fact]
@@ -226,6 +270,144 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void TheLegacyKerningOfARightToLeftRunBringsTheSameGlyphsTogether()
+    {
+        // The pairs of the table are those of the line: A then B, from left to right, are 128 units closer whatever the
+        // direction of the text is. Half of it is taken from the advance of the glyph on the left.
+        Assert.Equal("2=0+960|3=1@-64,0+448", Format(Shape(Boxes, "AB")));
+        Assert.Equal("2=1+960|3=0@-64,0+448", Format(ShapeRightToLeft(Boxes, "BA")));
+        Assert.Equal("3=1+544|2=0@32,0+1056", Format(ShapeRightToLeft(Boxes, "AB")));
+
+        // An odd adjustment gives the larger half to the glyph on the right.
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs[(FontSamples.BoxA, FontSamples.BoxA)] = -3;
+        Assert.Equal("2=1+1022|2=0@-1,0+1023", Format(ShapeRightToLeft(FontTestSupport.Load(builder), "AA")));
+
+        // The place where the glyph on the right is drawn is the one of a run written from left to right.
+        var buffer = ShapeRightToLeft(Boxes, "BA");
+        Assert.Equal(1024 - 128, buffer.Positions[0].XAdvance + buffer.Positions[1].XOffset);
+        Assert.True(buffer.Info[0].IsUnsafeToBreak);
+
+        static GlyphBuffer ShapeRightToLeft(Font font, string text, params ShapingFeature[] features)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, font.Face, UnicodeScript.Hebrew, languages: [], isRightToLeft: true, features);
+            return buffer;
+        }
+    }
+
+    [Fact]
+    public void LegacyKerningCanBeTurnedOffForARange()
+    {
+        // A pair is kerned when the feature is on for its two glyphs.
+        Assert.Equal("2=0+1024|3=1+512|2=2+960|3=3@-64,0+448", Format(Shape(Boxes, "ABAB", new ShapingFeature(ShapingFeature.ToTag("kern"), 0, Start: 0, End: 1), new ShapingFeature(ShapingFeature.ToTag("kern"), 0, Start: 1, End: 2))));
+        Assert.Equal("2=0+960|3=1@-64,0+448|4=2+768|2=3+960|3=4@-64,0+448", Format(Shape(Boxes, "ABCAB", new ShapingFeature(ShapingFeature.ToTag("kern"), 0, Start: 2, End: 3))));
+        Assert.Equal("2=0+1024|3=1+512|4=2+768|2=3+960|3=4@-64,0+448", Format(Shape(Boxes, "ABCAB", new ShapingFeature(ShapingFeature.ToTag("kern"), 0), new ShapingFeature(ShapingFeature.ToTag("kern"), 1, Start: 3, End: 5))));
+    }
+
+    [Theory]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", UnicodeScript.Arabic, true, "\u0628\u0628\u0628 \u0628\u0628\u0628", "init")]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", UnicodeScript.Arabic, true, "\u0628\u0628\u0628 \u0628\u0628\u0628", "medi")]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, false, "\u0915\u094D\u0915\u093F \u0915\u094D\u0915\u093F", "pres")]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, false, "\u0915\u094D\u0915\u093F \u0915\u094D\u0915\u093F", "half")]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, false, "\u0930\u094D\u0915 \u0930\u094D\u0915", "rphf")]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", UnicodeScript.Latin, false, "ffi ffi", "liga")]
+    public void AFeatureSetForARangeLeavesTheGlyphsOutsideAsTheyAre(string file, UnicodeScript script, bool isRightToLeft, string text, string tag)
+    {
+        // Two words: the first one is shaped as with the feature off for the whole text, the second one as if the
+        // caller did not name the feature, and the same the other way.
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / file).Face;
+        var space = text.IndexOf(' ', StringComparison.Ordinal);
+        var value = ShapingFeature.ToTag(tag);
+        var on = ShapeWords();
+        var off = ShapeWords(new ShapingFeature(value, 0));
+        Assert.NotEqual(on.First, off.First);
+        Assert.NotEqual(on.Second, off.Second);
+
+        Assert.Equal((off.First, on.Second), ShapeWords(new ShapingFeature(value, 0, Start: 0, End: space)));
+        Assert.Equal((on.First, off.Second), ShapeWords(new ShapingFeature(value, 0, Start: space, End: text.Length)));
+        Assert.Equal(on, ShapeWords(new ShapingFeature(value, 0, Start: text.Length, End: text.Length + 1)));
+
+        (string First, string Second) ShapeWords(params ShapingFeature[] features)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft, features);
+            var glyphs = buffer.Info.ToArray();
+            return (string.Join(' ', glyphs.Where(glyph => glyph.Cluster < space).Select(glyph => glyph.Glyph)), string.Join(' ', glyphs.Where(glyph => glyph.Cluster > space).Select(glyph => glyph.Glyph)));
+        }
+    }
+
+    [Fact]
+    public void AFeatureOfTheModelOrOfTheDirectionSetForARangeHasItsValueOutside()
+    {
+        // The Indic model does not apply the ligatures: naming the feature for a range does not turn it on elsewhere.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0915] = FontSamples.BoxA;
+        var substitutions = FontTestSupport.BuildSingleSubstitutions(("liga", FontSamples.BoxA, FontSamples.BoxB));
+        "dev2"u8.CopyTo(substitutions.AsSpan(12));
+        builder.RawTables["GSUB"] = substitutions;
+        var face = FontTestSupport.Load(builder).Face;
+        var liga = ShapingFeature.ToTag("liga");
+        Assert.Equal([2, 2, 2], Shape(face, "\u0915\u0915\u0915", UnicodeScript.Devanagari, isVertical: false));
+        Assert.Equal([2, 2, 2], Shape(face, "\u0915\u0915\u0915", UnicodeScript.Devanagari, isVertical: false, new ShapingFeature(liga, 0, Start: 0, End: 1)));
+        Assert.Equal([3, 2, 2], Shape(face, "\u0915\u0915\u0915", UnicodeScript.Devanagari, isVertical: false, new ShapingFeature(liga, 1, Start: 0, End: 1)));
+
+        // The vertical forms are applied to a vertical line, whether the script of the run lists them or not.
+        builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = FontTestSupport.BuildSingleSubstitutions(("vert", FontSamples.BoxA, FontSamples.BoxB));
+        face = FontTestSupport.Load(builder).Face;
+        var vert = ShapingFeature.ToTag("vert");
+        foreach (var isListed in new[] { true, false })
+        {
+            Assert.Equal([3, 3, 3], Shape(face, "AAA", UnicodeScript.Latin, isVertical: true));
+            Assert.Equal([2, 3, 3], Shape(face, "AAA", UnicodeScript.Latin, isVertical: true, new ShapingFeature(vert, 0, Start: 0, End: 1)));
+            Assert.Equal([2, 2, 3], Shape(face, "AAA", UnicodeScript.Latin, isVertical: true, new ShapingFeature(vert, 0, Start: 0, End: 2)));
+            if (isListed)
+            {
+                "zzzz"u8.CopyTo(builder.RawTables["GSUB"].AsSpan(12));
+                face = FontTestSupport.Load(builder).Face;
+            }
+        }
+
+        static int[] Shape(FontFace face, string text, UnicodeScript script, bool isVertical, params ShapingFeature[] features)
+        {
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft: false, features, isVertical, isVertical ? scratch : null);
+            return [.. buffer.Info.ToArray().Select(glyph => glyph.Glyph)];
+        }
+    }
+
+    [Fact]
+    public void AFeatureValueCannotTakeTheBitsOfTheOtherFeatures()
+    {
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GSUB"] = FontTestSupport.BuildSingleSubstitutions(("smcp", FontSamples.BoxA, FontSamples.BoxB), ("liga", FontSamples.BoxC, FontSamples.BoxB));
+        var font = FontTestSupport.Load(builder);
+        var second = new ShapingFeature(ShapingFeature.ToTag("smcp"), 1, Start: 1, End: 2);
+        Assert.Equal([2, 3, 2], Glyphs("AAA", second));
+        Assert.Equal([2, 3, 2], Glyphs("AAA", new ShapingFeature("salt", 100_000_000), second));
+        Assert.Equal([2, 3, 2], Glyphs("AAA", new ShapingFeature("salt", int.MaxValue), new ShapingFeature("ss01", int.MaxValue), second));
+
+        // No bit is left for a feature after three large values: it is as if the caller did not name it. One that is on or
+        // off for the whole run needs none.
+        ShapingFeature[] values = [new("salt", 255), new("ss01", 255), new("ss02", 255), new("ss03", 7)];
+        Assert.Equal([2, 2, 2], Glyphs("AAA", [.. values, second]));
+        Assert.Equal([3, 3, 3], Glyphs("AAA", [.. values, new ShapingFeature("smcp")]));
+        Assert.Equal([3, 3, 3], Glyphs("CCC", [.. values, second with { Tag = ShapingFeature.ToTag("liga"), Value = 0 }]));
+        Assert.Equal([4, 4, 4], Glyphs("CCC", [.. values, new ShapingFeature("liga", 0)]));
+
+        // A negative value is off.
+        Assert.Equal([4, 3, 3], Glyphs("CCC", new ShapingFeature(ShapingFeature.ToTag("liga"), -1, Start: 0, End: 1)));
+
+        int[] Glyphs(string text, params ShapingFeature[] features) => [.. Shape(font, text, features).Info.ToArray().Select(glyph => glyph.Glyph)];
+    }
+
+    [Fact]
     public void AKernedPairIsUnsafeToBreakBetween()
     {
         // A text cut between the glyphs of a kerned pair would lose the adjustment: the second glyph says so.
@@ -281,6 +463,115 @@ public sealed class TextShaperTests
         Assert.Equal(-128, first.XAdvance);
         Assert.Equal(default, second);
         Assert.Equal(default, LayoutQueries.GetPairAdjustment(Boxes.Face, ShapingFeature.ToTag("kern"), FontSamples.BoxA, FontSamples.BoxC, LayoutQueries.DefaultScript));
+    }
+
+    [Theory]
+    [InlineData(400, FontSamples.VariableB, FontSamples.VariableB, -50)]
+    [InlineData(900, FontSamples.VariableC, FontSamples.VariableD, -90)]
+    public void TheQueriesOfTheLayoutTablesGiveWhatShapingAnInstanceDoes(int weight, int expected, int expectedVertical, int expectedKerning)
+    {
+        // From the normalized weight 0.5, other lookups replace the ones of the features of both tables.
+        var variations = new Dictionary<int, int[]> { [0] = [1], [1] = [2] };
+        var builder = FontSamples.Variable();
+        builder.RawTables["GSUB"] = CreateLayoutTable(
+            [0, 1],
+            [("smcp", [0]), ("vert", [0])],
+            [SingleSubstitution(FontSamples.VariableA, FontSamples.VariableB), SingleSubstitution(FontSamples.VariableA, FontSamples.VariableC), SingleSubstitution(FontSamples.VariableA, FontSamples.VariableD)],
+            CreateFeatureVariations(recordCount: 1, [(0x2000, 0x4000)], variations));
+        builder.RawTables["GPOS"] = CreateLayoutTable(
+            [0],
+            [("kern", [0])],
+            [PairAdjustment(FontSamples.VariableA, 1, _ => -50), PairAdjustment(FontSamples.VariableA, 1, _ => -90)],
+            CreateFeatureVariations(recordCount: 1, [(0x2000, 0x4000)], new() { [0] = [1] }));
+        var face = FontTestSupport.Load(builder).Face.WithCoordinates([weight << 16, 100 << 16]);
+        var smcp = ShapingFeature.ToTag("smcp");
+
+        var buffer = ShapeWith(cache: null, face, "A", new ShapingFeature("smcp"));
+        Assert.Equal(expected, buffer.Info[0].Glyph);
+        Assert.Equal(expected, LayoutQueries.GetSingleSubstitution(face, smcp, FontSamples.VariableA, LayoutQueries.DefaultScript));
+        Assert.True(LayoutQueries.WouldSubstitute(face, UnicodeScript.Latin, smcp, FontSamples.VariableA));
+
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "A");
+        TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft: false, [], isVertical: true, scratch);
+        Assert.Equal(expectedVertical, buffer.Info[0].Glyph);
+        Assert.True(LayoutQueries.HasVerticalAlternate(face, FontSamples.VariableA));
+
+        buffer = ShapeWith(cache: null, face, "AA");
+        Assert.Equal(expectedKerning, buffer.Positions[0].XAdvance - buffer.Positions[1].XAdvance);
+        Assert.Equal(expectedKerning, LayoutQueries.GetPairAdjustment(face, ShapingFeature.ToTag("kern"), FontSamples.VariableA, FontSamples.VariableA, LayoutQueries.DefaultScript).First.XAdvance);
+    }
+
+    [Fact]
+    public void AVerticalAlternateDependsOnTheInstance()
+    {
+        // The vert feature does nothing to the glyph in the default instance, and substitutes it from the weight 650 on.
+        var builder = FontSamples.Variable();
+        builder.RawTables["GSUB"] = CreateLayoutTable(
+            [0],
+            [("vert", [0])],
+            [SingleSubstitution(FontSamples.VariableB, FontSamples.VariableC), SingleSubstitution(FontSamples.VariableA, FontSamples.VariableD)],
+            CreateFeatureVariations(recordCount: 1, [(0x1000, 0x4000)], new() { [0] = [1] }));
+        var face = FontTestSupport.Load(builder).Face;
+        Assert.False(LayoutQueries.HasVerticalAlternate(face, FontSamples.VariableA));
+        Assert.True(LayoutQueries.HasVerticalAlternate(face, FontSamples.VariableB));
+
+        var instance = face.WithCoordinates([700 << 16, 100 << 16]);
+        Assert.True(LayoutQueries.HasVerticalAlternate(instance, FontSamples.VariableA));
+        Assert.False(LayoutQueries.HasVerticalAlternate(instance, FontSamples.VariableB));
+
+        // The font has the feature whatever the instance.
+        Assert.True(LayoutQueries.HasFeature(face, isPositioning: false, ShapingFeature.ToTag("vert")));
+        Assert.True(LayoutQueries.HasFeature(instance, isPositioning: false, ShapingFeature.ToTag("vert")));
+    }
+
+    [Fact]
+    public void TheKerningOfAPairIsTheOneOfShaping()
+    {
+        // A lookup that a feature names twice, and that two features of the language system name, moves a pair once.
+        var kern = ShapingFeature.ToTag("kern");
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GPOS"] = CreateLayoutTable([0, 1, 0], [("kern", [0, 0]), ("kern", [0])], [PairAdjustment(FontSamples.BoxA, 1, _ => -50)]);
+        var face = FontTestSupport.Load(builder).Face;
+        var buffer = ShapeWith(cache: null, face, "AA");
+        Assert.Equal(-50, buffer.Positions[0].XAdvance - buffer.Positions[1].XAdvance);
+        Assert.Equal(-50, LayoutQueries.GetPairAdjustment(face, kern, FontSamples.BoxA, FontSamples.BoxA, LayoutQueries.DefaultScript).First.XAdvance);
+
+        // The kern feature is in the table, and the language system does not list it: the pairs are the ones of the
+        // kerning table of the font.
+        builder.RawTables["GPOS"] = CreateLayoutTable([1], [("kern", [0]), ("mark", [0])], [PairAdjustment(FontSamples.BoxA, 1, _ => -50)]);
+        face = FontTestSupport.Load(builder).Face;
+        buffer = ShapeWith(cache: null, face, "AB");
+        Assert.Equal(1024 + 512 - 128 - 50, buffer.Positions[0].XAdvance + buffer.Positions[1].XAdvance);
+        Assert.Equal(-128, LayoutQueries.GetPairAdjustment(face, kern, FontSamples.BoxA, FontSamples.BoxB, LayoutQueries.DefaultScript).First.XAdvance);
+    }
+
+    [Fact]
+    public void TheWorkOfAVerticalAlternateIsLimited()
+    {
+        // The features name the same lookups: each one is tried once.
+        var vert = ("vert", Enumerable.Range(0, 1000).ToArray());
+        var lookup = SingleSubstitution(FontSamples.BoxA, FontSamples.BoxB);
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [.. Enumerable.Repeat(vert, 60)], [.. Enumerable.Repeat(lookup, 1000)]);
+        var face = FontTestSupport.Load(builder).Face;
+        Assert.True(LayoutQueries.HasVerticalAlternate(face, FontSamples.BoxA));
+        Assert.False(LayoutQueries.HasVerticalAlternate(face, FontSamples.BoxC));
+
+        // More indexes of lookups than a font can need.
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [.. Enumerable.Repeat(vert, 100)], [.. Enumerable.Repeat(lookup, 1000)]);
+        face = FontTestSupport.Load(builder).Face;
+        Assert.Throws<InvalidFontException>(() => { _ = LayoutQueries.HasVerticalAlternate(face, FontSamples.BoxC); });
+
+        // The subtables of all the lookups are counted together, as in a run.
+        var large = SingleSubstitution(FontSamples.BoxA, FontSamples.BoxB, subtableCount: 30000);
+        builder.RawTables["GSUB"] = CreateLayoutTable([0, 1], [("vert", [0, 1, 2]), ("smcp", [0, 1, 2])], [large, large, large]);
+        face = FontTestSupport.Load(builder).Face;
+        var exception = Assert.Throws<InvalidFontException>(() => { _ = LayoutQueries.HasVerticalAlternate(face, FontSamples.BoxC); });
+        Assert.Contains("unreasonable amount of work", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidFontException>(() => { _ = LayoutQueries.WouldSubstitute(face, UnicodeScript.Latin, ShapingFeature.ToTag("smcp"), FontSamples.BoxC); });
+        Assert.Throws<InvalidFontException>(() => { _ = LayoutQueries.GetSingleSubstitution(face, ShapingFeature.ToTag("smcp"), FontSamples.BoxC, LayoutQueries.DefaultScript); });
     }
 
     [Fact]
@@ -414,6 +705,42 @@ public sealed class TextShaperTests
         builder.RawTables["morx"] = morx;
 
         Assert.Equal("2=0+1024", Format(Shape(FontTestSupport.Load(builder), "A")));
+
+        // A second chain that declares 0x7FFFFFFF subtables, whose sum with those of the first one is negative.
+        morx[1] = 2;
+        morx[7] = 2;
+        builder.RawTables["morx"] = [.. morx, 0, 0, 0, 1, 0, 0, 0, 16, 0, 0, 0, 0, 0x7F, 0xFF, 0xFF, 0xFF];
+        var font = FontTestSupport.Load(builder);
+        Assert.Null(font.Face.Morx);
+        Assert.Equal("2=0+1024", Format(Shape(font, "A")));
+    }
+
+    [Fact]
+    public void TheFeaturesOfAFeatTableCanShareTheirSettings()
+    {
+        // 2,000 features that all have the same 60,000 settings: only the types are kept.
+        const int Count = 2000;
+        const int SettingCount = 60_000;
+        var table = new byte[12 + (Count * 12) + (SettingCount * 4)];
+        BinaryPrimitives.WriteUInt32BigEndian(table, 0x00010000);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), Count);
+        for (var i = 0; i < Count; i++)
+        {
+            var record = table.AsSpan(12 + (i * 12), 12);
+            BinaryPrimitives.WriteUInt16BigEndian(record, (ushort)(i * 2));
+            BinaryPrimitives.WriteUInt16BigEndian(record[2..], SettingCount);
+            BinaryPrimitives.WriteUInt32BigEndian(record[4..], 12 + (Count * 12));
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var feat = FeatTable.Read(table);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1_000_000);
+        Assert.True(feat.HasFeature(0));
+        Assert.True(feat.HasFeature((Count - 1) * 2));
+        Assert.False(feat.HasFeature(1));
+
+        // The settings are still checked: a table whose settings are cut is malformed.
+        Assert.Throws<InvalidFontException>(() => FeatTable.Read(table.AsSpan(0, table.Length - 1)));
     }
 
     [Fact]
@@ -647,9 +974,8 @@ public sealed class TextShaperTests
         Assert.Equal("2 5 7 6", Glyphs(font, "\u05E9\u05B7\u05B0\u05BD", UnicodeScript.Hebrew));
         Assert.Equal("2 5 7", Glyphs(font, "\u05E9\u05B7\u05BD", UnicodeScript.Hebrew));
 
-        // A precomposed letter the font does not have is its letter and its points, in the order of its
-        // decomposition: nothing orders the marks of a text that has none.
-        Assert.Equal("2 4 3", Glyphs(font, "\uFB2C", UnicodeScript.Hebrew));
+        // A precomposed letter the font does not have is its letter and its points, in the same order.
+        Assert.Equal("2 3 4", Glyphs(font, "\uFB2C", UnicodeScript.Hebrew));
         Assert.Equal("2 3 4 5", Glyphs(font, "\uFB2C\u05B7", UnicodeScript.Hebrew));
 
         // A font that has the precomposed letters and no table to place a point: the letter and its points are drawn
@@ -705,6 +1031,9 @@ public sealed class TextShaperTests
         var buffer = Create(letters: 2);
         ArabicShaper.ApplyStretching(buffer, Boxes.Face);
         Assert.Equal("2=2+1024|2=1+1024|3=0@-2048,0+0|4=0@-1536,0+0|4=0@-1280,0+0|3=0@-512,0+0", Format(buffer));
+
+        // The width of the whole word chooses the parts: a text cut in it, or before it, would give others.
+        Assert.Equal([true, true, false, false, false, false], buffer.Info.ToArray().Select(glyph => glyph.IsUnsafeToBreak));
 
         // Five letters, 5120 units: 4096 remain, which six copies fill (five would leave 256 units empty); they
         // overlap by (6 x 768 - 4096) / 5 = 102 units each, the division rounded down: each copy is 666 units after the
@@ -958,7 +1287,7 @@ public sealed class TextShaperTests
         }
 
         IndicShaper.FindSyllables(buffer.Info);
-        var shaper = new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, _ => []);
+        var shaper = new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, digests: null, _ => []);
         shaper.ReorderBeforeBasicForms(buffer);
         shaper.ReorderAfterBasicForms(buffer);
         Assert.Equal(expected, string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.CodePoint.ToString("X4", CultureInfo.InvariantCulture))));
@@ -1386,6 +1715,75 @@ public sealed class TextShaperTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheGlyphsOfAKhmerSyllableMoveToItsStartAsWhenTheyMoveOneAtATime()
+    {
+        // Each subscript ro, with its coeng, and each vowel drawn before the syllable goes to the start and merges the
+        // clusters it passes; the clusters of a run do not decrease, the others are in any order, or in runs of a cluster
+        // that a merge takes beyond the range.
+        const int FirstBit = 5;
+        var kinds = ParseCodePoints("1780 17D2 179A 17C1 17B6 17D2 179A");
+        KhmerShaper.FindSyllables(kinds);
+        var (coeng, ro, vowel) = (kinds[1].SyllableCategory, kinds[2].SyllableCategory, kinds[3].SyllableCategory);
+        Assert.True(KhmerShaper.Plan.TryGet(ShapingFeature.ToTag("pref"), out _, out var pref));
+        Assert.True(KhmerShaper.Plan.TryGet(ShapingFeature.ToTag("cfar"), out _, out var cfar));
+        var random = new Random(20261222);
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var length = iteration == 0 ? 3000 : random.Next(1, 40);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            var cluster = 0;
+            for (var i = 0; i < length; i++)
+            {
+                cluster = (iteration % 4) switch { 1 => random.Next(6), 2 => random.Next(4) == 0 ? random.Next(4) : cluster, _ => cluster + random.Next(2) };
+                var kind = kinds[random.Next(kinds.Length)];
+                buffer.Add(0x1000 + i, cluster);
+                buffer.Info[i].SyllableCategory = kind.SyllableCategory;
+            }
+
+            var hasCfar = random.Next(2) == 0;
+            var start = iteration == 0 ? 0 : random.Next(length);
+            var end = iteration == 0 ? length : random.Next(start, length + 1);
+            var expected = Copy(buffer);
+            var info = expected.Info;
+            var subscripts = 0;
+            for (var i = start + 1; i < end; i++)
+            {
+                if (info[i].SyllableCategory == coeng && subscripts <= 2 && i + 1 < end)
+                {
+                    subscripts++;
+                    if (info[i + 1].SyllableCategory != ro)
+                        continue;
+
+                    info[i].Mask |= 1u << (FirstBit + pref);
+                    info[i + 1].Mask |= 1u << (FirstBit + pref);
+                    expected.MergeClusters(start, i + 2);
+                    var pair = info[i..(i + 2)].ToArray();
+                    info[start..i].CopyTo(info[(start + 2)..]);
+                    pair.CopyTo(info[start..]);
+                    foreach (ref var following in info[(i + 2)..end])
+                    {
+                        following.Mask |= hasCfar ? 1u << (FirstBit + cfar) : 0;
+                    }
+
+                    subscripts = 2;
+                }
+                else if (info[i].SyllableCategory == vowel)
+                {
+                    expected.MergeClusters(start, i + 1);
+                    var moved = info[i];
+                    info[start..i].CopyTo(info[(start + 1)..]);
+                    info[start] = moved;
+                }
+            }
+
+            KhmerShaper.MoveToStart(buffer, start, end, FirstBit, hasCfar);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+            Assert.Equal(expected.Info.ToArray().Select(glyph => glyph.Mask), buffer.Info.ToArray().Select(glyph => glyph.Mask));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void TheMatrasOfAnIndicSyllableMoveAsWhenTheyMoveOneAtATime()
     {
         // The last matra drawn before the syllable goes to the new position and each one before it to the place before,
@@ -1452,10 +1850,49 @@ public sealed class TextShaperTests
 
         var devanagari = CreateBuffer("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 10_000)) + " " + string.Join(' ', Enumerable.Repeat("093F", 10_000)), out font);
         IndicShaper.FindSyllables(devanagari.Info);
-        var shaper = new IndicShaper(font.Face, UnicodeScript.Devanagari, ShapingFeature.ToTag("dev2"), firstBit: 5, _ => []);
+        var shaper = new IndicShaper(font.Face, UnicodeScript.Devanagari, ShapingFeature.ToTag("dev2"), firstBit: 5, digests: null, _ => []);
         shaper.ReorderBeforeBasicForms(devanagari);
         shaper.ReorderAfterBasicForms(devanagari);
         Assert.Equal("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 9_999)) + " 094D " + string.Join(' ', Enumerable.Repeat("093F", 10_000)) + " 0915", FormatCodePoints(devanagari));
+
+        // Each subscript ro goes to the start of the syllable with its coeng.
+        var khmer = CreateBuffer("1780 " + string.Join(' ', Enumerable.Repeat("17D2 179A", 50_000)), out font);
+        KhmerShaper.FindSyllables(khmer.Info);
+        KhmerShaper.Reorder(khmer, font.Face, firstBit: 5, hasCfar: true);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("17D2 179A", 50_000).Append("1780")), FormatCodePoints(khmer));
+    }
+
+    [Theory]
+    [InlineData("noto-sans-khmer/NotoSansKhmer-Regular.ttf", UnicodeScript.Khmer, "\u17D2\u179A")]
+    [InlineData("noto-sans-myanmar/NotoSansMyanmar-Regular.ttf", UnicodeScript.Myanmar, "\u1000\u1039")]
+    public void ALongSyllableIsShapedInATimeInProportionWithItsLength(string file, UnicodeScript script, string text)
+    {
+        // One syllable of 64,000 characters, whose glyphs move to its start or merge with the cluster before them, one
+        // after the other: none of them goes back over the syllable.
+        const int Count = 32_000;
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / file).Face;
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, string.Concat(Enumerable.Repeat(text, Count)));
+        TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft: false, features: []);
+        Assert.True(buffer.Length >= Count);
+        Assert.DoesNotContain(buffer.Info.ToArray(), glyph => glyph.Cluster != 0);
+    }
+
+    [Fact]
+    public void TheHalantsOfALongTextWithoutBaseFollowTheLastGlyphThatIsNotAMatraBeforeTheBase()
+    {
+        // The font has no dotted circle: the matras drawn before the base and the halants have none. Each halant takes the
+        // place of the glyph before it that is not such a matra, however far it is.
+        const int Count = 40_000;
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x093F] = FontSamples.BoxA;
+        builder.CharacterMap[0x094D] = FontSamples.BoxB;
+        var font = FontTestSupport.Load(builder);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, string.Concat(Enumerable.Repeat("\u093F\u094D", Count)));
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Devanagari, languages: [], isRightToLeft: false, features: []);
+        Assert.Equal(2 * Count, buffer.Length);
+        Assert.Equal(Count, buffer.Info.ToArray().Count(glyph => glyph.Glyph == FontSamples.BoxA));
     }
 
     [Theory]
@@ -1624,6 +2061,37 @@ public sealed class TextShaperTests
         Assert.Equal(font.Face.MapCodePoint(0x05B0), buffer.Info[0].Glyph);
         Assert.Equal((500, -962, 0), (buffer.Positions[0].XOffset, buffer.Positions[0].YOffset, buffer.Positions[0].XAdvance));
         Assert.Equal((0, 600), (buffer.Positions[1].XOffset, buffer.Positions[1].XAdvance));
+    }
+
+    [Fact]
+    public void TheOutlinesOfTheMarksOfAFontWithoutPositioningTableAreDecodedOnceForARun()
+    {
+        // The marks are placed from the outlines of the glyphs: a run decodes each one once, and all of them share the
+        // budget of one glyph. The grave accent is made of forty rectangles.
+        var builder = FontSamples.Marks();
+        var rectangle = builder.AddGlyph(FontGlyph.Rectangle(0, -250, 800, -150, 900));
+        var accent = builder.AddGlyph(FontGlyph.Composite(0, [.. Enumerable.Range(0, 40).Select(_ => new FontComponent { GlyphId = rectangle })]), 0x0300);
+        var font = FontTestSupport.Load(builder);
+        var expected = Format(Shape(font, "A" + new string('\u0300', 100)));
+        Assert.StartsWith($"2=0+1000|{accent}=0@-300,-19+0|{accent}=0@-300,143+0|", expected);
+
+        var cost = GetCost(font.Face, font.Face.MapCodePoint('A')) + GetCost(font.Face, accent);
+        Assert.Equal(expected, Format(Shape(Load(cost), "A" + new string('\u0300', 100))));
+        Assert.Equal(expected + "|1=101+250|" + expected.Replace("=0", "=102", StringComparison.Ordinal), Format(Shape(Load(cost), "A" + new string('\u0300', 100) + " A" + new string('\u0300', 100))));
+        Assert.Throws<FontResourceLimitException>(() => Shape(Load(cost - 1), "A\u0300"));
+
+        // A glyph that has only a variation selector after it has nothing to place: its outline is not decoded.
+        Assert.Equal("2=0+1000|1=0+0", Format(Shape(Load(1), "A\uFE00")));
+
+        Font Load(long complexity) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } });
+
+        static long GetCost(FontFace face, int glyph)
+        {
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+            var budget = new GlyphBudget(face.Data.Limits);
+            face.DecodeOutline(glyph, new GlyphBoundsSink(), scratch, ref budget);
+            return budget.Used;
+        }
     }
 
     [Fact]
@@ -1835,29 +2303,270 @@ public sealed class TextShaperTests
     }
 
     [Fact]
-    public void AContextualLookupThatMultipliesTheGlyphsInPlaceIsChargedForTheGlyphsItMoves()
+    public void TheQuestionsOfTheIndicModelAreChargedToTheRun()
     {
-        // A contextual lookup changes the glyphs in place: each sequence its rule applies moves the glyphs after it. A
-        // text gets the work of its length: the rule doubles each A of three thousand.
-        var builder = FontSamples.Boxes();
-        builder.RawTables["GSUB"] = CreateSubstitutions([1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
-        var buffer = Shape(FontTestSupport.Load(builder), new string('A', 3000));
-        Assert.Equal(6000, buffer.Length);
-        Assert.Equal([0, 0, 1, 1], buffer.Info[..4].ToArray().Select(info => info.Cluster));
-        Assert.Equal(2999, buffer.Info[^1].Cluster);
+        // The below-base feature has ten lookups of a thousand subtables, all at one place in the font: the passes of these
+        // lookups are within what a font can have, but the model asks for each consonant whether one of them replaces it
+        // after a halant.
+        var builder = CreateFontWithSubtables(lookupCount: 10, subtableCount: 1000, coverageCount: 5);
+        "dev2"u8.CopyTo(builder.RawTables["GSUB"].AsSpan(12));
+        "blwf"u8.CopyTo(builder.RawTables["GSUB"].AsSpan(32));
+        for (var i = 0; i < 4; i++)
+        {
+            builder.CharacterMap[0x0915 + i] = FontSamples.BoxB + i;
+        }
 
-        // A font that multiplies one character into six thousand glyphs first does not get the work of six thousand
-        // characters to move them, whether the substitution without context changes the glyphs in place or not.
+        builder.CharacterMap[0x094D] = FontSamples.BoxB + 4;
+        var font = FontTestSupport.Load(builder);
+        var exception = Assert.Throws<InvalidFontException>(() => Glyphs(font, "\u0915\u0916\u0917\u0918", UnicodeScript.Devanagari));
+        Assert.Contains("unreasonable amount of work", exception.Message, StringComparison.Ordinal);
+
+        // The lookups that apply at none of the glyphs of a question are passed over.
+        builder.CharacterMap[0x094D] = FontSamples.BoxA;
+        for (var i = 0; i < 4; i++)
+        {
+            builder.CharacterMap[0x0915 + i] = FontSamples.BoxA;
+        }
+
+        Assert.Equal("2 2 2 2", Glyphs(FontTestSupport.Load(builder), "\u0915\u0916\u0917\u0918", UnicodeScript.Devanagari));
+    }
+
+    [Theory]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, 0x0915, 0x0939, 0x094D)]
+    [InlineData("noto-sans-bengali/NotoSansBengali-Regular.ttf", UnicodeScript.Bengali, 0x0995, 0x09B9, 0x09CD)]
+    [InlineData("noto-sans-malayalam/NotoSansMalayalam-Regular.ttf", UnicodeScript.Malayalam, 0x0D15, 0x0D39, 0x0D4D)]
+    [InlineData("noto-sans-telugu/NotoSansTelugu-Regular.ttf", UnicodeScript.Telugu, 0x0C15, 0x0C39, 0x0C4D)]
+    public void TheQuestionsOfTheIndicModelTakeASmallPartOfTheBudgetOfARun(string file, UnicodeScript script, int first, int last, int halant)
+    {
+        // A text has at most one question of each kind for each letter: the text that has each letter once, after a halant
+        // or not, asks the most for its length.
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / file).Face;
+        foreach (var hasHalants in new[] { false, true })
+        {
+            var cache = new ShapingCache();
+            var text = string.Concat(Enumerable.Range(first, last - first + 1).Select(codePoint => hasHalants ? $"{(char)codePoint}{(char)halant}{(char)codePoint}" : $"{(char)codePoint}"));
+            var asked = Shape(text, cache: null);
+            Assert.True(asked > text.Length * 1024L / 2, $"{asked} operations are left for {text.Length} characters");
+
+            // The answers are kept with the other results of the font: they are asked once.
+            Assert.Equal(asked, Shape(text, cache));
+            Assert.True(Shape(text, cache) > asked);
+        }
+
+        long Shape(string text, ShapingCache? cache)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft: false, features: [], cache: cache);
+            return buffer.RemainingOperations;
+        }
+    }
+
+    [Fact]
+    public void AContextualLookupThatChangesTheNumberOfGlyphsOfALongTextMovesThemOnce()
+    {
+        // The substitutions a contextual lookup applies leave a gap where they change the number of glyphs: the glyphs
+        // after them do not move at each change, and the operations are those of the rules alone.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSubstitutions([0], ContextualSubstitution(FontSamples.BoxA, 1), MultipleSubstitution(FontSamples.BoxA, 2));
+        AssertShapesEachRepetitionAlike(FontTestSupport.Load(builder), UnicodeScript.Latin, "AB", "2=0 2=0 3=1");
+        var operations = CountOperations(FontTestSupport.Load(builder), new string('A', 1000), UnicodeScript.Latin);
+        Assert.InRange(CountOperations(FontTestSupport.Load(builder), new string('A', 80_000), UnicodeScript.Latin), 80 * operations, 81 * operations);
+
+        // A font that multiplies one character into six thousand glyphs first: moving the glyphs after each of them would
+        // be more work than one character gets.
         builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
         var font = FontTestSupport.Load(builder);
-        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, "A"); });
+        Assert.Equal(12_000, Shape(font, "A").Length);
         var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
         TextShaper.AddText(inPlace, "A");
-        Assert.Throws<InvalidFontException>(() => TextShaper.Shape(inPlace, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []));
+        TextShaper.Shape(inPlace, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []);
+        Assert.Equal(12_000, inPlace.Length);
 
-        // The same glyphs from a substitution without context, which writes them to an output, are not charged.
-        builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), MultipleSubstitution(FontSamples.BoxA, 2));
-        Assert.Equal(12000, Shape(FontTestSupport.Load(builder), "A").Length);
+        // Too many glyphs are refused where they are made, as they are in place.
+        var limits = new FontResourceLimits { MaxTextGlyphs = 11_999 };
+        foreach (var isInPlace in new[] { false, true })
+        {
+            var buffer = new GlyphBuffer(limits) { DisablesOutput = isInPlace };
+            TextShaper.AddText(buffer, "A");
+            var exception = Assert.Throws<FontResourceLimitException>(() => TextShaper.Shape(buffer, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []));
+            Assert.Equal(12_000, exception.Requested);
+            Assert.Equal(11_999, buffer.Length);
+        }
+
+        // The Urdu and the Devanagari of a long text, whose rules insert and remove the marks and the dots.
+        var fonts = FixtureRoot.GetDirectory() / "fonts";
+        var devanagari = Font.Load(fonts / "noto-sans-devanagari/NotoSansDevanagari-Regular.ttf");
+        AssertOperationsAreLinear(Font.Load(fonts / "noto-nastaliq-urdu/NotoNastaliqUrdu-Regular.subset.ttf"), UnicodeScript.Arabic, "\u0628\u06CC\u062A ");
+        AssertOperationsAreLinear(devanagari, UnicodeScript.Devanagari, "\u0915\u094D\u0937\u093F\u0930\u094D\u0924\u0947 ");
+
+        // Without a dotted circle to put in the broken syllables, a contextual lookup makes a ligature of each of them.
+        AssertOperationsAreLinear(WithoutDottedCircle(devanagari), UnicodeScript.Devanagari, "\u200D\u0930\u094D");
+
+        static void AssertOperationsAreLinear(Font font, UnicodeScript script, string text)
+        {
+            var operations = CountOperations(font, string.Concat(Enumerable.Repeat(text, 100)), script);
+            Assert.InRange(CountOperations(font, string.Concat(Enumerable.Repeat(text, 800)), script), 1, 9 * operations);
+        }
+
+        static Font WithoutDottedCircle(Font font)
+        {
+            var tables = new SortedDictionary<uint, byte[]>();
+            foreach (var tag in font.Face.TableTags)
+            {
+                Assert.True(font.Face.TryGetTable(tag, out var table));
+                tables[tag] = table.ToArray();
+            }
+
+            // A character map of one group per character.
+            Assert.NotEqual(0, font.Face.MapCodePoint(0x25CC));
+            var groups = new List<uint>();
+            foreach (var codePoint in Enumerable.Range(0x0900, 0x80).Append(0x200D))
+            {
+                groups.AddRange([(uint)codePoint, (uint)codePoint, (uint)font.Face.MapCodePoint(codePoint)]);
+            }
+
+            uint[] map = [0x0000_0001, 0x0003_000A, 12, 0x000C_0000, 16 + ((uint)groups.Count * 4), 0, (uint)groups.Count / 3, .. groups];
+            tables[FontTags.Cmap] = [.. map.SelectMany(value => new[] { (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value })];
+            return Font.Load(FontSubsetter.WriteSfnt(FontTags.TrueType, tables));
+        }
+    }
+
+    [Theory]
+    [InlineData("A", "")]
+    [InlineData("BA", "3=0")]
+    [InlineData("AB", "5=0")]
+    public void ALookupAfterOneThatRemovedTheLastGlyphIsNotApplied(string text, string expected)
+    {
+        // The rule removes the A, then replaces the glyph that takes its place by D: there is none at the end of the text.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSubstitutions(
+            [0],
+            Lookup(5, 3, 1, 2, 16, 0, 1, 0, 2, 1, 1, FontSamples.BoxA),
+            Lookup(2, 1, 8, 1, 14, 1, 1, FontSamples.BoxA, 0),
+            Lookup(1, 1, 6, FontSamples.TriangleD - FontSamples.BoxB, 1, 1, FontSamples.BoxB));
+        var font = FontTestSupport.Load(builder);
+        Assert.Equal(expected, Clusters(font, text, UnicodeScript.Latin));
+
+        // The same without the digests of the lookups, and with a cache.
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        var cache = new ShapingCache();
+        for (var i = 0; i < 2; i++)
+        {
+            buffer.Clear();
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: [], cache: cache);
+            Assert.Equal(expected, string.Join(' ', buffer.Info.ToArray().Select(info => $"{info.Glyph}={info.Cluster}")));
+        }
+
+        buffer.Clear();
+        TextShaper.AddText(buffer, text);
+        buffer.StartShaping();
+        foreach (ref var info in buffer.Info)
+        {
+            info.Glyph = info.CodePoint == 'A' ? FontSamples.BoxA : FontSamples.BoxB;
+            info.Mask = 1;
+        }
+
+        var applier = new LayoutApplier(buffer, font.Face);
+        applier.Begin(font.Face.Gsub!, font.Face.GsubData, isPositioning: false, isRightToLeft: false);
+        applier.ApplyLookup(0, mask: 1);
+        Assert.Equal(expected, string.Join(' ', buffer.Info.ToArray().Select(info => $"{info.Glyph}={info.Cluster}")));
+    }
+
+    [Fact]
+    public void TheRulesAndTheLigaturesThatShareTheirFirstGlyphsAreCharged()
+    {
+        // Two thousand ligatures at an offset, tried in order at each glyph of a long text, are what a font may have.
+        var text = new string('A', 500);
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSubstitutions([0], Ligatures(count: 2000, length: 4));
+        Assert.Equal(500, Shape(FontTestSupport.Load(builder), text).Length);
+        builder.RawTables["GSUB"] = CreateSubstitutions([0], Rules(count: 2000, length: 4));
+        Assert.Equal(500, Shape(FontTestSupport.Load(builder), text).Length);
+
+        // Thirty thousand of them that fail on their sixty-fourth glyph are not.
+        foreach (var lookup in new[] { Ligatures(count: 30_000, length: 64), Rules(count: 30_000, length: 64) })
+        {
+            builder.RawTables["GSUB"] = CreateSubstitutions([0], lookup);
+            var exception = Assert.Throws<InvalidFontException>(() => Shape(FontTestSupport.Load(builder), new string('A', 100)));
+            Assert.Contains("unreasonable amount of work", exception.Message, StringComparison.Ordinal);
+        }
+
+        // The sequences before and after the one of a rule have no greatest length: they are matched whatever theirs is.
+        var length = 100;
+        builder.RawTables["GSUB"] = CreateSubstitutions(
+            [0],
+            Lookup(
+                6,
+                [1, 8, 1, 14, 1, 1, FontSamples.BoxB, 1, 4, length, .. Enumerable.Repeat(FontSamples.BoxA, length), 1, length, .. Enumerable.Repeat(FontSamples.BoxA, length), 1, 0, 1]),
+            Lookup(1, 1, 6, FontSamples.TriangleD - FontSamples.BoxB, 1, 1, FontSamples.BoxB));
+        var font = FontTestSupport.Load(builder);
+        var context = new string('A', length);
+        Assert.Equal(FontSamples.TriangleD, Shape(font, context + "B" + context).Info[length].Glyph);
+        Assert.Equal(FontSamples.BoxB, Shape(font, context[1..] + "B" + context).Info[length - 1].Glyph);
+        Assert.Equal(FontSamples.BoxB, Shape(font, context + "B" + context[1..]).Info[length].Glyph);
+
+        // The coverage table, then the set at 14: the offsets of the ligatures, which are one table.
+        static byte[] Ligatures(int count, int length)
+            => Lookup(4, [1, 8, 1, 14, 1, 1, FontSamples.BoxA, count, .. Enumerable.Repeat(2 + (count * 2), count), FontSamples.TriangleD, length, .. Enumerable.Repeat(FontSamples.BoxA, length - 2), FontSamples.BoxB]);
+
+        static byte[] Rules(int count, int length)
+            => Lookup(5, [1, 8, 1, 14, 1, 1, FontSamples.BoxA, count, .. Enumerable.Repeat(2 + (count * 2), count), length, 0, .. Enumerable.Repeat(FontSamples.BoxA, length - 2), FontSamples.BoxB]);
+    }
+
+    [Theory]
+    [InlineData("multiple", "3=0|4=2", 2, new int[] { 1, 8, 1, 0, 1, 1, 2 })]
+    [InlineData("alternate", "2=0|3=1|4=2", 3, new int[] { 1, 8, 1, 0, 1, 1, 2 })]
+    [InlineData("ligature set", "2=0|3=1|4=2", 4, new int[] { 1, 8, 1, 0, 1, 1, 2 })]
+    [InlineData("ligature", "4=0|4=2", 4, new int[] { 1, 8, 1, 14, 1, 1, 2, 2, 0, 6, 4, 2, 3 })]
+    [InlineData("coverage of a sequence", "2=0|3=1|4=2", 5, new int[] { 3, 2, 1, 14, 0, 0, 1, 1, 1, 2 })]
+    [InlineData("coverage after a sequence", "2=0|3=1|4=2", 6, new int[] { 3, 0, 1, 18, 1, 0, 1, 0, 1, 1, 1, 2 })]
+    [InlineData("coverage after a glyph", "2=0|3=1|4=2", 8, new int[] { 1, 14, 0, 1, 0, 1, 4, 1, 1, 2 })]
+    [InlineData("coverage before a glyph", "2=0|3=1|4=2", 8, new int[] { 1, 14, 1, 0, 0, 1, 4, 1, 1, 3 })]
+    [InlineData("extension", "2=0|3=1|4=2", 7, new int[] { 1, 1, 0, 0 })]
+    [InlineData("rule set", "2=0|3=1|4=2", 5, new int[] { 1, 8, 1, 0, 1, 1, 2 })]
+    [InlineData("rule", "4=0|3=1|4=2", 5, new int[] { 1, 8, 1, 14, 1, 1, 2, 2, 0, 6, 2, 1, 3, 0, 1 })]
+    [InlineData("chained rule", "4=0|3=1|4=2", 6, new int[] { 1, 8, 1, 14, 1, 1, 2, 2, 0, 6, 0, 2, 3, 0, 1, 0, 1 })]
+    public void ANullOffsetOfASubstitutionIsNoTable(string name, string expected, int type, int[] subtable)
+    {
+        // A B C, and a lookup 1 that replaces A by C. The reference shaper gives these glyphs, but for a null rule, which it
+        // takes for a rule that matches and applies nothing.
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GSUB"] = CreateSubstitutions([0], Lookup(type, subtable), Lookup(1, 1, 6, FontSamples.BoxC - FontSamples.BoxA, 1, 1, FontSamples.BoxA));
+        Assert.Equal((name, expected), (name, Clusters(FontTestSupport.Load(builder), "ABC", UnicodeScript.Latin).Replace(' ', '|')));
+    }
+
+    [Fact]
+    public void ANullOffsetOfAPositionIsNoTable()
+    {
+        // The pairs: the set of A, the classes of the first glyphs and those of the second ones, which are then all 0.
+        Assert.Equal("2=0+1024|3=1+512", ShapeWith("kern", "AB", 2, 1, 12, 4, 0, 1, 0, 1, 1, FontSamples.BoxA));
+        Assert.Equal("2=0+924|3=1+512", ShapeWith("kern", "AB", 2, 2, 20, 4, 0, 0, 26, 1, 2, 0, -100, 1, 1, FontSamples.BoxA, 2, 1, FontSamples.BoxB, FontSamples.BoxB, 1));
+        Assert.Equal("2=0+924|3=1+512", ShapeWith("kern", "AB", 2, 2, 18, 4, 0, 24, 0, 1, 1, -100, 1, 1, FontSamples.BoxA, 2, 0));
+
+        // A mark on a base: their coverage tables at 12 and 18, the array of marks at 24, the array of bases at 36.
+        Assert.Equal("2=0+1024|9=0@-774,340+0", ShapeWith("mark", "A\u0301", 4, Mark(18, 24, 36, 6, 4)));
+        Assert.Equal("2=0+1024|9=0+0", ShapeWith("mark", "A\u0301", 4, Mark(0, 24, 36, 6, 4)));
+        Assert.Equal("2=0+1024|9=0+0", ShapeWith("mark", "A\u0301", 4, Mark(18, 0, 36, 6, 4)));
+        Assert.Equal("2=0+1024|9=0+0", ShapeWith("mark", "A\u0301", 4, Mark(18, 24, 0, 6, 4)));
+        Assert.Equal("2=0+1024|9=0+0", ShapeWith("mark", "A\u0301", 4, Mark(18, 24, 36, 6, 0)));
+
+        // A mark without anchor is placed by its origin, as in the reference shaper.
+        Assert.Equal("2=0+1024|9=0@-724,400+0", ShapeWith("mark", "A\u0301", 4, Mark(18, 24, 36, 0, 4)));
+
+        static int[] Mark(int baseCoverage, int markArray, int baseArray, int markAnchor, int baseAnchor)
+            => [1, 12, baseCoverage, 1, markArray, baseArray, 1, 1, FontSamples.AcuteMark, 1, 1, FontSamples.BoxA, 1, 0, markAnchor, 1, 50, 60, 1, baseAnchor, 1, 300, 400];
+
+        static string ShapeWith(string feature, string text, int type, params int[] subtable)
+        {
+            var builder = FontSamples.Boxes();
+            builder.CharacterMap.Remove(0x00C1);
+            builder.KerningPairs.Clear();
+            builder.RawTables["GPOS"] = CreateLayoutTable(feature, [0], Lookup(type, subtable));
+            return Format(Shape(FontTestSupport.Load(builder), text));
+        }
     }
 
     [Fact]
@@ -1979,8 +2688,28 @@ public sealed class TextShaperTests
         Assert.Equal(expectedGlyphs, buffer.Info.ToArray().Select(info => (info.Glyph, info.Cluster)).ToArray());
     }
 
+    /// <summary>Shapes a text and counts the operations it took of the budget of the run.</summary>
+    private static long CountOperations(Font font, string text, UnicodeScript script)
+    {
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, text);
+        buffer.StartShaping();
+        var budget = buffer.RemainingOperations;
+        TextShaper.Shape(buffer, font.Face, script, languages: [], isRightToLeft: false, features: []);
+        return budget - buffer.RemainingOperations;
+    }
+
+    /// <summary>Creates a lookup of one subtable, given as its 16-bit values.</summary>
+    private static byte[] Lookup(int type, params int[] subtable) => LookupWithFlag(type, flag: 0, subtable);
+
+    private static byte[] LookupWithFlag(int type, int flag, params int[] subtable)
+        => [.. new[] { type, flag, 1, 8 }.Concat(subtable).SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
+
     /// <summary>Creates a GSUB table whose <c>ccmp</c> feature has some of the lookups, given as tables.</summary>
-    private static byte[] CreateSubstitutions(int[] featureLookups, params byte[][] lookups)
+    private static byte[] CreateSubstitutions(int[] featureLookups, params byte[][] lookups) => CreateLayoutTable("ccmp", featureLookups, lookups);
+
+    /// <summary>Creates a GSUB or GPOS table whose feature has some of the lookups, given as tables.</summary>
+    private static byte[] CreateLayoutTable(string feature, int[] featureLookups, params byte[][] lookups)
     {
         var table = new List<byte>();
         void UInt16(int value)
@@ -2007,7 +2736,7 @@ public sealed class TextShaperTests
         UInt16(0);
 
         UInt16(1);
-        table.AddRange("ccmp"u8.ToArray());
+        table.AddRange(Encoding.ASCII.GetBytes(feature));
         UInt16(8);
         UInt16(0);
         UInt16(featureLookups.Length);
@@ -2209,6 +2938,7 @@ public sealed class TextShaperTests
     [InlineData("noto-sans-hebrew/NotoSansHebrew-Regular.without-gpos.ttf", UnicodeScript.Hebrew, true, "\u05D0\u05D1\u05D2\u05D3\u05DC\u05E9\u05B0\u05B4\u05B8\u05BC\u05C1 \u200B\u200C")]
     [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", UnicodeScript.Arabic, true, "\u0627\u0628\u062A\u062D\u0644\u0645\u0646\u0647\u0648\u064A\u0640\u064E\u0650\u0651 \u200C\u200D")]
     [InlineData("noto-sans-syriac/NotoSansSyriac-Regular.ttf", UnicodeScript.Syriac, true, "\u0710\u0712\u0713\u0715\u0717\u0718\u071F\u0720\u0722\u072A\u0730\u0733 \u200C")]
+    [InlineData("noto-sans-syriac/NotoSansSyriac-Regular.ttf", UnicodeScript.Syriac, true, "\u070F\u070F\u0710\u0712\u0713\u0715\u0717\u0720\u0730   \u200C")]
     [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", UnicodeScript.Devanagari, false, "\u0915\u0917\u0930\u0937\u0924\u092A\u094D\u093F\u0940\u0947\u094B\u0902\u093C \u200C\u200D")]
     [InlineData("noto-sans-bengali/NotoSansBengali-Regular.ttf", UnicodeScript.Bengali, false, "\u0995\u0997\u09B0\u09B7\u09A4\u09AA\u09CD\u09BF\u09C0\u09C7\u09CB\u0982\u09BC \u200C\u200D")]
     [InlineData("noto-serif-tibetan/NotoSerifTibetan-Regular.ttf", UnicodeScript.Tibetan, false, "\u0F40\u0F42\u0F51\u0F56\u0F62\u0F66\u0F90\u0FB1\u0FB2\u0F72\u0F74\u0F7C\u0F0B ")]
@@ -2283,13 +3013,23 @@ public sealed class TextShaperTests
         var face = Font.Load(FixtureRoot.GetDirectory() / "fonts" / file).Face;
         var random = new Random(file.Length);
         var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        var everyGlyph = new GlyphBuffer(FontResourceLimits.Default) { ReadsEveryGlyph = true };
         var output = new GlyphBuffer(FontResourceLimits.Default);
         var hasChangedLength = false;
-        for (var iteration = 0; iteration < 12; iteration++)
+        for (var iteration = 0; iteration < 6; iteration++)
         {
-            var text = new string(Enumerable.Range(0, random.Next(500, 3000)).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray());
+            // Some characters are repeated: the searches of the lookups that pass over them are long.
+            var text = string.Concat(Enumerable.Range(0, random.Next(500, 2000)).Select(_ => new string(alphabet[random.Next(alphabet.Length)], random.Next(50) == 0 ? 40 : 1)));
             Shape(inPlace, text);
             Shape(output, text);
+            if (iteration < 2)
+            {
+                // Neither do the glyphs depend on what the searches of a lookup remember.
+                Shape(everyGlyph, text);
+                Assert.True(everyGlyph.Info.SequenceEqual(output.Info, EqualityComparer<GlyphInfo>.Default));
+                Assert.True(everyGlyph.Positions.SequenceEqual(output.Positions, EqualityComparer<GlyphPosition>.Default));
+            }
+
             hasChangedLength |= output.Length != text.Length;
             Assert.Equal(inPlace.Length, output.Length);
             for (var i = 0; i < output.Length; i++)
@@ -2310,6 +3050,121 @@ public sealed class TextShaperTests
         static string Format(in GlyphInfo info, in GlyphPosition position) => string.Create(
             CultureInfo.InvariantCulture,
             $"{info.Glyph} {info.Cluster} {info.CodePoint} {info.Mask} {info.Props} {info.MarkAttachmentClass} {info.Category} {info.CombiningClass} {info.Flags} {info.LigatureId} {info.LigatureComponent} {info.ShaperData} {info.Syllable} {info.SyllablePosition} {info.SyllableCategory} @{position.XOffset},{position.YOffset}+{position.XAdvance},{position.YAdvance}>{position.AttachmentChain}");
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheLookupsGiveTheSameGlyphsWithoutTheirGapAndWithoutTheirSearches()
+    {
+        // Lookups of every type whose rules apply each other, on texts with long runs of the characters a lookup passes
+        // over. The glyphs are those of the lookups that change them in place, and of the lookups that read every glyph
+        // they pass over and mark every glyph a rule saw, whatever the ones before them did.
+        var random = new Random(8642);
+        var gap = new GlyphBuffer(FontResourceLimits.Default);
+        var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        var everyGlyph = new GlyphBuffer(FontResourceLimits.Default) { ReadsEveryGlyph = true };
+        var program = new byte[600];
+        var changed = 0;
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            random.NextBytes(program);
+            var builder = FontSamples.Boxes();
+            foreach (var (tag, table) in FontLookupProgram.Write(program))
+            {
+                builder.RawTables[tag] = table;
+            }
+
+            var face = FontTestSupport.Load(builder).Face;
+            for (var i = 0; i < 6; i++)
+            {
+                var bytes = new byte[random.Next(1, 40)];
+                random.NextBytes(bytes);
+                var text = FontLookupProgram.WriteText(bytes, longRun: 60);
+                var error = Shape(gap, face, text, isRightToLeft: i % 2 != 0);
+                Assert.Equal(error, Shape(inPlace, face, text, isRightToLeft: i % 2 != 0));
+                if (error is not null || Shape(everyGlyph, face, text, isRightToLeft: i % 2 != 0) is not null)
+                    continue;
+
+                Assert.True(gap.Info.SequenceEqual(inPlace.Info, EqualityComparer<GlyphInfo>.Default), $"{iteration} {i}");
+                Assert.True(gap.Positions.SequenceEqual(inPlace.Positions, EqualityComparer<GlyphPosition>.Default), $"{iteration} {i}");
+                Assert.True(gap.Info.SequenceEqual(everyGlyph.Info, EqualityComparer<GlyphInfo>.Default), $"{iteration} {i}");
+                Assert.True(gap.Positions.SequenceEqual(everyGlyph.Positions, EqualityComparer<GlyphPosition>.Default), $"{iteration} {i}");
+                changed += gap.Length != text.Length ? 1 : 0;
+            }
+        }
+
+        Assert.InRange(changed, 100, 600);
+
+        static string? Shape(GlyphBuffer buffer, FontFace face, string text, bool isRightToLeft)
+        {
+            buffer.Clear();
+            TextShaper.AddText(buffer, text);
+            try
+            {
+                TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft, features: []);
+                return null;
+            }
+            catch (FontException exception)
+            {
+                return exception.Message;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData('a')]
+    [InlineData('\u200D')]
+    [InlineData('\u0301')]
+    public void ALongRunOfGlyphsTheLookupsPassOverIsReadOnce(char character)
+    {
+        // The rules start at the glyphs they also pass over, and look for a glyph that is at the end of the run, or that
+        // the run does not have: each of them would read the run again.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x200D] = FontSamples.ScaledH;
+        builder.CharacterMap.Remove(0x00C1);
+        int[] glyphs = [FontSamples.BoxA, FontSamples.Boxa, FontSamples.AcuteMark, FontSamples.ScaledH];
+        int[] coverage = [1, glyphs.Length, .. glyphs];
+        int[] coverageB = [1, 1, FontSamples.BoxB];
+        int[] coverageC = [1, 1, FontSamples.BoxC];
+
+        // Before C; after C; before B, which is at the end; after A, which is at the start: a lookup that replaces nothing.
+        int[] Context(int backtrack, int lookahead, int[] around)
+            => [3, backtrack, .. Enumerable.Repeat(20, backtrack), 1, 26, lookahead, .. Enumerable.Repeat(20, lookahead), 1, 0, 4, 0, .. around, .. coverage];
+        var identity = Lookup(1, [1, 6, 0, .. coverage]);
+        builder.RawTables["GSUB"] = CreateSubstitutions(
+            [0, 1, 2, 3, 5],
+            Lookup(6, Context(0, 1, coverageC)),
+            Lookup(6, Context(1, 0, coverageC)),
+            Lookup(6, Context(0, 1, coverageB)),
+            Lookup(6, Context(1, 0, [1, 1, FontSamples.BoxA])),
+            identity,
+
+            // A lookup that ignores the marks, applied at each glyph by the rule of one that does not.
+            Lookup(5, [3, 1, 1, 12, 0, 6, .. coverage]),
+            LookupWithFlag(6, LayoutLookup.IgnoreMarks, Context(0, 1, coverageC)));
+
+        // The kerning and the cursive attachment of the same glyphs.
+        builder.RawTables["GPOS"] = CreateLayoutTable(
+            "mark",
+            [0, 1],
+            Lookup(2, [1, 10 + 2 + 4, 4, 0, 1, 12, 0, 0, .. coverage]),
+            Lookup(3, [1, 28, 4, 22, 22, 22, 22, 22, 22, 22, 22, 1, 10, 10, .. coverage]));
+        var font = FontTestSupport.Load(builder);
+        Assert.InRange(Count(8000), 1, 9 * Count(1000));
+
+        // The glyphs are those of the searches that read every glyph.
+        var text = "A" + new string(character, 1500) + "B";
+        var expected = new GlyphBuffer(FontResourceLimits.Default) { ReadsEveryGlyph = true };
+        TextShaper.AddText(expected, text);
+        TextShaper.Shape(expected, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []);
+        var actual = Shape(font, text);
+        Assert.True(expected.Info.SequenceEqual(actual.Info, EqualityComparer<GlyphInfo>.Default));
+        Assert.True(expected.Positions.SequenceEqual(actual.Positions, EqualityComparer<GlyphPosition>.Default));
+
+        // The searches that read every glyph would take minutes with this text.
+        Assert.Equal(50_002, Shape(font, "A" + new string(character, 50_000) + "B").Length);
+
+        long Count(int length) => CountOperations(font, "A" + new string(character, length) + "B", UnicodeScript.Latin);
     }
 
     [Fact]
@@ -2591,6 +3446,166 @@ public sealed class TextShaperTests
     }
 
     [Theory]
+    [InlineData(UnicodeScript.Latin, "DFLT", "ccmp")]
+    [InlineData(UnicodeScript.Devanagari, "dev2", "blwf")]
+    public void AFeatureThatALanguageSystemRepeatsIsReadOnce(UnicodeScript script, string scriptTag, string feature)
+    {
+        // A language system that names one feature 6,000 times, which has 6,000 lookups: 36 million indexes of lookups,
+        // 4 bytes or more each, in a font of 40 KB.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateLayoutTable(new int[6000], [(feature, Enumerable.Range(0, 6000).ToArray())], [.. Enumerable.Repeat(SingleSubstitution(FontSamples.BoxA, FontSamples.BoxB), 6000)], scriptTag: scriptTag);
+        var face = FontTestSupport.Load(builder).Face;
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "A");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        TextShaper.Shape(buffer, face, script, languages: [], isRightToLeft: false, []);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 8 << 20);
+        Assert.Equal(1, buffer.Length);
+    }
+
+    [Fact]
+    public void TheLookupsOfTheFeaturesOfARunAreLimited()
+    {
+        // The features are different ones that share one list of lookups.
+        var feature = ("ccmp", Enumerable.Repeat(0, 1000).ToArray());
+        byte[][] lookups = [SingleSubstitution(FontSamples.BoxA, FontSamples.BoxB)];
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateLayoutTable([.. Enumerable.Range(0, 60)], [.. Enumerable.Repeat(feature, 60)], lookups);
+        Assert.Equal(FontSamples.BoxB, Shape(FontTestSupport.Load(builder), "A").Info[0].Glyph);
+
+        builder.RawTables["GSUB"] = CreateLayoutTable([.. Enumerable.Range(0, 100)], [.. Enumerable.Repeat(feature, 100)], lookups);
+        var font = FontTestSupport.Load(builder);
+        var exception = Assert.Throws<InvalidFontException>(() => Shape(font, "A"));
+        Assert.Contains("unreasonable number of lookups", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheConditionsOfTheFeatureVariationsAreLimited()
+    {
+        // The records share one set of 300 conditions, whose last one does not hold for the default instance.
+        (int Minimum, int Maximum)[] conditions = [.. Enumerable.Repeat((-0x4000, 0x4000), 299), (0x2000, 0x4000)];
+        byte[][] lookups = [SingleSubstitution(FontSamples.VariableA, FontSamples.VariableB), SingleSubstitution(FontSamples.VariableA, FontSamples.VariableC)];
+        var builder = FontSamples.Variable();
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [("ccmp", [0])], lookups, CreateFeatureVariations(recordCount: 200, conditions, new() { [0] = [1] }));
+        var font = FontTestSupport.Load(builder);
+        Assert.Equal(FontSamples.VariableB, Shape(font, "A").Info[0].Glyph);
+        Assert.Equal(FontSamples.VariableC, ShapeWith(cache: null, font.Face.WithCoordinates([900 << 16, 100 << 16]), "A").Info[0].Glyph);
+
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [("ccmp", [0])], lookups, CreateFeatureVariations(recordCount: 300, conditions, new() { [0] = [1] }));
+        font = FontTestSupport.Load(builder);
+        var exception = Assert.Throws<InvalidFontException>(() => Shape(font, "A"));
+        Assert.Contains("unreasonable number of conditions", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidFontException>(() => { _ = LayoutQueries.GetSingleSubstitution(font.Face, ShapingFeature.ToTag("ccmp"), FontSamples.VariableA, LayoutQueries.DefaultScript); });
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(20)]
+    public void TheKerningOfACacheIsTheOneOfTheLookups(int? maxPairs)
+    {
+        // Two groups of lookups that kern pairs, with a lookup that is not one between them: every pair of forty glyphs,
+        // which the second group moves when their first glyph is one of thirty-five.
+        const int GlyphCount = 40;
+        var (builder, first) = CreateFontWithIdeographs(GlyphCount);
+        builder.RawTables["GPOS"] = CreateLayoutTable(
+            [0],
+            [("kern", [0, 1, 2, 3])],
+            [
+                PairAdjustment(first, GlyphCount, second => -second),
+                PairAdjustment(first, GlyphCount / 2, second => second % 3),
+                SingleAdjustment(first + 1, 7),
+                PairAdjustment(first, 35, second => second % 2 * 11),
+            ]);
+        var face = FontTestSupport.Load(builder).Face;
+        var text = CreateIdeographs(20_000, GlyphCount);
+        var expected = GetPositions(ShapeWith(cache: null, face, text));
+        var cache = maxPairs is { } value ? new ShapingCache { MaxKerningPairs = value } : new ShapingCache();
+        for (var run = 0; run < 2; run++)
+        {
+            Assert.Equal(expected, GetPositions(ShapeWith(cache, face, text)));
+        }
+
+        var kerning = GetPlan(cache, face).PairKerning;
+        Assert.NotNull(kerning);
+        Assert.Equal(maxPairs ?? ((GlyphCount * GlyphCount) + (35 * GlyphCount)), kerning.PairCount);
+
+        static (int, int, int, bool)[] GetPositions(GlyphBuffer buffer)
+            => [.. Enumerable.Range(0, buffer.Length).Select(i => (buffer.Info[i].Glyph, buffer.Positions[i].XAdvance, buffer.Positions[i].XOffset, buffer.Info[i].IsUnsafeToBreak))];
+    }
+
+    [Fact]
+    public void TheMemoryOfTheKerningOfAPlanIsLimited()
+    {
+        // The pairs of four groups, together, are more than what is kept.
+        const int GlyphCount = 200;
+        var (builder, first) = CreateFontWithIdeographs(GlyphCount);
+        var kern = PairAdjustment(first, GlyphCount, second => -second);
+        var other = SingleAdjustment(first, 1);
+        builder.RawTables["GPOS"] = CreateLayoutTable([0], [("kern", [0, 1, 2, 3, 4, 5, 6])], [kern, other, kern, other, kern, other, kern]);
+        var face = FontTestSupport.Load(builder).Face;
+        var text = CreateIdeographs(12_000, GlyphCount);
+        var cache = new ShapingCache();
+        Assert.Equal(Format(ShapeWith(cache: null, face, text)), Format(ShapeWith(cache, face, text)));
+        var plan = GetPlan(cache, face);
+        Assert.NotNull(plan.PairKerning);
+        Assert.Equal(PairKerningCache.MaxPairs, plan.PairKerning.PairCount);
+        Assert.InRange(plan.PairKerning.RetainedMemory, PairKerningCache.MaxPairs * 24, 2 << 20);
+        Assert.InRange(plan.RetainedMemory, plan.PairKerning.RetainedMemory, 3 << 20);
+
+        // A fifth group: the lookups are applied without the cache.
+        builder.RawTables["GPOS"] = CreateLayoutTable([0], [("kern", [0, 1, 2, 3, 4, 5, 6, 7, 8])], [kern, other, kern, other, kern, other, kern, other, kern]);
+        face = FontTestSupport.Load(builder).Face;
+        cache = new ShapingCache();
+        Assert.Equal(Format(ShapeWith(cache: null, face, text)), Format(ShapeWith(cache, face, text)));
+        Assert.Null(GetPlan(cache, face).PairKerning);
+    }
+
+    [Fact]
+    public void ThePairsNoLookupKernsAreNotKept()
+    {
+        var (builder, first) = CreateFontWithIdeographs(20);
+        builder.RawTables["GPOS"] = CreateLayoutTable([0], [("kern", [0])], [PairAdjustment(first, 1, _ => -50)]);
+        var face = FontTestSupport.Load(builder).Face;
+        var cache = new ShapingCache();
+        _ = ShapeWith(cache, face, "\u4E05\u4E06\u4E07\u4E08\u4E05\u4E09");
+        Assert.Equal(0, GetPlan(cache, face).PairKerning!.PairCount);
+        _ = ShapeWith(cache, face, "\u4E00\u4E06\u4E07\u4E00\u4E06\u4E00");
+        Assert.Equal(1, GetPlan(cache, face).PairKerning!.PairCount);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void TheSubtablesOfTheKerningLookupsAreLimitedWithACacheToo(int lookupCount, bool fails)
+    {
+        // The kerning lookups are next to each other, or each one in a group of its own.
+        var kern = PairAdjustment(FontSamples.BoxA, 1, _ => -50, subtableCount: 30000);
+        var other = SingleAdjustment(FontSamples.BoxB, 1);
+        foreach (var lookups in new byte[][][] { [.. Enumerable.Repeat(kern, lookupCount)], [.. Enumerable.Repeat<byte[][]>([kern, other], lookupCount).SelectMany(pair => pair)] })
+        {
+            var builder = FontSamples.Boxes();
+            builder.RawTables["GPOS"] = CreateLayoutTable([0], [("kern", [.. Enumerable.Range(0, lookups.Length)])], lookups);
+            var face = FontTestSupport.Load(builder).Face;
+            var cache = new ShapingCache();
+            foreach (var text in new[] { "A", "C", "AA" })
+            {
+                foreach (var current in new[] { null, cache, cache })
+                {
+                    if (fails)
+                    {
+                        Assert.Throws<InvalidFontException>(() => { _ = ShapeWith(current, face, text); });
+                    }
+                    else
+                    {
+                        var expected = text is "C" ? 768 : text is "A" ? 1024 : 1024 - (50 * lookupCount);
+                        Assert.Equal(expected, ShapeWith(current, face, text).Positions[0].XAdvance);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(new int[] { 1, 0 })]
     [InlineData(new int[] { 1, 5, 3, 7, 255, 256, 600 })]
     [InlineData(new int[] { 1, 3, 9, 4, 12 })]
@@ -2642,6 +3657,43 @@ public sealed class TextShaperTests
                 return "invalid";
             }
         }
+    }
+
+    [Fact]
+    public void AnIncompleteCoverageTableDoesNotFailAtEachGlyph()
+    {
+        // The table declares four glyphs and has three: the search gives the index of the second one without reading
+        // the last one. A font can have thousands of such tables, and a text comes back to them at each glyph.
+        byte[] table = [0, 0, 0, 1, 0, 4, 0, 1, 0, 2, 0, 3];
+        var cache = new CoverageCache(CreateDigests(), offset: 2);
+        var exceptions = CountExceptions(() =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                Assert.Equal(1, cache.Get(table, 2));
+            }
+        });
+        Assert.Equal(0, exceptions);
+    }
+
+    [Fact]
+    public void AnIncompleteClassDefinitionDoesNotFailAtEachGlyph()
+    {
+        // The classes of the first ten glyphs of the 200 the table declares.
+        var table = new List<byte> { 0, 1, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 200 };
+        table.AddRange(Enumerable.Range(0, 10).SelectMany(_ => new byte[] { 0, 1 }));
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GDEF"] = [.. table];
+        var font = FontTestSupport.Load(builder);
+        var expected = Format(Shape(Boxes, "AB"));
+        var exceptions = CountExceptions(() =>
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                Assert.Equal(expected, Format(Shape(font, "AB")));
+            }
+        });
+        Assert.InRange(exceptions, 0, 1);
     }
 
     [Fact]
@@ -2751,6 +3803,80 @@ public sealed class TextShaperTests
         // One more setting starts again from no plan.
         _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", ShapingCache.MaxPlans)]);
         Assert.NotSame(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+    }
+
+    [Fact]
+    public void AShapingCacheKeepsTheFacesUsedLast()
+    {
+        // The instances of a variable font are faces of their own: an animation of the weight has any number of them.
+        var cache = new ShapingCache();
+        var font = FontTestSupport.Load(FontSamples.Variable()).Face;
+        var faces = Enumerable.Range(0, ShapingCache.MaxFaces + 1).Select(i => font.WithCoordinates([(101 + (i % 299)) << 16, (100 + (i / 299)) << 16])).ToArray();
+        var first = GetPlan(cache, faces[0]);
+        var second = GetPlan(cache, faces[1]);
+        foreach (var face in faces.AsSpan(2..^1))
+        {
+            _ = GetPlan(cache, face);
+        }
+
+        Assert.Equal(ShapingCache.MaxFaces, cache.FaceCount);
+        Assert.Same(first, GetPlan(cache, faces[0]));
+
+        // One more face: the one used the longest ago is dropped, which is not the first one.
+        var last = GetPlan(cache, faces[^1]);
+        Assert.Equal(ShapingCache.MaxFaces, cache.FaceCount);
+        Assert.Same(last, GetPlan(cache, faces[^1]));
+        Assert.Same(first, GetPlan(cache, faces[0]));
+        Assert.NotSame(second, GetPlan(cache, faces[1]));
+
+        // A face that was dropped is shaped as before.
+        var expected = Format(ShapeWith(cache: null, faces[2], "ABC"));
+        Assert.Equal(expected, Format(ShapeWith(cache, faces[2], "ABC")));
+    }
+
+    [Fact]
+    public void AShapingCacheKeepsALimitedMemory()
+    {
+        // The settings of a run are kept in its plan: 8 MiB each here.
+        var features = new ShapingFeature[512 << 10];
+        var cache = new ShapingCache();
+        var font = FontTestSupport.Load(FontSamples.Variable()).Face;
+        for (var i = 0; i < 12; i++)
+        {
+            _ = cache.GetPlan(font.WithCoordinates([(401 + i) << 16, 100 << 16]), UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, features);
+        }
+
+        Assert.InRange(cache.FaceCount, 7, 9);
+
+        // The plans of one font do not take more than their share.
+        cache = new ShapingCache();
+        for (var i = 0; i < 7; i++)
+        {
+            features[0] = new ShapingFeature("ss01", i);
+            _ = cache.GetPlan(font, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, features);
+        }
+
+        Assert.InRange(cache.GetPlanMemory(font), 8 << 20, ShapingCache.MaxPlanMemory + (9 << 20));
+    }
+
+    [Fact]
+    public void TheAnswersOfAnIndicFontAreCountedInThePlan()
+    {
+        // Each consonant is asked with the virama; the glyphs of the text are what the font answers about.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0915] = FontSamples.BoxA;
+        builder.CharacterMap[0x0916] = FontSamples.BoxB;
+        builder.CharacterMap[0x094D] = FontSamples.BoxC;
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [("blwf", [0])], [SingleSubstitution(FontSamples.BoxA, FontSamples.BoxB)], scriptTag: "dev2");
+        var face = FontTestSupport.Load(builder).Face;
+        var cache = new ShapingCache();
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "\u0915\u094D\u0916");
+        TextShaper.Shape(buffer, face, UnicodeScript.Devanagari, languages: [], isRightToLeft: false, [], cache: cache);
+        var plan = cache.GetPlan(face, UnicodeScript.Devanagari, [], isRightToLeft: false, isVertical: false, []);
+        Assert.NotNull(plan.Indic);
+        Assert.InRange(plan.Indic.AnswerCount, 2, 64);
+        Assert.InRange(plan.Indic.RetainedMemory, 1, plan.RetainedMemory);
     }
 
     [Fact]
@@ -3000,6 +4126,198 @@ public sealed class TextShaperTests
         return builder;
     }
 
+    /// <summary>
+    /// Creates a GSUB or GPOS table with one script, whose default language system has some of the features. The
+    /// lists of lookups, the lookups and the parts of the feature variations that are the same object are written once.
+    /// </summary>
+    private static byte[] CreateLayoutTable(int[] systemFeatures, (string Tag, int[] Lookups)[] features, byte[][] lookups, byte[]? featureVariations = null, string scriptTag = "DFLT")
+    {
+        var scriptList = WriteWords([1, .. TagWords(scriptTag), 8, 4, 0, 0, 0xFFFF, systemFeatures.Length, .. systemFeatures]);
+        var featureTables = WriteShared(features.Select(feature => feature.Lookups), 2 + (features.Length * 6), feature => WriteWords([0, feature.Length, .. feature]), out var featureOffsets);
+        byte[] featureList = [.. WriteWords([features.Length, .. features.SelectMany((feature, i) => (int[])[.. TagWords(feature.Tag), featureOffsets[i]])]), .. featureTables];
+        var lookupTables = WriteShared(lookups, 2 + (lookups.Length * 2), lookup => lookup, out var lookupOffsets);
+        byte[] lookupList = [.. WriteWords([lookups.Length, .. lookupOffsets]), .. lookupTables];
+        const int HeaderSize = 14;
+        var featureListOffset = HeaderSize + scriptList.Length;
+        var lookupListOffset = featureListOffset + featureList.Length;
+        var variationsOffset = featureVariations is null ? 0 : lookupListOffset + lookupList.Length;
+        return
+        [
+            .. WriteWords([1, 1, HeaderSize, featureListOffset, lookupListOffset, variationsOffset >> 16, variationsOffset & 0xFFFF]),
+            .. scriptList,
+            .. featureList,
+            .. lookupList,
+            .. featureVariations ?? [],
+        ];
+
+        static int[] TagWords(string tag) => [(tag[0] << 8) | tag[1], (tag[2] << 8) | tag[3]];
+
+        static byte[] WriteShared<T>(IEnumerable<T> values, int offset, Func<T, byte[]> write, out int[] offsets)
+            where T : class
+        {
+            var result = new List<byte>();
+            var written = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            var positions = new List<int>();
+            foreach (var value in values)
+            {
+                if (!written.TryGetValue(value, out var position))
+                {
+                    position = offset + result.Count;
+                    written.Add(value, position);
+                    result.AddRange(write(value));
+                }
+
+                positions.Add(position);
+            }
+
+            offsets = [.. positions];
+            return [.. result];
+        }
+    }
+
+    /// <summary>
+    /// Creates the feature variations of a layout table: records that share one set of conditions on the first axis, as
+    /// 2.14 numbers, and the lists of lookups of the features they replace.
+    /// </summary>
+    private static byte[] CreateFeatureVariations(int recordCount, (int Minimum, int Maximum)[] conditions, Dictionary<int, int[]> replacements)
+    {
+        var set = 8 + (recordCount * 8);
+        var substitutions = set + 2 + (conditions.Length * 12);
+        var words = new List<int> { 1, 0, 0, recordCount };
+        for (var i = 0; i < recordCount; i++)
+        {
+            words.AddRange([set >> 16, set & 0xFFFF, substitutions >> 16, substitutions & 0xFFFF]);
+        }
+
+        words.Add(conditions.Length);
+        for (var i = 0; i < conditions.Length; i++)
+        {
+            words.AddRange([0, 2 + (conditions.Length * 4) + (i * 8)]);
+        }
+
+        foreach (var (minimum, maximum) in conditions)
+        {
+            words.AddRange([1, 0, minimum & 0xFFFF, maximum & 0xFFFF]);
+        }
+
+        words.AddRange([1, 0, replacements.Count]);
+        var offset = 6 + (replacements.Count * 6);
+        foreach (var (feature, lookups) in replacements)
+        {
+            words.AddRange([feature, 0, offset]);
+            offset += 4 + (lookups.Length * 2);
+        }
+
+        foreach (var lookups in replacements.Values)
+        {
+            words.AddRange([0, lookups.Length, .. lookups]);
+        }
+
+        return WriteWords([.. words]);
+    }
+
+    /// <summary>Creates a lookup that replaces a glyph by another one, whose subtables are all the same one.</summary>
+    private static byte[] SingleSubstitution(int from, int to, int subtableCount = 1)
+        => CreateLookup(1, subtableCount, [2, 8, 1, to, 1, 1, from]);
+
+    /// <summary>Creates a lookup that adds a value to the advance of glyphs that follow each other from one (GPOS type 1).</summary>
+    private static byte[] SingleAdjustment(int glyph, int value)
+        => CreateLookup(1, subtableCount: 1, [1, 8, 4, value & 0xFFFF, 1, 1, glyph]);
+
+    /// <summary>
+    /// Creates a lookup that adds a value to the advance of the first glyph of pairs (GPOS type 2, format 2): the first
+    /// glyphs follow each other, and the value depends on the second glyph, counted from the first of them.
+    /// </summary>
+    private static byte[] PairAdjustment(int first, int count, Func<int, int> getValue, int subtableCount = 1)
+    {
+        // The class of each second glyph is its number plus one: the class 0 is the one of the other glyphs.
+        const int SecondCount = 200;
+        var values = Enumerable.Range(0, SecondCount).Select(second => getValue(second) & 0xFFFF).ToArray();
+        var coverage = 16 + ((SecondCount + 1) * 2);
+        var firstClasses = coverage + 10;
+        var secondClasses = firstClasses + 6;
+        return CreateLookup(
+            2,
+            subtableCount,
+            [2, coverage, 4, 0, firstClasses, secondClasses, 1, SecondCount + 1, 0, .. values, 2, 1, first, first + count - 1, 0, 1, 0, 0, 1, first, SecondCount, .. Enumerable.Range(1, SecondCount)]);
+    }
+
+    private static byte[] CreateLookup(int type, int subtableCount, int[] subtable)
+        => WriteWords([type, 0, subtableCount, .. Enumerable.Repeat(6 + (subtableCount * 2), subtableCount), .. subtable]);
+
+    private static byte[] WriteWords(int[] words)
+    {
+        var result = new byte[words.Length * 2];
+        for (var i = 0; i < words.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(i * 2), checked((ushort)words[i]));
+        }
+
+        return result;
+    }
+
+    /// <summary>Creates a font with glyphs for the first ideographs, without legacy kerning.</summary>
+    private static (FontBuilder Builder, int FirstGlyph) CreateFontWithIdeographs(int count)
+    {
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        var first = builder.AddGlyph(FontGlyph.Empty(1000), 0x4E00);
+        for (var i = 1; i < count; i++)
+        {
+            _ = builder.AddGlyph(FontGlyph.Empty(1000), 0x4E00 + i);
+        }
+
+        return (builder, first);
+    }
+
+    /// <summary>Creates a text of the first ideographs in an order without a short period, so that it has most of their pairs.</summary>
+    private static string CreateIdeographs(int length, int count) => string.Create(length, count, (span, count) =>
+    {
+        var state = 42u;
+        foreach (ref var c in span)
+        {
+            state = (state * 1103515245) + 12345;
+            c = (char)(0x4E00 + ((state >> 16) % (uint)count));
+        }
+    });
+
+    private static GlyphBuffer ShapeWith(ShapingCache? cache, FontFace face, string text, params ShapingFeature[] features)
+    {
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, text);
+        TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features, cache: cache);
+        return buffer;
+    }
+
+    /// <summary>Gets the plan of the runs of <see cref="ShapeWith"/> without features.</summary>
+    private static TextShaper.Plan GetPlan(ShapingCache cache, FontFace face) => cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, []);
+
+    /// <summary>Counts the exceptions of the library that an action throws, caught or not.</summary>
+    private static int CountExceptions(Action action)
+    {
+        var count = 0;
+        var thread = Environment.CurrentManagedThreadId;
+        void OnException(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Environment.CurrentManagedThreadId == thread && e.Exception is InvalidFontException)
+            {
+                count++;
+            }
+        }
+
+        AppDomain.CurrentDomain.FirstChanceException += OnException;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= OnException;
+        }
+
+        return count;
+    }
+
     /// <summary>Creates the digests of the lookups of the GSUB table of a font.</summary>
     private static LookupDigests CreateDigests() => ShapingCache.Create(FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1)).Face, isPositioning: false);
 
@@ -3155,7 +4473,7 @@ public sealed class TextShaperTests
         {
             case UnicodeScript.Devanagari or UnicodeScript.Malayalam:
                 IndicShaper.FindSyllables(buffer.Info);
-                new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, _ => []).ReorderBeforeBasicForms(buffer);
+                new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, digests: null, _ => []).ReorderBeforeBasicForms(buffer);
                 break;
             case UnicodeScript.Khmer:
                 KhmerShaper.FindSyllables(buffer.Info);

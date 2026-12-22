@@ -55,8 +55,11 @@ internal sealed class SfntDirectory
                 throw FontErrors.Invalid($"a face has the unknown signature 0x{version:X8}.");
         }
 
-        return HeaderLength + (FontBinary.UInt16(header, 4) * RecordLength);
+        return GetLength(FontBinary.UInt16(header, 4));
     }
+
+    /// <summary>Gets the length of a directory, its header and its records.</summary>
+    public static int GetLength(int tableCount) => HeaderLength + (tableCount * RecordLength);
 
     /// <summary>
     /// Reads a directory from its bytes, the header and the records, without the rest of the file: a table must lie

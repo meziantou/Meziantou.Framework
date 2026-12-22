@@ -29,6 +29,8 @@ internal readonly record struct FontVariationSetting(uint Tag, double Value);
 /// </summary>
 internal sealed class FontVariationInstance
 {
+    private int _featureSubstitutions = int.MinValue;
+
     internal FontVariationInstance(SharedFontFace face)
     {
         Face = face;
@@ -60,6 +62,31 @@ internal sealed class FontVariationInstance
     /// <summary>Whether the instance is the default instance of the font (all the normalized coordinates are 0).</summary>
     public bool IsDefault { get; }
 
+    /// <summary>
+    /// The features of the GSUB table that the instance replaces (https://learn.microsoft.com/typography/opentype/spec/chapter2#featurevariations-table),
+    /// as the position of their substitution table, or 0 when it replaces none: the features of the instances that have the
+    /// same value have the same lookups. It is negative when the feature variations are malformed.
+    /// </summary>
+    internal int FeatureSubstitutions => GetFeatureSubstitutions(Face, ref _featureSubstitutions);
+
+    /// <summary>The value of <see cref="FeatureSubstitutions"/> for a face, read once from its GSUB table into a field that is <see cref="int.MinValue"/>.</summary>
+    internal static int GetFeatureSubstitutions(SharedFontFace face, ref int value)
+    {
+        if (value == int.MinValue)
+        {
+            try
+            {
+                value = face.Gsub is { } table ? table.FindFeatureSubstitutions(face.GsubData.Span, face.Instance is { } instance ? instance.Coordinates : default) : 0;
+            }
+            catch (SharedFontException)
+            {
+                value = -1;
+            }
+        }
+
+        return value;
+    }
+
     internal double GetCoordinate(int axis) => axis < NormalizedCoordinates.Count ? NormalizedCoordinates[axis] : 0;
 }
 
@@ -70,47 +97,62 @@ internal sealed class FontVariationInstance
 internal sealed class FontVariations
 {
     private readonly SharedFontFace _face;
-    private readonly FontVariationAxis[] _axes;
-    private readonly FontNamedInstance[] _instances;
+
+    // Created when they are first read: the faces of a collection can share a large table of variations
+    private FontVariationAxis[]? _axes;
+    private FontNamedInstance[]? _instances;
 
     internal FontVariations(SharedFontFace face)
     {
         _face = face;
-        var axes = face.Axes;
-        _axes = new FontVariationAxis[axes.Length];
-        for (var i = 0; i < _axes.Length; i++)
-        {
-            var axis = axes[i];
-            _axes[i] = new FontVariationAxis(axis.Tag, axis.Minimum / 65536.0, axis.Default / 65536.0, axis.Maximum / 65536.0, axis.IsHidden, (ushort)axis.NameId);
-        }
-
-        var instances = face.NamedInstances;
-        _instances = new FontNamedInstance[instances.Length];
-        for (var i = 0; i < _instances.Length; i++)
-        {
-            var coordinates = new double[instances[i].Coordinates.Length];
-            for (var axis = 0; axis < coordinates.Length; axis++)
-            {
-                coordinates[axis] = instances[i].Coordinates[axis] / 65536.0;
-            }
-
-            _instances[i] = new FontNamedInstance((ushort)instances[i].NameId, coordinates);
-        }
     }
 
     /// <summary>Whether the font is a variable font (it has variation axes).</summary>
-    public bool IsVariable => _axes.Length > 0;
+    public bool IsVariable => !_face.Axes.IsEmpty;
 
     /// <summary>The variation axes of the font, in the order of the fvar table.</summary>
-    public IReadOnlyList<FontVariationAxis> Axes => _axes;
+    public IReadOnlyList<FontVariationAxis> Axes => GetAxes();
 
     /// <summary>The named instances of the font.</summary>
-    public IReadOnlyList<FontNamedInstance> NamedInstances => _instances;
+    public IReadOnlyList<FontNamedInstance> NamedInstances => _instances ??= CreateInstances(_face);
+
+    private FontVariationAxis[] GetAxes() => _axes ??= CreateAxes(_face);
+
+    private static FontVariationAxis[] CreateAxes(SharedFontFace face)
+    {
+        var records = face.Axes;
+        var axes = new FontVariationAxis[records.Length];
+        for (var i = 0; i < axes.Length; i++)
+        {
+            var axis = records[i];
+            axes[i] = new FontVariationAxis(axis.Tag, axis.Minimum / 65536.0, axis.Default / 65536.0, axis.Maximum / 65536.0, axis.IsHidden, (ushort)axis.NameId);
+        }
+
+        return axes;
+    }
+
+    private static FontNamedInstance[] CreateInstances(SharedFontFace face)
+    {
+        var records = face.NamedInstances;
+        var instances = new FontNamedInstance[records.Length];
+        for (var i = 0; i < instances.Length; i++)
+        {
+            var coordinates = new double[records[i].Coordinates.Length];
+            for (var axis = 0; axis < coordinates.Length; axis++)
+            {
+                coordinates[axis] = records[i].Coordinates[axis] / 65536.0;
+            }
+
+            instances[i] = new FontNamedInstance((ushort)records[i].NameId, coordinates);
+        }
+
+        return instances;
+    }
 
     /// <summary>Returns the axis with the tag, or null when the font does not have it.</summary>
     public FontVariationAxis? GetAxis(uint tag)
     {
-        foreach (var axis in _axes)
+        foreach (var axis in GetAxes())
         {
             if (axis.Tag == tag)
                 return axis;

@@ -44,8 +44,9 @@ internal sealed class LightHinter
     private readonly List<Edge> _edges = [];
 
     // The edges by bucket of heights, one bucket per tolerance: the last edge added to each bucket, then the edge added
-    // before each edge to its bucket.
-    private readonly Dictionary<long, int> _edgeBuckets = [];
+    // before each edge to its bucket. The heights come from the font: they are hashed with the random seed of the process,
+    // so that heights chosen to collide cannot make every lookup walk all the buckets.
+    private readonly Dictionary<long, int> _edgeBuckets = new(RandomizedEqualityComparer<long>.Instance);
     private readonly List<int> _previousEdgeInBucket = [];
 
     // The top edges, by increasing height then index.

@@ -45,7 +45,11 @@ internal sealed class SystemFontCoverageCache
             return coverage;
 
         // Reading the file is done outside the lock: two threads may read the same face, and the first one is kept.
+        // A file that cannot be read has no character now, and may have them later: it is read again when it is asked for.
         coverage = SystemFontScanner.ReadCoverage(descriptor.FilePath, descriptor.FaceIndex);
+        if (coverage is null)
+            return SystemFontCoverage.Empty;
+
         Interlocked.Increment(ref _readCount);
         lock (_lock)
         {

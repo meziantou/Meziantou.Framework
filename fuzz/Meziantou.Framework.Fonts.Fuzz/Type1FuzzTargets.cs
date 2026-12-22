@@ -7,9 +7,9 @@ namespace Meziantou.Framework.Fonts.Fuzz;
 
 /// <summary>
 /// Loading a PostScript Type 1 font must only throw <see cref="FontException"/>. A loaded font is an OpenType font with
-/// CFF outlines whose charstrings were all converted when it was loaded: every glyph decodes without
-/// <see cref="InvalidFontException"/>, with finite coordinates and an advance that is not negative, and the bytes of the
-/// converted font load again as the same font (same glyphs, advances and outlines).
+/// CFF outlines whose charstrings were all converted when it was loaded, to an empty one when they are malformed: every
+/// glyph decodes without <see cref="InvalidFontException"/>, with finite coordinates and an advance that is not
+/// negative, and the bytes of the converted font load again as the same font (same glyphs, advances and outlines).
 /// </summary>
 public static class Type1FuzzTargets
 {
@@ -67,8 +67,8 @@ public static class Type1FuzzTargets
     // The operators of Type 1 charstrings
     private static readonly string[] CharstringTokens =
     [
-        "\x01", "\x03", "\x04", "\x05", "\x06", "\x07", "\x08", "\x09", "\x0a", "\x0b", "\x0d", "\x0e", "\x15", "\x16", "\x1e", "\x1f",
-        "\x0c\x00", "\x0c\x01", "\x0c\x02", "\x0c\x06", "\x0c\x07", "\x0c\x0c", "\x0c\x10", "\x0c\x11", "\x0c\x21",
+        "\x01", "\x03", "\x04", "\x05", "\x06", "\x07", "\x08", "\x09", "\x0a", "\x0b", "\x0d", "\x0e", "\x0f", "\x15", "\x16", "\x1e", "\x1f",
+        "\x0c\x00", "\x0c\x01", "\x0c\x02", "\x0c\x06", "\x0c\x07", "\x0c\x0c", "\x0c\x10", "\x0c\x11", "\x0c\x21", "\x0c\x63",
     ];
 
     // The parts of glyph names: the prefixes of the Adobe Glyph List Specification, the separators of ligatures and
@@ -247,12 +247,23 @@ public static class Type1FuzzTargets
         var light = FontType1Writer.Sample();
         light.Weight = "Light";
         light.FontMatrix = "[0.0005 0 0.0001 0.0005 0 0]";
+
+        // The subroutines of a hybrid font, the first ones without the subroutine 3, and glyphs that cannot be converted
+        var hybrid = FontType1Writer.Sample();
+        hybrid.HighResolutionSubroutines = [.. hybrid.Subroutines];
+        hybrid.HighResolutionSubroutines[5] = FontType1Writer.Charstring(33, 0, "rlineto", "return");
+        hybrid.Subroutines[3] = null;
+        var broken = FontType1Writer.Sample();
+        broken.CharStrings[2] = ("A", FontType1Writer.Charstring(20, 600, "hsbw", 100, 0, "rlineto", "pop"));
         (string Name, byte[] Data)[] fonts =
         [
             ("sample.pfa", FontType1Writer.Sample().WritePfa()),
             ("sample.pfb", FontType1Writer.Sample().WritePfb()),
             ("standard.pfb", standard.WritePfb()),
             ("light.pfa", light.WritePfa()),
+            ("hybrid.pfb", hybrid.WritePfb()),
+            ("broken-glyphs.pfa", broken.WritePfa()),
+            ("binary-with-a-null.pfa", FontType1Writer.Sample().WriteBinaryPfa(firstByte: 0)),
             ("literal-encoding.pfa", Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(FontType1Writer.Sample(standardEncoding: true).WritePfa()).Replace("/Encoding StandardEncoding def\n", "/Encoding [/.notdef /A /O /Aacute] dup 3 /H put readonly def\n", StringComparison.Ordinal))),
         ];
         foreach (var (name, data) in fonts)
@@ -265,7 +276,7 @@ public static class Type1FuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetCharstringSeeds()
     {
         var sample = FontType1Writer.Sample();
-        var subroutine = sample.Subroutines[5];
+        var subroutine = sample.Subroutines[5]!;
         for (var i = 1; i < sample.CharStrings.Count; i++)
         {
             var (name, charstring) = sample.CharStrings[i];

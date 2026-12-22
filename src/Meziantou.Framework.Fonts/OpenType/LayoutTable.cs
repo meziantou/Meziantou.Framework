@@ -13,6 +13,12 @@ public sealed class LayoutTable
     /// <summary>The index of a feature that is not required: a language system that has no required feature.</summary>
     public const int NoFeature = 0xFFFF;
 
+    /// <summary>
+    /// The conditions of the feature variations read to find the ones of an instance: records can share a set of
+    /// conditions, and each record needs a few conditions in an ordinary font.
+    /// </summary>
+    internal const int MaxConditions = 1 << 16;
+
     private readonly int _scripts;
     private readonly int _features;
     private readonly int _lookups;
@@ -57,6 +63,7 @@ public sealed class LayoutTable
     /// <param name="table">The table.</param>
     /// <param name="coordinates">The normalized coordinates of the instance, as 2.14 fixed-point numbers; an axis without coordinate is at its default.</param>
     /// <returns>The position of the feature table substitution, or 0 when no feature is replaced.</returns>
+    /// <exception cref="InvalidFontException">The feature variations are malformed, or have more conditions than a font can need.</exception>
     public int FindFeatureSubstitutions(ReadOnlySpan<byte> table, ReadOnlySpan<int> coordinates)
     {
         if (_featureVariations == 0)
@@ -64,10 +71,11 @@ public sealed class LayoutTable
 
         var count = FontBinary.UInt32(table, _featureVariations + 4);
         var records = FontBinary.Slice(table, _featureVariations + 8, (long)count * 8);
+        var remainingConditions = MaxConditions;
         for (var i = 0; i < (int)count; i++)
         {
             var conditions = FontBinary.Offset32(records, i * 8);
-            if (conditions != 0 && !MatchesConditions(table, FontBinary.AddOffset(_featureVariations, conditions), coordinates))
+            if (conditions != 0 && !MatchesConditions(table, FontBinary.AddOffset(_featureVariations, conditions), coordinates, ref remainingConditions))
                 continue;
 
             var substitutions = FontBinary.Offset32(records, (i * 8) + 4);
@@ -78,11 +86,14 @@ public sealed class LayoutTable
     }
 
     /// <summary>Tells whether every condition of a set holds: each one is a range of the normalized value of an axis.</summary>
-    private static bool MatchesConditions(ReadOnlySpan<byte> table, int set, ReadOnlySpan<int> coordinates)
+    private static bool MatchesConditions(ReadOnlySpan<byte> table, int set, ReadOnlySpan<int> coordinates, ref int remainingConditions)
     {
         var count = FontBinary.UInt16(table, set);
         for (var i = 0; i < count; i++)
         {
+            if (remainingConditions-- == 0)
+                throw FontErrors.Invalid("the feature variations of a layout table have an unreasonable number of conditions.");
+
             var condition = FontBinary.AddOffset(set, FontBinary.Offset32(table, set + 2 + (i * 4)));
 
             // A condition of a format that is not known does not hold.
@@ -180,6 +191,19 @@ public sealed class LayoutTable
     /// <summary>Gets the index, in the feature list, of a feature of a language system.</summary>
     public static int GetFeatureIndex(ReadOnlySpan<byte> table, int languageSystem, int index) => FontBinary.UInt16(table, languageSystem + 6 + (index * 2));
 
+    /// <summary>Determines whether a language system lists a feature.</summary>
+    internal bool HasFeature(ReadOnlySpan<byte> table, int languageSystem, uint tag)
+    {
+        var count = GetFeatureCount(table, languageSystem);
+        for (var i = 0; i < count; i++)
+        {
+            if (GetFeatureTag(table, GetFeatureIndex(table, languageSystem, i)) == tag)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Gets the number of scripts of the script list.</summary>
     public int GetScriptCount(ReadOnlySpan<byte> table) => FontBinary.UInt16(table, _scripts);
 
@@ -213,11 +237,19 @@ public sealed class LayoutTable
     /// <summary>Gets a lookup of a feature of the feature list.</summary>
     public int GetFeatureLookup(ReadOnlySpan<byte> table, int feature, int index, int substitutions = 0) => FontBinary.UInt16(table, GetFeature(table, feature, substitutions) + 4 + (index * 2));
 
-    private int GetFeature(ReadOnlySpan<byte> table, int feature, int substitutions)
+    /// <summary>Gets the position of a feature of the feature list.</summary>
+    /// <exception cref="InvalidFontException">The table does not have the feature.</exception>
+    internal int GetFeature(ReadOnlySpan<byte> table, int feature)
     {
         if ((uint)feature >= (uint)FontBinary.UInt16(table, _features))
             throw FontErrors.Invalid("a layout table refers to a feature that does not exist.");
 
+        return _features + FontBinary.UInt16(table, _features + 6 + (feature * 6));
+    }
+
+    private int GetFeature(ReadOnlySpan<byte> table, int feature, int substitutions)
+    {
+        var position = GetFeature(table, feature);
         if (substitutions != 0)
         {
             // The alternate feature tables of the instance, sorted by the index of the feature they replace.
@@ -233,7 +265,7 @@ public sealed class LayoutTable
             }
         }
 
-        return _features + FontBinary.UInt16(table, _features + 6 + (feature * 6));
+        return position;
     }
 
     /// <summary>Finds a record by its tag in a list of records made of a tag and a 16-bit offset.</summary>

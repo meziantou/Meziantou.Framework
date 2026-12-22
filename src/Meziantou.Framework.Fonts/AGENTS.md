@@ -78,8 +78,11 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   and #5177 (Type 2 charstrings); cite the section in the code.
 - **A font is immutable, thread-safe and not disposable.** It keeps one exact garbage-collected `byte[]` (`FontData`,
   like `MetadataBlob`), shared by the faces of a collection, bounded by `MaxFontBytes` before it is allocated; tables are
-  read in place, never copied. It has no cache and no state: the working storage of a glyph is a caller-owned
-  `GlyphScratch` charged to a `FontAllocator` (an allocation scope in the library), and a `GlyphBudget` per glyph.
+  read in place, never copied. What a face keeps beyond that is safe for threads, bounded by the font and does not change
+  a result: the pages of the character map that were looked up (`CmapTable`), the classes of the glyphs (`GdefTable`), and
+  what an instance of a variable font keeps (see "Variable fonts"). Anything else that depends on the texts belongs to the
+  `ShapingCache` of the caller. The working storage of a glyph is a caller-owned `GlyphScratch` charged to a
+  `FontAllocator` (an allocation scope in the library), and a `GlyphBudget` per glyph.
 - **Untrusted input.** Every read goes through `FontBinary` (bounds-checked, `InvalidFontException`), table sizes
   use 64-bit arithmetic, and nothing is sized from a declared length before it is checked against a limit. Anything that
   can expand (composite glyphs, subroutines, later paint graphs and lookups) charges `GlyphBudget` per elementary
@@ -87,12 +90,32 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   and that can repeat: the index subtables of a bitmap strike, the regions of the item of a variation delta of a color
   paint, the private DICT a CFF hinter reads again for each glyph. Font DICTs that share a private DICT read it once
   when the table is read, and those that overlap are charged against the length of the table (as `CffSubsetWriter`).
+  A CFF table keeps its first 256 font DICTs (all a selector of one byte can select); the others are read again, and
+  charged, for each glyph that uses them. The objects of an INDEX can overlap: what copies them (the names of `CffFont`,
+  the charstrings of a subset) bounds their total length.
   Outline coordinates are bounded (`FontErrors.MaxCoordinate`)
   so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`fonts-outlines`, `imaging-font`).
   A dictionary or a set keyed by integers read from a file uses `RandomizedEqualityComparer`: the default comparer
   hashes an integer to itself, so that chosen keys would all fall in one bucket.
+- **The faces of a collection share what they read** (`CollectionTables`): a table whose content does not depend on the face
+  is read once per tag, offset and length, and the bytes the faces read are bounded by twice the length of the file plus
+  64 KiB. A small file can declare a thousand faces with the same tables: read a new table that is parsed when the font
+  is loaded through `FontFace.ReadTable`, and keep the glyph count, the units per em and the other tables out of what is
+  shared (`CmapTable.WithGlyphCount`). The callers must not expand it per face either: `Font` and the `FontVariations` of
+  WebPlatform create the axes and the named instances when they are first read.
+- **Character maps** (`CmapTable`). A Windows symbol subtable completes the selected one when the font has no Unicode
+  encoding for Windows, whatever it has for the other platforms (HarfBuzz takes the symbol subtable first). A font
+  without a supported subtable loads and maps nothing, as in HarfBuzz and FreeType. `GetCoveredRanges` must say what `Map` says, also for segments that
+  are out of order or overlap (`fonts-character-map` compares them).
+- **WOFF 1.0.** The header is checked as the recommendation requires (`length`, `reserved`, `totalSfntSize`). Data between
+  the tables, and metadata or private blocks outside the file, are accepted: the font is complete without them.
 - **Validate eagerly what every use needs** (directory, required tables, headers, the structure of `cmap` and of the CFF
   INDEX and DICT structures) and lazily what one glyph needs (its data, its charstring).
+- **A malformed optional table is left out, with what does not make sense without it.** The font loads whatever the
+  length of `name`, `CPAL`, `COLR`, `fvar`, `gvar` or a layout table (`FontTests.AnOptionalTableThatIsTruncatedIsLeftOut`):
+  the names are those of the records the table still has, the glyphs lose their colors with the palettes, and a face
+  whose `gvar` is present but cannot be read has no axis, as its instances would have advances and metrics that are
+  not those of the outlines. A font without `gvar` table is valid: its other tables vary. A required table is never optional.
 - A compressed container is expanded to an sfnt in memory, then read as one. The temporary storage of the expansion is
   rented from an allocation scope; the font itself is not (it outlives every scope). `ZLibStream` and `BrotliDecoder`
   are given known-size destinations and must fill them exactly; a decompressor error of any type is malformed content.
@@ -100,22 +123,32 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   a contour of one point is kept; a CFF contour is closed by a line only when its last point is another one, and a
   contour that draws nothing is not emitted. A TrueType outline is moved so that its origin (the left of its bounding
   box minus its left side bearing, or the origin of the component whose metrics a composite glyph uses) is at zero. The
-  recorded outlines of the default instances compare as strings: keep that exact.
+  recorded outlines of the default instances compare as strings: keep that exact. The box a glyph declares
+  (`TryGetGlyphBounds`) is moved with it, and the vertical phantom points follow the same component.
 - **Variable fonts.** `FontFace.WithCoordinates` gives the face of an instance: a shallow copy of the default face with
   a `FontInstance` (the values of the axes, their normalized coordinates, and the scalar of each region of each item
-  variation store, computed once) and the metrics `MVAR` varies. Nothing else is cached; `Font.WithVariations` is the
-  public form.
+  variation store, computed once) and the metrics `MVAR` varies. `Font.WithVariations` is the public form.
+  - **What an instance keeps** is safe for threads, is bounded by the font, and does not change a result: the advances
+    of the glyphs that were asked for (`GlyphValueCache`), and the deltas of the items of more than 64 regions
+    (`ItemVariationDeltas`). An item can have 65,535 regions and be the one of every glyph and of every value of a
+    lookup: read a delta through `ItemVariationDeltas`, never with `ItemVariationStore.GetDelta` in a loop, unless its
+    regions are charged to a budget as the paints do. The bound comes from the items being distinct bytes: a store whose
+    subtables of large items overlap is malformed. The items of real fonts (32 regions at most) are not kept.
+  - `HVAR` and `VVAR` are validated whole when the face is created (`ItemVariationStore.IsValid`), as they are read for
+    every glyph: a malformed one is left out, and the advances vary with the phantom points of `gvar`, as in FreeType.
   - Normalization follows "Coordinate scales and normalization" in its order: normalize as 16.16, map with `avar` at
     that precision, then round to 2.14 (add 2, drop two bits). Rounding before `avar`, or keeping 16.16 coordinates,
     both differ from the reference readers by a visible fraction of a unit. Version 2 of `avar` then adds the deltas
     of its variation store to the 2.14 values (`AvarTable.AddDeltas`): all the deltas are computed from the values
     before any is changed, rounded half away from zero, and the result is clamped to the range of an axis.
   - Outlines are not rounded (`gvar` deltas, inferred deltas, the offsets of components, `blend` in CFF2); what is a
-    whole number of font units in the font stays one in an instance: advances (`HVAR`, else the phantom points of
-    `gvar`), `MVAR` metrics and `GPOS` deltas are rounded with `ItemVariationStore.Round` (halves upward).
+    whole number of font units in the font stays one in an instance: advances (`HVAR` and `VVAR`, else the phantom
+    points of `gvar`), `MVAR` metrics and `GPOS` deltas are rounded with `ItemVariationStore.Round` (halves upward).
   - `GvarTable.AddDeltas` reads the packed points and deltas as streams, without storing them, into sums that live in
     the work stack of `GlyphScratch` (`RentWork`; spans of it do not survive another rental). Tuple variations charge
     `GlyphBudget` per tuple and per point.
+  - The subset of an instance has the metrics of the instance: `MvarTable` gives the field of each metric, the axes give
+    the classes of `OS/2` and the slant of `post`. The oracle is `hb-subset --instance`; `xAvgCharWidth` is the one of the font.
   - The charstrings of `CFF2` are run by the same interpreter as CFF (`blend`, `vsindex`, no width); the tag of the
     table says which format it is, never its version byte.
   - The shaper applies `rvrn` before every other feature and resolves feature variations for every instance,
@@ -142,13 +175,16 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   uses `EBDT` only with `FontLoadOptions.UseEmbeddedBitmaps`, at exactly the size of a strike: the pixels of a text do
   not change with the tables a font happens to have. A font without outlines (`FontFace.IsBitmapOnly`) uses its
   bitmaps at every size, from the strike that suits the size (the smallest one at least as large, else the largest).
+  The strikes, the records and the lists that are searched are charged to the budget of the glyph, and so are the pixels
+  that are drawn, an operation for a row and for each 16 pixels of it.
 - **SVG glyphs** (`SvgTable`). The document records are validated when the face is created (sorted, not overlapping,
   inside the table): a malformed list leaves the table out. `GetSvgDocument` returns the bytes of the font for a
   document that is not compressed, and expands a gzip one into an array sized from its trailer, bounded by
   `MaxFontBytes` before it is allocated, then checks its CRC-32. Nothing is cached: a document is read again for each
   glyph that asks for it (several records, or a record of many glyphs, can share one), so its text is bounded as the
   work of a glyph, an operation of `MaxGlyphComplexity` per 16 bytes (`SvgTable.BytesPerOperation`), before it is
-  expanded. Reading and drawing the XML is the caller's: Imaging draws it with `SvgGlyphRenderer`.
+  expanded; a compressed form longer than its text is charged instead. Reading and drawing the XML is the caller's:
+  Imaging draws it with `SvgGlyphRenderer`.
 - **Palettes** (`CpalTable`). A table whose palettes have more colors than its color records is left out, and the
   palettes after `CpalTable.MaxPaletteColors` colors of all the palettes together are ignored: palettes can share
   their records, and Imaging and WebPlatform expand every palette into an array when they load the font.
@@ -176,10 +212,15 @@ and their characters as chars of another, searched by binary search, rather than
 - **Rented storage.** The decrypted font program (the subroutines and the charstrings are decrypted in place, as ranges
   of it) and the converted charstrings (`FontByteWriter`) are rented from an allocation scope of the environment; the
   tables of the converted font are checked against `MaxFontBytes` before they are allocated.
-- **Eager and strict.** Every charstring is converted at load time, each one charged to its own `GlyphBudget`, and the
-  whole font to a budget of `MaxGlyphComplexity` plus 64 operations per byte of the file. A malformed charstring fails
-  the loading (`InvalidFontException` naming the glyph): a converted font has no charstring that fails to decode, which
-  the fuzz targets check.
+- **Eager.** Every charstring is converted at load time, each one charged to its own `GlyphBudget`, and the
+  whole font to a budget of `MaxGlyphComplexity` plus 64 operations per byte of the file. A malformed charstring becomes
+  an empty glyph, which keeps its advance: a converted font has no charstring that fails to decode, which the fuzz
+  targets check. The loading fails (`InvalidFontException` naming the first glyph) when no charstring can be converted,
+  and when a glyph exceeds a limit or uses a feature that is not supported.
+- **What FreeType accepts is accepted**: an operator that does not exist (such as the obsolete operator 15) clears the
+  stack, a subroutine that is declared and not defined does nothing, the stack holds 48 numbers, and the first `/Subrs`
+  array of a hybrid font is used. Only the four white space characters of 7.2 are skipped after `eexec`: a null can be the
+  first encrypted byte.
 - Subroutines, flex (the two curves) and `seac` are expanded; hints, hint replacement (subroutine 3) and counter
   control are dropped. Points are rounded to 16.16 and written relative to the previous rounded point, so the decoded
   outline is exact.
@@ -198,33 +239,51 @@ no instructions, any outline format), `TrueTypeHinter` with `TrueTypeInterpreter
 - Written from the OpenType specification ("TrueType Instructions", "Instructing TrueType Glyphs") and the Apple
   TrueType Reference Manual. FreeType is the oracle (version 40 interpreter, `FT_LOAD_TARGET_MONO`): the corpus suite
   `font-suites/truetype-hinting` has its points for every glyph of three fonts hinted by hand
-  (`HintingConformanceTests`, exact), written by `truetype_hinting.py` of the corpus generator with freetype-py.
-- **Untrusted programs.** Every instruction, every repetition of a looping instruction and every point an instruction
-  moves is charged to the `GlyphBudget` (the font program and the control value program have one each): exceeding it
-  is a `FontResourceLimitException`, never a fallback. The stack (`maxp` plus 32), the storage, the functions, the
-  control values and the twilight zone are rented from the allocator, at most 65,535 entries each; calls are nested at
-  most 64 deep. Any other broken rule (an opcode that does not exist, a point, a storage location or a control value
-  out of range, a stack underflow or overflow) is a `HintingException`: the glyph is unhinted, or the font when it is
-  in its programs. It never leaves the font code.
+  (`HintingConformanceTests`, exact), written by `truetype_hinting.py` of the corpus generator with freetype-py. The
+  rules these fonts do not depend on have programs of their own in the same test class, with the points of FreeType as
+  literals. FreeType 2.14 also rounds the horizontal offset of a component: the suite and the library have the points
+  of 2.13.
+- **Untrusted programs.** Every instruction, every repetition of a looping instruction, every point an instruction moves
+  and every value it pushes or moves on the stack (`NPUSHB`, `MINDEX`, `GETVARIATION`) is charged to the `GlyphBudget`
+  (the font program and the control value program have one each): exceeding it is a `FontResourceLimitException`, never
+  a fallback. The stack (`maxp` plus 32), the storage, the functions (64 at least), the control values and the twilight
+  zone (`maxp` plus 4, the phantom points) are rented from the allocator, about 65,535 entries each at most; calls are
+  nested at most 64 deep. A size above 256 pixels per font unit is not hinted by the instructions: its scale is not a
+  16.16 number. Any other broken rule (an opcode that does not exist, a point, a storage location or a control value out
+  of range, a stack underflow or overflow) is a `HintingException`: the glyph is unhinted, or the font when it is in its
+  programs. It never leaves the font code.
 - **Determinism.** Every glyph starts from the state the control value program left (control values, storage,
   twilight zone, graphics state), so a hinted outline does not depend on the glyphs hinted before it. After each
   glyph program, the interpreter restores the range of entries it changed (or read, in the twilight zone), and the
   glyph is charged for it: a font with large maxp sizes does not make every component copy them.
-- **What makes the points those of the reference** (each was found by comparing, and each one changed hundreds of
-  points; keep them): the original distances of MDRP, MIRP, MD and the ratio of IP are taken from the positions in
-  font units when every point is a point of a simple glyph (in 26.6 pixels for the points of a composite glyph, whose
-  original positions are where its components put them); IUP places a point with a 16.16 ratio of the distances
-  (`MultiplyFixed` of a `MultiplyDivide(..., 0x10000, ...)`), not with one division; only the current position of
-  the phantom points is rounded before the instructions; a vector set from a line is truncated toward zero; a
-  composite glyph rounds only the vertical offset of a component (`ROUND_XY_TO_GRID`), and nothing when the control
-  value program turned the instructions off (`INSTCTRL`). GETINFO reports version 40, no grayscale and no ClearType.
+- **What makes the points those of the reference** (each was found by comparing, and most of them changed hundreds of
+  points; keep them):
+  - the original distances of MDRP and MD, and the ratio of IP, are taken from the positions in font units when every
+    zone they use is a simple glyph; in 26.6 pixels when one is the twilight zone, and for the points of a composite
+    glyph, whose original positions are where its components put them. MIRP always compares its control value with the
+    distance in 26.6 pixels, and the control value -1 is a distance of zero;
+  - every glyph program starts with the rounding mode of the grid, whatever the control value program left; the rest of
+    the graphics state is the one it left, but the vectors, the reference points, the zones and the loop count;
+  - MIAP creates a twilight point along the freedom vector (its original and its current positions), and MSIRP at its
+    distance from the original position of the reference point, along the freedom vector too;
+  - the products of coordinates by 2.14 vectors round halves away from zero; ISECT rounds each of its products to 26.6
+    before it subtracts them; SROUND and S45ROUND compute their period, phase and threshold in 2.14, then cut them to
+    26.6;
+  - IUP orders its two reference points by their positions in font units, and places a point with a 16.16 ratio of the
+    distances (`MultiplyFixed` of a `MultiplyDivide(..., 0x10000, ...)`), not with one division;
+  - only the current position of the phantom points is rounded before the instructions; a vector set from a line is
+    truncated toward zero;
+  - a composite glyph rounds only the vertical offset of a component (`ROUND_XY_TO_GRID`), halves upward, and nothing
+    when the control value program turned the instructions off (`INSTCTRL`);
+  - GETINFO reports version 40, no grayscale and no ClearType. GETVARIATION exists in a variable font only: another one
+    can define the opcode 0x91 itself, and 0x92 (GETDATA) too.
 - **Instances of variable fonts** are hinted from their own points and control values (`gvar`, `CvarTable`). What
   makes them those of FreeType, found with the two variable fonts of the suite (made by `truetype_hinting.py`): a
   varied point is scaled from its position rounded to 1/64 of a unit, its position in font units (the original
   distances) rounded to a whole unit, the offsets of the components too; a control value is scaled from its varied
   value rounded to 1/64 of a unit; the phantom points round halves upward. FreeType keeps normalized coordinates in
   16.16 and applies `hdmx` to every instance: the suite uses instances exact in 2.14 and fonts without `hdmx`, and the
-  library follows the specification. 11 points differ by 1/64 of a pixel (`KnownDivergences` of the test).
+  library follows the specification. 6 points differ by 1/64 of a pixel (`KnownDivergences` of the test).
 - **CFF hints.** `CffCharstringInterpreter` gives the stems and the masks of a charstring to a sink that implements
   `ICffHintSink`; `CffTable.GetHintValues` reads the private DICT of a glyph (`CffHintValues`, blended for an instance
   of CFF2: `CffDictReader` evaluates the blends only for this reader). `CffHinter` builds a hint map per mask from the
@@ -232,15 +291,17 @@ no instructions, any outline format), `TrueTypeHinter` with `TrueTypeInterpreter
   the vertical stems are not used). It is written from TN #5177 and the Type 1 font format; the stems, masks and
   values are compared with fontTools (`FontTests`), the hinted outlines with literals, not with FreeType. A ghost hint
   of width -21 is a bottom edge at `edge + width`, of width -20 a top edge at `edge` (the CJK fonts of the corpus).
-- Remaining differences, found with fonts that cannot be committed (Arial, Verdana, Georgia, Times New Roman,
-  Courier New of macOS) and with Noto Sans hinted by ttfautohint: one or two 1/64 pixel differences on a few glyphs of
-  each font (fewer than 1 % of the glyphs), and about a third of the glyphs of Noto Sans at 7, 8, 20, 24 and 32 pixels
-  (1/64 pixel each; 9 to 18 pixels are exact). Not explained yet.
+- Remaining differences, measured with FreeType 2.13.3 on 75 fonts, nearly all of macOS (Arial, Verdana, Georgia,
+  Times New Roman and Courier New among them), which cannot be committed: at 8 sizes, 1,372 outlines of 827,700. Nearly
+  half of them match when a vector set from a line is normalized with the iteration of FreeType, whose rounding is
+  another one; it is not reproduced. The advances of the fonts that have an `hdmx` table differ too: FreeType takes them
+  from it. FreeType goes on after an instruction that breaks a rule, where the library draws the glyph without hinting:
+  97 outlines of these fonts.
 
 ## AFM reader
 
 `AfmFontMetrics` (`Afm/`) reads AFM files (Adobe Font Metrics, Adobe Technical Note #5004, version 4.1); `AfmParser`
-reads the text, `AfmFontMetrics` indexes the characters and the kerning pairs.
+reads the text, `AfmFontMetrics` indexes the characters, and `AfmKerningTable` the kerning pairs.
 
 - Written from TN #5004; cite its section in the code. fontTools (`afmLib`) is the oracle: the widths, boxes,
   codes and kerning pairs of the Core 14 files compare equal with it.
@@ -252,6 +313,10 @@ reads the text, `AfmFontMetrics` indexes the characters and the kerning pairs.
   checked and nothing is sized from them. A key it knows with a malformed value, a delimiter outside its section, and
   a missing `EndFontMetrics` are an `InvalidFontException` with the line (`FontErrors.InvalidAfm`). Numbers are
   bounded by `FontErrors.MaxCoordinate`; no value that is not a number leaves the reader.
+- **Memory.** A line of a few bytes makes a character or a pair, so what a file keeps is counted in bytes per line: a
+  character holds its name, its code and its width, and has its box and its rare metrics in other objects; the indexes
+  of the pairs hold their positions only; the arrays have exactly the size they need. A file with more than 1,048,576
+  characters (a font has at most 65,536 glyphs) is an `InvalidFontException`.
 - A name or a code that two characters have is the one of the first character, and the first of two identical
   kerning pairs applies. `KPH` pairs give codes: the reader fills the names from the characters, and the codes of the
   other pairs.
@@ -290,22 +355,27 @@ installed fonts with `FontStack.WithInstalledFallback`; WebPlatform wraps the co
   elements are ignored, nothing is run), and the XDG font directories. The fonts reserved by macOS for its interface
   (`PingFangUI.ttc`) are not scanned: their outlines are in a format the reader does not support.
 - **A scan reads no font.** `SystemFontScanner` reads the table directories and the `head`, `OS/2`, `post`, `name` and
-  `fvar` tables with `RandomAccess` (a few kilobytes per file, 786 faces in about 30 ms on macOS). Only a WOFF or WOFF2
+  `fvar` tables, and the header of `gvar`, with `RandomAccess` (a few kilobytes per file, 786 faces in about 30 ms on
+  macOS). Only a WOFF or WOFF2
   file is loaded whole. A file reads each range once and at most twice its length (`FileSource`): the faces of a
   collection that share a directory or the tables of a face are read and parsed once, and a face keeps at most 256
   family names. The names and the style come from `FaceStyle`, which `FontFace` uses too: the index and a loaded
   face always agree (`FontTests.SystemFontsAreIndexedWithoutLoadingThem` compares them).
 - **The characters of a face are read lazily** (`SystemFontDescriptor.Covers`, `SystemFontCoverage`): the first
   request reads the table directory, `maxp` and `cmap` of that face only (`SystemFontScanner.ReadCoverage`), and
-  `CmapTable.GetCoveredRanges` turns the selected subtable into ranges by mapping every character of its ranges, so
-  the coverage is exactly what `Map` says. The coverages of a collection are charged to its
+  `CmapTable.GetCoveredRanges` turns the selected subtable into ranges, so the coverage is exactly what `Map` says. The coverages of a collection are charged to its
   `SystemFontCoverageCache` (16 MiB by default): over the budget, the oldest are dropped and read again on demand.
-  A file that cannot be read, or a malformed character map, covers nothing; errors never escape. The tests count
-  the reads (`ReadCount`) to check that a scan reads no character map.
+  A malformed character map covers nothing. So does a file that cannot be read (locked, removed), but that is not kept:
+  the next request reads it again. Errors never escape. The tests count the reads (`ReadCount`) to check that a scan
+  reads no character map.
 - **A file the font code would not load is left out whole**: an invalid face, a face without outlines nor color glyphs (the
   rule of WebPlatform's `FontFile`), a file that cannot be read. Errors never escape a scan.
 - `Match` is the font matching of CSS Fonts 4 §5.2 (width, then style, then weight) on the descriptors; WebPlatform has
   its own (`FontMatcher`), fed with `FontSelectionCapabilities.FromSystemFont`.
+- **Links** (`FontFileFinder`). A directory and a file are identified by their path without links, so that a loop of links
+  ends and a file is indexed once; the path that is kept is the one that was found. The links are followed after every
+  directory, in the order of their paths, so that the result does not depend on the order of the file system. On Unix, do
+  not read `FileSystemEntry.Attributes` (50 µs per file, for the read-only flag).
 - The paths are compared with the rules of the file system (ignoring case on Windows and macOS), the names with
   `OrdinalIgnoreCase`; the order of `Fonts` (family, path, index) does not depend on the order of the file system.
 
@@ -328,12 +398,22 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   extends a range to the glyphs that share the largest cluster of the range, not only the cluster of its last glyph:
   the Indic shaper merges after reordering, and a joiner drawn before an anusvara (U+0982 U+200C U+09CD U+09A4) would
   otherwise leave the next syllable in a cluster that starts at the joiner's character. The reference shaper gives
-  that cluster; the library does not (`TextShaperTests`).
+  that cluster; the library does not (`TextShaperTests`). It does not extend it back over glyphs that already have the
+  smallest cluster: nothing would change, and a growing cluster would be walked at each merge.
 - **Bounds.** The buffer refuses to grow beyond `MaxTextGlyphs`. A pass of a lookup over the glyphs is what shaping
   is: it is not charged, and the subtables of the lookups of one run are limited in number instead (a font can have
-  several thousand, tried at each glyph; it cannot have millions by pointing every offset at one table). What a rule
-  adds to that, the lookups it applies, is charged to the operation budget of the buffer, which is in proportion
-  with the text. Nested lookups are limited in depth; sequences are limited in length. A layout table is read
+  several thousand, tried at each glyph; it cannot have millions by pointing every offset at one table). The plan of a
+  run is limited too: read the lookups of the features with `LayoutFeatures`, which reads a feature once and refuses
+  more than 65,536 indexes of lookups together, and the conditions of the feature variations are limited to as many
+  (the fonts of macOS have less than 200 lookup indexes in a language system). `PairKerningCache` applies the usual
+  kerning from the pairs it keeps, and counts the subtables of its lookups as the applier does; it keeps 16,384 pairs
+  per plan, and a plan of more than four groups of kerning lookups has none. What a rule
+  adds to that is charged to the operation budget of the buffer, which is in proportion with the text: the lookups it
+  applies, and the glyphs that the rules and the ligatures of a lookup compare and pass over
+  (`GlyphBuffer.ChargeComparisons`, one operation per 64 glyphs compared or 512 passed over). The weights are measured:
+  Noto Sans Duployan passes over a hundred thousand glyphs per character, and no installed font may be rejected; measure
+  them again with fonts that have many rules before raising a charge. Nested lookups are limited in depth; the sequences
+  a rule replaces are limited in length, those around them are only charged. A layout table is read
   through `FontBinary` like any other: a reference outside the table is `InvalidFontException`, raised when the
   layout is created.
 - **What is passed over.** `LookupDigests` keeps a digest of the glyphs each lookup and each subtable may apply at
@@ -350,6 +430,9 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   work in proportion with the size of the table (`LookupDigests.TryCharge`) and what they keep to 8 MiB per table
   (`TryReserve`, the pages that cover no glyph are one shared page). Once either is spent, a lookup gets the digest of
   every glyph and a glyph is looked up in its coverage table: the same results, at the cost of the lookups of the font.
+  A coverage table or a page of classes that is not complete is read directly too: do not build (and fail to build) a
+  page again at each glyph. A `ShapingCache` keeps the faces used last (`MaxFaces`, `MaxMemory`): what is added to a
+  plan or to a face is bounded, and counted in its `RetainedMemory`.
 - **Marks find their base once.** A mark-to-base or mark-to-ligature attachment starts from the base the mark before
   it found (`PreviousBase`, the `last_base` of HarfBuzz), extends the range the mark before it marked unsafe to break,
   and `FinishPositions` takes the advances between a far mark and its base from sums: a base followed by many marks
@@ -358,19 +441,31 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   to 4, `LookupDigests.IsSimpleSubstitution`) writes its pass to a second array (`GlyphBuffer.BeginOutput`), as the
   output buffer of HarfBuzz does: a ligature or a sequence no longer moves every glyph after it, which made a long
   paragraph quadratic. The glyphs before the cursor of such a pass are in the output, not in `Info`: what reads them
-  (merging clusters, deleting a glyph) goes through the `Output*` methods of the buffer. The contextual lookups, the
-  reverse chained lookup, the passes once the positions exist, and everything a shaping model does between the stages
-  change the glyphs in place. `DisablesOutput` makes every pass change them in place: the tests
-  (`APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace`) and the `fonts-shaping` fuzz target compare the
-  two ways, which must give every field of every glyph alike. The glyphs that a contextual lookup (or a lookup its rules
-  apply) inserts or removes in place move the glyphs after them: they are charged to the operation budget, one
-  operation per 64 glyphs moved (`LayoutApplier.ChargeMove`), and a pass of a substitution without context made in
-  place only because of `DisablesOutput` is not charged, so that both ways fail alike. A shaping model that inserts or
+  (merging clusters, deleting a glyph) goes through the `Output*` methods of the buffer. The pass of a contextual lookup,
+  whose rules read and change glyphs on both sides of the cursor, leaves a gap where the number of glyphs changes
+  (`GlyphBuffer.BeginGap`), and the next change moves the glyphs between the two: during such a pass the glyphs are read
+  through `GlyphBuffer.Glyphs`, whose indexes ignore the gap, never through `Info`. Moving the gap back is charged, one
+  operation per 64 glyphs. Everything a shaping model does between the stages changes the glyphs in place.
+  `DisablesOutput` makes every pass change them in place, with the same charges, so that both ways fail alike: the tests
+  (`APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace`,
+  `TheLookupsGiveTheSameGlyphsWithoutTheirGapAndWithoutTheirSearches`) and the `fonts-shaping` and `fonts-lookups` fuzz
+  targets compare the two ways, which must give every field of every glyph alike. A shaping model that inserts or
   removes glyphs between the stages does it in one pass too: it counts the glyphs it inserts, grows the buffer once at
   its end (`Resize`, or `Repeat` once the positions exist) and moves each glyph to its place from the end
   (`DottedCircles`, the vowel sequences of the Indic scripts, the stretching glyphs of Syriac), or removes the glyphs
   together with `GlyphBuffer.Remove` (the lam-alef ligatures of the presentation forms). `Resize` or `Delete` called
   for each glyph moves every glyph after it: a text of many broken syllables would be quadratic.
+- **What a lookup passes over is read once.** A lookup can start at the glyphs its sequences also pass over (a run of
+  joiners, of soft hyphens, of marks): each search of the next glyph would read the run again, with an ordinary font. A
+  search that passed over more than 16 glyphs is remembered for the lookup (`PassedOverGlyphs`, by what it looks for and
+  by the flag, the mark set and the syllable that decide what it passes over), and the next search for the same thing goes
+  on where it stopped. Every substitution tells which glyphs it changed (`LayoutApplier.OnGlyphsChanged`,
+  `OnGlyphsMoved`): a new kind of substitution must too. The glyphs a rule saw over such a run are marked unsafe to break
+  once (`LayoutApplier.MarkUnsafeToBreak`). `GlyphBuffer.ReadsEveryGlyph` turns both off, for the comparison of the same
+  tests and fuzz targets.
+- **A null offset is no table**, as in HarfBuzz: a sequence of a multiple substitution is empty (the glyph is removed), a
+  class definition gives the class 0 to every glyph, a coverage table covers nothing, and a mark without anchor is placed
+  by its origin. HarfBuzz takes a null rule for a rule that matches and applies nothing; the library passes over it.
 - **The passes of the shaper are linear too.** The text alone decides how many glyphs they insert or remove, so they
   never change the number of glyphs one at a time in place: the normalization, the variation selectors and the
   syllables of Hangul write to the output of the buffer; the sara am of Thai grow the buffer once and are decomposed
@@ -381,6 +476,10 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   long cluster would make quadratic. The tests shape a text repeated ten thousand times
   (`AssertShapesEachRepetitionAlike`).
 - A feature value lives in bits of the mask of each glyph, so a feature can differ along a run without splitting it.
+  `FeaturePlan` gives the bits: a value has 8 bits at most, and a feature no bit is left for is as if the caller did not
+  set it. Outside of the range of a setting, a feature has the value of a run without the setting (`GetDefaultMask`). The
+  glyphs of some features are chosen by the shaper or by the model of the script, sometimes between two stages: such a
+  feature has one more bit, for the glyphs of the ranges, and `UpdateChosenGlyphs` copies the choice to the others.
 - **Languages** (`OpenTypeLanguage`). `TextStyle.Language` is a BCP 47 language tag; the shaper takes the tags of the
   language systems it can use, by order of preference, and uses the first one the font has for the script. The table
   (`OpenTypeLanguageTable.g.cs`) is generated by the `language-tags` command of the corpus generator from three
@@ -422,7 +521,8 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
     glyphs that move inside the range just merged), which the tests compare with them. The
     model has an instance per run (`IndicShaper` object):
     what the font does with a consonant and a halant is asked with `LayoutApplier.WouldSubstitute` on a scratch
-    buffer and remembered for the run. The reordering runs between stages (`InitialReorderingStage`,
+    buffer and remembered for the run. A question passes over the lookups whose digests do not contain its first glyph,
+    and is charged the subtables it tries, and the lookups they apply, from the budget of the run. The reordering runs between stages (`InitialReorderingStage`,
     `FinalReorderingStage`), whether the font has lookups in them or not. The features of the model work inside a
     syllable (`ShaperFeatureFlags.PerSyllable`, `GlyphInfo.Syllable`) and a rule only replaces glyphs that have the
     mask of its feature. Marks keep their advance in these scripts and in Hangul.
@@ -460,9 +560,11 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   against it by the vectors that have a `direction` in the corpus. The initial positions are an advance of minus the
   advance height and an offset of minus the vertical origin (`FontFace.GetAdvanceHeight`, `GetVerticalOrigin`); the
   engine turns them into an advance down the line. Rules no specification states, found by comparing: the origin is
-  half of the advance width, and `VORG`, or the top of the glyph plus the top side bearing of `vmtx`, or the top of
-  the glyph plus half of what the ascent and the descent have more than its height (an arithmetic shift, so it
-  rounds down); a glyph without outline is an empty box at the origin; a font without `vmtx` advances by the ascent
+  half of the advance width, and `VORG`, or the top of the glyph plus the top side bearing of `vmtx` (for a TrueType
+  glyph, its third phantom point: the declared box and the bearing of the glyph whose metrics it uses, plus the delta of
+  `gvar`), or the top of the glyph plus half of what the ascent and the descent have more than its height (an
+  arithmetic shift, so it rounds down); a glyph without outline is an empty box at the origin; a font without `vmtx`
+  advances by the ascent
   plus the descent of the horizontal line. Only `vert` is added to the features that do not depend on the direction,
   and it is looked for in every script of the table; the joining of Arabic and Syriac, the `kern` table and the
   marks placed from the shapes of the glyphs are for horizontal text only. In `GPOS`, the advance of a value record
@@ -478,7 +580,8 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
     text, before normalization reorders the marks.
   - `FallbackMarkPositioner`: the marks of a font without `GPOS`. No specification describes it: the places come from
     the combining classes of Unicode, and the distances and the two rules about marks a font already draws far
-    enough were found by comparing with the reference shaper. Say so in the code when a rule is added.
+    enough were found by comparing with the reference shaper. Say so in the code when a rule is added. A run decodes the
+    outline of each glyph once, with one `GlyphBudget` for all of them.
 - **Apple Advanced Typography** (`Aat/`, `Shaping/AatShaping.cs`): `MorxTable` and `MorxProcessor` (the five subtable
   types of `morx` versions 2 and 3), `KerxTable` and `KerxProcessor` (formats 0, 1, 2, 4 and 6 of `kerx` versions 2 to
   4), `FeatTable`, `TrakTable`, and `AatLookup` and `AatStateTable` for the lookup tables and the extended state tables

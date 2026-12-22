@@ -4,7 +4,14 @@ namespace Meziantou.Framework.Fonts;
 /// Answers questions about the layout tables of a font without shaping a text: whether it has a feature, what a
 /// feature does to a glyph or to a pair of glyphs. The lookups are those of the default language system of a script.
 /// </summary>
-/// <remarks>Each call reads the tables: a caller that asks often keeps the answers.</remarks>
+/// <remarks>
+/// <para>Each call reads the tables: a caller that asks often keeps the answers.</para>
+/// <para>
+/// The lookups of a feature are the ones <see cref="TextShaper.Shape"/> applies: for the instance of a variable font
+/// (<see cref="FontFace.WithCoordinates"/>), those of the features that replace the ones of the table at its coordinates.
+/// What a feature does then depends on the instance; whether the table has the feature does not.
+/// </para>
+/// </remarks>
 public static class LayoutQueries
 {
     /// <summary>The tag of the default script, and the scripts a feature of a script is looked for in after it.</summary>
@@ -37,17 +44,7 @@ public static class LayoutQueries
         scripts = scripts[..OpenTypeScript.GetTags(script, scripts)];
         var span = data.Span;
         var system = table.FindLanguageSystem(span, scripts, languages: []);
-        if (system == 0)
-            return false;
-
-        var count = LayoutTable.GetFeatureCount(span, system);
-        for (var i = 0; i < count; i++)
-        {
-            if (table.GetFeatureTag(span, LayoutTable.GetFeatureIndex(span, system, i)) == feature)
-                return true;
-        }
-
-        return false;
+        return system != 0 && table.HasFeature(span, system, feature);
     }
 
     /// <summary>
@@ -62,15 +59,19 @@ public static class LayoutQueries
 
         Span<uint> scripts = stackalloc uint[OpenTypeScript.MaxTagCount];
         scripts = scripts[..OpenTypeScript.GetTags(script, scripts)];
-        var lookups = GetFeatureLookups(gsub, face.GsubData.Span, scripts, feature);
-        if (lookups.Length == 0)
+        var data = face.GsubData.Span;
+        if (GetFeatureLookups(face, gsub, data, scripts, feature) is not { Length: > 0 } lookups)
             return false;
 
         var applier = new LayoutApplier(new GlyphBuffer(face.Data.Limits), face);
         applier.Begin(gsub, face.GsubData, isPositioning: false, isRightToLeft: false);
+
+        // The work and the subtables of the lookups are counted together, as those of the lookups of a run.
+        var run = CreateBuffer(face, [glyph]);
         foreach (var lookup in lookups)
         {
-            if (applier.WouldSubstitute(lookup, [glyph], withoutContext: false))
+            run.StartPass(gsub.GetLookup(data, lookup).SubtableCount);
+            if (applier.WouldSubstitute(lookup, [glyph], withoutContext: false, run))
                 return true;
         }
 
@@ -103,8 +104,7 @@ public static class LayoutQueries
         if (face.Gsub is not { } gsub)
             return glyph;
 
-        var lookups = GetFeatureLookups(gsub, face.GsubData.Span, [scriptTag], feature);
-        if (lookups.Length == 0)
+        if (GetFeatureLookups(face, gsub, face.GsubData.Span, [scriptTag], feature) is not { Length: > 0 } lookups)
             return glyph;
 
         var buffer = CreateBuffer(face, [glyph]);
@@ -131,36 +131,24 @@ public static class LayoutQueries
         if (face.Gsub is not { } gsub)
             return false;
 
-        var data = face.GsubData.Span;
-        LayoutApplier? applier = null;
-        GlyphBuffer? buffer = null;
-        var count = gsub.GetFeatureListCount(data);
-        for (var feature = 0; feature < count; feature++)
+        var lookups = new LayoutFeatures(gsub, face.GsubData.Span, GetCoordinates(face)).GetLookups(Vert);
+        if (lookups.Length == 0)
+            return false;
+
+        // Each lookup is asked about the glyph itself, but the work of all of them is counted together.
+        var buffer = CreateBuffer(face, [glyph]);
+        var applier = new LayoutApplier(buffer, face);
+        applier.SetGlyphClasses();
+        applier.Begin(gsub, face.GsubData, isPositioning: false, isRightToLeft: false, isVertical: true);
+        var info = buffer.Info[0];
+        foreach (var lookup in lookups)
         {
-            if (gsub.GetFeatureTag(data, feature) != Vert)
-                continue;
+            applier.ApplyLookup(lookup, uint.MaxValue);
+            if (buffer.Length == 1 && buffer.Info[0].Glyph != glyph)
+                return true;
 
-            var lookupCount = gsub.GetFeatureLookupCount(data, feature);
-            for (var i = 0; i < lookupCount; i++)
-            {
-                buffer ??= new GlyphBuffer(face.Data.Limits);
-                if (applier is null)
-                {
-                    applier = new LayoutApplier(buffer, face);
-                    applier.Begin(gsub, face.GsubData, isPositioning: false, isRightToLeft: false, isVertical: true);
-                }
-
-                buffer.Clear();
-                buffer.Add(0, 0);
-                ref var info = ref buffer.Info[0];
-                info.Glyph = glyph;
-                info.Mask = uint.MaxValue;
-                buffer.StartShaping();
-                applier.SetGlyphClasses();
-                applier.ApplyLookup(gsub.GetFeatureLookup(data, feature, i), uint.MaxValue);
-                if (buffer.Length == 1 && buffer.Info[0].Glyph != glyph)
-                    return true;
-            }
+            buffer.Resize(0, buffer.Length, 1);
+            buffer.Info[0] = info;
         }
 
         return false;
@@ -180,8 +168,8 @@ public static class LayoutQueries
     /// <exception cref="InvalidFontException">The <c>GPOS</c> table is malformed.</exception>
     public static (GlyphPosition First, GlyphPosition Second) GetPairAdjustment(FontFace face, uint feature, int first, int second, uint scriptTag)
     {
-        var lookups = face.Gpos is { } table ? GetFeatureLookups(table, face.GposData.Span, [scriptTag], feature) : [];
-        if (lookups.Length == 0)
+        var lookups = face.Gpos is { } table ? GetFeatureLookups(face, table, face.GposData.Span, [scriptTag], feature) : null;
+        if (lookups is null)
             return feature == Kern ? (new GlyphPosition { XAdvance = face.GetLegacyKerning(first, second) }, default) : default;
 
         var buffer = CreateBuffer(face, [first, second]);
@@ -200,9 +188,10 @@ public static class LayoutQueries
 
     /// <summary>
     /// Gets the lookups of a feature in the default language system of the first script the table has, in the order of
-    /// the lookup list; the scripts <c>DFLT</c>, <c>dflt</c> and <c>latn</c> are tried after the given ones.
+    /// the lookup list, each one once; the scripts <c>DFLT</c>, <c>dflt</c> and <c>latn</c> are tried after the given ones.
     /// </summary>
-    private static int[] GetFeatureLookups(LayoutTable table, ReadOnlySpan<byte> data, ReadOnlySpan<uint> scripts, uint feature)
+    /// <returns>The lookups, or <see langword="null"/> when the language system does not have the feature.</returns>
+    private static int[]? GetFeatureLookups(FontFace face, LayoutTable table, ReadOnlySpan<byte> data, ReadOnlySpan<uint> scripts, uint feature)
     {
         Span<uint> tags = stackalloc uint[scripts.Length + 3];
         scripts.CopyTo(tags);
@@ -210,28 +199,11 @@ public static class LayoutQueries
         tags[scripts.Length + 1] = LowerCaseDefaultScript;
         tags[scripts.Length + 2] = LatinScript;
         var system = table.FindLanguageSystem(data, tags, languages: []);
-        if (system == 0)
-            return [];
-
-        var count = LayoutTable.GetFeatureCount(data, system);
-        for (var i = 0; i < count; i++)
-        {
-            var index = LayoutTable.GetFeatureIndex(data, system, i);
-            if (table.GetFeatureTag(data, index) != feature)
-                continue;
-
-            var lookups = new int[table.GetFeatureLookupCount(data, index)];
-            for (var j = 0; j < lookups.Length; j++)
-            {
-                lookups[j] = table.GetFeatureLookup(data, index, j);
-            }
-
-            Array.Sort(lookups);
-            return lookups;
-        }
-
-        return [];
+        return system == 0 || !table.HasFeature(data, system, feature) ? null : new LayoutFeatures(table, data, GetCoordinates(face)).GetLookups(system, feature);
     }
+
+    /// <summary>Gets the normalized coordinates of the instance of a font; none for the default instance.</summary>
+    private static ReadOnlySpan<int> GetCoordinates(FontFace face) => face.Instance is { } instance ? instance.Coordinates : default;
 
     private static (LayoutTable? Table, ReadOnlyMemory<byte> Data) GetTable(FontFace face, bool isPositioning)
         => isPositioning ? (face.Gpos, face.GposData) : (face.Gsub, face.GsubData);

@@ -290,7 +290,7 @@ internal static partial class TextShaper
                 TextShapingOrientation.VerticalMixed => UnicodeProperties.GetVerticalOrientation(codePoint) switch
                 {
                     UnicodeVerticalOrientation.Upright or UnicodeVerticalOrientation.TransformedUpright => true,
-                    UnicodeVerticalOrientation.TransformedRotated => font.Font.HasVerticalAlternate(font.GetGlyph(codePoint)),
+                    UnicodeVerticalOrientation.TransformedRotated => font.Font.HasVerticalAlternate(font.GetGlyph(codePoint), font.GetVariationInstance(font.GetEmSize(options.FontSize))),
                     _ => false,
                 },
                 _ => false,
@@ -577,7 +577,7 @@ internal static partial class TextShaper
         try
         {
             SharedTextShaper.Shape(buffer, face, script, languages, shapedRightToLeft, CollectionsMarshal.AsSpan(shapingFeatures), isVertical, workspace.Scratch, workspace.Cache, areCharactersMirrored: true);
-            SubstituteMathForms(buffer, font.Font, face, features);
+            SubstituteMathForms(buffer, font.Font, face, instance, features);
             if (isVertical)
             {
                 // The shaper places an upright glyph by its vertical origin; the painting places it in the line itself (the
@@ -803,7 +803,7 @@ internal static partial class TextShaper
     /// Applies the <c>ssty</c> and <c>dtls</c> features of the script <c>math</c> (the fonts usually define them in this script
     /// only, which is the script of no character) to the glyphs of a run.
     /// </summary>
-    private static void SubstituteMathForms(GlyphBuffer buffer, OpenTypeFont font, SharedFontFace face, FontFeatureList? features)
+    private static void SubstituteMathForms(GlyphBuffer buffer, OpenTypeFont font, SharedFontFace face, FontVariationInstance? instance, FontFeatureList? features)
     {
         if (features is null)
             return;
@@ -818,7 +818,7 @@ internal static partial class TextShaper
             for (var i = 0; i < buffer.Length; i++)
             {
                 var glyph = (ushort)info[i].Glyph;
-                var substitute = font.GetMathSubstitution(glyph, feature, Math.Min(value, 2));
+                var substitute = font.GetMathSubstitution(glyph, feature, Math.Min(value, 2), instance);
                 if (substitute == glyph)
                     continue;
 

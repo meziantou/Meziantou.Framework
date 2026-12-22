@@ -499,6 +499,45 @@ public sealed class ColorFontTests
     }
 
     [Fact]
+    public void AGlyphContainsTheClipBoxesItsFillsCover()
+    {
+        // D (glyph 10) fills its clip box. The others paint it, and have no clip box of their own.
+        var d = new FontColorPaint.ColrGlyph(10);
+        var builder = FontSamples.ColorPaints(
+            ('D', new FontColorPaint.Solid(0)),
+            ('E', d),
+            ('F', new FontColorPaint.Layers(new FontColorPaint.Glyph(5, new FontColorPaint.Solid(1)), d)),
+            ('G', new FontColorPaint.Translate(d, 64, 128)),
+            ('H', new FontColorPaint.Glyph(5, d)),
+            ('I', new FontColorPaint.Layers(new FontColorPaint.ColrGlyph(16), new FontColorPaint.Glyph(5, new FontColorPaint.Solid(1)))),
+            ('J', new FontColorPaint.Glyph(4, new FontColorPaint.Solid(0))));
+        builder.ColorClipBoxes[10] = (128, 0, 896, 768);
+        builder.ColorClipBoxes[16] = (0, 0, 1024, 832);
+        var font = FontTestSupport.Load(builder);
+
+        Assert.Equal((128, 0, 896, 768), GetBox('D'));
+        Assert.Equal((128, 0, 896, 768), GetBox('E'));
+        Assert.Equal((128, 0, 896, 768), GetBox('F'));
+        Assert.Equal((192, 128, 960, 896), GetBox('G'));
+
+        // The fill is in the outline of the glyph 5, and the outline of J is in its clip box: the clip boxes add nothing.
+        Assert.Equal((384, 256, 640, 512), GetBox('H'));
+        Assert.Equal((256, 128, 768, 640), GetBox('I'));
+
+        AssertGlyph(font, "E", Black, 0, (Red, Outer));
+        AssertGlyph(font, "F", Black, 0, (Red, Outer));
+        AssertGlyph(font, "H", Black, 0, (Red, Inner));
+
+        (double XMin, double YMin, double XMax, double YMax) GetBox(char character)
+        {
+            using var scratch = new GlyphScratch(font.Face.Data.Environment.CreateAllocator("test"));
+            var budget = new GlyphBudget(font.Face.Data.Limits);
+            var glyph = font.Face.BuildColorGlyph(font.Face.MapCodePoint(character), 0, scratch, ref budget)!;
+            return (glyph.XMin, glyph.YMin, glyph.XMax, glyph.YMax);
+        }
+    }
+
+    [Fact]
     public void TheWorkAndTheMemoryOfAColorGlyphAreLimited()
     {
         // Paints nested beyond the depth a graph can have.
@@ -593,6 +632,64 @@ public sealed class ColorFontTests
 
             return result;
         }
+    }
+
+    [Fact]
+    public void TheStopsOfAColorLineAreChargedAndSharedByThePaintsThatUseIt()
+    {
+        // E paints D 50 times, whose gradient has 1,000 stops: the stops are read once.
+        var stops = new (double Offset, int PaletteIndex, double Alpha)[1000];
+        for (var i = 0; i < stops.Length; i++)
+        {
+            stops[i] = (i / 1000.0, i % 2, 1);
+        }
+
+        var face = FontTestSupport.Load(FontSamples.ColorPaints(
+            ('D', new FontColorPaint.Glyph(3, new FontColorPaint.Linear(new FontColorLine(0, stops), 0, 0, 1024, 0, 0, 1024))),
+            ('E', new FontColorPaint.Layers([.. Enumerable.Repeat(new FontColorPaint.ColrGlyph(10), 50)])))).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        var budget = new GlyphBudget(face.Data.Limits);
+        var glyph = face.BuildColorGlyph(face.MapCodePoint('E'), 0, scratch, ref budget)!;
+        Assert.HasCount(50, glyph.Paints.ToArray());
+        Assert.HasCount(1000, glyph.Stops.ToArray());
+        Assert.All(glyph.Paints.ToArray(), paint => Assert.Equal((0, 1000), (paint.FirstStop, paint.StopCount)));
+
+        // A stop of 48 bytes costs more than a point of an outline.
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 4000 });
+        var isLimited = false;
+        try
+        {
+            face.BuildColorGlyph(face.MapCodePoint('D'), 0, scratch, ref budget);
+        }
+        catch (FontResourceLimitException)
+        {
+            isLimited = true;
+        }
+
+        Assert.True(isLimited);
+    }
+
+    // OpenType specification, "PaintLinearGradient": "If either point p1 or p2 is the same as point p0, the gradient is
+    // ill-formed and must not be rendered. If line p0p2 is parallel to line p0p1 (...), then the gradient is ill-formed and
+    // must not be rendered".
+    [Theory]
+    [InlineData(1, 2, 49, 98, false)]
+    [InlineData(1, 2, -49, -98, false)]
+    [InlineData(49, 98, 1, 2, false)]
+    [InlineData(1024, 0, 512, 0, false)]
+    [InlineData(1024, 0, 0, 0, false)]
+    [InlineData(0, 0, 0, 1024, false)]
+    [InlineData(1, 2, 49, 99, true)]
+    [InlineData(32767, 32766, 32766, 32765, true)]
+    [InlineData(1024, 0, 0, 1024, true)]
+    public void ALinearGradientWhoseLinesAreParallelIsNotDrawn(int x1, int y1, int x2, int y2, bool isDrawn)
+    {
+        var face = FontTestSupport.Load(FontSamples.ColorPaints(('D', new FontColorPaint.Glyph(3, new FontColorPaint.Linear(new FontColorLine(0, (0, 0, 1), (1, 1, 1)), 0, 0, x1, y1, x2, y2))))).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        var budget = new GlyphBudget(face.Data.Limits);
+        var glyph = face.BuildColorGlyph(face.MapCodePoint('D'), 0, scratch, ref budget)!;
+        Assert.HasCount(isDrawn ? 1 : 0, glyph.Paints.ToArray());
+        Assert.HasCount(isDrawn ? 1 : 0, glyph.Ops.ToArray());
     }
 
     [Fact]
@@ -816,13 +913,80 @@ public sealed class ColorFontTests
     public void TheSearchOfABitmapGlyphIsChargedToTheComplexityBudget(int indexFormat)
     {
         // The strike of 16 pixels per em has one index subtable whose list has A, then B: finding B reads the record of
-        // the subtable and the two glyphs of the list, three operations. The strikes of a size and the glyphs made of
-        // other glyphs can search long lists again and again: the search is bounded by the budget of the glyph.
-        Assert.True(Load(3).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out var glyph));
+        // the subtable and the two glyphs of the list, three operations, and each strike of the table is one more. The
+        // strikes of a size and the glyphs made of other glyphs can search long lists again and again: the search is
+        // bounded by the budget of the glyph.
+        var strikes = FontSamples.MonochromeBoxes(indexFormat).MonochromeBitmapStrikes.Count;
+        Assert.True(Load(strikes + 3).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out var glyph));
         Assert.Equal((16, FontSamples.BoxB), (glyph.PixelsPerEmY, glyph.GlyphId));
-        Assert.Throws<FontResourceLimitException>(() => Load(2).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out _));
+        Assert.Throws<FontResourceLimitException>(() => Load(strikes + 2).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out _));
 
         FontFace Load(long complexity) => FontTestSupport.Load(FontSamples.MonochromeBoxes(indexFormat), new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } }).Face;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheStrikesThatAreSearchedAreCharged(bool useColorBitmapTables)
+    {
+        // 300 strikes more than the two of the font, for a glyph without image or with one.
+        var builder = FontSamples.BitmapBoxes(useColorBitmapTables);
+        var strike = builder.BitmapStrikes[0];
+        for (var i = 0; i < 300; i++)
+        {
+            var copy = new FontBitmapStrike { PixelsPerEm = strike.PixelsPerEm, ImageFormat = strike.ImageFormat, IndexFormat = strike.IndexFormat, BitDepth = strike.BitDepth };
+            foreach (var glyph in strike.Glyphs)
+            {
+                copy.Glyphs.Add(glyph);
+            }
+
+            builder.BitmapStrikes.Add(copy);
+        }
+
+        Assert.True(Load(320).TryGetBitmapGlyph(FontSamples.BitmapA, 16, out _));
+        Assert.Throws<FontResourceLimitException>(() => Load(280).TryGetBitmapGlyph(FontSamples.BitmapA, 16, out _));
+
+        FontFace Load(long complexity) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } }).Face;
+    }
+
+    [Fact]
+    public void ThePixelsOfTheBitmapsAGlyphIsMadeOfAreCharged()
+    {
+        // E is made of 20 bitmaps of 255 by 255 pixels, F of 20 that are out of its box but for one column of ten rows,
+        // and G of 20 that are out of its box.
+        var builder = FontSamples.BitmapBoxes(useColorBitmapTables: true);
+        var e = builder.AddGlyph(FontGlyph.Rectangle(1024, 128, 0, 896, 768), 'E');
+        var f = builder.AddGlyph(FontGlyph.Rectangle(1024, 128, 0, 896, 768), 'F');
+        var g = builder.AddGlyph(FontGlyph.Rectangle(1024, 128, 0, 896, 768), 'G');
+        builder.BitmapStrikes.Clear();
+        var strike = new FontBitmapStrike { PixelsPerEm = 16, ImageFormat = 1, BitDepth = 32 };
+        strike.Glyphs.Add(new FontBitmapGlyph(FontSamples.BitmapA, 0, 0, 255, 255, FontBitmapWriter.PackBgra(255, 255, static (x, _) => x < 100 ? (0, 255, 0, 255) : (255, 0, 0, 255))));
+        strike.Glyphs.Add(new FontBitmapGlyph(e, 0, 0, 255, 255, []) { ImageFormat = 9, Components = [.. Enumerable.Repeat((FontSamples.BitmapA, 0, 0), 20)] });
+        strike.Glyphs.Add(new FontBitmapGlyph(f, 0, 0, 100, 100, []) { ImageFormat = 9, Components = [.. Enumerable.Repeat((FontSamples.BitmapA, 99, 90), 20)] });
+        strike.Glyphs.Add(new FontBitmapGlyph(g, 0, 0, 100, 100, []) { ImageFormat = 9, Components = [.. Enumerable.Repeat((FontSamples.BitmapA, 100, 0), 20)] });
+        builder.BitmapStrikes.Add(strike);
+        var face = FontTestSupport.Load(builder).Face;
+
+        // A row of 255 pixels costs 17 operations: one, and one for each 16 pixels.
+        var (image, used) = Decode(e);
+        Assert.InRange(used, 20 * 255 * 17, 20 * ((255 * 17) + 10));
+        Assert.Equal((0, 255, 255, 0), (image[99 * 4], image[(99 * 4) + 1], image[100 * 4], image[(100 * 4) + 1]));
+
+        (image, used) = Decode(f);
+        Assert.InRange(used, 20 * 10 * 2, 20 * ((10 * 2) + 10));
+        Assert.Equal((0, 0, 255), (image[(((89 * 100) + 99) * 4) + 3], image[(((90 * 100) + 98) * 4) + 3], image[(((90 * 100) + 99) * 4) + 3]));
+
+        (image, used) = Decode(g);
+        Assert.InRange(used, 20, 20 * 10);
+        Assert.True(image.AsSpan().IndexOfAnyExcept((byte)0) < 0);
+
+        (byte[] Pixels, long Used) Decode(int glyphId)
+        {
+            Assert.True(face.TryGetBitmapGlyph(glyphId, 16, out var glyph));
+            var budget = new GlyphBudget(face.Data.Limits);
+            var pixels = face.DecodeBitmap(glyph, ref budget).Pixels;
+            return (pixels.ToArray(), budget.Used);
+        }
     }
 
     // The image of A of the bitmap boxes font, without its blue row: 12 by 12 red pixels with a green square of 4
@@ -1353,6 +1517,42 @@ public sealed class ColorFontTests
             font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(
                 "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><g id='glyph" + FontSamples.BoxA.ToString(CultureInfo.InvariantCulture) + "'>" + element + "</g></svg>"))]);
         }
+    }
+
+    [Fact]
+    public void TheCompressedBytesOfAnSvgDocumentAreCharged()
+    {
+        // A gzip member of one byte of text ("a"), after 100,000 empty stored blocks of 5 bytes: they expand to nothing, but
+        // they are read.
+        var document = new List<byte> { 0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3 };
+        for (var i = 0; i < 100_000; i++)
+        {
+            document.AddRange([0, 0, 0, 0xFF, 0xFF]);
+        }
+
+        document.AddRange([1, 1, 0, 0xFE, 0xFF, (byte)'a', 0x43, 0xBE, 0xB7, 0xE8, 1, 0, 0, 0]);
+        var builder = FontSamples.Boxes();
+        builder.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, document.ToArray())]);
+
+        // 500,024 bytes: 31,252 operations of 16 bytes.
+        Assert.Equal("a"u8.ToArray(), Read(31_252).ToArray());
+        Assert.Throws<FontResourceLimitException>(() => Read(31_251));
+
+        // The document is read from the bytes of the font, without a copy.
+        var face = Load(31_252);
+        Assert.True(face.TryGetSvgGlyph(FontSamples.BoxA, out var glyph));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        _ = face.GetSvgDocument(glyph);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 100_000);
+
+        ReadOnlyMemory<byte> Read(long complexity)
+        {
+            var limited = Load(complexity);
+            Assert.True(limited.TryGetSvgGlyph(FontSamples.BoxA, out var limitedGlyph));
+            return limited.GetSvgDocument(limitedGlyph);
+        }
+
+        FontFace Load(long complexity) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } }).Face;
     }
 
     /// <summary>Draws A at 16 pixels per em with a font whose SVG table has one document for A.</summary>

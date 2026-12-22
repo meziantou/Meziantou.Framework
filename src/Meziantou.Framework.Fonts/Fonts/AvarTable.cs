@@ -61,7 +61,7 @@ internal static class AvarTable
         if (store == 0)
             return;
 
-        var scalars = ItemVariationStore.ComputeScalars(table, store, coordinates);
+        var items = ItemVariationDeltas.Create(table, store, coordinates);
         Span<int> deltas = coordinates.Length <= 64 ? stackalloc int[coordinates.Length] : new int[coordinates.Length];
         for (var axis = 0; axis < coordinates.Length; axis++)
         {
@@ -73,7 +73,8 @@ internal static class AvarTable
                 ItemVariationStore.ReadIndexMap(table, indexMap, axis, out outer, out inner);
             }
 
-            deltas[axis] = (int)Math.Round(ItemVariationStore.GetDelta(table, store, outer, inner, scalars), MidpointRounding.AwayFromZero);
+            // A delta moves a value by the length of the axis at most, from one end to the other.
+            deltas[axis] = (int)Math.Clamp(Math.Round(items.GetDelta(table, outer, inner), MidpointRounding.AwayFromZero), -2 * FontInstance.TableOne, 2 * FontInstance.TableOne);
         }
 
         for (var axis = 0; axis < coordinates.Length; axis++)

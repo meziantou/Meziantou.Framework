@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Globbing.Internals.Segments;
 
@@ -6,14 +7,18 @@ namespace Meziantou.Framework.Globbing.Internals;
 
 internal sealed class RaggedSegment : Segment
 {
-    // The memo of the alternation matcher holds one bit per (instruction, position) pair. Up to this many 64-bit
-    // words, it lives on the stack.
+    // The number of 64-bit words of the memo, and of pending branches, that live on the stack
     private const int StackMemoWordCount = 64;
+    private const int StackBranchCount = 32;
 
     internal readonly Segment[] _segments;
     private readonly int _minimumSegmentLength;
     private readonly char[]? _firstRequiredCharacters;
     private readonly Instruction[]? _program;
+
+    // The number of instructions that the memo records, and that can leave a branch to try later
+    private readonly int _memoizedInstructionCount;
+    private readonly int _branchInstructionCount;
     private readonly bool _requiresLiteralLeadingDot;
 
     /// <param name="segments">The subsegments to match in order.</param>
@@ -31,10 +36,26 @@ internal sealed class RaggedSegment : Segment
         if (Array.Exists(segments, segment => segment is AlternationSegment))
         {
             var program = new List<Instruction>();
-            Compile(program, segments);
+            var alternationEnds = new HashSet<int>();
+            Compile(program, alternationEnds, segments);
             program.Add(new Instruction(InstructionKind.Match, segment: null, target: 0));
             AddStarSkips(program);
             _program = [.. program];
+
+            for (var i = 0; i < _program.Length; i++)
+            {
+                var isStar = _program[i].Kind is InstructionKind.Star;
+                if (isStar || alternationEnds.Contains(i))
+                {
+                    _program[i] = _program[i].WithMemoIndex(_memoizedInstructionCount);
+                    _memoizedInstructionCount++;
+                }
+
+                if (isStar || _program[i].Kind is InstructionKind.Split)
+                {
+                    _branchInstructionCount++;
+                }
+            }
         }
 
         if (_segments.Length > 0)
@@ -67,7 +88,7 @@ internal sealed class RaggedSegment : Segment
             return MatchWithoutAlternation(ref pathReader, _segments);
 
         var literalDotPending = _requiresLiteralLeadingDot && pathReader.CurrentSegmentLength > 0 && pathReader.CurrentText[0] == '.';
-        return MatchProgram(ref pathReader, _program, literalDotPending);
+        return MatchProgram(ref pathReader, literalDotPending);
     }
 
     /// <summary>
@@ -137,52 +158,79 @@ internal sealed class RaggedSegment : Segment
 
     /// <summary>
     ///     Matches subsegments that hold an alternation, compiled into a program of <see cref="Instruction"/>. The
-    ///     matcher backtracks, but it records every (instruction, position) pair that failed: the result of a pair
-    ///     only depends on the pair itself, so no pair is evaluated twice and the cost is polynomial.
+    ///     matcher backtracks, but it records the (instruction, position) pairs that it tried: the result of a pair
+    ///     only depends on the pair itself, so no pair is evaluated twice and the cost is polynomial. The branches to
+    ///     try later are in a buffer rather than on the call stack, which a long pattern would overflow.
     /// </summary>
+    /// <remarks>
+    ///     Every instruction other than a '*' consumes a fixed length, so an instruction can only be reached twice at the
+    ///     same position from two iterations of a '*' or from two alternatives. The memo only records the '*' and the
+    ///     instructions that follow an alternation, as the other ones are then tried once per position too.
+    /// </remarks>
     /// <param name="literalDotPending">
     ///     Whether the path segment starts with a dot that only a literal can consume. It only applies at position 0,
     ///     which a (instruction, position) pair already identifies, so it does not have to be part of the memo.
     /// </param>
-    private static bool MatchProgram(ref PathReader pathReader, Instruction[] program, bool literalDotPending)
+    private bool MatchProgram(ref PathReader pathReader, bool literalDotPending)
     {
-        var segmentLength = pathReader.CurrentSegmentLength;
-        var bitCount = program.Length * (segmentLength + 1);
-        var wordCount = (bitCount + 63) / 64;
+        Debug.Assert(_program is not null);
 
-        ulong[]? rented = null;
-        var memo = wordCount <= StackMemoWordCount ? stackalloc ulong[StackMemoWordCount] : (rented = ArrayPool<ulong>.Shared.Rent(wordCount));
-        memo = memo[..wordCount];
-        memo.Clear();
+        var program = _program;
+        var segmentLength = pathReader.CurrentSegmentLength;
+        using var memo = new MatchMemo(_memoizedInstructionCount, segmentLength + 1, stackalloc ulong[StackMemoWordCount]);
+
+        // An instruction leaves one branch at a time: it is only reached again once its branch is taken
+        Branch[]? rentedBranches = null;
+        var branches = _branchInstructionCount <= StackBranchCount ? stackalloc Branch[StackBranchCount] : (rentedBranches = ArrayPool<Branch>.Shared.Rent(_branchInstructionCount));
+        var branchCount = 0;
         try
         {
-            return Run(program, memo, segmentLength, literalDotPending, ref pathReader, 0);
+            scoped var current = pathReader;
+            var pc = 0;
+            while (true)
+            {
+                if (TryRun(program, in memo, branches, ref branchCount, segmentLength, literalDotPending, ref current, pc))
+                {
+                    // The program only matches the whole segment
+                    if (segmentLength > 0)
+                    {
+                        pathReader.ConsumeInSegment(segmentLength);
+                    }
+
+                    return true;
+                }
+
+                if (branchCount == 0)
+                    return false;
+
+                branchCount--;
+                pc = branches[branchCount].InstructionIndex;
+                current = pathReader;
+                if (branches[branchCount].Position > 0)
+                {
+                    current.ConsumeInSegment(branches[branchCount].Position);
+                }
+            }
         }
         finally
         {
-            if (rented is not null)
+            if (rentedBranches is not null)
             {
-                ArrayPool<ulong>.Shared.Return(rented);
+                ArrayPool<Branch>.Shared.Return(rentedBranches);
             }
         }
 
-        static bool Run(Instruction[] program, scoped Span<ulong> memo, int segmentLength, bool literalDotPending, ref PathReader pathReader, int pc)
+        // Runs the program until it matches or fails, and adds the branches it does not take
+        static bool TryRun(Instruction[] program, scoped in MatchMemo memo, scoped Span<Branch> branches, ref int branchCount, int segmentLength, bool literalDotPending, ref PathReader pathReader, int pc)
         {
             while (true)
             {
+                var instruction = program[pc];
                 var position = segmentLength - pathReader.CurrentSegmentLength;
-                var bit = (pc * (segmentLength + 1)) + position;
-                ref var word = ref memo[bit >> 6];
-                var mask = 1UL << (bit & 63);
-
-                // Instructions only jump forward without consuming, so a pair visited again already failed
-                if ((word & mask) != 0)
+                if (instruction.MemoIndex >= 0 && !memo.TryVisit(instruction.MemoIndex, position))
                     return false;
 
-                word |= mask;
-
                 var dotPending = position == 0 && literalDotPending;
-                var instruction = program[pc];
                 switch (instruction.Kind)
                 {
                     case InstructionKind.Match:
@@ -193,17 +241,10 @@ internal sealed class RaggedSegment : Segment
                         continue;
 
                     case InstructionKind.Split:
-                    {
-                        var copy = pathReader;
-                        if (Run(program, memo, segmentLength, literalDotPending, ref copy, pc + 1))
-                        {
-                            pathReader = copy;
-                            return true;
-                        }
-
-                        pc = instruction.Target;
+                        branches[branchCount] = new Branch(instruction.Target, position);
+                        branchCount++;
+                        pc++;
                         continue;
-                    }
 
                     case InstructionKind.Star:
                     {
@@ -211,33 +252,24 @@ internal sealed class RaggedSegment : Segment
                         if (dotPending)
                             return false;
 
-                        var copy = pathReader;
-                        if (Run(program, memo, segmentLength, literalDotPending, ref copy, pc + 1))
+                        if (!pathReader.IsEndOfCurrentSegment)
                         {
-                            pathReader = copy;
-                            return true;
-                        }
-
-                        if (pathReader.IsEndOfCurrentSegment)
-                            return false;
-
-                        pathReader.ConsumeInSegment(1);
-
-                        // The literal that follows cannot match before the next character it can start with, so the
-                        // positions in between would only fail. Skipping them leaves their memo bits unset, which only
-                        // records fewer failures.
-                        if (instruction.SkipCharacters is { } skipCharacters)
-                        {
-                            var index = pathReader.CurrentSegment.IndexOfAny(skipCharacters);
-                            if (index < 0)
-                                return false;
-
-                            if (index > 0)
+                            // The literal that follows cannot match before the next character it can start with, so
+                            // the positions in between would only fail
+                            var skippedLength = 0;
+                            if (instruction.SkipCharacters is { } skipCharacters)
                             {
-                                pathReader.ConsumeInSegment(index);
+                                skippedLength = pathReader.CurrentSegment[1..].IndexOfAny(skipCharacters);
+                            }
+
+                            if (skippedLength >= 0)
+                            {
+                                branches[branchCount] = new Branch(pc, position + 1 + skippedLength);
+                                branchCount++;
                             }
                         }
 
+                        pc++;
                         continue;
                     }
 
@@ -258,7 +290,8 @@ internal sealed class RaggedSegment : Segment
         }
     }
 
-    private static void Compile(List<Instruction> program, ReadOnlySpan<Segment> segments)
+    /// <param name="alternationEnds">Receives the index of the instruction that follows each alternation.</param>
+    private static void Compile(List<Instruction> program, HashSet<int> alternationEnds, ReadOnlySpan<Segment> segments)
     {
         foreach (var segment in segments)
         {
@@ -282,7 +315,7 @@ internal sealed class RaggedSegment : Segment
                             program.Add(default);
                         }
 
-                        Compile(program, alternation.Alternatives[i]);
+                        Compile(program, alternationEnds, alternation.Alternatives[i]);
 
                         if (!isLast)
                         {
@@ -297,6 +330,7 @@ internal sealed class RaggedSegment : Segment
                         program[jump] = new Instruction(InstructionKind.Jump, segment: null, target: program.Count);
                     }
 
+                    alternationEnds.Add(program.Count);
                     break;
                 }
 
@@ -440,12 +474,13 @@ internal sealed class RaggedSegment : Segment
     [StructLayout(LayoutKind.Auto)]
     private readonly struct Instruction
     {
-        public Instruction(InstructionKind kind, Segment? segment, int target, SearchValues<char>? skipCharacters = null)
+        public Instruction(InstructionKind kind, Segment? segment, int target, SearchValues<char>? skipCharacters = null, int memoIndex = -1)
         {
             Kind = kind;
             Segment = segment;
             Target = target;
             SkipCharacters = skipCharacters;
+            MemoIndex = memoIndex;
         }
 
         public InstructionKind Kind { get; }
@@ -454,5 +489,14 @@ internal sealed class RaggedSegment : Segment
 
         /// <summary>For a <see cref="InstructionKind.Star"/>, the characters the next instruction can start with, or <see langword="null"/> when any can.</summary>
         public SearchValues<char>? SkipCharacters { get; }
+
+        /// <summary>The index of the instruction in the memo, or -1 when it is never reached twice at the same position.</summary>
+        public int MemoIndex { get; }
+
+        public Instruction WithMemoIndex(int memoIndex) => new(Kind, Segment, Target, SkipCharacters, memoIndex);
     }
+
+    /// <summary>An instruction to run from a position of the path segment when the current attempt fails.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Branch(int InstructionIndex, int Position);
 }

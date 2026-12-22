@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Enumeration;
 using Meziantou.Framework.Globbing.Internals;
 
@@ -6,6 +7,8 @@ namespace Meziantou.Framework.Globbing;
 /// <summary>Provides extension methods for working with glob patterns.</summary>
 public static class GlobExtensions
 {
+    private const int StackPathLength = 256;
+
     private static readonly EnumerationOptions DefaultEnumerationOptions = new();
     private static readonly EnumerationOptions DefaultEnumerationOptionsIncludingHidden = new() { AttributesToSkip = default(FileAttributes) };
     private static readonly EnumerationOptions DefaultRecursiveEnumerationOptions = new() { RecurseSubdirectories = true };
@@ -39,7 +42,28 @@ public static class GlobExtensions
     /// <param name="glob">The glob pattern to match against.</param>
     /// <param name="entry">The file system entry to check.</param>
     /// <returns><see langword="true"/> if the entry matches the pattern; otherwise, <see langword="false"/>.</returns>
-    public static bool IsMatch(this IGlobEvaluatable glob, ref FileSystemEntry entry) => glob.IsMatch(Glob.GetRelativeDirectory(ref entry), entry.FileName, entry.IsDirectory ? PathItemType.Directory : PathItemType.File);
+    public static bool IsMatch(this IGlobEvaluatable glob, ref FileSystemEntry entry)
+    {
+        var directory = Glob.GetRelativeDirectory(ref entry);
+        var itemType = entry.IsDirectory ? PathItemType.Directory : PathItemType.File;
+        if (!MustReplaceSeparators(glob, directory))
+            return glob.IsMatch(directory, entry.FileName, itemType);
+
+        char[]? rented = null;
+        var buffer = directory.Length <= StackPathLength ? stackalloc char[StackPathLength] : (rented = ArrayPool<char>.Shared.Rent(directory.Length));
+        try
+        {
+            directory.Replace(buffer, Path.DirectorySeparatorChar, '/');
+            return glob.IsMatch(buffer[..directory.Length], entry.FileName, itemType);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
 
     /// <summary>Determines whether the specified path matches the glob pattern.</summary>
     /// <param name="glob">The glob pattern to match against.</param>
@@ -64,7 +88,33 @@ public static class GlobExtensions
     /// <param name="glob">The glob pattern to check against.</param>
     /// <param name="entry">The file system entry to check.</param>
     /// <returns><see langword="true"/> if the directory could contain matches; otherwise, <see langword="false"/>.</returns>
-    public static bool IsPartialMatch(this IGlobEvaluatable glob, ref FileSystemEntry entry) => glob.IsPartialMatch(Glob.GetRelativeDirectory(ref entry), entry.FileName);
+    public static bool IsPartialMatch(this IGlobEvaluatable glob, ref FileSystemEntry entry)
+    {
+        var directory = Glob.GetRelativeDirectory(ref entry);
+        if (!MustReplaceSeparators(glob, directory))
+            return glob.IsPartialMatch(directory, entry.FileName);
+
+        char[]? rented = null;
+        var buffer = directory.Length <= StackPathLength ? stackalloc char[StackPathLength] : (rented = ArrayPool<char>.Shared.Rent(directory.Length));
+        try
+        {
+            directory.Replace(buffer, Path.DirectorySeparatorChar, '/');
+            return glob.IsPartialMatch(buffer[..directory.Length], entry.FileName);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    // On Windows, the directories of the entries are separated by a '\', which some dialects read as an ordinary character
+    private static bool MustReplaceSeparators(IGlobEvaluatable glob, ReadOnlySpan<char> directory)
+    {
+        return glob is Glob { RequiresSlashSeparators: true } or GlobCollection { RequiresSlashSeparators: true } && directory.Contains(Path.DirectorySeparatorChar);
+    }
 
     /// <summary>Determines whether a directory should be recursed into when enumerating files.</summary>
     /// <param name="glob">The glob pattern to check against.</param>
@@ -82,7 +132,11 @@ public static class GlobExtensions
     /// <remarks>
     ///     The enumeration starts at the base path of the pattern (see <see cref="Glob.TrySplitBasePath(out string?, out Glob?)"/>),
     ///     or at the base path of each include pattern of a <see cref="GlobCollection"/>. A pattern that starts with
-    ///     <c>..</c> or that is absolute can therefore return files outside <paramref name="directory"/>.
+    ///     <c>..</c> or that is absolute can therefore return files outside <paramref name="directory"/>, unless
+    ///     <see cref="GlobEnumerationOptions.StayInDirectory"/> is set. A pattern of a repository
+    ///     (<see cref="GlobDialect.Git"/>, <see cref="GlobDialect.GitHubCodeOwners"/> and <see cref="GlobDialect.GitLabCodeOwners"/>)
+    ///     never does. The enumeration does not go into symbolic links and junctions, unless
+    ///     <see cref="GlobEnumerationOptions.FollowDirectoryLinks"/> is set.
     /// </remarks>
     public static IEnumerable<string> EnumerateFiles(this IGlobEvaluatable glob, string directory, EnumerationOptions? options = null)
     {
@@ -253,7 +307,7 @@ public static class GlobExtensions
         var directoryRoot = new EnumerationRoot(directory, glob, MatchPrefix: null, RelativeRoot: "", options ?? GetDefaultEnumerationOptions(glob));
         if (glob is Glob singleGlob)
         {
-            if (!singleGlob.TrySplitBasePath(out var basePath, out var relativeGlob))
+            if (!singleGlob.TrySplitBasePath(out var basePath, out var relativeGlob) || !CanEnumerateFrom(singleGlob, basePath, options))
                 return [directoryRoot];
 
             // The relative pattern decides whether to go into subdirectories, but the whole pattern decides whether the
@@ -281,12 +335,19 @@ public static class GlobExtensions
         // ancestors, so the enumeration only has to visit the base directories of the include patterns. An empty base
         // path stands for the directory itself.
         var basePaths = new List<string>();
+        var parentPath = Path.DirectorySeparatorChar is '\\' ? collection.BaseDirectory.Replace('\\', '/') : collection.BaseDirectory;
+        if (parentPath.Length > 0 && !IsBaseDirectoryEnumerable(collection))
+            return [directoryRoot];
+
         foreach (var item in collection)
         {
             if (item.Mode is not GlobMode.Include)
                 continue;
 
-            basePaths.Add(item is Glob glob && glob.TrySplitBasePath(out var basePath, out _) ? basePath : "");
+            var itemBasePath = item is Glob glob && glob.TrySplitBasePath(out var basePath, out _) && CanEnumerateFrom(glob, basePath, options) ? basePath : "";
+
+            // The rules of gitignore content are relative to the directory that holds it
+            basePaths.Add(parentPath.Length is 0 ? itemBasePath : itemBasePath.Length is 0 ? parentPath : parentPath + '/' + itemBasePath);
         }
 
         // A base directory that is inside another one is visited from the other one, where the whole collection
@@ -359,6 +420,29 @@ public static class GlobExtensions
         }
     }
 
+    // Whether the enumeration can start at the base path of the pattern. A pattern that must not leave the directory is
+    // evaluated from the directory instead, where a base path outside of it matches nothing.
+    private static bool CanEnumerateFrom(Glob glob, string basePath, EnumerationOptions? options)
+    {
+        return !IsOutsideDirectory(basePath) || !(glob.IsRepositoryPattern || options is GlobEnumerationOptions { StayInDirectory: true });
+    }
+
+    // Whether the enumeration can start at the directory that holds the gitignore content. The paths are compared with its
+    // name as text, so it must be a plain relative path with a single spelling.
+    private static bool IsBaseDirectoryEnumerable(GlobCollection collection)
+    {
+        if (collection.IgnoreCase || Path.IsPathRooted(collection.BaseDirectory))
+            return false;
+
+        foreach (var name in collection.BaseDirectory.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (name is "" or "." or "..")
+                return false;
+        }
+
+        return true;
+    }
+
     private static bool IsOutsideDirectory(string basePath)
     {
         return Path.IsPathRooted(basePath) || basePath is ".." || basePath.StartsWith("../", StringComparison.Ordinal);
@@ -367,17 +451,49 @@ public static class GlobExtensions
     /// <summary>Finds the directory where the enumeration of a pattern with a base path starts.</summary>
     /// <returns>
     ///     <see cref="BaseDirectoryStatus.Fallback"/> when the enumeration must start at <paramref name="directory"/>
-    ///     instead to give the same result, such as when a directory of the base path is a symbolic link, which the
-    ///     enumeration does not follow.
+    ///     instead to give the same result, such as when a directory of the base path cannot be read.
     /// </returns>
     private static BaseDirectoryStatus TryGetBaseDirectory(string directory, string basePath, EnumerationOptions options, bool hasCustomOptions, out BaseDirectory result)
     {
         result = default;
+
+        // No file system has such a name, and the methods of File and Directory throw when a path holds one
+        if (basePath.Contains('\0', StringComparison.Ordinal))
+            return GetMissingStatus(directory);
+
+        var followDirectoryLinks = options is GlobEnumerationOptions { FollowDirectoryLinks: true };
         var baseDirectory = Path.Combine(directory, basePath);
         if (IsOutsideDirectory(basePath))
         {
             if (!Directory.Exists(baseDirectory))
                 return GetMissingStatus(directory);
+
+            // The names that follow the leading '..' are compared with the names of the directories. An absolute path is
+            // resolved by the operating system, as the names of the directories above the first wildcard are not matched.
+            if (!Path.IsPathRooted(basePath))
+            {
+                var currentDirectory = directory;
+                foreach (var name in basePath.Split('/'))
+                {
+                    var parent = currentDirectory;
+                    currentDirectory = Path.Join(currentDirectory, name);
+                    if (name is "..")
+                        continue;
+
+                    if (!followDirectoryLinks && IsLink(currentDirectory))
+                        return BaseDirectoryStatus.Missing;
+
+                    try
+                    {
+                        if (!IsExactName(parent, name))
+                            return BaseDirectoryStatus.Missing;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // The directories above the enumerated one may only be traversable
+                    }
+                }
+            }
         }
         else
         {
@@ -387,12 +503,15 @@ public static class GlobExtensions
             foreach (var name in basePath.Split('/'))
             {
                 depth++;
+                var parent = currentDirectory;
                 currentDirectory = Path.Join(currentDirectory, name);
 
                 FileAttributes attributes;
+                bool isExactName;
                 try
                 {
                     attributes = File.GetAttributes(currentDirectory);
+                    isExactName = IsExactName(parent, name);
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
@@ -403,11 +522,11 @@ public static class GlobExtensions
                     return BaseDirectoryStatus.Fallback;
                 }
 
-                if (!attributes.HasFlag(FileAttributes.Directory))
+                if (!attributes.HasFlag(FileAttributes.Directory) || !isExactName)
                     return GetMissingStatus(directory);
 
-                if (attributes.HasFlag(FileAttributes.ReparsePoint))
-                    return BaseDirectoryStatus.Fallback;
+                if (!followDirectoryLinks && FileSystemLink.IsLink(currentDirectory, attributes))
+                    return BaseDirectoryStatus.Missing;
 
                 if ((attributes & options.AttributesToSkip) is not FileAttributes.None)
                     return BaseDirectoryStatus.Missing;
@@ -435,10 +554,52 @@ public static class GlobExtensions
         static BaseDirectoryStatus GetMissingStatus(string directory) => Directory.Exists(directory) ? BaseDirectoryStatus.Missing : BaseDirectoryStatus.Fallback;
     }
 
-    private static EnumerationOptions CloneOptions(EnumerationOptions options, int maxRecursionDepth)
+    // The file system can give a directory under another name than its own: with another case on Windows and macOS, or with
+    // its short name on Windows. The pattern does not match that name, so the enumeration must not start there.
+    private static bool IsExactName(string parentDirectory, string name)
     {
-        return new EnumerationOptions
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
         {
+            // The names are usually compared as is there. A directory that also exists with another case is either on a
+            // case-insensitive file system or another directory, which the list of the names tells.
+            var otherName = string.Create(name.Length, name, static (span, name) =>
+            {
+                for (var i = 0; i < span.Length; i++)
+                {
+                    span[i] = char.IsAsciiLetter(name[i]) ? (char)(name[i] ^ 0x20) : name[i];
+                }
+            });
+
+            if (otherName == name || !Directory.Exists(Path.Join(parentDirectory, otherName)))
+                return true;
+        }
+
+        var names = new FileSystemEnumerable<bool>(parentDirectory, static (ref _) => true, new EnumerationOptions { AttributesToSkip = default, IgnoreInaccessible = false })
+        {
+            ShouldIncludePredicate = (ref entry) => entry.FileName.SequenceEqual(name),
+        };
+        return names.Any();
+    }
+
+    private static bool IsLink(string path)
+    {
+        try
+        {
+            return FileSystemLink.IsLink(path, File.GetAttributes(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private static GlobEnumerationOptions CloneOptions(EnumerationOptions options, int maxRecursionDepth)
+    {
+        var globOptions = options as GlobEnumerationOptions;
+        return new GlobEnumerationOptions
+        {
+            FollowDirectoryLinks = globOptions?.FollowDirectoryLinks ?? false,
+            StayInDirectory = globOptions?.StayInDirectory ?? false,
             AttributesToSkip = options.AttributesToSkip,
             BufferSize = options.BufferSize,
             IgnoreInaccessible = options.IgnoreInaccessible,

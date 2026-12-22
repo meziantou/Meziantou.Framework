@@ -3099,4 +3099,332 @@ public class GlobTests
             .ToList();
         Assert.Equal(expectedResult, items);
     }
+
+    [Theory]
+    [InlineData(@"**/*\\a", GlobDialect.Standard)]
+    [InlineData(@"**/*\\a", GlobDialect.Git)]
+    [InlineData(@"*\\a", GlobDialect.Git)]
+    [InlineData(@"**/*\\a*", GlobDialect.Standard)]
+    [InlineData(@"*\\a/", GlobDialect.Git)]
+    public void EscapedBackslash_DoesNotMatchASeparator(string pattern, GlobDialect dialect)
+    {
+        foreach (var options in (GlobOptions[])[GlobOptions.None, GlobOptions.MatchLeadingDot, GlobOptions.IgnoreCase])
+        {
+            // On Windows, the path has two segments. Elsewhere, it is a name that holds a '\'.
+            var glob = Glob.Parse(pattern, dialect, options);
+            var itemType = pattern[^1] is '/' ? PathItemType.Directory : PathItemType.File;
+            Assert.Equal(!OperatingSystem.IsWindows(), glob.IsMatch(@"x\a", [], itemType));
+            Assert.False(glob.IsMatch("x/a", [], itemType));
+        }
+    }
+
+    [Fact]
+    public void LongAlternations_DoNotOverflowTheStack()
+    {
+        const int Count = 20_000;
+        var path = new string('a', Count);
+
+        Assert.True(Glob.Parse(string.Concat(Enumerable.Repeat("{a,b}", Count)), GlobDialect.Standard).IsMatch(path));
+        Assert.False(Glob.Parse(string.Concat(Enumerable.Repeat("{a,b}", Count)), GlobDialect.Standard).IsMatch(path + "a"));
+        Assert.True(Glob.Parse("{x,a}" + string.Concat(Enumerable.Repeat("*a", 2_000)), GlobDialect.Standard).IsMatch(path));
+    }
+
+    [Fact]
+    public void ManyAlternativesAndALongPath_DoNotThrow()
+    {
+        // The number of (instruction, position) pairs does not fit in an int
+        var glob = Glob.Parse("*{" + string.Join(',', Enumerable.Range(0, 40_000).Select(i => "a" + i.ToString(CultureInfo.InvariantCulture))) + "}*c", GlobDialect.Standard);
+        Assert.True(glob.IsMatch("a39999" + new string('b', 1_000) + "c"));
+        Assert.False(glob.IsMatch(new string('b', 1_000) + "c"));
+    }
+
+    [Theory]
+    [InlineData("**/*.cs", ".git", false)]
+    [InlineData("**/*.cs", "a/.git", false)]
+    [InlineData("**/*.cs", "a/b/.git/c", false)]
+    [InlineData("**/*.cs", "a/b", true)]
+    [InlineData("a/**/b/**/*.cs", "a/.git", false)]
+    [InlineData("a/**/b/**/*.cs", "a/b/c/.git", false)]
+    [InlineData("**/.git/config", "a/.git", true)]
+    [InlineData("**/.git/config", "a/.git/b", false)]
+    [InlineData("**/.git/**/config", "a/.git/b", true)]
+    [InlineData("**/.git/**/config", "a/.git/.b", false)]
+    [InlineData("**/.git/*/c", "a/.git/b", true)]
+    [InlineData("**", "a/.git", false)]
+    [InlineData("**/", "a/.git", false)]
+    public void IsPartialMatch_RecursiveWildcardDoesNotCrossADotDirectory(string pattern, string directory, bool expected)
+    {
+        Assert.Equal(expected, Glob.Parse(pattern, GlobDialect.Standard).IsPartialMatch(directory));
+
+        var separator = directory.LastIndexOf('/', StringComparison.Ordinal);
+        Assert.Equal(expected, Glob.Parse(pattern, GlobDialect.Standard).IsPartialMatch(directory.AsSpan(0, Math.Max(0, separator)), directory.AsSpan(separator + 1)));
+        Assert.True(Glob.Parse("**/*.cs", GlobDialect.Standard, GlobOptions.MatchLeadingDot).IsPartialMatch(directory));
+    }
+
+    [Fact]
+    public void IgnoreCaseRange_MatchesAsOrdinalIgnoreCase()
+    {
+        (char Start, char End)[] ranges = [('a', 'z'), ('@', 'B'), ('0', '9'), ('"', '~'), ('X', 'b'), ('s', '\u017F'), ('\u00E0', '\u00FF'), ('\u0391', '\u03C9'), ('\u2100', '\u2130')];
+        foreach (var (start, end) in ranges)
+        {
+            // The characters that are equal to one of the range
+            var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var c = start; c <= end; c++)
+            {
+                if (c is not '/')
+                {
+                    expected.Add(c.ToString());
+                }
+            }
+
+            var glob = Glob.Parse($"[{start}-{end}]", GlobDialect.Git, GlobOptions.IgnoreCase);
+            for (var c = '!'; c < '\u2200'; c++)
+            {
+                if (c is not ('/' or '\\'))
+                {
+                    Assert.Equal(expected.Contains(c.ToString()), glob.IsMatch(c.ToString()), $"[{start}-{end}] U+{(int)c:X4}");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("/C:/Windows/*.ini", GlobDialect.Git)]
+    [InlineData("/C:/Windows/*.ini", GlobDialect.GitHubCodeOwners)]
+    [InlineData("/C:/Windows/*.ini", GlobDialect.GitLabCodeOwners)]
+    [InlineData("//etc/hostn*", GlobDialect.GitLabCodeOwners)]
+    public void EnumerateFiles_RepositoryPatternsStayInTheDirectory(string pattern, GlobDialect dialect)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("a.txt");
+
+        AssertEnumerateFiles(directory, Glob.Parse(pattern, dialect), []);
+        AssertEnumerateFiles(directory, new GlobCollection(Glob.Parse(pattern, dialect), Glob.Parse("/a.txt", dialect)), ["a.txt"]);
+        if (dialect is GlobDialect.Git)
+        {
+            AssertEnumerateFiles(directory, GlobCollection.ParseGitIgnore(pattern), []);
+        }
+    }
+
+    // On Windows, the directories of the entries are separated by a '\', which these dialects read as an ordinary character
+    [Theory]
+    [InlineData("/src/", GlobDialect.GitHubCodeOwners)]
+    [InlineData("/src/**/*.cs", GlobDialect.GitHubCodeOwners)]
+    [InlineData("b.cs", GlobDialect.GitHubCodeOwners)]
+    [InlineData("/src/**/*.cs", GlobDialect.GitLabCodeOwners)]
+    [InlineData("src/App/Models/*.cs", GlobDialect.PosixPath)]
+    [InlineData("src/App/*.cs", GlobDialect.Posix)]
+    public void EnumerateFiles_DialectsWithSlashSeparatorsOnly(string pattern, GlobDialect dialect)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("src/App/Models/b.cs");
+        directory.CreateEmptyFile("docs/App/Models/a.md");
+
+        var glob = Glob.Parse(pattern, dialect);
+        Assert.True(glob.IsMatch("src/App/Models/b.cs"));
+        AssertEnumerateFiles(directory, glob, ["src/App/Models/b.cs"]);
+        AssertEnumerateFiles(directory, new GlobCollection(glob), ["src/App/Models/b.cs"]);
+        AssertEnumerateFiles(directory, new GlobCollection(glob, Glob.Parse("docs/App/*/*.md", GlobDialect.Standard)), ["docs/App/Models/a.md", "src/App/Models/b.cs"]);
+
+        using var enumerator = new GlobFileSystemEnumerator(glob, directory.FullPath, new EnumerationOptions { RecurseSubdirectories = true });
+        var count = 0;
+        while (enumerator.MoveNext())
+        {
+            count += File.Exists(enumerator.Current) ? 1 : 0;
+        }
+
+        Assert.Equal(1, count);
+    }
+
+    [Theory]
+    [InlineData("src\0/*", GlobDialect.Standard)]
+    [InlineData("src/a\0/*", GlobDialect.Standard)]
+    [InlineData("/src\0/*", GlobDialect.Standard)]
+    [InlineData("../src\0/*", GlobDialect.MSBuild)]
+    public void EnumerateFiles_BaseDirectoryWithNullCharacter(string pattern, GlobDialect dialect)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("src/a.txt");
+
+        var glob = Glob.Parse(pattern, dialect);
+        AssertEnumerateFiles(directory, glob, []);
+        AssertEnumerateFiles(directory, new GlobCollection(glob, Glob.Parse("src/*", GlobDialect.Standard)), ["src/a.txt"]);
+    }
+
+    [Fact]
+    public void EnumerateFiles_StayInDirectory()
+    {
+        #region GlobEnumerationOptions_StayInDirectory
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateEmptyFile("shared/secret.txt");
+        rootDirectory.CreateEmptyFile("app/readme.txt");
+        var directory = Path.Combine(rootDirectory.FullPath, "app");
+
+        // The pattern goes up from the directory
+        var glob = Glob.Parse("../shared/*.txt", GlobDialect.MSBuild);
+        Assert.Equal([Path.Combine(rootDirectory.FullPath, "shared", "secret.txt")], glob.EnumerateFiles(directory).ToList());
+
+        // Only return the files of the directory
+        var options = new GlobEnumerationOptions { RecurseSubdirectories = true, StayInDirectory = true };
+        Assert.Empty(glob.EnumerateFiles(directory, options));
+        Assert.Equal([Path.Combine(directory, "readme.txt")], Glob.Parse("**/*.txt", GlobDialect.MSBuild).EnumerateFiles(directory, options).ToList());
+        #endregion
+
+        var absoluteGlob = Glob.Parse(Glob.Escape(rootDirectory.FullPath.Value.Replace('\\', '/'), GlobDialect.Standard) + "/shared/*.txt", GlobDialect.Standard);
+        Assert.Single(absoluteGlob.EnumerateFiles(directory));
+        Assert.Empty(absoluteGlob.EnumerateFiles(directory, options));
+        Assert.Empty(new GlobCollection(absoluteGlob, glob).EnumerateFiles(directory, options));
+    }
+
+    [Fact]
+    public void EnumerateFiles_FromTheRootOfAFileSystem()
+    {
+        // The directories of the temporary directory, from the root of its drive
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("a.txt");
+        var root = Path.GetPathRoot(directory.FullPath)!;
+        var relativePath = Path.GetRelativePath(root, Path.Combine(directory.FullPath, "a.txt")).Replace('\\', '/');
+
+        // Replace the first letter, so the enumeration starts at the root
+        var pattern = "?" + Glob.Escape(relativePath, GlobDialect.Standard).TrimStart('\\')[1..];
+        var glob = Glob.Parse(pattern, GlobDialect.Standard, GlobOptions.MatchLeadingDot);
+        Assert.True(glob.IsMatch(relativePath));
+
+        Assert.Contains(Path.Combine(directory.FullPath, "a.txt"), glob.EnumerateFiles(root));
+        Assert.Contains(relativePath, glob.EnumerateFiles(root, GlobPathFormat.RelativePath).Select(path => path.Replace('\\', '/')));
+    }
+
+    [Fact]
+    public void DocumentationExample_FollowDirectoryLinks()
+    {
+        using (var directory = TemporaryDirectory.Create())
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(directory.FullPath, "link"), directory.FullPath);
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+            {
+                global::Xunit.Assert.Skip("The symbolic links cannot be created");
+            }
+        }
+
+        #region GlobEnumerationOptions_FollowDirectoryLinks
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateEmptyFile("shared/logo.svg");
+        rootDirectory.CreateEmptyFile("app/index.html");
+        var appDirectory = Path.Combine(rootDirectory.FullPath, "app");
+        Directory.CreateSymbolicLink(Path.Combine(appDirectory, "assets"), Path.Combine(rootDirectory.FullPath, "shared"));
+
+        // The enumeration does not go into the links
+        var glob = Glob.Parse("**/*", GlobDialect.Standard);
+        Assert.Equal(["index.html"], glob.EnumerateFiles(appDirectory, GlobPathFormat.RelativePath).ToList());
+
+        // Unless you ask for it
+        var options = new GlobEnumerationOptions { RecurseSubdirectories = true, FollowDirectoryLinks = true };
+        var files = glob.EnumerateFiles(appDirectory, GlobPathFormat.RelativePath, options).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal([Path.Combine("assets", "logo.svg"), "index.html"], files);
+        #endregion
+    }
+
+    [Fact]
+    public void EnumerateFiles_DoesNotFollowDirectoryLinks()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateEmptyFile("shared/logo.svg");
+        rootDirectory.CreateEmptyFile("app/index.html");
+        var directory = Path.Combine(rootDirectory.FullPath, "app");
+        CreateDirectoryLink(Path.Combine(directory, "assets"), Path.Combine(rootDirectory.FullPath, "shared"));
+
+        // The enumeration does not go into the links
+        var glob = Glob.Parse("**/*", GlobDialect.Standard);
+        Assert.Equal(["index.html"], glob.EnumerateFiles(directory, GlobPathFormat.RelativePath).ToList());
+
+        var options = new GlobEnumerationOptions { RecurseSubdirectories = true, FollowDirectoryLinks = true };
+        Assert.Equal(
+            [Path.Combine("assets", "logo.svg"), "index.html"],
+            glob.EnumerateFiles(directory, GlobPathFormat.RelativePath, options).Order(StringComparer.Ordinal).ToList());
+
+        // The base path of a pattern can be a link too
+        foreach (var pattern in (string[])["assets/*", "assets/**/*.svg", "a*/*.svg"])
+        {
+            Assert.Empty(Glob.Parse(pattern, GlobDialect.Standard).EnumerateFiles(directory));
+            Assert.Empty(new GlobCollection(Glob.Parse(pattern, GlobDialect.Standard), Glob.Parse("x/*", GlobDialect.Standard)).EnumerateFiles(directory));
+            Assert.Single(Glob.Parse(pattern, GlobDialect.Standard).EnumerateFiles(directory, options));
+        }
+
+        Assert.Empty(Glob.Parse("../app/assets/*", GlobDialect.MSBuild).EnumerateFiles(directory));
+        Assert.Single(Glob.Parse("../app/assets/*", GlobDialect.MSBuild).EnumerateFiles(directory, options));
+
+        // The options that are created for a base path keep the value
+        options.MaxRecursionDepth = 5;
+        Assert.Single(Glob.Parse("assets/**/*", GlobDialect.Standard).EnumerateFiles(directory, options));
+
+        // The link itself is an entry of the directory
+        Assert.Equal([Path.Combine(directory, "assets")], Glob.Parse("*/", GlobDialect.Standard).EnumerateFileSystemEntries(directory).ToList());
+    }
+
+    [Fact]
+    public void EnumerateFiles_LoopingDirectoryLink()
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("tree/b.txt");
+        CreateDirectoryLink(Path.Combine(directory.FullPath, "tree", "loop"), Path.Combine(directory.FullPath, "tree"));
+
+        AssertEnumerateFiles(directory, Glob.Parse("**/*.txt", GlobDialect.Standard), ["tree/b.txt"]);
+        AssertEnumerateFiles(directory, GlobCollection.ParseGitIgnore("*.txt"), ["tree/b.txt"]);
+
+        var options = new GlobEnumerationOptions { RecurseSubdirectories = true, FollowDirectoryLinks = true, MaxRecursionDepth = 3 };
+        AssertEnumerateFiles(directory, Glob.Parse("**/*.txt", GlobDialect.Standard), ["tree/b.txt", "tree/loop/b.txt", "tree/loop/loop/b.txt"], options);
+    }
+
+    [Theory]
+    [InlineData("SRC/*.cs")]
+    [InlineData("SRC/App/*.cs")]
+    [InlineData("src/APP/*.cs")]
+    [InlineData("src./*.cs")]
+    [InlineData("src /*.cs")]
+    [InlineData("SR?/*.cs")]
+    [InlineData("src/app./**")]
+    public void EnumerateFiles_ComparesTheRealNamesOfTheBasePath(string pattern)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("src/a.cs");
+        directory.CreateEmptyFile("src/App/b.cs");
+
+        var glob = Glob.Parse(pattern, GlobDialect.Standard);
+        Assert.False(glob.IsMatch("src/a.cs"));
+        Assert.False(glob.IsMatch("src/App/b.cs"));
+        AssertEnumerateFiles(directory, glob, []);
+        AssertEnumerateFiles(directory, new GlobCollection(glob, Glob.Parse("src/*.cs", GlobDialect.Standard)), ["src/a.cs"]);
+    }
+
+    [Fact]
+    public void EnumerateFiles_ComparesTheRealNamesAfterParentDirectories()
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateEmptyFile("shared/a.cs");
+        directory.CreateEmptyFile("app/b.cs");
+        var appDirectory = Path.Combine(directory.FullPath, "app");
+
+        Assert.Single(Glob.Parse("../shared/*.cs", GlobDialect.MSBuild).EnumerateFiles(appDirectory));
+        Assert.Empty(Glob.Parse("../SHARED/*.cs", GlobDialect.MSBuild).EnumerateFiles(appDirectory));
+        Assert.Single(Glob.Parse("../SHARED/*.cs", GlobDialect.MSBuild, GlobOptions.IgnoreCase).EnumerateFiles(appDirectory));
+    }
+
+    private static void CreateDirectoryLink(string path, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(path, target);
+        }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the privilege to create symbolic links, use a junction
+            using var process = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", path, target]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
 }

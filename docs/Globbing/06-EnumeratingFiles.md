@@ -28,6 +28,7 @@ Assert.Equal([Path.Combine(rootDirectory.FullPath, "src", "a", "abc.txt")], file
 
 - The pattern is matched against the path of each file relative to the directory you pass.
 - The enumeration starts at the [base path](05-MatchingPaths.md#find-the-base-directory-of-a-pattern) of the pattern: `src/app/**/*.cs` opens `src/app` directly, without listing the directory and `src`. When the base directory does not exist, nothing is returned.
+- The names of the base path are compared with the real names of the directories, as the rest of the pattern is: `SRC/*.cs` does not return the files of `src`, even when the file system ignores the case. Use [GlobOptions.IgnoreCase](cref:Meziantou.Framework.Globbing.GlobOptions.IgnoreCase) to ignore it.
 - From there, it only goes into the directories that can hold a match, as [IsPartialMatch](cref:Meziantou.Framework.Globbing.Glob.IsPartialMatch) decides. A pattern such as `**/*.txt` visits the whole tree.
 - The results are returned as they are found, in the order of the file system. Sort them if you need a stable order.
 - Only files are returned, even for a pattern that also matches directories, such as a Git pattern. A pattern that only matches directories, such as a standard pattern that ends with a `/`, returns no file.
@@ -96,7 +97,31 @@ Assert.Equal([Path.Combine("..", "shared", "Helper.cs")], glob.EnumerateFiles(pr
 ```
 <!-- endref -->
 
-The full paths are normalized, and the relative paths start with `..`.
+The full paths are normalized, and the relative paths start with `..`. The directories that an absolute pattern names before its first wildcard are opened as the operating system resolves them, so their case and the links are the ones of the system.
+
+A Git or CODEOWNERS pattern never leaves the directory: its leading `/` is the root of the repository.
+
+### Stay in the directory
+
+[GlobEnumerationOptions.StayInDirectory](cref:Meziantou.Framework.Globbing.GlobEnumerationOptions.StayInDirectory) keeps the enumeration inside the directory, whatever the pattern is. Set it for a pattern that comes from an untrusted source:
+
+<!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobTests.cs;region=GlobEnumerationOptions_StayInDirectory;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var rootDirectory = TemporaryDirectory.Create();
+rootDirectory.CreateEmptyFile("shared/secret.txt");
+rootDirectory.CreateEmptyFile("app/readme.txt");
+var directory = Path.Combine(rootDirectory.FullPath, "app");
+
+// The pattern goes up from the directory
+var glob = Glob.Parse("../shared/*.txt", GlobDialect.MSBuild);
+Assert.Equal([Path.Combine(rootDirectory.FullPath, "shared", "secret.txt")], glob.EnumerateFiles(directory).ToList());
+
+// Only return the files of the directory
+var options = new GlobEnumerationOptions { RecurseSubdirectories = true, StayInDirectory = true };
+Assert.Empty(glob.EnumerateFiles(directory, options));
+Assert.Equal([Path.Combine(directory, "readme.txt")], Glob.Parse("**/*.txt", GlobDialect.MSBuild).EnumerateFiles(directory, options).ToList());
+```
+<!-- endref -->
 
 ## Enumerate directories
 
@@ -123,7 +148,7 @@ Assert.Equal(
 
 ## Set the enumeration options
 
-Both methods take an optional `EnumerationOptions`. Without it, the enumeration:
+The methods take an optional `EnumerationOptions`. Without it, the enumeration:
 
 - goes into subdirectories when the pattern can match below the first level,
 - skips the directories it cannot access,
@@ -153,6 +178,33 @@ Assert.Equal([Path.Combine(rootDirectory.FullPath, "logs", "app.log")], files);
 
 `MaxRecursionDepth = 1` stops the enumeration one level below the root, so `logs/2024/app.log` is not returned. The depth counts from the directory you pass, even when the enumeration starts at a base directory below it, and the directories of the base path are skipped as the enumeration would skip them, for instance a hidden one.
 
+[GlobEnumerationOptions](cref:Meziantou.Framework.Globbing.GlobEnumerationOptions) derives from `EnumerationOptions` and adds the options that are specific to the patterns. As with any options you pass, set `RecurseSubdirectories` too.
+
+### Symbolic links
+
+The enumeration does not go into the directories that are symbolic links or junctions: a link can lead outside the directory, or to one of its parents, which would list the same files again and again. The link itself is still an entry of its directory, and the links to files are returned. Set [FollowDirectoryLinks](cref:Meziantou.Framework.Globbing.GlobEnumerationOptions.FollowDirectoryLinks) to go into them:
+
+<!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobTests.cs;region=GlobEnumerationOptions_FollowDirectoryLinks;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var rootDirectory = TemporaryDirectory.Create();
+rootDirectory.CreateEmptyFile("shared/logo.svg");
+rootDirectory.CreateEmptyFile("app/index.html");
+var appDirectory = Path.Combine(rootDirectory.FullPath, "app");
+Directory.CreateSymbolicLink(Path.Combine(appDirectory, "assets"), Path.Combine(rootDirectory.FullPath, "shared"));
+
+// The enumeration does not go into the links
+var glob = Glob.Parse("**/*", GlobDialect.Standard);
+Assert.Equal(["index.html"], glob.EnumerateFiles(appDirectory, GlobPathFormat.RelativePath).ToList());
+
+// Unless you ask for it
+var options = new GlobEnumerationOptions { RecurseSubdirectories = true, FollowDirectoryLinks = true };
+var files = glob.EnumerateFiles(appDirectory, GlobPathFormat.RelativePath, options).Order(StringComparer.Ordinal).ToList();
+Assert.Equal([Path.Combine("assets", "logo.svg"), "index.html"], files);
+```
+<!-- endref -->
+
+A pattern that names the link, such as `assets/*`, follows the same rule. The option does not detect the loops: set `MaxRecursionDepth` when the tree can hold a link to a parent directory.
+
 ## Use a pattern with System.IO.Enumeration
 
 To return something else than a path, or to add your own conditions, use a `FileSystemEnumerable<T>` (namespace `System.IO.Enumeration`) and call the [IsMatch](cref:Meziantou.Framework.Globbing.Glob.IsMatch) and [IsPartialMatch](cref:Meziantou.Framework.Globbing.Glob.IsPartialMatch) overloads that take a `FileSystemEntry`:
@@ -179,4 +231,4 @@ Assert.Equal([("readme.txt", 0L)], enumerable.ToList());
 ```
 <!-- endref -->
 
-These overloads match the path of the entry relative to the root directory of the enumeration, and [IsMatch](cref:Meziantou.Framework.Globbing.Glob.IsMatch) tells the pattern whether the entry is a file or a directory. To write a reusable enumerator instead, derive from [GlobFileSystemEnumerator\<T\>](cref:Meziantou.Framework.Globbing.GlobFileSystemEnumerator{T}) and override `TransformEntry`: it already includes the entries that match and skips the directories that cannot.
+These overloads match the path of the entry relative to the root directory of the enumeration, and [IsMatch](cref:Meziantou.Framework.Globbing.Glob.IsMatch) tells the pattern whether the entry is a file or a directory. A `FileSystemEnumerable<T>` goes into the symbolic links, unless `ShouldRecursePredicate` rejects them. To write a reusable enumerator instead, derive from [GlobFileSystemEnumerator\<T\>](cref:Meziantou.Framework.Globbing.GlobFileSystemEnumerator{T}) and override `TransformEntry`: it already includes the entries that match and skips the links and the directories that cannot hold a match.

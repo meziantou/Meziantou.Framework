@@ -23,7 +23,7 @@ Assert.False(globs.IsMatch("readme.md"));
 
 - Create the collection with a collection expression, as above, or with `new GlobCollection(glob1, glob2)`.
 - The [Mode](cref:Meziantou.Framework.Globbing.Glob.Mode) property of a [Glob](cref:Meziantou.Framework.Globbing.Glob) tells whether it includes ([GlobMode.Include](cref:Meziantou.Framework.Globbing.GlobMode.Include)) or excludes ([GlobMode.Exclude](cref:Meziantou.Framework.Globbing.GlobMode.Exclude)) paths. On its own, an exclude pattern still matches the paths it describes: the exclusion happens in the collection.
-- A collection can hold other collections, since both implement [IGlobEvaluatable](cref:Meziantou.Framework.Globbing.IGlobEvaluatable).
+- A collection can hold other collections, since both implement [IGlobEvaluatable](cref:Meziantou.Framework.Globbing.IGlobEvaluatable). See [Share exclude patterns](#share-exclude-patterns).
 
 ## Exclude patterns always win
 
@@ -45,6 +45,25 @@ Assert.False(globs.IsMatch("important.log"));
 <!-- endref -->
 
 To re-include a path, as `!` does in a `.gitignore` file, use a collection created from gitignore content: its last matching pattern decides. See [Reading .gitignore files](08-GitIgnore.md).
+
+## Share exclude patterns
+
+A collection that only holds exclude patterns matches nothing on its own. In another collection, it excludes the paths that its patterns match, so several collections can share it:
+
+<!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobCollectionTests.cs;region=GlobCollection_NestedExcludes;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The exclude patterns that several collections share
+var buildOutput = new GlobCollection(
+    Glob.Parse("!**/bin/**", GlobDialect.Standard),
+    Glob.Parse("!**/obj/**", GlobDialect.Standard));
+
+var globs = new GlobCollection(Glob.Parse("**/*", GlobDialect.Standard), buildOutput);
+Assert.True(globs.IsMatch("src/Program.cs"));
+Assert.False(globs.IsMatch("src/bin/App.dll"));
+```
+<!-- endref -->
+
+A nested collection that includes something is evaluated on its own: its exclude patterns do not apply to the paths that the other patterns of the outer collection include.
 
 ## Exclude the content of a directory
 
@@ -103,3 +122,9 @@ Assert.False(globs.IsPartialMatch("src/node_modules"));
 Assert.True(globs.IsPartialMatch("src/app"));
 ```
 <!-- endref -->
+
+Excluding a directory never adds files: without `EnumerationOptions`, only the include patterns decide whether the hidden files are enumerated.
+
+## Performance
+
+A collection with more than a few patterns does not evaluate all of them for each path. The patterns that end with a name (`**/obj`), an extension (`!**/*.log`) or the start of a name (`**/temp*`), and the ones that hold a directory name (`!**/node_modules/**`), are looked up from the names of the path. The other ones, such as `**/*` or `*test*`, are evaluated for each path.

@@ -2,7 +2,6 @@ using Meziantou.Framework.Globbing.Internals;
 
 using System.Buffers;
 using System.IO.Enumeration;
-using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Globbing;
 
@@ -104,10 +103,6 @@ public sealed partial class Glob : IGlobEvaluatable
     // Paths up to this length are joined on the stack when a pattern that is not path-separator aware is matched
     private const int StackPathLength = 256;
 
-    // The memo of the '**' matcher holds one bit per ('**', position) pair. Up to this many 64-bit words, it lives
-    // on the stack.
-    private const int StackMemoWordCount = 16;
-
     private readonly GlobMatchType _matchType;
     private readonly GlobDialect _dialect;
     internal readonly Segment[] _segments;
@@ -133,6 +128,25 @@ public sealed partial class Glob : IGlobEvaluatable
 
     /// <summary>Gets the glob mode indicating whether this pattern includes or excludes matches.</summary>
     public GlobMode Mode { get; }
+
+    /// <summary>Whether the pattern was parsed with <see cref="GlobOptions.IgnoreCase"/>.</summary>
+    internal bool IgnoreCase { get; init; }
+
+    /// <summary>
+    ///     Whether the pattern describes the paths of a repository: a leading '/' stands for the root of the repository,
+    ///     never for the root of the file system.
+    /// </summary>
+    internal bool IsRepositoryPattern => _dialect is GlobDialect.Git or GlobDialect.GitHubCodeOwners or GlobDialect.GitLabCodeOwners;
+
+    /// <summary>Whether the pattern splits a path into segments with the separators of the operating system.</summary>
+    internal bool UsesPlatformSeparators => _pathSeparatorAware && (!_slashSeparatorOnly || Path.DirectorySeparatorChar == '/');
+
+    /// <summary>
+    ///     Whether the directories that the operating system gives must be written with a '/' to be matched: a pattern of a
+    ///     repository or a POSIX pattern reads a '\' as an ordinary character on every OS.
+    /// </summary>
+    internal bool RequiresSlashSeparators => Path.DirectorySeparatorChar != '/' && !UsesPlatformSeparators;
+
     internal bool MatchLeadingDot => _alternatives is null ? _matchLeadingDot.Contains(true) : Array.Exists(_alternatives, alternative => alternative.MatchLeadingDot);
 
     bool IGlobEvaluatable.CanMatchFiles => _alternatives is null ? _matchType is GlobMatchType.File or GlobMatchType.Any : Array.Exists(_alternatives, alternative => ((IGlobEvaluatable)alternative).CanMatchFiles);
@@ -380,7 +394,7 @@ public sealed partial class Glob : IGlobEvaluatable
         }
 
         basePath = sb.ToString();
-        relativeGlob = new Glob(_segments[count..], _matchLeadingDot[count..], _pathSeparatorAware, Mode, _matchType, _dialect);
+        relativeGlob = new Glob(_segments[count..], _matchLeadingDot[count..], _pathSeparatorAware, Mode, _matchType, _dialect) { IgnoreCase = IgnoreCase };
         return true;
     }
 
@@ -455,9 +469,9 @@ public sealed partial class Glob : IGlobEvaluatable
     ///     content of an excluded directory itself. An entry ending with a '/' therefore only has to match the
     ///     directory here, unlike the same pattern parsed on its own.
     /// </summary>
-    internal static bool TryParseGitIgnoreEntry(ReadOnlySpan<char> pattern, [NotNullWhen(true)] out Glob? result)
+    internal static bool TryParseGitIgnoreEntry(ReadOnlySpan<char> pattern, GlobOptions options, [NotNullWhen(true)] out Glob? result)
     {
-        return GlobParser.TryParse(pattern, GlobDialect.Git, GlobOptions.None, matchGitDirectoryContent: false, out result, out _);
+        return GlobParser.TryParse(pattern, GlobDialect.Git, options, matchGitDirectoryContent: false, out result, out _);
     }
 
     /// <summary>Determines whether the specified path matches this glob pattern.</summary>
@@ -548,34 +562,15 @@ public sealed partial class Glob : IGlobEvaluatable
 
         // With a single '**', each path segment is tried once as the end of the '**', which is already polynomial.
         // With more, the same remainder of the pattern can be tried at the same position from many combinations of
-        // the previous '**', so the failures are recorded to try each pair once.
+        // the previous '**', so the pairs are recorded to try each of them once.
         if (_recursiveMatchAllCount < 2)
-        {
-            var context = new MatchContext(memo: [], memoPositionCount: 0);
-            return IsMatchCore(pathReader, 0, ref context);
-        }
+            return IsMatchCore(pathReader, 0, default(MatchMemo));
 
-        var memoPositionCount = pathReader.MemoPositionCount;
-        var wordCount = ((_recursiveMatchAllCount * memoPositionCount) + 63) / 64;
-        ulong[]? rentedMemo = null;
-        var memo = wordCount <= StackMemoWordCount ? stackalloc ulong[StackMemoWordCount] : (rentedMemo = ArrayPool<ulong>.Shared.Rent(wordCount));
-        memo = memo[..wordCount];
-        memo.Clear();
-        try
-        {
-            var context = new MatchContext(memo, memoPositionCount);
-            return IsMatchCore(pathReader, 0, ref context);
-        }
-        finally
-        {
-            if (rentedMemo is not null)
-            {
-                ArrayPool<ulong>.Shared.Return(rentedMemo);
-            }
-        }
+        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
+        return IsMatchCore(pathReader, 0, in memo);
     }
 
-    private bool IsMatchCore(PathReader pathReader, int start, scoped ref MatchContext context)
+    private bool IsMatchCore(PathReader pathReader, int start, scoped in MatchMemo memo)
     {
         var patternSegments = _segments;
         for (var i = start; i < patternSegments.Length; i++)
@@ -608,7 +603,12 @@ public sealed partial class Glob : IGlobEvaluatable
                     if (pathReader.IsEndOfPath)
                         return false;
                 }
-                else if (IsRemainderMatch(pathReader, i, ref context))
+                else if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
+                {
+                    // This '**' already tried this position and, from it, every following one
+                    return false;
+                }
+                else if (IsMatchCore(pathReader, i + 1, in memo))
                 {
                     return true;
                 }
@@ -629,7 +629,10 @@ public sealed partial class Glob : IGlobEvaluatable
                         continue;
                     }
 
-                    if (IsRemainderMatch(pathReader, i, ref context))
+                    if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
+                        return false;
+
+                    if (IsMatchCore(pathReader, i + 1, in memo))
                         return true;
 
                     if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
@@ -640,7 +643,7 @@ public sealed partial class Glob : IGlobEvaluatable
 
                 // The path is exhausted. Only a segment that can match an empty path is still worth trying: a
                 // gitignore entry ending with a '/' matches the directory the path stops at.
-                return IsRemainderMatch(pathReader, i, ref context);
+                return memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition) && IsMatchCore(pathReader, i + 1, in memo);
             }
 
             if (pathReader.IsEndOfPath && !patternSegment.CanMatchEmptyPath)
@@ -660,24 +663,6 @@ public sealed partial class Glob : IGlobEvaluatable
 
         // Ensure the path is fully parsed
         return pathReader.IsEndOfPath;
-    }
-
-    /// <summary>Matches the segments that follow the '**' at <paramref name="recursiveMatchAllIndex"/>.</summary>
-    private bool IsRemainderMatch(PathReader pathReader, int recursiveMatchAllIndex, scoped ref MatchContext context)
-    {
-        if (context.Memo.IsEmpty)
-            return IsMatchCore(pathReader, recursiveMatchAllIndex + 1, ref context);
-
-        var bit = (_recursiveMatchAllOrdinals[recursiveMatchAllIndex] * context.MemoPositionCount) + pathReader.MemoPosition;
-        var mask = 1UL << (bit & 63);
-        if ((context.Memo[bit >> 6] & mask) != 0)
-            return false;
-
-        if (IsMatchCore(pathReader, recursiveMatchAllIndex + 1, ref context))
-            return true;
-
-        context.Memo[bit >> 6] |= mask;
-        return false;
     }
 
     /// <summary>Determines whether a directory should be recursed into when enumerating files.</summary>
@@ -705,26 +690,53 @@ public sealed partial class Glob : IGlobEvaluatable
         if (!_pathSeparatorAware)
             return true;
 
-        return IsPartialMatchCore(new PathReader(folderPath, filename, itemType: null, slashSeparatorOnly: _slashSeparatorOnly), _segments, _matchLeadingDot);
+        var pathReader = new PathReader(folderPath, filename, itemType: null, slashSeparatorOnly: _slashSeparatorOnly);
+        if (_recursiveMatchAllCount < 2)
+            return IsPartialMatchCore(pathReader, 0, default(MatchMemo));
+
+        using var memo = new MatchMemo(_recursiveMatchAllCount, pathReader.MemoPositionCount, stackalloc ulong[MatchMemo.StackWordCount]);
+        return IsPartialMatchCore(pathReader, 0, in memo);
     }
 
-    private static bool IsPartialMatchCore(PathReader pathReader, ReadOnlySpan<Segment> patternSegments, ReadOnlySpan<bool> matchLeadingDot)
+    private bool IsPartialMatchCore(PathReader pathReader, int start, scoped in MatchMemo memo)
     {
-        for (var i = 0; i < patternSegments.Length; i++)
+        var patternSegments = _segments;
+        for (var i = start; i < patternSegments.Length; i++)
         {
             var patternSegment = patternSegments[i];
             if (ShouldRecurse(patternSegment))
             {
-                if (IsPartialMatchCore(pathReader, patternSegments[(i + 1)..], matchLeadingDot[(i + 1)..]))
+                // The segment can consume every directory that is left, and the rest of the pattern can match below them
+                if (_matchLeadingDot[i] || !pathReader.HasSegmentStartingWithDot())
                     return true;
 
-                return pathReader.IsEndOfPath || CanMatchLeadingDot(pathReader, matchLeadingDot[i]);
+                // The segment cannot consume a directory that starts with a dot, so the rest of the pattern has to
+                if (i == patternSegments.Length - 1)
+                    return false;
+
+                while (true)
+                {
+                    // This '**' already tried this position and, from it, every following one
+                    if (!memo.TryVisit(_recursiveMatchAllOrdinals[i], pathReader.MemoPosition))
+                        return false;
+
+                    if (IsPartialMatchCore(pathReader, i + 1, in memo))
+                        return true;
+
+                    if (pathReader.IsEndOfPath)
+                        return true;
+
+                    if (!CanMatchLeadingDot(pathReader, matchLeadingDot: false))
+                        return false;
+
+                    pathReader.ConsumeSegment();
+                }
             }
 
             if (pathReader.IsEndOfPath)
                 return true;
 
-            if (!CanMatchLeadingDot(pathReader, matchLeadingDot[i]))
+            if (!CanMatchLeadingDot(pathReader, _matchLeadingDot[i]))
                 return false;
 
             if (!patternSegment.IsMatch(ref pathReader))
@@ -882,27 +894,14 @@ public sealed partial class Glob : IGlobEvaluatable
         }
     }
 
-    [StructLayout(LayoutKind.Auto)]
-    private readonly ref struct MatchContext
-    {
-        public MatchContext(Span<ulong> memo, int memoPositionCount)
-        {
-            Memo = memo;
-            MemoPositionCount = memoPositionCount;
-        }
-
-        /// <summary>The failed ('**', position) pairs, or an empty span when the pattern does not need a memo.</summary>
-        public Span<ulong> Memo { get; }
-
-        /// <summary>The number of positions of the path, as <see cref="PathReader.MemoPosition"/> counts them.</summary>
-        public int MemoPositionCount { get; }
-    }
-
+    /// <summary>Returns the directory of the entry relative to the root directory of the enumeration.</summary>
     internal static ReadOnlySpan<char> GetRelativeDirectory(ref FileSystemEntry entry)
     {
-        if (entry.Directory.Length == entry.RootDirectory.Length)
+        var rootDirectory = entry.RootDirectory;
+        if (entry.Directory.Length == rootDirectory.Length)
             return [];
 
-        return entry.Directory[(entry.RootDirectory.Length + 1)..];
+        // The root of a file system, such as 'C:\' or '/', already ends with the separator
+        return entry.Directory[(rootDirectory.Length + (Path.EndsInDirectorySeparator(rootDirectory) ? 0 : 1))..];
     }
 }

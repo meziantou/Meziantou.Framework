@@ -381,4 +381,102 @@ public class GlobParserTests
             item => Assert.IsType<LiteralSegment>(item),
             item => Assert.IsType<CharacterRangeSegment>(item));
     }
+
+    [Theory]
+    [InlineData(64, true)]
+    [InlineData(65, false)]
+    [InlineData(100_000, false)]
+    public void NestedBraces_AreLimited(int depth, bool isValid)
+    {
+        var pattern = string.Concat(Enumerable.Repeat("{a,", depth)) + "b" + new string('}', depth);
+
+        Assert.Equal(isValid, Glob.TryParse(pattern, GlobDialect.Standard, GlobOptions.None, out var glob));
+        if (isValid)
+        {
+            Assert.True(glob!.IsMatch("b"));
+        }
+    }
+
+    [Fact]
+    public void UnclosedNestedBraces_AreInvalid()
+    {
+        Assert.False(Glob.TryParse(new string('{', 100_000), GlobDialect.Standard, GlobOptions.None, out _));
+    }
+
+    [Theory]
+    [InlineData(GlobDialect.Standard)]
+    [InlineData(GlobDialect.Git)]
+    [InlineData(GlobDialect.GitHubCodeOwners)]
+    public void RecursiveWildcards_AreLimited(GlobDialect dialect)
+    {
+        Assert.True(Glob.TryParse(string.Concat(Enumerable.Repeat("**/a/", 128)) + "b", dialect, GlobOptions.None, out var glob));
+        Assert.True(glob.IsMatch(string.Concat(Enumerable.Repeat("x/a/", 128)) + "b"));
+        Assert.True(glob.IsPartialMatch(string.Concat(Enumerable.Repeat("x/a/", 100)) + "x"));
+
+        Assert.False(Glob.TryParse(string.Concat(Enumerable.Repeat("**/a/", 129)) + "b", dialect, GlobOptions.None, out _));
+        Assert.False(Glob.TryParse(string.Concat(Enumerable.Repeat("**/a/", 30_000)) + "b*c", dialect, GlobOptions.None, out _));
+    }
+
+    [Fact]
+    public void ExpandedBraces_AreLimited()
+    {
+        Assert.False(Glob.TryParse(string.Concat(Enumerable.Repeat("{a/}", 10_000)), GlobDialect.Standard, GlobOptions.None, out _));
+        Assert.True(Glob.Parse("{a/}{b/}c", GlobDialect.Standard).IsMatch("a/b/c"));
+    }
+
+    [Fact]
+    public void Parse_ReportsTheLimitInTheMessage()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Glob.Parse(string.Concat(Enumerable.Repeat("**/a/", 200)), GlobDialect.Standard));
+        Assert.Contains("more than 128 '**'", exception.Message, StringComparison.Ordinal);
+    }
+
+    // The time was quadratic: with these lengths, the test would take more than an hour
+    [Theory]
+    [InlineData("[")]
+    [InlineData("[a")]
+    [InlineData("[[:alpha:]")]
+    [InlineData("[\\]")]
+    [InlineData("[!")]
+    [InlineData("[a-")]
+    public void Posix_UnterminatedBrackets_AreParsedInLinearTime(string text)
+    {
+        var pattern = string.Concat(Enumerable.Repeat(text, 1_000_000 / text.Length));
+        foreach (var dialect in (GlobDialect[])[GlobDialect.Posix, GlobDialect.PosixPath])
+        {
+            Assert.True(Glob.TryParse(pattern, dialect, GlobOptions.None, out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("[[a]", "[a", false)]
+    [InlineData("[[a]", "[", true)]
+    [InlineData("[[a]", "a", true)]
+    [InlineData("[a[b]", "a[b]", false)]
+    [InlineData("[a[b]", "[", true)]
+    [InlineData("a[b[c", "a[b[c", true)]
+    [InlineData("[a[b", "[a[b", true)]
+    [InlineData("[]a[b", "[]a[b", true)]
+    [InlineData("[a]b[c", "ab[c", true)]
+    [InlineData("[a[:alpha:]", "[a:", true)]
+    [InlineData("[a[:alpha:]", "a", false)]
+    [InlineData("[[:alpha:]x", "[:x", true)]
+    public void Posix_BracketsAroundUnterminatedOnes(string pattern, string path, bool expected)
+    {
+        Assert.Equal(expected, Glob.Parse(pattern, GlobDialect.Posix).IsMatch(path));
+    }
+
+    // '\' is between 'Z' and 'a', and only Windows reads it as a separator of the paths
+    [Fact]
+    public void Standard_RangeHoldingABackslash_IsValidOnEveryOperatingSystem()
+    {
+        var glob = Glob.Parse("[A-z]*", GlobDialect.Standard);
+        Assert.True(glob.IsMatch("Program.cs"));
+        Assert.True(glob.IsMatch("program.cs"));
+        Assert.False(glob.IsMatch("1.cs"));
+        Assert.Equal(!OperatingSystem.IsWindows(), glob.IsMatch(@"\a"));
+
+        Assert.False(Glob.TryParse("[+-A]*", GlobDialect.Standard, GlobOptions.None, out _));
+        Assert.False(Glob.TryParse("[a/]*", GlobDialect.Standard, GlobOptions.None, out _));
+    }
 }

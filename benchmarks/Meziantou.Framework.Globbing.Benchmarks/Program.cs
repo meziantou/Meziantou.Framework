@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Running;
 using Meziantou.Framework.Globbing.Benchmarks;
 
-BenchmarkRunner.Run<GlobIsMatchBenchmark>();
-BenchmarkRunner.Run<EnumerateFilesBenchmark>();
+BenchmarkSwitcher.FromAssembly(typeof(GlobIsMatchBenchmark).Assembly).Run(args);

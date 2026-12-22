@@ -8,6 +8,7 @@
     <_PublicApiGeneratorIsMSBuildSupported Condition="'$(_PublicApiGeneratorIsMSBuildSupported)' == '' and ('$(MSBuildRuntimeType)' == 'Core' or $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0')))">true</_PublicApiGeneratorIsMSBuildSupported>
     <_PublicApiGeneratorIsRequested Condition="('$(PublicApiGeneratorGenerateOnBuild)' == 'true' or '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true') and '$(DesignTimeBuild)' != 'true'">true</_PublicApiGeneratorIsRequested>
     <_PublicApiGeneratorEnabled Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' == 'true'">true</_PublicApiGeneratorEnabled>
+    <_PublicApiGeneratorUnsupportedMSBuildMessage>The public API files are not generated nor checked: Meziantou.Framework.PublicApiGenerator.MSBuild requires 'dotnet build', or MSBuild 18 or later (Visual Studio 2026). The current version is MSBuild $(MSBuildVersion).</_PublicApiGeneratorUnsupportedMSBuildMessage>
   </PropertyGroup>
 
   <UsingTask TaskName="Meziantou.Framework.PublicApiGenerator.MSBuild.GeneratePublicApiTask"
@@ -25,11 +26,14 @@
            Text="The 'PublicApiGeneratorOutputPath' property must be set when 'PublicApiGeneratorGenerateOnBuild' or 'PublicApiGeneratorVerifyNoChangeOnBuild' is true." />
   </Target>
 
-  <!-- Logged once per project: the builds of the target frameworks of a multi-targeted project do not log it -->
+  <!--
+    Logged once per project: the builds of the target frameworks of a multi-targeted project do not log it.
+    _PublicApiGeneratorWarnNotVerified logs it when only one of them is built.
+  -->
   <Target Name="_PublicApiGeneratorWarnUnsupportedMSBuild"
           AfterTargets="Build"
           Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' != 'true' and ('$(IsCrossTargetingBuild)' == 'true' or '$(TargetFrameworks)' == '')">
     <Warning Code="MFPG0001"
-             Text="The public API files are not generated nor checked: Meziantou.Framework.PublicApiGenerator.MSBuild requires 'dotnet build', or MSBuild 18 or later (Visual Studio 2026). The current version is MSBuild $(MSBuildVersion)." />
+             Text="$(_PublicApiGeneratorUnsupportedMSBuildMessage)" />
   </Target>
 </Project>

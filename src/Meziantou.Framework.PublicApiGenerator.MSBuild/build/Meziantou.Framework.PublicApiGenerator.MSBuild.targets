@@ -43,14 +43,18 @@
   -->
   <Target Name="_PublicApiGeneratorWarnNotVerified"
           AfterTargets="Build"
-          Condition="'$(_PublicApiGeneratorEnabled)' == 'true' and '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetFrameworks)' != '' and '$(TargetFramework)' != '' and '$(IsGraphBuild)' != 'true'">
+          Condition="'$(_PublicApiGeneratorIsRequested)' == 'true' and '$(PublicApiGeneratorVerifyNoChangeOnBuild)' == 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(TargetFrameworks)' != '' and '$(TargetFramework)' != '' and '$(IsGraphBuild)' != 'true'">
     <MSBuild Projects="$(MSBuildProjectFullPath)"
              Targets="_PublicApiGeneratorGetIsOuterBuildUsed"
              RemoveProperties="TargetFramework">
       <Output TaskParameter="TargetOutputs" PropertyName="_PublicApiGeneratorIsOuterBuildUsed" />
     </MSBuild>
 
-    <Warning Condition="'$(_PublicApiGeneratorIsOuterBuildUsed)' != 'true'"
+    <Warning Condition="'$(_PublicApiGeneratorIsOuterBuildUsed)' != 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' != 'true'"
+             Code="MFPG0001"
+             Text="$(_PublicApiGeneratorUnsupportedMSBuildMessage)" />
+
+    <Warning Condition="'$(_PublicApiGeneratorIsOuterBuildUsed)' != 'true' and '$(_PublicApiGeneratorIsMSBuildSupported)' == 'true'"
              Code="MFPG0002"
              Text="The public API files are not checked: only the target framework '$(TargetFramework)' is built, and the files describe all the target frameworks of the project. Build the project without setting the target framework to check them." />
   </Target>

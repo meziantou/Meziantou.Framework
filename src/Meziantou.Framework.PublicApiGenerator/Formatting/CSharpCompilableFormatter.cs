@@ -116,8 +116,14 @@ internal sealed class CSharpCompilableFormatter
 
     private void WriteTypeCore(DeclarationWriter writer, PublicApiType type)
     {
+        var hasInlineArrayField = type.Members.Any(static member => member is PublicApiField { IsStatic: false });
+        var mustWriteInlineArrayField = !hasInlineArrayField && type.InlineArrayElementType is not null && !ReferencesHiddenType(type.InlineArrayElementType);
         foreach (var attribute in GetAttributes(type.Attributes))
         {
+            // An inline array must have a field, which cannot be written when its type is not part of the public API
+            if (!hasInlineArrayField && !mustWriteInlineArrayField && attribute.AttributeType.FullName is "System.Runtime.CompilerServices.InlineArrayAttribute")
+                continue;
+
             if (type.IsUnion && attribute.AttributeType.FullName.StartsWith("System.Runtime.CompilerServices.Union", StringComparison.Ordinal))
                 continue;
 
@@ -255,13 +261,13 @@ internal sealed class CSharpCompilableFormatter
             members.Add((new MemberSortKey(MemberSortKind.Constructor, string.Empty), constructorWriter));
         }
 
-        if (type.InlineArrayElementType is not null && !ReferencesHiddenType(type.InlineArrayElementType) && !type.Members.Any(static member => member is PublicApiField { IsStatic: false }))
+        if (mustWriteInlineArrayField)
         {
             // An inline array must have a field, whose type is the type of its elements
-            const string FieldName = "_element0";
+            var fieldName = GetInlineArrayFieldName(type);
             var fieldWriter = writer.CreateWriter();
-            WriteInlineArrayField(fieldWriter, type.InlineArrayElementType, FieldName);
-            members.Add((new MemberSortKey(MemberSortKind.Field, FieldName), fieldWriter));
+            WriteInlineArrayField(fieldWriter, type.InlineArrayElementType!, fieldName);
+            members.Add((new MemberSortKey(MemberSortKind.Field, fieldName), fieldWriter));
         }
 
         WriteMembers(writer, members);
@@ -815,6 +821,29 @@ internal sealed class CSharpCompilableFormatter
         writer.Punctuation("]");
         writer.Punctuation(";");
         return true;
+    }
+
+    // The field cannot have the name of the type, nor the name of one of its members, nested types or type parameters
+    private static string GetInlineArrayFieldName(PublicApiType type)
+    {
+        HashSet<string> names =
+        [
+            type.Name,
+            .. type.Members.Select(static member => member.Name),
+            .. type.NestedTypes.Select(static nestedType => nestedType.Name),
+            .. type.GenericParameters.Select(static genericParameter => genericParameter.Name),
+        ];
+
+        var index = 0;
+        string name;
+        do
+        {
+            name = "_element" + index.ToString(CultureInfo.InvariantCulture);
+            index++;
+        }
+        while (names.Contains(name));
+
+        return name;
     }
 
     private void WriteInlineArrayField(DeclarationWriter writer, PublicApiTypeReference elementType, string name)
@@ -1397,7 +1426,10 @@ internal sealed class CSharpCompilableFormatter
             switch (parameters[i].RefKind)
             {
                 case PublicApiRefKind.Out:
+                    // The type selects the constructor when the other ones also have an out parameter
                     writer.Keyword("out");
+                    writer.Space();
+                    WriteTypeReference(writer, parameters[i].Type, includeNullableAnnotations: false);
                     writer.Space();
                     writer.Text("_");
                     break;

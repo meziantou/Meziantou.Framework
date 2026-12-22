@@ -75,7 +75,7 @@ The task supports the multithreaded mode of MSBuild 18.6 and later (`dotnet buil
 
 For a project that sets `TargetFrameworks`, the files are written once, after all the target frameworks are built: the assemblies of all the target frameworks are merged into one set of files, with `#if` blocks for the declarations that differ. Nothing else to configure. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
 
-When you build a single target framework (`dotnet build -f net10.0`, or `dotnet publish -f net10.0`), the files are neither generated nor checked, as they describe all the target frameworks. If the build should check them ([PublicApiGeneratorVerifyNoChangeOnBuild](#check-the-api-files-in-ci)), it reports the warning `MFPG0002`, so that a CI job does not pass without checking anything. Build the project without `-f` to check the files. The warning is not reported by graph builds (`-graph`), nor for a project that is only built because another project references it.
+When you build a single target framework (`dotnet build -f net10.0`, or `dotnet publish -f net10.0`), the files are neither generated nor checked, as they describe all the target frameworks. If the build should check them ([PublicApiGeneratorVerifyNoChangeOnBuild](#check-the-api-files-in-ci)), it reports the warning `MFPG0002`, so that a CI job does not pass without checking anything (or `MFPG0001` when this [version of MSBuild is not supported](#supported-versions-of-msbuild)). Build the project without `-f` to check the files. The warning is not reported by graph builds (`-graph`), nor for a project that is only built because another project references it.
 
 ## Check the API files in CI
 

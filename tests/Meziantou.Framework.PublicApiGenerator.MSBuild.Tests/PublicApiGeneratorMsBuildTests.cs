@@ -698,6 +698,7 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
     [Theory]
     [InlineData("<TargetFramework>net10.0</TargetFramework>")]
     [InlineData("<TargetFrameworks>net10.0;net11.0</TargetFrameworks>")]
+    [InlineData("<TargetFrameworks>net10.0;net11.0</TargetFrameworks><PublicApiGeneratorVerifyNoChangeOnBuild>true</PublicApiGeneratorVerifyNoChangeOnBuild>")]
     public async Task UnsupportedMSBuild_LogsAWarning(string targetFramework)
     {
         await using var temporaryDirectory = TemporaryDirectory.Create();
@@ -709,6 +710,18 @@ public sealed class PublicApiGeneratorMsBuildTests(PublicApiGeneratorMsBuildPack
         // The summary repeats the warnings of the build
         Assert.Single(result.Output.Select(static line => line.Text.Trim()).Where(static line => line.Contains("warning MFPG0001", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal));
         Assert.False(Directory.Exists(temporaryDirectory / "Api"));
+    }
+
+    [Fact]
+    public async Task UnsupportedMSBuild_MultiTarget_LogsAWarningWhenOnlyOneTargetFrameworkIsBuilt()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        CreateSampleProject(temporaryDirectory, "<TargetFrameworks>net10.0;net11.0</TargetFrameworks>");
+
+        var result = await RunDotNetCommand(temporaryDirectory, ["build", "--disable-build-servers", "-nologo", "-f", "net10.0", "-p:_PublicApiGeneratorIsMSBuildSupported=false", "-p:PublicApiGeneratorVerifyNoChangeOnBuild=true"], expectedExitCode: 0);
+
+        Assert.Single(result.Output.Select(static line => line.Text.Trim()).Where(static line => line.Contains("warning MFPG0001", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal));
+        Assert.DoesNotContain(result.Output, static line => line.Text.Contains("MFPG0002", StringComparison.Ordinal));
     }
 
     [Fact]

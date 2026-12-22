@@ -213,11 +213,23 @@ Conditional blocks are kept as narrow as possible, so that adding a target frame
 
 Target frameworks that only differ by their platform, such as `net10.0` and `net10.0-windows`, are told apart by the symbol of the platform:
 
+<!-- ref:../../tests/Meziantou.Framework.PublicApiGenerator.Tests/PublicApiGeneratorTests.cs;region=PublicApi_PlatformsOutput;format=md-fenced-code-block;dedent=true -->
 ```csharp
-#if NET10_0 && WINDOWS
-public void ShowDialog() { }
-#endif
+// Target Frameworks: net10.0, net10.0-windows
+#nullable enable
+
+namespace Demo
+{
+    public class Dialog
+    {
+        public void Show() { }
+        #if NET10_0 && WINDOWS
+        public void ShowNative() { }
+        #endif
+    }
+}
 ```
+<!-- endref -->
 
 A declaration that `net10.0` has and `net10.0-windows` does not have is in an `#if NET10_0 && !WINDOWS` block. When two target frameworks have the same platform with different versions, such as `net10.0-windows` and `net10.0-windows10.0.19041.0`, the condition uses the symbol of the version (`WINDOWS10_0_19041_0`). The header of the files lists the target frameworks with their platform.
 

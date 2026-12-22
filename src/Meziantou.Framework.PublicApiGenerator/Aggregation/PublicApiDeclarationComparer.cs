@@ -96,6 +96,7 @@ internal static class PublicApiDeclarationComparer
         differences |= (baseTypeDifferences | interfaceDifferences) & PublicApiSymbolDifferences.Nullability;
 
         differences |= CompareTypeReference(x.EnumUnderlyingType, y.EnumUnderlyingType);
+        differences |= CompareTypeReference(x.InlineArrayElementType, y.InlineArrayElementType);
         differences |= CompareTypeReferenceLists(x.UnionCaseTypes, y.UnionCaseTypes);
         if (x.DelegateInvokeMethod is not null && y.DelegateInvokeMethod is not null)
         {

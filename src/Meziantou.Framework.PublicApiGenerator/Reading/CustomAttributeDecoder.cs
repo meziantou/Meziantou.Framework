@@ -34,19 +34,20 @@ internal sealed class CustomAttributeDecoder(MetadataReader reader, RawTypeProvi
             return false;
         }
 
-        var results = new List<CustomAttributeValue<RawType>>(capacity: 1);
+        var results = new List<(CustomAttributeValue<RawType> Value, bool HasUnknownSign)>(capacity: 1);
         var context = new DecodingContext();
-        if (!TryDecode(attribute.Value, parameterTypes, context, results) || results.Count != 1 || context.HasUnknownSign)
+        if (!TryDecode(attribute.Value, parameterTypes, context, results) || results.Count != 1 || results[0].HasUnknownSign)
             return false;
 
-        value = results[0];
+        value = results[0].Value;
         return true;
     }
 
     // Returns false when there are too many possible values
-    private bool TryDecode(BlobHandle handle, ImmutableArray<RawType> parameterTypes, DecodingContext context, List<CustomAttributeValue<RawType>> results)
+    private bool TryDecode(BlobHandle handle, ImmutableArray<RawType> parameterTypes, DecodingContext context, List<(CustomAttributeValue<RawType> Value, bool HasUnknownSign)> results)
     {
         context.UnknownEnum = null;
+        context.HasUnknownSign = false;
         try
         {
             var blobReader = reader.GetBlobReader(handle);
@@ -55,7 +56,7 @@ internal sealed class CustomAttributeDecoder(MetadataReader reader, RawTypeProvi
             // Without unknown types, the content after the arguments is ignored, as the runtime does
             if (context.UnderlyingTypes.Count == 0 || blobReader.RemainingBytes == 0)
             {
-                results.Add(result);
+                results.Add((result, context.HasUnknownSign));
             }
 
             return true;

@@ -14,7 +14,6 @@ internal sealed class LanguageParser
     private readonly Lexer _lexer;
     private readonly IniParseOptions _options;
     private readonly List<PendingDiagnostic> _pending = [];
-    private readonly DuplicateTracker? _duplicates;
     private GreenToken _current;
     private LexerDiagnostic[] _currentDiagnostics = [];
     private LexerMode _currentMode;
@@ -22,13 +21,11 @@ internal sealed class LanguageParser
     private int _previousTokenTextEnd;
     private bool _previousTokenEndedTheLine = true;
     private int _valueIndentation;
-    private string? _keyWithoutValueBeforeContinuation;
 
     public LanguageParser(SourceText source, IniParseOptions options)
     {
         _options = options;
         _lexer = new Lexer(source, options);
-        _duplicates = options.ReportDuplicates ? new DuplicateTracker(options.NameComparer) : null;
         _currentMode = LexerMode.LineStart;
         _current = Lex(_currentMode);
         _currentFullStart = _lexer.Position - _current.FullWidth;
@@ -45,13 +42,6 @@ internal sealed class LanguageParser
             EnsureMode(LexerMode.LineStart);
             if (CurrentKind == SyntaxKind.EndOfFileToken)
                 break;
-
-            // The line after a key without a value is reported outside of both entries, as it belongs to neither.
-            if (_keyWithoutValueBeforeContinuation is { } key)
-            {
-                AddErrorAtCurrentToken(IniDiagnosticDescriptors.UnexpectedContinuation, key);
-                _keyWithoutValueBeforeContinuation = null;
-            }
 
             var entryStart = _currentFullStart;
             var entry = ParseEntry();
@@ -92,15 +82,12 @@ internal sealed class LanguageParser
         GreenToken name;
         if (!_previousTokenEndedTheLine && CurrentKind == SyntaxKind.KeyToken)
         {
-            var nameStart = CurrentTextStart;
-            _duplicates?.EnterSection(_current.ValueText, nameStart, _current.Width, _pending);
             name = EatToken(LexerMode.SectionName);
         }
         else
         {
             AddErrorForMissingToken(IniDiagnosticDescriptors.ExpectedSectionName);
             name = SyntaxFactory.MissingToken(SyntaxKind.KeyToken);
-            _duplicates?.EnterSection(name: null, position: 0, width: 0, _pending);
         }
 
         GreenToken closeBracket;
@@ -125,7 +112,7 @@ internal sealed class LanguageParser
             }
         }
 
-        var node = new IniSectionSyntax(openBracket, name, closeBracket);
+        var node = new IniSectionSyntax(openBracket, name, closeBracket, _options);
 
         return (IniSectionSyntax)Finish(node, start, mark);
     }
@@ -139,7 +126,6 @@ internal sealed class LanguageParser
         if (CurrentKind == SyntaxKind.KeyToken)
         {
             _valueIndentation = _lexer.GetIndentation(CurrentTextStart);
-            _duplicates?.AddKey(_current.Text, CurrentTextStart, _pending);
             key = EatToken(LexerMode.LineStart);
         }
         else
@@ -164,25 +150,19 @@ internal sealed class LanguageParser
         }
         else
         {
-            if (!_options.EffectiveAllowKeysWithoutValue)
+            // Git reads a key without a value only when nothing follows it on its line, not even a comment.
+            if (!_options.EffectiveAllowKeysWithoutValue || (_options.IsGit && HasComment(key.TrailingTrivia)))
             {
-                AddErrorForMissingToken(IniDiagnosticDescriptors.ExpectedSeparator);
+                AddErrorForMissingToken(IniDiagnosticDescriptors.ExpectedSeparator, _options.EffectiveAllowColonSeparator ? "'=' or ':'" : "'='");
             }
 
             // A key on its own still ends its line, so the trivia ending it goes to the missing value.
             separator = SyntaxFactory.MissingToken(SyntaxKind.EqualsToken);
             value = SyntaxFactory.MissingToken(SyntaxKind.ValueToken, key.TrailingTrivia);
             key = key.WithTrivia(key.LeadingTrivia, trailingTrivia: null);
-
-            // configparser rejects a line indented as if it continued a key that has no value. It is read as an entry of
-            // its own, and reported once that entry is read.
-            if (_options.EffectiveAllowMultilineValues && !key.IsMissing && _previousTokenEndedTheLine && _lexer.IsContinuation(_currentFullStart, _valueIndentation, out _))
-            {
-                _keyWithoutValueBeforeContinuation = key.Text;
-            }
         }
 
-        var node = new IniPropertySyntax(key, separator, value, continuations);
+        var node = new IniPropertySyntax(key, separator, value, continuations, _options);
 
         return (IniPropertySyntax)Finish(node, start, mark);
     }
@@ -251,12 +231,16 @@ internal sealed class LanguageParser
         return token;
     }
 
-    private static bool EndsTheLine(GreenNode? trailingTrivia)
+    private static bool EndsTheLine(GreenNode? trailingTrivia) => Contains(trailingTrivia, SyntaxKind.EndOfLineTrivia);
+
+    private static bool HasComment(GreenNode? trailingTrivia) => Contains(trailingTrivia, SyntaxKind.CommentTrivia);
+
+    private static bool Contains(GreenNode? trivia, SyntaxKind kind)
     {
-        var count = GreenNodeList.Count(trailingTrivia);
+        var count = GreenNodeList.Count(trivia);
         for (var i = 0; i < count; i++)
         {
-            if (GreenNodeList.ElementAt(trailingTrivia, i)?.RawKind == (int)SyntaxKind.EndOfLineTrivia)
+            if (GreenNodeList.ElementAt(trivia, i)?.RawKind == (int)kind)
                 return true;
         }
 
@@ -295,48 +279,4 @@ internal sealed class LanguageParser
     }
 
     private readonly record struct PendingDiagnostic(int Position, int Width, DiagnosticDescriptor Descriptor, object?[] Arguments);
-
-    /// <summary>Finds the section names and keys a document uses more than once.</summary>
-    /// <remarks>Sections that share a name are one section, so a key is a duplicate if any of them already has it.</remarks>
-    private sealed class DuplicateTracker(StringComparer comparer)
-    {
-        private readonly HashSet<string> _sections = new(comparer);
-        private readonly Dictionary<string, HashSet<string>> _keysBySection = new(comparer);
-        private HashSet<string> _currentKeys = new(comparer);
-        private string _currentSectionDescription = "the global section";
-
-        public void EnterSection(string? name, int position, int width, List<PendingDiagnostic> pending)
-        {
-            if (name is null)
-            {
-                // Keys under a header without a name belong to no section that can be named again.
-                _currentSectionDescription = "a section without a name";
-                _currentKeys = new HashSet<string>(comparer);
-                return;
-            }
-
-            _currentSectionDescription = $"the section '{name}'";
-
-            if (!_sections.Add(name))
-            {
-                pending.Add(new PendingDiagnostic(position, width, IniDiagnosticDescriptors.DuplicateSection, [name]));
-            }
-
-            if (!_keysBySection.TryGetValue(name, out var keys))
-            {
-                keys = new HashSet<string>(comparer);
-                _keysBySection.Add(name, keys);
-            }
-
-            _currentKeys = keys;
-        }
-
-        public void AddKey(string key, int position, List<PendingDiagnostic> pending)
-        {
-            if (!_currentKeys.Add(key))
-            {
-                pending.Add(new PendingDiagnostic(position, key.Length, IniDiagnosticDescriptors.DuplicateKey, [key, _currentSectionDescription]));
-            }
-        }
-    }
 }

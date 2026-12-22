@@ -261,7 +261,7 @@ public static class SyntaxFactory
     {
         ArgumentNullException.ThrowIfNull(entries);
 
-        return TomlDocument(List(entries.Select(EndLine)), Token(SyntaxKind.EndOfFileToken));
+        return TomlDocument(List(entries.Select(entry => EndLine(entry, LineFeed))), Token(SyntaxKind.EndOfFileToken));
     }
 
     /// <summary>Creates a document from <paramref name="entries"/>.</summary>
@@ -347,12 +347,7 @@ public static class SyntaxFactory
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        // The value of a key/value pair has to start on the line of its '='. One that comes from a multi-line array, or
-        // from ParseValue, can have a line break or a comment in front of it, which the pair cannot hold.
-        if (value.GetLeadingTrivia().Any(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia) || trivia.IsKind(SyntaxKind.CommentTrivia)))
-            throw new ArgumentException("The value of a key/value pair has to start on the same line as its '=', so it cannot start with a line break or a comment.", nameof(value));
-
-        return (TomlPropertySyntax)new Green.TomlPropertySyntax(key.Green, Required(equalsToken, SyntaxKind.EqualsToken), value.Green).CreateRed();
+        return (TomlPropertySyntax)Green.TomlPropertySyntax.Create(key.Green, Required(equalsToken, SyntaxKind.EqualsToken), value.Green).CreateRed();
     }
 
     /// <summary>Creates an array such as <c>[1, 2, 3]</c>.</summary>
@@ -362,7 +357,7 @@ public static class SyntaxFactory
         => TomlArray(Token(SyntaxKind.OpenBracketToken), elements, Token(SyntaxKind.CloseBracketToken));
 
     public static TomlArraySyntax TomlArray(SyntaxToken openBracketToken, SeparatedSyntaxList<TomlValueSyntax> elements, SyntaxToken closeBracketToken)
-        => (TomlArraySyntax)new Green.TomlArraySyntax(Required(openBracketToken, SyntaxKind.OpenBracketToken), elements.Green, Required(closeBracketToken, SyntaxKind.CloseBracketToken)).CreateRed();
+        => (TomlArraySyntax)Green.TomlArraySyntax.Create(Required(openBracketToken, SyntaxKind.OpenBracketToken), elements.Green, Required(closeBracketToken, SyntaxKind.CloseBracketToken)).CreateRed();
 
     /// <summary>Creates an inline table such as <c>{ x = 1, y = 2 }</c>.</summary>
     public static TomlInlineTableSyntax TomlInlineTable(params TomlPropertySyntax[] properties) => TomlInlineTable(SeparatedList(properties));
@@ -374,7 +369,7 @@ public static class SyntaxFactory
             : TomlInlineTable(Token(TriviaList(), SyntaxKind.OpenBraceToken, TriviaList(Space)), properties, Token(TriviaList(Space), SyntaxKind.CloseBraceToken, TriviaList()));
 
     public static TomlInlineTableSyntax TomlInlineTable(SyntaxToken openBraceToken, SeparatedSyntaxList<TomlPropertySyntax> properties, SyntaxToken closeBraceToken)
-        => (TomlInlineTableSyntax)new Green.TomlInlineTableSyntax(Required(openBraceToken, SyntaxKind.OpenBraceToken), properties.Green, Required(closeBraceToken, SyntaxKind.CloseBraceToken)).CreateRed();
+        => (TomlInlineTableSyntax)Green.TomlInlineTableSyntax.Create(Required(openBraceToken, SyntaxKind.OpenBraceToken), properties.Green, Required(closeBraceToken, SyntaxKind.CloseBraceToken)).CreateRed();
 
     /// <summary>Creates a basic string holding <paramref name="value"/>, escaped as TOML requires.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
@@ -422,7 +417,7 @@ public static class SyntaxFactory
     public static TomlSkippedTextSyntax TomlSkippedText(string text) => TomlSkippedText(TokenList(BadToken(text)));
 
     public static TomlSkippedTextSyntax TomlSkippedText(SyntaxTokenList tokens)
-        => (TomlSkippedTextSyntax)new Green.TomlSkippedTextSyntax(TokenListNode(tokens)).CreateRed();
+        => (TomlSkippedTextSyntax)new Green.TomlSkippedTextSyntax(TokenListNode(tokens), isRestOfLine: null).CreateRed();
 
     /// <summary>Creates a value that holds <paramref name="tokens"/> as they are, or a missing value when there are none.</summary>
     public static TomlSkippedValueSyntax TomlSkippedValue(SyntaxTokenList tokens)
@@ -562,8 +557,8 @@ public static class SyntaxFactory
         return kind;
     }
 
-    /// <summary>Returns <paramref name="entry"/> ending with a line break, which every entry of a document needs.</summary>
-    internal static TomlEntrySyntax EndLine(TomlEntrySyntax entry)
+    /// <summary>Returns <paramref name="entry"/> ending with <paramref name="endOfLine"/> when it does not end with a line break, which every entry of a document needs.</summary>
+    internal static TomlEntrySyntax EndLine(TomlEntrySyntax entry, SyntaxTrivia endOfLine)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -571,7 +566,7 @@ public static class SyntaxFactory
         if (trailing.Any(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia)))
             return entry;
 
-        return entry.WithTrailingTrivia([.. trailing, LineFeed]);
+        return entry.WithTrailingTrivia([.. trailing, endOfLine]);
     }
 
     /// <summary>Gets the node a list of tokens is held in, which stays a list even for a single token, as the parser builds it.</summary>

@@ -21,8 +21,6 @@ namespace Meziantou.Framework.Language.Ini;
 /// </remarks>
 public sealed class IniDocumentSyntax : IniSyntaxNode
 {
-    private const string ByteOrderMark = "\uFEFF";
-
     private SyntaxNode? _entries;
     private SectionIndex? _index;
 
@@ -44,6 +42,9 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// value, and how names are compared when no comparer is given.
     /// </remarks>
     public IniParseOptions Options => ((Green.IniDocumentSyntax)Green).Options;
+
+    /// <summary>Gets <see cref="Options"/>, or <see langword="null"/> when this document was built without any.</summary>
+    internal IniParseOptions? SpecifiedOptions => ((Green.IniDocumentSyntax)Green).SpecifiedOptions;
 
     /// <summary>Gets the properties that come before the first section header.</summary>
     public ImmutableArray<IniPropertySyntax> GlobalProperties => Index.GlobalProperties;
@@ -68,14 +69,14 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
 
     /// <summary>Gets the section headers named <paramref name="name"/>, in source order.</summary>
     /// <param name="name">The name of the sections.</param>
-    /// <param name="comparer">How names are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How names are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> of <see cref="Options"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public IEnumerable<IniSectionSyntax> GetSections(string name, StringComparer? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(name);
 
         if (UsesNameComparer(comparer))
-            return Index.GetNames(Options.NameComparer).GetSections(name);
+            return Index.GetNames(Options).GetSections(name);
 
         return Index.Sections.Where(section => !section.NameToken.IsMissing && comparer.Equals(section.Name, name));
     }
@@ -83,22 +84,22 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// <summary>Gets the properties with key <paramref name="key"/> in every section named <paramref name="section"/>, in source order.</summary>
     /// <param name="section">The name of the section, or <see langword="null"/> for the properties before the first section header.</param>
     /// <param name="key">The key of the properties.</param>
-    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> and <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     public IEnumerable<IniPropertySyntax> GetProperties(string? section, string key, StringComparer? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(key);
 
         if (UsesNameComparer(comparer))
-            return Index.GetNames(Options.NameComparer).GetProperties(section, key);
+            return Index.GetNames(Options).GetProperties(section, key);
 
         var properties = section is null ? GlobalProperties.AsEnumerable() : GetSections(section, comparer).SelectMany(header => header.Properties);
         return properties.Where(property => !property.KeyToken.IsMissing && comparer.Equals(property.Key, key));
     }
 
-    /// <summary>Determines whether names compared with <paramref name="comparer"/> can be looked up in the index, which uses <see cref="IniParseOptions.NameComparer"/>.</summary>
+    /// <summary>Determines whether names compared with <paramref name="comparer"/> can be looked up in the index, which uses the comparers of <see cref="Options"/>.</summary>
     private bool UsesNameComparer([NotNullWhen(false)] StringComparer? comparer)
-        => comparer is null || comparer.Equals(Options.NameComparer);
+        => comparer is null || (comparer.Equals(Options.NameComparer) && comparer.Equals(Options.SectionNameComparer));
 
     /// <summary>Gets the value of the property with key <paramref name="key"/> in the section named <paramref name="section"/>.</summary>
     /// <remarks>
@@ -107,7 +108,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// </remarks>
     /// <param name="section">The name of the section, or <see langword="null"/> for the properties before the first section header.</param>
     /// <param name="key">The key of the property.</param>
-    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> and <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
     /// <returns>The value, or <see langword="null"/> when there is no such property.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     public string? GetValue(string? section, string key, StringComparer? comparer = null) => GetProperties(section, key, comparer).LastOrDefault()?.Value;
@@ -129,7 +130,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// <param name="section">The name of the section, or <see langword="null"/> for the properties before the first section header.</param>
     /// <param name="key">The key of the property.</param>
     /// <param name="value">The value.</param>
-    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> and <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="key"/>, <paramref name="section"/>, or <paramref name="value"/> cannot be written the way
@@ -147,104 +148,231 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
             return this.ReplaceNode(existing, existing.WithValue(value));
 
         var keyToken = SyntaxFactory.TryKey(key, Options) ?? throw new ArgumentException($"'{key}' cannot be written as an INI key.", nameof(key));
+        var header = section is null ? null : GetSections(section, comparer).LastOrDefault();
+        SyntaxToken? newSectionName = section is null || header is not null
+            ? null
+            : SyntaxFactory.TrySectionName(section, Options) ?? throw new ArgumentException($"'{section}' cannot be written as an INI section name.", nameof(section));
 
-        var index = Index;
-        var entries = Entries;
-        int insertAt;
-        IniPropertySyntax? sibling;
-        var indentation = "";
-        if (section is null)
-        {
-            insertAt = index.Sections.Length > 0 ? index.EntryIndexes[index.Sections[0]] : entries.Count;
-            sibling = LastOrNull(index.GlobalProperties);
-        }
-        else
-        {
-            var header = GetSections(section, comparer).LastOrDefault();
-            if (header is null)
-            {
-                var nameToken = SyntaxFactory.TrySectionName(section, Options) ?? throw new ArgumentException($"'{section}' cannot be written as an INI section name.", nameof(section));
-                var newHeader = SyntaxFactory.IniSection(nameToken);
-                if (entries.Count > 0)
-                {
-                    newHeader = newHeader.WithLeadingTrivia(SyntaxFactory.GetEndOfLine(this));
-                }
-
-                // The comments at the end of the document describe the section above them, or are what is left of an old one:
-                // a new section goes after them.
-                return AddEntries([newHeader, CreateProperty(keyToken, value, sibling: null, indentation)], afterTrailingComments: true);
-            }
-
-            var headerOrdinal = index.SectionOrdinals[header];
-            insertAt = headerOrdinal + 1 < index.Sections.Length ? index.EntryIndexes[index.Sections[headerOrdinal + 1]] : entries.Count;
-            sibling = LastOrNull(index.Properties[header]);
-            indentation = IniPropertySyntax.GetIndentation(header.OpenBracketToken.LeadingTrivia);
-        }
-
-        if (sibling is not null)
-        {
-            indentation = IniPropertySyntax.GetIndentation(sibling.KeyToken.IsMissing ? sibling.SeparatorToken.LeadingTrivia : sibling.KeyToken.LeadingTrivia);
-        }
-
-        if (insertAt == entries.Count)
-            return AddEntries(CreateProperty(keyToken, value, sibling, indentation));
-
-        // A line indented more than the key before it would continue its value, so the new key is indented at least as
-        // much as the line it goes in front of.
-        var next = entries[insertAt];
-        var nextIndentation = IniPropertySyntax.GetIndentation(next.GetLeadingTrivia());
-        if (Options.EffectiveAllowMultilineValues && nextIndentation.Length > indentation.Length)
-        {
-            indentation = nextIndentation;
-        }
-
-        var property = CreateProperty(keyToken, value, sibling, indentation);
-        if (insertAt == 0)
-        {
-            // What heads the document stays at its head.
-            var (head, body) = SplitHead(next.GetLeadingTrivia());
-            entries = entries.Replace(next, next.WithLeadingTrivia(body));
-            property = property.WithLeadingTrivia([.. head, .. property.GetLeadingTrivia()]);
-        }
-
-        return WithEntries(entries.Insert(insertAt, property));
+        return AddProperties([new AddedProperties(header, newSectionName) { Properties = { (keyToken, value) } }], nameof(value));
     }
 
     /// <summary>Returns this document with each property of <paramref name="values"/> set, as <see cref="SetValue"/> sets them one after the other.</summary>
     /// <remarks>
     /// Every edit of an immutable document rebuilds it, so setting properties one at a time costs as much as the document
-    /// for each of them. This sets every property the document already has in one edit, and only the new ones one at a
-    /// time. When a property is set more than once, the last value wins.
+    /// for each of them. This sets the properties the document already has in one edit, and adds the new ones in another.
+    /// When a property is set more than once, the last value wins.
     /// </remarks>
     /// <param name="values">The section, key, and value of each property, as <see cref="SetValue"/> takes them.</param>
-    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> and <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="values"/>, or a key or value in it, is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A section, key, or value cannot be written; see <see cref="SetValue"/>.</exception>
     public IniDocumentSyntax SetValues(IEnumerable<(string? Section, string Key, string Value)> values, StringComparer? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(values);
 
+        var names = UsesNameComparer(comparer) ? Index.GetNames(Options) : new NameIndex(Index, comparer, comparer);
         var replacements = new Dictionary<IniPropertySyntax, string>(ReferenceEqualityComparer.Instance);
         var added = new List<(string? Section, string Key, string Value)>();
-        foreach (var item in values)
+        var addedIndexes = new Dictionary<string, Dictionary<string, int>>(comparer ?? Options.SectionNameComparer);
+        Dictionary<string, int>? addedGlobalIndexes = null;
+        foreach (var (section, key, value) in values)
         {
-            if (GetProperties(item.Section, item.Key, comparer).LastOrDefault() is { } existing)
+            if (key is null || value is null)
+                throw new ArgumentNullException(nameof(values), "The key and the value of a property cannot be null.");
+
+            if (names.GetProperties(section, key).LastOrDefault() is { } existing)
             {
-                replacements[existing] = item.Value;
+                replacements[existing] = value;
+                continue;
+            }
+
+            Dictionary<string, int>? indexes;
+            if (section is null)
+            {
+                indexes = addedGlobalIndexes ??= new(comparer ?? Options.NameComparer);
+            }
+            else if (!addedIndexes.TryGetValue(section, out indexes))
+            {
+                indexes = new(comparer ?? Options.NameComparer);
+                addedIndexes.Add(section, indexes);
+            }
+
+            if (indexes.TryGetValue(key, out var index))
+            {
+                added[index] = added[index] with { Value = value };
             }
             else
             {
-                added.Add(item);
+                indexes.Add(key, added.Count);
+                added.Add((section, key, value));
             }
         }
 
         var result = replacements.Count == 0 ? this : this.ReplaceNodes(replacements.Keys, (original, _) => original.WithValue(replacements[original]));
-        foreach (var (section, key, value) in added)
+        if (added.Count == 0)
+            return result;
+
+        // What heads a document without entries goes to the first one added to it, whichever section that is for.
+        var first = 0;
+        if (result.Entries.Count == 0)
         {
-            result = result.SetValue(section, key, value, comparer);
+            result = result.SetValue(added[0].Section, added[0].Key, added[0].Value, comparer);
+            first = 1;
         }
 
-        return result;
+        return result.AddValues(added.Skip(first), comparer);
+    }
+
+    /// <summary>Adds properties that this document does not have, each one where <see cref="SetValue"/> adds it.</summary>
+    private IniDocumentSyntax AddValues(IEnumerable<(string? Section, string Key, string Value)> values, StringComparer? comparer)
+    {
+        AddedProperties? global = null;
+        var groups = new List<AddedProperties>();
+        var groupsByName = new Dictionary<string, AddedProperties>(comparer ?? Options.SectionNameComparer);
+        foreach (var (section, key, value) in values)
+        {
+            var keyToken = SyntaxFactory.TryKey(key, Options) ?? throw new ArgumentException($"'{key}' cannot be written as an INI key.", nameof(values));
+            AddedProperties? group;
+            if (section is null)
+            {
+                if (global is null)
+                {
+                    global = new AddedProperties(Header: null, NewSectionName: null);
+                    groups.Add(global);
+                }
+
+                group = global;
+            }
+            else if (!groupsByName.TryGetValue(section, out group))
+            {
+                var header = GetSections(section, comparer).LastOrDefault();
+                SyntaxToken? newSectionName = header is not null
+                    ? null
+                    : SyntaxFactory.TrySectionName(section, Options) ?? throw new ArgumentException($"'{section}' cannot be written as an INI section name.", nameof(values));
+                group = new AddedProperties(header, newSectionName);
+                groups.Add(group);
+                groupsByName.Add(section, group);
+            }
+
+            group.Properties.Add((keyToken, value));
+        }
+
+        return AddProperties(groups, nameof(values));
+    }
+
+    /// <summary>Adds each group of properties at the end of its section, or under a new header at the end of the document, in one edit.</summary>
+    private IniDocumentSyntax AddProperties(List<AddedProperties> groups, string valueParameterName)
+    {
+        var index = Index;
+        var entries = Entries;
+        var endOfLine = SyntaxFactory.GetEndOfLine(this);
+        var insertions = new List<(int Index, List<IniEntrySyntax> Properties)>();
+        var atEnd = new List<IniEntrySyntax>();
+        var newSections = new List<IniEntrySyntax>();
+        foreach (var group in groups)
+        {
+            if (group.NewSectionName is { } name)
+            {
+                var newHeader = SyntaxFactory.IniSection(name, SpecifiedOptions);
+                if (entries.Count > 0 || newSections.Count > 0)
+                {
+                    newHeader = newHeader.WithLeadingTrivia(endOfLine);
+                }
+
+                newSections.Add(newHeader);
+                foreach (var (keyToken, value) in group.Properties)
+                {
+                    newSections.Add(CreateProperty(keyToken, value, newSections[^1] as IniPropertySyntax, indentation: "", endOfLine, valueParameterName));
+                }
+
+                continue;
+            }
+
+            // The properties go at the end of the global section, or of the section of the header
+            var headerOrdinal = group.Header is null ? -1 : index.SectionOrdinals[group.Header];
+            var insertAt = headerOrdinal + 1 < index.Sections.Length ? index.EntryIndexes[index.Sections[headerOrdinal + 1]] : entries.Count;
+            var sibling = LastOrNull(group.Header is null ? index.GlobalProperties : index.Properties[group.Header]);
+            var indentation = "";
+            if (sibling is not null)
+            {
+                indentation = IniPropertySyntax.GetIndentation(sibling.KeyToken.IsMissing ? sibling.SeparatorToken.LeadingTrivia : sibling.KeyToken.LeadingTrivia);
+            }
+            else if (group.Header is not null)
+            {
+                indentation = IniPropertySyntax.GetIndentation(group.Header.OpenBracketToken.LeadingTrivia);
+            }
+
+            // A line indented more than the key before it would continue its value, so the new key is indented at least as
+            // much as the line it goes in front of.
+            if (insertAt < entries.Count && Options.EffectiveAllowMultilineValues && IniPropertySyntax.GetIndentation(entries[insertAt].GetLeadingTrivia()) is var nextIndentation && nextIndentation.Length > indentation.Length)
+            {
+                indentation = nextIndentation;
+            }
+
+            var properties = new List<IniEntrySyntax>(group.Properties.Count);
+            foreach (var (keyToken, value) in group.Properties)
+            {
+                var property = CreateProperty(keyToken, value, sibling, indentation, endOfLine, valueParameterName);
+                properties.Add(property);
+                sibling = property;
+            }
+
+            if (insertAt == entries.Count)
+            {
+                atEnd.AddRange(properties);
+            }
+            else
+            {
+                insertions.Add((insertAt, properties));
+            }
+        }
+
+        var result = Insert(insertions);
+        result = result.AddEntries([.. atEnd], afterTrailingComments: false);
+
+        // The comments at the end of the document describe the section above them, or are what is left of an old one: a new
+        // section goes after them.
+        return result.AddEntries([.. newSections], afterTrailingComments: true);
+    }
+
+    /// <summary>Inserts each list of properties in front of the entry at its index, in one edit.</summary>
+    private IniDocumentSyntax Insert(List<(int Index, List<IniEntrySyntax> Properties)> insertions)
+    {
+        if (insertions.Count == 0)
+            return this;
+
+        insertions.Sort((left, right) => left.Index.CompareTo(right.Index));
+        var entries = Entries;
+        var result = new List<IniEntrySyntax>(entries.Count + insertions.Sum(insertion => insertion.Properties.Count));
+        var next = 0;
+        foreach (var (index, properties) in insertions)
+        {
+            for (; next < index; next++)
+            {
+                result.Add(entries[next]);
+            }
+
+            if (index == 0)
+            {
+                // What heads the document stays at its head.
+                var (head, body) = SplitHead(entries[0].GetLeadingTrivia());
+                properties[0] = properties[0].WithLeadingTrivia([.. head, .. properties[0].GetLeadingTrivia()]);
+                result.AddRange(properties);
+                result.Add(entries[0].WithLeadingTrivia(body));
+                next = 1;
+            }
+            else
+            {
+                result.AddRange(properties);
+            }
+        }
+
+        for (; next < entries.Count; next++)
+        {
+            result.Add(entries[next]);
+        }
+
+        return WithEntries(SyntaxFactory.List(result));
     }
 
     /// <summary>Returns this document without the properties with key <paramref name="key"/> in the sections named <paramref name="section"/>.</summary>
@@ -255,7 +383,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// </remarks>
     /// <param name="section">The name of the section, or <see langword="null"/> for the properties before the first section header.</param>
     /// <param name="key">The key of the properties.</param>
-    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How section names and keys are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> and <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
     /// <returns>The document without the properties, or this document when there are none.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     public IniDocumentSyntax RemoveProperties(string? section, string key, StringComparer? comparer = null)
@@ -272,7 +400,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     /// that a blank line separates from the header head the document, or a group of sections, and stay.
     /// </remarks>
     /// <param name="name">The name of the sections.</param>
-    /// <param name="comparer">How names are compared, or <see langword="null"/> for the <see cref="IniParseOptions.NameComparer"/> of <see cref="Options"/>.</param>
+    /// <param name="comparer">How names are compared, or <see langword="null"/> for the <see cref="IniParseOptions.SectionNameComparer"/> of <see cref="Options"/>.</param>
     /// <returns>The document without the sections, or this document when there are none.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public IniDocumentSyntax RemoveSections(string name, StringComparer? comparer = null)
@@ -294,13 +422,17 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     }
 
     /// <summary>Returns this document with the given parts, or itself when nothing changed.</summary>
-    /// <remarks>The new document keeps <see cref="Options"/>.</remarks>
+    /// <remarks>
+    /// The new document keeps <see cref="Options"/>. As with any other edit, an entry that was built without options, or for
+    /// other ones, is written again when these options do not read it back.
+    /// </remarks>
+    /// <exception cref="ArgumentException">One of <paramref name="entries"/> cannot be written so that <see cref="Options"/> read it back.</exception>
     public IniDocumentSyntax Update(SyntaxList<IniEntrySyntax> entries, SyntaxToken endOfFileToken)
     {
         if (entries.Green == Green.GetSlot(0) && endOfFileToken.Node == Green.GetSlot(1))
             return this;
 
-        return SyntaxFactory.IniDocument(entries, endOfFileToken, Options).WithAnnotationsFrom(this);
+        return SyntaxFactory.IniDocument(entries, endOfFileToken, SpecifiedOptions).WithAnnotationsFrom(this);
     }
 
     public IniDocumentSyntax WithEntries(SyntaxList<IniEntrySyntax> entries) => Update(entries, EndOfFileToken);
@@ -389,10 +521,9 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     }
 
     /// <summary>Builds a property the way <paramref name="sibling"/> is written, or as <c>key=value</c> when there is none.</summary>
-    private IniPropertySyntax CreateProperty(SyntaxToken keyToken, string value, IniPropertySyntax? sibling, string indentation)
+    private IniPropertySyntax CreateProperty(SyntaxToken keyToken, string value, IniPropertySyntax? sibling, string indentation, SyntaxTrivia endOfLine, string valueParameterName)
     {
-        var endOfLine = SyntaxFactory.GetEndOfLine(this);
-        var (valueToken, continuations) = SyntaxFactory.ValueLines(value, Options, indentation + "    ", endOfLine, nameof(value));
+        var (valueToken, continuations) = SyntaxFactory.ValueLines(value, Options, indentation + "    ", endOfLine, valueParameterName);
         var separator = SyntaxFactory.Token(SyntaxKind.EqualsToken);
         if (sibling is not null && !sibling.SeparatorToken.IsMissing)
         {
@@ -406,7 +537,7 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
             keyToken = keyToken.WithLeadingTrivia(SyntaxFactory.Whitespace(indentation));
         }
 
-        return SyntaxFactory.IniProperty(keyToken, separator, valueToken, SyntaxFactory.TokenList(continuations));
+        return SyntaxFactory.IniProperty(keyToken, separator, valueToken, SyntaxFactory.TokenList(continuations), SpecifiedOptions);
 
         static SyntaxTriviaList WhitespaceOnly(SyntaxTriviaList trivia)
             => trivia.All(item => item.IsKind(SyntaxKind.WhitespaceTrivia)) ? trivia : SyntaxFactory.TriviaList();
@@ -455,14 +586,6 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
         if (carried is not null)
         {
             endOfFile = endOfFile.WithLeadingTrivia([.. carried, .. SkipBlankLines(endOfFile.LeadingTrivia, carried)]);
-        }
-
-        // A U+FEFF that starts the text is a byte order mark. One that starts a key, now that what was in front of it is
-        // gone, stays part of the key behind a byte order mark. The first token of an entry can be a missing key, whose
-        // separator holds the byte order mark in its trivia: the text that starts the entry is that of its first token with a width.
-        if (kept.Count > 0 && kept[0].ToFullString().StartsWith(ByteOrderMark, StringComparison.Ordinal) && kept[0].DescendantTokens().First(token => token.FullSpan.Length > 0).LeadingTrivia.Count == 0)
-        {
-            kept[0] = kept[0].WithLeadingTrivia([SyntaxFactory.Whitespace(ByteOrderMark)]);
         }
 
         return Update(SyntaxFactory.List(kept), endOfFile);
@@ -577,14 +700,14 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
             }
         }
 
-        /// <summary>Gets the sections and properties by name, as <paramref name="comparer"/> compares names.</summary>
-        /// <remarks>Only the comparer of the document is ever asked for, so the first one asked for is the one kept.</remarks>
-        public NameIndex GetNames(StringComparer comparer)
+        /// <summary>Gets the sections and properties by name, as <paramref name="options"/> compare names.</summary>
+        /// <remarks>Only the options of the document are ever asked for, so the first ones asked for are the ones kept.</remarks>
+        public NameIndex GetNames(IniParseOptions options)
         {
             var names = Volatile.Read(ref _names);
             if (names is null)
             {
-                names = new NameIndex(this, comparer);
+                names = new NameIndex(this, options.SectionNameComparer, options.NameComparer);
                 names = Interlocked.CompareExchange(ref _names, names, comparand: null) ?? names;
             }
 
@@ -593,53 +716,45 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
     }
 
     /// <summary>The section headers and properties of a document by name, so that looking one up does not read them all.</summary>
+    /// <remarks>Sections that share a name are one section, whose properties are in source order.</remarks>
     private sealed class NameIndex
     {
-        private readonly Dictionary<string, List<IniSectionSyntax>> _sections;
+        private readonly Dictionary<string, NamedSection> _sections;
         private readonly Dictionary<string, List<IniPropertySyntax>> _globalProperties;
-        private readonly Dictionary<IniSectionSyntax, Dictionary<string, List<IniPropertySyntax>>> _sectionProperties = new(ReferenceEqualityComparer.Instance);
 
-        public NameIndex(SectionIndex index, StringComparer comparer)
+        public NameIndex(SectionIndex index, StringComparer sectionComparer, StringComparer keyComparer)
         {
-            _sections = new(comparer);
-            foreach (var section in index.Sections)
+            _sections = new(sectionComparer);
+            foreach (var header in index.Sections)
             {
-                _sectionProperties.Add(section, ByKey(index.Properties[section], comparer));
-                if (section.NameToken.IsMissing)
+                if (header.NameToken.IsMissing)
                     continue;
 
-                if (!_sections.TryGetValue(section.Name, out var sections))
+                if (!_sections.TryGetValue(header.Name, out var section))
                 {
-                    sections = [];
-                    _sections.Add(section.Name, sections);
+                    section = new NamedSection([], new(keyComparer));
+                    _sections.Add(header.Name, section);
                 }
 
-                sections.Add(section);
+                section.Headers.Add(header);
+                AddByKey(section.Properties, index.Properties[header]);
             }
 
-            _globalProperties = ByKey(index.GlobalProperties, comparer);
+            _globalProperties = new(keyComparer);
+            AddByKey(_globalProperties, index.GlobalProperties);
         }
 
-        public ReadOnlyCollection<IniSectionSyntax> GetSections(string name) => _sections.TryGetValue(name, out var sections) ? sections.AsReadOnly() : ReadOnlyCollection<IniSectionSyntax>.Empty;
+        public ReadOnlyCollection<IniSectionSyntax> GetSections(string name) => _sections.TryGetValue(name, out var section) ? section.Headers.AsReadOnly() : ReadOnlyCollection<IniSectionSyntax>.Empty;
 
-        public IEnumerable<IniPropertySyntax> GetProperties(string? section, string key)
+        public ReadOnlyCollection<IniPropertySyntax> GetProperties(string? section, string key)
         {
-            if (section is null)
-                return _globalProperties.TryGetValue(key, out var global) ? global.AsReadOnly() : [];
+            var properties = section is null ? _globalProperties : _sections.TryGetValue(section, out var named) ? named.Properties : null;
 
-            if (!_sections.TryGetValue(section, out var headers))
-                return [];
-
-            if (headers.Count == 1)
-                return _sectionProperties[headers[0]].TryGetValue(key, out var properties) ? properties.AsReadOnly() : [];
-
-            // Sections that share a name are one section, in source order.
-            return headers.SelectMany(header => _sectionProperties[header].TryGetValue(key, out var properties) ? properties : []);
+            return properties is not null && properties.TryGetValue(key, out var result) ? result.AsReadOnly() : ReadOnlyCollection<IniPropertySyntax>.Empty;
         }
 
-        private static Dictionary<string, List<IniPropertySyntax>> ByKey(ImmutableArray<IniPropertySyntax> properties, StringComparer comparer)
+        private static void AddByKey(Dictionary<string, List<IniPropertySyntax>> result, ImmutableArray<IniPropertySyntax> properties)
         {
-            var result = new Dictionary<string, List<IniPropertySyntax>>(comparer);
             foreach (var property in properties)
             {
                 if (property.KeyToken.IsMissing)
@@ -653,8 +768,16 @@ public sealed class IniDocumentSyntax : IniSyntaxNode
 
                 list.Add(property);
             }
-
-            return result;
         }
+
+        private readonly record struct NamedSection(List<IniSectionSyntax> Headers, Dictionary<string, List<IniPropertySyntax>> Properties);
+    }
+
+    /// <summary>The properties to add to one section: the one under <paramref name="Header"/>, a new one named <paramref name="NewSectionName"/>, or the global one.</summary>
+    /// <param name="Header">The last header of the section, when the document has it.</param>
+    /// <param name="NewSectionName">The name of the section, when the document does not have it.</param>
+    private sealed record AddedProperties(IniSectionSyntax? Header, SyntaxToken? NewSectionName)
+    {
+        public List<(SyntaxToken Key, string Value)> Properties { get; } = [];
     }
 }

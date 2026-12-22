@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 namespace Meziantou.Framework.Language.Toml;
 
 /// <summary>A key/value pair of a document, with the full key it defines: the header it is under, its own key, and the inline tables it is in.</summary>
@@ -14,11 +15,14 @@ namespace Meziantou.Framework.Language.Toml;
 /// </remarks>
 public sealed class TomlKeyValue
 {
-    internal TomlKeyValue(TomlTableSyntax? table, ImmutableArray<string> names, ImmutableArray<SyntaxToken> parts, TomlPropertySyntax property)
+    private readonly TomlKeyPrefix? _prefix;
+    private ImmutableArray<string> _names;
+    private ImmutableArray<SyntaxToken> _parts;
+
+    internal TomlKeyValue(TomlTableSyntax? table, TomlKeyPrefix? prefix, TomlPropertySyntax property)
     {
         Table = table;
-        Names = names;
-        Parts = parts;
+        _prefix = prefix;
         Property = property;
     }
 
@@ -26,10 +30,32 @@ public sealed class TomlKeyValue
     public TomlTableSyntax? Table { get; }
 
     /// <summary>Gets the name of each part of the full key, with quotes removed and escape sequences resolved.</summary>
-    public ImmutableArray<string> Names { get; }
+    public ImmutableArray<string> Names
+    {
+        get
+        {
+            if (_names.IsDefault)
+            {
+                ImmutableInterlocked.InterlockedInitialize(ref _names, [.. Parts.Select(part => part.ValueText)]);
+            }
+
+            return _names;
+        }
+    }
 
     /// <summary>Gets the token that writes each of <see cref="Names"/>, in the header, the key, or the key of an inline table.</summary>
-    public ImmutableArray<SyntaxToken> Parts { get; }
+    public ImmutableArray<SyntaxToken> Parts
+    {
+        get
+        {
+            if (_parts.IsDefault)
+            {
+                ImmutableInterlocked.InterlockedInitialize(ref _parts, TomlKeyPrefix.GetParts(_prefix, Property.Key));
+            }
+
+            return _parts;
+        }
+    }
 
     /// <summary>Gets the key/value pair, which is in an inline table when the value is.</summary>
     public TomlPropertySyntax Property { get; }

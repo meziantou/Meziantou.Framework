@@ -10,13 +10,13 @@ internal sealed class IniPropertySyntax : IniEntrySyntax
     private readonly GreenNode _valueToken;
     private readonly GreenNode? _continuationTokens;
 
-    public IniPropertySyntax(GreenNode keyToken, GreenNode separatorToken, GreenNode valueToken, GreenNode? continuationTokens)
-        : this(keyToken, separatorToken, valueToken, continuationTokens, diagnostics: null, annotations: null)
+    public IniPropertySyntax(GreenNode keyToken, GreenNode separatorToken, GreenNode valueToken, GreenNode? continuationTokens, IniParseOptions? options)
+        : this(keyToken, separatorToken, valueToken, continuationTokens, options, diagnostics: null, annotations: null)
     {
     }
 
-    private IniPropertySyntax(GreenNode keyToken, GreenNode separatorToken, GreenNode valueToken, GreenNode? continuationTokens, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
-        : base(SyntaxKind.IniProperty, diagnostics, annotations)
+    private IniPropertySyntax(GreenNode keyToken, GreenNode separatorToken, GreenNode valueToken, GreenNode? continuationTokens, IniParseOptions? options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.IniProperty, options, diagnostics, annotations)
     {
         SlotCount = 4;
         AdjustFlagsAndWidth(keyToken);
@@ -38,9 +38,10 @@ internal sealed class IniPropertySyntax : IniEntrySyntax
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new IniPropertySyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new IniPropertySyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], Options, GetDiagnostics(), GetAnnotations());
     internal override bool IsListSlot(int index) => index is 3;
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new IniPropertySyntax(_keyToken, _separatorToken, _valueToken, _continuationTokens, diagnostics, GetAnnotations());
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new IniPropertySyntax(_keyToken, _separatorToken, _valueToken, _continuationTokens, GetDiagnostics(), annotations);
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new IniPropertySyntax(_keyToken, _separatorToken, _valueToken, _continuationTokens, Options, diagnostics, GetAnnotations());
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new IniPropertySyntax(_keyToken, _separatorToken, _valueToken, _continuationTokens, Options, GetDiagnostics(), annotations);
+    internal override IniEntrySyntax WithOptions(IniParseOptions options) => new IniPropertySyntax(_keyToken, _separatorToken, _valueToken, _continuationTokens, options, GetDiagnostics(), GetAnnotations());
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Ini.IniPropertySyntax(this, parent, position);
 }

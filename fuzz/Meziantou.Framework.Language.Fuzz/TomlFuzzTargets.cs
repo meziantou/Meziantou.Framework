@@ -6,7 +6,8 @@ namespace Meziantou.Framework.Language.Fuzz;
 
 /// <summary>
 /// TOML 1.0 and 1.1 documents: the shared invariants, the values of the scalars (which only throw for tokens built by
-/// hand, never for parsed ones), the grouping of the properties under their table, and the key/value pairs and their lookup.
+/// hand, never for parsed ones), the grouping of the properties under their table, and the key/value pairs and their lookup. An
+/// entry inserted, replaced or removed, and a value replaced by one that ends with a comment, read back as the edited tree.
 /// </summary>
 public static class TomlFuzzTargets
 {
@@ -23,7 +24,7 @@ public static class TomlFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetPassingParseSeeds() => KnownIssueSeeds.Exclude("language-toml", GetSeeds());
 
-    /// <summary>Byte 0: bit 0 reads TOML 1.0 instead of 1.1. Byte 1: the nesting limit. Then the document.</summary>
+    /// <summary>Byte 0: bit 0 reads TOML 1.0 instead of 1.1, and the other bits pick the entry and the value to edit. Byte 1: the nesting limit. Then the document.</summary>
     [FuzzTarget("language-toml")]
     [FuzzSeedSource(nameof(GetPassingParseSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -46,6 +47,7 @@ public static class TomlFuzzTargets
         CheckValues(root);
         CheckTables(root);
         CheckKeyValues(root);
+        CheckEdits(tree, flags >> 1);
 
         var walker = new CountingWalker();
         try
@@ -317,6 +319,45 @@ public static class TomlFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Edits an entry and a value of a document that has no mistake, or only text to skip on a line, whose recovery does not
+    /// depend on the lines around it: the edited text reads as the edited tree.
+    /// </summary>
+    private static void CheckEdits(TomlSyntaxTree tree, int choice)
+    {
+        // The diagnostics from TOML0020 depend on the whole document: they change with the entries, and the tree does not
+        if (tree.GetDiagnostics().Any(diagnostic => diagnostic.Id is not ("TOML0004" or "TOML0005" or "TOML0013") && string.CompareOrdinal(diagnostic.Id, "TOML0020") < 0))
+            return;
+
+        var root = tree.GetRoot();
+        var added = SyntaxFactory.TomlProperty("fuzz-key", SyntaxFactory.ParseValue("9 # c"));
+        var index = choice % (root.Entries.Count + 1);
+        CheckEdit(tree, root.AddEntries(added), "Adding an entry");
+        CheckEdit(tree, root.WithEntries(root.Entries.Insert(index, added)), $"Inserting an entry at {index}");
+        if (index < root.Entries.Count)
+        {
+            CheckEdit(tree, root.WithEntries(root.Entries.RemoveAt(index)), $"Removing the entry {index}");
+            CheckEdit(tree, root.ReplaceNode(root.Entries[index], added), $"Replacing the entry {index}");
+        }
+
+        var values = root.DescendantNodes().OfType<TomlValueSyntax>().ToList();
+        if (values.Count > 0)
+        {
+            var value = values[choice % values.Count];
+            CheckEdit(tree, root.ReplaceNode(value, SyntaxFactory.ParseValue("9 # c")), $"Replacing the value {FuzzAssert.Format(value.ToString())}");
+        }
+    }
+
+    private static void CheckEdit(TomlSyntaxTree tree, TomlDocumentSyntax edited, string editText)
+    {
+        var text = edited.ToFullString();
+        var reparsed = TomlSyntaxTree.ParseText(text, tree.Options).GetRoot();
+        FuzzAssert.Equal(Describe(edited), Describe(reparsed), $"{editText} writes a text that does not read as the edited tree: {FuzzAssert.Format(text)}");
+
+        static string Describe(TomlDocumentSyntax document)
+            => string.Join('\n', document.Entries.Where(entry => entry.FullSpan.Length > 0).Select(entry => $"{entry.Kind()} {entry}"));
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(TomlFuzzTargets).Assembly, "toml-test.cases.json");
@@ -338,6 +379,16 @@ public static class TomlFuzzTargets
             }
         }
 
+        yield return FuzzSeed.FromText("edit-array", [2 << 1, 0], "x = [1, 2]\ny = { a = 1, b = 2 }\n");
+        yield return FuzzSeed.FromText("edit-inline-table", [4 << 1, 0], "x = [1, 2]\ny = { a = 1, b = 2 }\n");
+        yield return FuzzSeed.FromText("edit-skipped-text", [1 << 1, 0], "k = 1\n[a] junk = 2\nx = 1\n");
+        yield return FuzzSeed.FromText("edit-skipped-pair", [0, 0], "a = 1 b = 2\n]foo\n");
+        yield return FuzzSeed.FromText("edit-byte-order-mark", [0, 0], "\uFEFFa = 1\r\n# end");
+        yield return FuzzSeed.FromText("edit-byte-order-mark-alone", [0, 0], "\uFEFF\n");
+        yield return FuzzSeed.FromText("skipped-after-unfinished-pair", [0, 0], "inline-t = { nest =\n\n[\\inlist]\n");
+        yield return FuzzSeed.FromText("long-header", [0, 0], $"[{string.Join('.', Enumerable.Repeat("a", 200))}]\n{string.Concat(Enumerable.Range(0, 200).Select(i => FormattableString.Invariant($"b{i}={i}\n")))}");
+        yield return FuzzSeed.FromText("open-brackets", [0, 0], $"x={new string('[', 127)}\n{string.Join('.', Enumerable.Repeat("a", 200))}=1\n");
+        yield return FuzzSeed.FromText("open-brackets-comments", [0, 0], $"x={string.Concat(Enumerable.Repeat("[{a=", 63))}\n{string.Concat(Enumerable.Repeat("#c\n", 200))}");
         yield return FuzzSeed.FromText("depth", [0, 1], "a = [[1], [[2]], { b = { c = [3] } }]\n[t]\nx = { y = [ { z = 1 } ] }\n");
         yield return FuzzSeed.FromText("strings", [0, 0], "\"k\\ty\".'q' = \"a\\u00e9b\\u12\\\"c\u0001d\\x4\\U00110000\\e\\q\"\r\nb = \"\"\"\r\n x\\  \r\n\r\n  y\r\nz\r\"\"\"\"\"\nc = '''\nq\r\nr''''' # c\nd = 'it\u007fs' \ne = \"\U0001F600 tail\\");
         yield return FuzzSeed.FromText("strings-1.0", [1, 0], "a = \"\\e\\x41\"\nb = \"\"\"\\\n  c\\\"\"\"\" \"\"\"\nc = \"unterminated\nd = '''abc");

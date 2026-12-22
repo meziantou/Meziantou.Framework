@@ -12,10 +12,11 @@ public enum IniDialect
     /// and <c>\b</c>, and lines that end with <c>\</c> continuing on the next one.
     /// </summary>
     /// <remarks>
-    /// The dialect decides how comments, quotes, escapes, and keys without a value are read, so
+    /// The dialect decides how comments, quotes, escapes, separators, and keys without a value are read, so
     /// <see cref="IniParseOptions.InlineComments"/>, <see cref="IniParseOptions.AllowQuotedValues"/>,
-    /// <see cref="IniParseOptions.AllowEscapes"/>, <see cref="IniParseOptions.AllowMultilineValues"/>, and
-    /// <see cref="IniParseOptions.AllowKeysWithoutValue"/> do not apply to it.
+    /// <see cref="IniParseOptions.AllowEscapes"/>, <see cref="IniParseOptions.AllowMultilineValues"/>,
+    /// <see cref="IniParseOptions.AllowColonSeparator"/>, and <see cref="IniParseOptions.AllowKeysWithoutValue"/> do not
+    /// apply to it.
     /// </remarks>
     Git,
 }

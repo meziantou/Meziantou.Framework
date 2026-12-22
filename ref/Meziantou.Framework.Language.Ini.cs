@@ -59,6 +59,7 @@ namespace Meziantou.Framework.Language.Ini
 
     public sealed class IniParseOptions : System.IEquatable<Meziantou.Framework.Language.Ini.IniParseOptions>
     {
+        public bool AllowColonSeparator { get => throw null; init { } }
         public bool AllowEscapes { get => throw null; init { } }
         public bool AllowKeysWithoutValue { get => throw null; init { } }
         public bool AllowMultilineValues { get => throw null; init { } }
@@ -69,6 +70,7 @@ namespace Meziantou.Framework.Language.Ini
         public Meziantou.Framework.Language.Ini.IniInlineCommentMode InlineComments { get => throw null; init { } }
         public System.StringComparer NameComparer { get => throw null; init { } }
         public bool ReportDuplicates { get => throw null; init { } }
+        public System.StringComparer SectionNameComparer { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.Language.Ini.IniParseOptions? other) => throw null;
         public override bool Equals(object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -152,6 +154,9 @@ namespace Meziantou.Framework.Language.Ini
         public static Meziantou.Framework.Language.Ini.IniSyntaxTree Create(Meziantou.Framework.Language.Ini.IniDocumentSyntax root, Meziantou.Framework.Language.Ini.IniParseOptions? options, string? path = null) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChange> GetChanges(Meziantou.Framework.Language.Ini.IniSyntaxTree oldTree) => throw null;
         public override System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.Diagnostic> GetDiagnostics() => throw null;
+        public override System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Diagnostic> GetDiagnostics(Meziantou.Framework.Language.SyntaxNode node) => throw null;
+        public override System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Diagnostic> GetDiagnostics(Meziantou.Framework.Language.SyntaxToken token) => throw null;
+        public override System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.Diagnostic> GetDiagnostics(Meziantou.Framework.Language.SyntaxTrivia trivia) => throw null;
         public new Meziantou.Framework.Language.Ini.IniDocumentSyntax GetRoot() => throw null;
         protected override Meziantou.Framework.Language.SyntaxNode GetRootCore() => throw null;
         public override Meziantou.Framework.Language.SourceText GetText() => throw null;

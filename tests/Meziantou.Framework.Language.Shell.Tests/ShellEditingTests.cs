@@ -409,6 +409,7 @@ public sealed class ShellEditingTests
     [InlineData(":label", 0, ":label\r\nc")]
     [InlineData("echo \"a", 0, "echo \"a\r\nc")]
     [InlineData("echo \"a\"", 0, "echo \"a\"&c")]
+    [InlineData("a\r", 0, "a\r&c")]
     [InlineData("if exist x (a)", 0, "if exist x (a)\r\nc")]
     [InlineData("for %%i in (1 2) do (a)", 0, "for %%i in (1 2) do (a)\r\nc")]
     public void InsertingACmdStatementUsesAnAmpersandOrALine(string text, int index, string expected)

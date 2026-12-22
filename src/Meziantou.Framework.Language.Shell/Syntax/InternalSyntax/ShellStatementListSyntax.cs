@@ -29,7 +29,7 @@ internal sealed partial class ShellStatementListSyntax
         return statement =>
         {
             var lastToken = statement?.GetLastTerminal() as GreenToken;
-            if (EndsLine(statement, lastToken))
+            if (EndsLine(statement, lastToken, isCmd))
                 return SyntaxFactory.MissingToken(kind);
 
             return separator is null || TakesTheRestOfTheLine(statement, lastToken) || EndsInRawText(statement, isCmd) ? LineBreak(kind, isCmd) : separator;
@@ -40,13 +40,17 @@ internal sealed partial class ShellStatementListSyntax
     private static GreenToken LineBreak(SyntaxKind kind, bool isCmd)
         => SyntaxFactory.MissingToken(SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, isCmd ? "\r\n" : "\n"), kind);
 
-    private static bool EndsLine(GreenNode? statement, GreenToken? token)
+    private static bool EndsLine(GreenNode? statement, GreenToken? token, bool isCmd)
     {
         if (token is null)
             return false;
 
         // The closing delimiter of a here-document holds its line break
         var text = token.TrailingTrivia is { FullWidth: > 0 } trivia ? trivia.ToFullString() : token.Text;
+
+        // cmd ignores a carriage return, so it does not end a line on its own
+        if (isCmd && text is not [.., '\n'])
+            return false;
 
         // An escaped line break continues the line. The body of a here-document has no such thing after its delimiter
         return text is [.., '\r' or '\n'] && (statement is PosixHereDocumentSyntax || text.AsSpan().TrimEnd("\r\n") is not [.., '\\' or '`' or '^']);
@@ -60,7 +64,7 @@ internal sealed partial class ShellStatementListSyntax
     private static bool EndsInRawText(GreenNode? statement, bool isCmd)
     {
         var text = statement is null ? "" : statement.ToFullString();
-        var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny('\r', '\n') + 1)..];
+        var lastLine = text.AsSpan()[(text.AsSpan().LastIndexOfAny(isCmd ? "\n" : "\r\n") + 1)..];
 
         return isCmd
             ? lastLine.Count('"') % 2 == 1 || lastLine.Contains("^\"", StringComparison.Ordinal)

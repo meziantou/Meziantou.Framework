@@ -3835,6 +3835,33 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void TheValuesOfTheFeaturesThatShareALookupAreNotMixed()
+    {
+        // The lookup of ccmp, liga and salt replaces the glyph of A by one of three alternates.
+        var builder = FontSamples.Boxes();
+        var lookup = CreateLookup(3, subtableCount: 1, [1, 16, 1, 8, 3, FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxA, 1, 1, FontSamples.BoxA]);
+        builder.RawTables["GSUB"] = CreateLayoutTable([0, 1, 2], [("ccmp", [0]), ("liga", [0]), ("salt", [0])], [lookup]);
+        var face = FontTestSupport.Load(builder).Face;
+
+        Assert.Equal([FontSamples.BoxB, FontSamples.BoxB, FontSamples.BoxB], ShapeWith());
+
+        // A feature set for a part of the text, or for none of it, has its own bits in the masks.
+        Assert.Equal([FontSamples.BoxB, FontSamples.BoxB, FontSamples.BoxB], ShapeWith(new ShapingFeature(ShapingFeature.ToTag("ccmp"), 0, 3, 4)));
+        Assert.Equal([FontSamples.BoxB, FontSamples.BoxB, FontSamples.BoxB], ShapeWith(new ShapingFeature(ShapingFeature.ToTag("ccmp"), 0, 1, 2)));
+        Assert.Equal([FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB], ShapeWith(new ShapingFeature(ShapingFeature.ToTag("salt"), 2, 1, 2)));
+        Assert.Equal([FontSamples.BoxC, FontSamples.BoxC, FontSamples.BoxC], ShapeWith(new ShapingFeature("salt", 2), new ShapingFeature(ShapingFeature.ToTag("ccmp"), 1, 1, 2)));
+        Assert.Equal([FontSamples.BoxA, FontSamples.BoxC, FontSamples.BoxA], ShapeWith(new ShapingFeature(ShapingFeature.ToTag("salt"), 2, 1, 2), new ShapingFeature("ccmp", 0), new ShapingFeature("liga", 0)));
+
+        int[] ShapeWith(params ShapingFeature[] features)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, "AAA");
+            TextShaper.Shape(buffer, face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features);
+            return buffer.Info.ToArray().Select(info => info.Glyph).ToArray();
+        }
+    }
+
+    [Fact]
     public void AShapingCacheKeepsALimitedMemory()
     {
         // The settings of a run are kept in its plan: 8 MiB each here.
@@ -3877,6 +3904,28 @@ public sealed class TextShaperTests
         Assert.NotNull(plan.Indic);
         Assert.InRange(plan.Indic.AnswerCount, 2, 64);
         Assert.InRange(plan.Indic.RetainedMemory, 1, plan.RetainedMemory);
+        Assert.InRange(plan.Indic.QueryMemory, 1, IndicShaper.MaxQueryMemory);
+    }
+
+    [Fact]
+    public void TheGlyphsOfAQuestionOfTheIndicModelAreNotKeptWhenTheFontMultipliesThem()
+    {
+        // The font is asked what it does with a consonant and the virama: it replaces the consonant by 20,000 glyphs.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0915] = FontSamples.BoxA;
+        builder.CharacterMap[0x0916] = FontSamples.BoxB;
+        builder.CharacterMap[0x094D] = FontSamples.BoxC;
+        builder.RawTables["GSUB"] = CreateLayoutTable([0], [("blwf", [0])], [MultipleSubstitution(FontSamples.BoxA, 20_000)], scriptTag: "dev2");
+        var face = FontTestSupport.Load(builder).Face;
+        var cache = new ShapingCache();
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "\u0915\u094D\u0916\u094D\u0915");
+        TextShaper.Shape(buffer, face, UnicodeScript.Devanagari, languages: [], isRightToLeft: false, [], cache: cache);
+        var plan = cache.GetPlan(face, UnicodeScript.Devanagari, [], isRightToLeft: false, isVertical: false, []);
+        Assert.NotNull(plan.Indic);
+        Assert.InRange(plan.Indic.AnswerCount, 2, 64);
+        Assert.InRange(plan.Indic.QueryMemory, 0, IndicShaper.MaxQueryMemory);
+        Assert.InRange(cache.GetPlanMemory(face), 1, 64 * 1024);
     }
 
     [Fact]

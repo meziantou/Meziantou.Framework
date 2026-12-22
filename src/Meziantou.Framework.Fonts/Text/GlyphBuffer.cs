@@ -157,6 +157,10 @@ public sealed class GlyphBuffer
         }
     }
 
+    /// <summary>Gets the memory of the storage, which is kept when the glyphs are removed.</summary>
+    internal long RetainedMemory
+        => (((long)_info.Length + _output.Length) * Unsafe.SizeOf<GlyphInfo>()) + ((long)_positionStorage.Length * Unsafe.SizeOf<GlyphPosition>());
+
     /// <summary>Removes every glyph and the context.</summary>
     public void Clear()
     {

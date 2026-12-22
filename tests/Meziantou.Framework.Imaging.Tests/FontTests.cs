@@ -3131,6 +3131,11 @@ public sealed class FontTests
         }
 
         Assert.HasCount(16, FontFileFinder.Find([directory.Path]));
+
+        // The deepest directory that is scanned is a path too: what is below it is found, whatever the order of the paths
+        var deepest = Path.Combine(directory.Path, Path.Combine([.. Enumerable.Repeat("d", 16)]));
+        Assert.HasCount(18, FontFileFinder.Find([directory.Path, deepest]));
+        Assert.HasCount(18, FontFileFinder.Find([deepest, directory.Path]));
     }
 
     [Fact]
@@ -3145,6 +3150,8 @@ public sealed class FontTests
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             Assert.False(font.Covers(new Rune('A')));
+            Assert.False(font.TryCovers(new Rune('A'), out var isCovered));
+            Assert.False(isCovered);
         }
 
         Assert.Null(font.Coverage);
@@ -3155,6 +3162,10 @@ public sealed class FontTests
         File.Move(path + ".moved", path);
         Assert.True(font.Covers(new Rune('A')));
         Assert.True(font.Covers(new Rune('B')));
+        Assert.True(font.TryCovers(new Rune('A'), out var hasGlyph));
+        Assert.True(hasGlyph);
+        Assert.True(font.TryCovers(new Rune(0x4E00), out hasGlyph));
+        Assert.False(hasGlyph);
         Assert.Equal(1, fonts.CoverageCache.ReadCount);
     }
 

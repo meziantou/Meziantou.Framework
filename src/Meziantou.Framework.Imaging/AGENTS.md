@@ -1937,7 +1937,8 @@ thin public types over its `FontFace`.
   the order of the collection), before the fonts that only have its first character. The families of a Han ideograph
   depend on the language of the style (`TextStyle.HanForms`, from its OpenType language tags): anything the fallback
   keeps that depends on that choice is keyed by it. The fallback caches the font of each cluster (per `HanForms`) and
-  of each face, so a layout loads each font once and adjacent clusters share a font (one item).
+  of each face, so a layout loads each font once and adjacent clusters share a font (one item). A result found while the
+  file of a face could not be read (`SystemFontDescriptor.TryCovers`, or its loading) is kept for a second only.
   Tests use `SystemFontCollection.Create` on a temporary directory (`TemporaryFontDirectory`) and fonts whose advance
   says which one was chosen; only the smoke test in `FontTests` uses `Default`.
 - **The steps of a paragraph**: levels, items (one level, script, font and shaping style each), shaping, lines, display

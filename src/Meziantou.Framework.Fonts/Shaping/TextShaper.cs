@@ -389,7 +389,7 @@ public static class TextShaper
 
             for (; next < lookups.Count && lookups[next].Stage <= stage; next++)
             {
-                applier.ApplyLookup(lookups[next].Index, lookups[next].Mask, lookups[next].Flags);
+                applier.ApplyLookup(lookups[next].Index, lookups[next].Mask, lookups[next].Flags, lookups[next].FirstBits);
                 isStretchingStage |= lookups[next].Flags.HasFlag(ShaperFeatureFlags.Stretching);
             }
 
@@ -641,7 +641,7 @@ public static class TextShaper
     {
         // The memory of a plan without lookups, and of a lookup.
         private const int PlanSize = 1024;
-        private const int PlannedLookupSize = 16;
+        private const int PlannedLookupSize = 20;
 
         public UnicodeScript Script { get; init; }
 
@@ -1618,7 +1618,12 @@ public static class TextShaper
         {
             if (unique > 0 && lookups[unique - 1].Stage == lookups[i].Stage && lookups[unique - 1].Index == lookups[i].Index)
             {
-                lookups[unique - 1] = lookups[unique - 1] with { Mask = lookups[unique - 1].Mask | lookups[i].Mask, Flags = lookups[unique - 1].Flags | lookups[i].Flags };
+                lookups[unique - 1] = lookups[unique - 1] with
+                {
+                    Mask = lookups[unique - 1].Mask | lookups[i].Mask,
+                    FirstBits = lookups[unique - 1].FirstBits | lookups[i].FirstBits,
+                    Flags = lookups[unique - 1].Flags | lookups[i].Flags,
+                };
             }
             else
             {
@@ -1746,7 +1751,7 @@ public static class TextShaper
             var lookup = FontBinary.UInt16(indexes, i);
             if (lookup < lookupCount)
             {
-                lookups.Add(new PlannedLookup(stage, lookup, mask, flags));
+                lookups.Add(new PlannedLookup(stage, lookup, mask, FirstBits: mask & (0 - mask), flags));
             }
         }
     }
@@ -1837,8 +1842,14 @@ public static class TextShaper
         }
     }
 
+    /// <summary>A lookup to apply.</summary>
+    /// <param name="Stage">The stage of the shaping that applies the lookup.</param>
+    /// <param name="Index">The index of the lookup in the lookup list.</param>
+    /// <param name="Mask">The bits of the mask of a glyph that hold the values of the features of the lookup.</param>
+    /// <param name="FirstBits">The first bit of the value of each of these features.</param>
+    /// <param name="Flags">How the features of the lookup are applied.</param>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct PlannedLookup(int Stage, int Index, uint Mask, ShaperFeatureFlags Flags);
+    internal readonly record struct PlannedLookup(int Stage, int Index, uint Mask, uint FirstBits, ShaperFeatureFlags Flags);
 
     /// <summary>
     /// The features the caller sets, and where the mask of a glyph holds the value of each one. A feature that is on

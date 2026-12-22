@@ -208,7 +208,7 @@ public sealed class ShapingCache
         public List<TextShaper.Plan> Plans { get; } = [];
 
         /// <summary>Gets the advances of the glyphs of a face that computes them from the outlines.</summary>
-        public Dictionary<int, int> Advances { get; } = [];
+        public Dictionary<int, int> Advances { get; } = new(RandomizedEqualityComparer<int>.Instance);
 
         /// <summary>Gets or sets when the face was last used, as a number that increases.</summary>
         public long LastUse { get; set; }

@@ -155,7 +155,7 @@ internal static class SystemFontScanner
     {
         var offsets = ReadCollectionOffsets(source, header, out var count);
         var faces = new SystemFontDescriptor[count];
-        var facesByDirectory = new Dictionary<uint, SystemFontDescriptor>();
+        var facesByDirectory = new Dictionary<uint, SystemFontDescriptor>(RandomizedEqualityComparer<uint>.Instance);
         var facesByTables = new Dictionary<FaceTables, SystemFontDescriptor>();
         for (var i = 0; i < count; i++)
         {

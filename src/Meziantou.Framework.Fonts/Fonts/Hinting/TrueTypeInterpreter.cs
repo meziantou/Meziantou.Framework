@@ -1309,11 +1309,17 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         if (c == 0)
             return Int128.Sign(a) * Int128.Sign(b) >= 0 ? int.MaxValue : int.MinValue;
 
+        return Saturate(MultiplyDivideWide(a, b, c));
+    }
+
+    /// <summary>Gets <c>a * b / c</c>, rounded as <see cref="MultiplyDivide(Int128, Int128, Int128)"/> does, without a limit on the result. The divisor is not 0.</summary>
+    private static Int128 MultiplyDivideWide(Int128 a, Int128 b, Int128 c)
+    {
         var negative = Int128.IsNegative(a) ^ Int128.IsNegative(b) ^ Int128.IsNegative(c);
         var product = Int128.Abs(a) * Int128.Abs(b);
         var divisor = Int128.Abs(c);
         var result = (product + (divisor / 2)) / divisor;
-        return Saturate(negative ? -result : result);
+        return negative ? -result : result;
     }
 
     /// <summary>Multiplies by a 16.16 fixed-point number, rounded to the nearest integer, halves away from zero.</summary>
@@ -1681,15 +1687,16 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         var dy = (long)pb0.Y - pa0.Y;
 
         // Each product is rounded to 26.6, as in FreeType: the place of the intersection of two short lines depends on it.
-        var discriminant = (long)MultiplyDivide(dax, -dby, 64) + MultiplyDivide(day, dbx, 64);
-        var dotProduct = (long)MultiplyDivide(dax, dbx, 64) + MultiplyDivide(day, dby, 64);
+        // The products of long lines do not fit in an int.
+        var discriminant = MultiplyDivideWide(dax, -dby, 64) + MultiplyDivideWide(day, dbx, 64);
+        var dotProduct = MultiplyDivideWide(dax, dbx, 64) + MultiplyDivideWide(day, dby, 64);
 
         // Lines too close to parallel meet at the middle of the four points.
-        if (Math.Abs(discriminant) * 19 > Math.Abs(dotProduct))
+        if (Int128.Abs(discriminant) * 19 > Int128.Abs(dotProduct))
         {
-            var value = (long)MultiplyDivide(dx, -dby, 64) + MultiplyDivide(dy, dbx, 64);
-            point.X = Saturate(pa0.X + (long)MultiplyDivide(value, dax, discriminant));
-            point.Y = Saturate(pa0.Y + (long)MultiplyDivide(value, day, discriminant));
+            var value = MultiplyDivideWide(dx, -dby, 64) + MultiplyDivideWide(dy, dbx, 64);
+            point.X = Saturate(pa0.X + MultiplyDivideWide(value, dax, discriminant));
+            point.Y = Saturate(pa0.Y + MultiplyDivideWide(value, day, discriminant));
         }
         else
         {

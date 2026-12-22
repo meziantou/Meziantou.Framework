@@ -53,10 +53,12 @@ internal sealed partial class LayoutApplier
     // The run is a vertical line: a value record gives its vertical advance, and not its horizontal one
     private bool _isVertical;
 
-    // The lookup being applied: its flag, its mark filtering set, and the value of the feature that enables it.
+    // The lookup being applied: its flag, its mark filtering set, the bits of the values of the features that enable it,
+    // and the first bit of each of these values.
     private int _flag;
     private int _markSet;
     private uint _mask;
+    private uint _firstBits;
     private ShaperFeatureFlags _featureFlags;
     private int _syllable;
 
@@ -193,7 +195,8 @@ internal sealed partial class LayoutApplier
     /// where they are not zero.
     /// </param>
     /// <param name="flags">How the feature of the lookup treats the zero width joiners.</param>
-    public void ApplyLookup(int index, uint mask, ShaperFeatureFlags flags = ShaperFeatureFlags.None)
+    /// <param name="firstBits">The first bit of the value of each feature of the lookup, when it has several; 0 when the mask holds one value.</param>
+    public void ApplyLookup(int index, uint mask, ShaperFeatureFlags flags = ShaperFeatureFlags.None, uint firstBits = 0)
     {
         _featureFlags = flags;
         ResetSearches();
@@ -202,6 +205,7 @@ internal sealed partial class LayoutApplier
         _flag = lookup.Flag;
         _markSet = lookup.MarkFilteringSet;
         _mask = mask;
+        _firstBits = firstBits != 0 ? firstBits : mask & (0 - mask);
         _syllable = -1;
         if (lookup.SubtableCount == 0)
             return;
@@ -354,6 +358,7 @@ internal sealed partial class LayoutApplier
         _flag = 0;
         _markSet = 0;
         _mask = uint.MaxValue;
+        _firstBits = 1;
         _syllable = -1;
         _featureFlags = ShaperFeatureFlags.None;
         _nesting = 0;

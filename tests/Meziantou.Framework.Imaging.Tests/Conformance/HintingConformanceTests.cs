@@ -162,6 +162,9 @@ public sealed class HintingConformanceTests
         // ISECT of two pairs of sides.
         { "ISECT of the sides of the glyph", 1, 13, "01b408070603020fb400080702010f", "", "", "576: 1002,529 44,593 342,573 343,305 518,292 533,81 250,69 176,24 343,126" },
         { "ISECT of short sides", 1, 13, "01b401080706070fb403070608070f", "", "", "576: 31,9 194,35 342,573 194,35 518,292 533,81 250,69 176,24 175,23" },
+        // Twilight points: the lines from (0, 0) to (8192 px, 0) and from (0, 4096 px) to (8192 px, -4096 px) meet at (4096 px, 0),
+        // and SCFS moves the point 1 to 1/256 of it.
+        { "ISECT of long lines", 1, 13, "01b00016b001b9400008006348b003b940000800634800b002b9400004006348b003b940000400636548b404000102030f01b001b00446b8400062b0011648", "", "", "576: 31,9 1024,593 342,573 343,305 518,292 533,81 250,69 176,24 175,23" },
         // Freedom vector of 60 degrees; SHPIX of the point 1 by -33.
         { "SHPIX rounds halves away from zero", 1, 13, "01b92001376e0bb001b8ffdf38", "", "", "576: 31,9 27,564 342,573 343,305 518,292 533,81 250,69 176,24 175,23" },
         // SCFS of some points; IUP along each axis.

@@ -1901,6 +1901,44 @@ public sealed class TextLayoutTests
         Assert.Equal(1, fallback.CachedClusterCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheInstalledFontFoundWhileAFileCannotBeReadIsLookedForAgain(bool isCoverageRead)
+    {
+        using var directory = new TemporaryFontDirectory();
+        var preferred = directory.Write("preferred.ttf", CreateCoveringFont("Preferred Symbols", advance: 640, characters: [0x2605]));
+        directory.Write("symbols.ttf", CreateCoveringFont("Bbb Symbols", advance: 640, characters: [0x2605]));
+        var fonts = SystemFontCollection.Create([directory.Path]);
+        var fallback = Create();
+        var patient = Create();
+        fallback.RetryDelay = 0;
+        patient.RetryDelay = long.MaxValue / 2;
+        if (isCoverageRead)
+        {
+            // The character map is known: only the loading of the font fails
+            Assert.True(fonts.Match("Preferred Symbols", 400, isItalic: false)!.Covers(new Rune(0x2605)));
+        }
+
+        using (new FileStream(preferred, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal("Bbb Symbols", Find(fallback));
+            Assert.Equal("Bbb Symbols", Find(patient));
+        }
+
+        Assert.Equal("Preferred Symbols", Find(fallback));
+        Assert.Equal("Bbb Symbols", Find(patient));
+
+        // The font is final once every file was read
+        File.Delete(preferred);
+        Assert.Equal("Preferred Symbols", Find(fallback));
+        Assert.Equal(1, fallback.CachedClusterCount);
+
+        InstalledFontFallback Create() => new FontStack(Boxes).WithInstalledFallback(fonts, new InstalledFontFallbackOptions { PreferredFamilies = ["Preferred Symbols"] }).InstalledFallback!;
+
+        static string? Find(InstalledFontFallback fallback) => fallback.Find("\u2605", isEmoji: false, HanForms.Simplified, out _)?.FamilyName;
+    }
+
     [Fact]
     public void ACharacterNoFontOfTheStackHasIsLookedForAmongTheInstalledFonts()
     {

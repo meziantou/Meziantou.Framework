@@ -139,6 +139,12 @@ internal sealed class IndicShaper
     // The memory of an answer: its key and its entry in the dictionary.
     private const int AnswerSize = 40;
 
+    /// <summary>
+    /// The memory of the glyphs of a question that is kept for the next one. A question has three glyphs, but a lookup of
+    /// the font can replace one by tens of thousands.
+    /// </summary>
+    internal const int MaxQueryMemory = 16 * 1024;
+
     private readonly FontFace _face;
     private readonly UnicodeScript _script;
     private readonly int _firstBit;
@@ -206,8 +212,11 @@ internal sealed class IndicShaper
     /// <summary>Gets the number of answers of the font kept.</summary>
     internal int AnswerCount => _answers.Count;
 
-    /// <summary>Gets an estimate of the memory the answers of the font take.</summary>
-    internal long RetainedMemory => (long)_answers.Capacity * AnswerSize;
+    /// <summary>Gets the memory of the glyphs of the questions.</summary>
+    internal long QueryMemory => _queryBuffer?.RetainedMemory ?? 0;
+
+    /// <summary>Gets an estimate of the memory the answers of the font and the glyphs of the questions take.</summary>
+    internal long RetainedMemory => ((long)_answers.Capacity * AnswerSize) + QueryMemory;
 
     private enum RephMode
     {
@@ -486,6 +495,12 @@ internal sealed class IndicShaper
                 answer = true;
                 break;
             }
+        }
+
+        if (QueryMemory > MaxQueryMemory)
+        {
+            _queryBuffer = null;
+            _query = null;
         }
 
         if (_answers.Count >= MaxAnswers)

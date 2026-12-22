@@ -41,7 +41,7 @@ Console.WriteLine($"U+1F600: {emojiFont?.FamilyName ?? "no installed font"}");
 ```
 <!-- endref -->
 
-The characters of a face are read from its file the first time [Covers](cref:Meziantou.Framework.Fonts.SystemFontDescriptor.Covers) asks for one, and kept with the collection within a bounded amount of memory: scanning the fonts reads none of them. While the file cannot be read, for example because another process locks it, the face covers no character, and the next call reads the file again.
+The characters of a face are read from its file the first time [Covers](cref:Meziantou.Framework.Fonts.SystemFontDescriptor.Covers) asks for one, and kept with the collection within a bounded amount of memory: scanning the fonts reads none of them. While the file cannot be read, for example because another process locks it, the face covers no character, and the next call reads the file again. When you keep the answers, call [TryCovers](cref:Meziantou.Framework.Fonts.SystemFontDescriptor.TryCovers) instead: it returns `false` when the file cannot be read, so that you ask again later.
 
 ## Use the fonts of a directory
 

@@ -169,7 +169,7 @@ A [ShapingFeature](cref:Meziantou.Framework.Fonts.ShapingFeature) turns a featur
 
 Outside of the range, a feature has the value it has when it is not set: the default features and the ones of the shaping model of the script stay on, and the others stay off.
 
-The values are limited to 255: a larger value is 255. The glyphs have a limited room for the features that differ along a run or select an alternate: 27 bits, or 20 in the scripts whose letters join or form syllables. A value of 1 takes one bit, and a value of 255 takes eight. A feature that does not fit, in the order they are given, is applied as if it was not set. The features that are on or off for the whole run take no room.
+The values are limited to 255: a larger value is 255. When several features of a font share a lookup of alternates, the largest value of these features at a glyph selects the alternate. The glyphs have a limited room for the features that differ along a run or select an alternate: 27 bits, or 20 in the scripts whose letters join or form syllables. A value of 1 takes one bit, and a value of 255 takes eight. A feature that does not fit, in the order they are given, is applied as if it was not set. The features that are on or off for the whole run take no room.
 
 ## Fonts of Apple systems
 

@@ -123,7 +123,7 @@ internal sealed partial class LayoutApplier
             return false;
 
         // The value of the feature at the glyph counts the alternates from 1.
-        var value = (int)((info.Mask & _mask) >> BitOperations.TrailingZeroCount(_mask));
+        var value = GetFeatureValue(info.Mask);
         var alternatesOffset = FontBinary.UInt16(data, subtable + 6 + (coverage * 2));
         var alternates = subtable + alternatesOffset;
         if (alternatesOffset == 0 || value < 1 || value > FontBinary.UInt16(data, alternates))
@@ -133,6 +133,27 @@ internal sealed partial class LayoutApplier
         OnGlyphsChanged(index, index);
         index++;
         return true;
+    }
+
+    /// <summary>
+    /// Gets the value of the feature of the lookup at a glyph. The features that share a lookup each have their value in
+    /// the mask, in bits that follow the ones of the other features or not: the greatest value is the one of the lookup.
+    /// </summary>
+    private int GetFeatureValue(uint mask)
+    {
+        mask &= _mask;
+        var value = 0u;
+        var firstBits = _firstBits;
+        while (firstBits != 0)
+        {
+            // The bits of the value end before the first bit of the next one.
+            var firstBit = firstBits & (0 - firstBits);
+            firstBits ^= firstBit;
+            var end = firstBits & (0 - firstBits);
+            value = Math.Max(value, (mask & (end - firstBit)) / firstBit);
+        }
+
+        return (int)value;
     }
 
     /// <summary>Type 4: a sequence of glyphs becomes one glyph.</summary>

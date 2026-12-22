@@ -1088,6 +1088,7 @@ namespace Meziantou.Framework.Fonts
         public int WidthClass { get => throw null; }
         public bool Covers(System.Text.Rune character) => throw null;
         public override string ToString() => throw null;
+        public bool TryCovers(System.Text.Rune character, out bool isCovered) => throw null;
     }
 
     public static class TextShaper

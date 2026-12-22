@@ -142,7 +142,21 @@ public sealed class SystemFontDescriptor
     /// kept within a bounded amount of memory: when it is reached, the ones that were read first are dropped, and read
     /// again when they are needed. Scanning the fonts reads no character map.
     /// </remarks>
-    public bool Covers(Rune character) => CoverageCache.Get(this).Contains(character.Value);
+    public bool Covers(Rune character) => TryCovers(character, out var isCovered) && isCovered;
+
+    /// <summary>
+    /// Determines whether the face has a glyph for a character, as <see cref="Covers(Rune)"/> does, and whether the answer
+    /// can be kept: it can change when the file cannot be read now.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="isCovered"><see langword="true"/> when the face has a glyph for the character.</param>
+    /// <returns><see langword="false"/> when the file cannot be read, for example because another process locks it.</returns>
+    public bool TryCovers(Rune character, out bool isCovered)
+    {
+        var coverage = CoverageCache.Get(this);
+        isCovered = coverage?.Contains(character.Value) is true;
+        return coverage is not null;
+    }
 
     /// <summary>Gets the descriptor of another face of the file that has the same tables.</summary>
     internal SystemFontDescriptor WithFaceIndex(int faceIndex) => faceIndex == FaceIndex ? this : new SystemFontDescriptor(this, faceIndex);

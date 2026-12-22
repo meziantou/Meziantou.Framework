@@ -63,7 +63,7 @@ internal static class FallbackMarkPositioner
 
         // The outline of a glyph is decoded once for the run, whatever the number of times the text has it, and all of
         // them share one budget.
-        var boxes = new Dictionary<int, GlyphBox>();
+        var boxes = new Dictionary<int, GlyphBox>(RandomizedEqualityComparer<int>.Instance);
         var budget = new GlyphBudget(face.Data.Limits);
         try
         {

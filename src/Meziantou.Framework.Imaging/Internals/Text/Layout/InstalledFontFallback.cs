@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Typography;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -35,6 +36,10 @@ internal sealed class InstalledFontFallback
     // as it is, is looked for each time instead of being kept as long as the stack.
     internal const int MaxCachedClusterLength = 32;
 
+    // A result that a file that could not be read may change is kept for a second only: long enough for a text not to try to
+    // read the file for each of its clusters.
+    private const long DefaultRetryDelay = 1000;
+
     private readonly SystemFontCollection _fonts;
     private readonly InstalledFontFallbackOptions _options;
     private readonly int _weight;
@@ -55,6 +60,9 @@ internal sealed class InstalledFontFallback
 
     public SystemFontCollection Fonts => _fonts;
 
+    /// <summary>Gets or sets how long a result that depends on a file that could not be read is kept, in milliseconds.</summary>
+    internal long RetryDelay { get; set; } = DefaultRetryDelay;
+
     /// <summary>Finds the font of a cluster.</summary>
     /// <param name="cluster">The grapheme cluster.</param>
     /// <param name="isEmoji">Whether the cluster is presented as an emoji.</param>
@@ -66,14 +74,20 @@ internal sealed class InstalledFontFallback
         var clusters = _clusters[(int)hanForms];
         lock (_lock)
         {
-            if (clusters.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cluster, out var cached))
+            if (clusters.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cluster, out var cached) && (cached.RetryTime is not { } retryTime || Environment.TickCount64 < retryTime))
             {
                 withFirst = cached.WithFirst;
                 return cached.Font;
             }
         }
 
-        var result = Search(cluster, isEmoji, hanForms);
+        var hasUnreadableFile = false;
+        var result = Search(cluster, isEmoji, hanForms, ref hasUnreadableFile);
+        if (hasUnreadableFile)
+        {
+            result = result with { RetryTime = Environment.TickCount64 + RetryDelay };
+        }
+
         if (cluster.Length > MaxCachedClusterLength)
         {
             withFirst = result.WithFirst;
@@ -87,7 +101,7 @@ internal sealed class InstalledFontFallback
                 clusters.Clear();
             }
 
-            clusters.TryAdd(cluster.ToString(), result);
+            clusters[cluster.ToString()] = result;
         }
 
         withFirst = result.WithFirst;
@@ -117,7 +131,12 @@ internal sealed class InstalledFontFallback
         return caches;
     }
 
-    private Result Search(ReadOnlySpan<char> cluster, bool isEmoji, HanForms hanForms)
+    /// <summary>Looks for the font of a cluster among the installed fonts.</summary>
+    /// <param name="cluster">The cluster.</param>
+    /// <param name="isEmoji">Whether the cluster is presented as an emoji.</param>
+    /// <param name="hanForms">The forms of the Han ideographs of the language of the cluster.</param>
+    /// <param name="hasUnreadableFile">Set when a face was passed over because its file cannot be read now: the result can change.</param>
+    private Result Search(ReadOnlySpan<char> cluster, bool isEmoji, HanForms hanForms, ref bool hasUnreadableFile)
     {
         if (!TryGetFirstCharacter(cluster, out var first))
             return default;
@@ -126,13 +145,13 @@ internal sealed class InstalledFontFallback
         Font? withFirst = null;
         foreach (var family in _options.PreferredFamilies)
         {
-            if (TryFamily(family, cluster, first, tried, ref withFirst) is { } font)
+            if (TryFamily(family, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } font)
                 return new Result(font, null);
         }
 
         foreach (var family in InstalledFontFallbackFamilies.Get(first, isEmoji, hanForms))
         {
-            if (TryFamily(family, cluster, first, tried, ref withFirst) is { } font)
+            if (TryFamily(family, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } font)
                 return new Result(font, null);
         }
 
@@ -150,7 +169,7 @@ internal sealed class InstalledFontFallback
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var face in _fonts.Fonts)
         {
-            if (face.FamilyName.Length == 0 || seen.Contains(face.FamilyName) || !face.Covers(first))
+            if (face.FamilyName.Length == 0 || seen.Contains(face.FamilyName) || !Covers(face, first, ref hasUnreadableFile))
                 continue;
 
             seen.Add(face.FamilyName);
@@ -161,7 +180,7 @@ internal sealed class InstalledFontFallback
         {
             foreach (var (family, face) in families)
             {
-                if (HasStyle(face) == hasStyle && TryFamily(family, cluster, first, tried, ref withFirst) is { } font)
+                if (HasStyle(face) == hasStyle && TryFamily(family, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } font)
                     return new Result(font, null);
             }
         }
@@ -169,7 +188,7 @@ internal sealed class InstalledFontFallback
         // Faces without a family name, which no family gives.
         foreach (var face in _fonts.Fonts)
         {
-            if (face.FamilyName.Length == 0 && TryFace(face, cluster, first, tried, ref withFirst) is { } font)
+            if (face.FamilyName.Length == 0 && TryFace(face, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } font)
                 return new Result(font, null);
         }
 
@@ -177,26 +196,26 @@ internal sealed class InstalledFontFallback
     }
 
     /// <summary>Tries the face of a family closest to the style of the primary font, then its other faces that have the character.</summary>
-    private Font? TryFamily(string family, ReadOnlySpan<char> cluster, Rune first, HashSet<SystemFontDescriptor> tried, ref Font? withFirst)
+    private Font? TryFamily(string family, ReadOnlySpan<char> cluster, Rune first, HashSet<SystemFontDescriptor> tried, ref Font? withFirst, ref bool hasUnreadableFile)
     {
         if (_fonts.Match(family, _weight, _isItalic) is not { } closest)
             return null;
 
-        if (TryFace(closest, cluster, first, tried, ref withFirst) is { } font)
+        if (TryFace(closest, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } font)
             return font;
 
         foreach (var face in _fonts.GetFamily(family))
         {
-            if (TryFace(face, cluster, first, tried, ref withFirst) is { } other)
+            if (TryFace(face, cluster, first, tried, ref withFirst, ref hasUnreadableFile) is { } other)
                 return other;
         }
 
         return null;
     }
 
-    private Font? TryFace(SystemFontDescriptor face, ReadOnlySpan<char> cluster, Rune first, HashSet<SystemFontDescriptor> tried, ref Font? withFirst)
+    private Font? TryFace(SystemFontDescriptor face, ReadOnlySpan<char> cluster, Rune first, HashSet<SystemFontDescriptor> tried, ref Font? withFirst, ref bool hasUnreadableFile)
     {
-        if (!tried.Add(face) || !face.Covers(first) || Load(face) is not { } font)
+        if (!tried.Add(face) || !Covers(face, first, ref hasUnreadableFile) || Load(face, ref hasUnreadableFile) is not { } font)
             return null;
 
         if (TextLayoutEngine.HasCluster(font.Face, cluster, out var hasFirst))
@@ -212,9 +231,9 @@ internal sealed class InstalledFontFallback
 
     /// <summary>
     /// Loads a face at the style of the primary font, once: a file that cannot be loaded is skipped. A file that cannot be
-    /// read (it is locked) may be readable later: it is tried again for the next cluster.
+    /// read (it is locked) may be readable later: it is not remembered.
     /// </summary>
-    private Font? Load(SystemFontDescriptor face)
+    private Font? Load(SystemFontDescriptor face, ref bool hasUnreadableFile)
     {
         lock (_lock)
         {
@@ -233,6 +252,7 @@ internal sealed class InstalledFontFallback
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
+            hasUnreadableFile = true;
             return null;
         }
 
@@ -241,6 +261,16 @@ internal sealed class InstalledFontFallback
         {
             return _loaded.TryAdd(face, font) ? font : _loaded[face];
         }
+    }
+
+    private static bool Covers(SystemFontDescriptor face, Rune character, ref bool hasUnreadableFile)
+    {
+        if (!face.TryCovers(character, out var isCovered))
+        {
+            hasUnreadableFile = true;
+        }
+
+        return isCovered;
     }
 
     /// <summary>Determines whether a face has the weight and the italic of the primary font.</summary>
@@ -282,5 +312,12 @@ internal sealed class InstalledFontFallback
         return false;
     }
 
-    private readonly record struct Result(Font? Font, Font? WithFirst);
+    /// <param name="Font">A font that has the whole cluster.</param>
+    /// <param name="WithFirst">A font that has its first character that needs a glyph.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Result(Font? Font, Font? WithFirst)
+    {
+        /// <summary>Gets when the cluster is looked for again (<see cref="Environment.TickCount64"/>), or <see langword="null"/> when the result is final.</summary>
+        public long? RetryTime { get; init; }
+    }
 }

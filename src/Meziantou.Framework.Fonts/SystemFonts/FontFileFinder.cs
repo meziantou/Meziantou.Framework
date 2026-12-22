@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Fonts;
 /// <para>
 /// The links to directories (symbolic links, and the junctions of Windows) and to files are followed. A link can lead to a
 /// directory that is found by another path, or to one that contains the link: a directory is identified by its path
-/// without links, and listed once.
+/// without links, and its files are found once.
 /// </para>
 /// <para>
 /// The links are followed after everything else, in the order of their paths: a file that is in a directory and behind a
@@ -30,9 +30,11 @@ internal sealed class FontFileFinder
 
     private readonly List<string> _files = [];
 
-    // The paths without links of the files and of the directories that were found
+    // The paths without links of the files and of the directories that were found, with the depth of the directories. A
+    // directory found again at a smaller depth (it is one of the paths, or a link leads to it) is listed again: what it has
+    // too deep below the first place is found from the second one.
     private readonly HashSet<string> _realFiles = new(SystemFontScanner.PathComparer);
-    private readonly HashSet<string> _realDirectories = new(SystemFontScanner.PathComparer);
+    private readonly Dictionary<string, int> _realDirectories = new(SystemFontScanner.PathComparer);
 
     // The path without links of each path that was resolved, with the comparer of the operating system for the names
     private readonly Dictionary<string, string> _realPaths = new(StringComparer.Ordinal);
@@ -125,8 +127,10 @@ internal sealed class FontFileFinder
         pending.Push((path, GetRealPath(path), depth));
         while (pending.TryPop(out var directory))
         {
-            if (!_realDirectories.Add(directory.RealPath))
+            if (_realDirectories.TryGetValue(directory.RealPath, out var knownDepth) && knownDepth <= directory.Depth)
                 continue;
+
+            _realDirectories[directory.RealPath] = directory.Depth;
 
             try
             {

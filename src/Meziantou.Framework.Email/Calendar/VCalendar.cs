@@ -32,6 +32,9 @@ public sealed class VCalendar : CalendarComponent
     private const long MaxSize = 64 * 1024 * 1024;
     private const int MaxDepth = 32;
 
+    private readonly ComponentIndex<VTimeZone> _timeZones;
+    private readonly ComponentIndex<VEvent> _modifiedOccurrences;
+
     /// <summary>Creates a calendar with the properties <c>VERSION:2.0</c> and <c>PRODID</c>.</summary>
     public VCalendar()
         : this(addDefaults: true)
@@ -42,6 +45,8 @@ public sealed class VCalendar : CalendarComponent
         : base("VCALENDAR")
     {
         Calendar = this;
+        _timeZones = new(ComponentList, ["TZID"], timeZone => timeZone.Id);
+        _modifiedOccurrences = new(ComponentList, ["UID", "RECURRENCE-ID"], ev => ev.RecurrenceId is null ? null : ev.Uid);
         if (addDefaults)
         {
             Properties.Add(new ContentLine("VERSION", "2.0"));
@@ -75,7 +80,10 @@ public sealed class VCalendar : CalendarComponent
     /// <summary>Returns the definition of a time zone.</summary>
     /// <param name="id">The identifier of the time zone (<c>TZID</c>).</param>
     /// <returns>The time zone, or <see langword="null"/> when the calendar does not define it.</returns>
-    public VTimeZone? FindTimeZone(string id) => TimeZones.FirstOrDefault(timeZone => string.Equals(timeZone.Id, id, StringComparison.Ordinal));
+    public VTimeZone? FindTimeZone(string id) => _timeZones.FindFirst(id);
+
+    /// <summary>Returns the events that replace an occurrence of a recurring event: the ones with its <c>UID</c> and a <c>RECURRENCE-ID</c>.</summary>
+    internal IReadOnlyList<VEvent> FindModifiedOccurrences(string uid) => _modifiedOccurrences.Find(uid);
 
     /// <summary>Adds a component, such as an event.</summary>
     /// <typeparam name="T">The type of the component.</typeparam>
@@ -90,9 +98,10 @@ public sealed class VCalendar : CalendarComponent
         return component;
     }
 
-    /// <summary>Adds an appointment of Outlook: an event, with its recurrence rule, the dates of its deleted occurrences (<c>EXDATE</c>), and an event per modified occurrence (<c>RECURRENCE-ID</c>). The times are in UTC.</summary>
+    /// <summary>Adds an appointment of Outlook: an event, with its recurrence rule, the dates of its deleted occurrences (<c>EXDATE</c>), and an event per modified occurrence (<c>RECURRENCE-ID</c>). The times are in UTC, except the ones of a recurring appointment: they are in its time zone, whose definition (<c>VTIMEZONE</c>) is added to the calendar.</summary>
     /// <param name="appointment">The appointment.</param>
     /// <returns>The event of the appointment.</returns>
+    /// <exception cref="InvalidEmailDataException">The recurrence of the appointment is malformed. The calendar is not modified.</exception>
     public VEvent AddAppointment(MapiAppointment appointment)
     {
         ArgumentNullException.ThrowIfNull(appointment);
@@ -107,6 +116,7 @@ public sealed class VCalendar : CalendarComponent
     /// </summary>
     /// <param name="message">The meeting message.</param>
     /// <returns>The event of the meeting.</returns>
+    /// <exception cref="InvalidEmailDataException">The recurrence of the meeting is malformed. The calendar is not modified.</exception>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Email.Tests/CalendarTests.cs" ref:region="MapiMeetingMessageBuilder_Usage" ref:dedent="true">
     /// var invitation = VCalendar.Parse("""
@@ -151,7 +161,7 @@ public sealed class VCalendar : CalendarComponent
     }
 
     /// <summary>Converts the calendar, an invitation of iTIP (RFC 5546), to a meeting message of Outlook: <c>METHOD:REQUEST</c> to an invitation, <c>METHOD:CANCEL</c> to a cancellation, and <c>METHOD:REPLY</c> to the response its attendee gives (<c>PARTSTAT</c>).</summary>
-    /// <returns>The builder of the meeting message, from the first event of the calendar.</returns>
+    /// <returns>The builder of the meeting message, from the first event of the calendar and the events of its modified occurrences.</returns>
     /// <exception cref="InvalidOperationException">The calendar has no event, or its method is not the one of a meeting message.</exception>
     /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiMeetingMessageBuilder ToMapiMeetingMessageBuilder()
@@ -181,7 +191,7 @@ public sealed class VCalendar : CalendarComponent
         {
             if (line.Name == "BEGIN")
             {
-                var name = line.Value.Trim();
+                var name = GetComponentName(line);
                 if (name.Length == 0)
                 {
                     continue;
@@ -213,7 +223,7 @@ public sealed class VCalendar : CalendarComponent
 
             if (line.Name == "END")
             {
-                var name = line.Value.Trim();
+                var name = GetComponentName(line);
                 if (stack.Count > 0 && string.Equals(stack.Peek().Name, name, StringComparison.OrdinalIgnoreCase))
                 {
                     var component = stack.Pop();
@@ -279,6 +289,9 @@ public sealed class VCalendar : CalendarComponent
         ArgumentNullException.ThrowIfNull(path);
         File.WriteAllText(path, ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
+
+    // A lone CR does not end a line, but it would when the name is written
+    private static string GetComponentName(ContentLine line) => line.Value.Replace('\r', ' ').Trim();
 
     private static void SetCalendar(CalendarComponent component, VCalendar calendar)
     {

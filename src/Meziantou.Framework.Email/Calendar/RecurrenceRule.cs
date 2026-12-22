@@ -17,7 +17,16 @@ public sealed class RecurrenceRule
     public RecurrenceFrequency Frequency { get; set; } = RecurrenceFrequency.Daily;
 
     /// <summary>Gets or sets the interval between the periods: 2 for every other week of a weekly rule.</summary>
-    public int Interval { get; set; } = 1;
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int Interval
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = 1;
 
     /// <summary>Gets or sets the number of occurrences, or <see langword="null"/>.</summary>
     public int? Count { get; set; }
@@ -40,17 +49,17 @@ public sealed class RecurrenceRule
     /// <summary>Gets or sets the first day of the week (<c>WKST</c>).</summary>
     public DayOfWeek WeekStart { get; set; } = DayOfWeek.Monday;
 
-    /// <summary>Gets the parts the rule has that the members do not read (<c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>, extensions), by name. They are written back; <see cref="GetOccurrences"/> does not support them.</summary>
+    /// <summary>Gets the parts the rule has that the members do not read, by name. They are written back. <see cref="GetOccurrences"/> throws for the ones that change the occurrences: <c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>, and <c>RSCALE</c> and <c>SKIP</c> ([RFC 7529]) with other values than their defaults, <c>GREGORIAN</c> and <c>OMIT</c>. It ignores the extensions.</summary>
     public IDictionary<string, string> OtherParts { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Reads a rule.</summary>
     /// <param name="value">The rule, such as <c>FREQ=MONTHLY;BYDAY=-1FR</c>.</param>
-    /// <returns>The rule, or <see langword="null"/> when it is malformed, has no <c>FREQ</c>, or has a position in <c>BYDAY</c> (<c>1MO</c>) with a frequency other than <c>MONTHLY</c> and <c>YEARLY</c>.</returns>
+    /// <returns>The rule, or <see langword="null"/> when it is malformed, has no <c>FREQ</c>, has a part more than once, or has a position in <c>BYDAY</c> (<c>1MO</c>) with a frequency other than <c>MONTHLY</c> and <c>YEARLY</c>.</returns>
     public static RecurrenceRule? Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         var rule = new RecurrenceRule();
-        var hasFrequency = false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var equal = part.IndexOf('=', StringComparison.Ordinal);
@@ -61,6 +70,13 @@ public sealed class RecurrenceRule
 
             var name = part[..equal].ToUpperInvariant();
             var text = part[(equal + 1)..];
+
+            // [RFC 5545] 3.3.10: the parts must be specified only once
+            if (!names.Add(name))
+            {
+                return null;
+            }
+
             switch (name)
             {
                 case "FREQ":
@@ -70,7 +86,6 @@ public sealed class RecurrenceRule
                     }
 
                     rule.Frequency = frequency;
-                    hasFrequency = true;
                     break;
                 case "INTERVAL":
                     if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var interval) || interval < 1)
@@ -130,7 +145,7 @@ public sealed class RecurrenceRule
         }
 
         // [RFC 5545] 3.3.10: the days have a position only in a month or a year
-        return hasFrequency && !rule.HasUnsupportedPosition() ? rule : null;
+        return names.Contains("FREQ") && !rule.HasUnsupportedPosition() ? rule : null;
     }
 
     /// <summary>Returns the rule as it is written in a <c>RRULE</c> property.</summary>
@@ -177,19 +192,24 @@ public sealed class RecurrenceRule
     /// <summary>Returns the start times of the occurrences, from the first one: <paramref name="start"/> (the <c>DTSTART</c> of the component), then the dates the rule gives, until <see cref="Count"/> occurrences or <see cref="Until"/>. A rule without an end has infinitely many occurrences: take the ones you need.</summary>
     /// <param name="start">The start of the first occurrence. The occurrences have its time of day and its kind.</param>
     /// <returns>The start times of the occurrences, in order.</returns>
-    /// <exception cref="NotSupportedException">The rule has a frequency of less than a day, or a part of <see cref="OtherParts"/> that changes the occurrences (<c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>), or a position in <see cref="ByDay"/> with a frequency other than monthly and yearly.</exception>
-    public IEnumerable<DateTime> GetOccurrences(DateTime start)
+    /// <exception cref="NotSupportedException">The rule has a frequency of less than a day, or a part of <see cref="OtherParts"/> that changes the occurrences (<c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>, <c>RSCALE</c> other than <c>GREGORIAN</c>, <c>SKIP</c> other than <c>OMIT</c>), or a position in <see cref="ByDay"/> with a frequency other than monthly and yearly.</exception>
+    public IEnumerable<DateTime> GetOccurrences(DateTime start) => GetPeriods(start).Where(period => period.IsOccurrence).Select(period => period.Date);
+
+    /// <summary>Returns the occurrences, and the start of each period that has none: a caller that needs the occurrences before a time can stop at a rule that has none.</summary>
+    /// <exception cref="NotSupportedException">The rule is not supported, as <see cref="GetOccurrences"/> describes.</exception>
+    internal IEnumerable<(DateTime Date, bool IsOccurrence)> GetPeriods(DateTime start)
     {
         if (Frequency < RecurrenceFrequency.Daily)
         {
             throw new NotSupportedException($"The occurrences of a {Frequency} rule are not supported.");
         }
 
-        foreach (var name in new[] { "BYHOUR", "BYMINUTE", "BYSECOND", "BYYEARDAY", "BYWEEKNO" })
+        foreach (var (name, supportedValue) in new (string, string?)[] { ("BYHOUR", null), ("BYMINUTE", null), ("BYSECOND", null), ("BYYEARDAY", null), ("BYWEEKNO", null), ("RSCALE", "GREGORIAN"), ("SKIP", "OMIT") })
         {
-            if (OtherParts.ContainsKey(name))
+            // RSCALE=GREGORIAN and SKIP=OMIT are the defaults ([RFC 7529] 4.1)
+            if (OtherParts.TryGetValue(name, out var value) && !string.Equals(value, supportedValue, StringComparison.OrdinalIgnoreCase))
             {
-                throw new NotSupportedException($"The occurrences of a rule with {name} are not supported.");
+                throw new NotSupportedException($"The occurrences of a rule with {name}={value} are not supported.");
             }
         }
 
@@ -216,7 +236,7 @@ public sealed class RecurrenceRule
         _ => 400,
     };
 
-    private IEnumerable<DateTime> Enumerate(DateTime start)
+    private IEnumerable<(DateTime Date, bool IsOccurrence)> Enumerate(DateTime start)
     {
         var until = Until?.Value;
         var untilDate = Until?.IsDate ?? false;
@@ -227,7 +247,7 @@ public sealed class RecurrenceRule
         }
 
         // DTSTART is the first occurrence ([RFC 5545] 3.8.5.3)
-        yield return start;
+        yield return (start, true);
         if (Count is { } total && ++emitted >= total)
         {
             yield break;
@@ -257,6 +277,7 @@ public sealed class RecurrenceRule
                     yield break;
                 }
 
+                yield return (periodStart, false);
                 continue;
             }
 
@@ -279,7 +300,7 @@ public sealed class RecurrenceRule
                     yield break;
                 }
 
-                yield return occurrence;
+                yield return (occurrence, true);
                 if (Count is { } count && ++emitted >= count)
                 {
                     yield break;

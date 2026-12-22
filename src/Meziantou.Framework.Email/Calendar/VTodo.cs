@@ -11,7 +11,7 @@ public sealed class VTodo : CalendarComponent
     {
     }
 
-    /// <summary>Creates the builder of a task of Outlook from the to-do.</summary>
+    /// <summary>Creates the builder of a task of Outlook from the to-do. The start and the due date of a task are days: the ones of the local times of the to-do.</summary>
     /// <returns>The builder.</returns>
     /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiTaskBuilder ToMapiTaskBuilder() => Internals.CalendarConverter.ToTask(this);

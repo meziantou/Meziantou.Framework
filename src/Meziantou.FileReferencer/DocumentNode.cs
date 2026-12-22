@@ -8,7 +8,10 @@ internal sealed class DocumentNode(string path, FullPath actualPath, RootFolder 
 {
     public override string SourcePath => Path;
 
-    public override Task<IReadOnlyCollection<string>> GetReferencesAsync() => document.GetReferencesAsync();
+    public override async Task<IReadOnlyCollection<(string SourcePath, string Reference, RootFolder Root)>> GetReferencesAsync()
+    {
+        return [.. (await document.GetReferencesAsync()).Select(reference => (Path, reference, Root))];
+    }
 
     public override async Task<UpdateResult> RenderAsync(ContentLoader loader, EndOfLineOption defaultEol, CancellationToken cancellationToken)
     {

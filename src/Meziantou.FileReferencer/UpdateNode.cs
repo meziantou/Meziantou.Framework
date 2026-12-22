@@ -17,8 +17,11 @@ internal abstract class UpdateNode(string path, FullPath actualPath, RootFolder 
     /// <summary>The path of the file that contains the references.</summary>
     public abstract string SourcePath { get; }
 
-    /// <summary>Gets the paths and the URLs of the files this one references.</summary>
-    public abstract Task<IReadOnlyCollection<string>> GetReferencesAsync();
+    /// <summary>The number of references of the file.</summary>
+    public int ReferenceCount { get; set; }
+
+    /// <summary>Gets the references of the file, with the path and the root of the file that contains each one.</summary>
+    public abstract Task<IReadOnlyCollection<(string SourcePath, string Reference, RootFolder Root)>> GetReferencesAsync();
 
     public abstract Task<UpdateResult> RenderAsync(ContentLoader loader, EndOfLineOption defaultEol, CancellationToken cancellationToken);
 

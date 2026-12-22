@@ -85,6 +85,81 @@ public sealed class DependencyTests : IAsyncLifetime
         Assert.Equal("a", await ReadFileAsync("copy.txt"));
     }
 
+    [Theory]
+    [InlineData("a.txt", "a.txt")]
+    [InlineData("a.txt", "./a.txt")]
+    [InlineData("a.txt", "same.txt")]
+    public async Task SameTargetWithTheSameContent_IsUpdated(string reference, string otherReference)
+    {
+        CreateFile("a.txt", "a");
+        CreateFile("same.txt", "a");
+        CreateFile("FileReferences.json", $$"""{ "references": { "copy.txt": { "ref": "{{reference}}" }, "./copy.txt": { "ref": "{{otherReference}}" } } }""");
+        CreateFile("sub/FileReferences.json", """{ "references": { "../copy.txt": { "ref": "../a.txt" } } }""");
+
+        Assert.Equal(0, Run(_directory.FullPath));
+        Assert.Equal("a", await ReadFileAsync("copy.txt"));
+        Assert.Equal(0, Run(_directory.FullPath, "--check"));
+    }
+
+    [Fact]
+    public async Task DuplicateCopies_AreUpdatedAfterAllTheirSources()
+    {
+        CreateFile("z.txt", "NEW");
+        CreateFile("a.yml", "# ref:z.txt\nNEW\n# endref\n");
+        CreateFile("b.yml", "# ref:z.txt\nOLD\n# endref\n");
+        CreateFile("FileReferences.json", """{ "references": { "copy.yml": { "ref": "a.yml" }, "./copy.yml": { "ref": "b.yml" } } }""");
+
+        Assert.Equal(0, Run(_directory.FullPath));
+        Assert.Equal("# ref:z.txt\nNEW\n# endref\n", await ReadFileAsync("copy.yml"));
+    }
+
+    [Fact]
+    public async Task FilesThatReferenceEachOther_LongChain()
+    {
+        const int Count = 20;
+        for (var i = 0; i < Count; i++)
+        {
+            CreateFile($"a{i}.yml", $"# ref:a{i + 1}.yml;lines=2\nOLD\n# endref\nfixed\n");
+        }
+
+        CreateFile($"a{Count}.yml", "first\nNEW\n# ref:a0.yml;lines=4\n# endref\n");
+
+        Assert.Equal(0, Run(_directory.FullPath));
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal($"# ref:a{i + 1}.yml;lines=2\nNEW\n# endref\nfixed\n", await ReadFileAsync($"a{i}.yml"));
+        }
+
+        Assert.Equal("first\nNEW\n# ref:a0.yml;lines=4\nfixed\n# endref\n", await ReadFileAsync($"a{Count}.yml"));
+        Assert.Equal(0, Run(_directory.FullPath, "--check"));
+    }
+
+    [Fact]
+    public async Task TwoFilesThatReferenceEachOther_LongChain()
+    {
+        // The chain goes from one file to the other: the line 2 of a.yml, the line 2 of b.yml, the line 5 of a.yml...
+        const int Count = 10;
+        string Create(string otherFile, int offset) => string.Concat(Enumerable.Range(0, Count).Select(i => $"# ref:{otherFile};lines={(i * 3) + 2 + offset}\nOLD\n# endref\n"));
+        CreateFile("b.yml", Create("a.yml", offset: 3));
+        CreateFile("a.yml", Create("b.yml", offset: 0) + "# end\nNEW\n");
+
+        Assert.Equal(0, Run(_directory.FullPath));
+        Assert.DoesNotContain("OLD", await ReadFileAsync("a.yml"), StringComparison.Ordinal);
+        Assert.DoesNotContain("OLD", await ReadFileAsync("b.yml"), StringComparison.Ordinal);
+        Assert.Equal(0, Run(_directory.FullPath, "--check"));
+    }
+
+    [Fact]
+    public async Task CircularReferencesThatDoubleTheContent_ReportsError()
+    {
+        const string Reference = "/// <code xmlns:ref=\"urn:meziantou:file-referencer\" ref:source=\"a.cs\" ref:region=\"A\"></code>\n";
+        var content = "#region A\n" + string.Concat(Enumerable.Repeat(Reference + "class A;\n", 40)) + "#endregion\n";
+        CreateFile("a.cs", content);
+
+        Assert.Equal(1, Run(_directory.FullPath));
+        Assert.Equal(content, await ReadFileAsync("a.cs"));
+    }
+
     [Fact]
     public async Task CircularReference_ReportsErrorAndUpdatesOtherReferences()
     {

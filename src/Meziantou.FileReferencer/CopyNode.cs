@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework;
 
 namespace Meziantou.FileReferencer;
@@ -8,7 +9,13 @@ internal sealed class CopyNode(string manifestPath, string fileName, string refe
     public string Reference => reference;
     public override string SourcePath => manifestPath;
 
-    public override Task<IReadOnlyCollection<string>> GetReferencesAsync() => Task.FromResult<IReadOnlyCollection<string>>([reference]);
+    /// <summary>The other references that define the same file. They must have the same content.</summary>
+    public List<CopyNode> Duplicates { get; } = [];
+
+    public override Task<IReadOnlyCollection<(string SourcePath, string Reference, RootFolder Root)>> GetReferencesAsync()
+    {
+        return Task.FromResult<IReadOnlyCollection<(string, string, RootFolder)>>([.. Duplicates.Prepend(this).Select(node => (node.SourcePath, node.Reference, node.Root))]);
+    }
 
     public override async Task<UpdateResult> RenderAsync(ContentLoader loader, EndOfLineOption defaultEol, CancellationToken cancellationToken)
     {
@@ -16,7 +23,24 @@ internal sealed class CopyNode(string manifestPath, string fileName, string refe
         {
             var content = await loader.LoadBytesAsync(manifestPath, reference, Root, cancellationToken);
             var isUpToDate = File.Exists(ActualPath) && (await File.ReadAllBytesAsync(ActualPath, cancellationToken)).AsSpan().SequenceEqual(content);
-            return new UpdateResult(isUpToDate ? null : content, Output: "", Error: "", HasErrors: false);
+            var errors = new StringBuilder();
+            foreach (var duplicate in Duplicates)
+            {
+                try
+                {
+                    var duplicateContent = await loader.LoadBytesAsync(duplicate.SourcePath, duplicate.Reference, duplicate.Root, cancellationToken);
+                    if (!content.AsSpan().SequenceEqual(duplicateContent))
+                    {
+                        errors.AppendLine(duplicate.GetErrorMessage($"the content is different from the one of the reference {reference}, defined in {manifestPath} for the same file"));
+                    }
+                }
+                catch (ReferenceException ex)
+                {
+                    errors.AppendLine(duplicate.GetErrorMessage(ex.Message));
+                }
+            }
+
+            return new UpdateResult(isUpToDate ? null : content, Output: "", errors.ToString(), HasErrors: errors.Length > 0);
         }
         catch (Exception ex) when (ex is ReferenceException or IOException or UnauthorizedAccessException)
         {

@@ -126,14 +126,14 @@ internal sealed class ReferenceUpdater(EndOfLineOption defaultEol, bool check, F
     }
 
     /// <summary>Keeps one node for each file: two paths can be the same file, when one of them is a link.</summary>
-    private Dictionary<FullPath, UpdateNode> GetDistinctNodes(List<UpdateNode> nodes)
+    private static Dictionary<FullPath, UpdateNode> GetDistinctNodes(List<UpdateNode> nodes)
     {
         var result = new Dictionary<FullPath, UpdateNode>();
         foreach (var node in nodes.OfType<CopyNode>())
         {
-            if (!result.TryAdd(node.ActualPath, node) && !IsSameCopy(node, (CopyNode)result[node.ActualPath]))
+            if (!result.TryAdd(node.ActualPath, node))
             {
-                ReportError(node.GetErrorMessage($"the file is already a copy of the reference {((CopyNode)result[node.ActualPath]).Reference}, defined in {result[node.ActualPath].SourcePath}"));
+                ((CopyNode)result[node.ActualPath]).Duplicates.Add(node);
             }
         }
 
@@ -145,22 +145,22 @@ internal sealed class ReferenceUpdater(EndOfLineOption defaultEol, bool check, F
         }
 
         return result;
-
-        static bool IsSameCopy(CopyNode node, CopyNode other) => node.Reference == other.Reference && Path.GetDirectoryName(node.SourcePath) == Path.GetDirectoryName(other.SourcePath);
     }
 
     private static async Task AddDependenciesAsync(Dictionary<FullPath, UpdateNode> nodes, CancellationToken cancellationToken)
     {
         await Parallel.ForEachAsync(nodes.Values, CreateParallelOptions(cancellationToken), async (node, _) =>
         {
-            foreach (var reference in await node.GetReferencesAsync())
+            var references = await node.GetReferencesAsync();
+            node.ReferenceCount = references.Count;
+            foreach (var (sourcePath, reference, root) in references)
             {
                 if (FileDownloader.TryGetRemoteUri(reference, out var _))
                     continue;
 
                 try
                 {
-                    if (nodes.TryGetValue(ContentLoader.GetLocalPath(node.SourcePath, reference, node.Root), out var dependency) && !node.Dependencies.Contains(dependency))
+                    if (nodes.TryGetValue(ContentLoader.GetLocalPath(sourcePath, reference, root), out var dependency) && !node.Dependencies.Contains(dependency))
                     {
                         node.Dependencies.Add(dependency);
                     }
@@ -210,10 +210,12 @@ internal sealed class ReferenceUpdater(EndOfLineOption defaultEol, bool check, F
         if (group.Count > 1 || group[0].Dependencies.Contains(group[0]))
         {
             // The files can reference each other when the referenced lines are not themselves the content of a reference.
-            // Otherwise, the content changes at each update.
-            const int MaxUpdateCount = 3;
+            // Each update gives its final content to at least one more reference. Otherwise, the references are circular.
+            // The content of circular references can double at each update, so its size is limited too.
+            const long MaxLength = 64 * 1024 * 1024;
+            var maxUpdateCount = group.Sum(node => node.ReferenceCount);
             var isStable = false;
-            for (var i = 0; i < MaxUpdateCount && !isStable; i++)
+            for (var i = 0; i < maxUpdateCount && !isStable && results.Sum(result => result.Content?.LongLength ?? 0) <= MaxLength; i++)
             {
                 var previousResults = results;
                 results = await RenderAsync(path => GetGroupFile(path, previousResults));

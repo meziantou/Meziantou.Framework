@@ -72,10 +72,10 @@ internal sealed class ReferenceDocument
 
     private static bool HasXmlDocReferences(string filePath, string content) => XmlDocReferenceUpdater.IsSupported(filePath) && content.Contains(XmlDocReferenceUpdater.NamespaceUri, StringComparison.Ordinal);
 
-    /// <summary>Gets the paths and the URLs of the files that <see cref="RenderAsync"/> loads.</summary>
+    /// <summary>Gets the path or the URL of the file that each reference loads. A file is listed several times when several references load it.</summary>
     public async Task<IReadOnlyCollection<string>> GetReferencesAsync()
     {
-        var result = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
         foreach (var block in _blocks)
         {
             if (block.Match is not null)

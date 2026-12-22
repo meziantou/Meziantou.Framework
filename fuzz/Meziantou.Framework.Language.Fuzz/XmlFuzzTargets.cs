@@ -1,6 +1,8 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Xml;
+using System.Xml.XPath;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Language.Xml;
 
@@ -9,8 +11,8 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// <summary>
 /// XML documents: the shared invariants (the parser has no depth limit, it keeps its own stack), and the agreement with
 /// System.Xml, which the library documents: a document System.Xml reads produces no diagnostic, with known exceptions.
-/// The formatter must be idempotent and produce a document without diagnostics. XPath must agree with the tree at any
-/// depth.
+/// The formatter must be idempotent and change nothing but the layout. XPath must agree with the tree at any depth, and
+/// with System.Xml on the documents it reads.
 /// </summary>
 public static class XmlFuzzTargets
 {
@@ -27,6 +29,17 @@ public static class XmlFuzzTargets
     private static readonly char[] NameOnlyCharacters = [.. Enumerable.Range(0x80, 0xD800 - 0x80)
         .Select(value => (char)value)
         .Where(value => XmlConvert.IsNCNameChar(value) && !XmlConvert.IsStartNCNameChar(value) && SyntaxFacts.IsNameCharacter(new Rune(value)) && !SyntaxFacts.IsNameStartCharacter(new Rune(value)))];
+
+    /// <summary>Each option at least once: the elements a pass leaves as they are must be left as they are by the next one.</summary>
+    private static readonly XmlFormattingOptions[] FormattingOptions =
+    [
+        XmlFormattingOptions.Default,
+        new() { MaxDepth = 2 },
+        new() { PreserveSingleLineElements = true, SpaceBeforeSelfClosingSlash = false },
+        new() { AttributeWrapping = true, SpaceAroundEquals = true, UseTabs = true, NewLine = "\r\n" },
+    ];
+
+    private static readonly string[] XPathExpressions = ["//node() | //@*", "/node()", "//*[1]/namespace::*"];
 
     private static readonly string[] Tokens =
     [
@@ -68,6 +81,7 @@ public static class XmlFuzzTargets
         }
 
         CheckAgainstSystemXml(tree, text);
+        CheckValue(text);
 
         var walker = new CountingWalker();
         try
@@ -81,6 +95,45 @@ public static class XmlFuzzTargets
         }
     }
 
+    /// <summary>Any text without a character XML forbids can be written as text and as an attribute value, and read back.</summary>
+    private static void CheckValue(string value)
+    {
+        string text;
+        try
+        {
+            text = SyntaxFactory.XmlElement("a", [SyntaxFactory.XmlAttribute("b", value)], [SyntaxFactory.XmlTextValue(value)]).ToFullString();
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(HasOnlyXmlCharacters(value), $"The factories reject the value {FuzzAssert.Format(value)}");
+            return;
+        }
+
+        FuzzAssert.True(HasOnlyXmlCharacters(value), $"The factories accept the value {FuzzAssert.Format(value)}");
+
+        var tree = XmlSyntaxTree.ParseText(text);
+        FuzzAssert.True(tree.GetDiagnostics().Length == 0, $"The value {FuzzAssert.Format(value)} is written with diagnostics: {Describe(tree.GetDiagnostics())}");
+        var element = (XmlElementSyntax)tree.GetRoot().Nodes[0];
+        FuzzAssert.Equal(value, element.Attributes[0].Value, "The value of an attribute is not read back");
+        FuzzAssert.Equal(value, string.Concat(element.Content.OfType<XmlTextSyntax>().Select(node => node.Value)), "The value of a text is not read back");
+
+        static bool HasOnlyXmlCharacters(string value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (XmlConvert.IsXmlChar(value[i]))
+                    continue;
+
+                if (i + 1 >= value.Length || !XmlConvert.IsXmlSurrogatePair(value[i + 1], value[i]))
+                    return false;
+
+                i++;
+            }
+
+            return true;
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetPassingFormatSeeds() => KnownIssueSeeds.Exclude("language-xml-format", GetSeeds());
 
     [FuzzTarget("language-xml-format", MaxLength = 8 * 1024)]
@@ -90,28 +143,26 @@ public static class XmlFuzzTargets
     {
         var tree = XmlSyntaxTree.ParseText(text);
 
-        // The formatter returns the document unchanged when System.Xml cannot read it
-        var formatted = Formatter.Format(tree);
-        if (ReferenceEquals(formatted, tree.GetRoot()))
+        // A document with a diagnostic is returned as it is
+        if (tree.GetDiagnostics().Length > 0)
+        {
+            FuzzAssert.True(ReferenceEquals(Formatter.Format(tree), tree.GetRoot()), "The formatter changes a document that has diagnostics");
             return;
+        }
 
-        // The formatted document is the parse of what XmlWriter wrote, which System.Xml can read
-        var formattedText = formatted.ToFullString();
-        var formattedTree = (XmlSyntaxTree)formatted.SyntaxTree!;
-        SyntaxTreeInvariants.Check(formattedTree, formattedText, "XML", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
-        var diagnostics = formattedTree.GetDiagnostics().Where(diagnostic => !IsKnownDivergence(diagnostic)).ToList();
-        FuzzAssert.True(diagnostics.Count == 0, $"The formatted document {FuzzAssert.Format(formattedText)} has diagnostics: {Describe(diagnostics)}");
+        foreach (var options in FormattingOptions)
+        {
+            var formatted = Formatter.Format(tree.GetRoot(), options);
+            var formattedText = formatted.ToFullString();
+            var formattedTree = (XmlSyntaxTree)formatted.SyntaxTree!;
+            SyntaxTreeInvariants.Check(formattedTree, formattedText, "XML", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
 
-        var twice = Formatter.Format(formatted);
-        FuzzAssert.Equal(formattedText, twice.ToFullString(), "Formatting the formatted document changes it");
-
-        // The elements deeper than MaxDepth keep their whitespace, which a second pass keeps too
-        var shallowOptions = new XmlFormattingOptions { MaxDepth = 2 };
-        var shallow = Formatter.Format(tree.GetRoot(), shallowOptions);
-        var shallowText = shallow.ToFullString();
-        var shallowDiagnostics = ((XmlSyntaxTree)shallow.SyntaxTree!).GetDiagnostics().Where(diagnostic => !IsKnownDivergence(diagnostic)).ToList();
-        FuzzAssert.True(shallowDiagnostics.Count == 0, $"The document formatted with MaxDepth = 2 {FuzzAssert.Format(shallowText)} has diagnostics: {Describe(shallowDiagnostics)}");
-        FuzzAssert.Equal(shallowText, Formatter.Format(shallow, shallowOptions).ToFullString(), "Formatting the document formatted with MaxDepth = 2 changes it");
+            var reparsed = XmlSyntaxTree.ParseText(formattedText);
+            FuzzAssert.True(reparsed.GetDiagnostics().Length == 0, $"The formatted document {FuzzAssert.Format(formattedText)} has diagnostics: {Describe(reparsed.GetDiagnostics())}");
+            FuzzAssert.True(reparsed.GetRoot().IsEquivalentTo(formatted), $"The formatted tree is not the one its text {FuzzAssert.Format(formattedText)} reads as");
+            FuzzAssert.True(tree.IsEquivalentTo(formattedTree), $"The formatted document {FuzzAssert.Format(formattedText)} is not equivalent to the document");
+            FuzzAssert.Equal(formattedText, Formatter.Format(formatted, options).ToFullString(), "Formatting the formatted document changes it");
+        }
     }
 
     /// <summary>
@@ -133,6 +184,13 @@ public static class XmlFuzzTargets
         var textValue = string.Concat(root.SelectNodes("//text()").Select(node => node.Value));
         FuzzAssert.Equal(textValue, root.CreateNavigator().Value, "The value of the document is not the text of its text nodes");
 
+        foreach (var element in expected.Take(10))
+        {
+            FuzzAssert.True(ReferenceEquals(element, ((XmlSyntaxNode)element).SelectSingleSyntaxNode(".")), "A query on an element does not start from it");
+        }
+
+        CheckXPathAgainstSystemXml(root, text);
+
         if (expected.Count > 0)
         {
             FuzzAssert.True(ReferenceEquals(expected[^1], root.SelectSingleSyntaxNode("(//*)[last()]")), "(//*)[last()] does not select the last element");
@@ -147,6 +205,53 @@ public static class XmlFuzzTargets
         {
             // Documented by the rewriter for a tree nested too deeply to rewrite: the parser does not limit the depth
         }
+    }
+
+    /// <summary>The nodes of a well-formed document are those of an XPathDocument, in the same order.</summary>
+    private static void CheckXPathAgainstSystemXml(XmlDocumentSyntax root, string text)
+    {
+        // The entities and the default attributes of a document type declaration are not resolved. The namespace xmlns="" is
+        // not a node in XPath 1.0, but it is one for XPathDocument.
+        if (root.ContainsDiagnostics || root.Nodes.Any(node => node is XmlDocumentTypeSyntax) || root.DescendantNodes().Any(node => node is XmlAttributeSyntax { Name: "xmlns", Value: "" }))
+            return;
+
+        XPathNavigator expected;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(text.TrimStart('\uFEFF')), ReaderSettings);
+            expected = new XPathDocument(reader, XmlSpace.Preserve).CreateNavigator();
+        }
+        catch (XmlException)
+        {
+            // A name or a version only this library accepts, which CheckAgainstSystemXml covers
+            return;
+        }
+
+        var actual = root.CreateNavigator();
+        foreach (var xpath in XPathExpressions)
+        {
+            FuzzAssert.Equal(DescribeNodes(expected.Select(xpath)), DescribeNodes(actual.Select(xpath)), $"{xpath} does not select the nodes System.Xml selects");
+        }
+    }
+
+    private static string DescribeNodes(XPathNodeIterator nodes)
+    {
+        var result = new StringBuilder();
+        foreach (XPathNavigator node in nodes)
+        {
+            // An XPathDocument has other types for a text made of whitespace only, which XPath does not
+            var type = node.NodeType is XPathNodeType.Whitespace or XPathNodeType.SignificantWhitespace ? XPathNodeType.Text : node.NodeType;
+            var isEmptyElement = type is XPathNodeType.Element && node.IsEmptyElement;
+            result.Append(CultureInfo.InvariantCulture, $"{type} {node.Name} {{{node.NamespaceURI}}} {isEmptyElement} {node.XmlLang}");
+            if (type is not XPathNodeType.Element)
+            {
+                result.Append(CultureInfo.InvariantCulture, $" '{node.Value}'");
+            }
+
+            result.AppendLine();
+        }
+
+        return result.ToString();
     }
 
     /// <summary>A document System.Xml reads produces no diagnostic, and a document without diagnostics is one System.Xml reads.</summary>
@@ -183,6 +288,10 @@ public static class XmlFuzzTargets
 
         // XML 1.0 (Fifth Edition) allows any 1.x version, which System.Xml rejects
         if (error.Contains("Version number", StringComparison.Ordinal))
+            return;
+
+        // XML 1.0 (section 2.10) lets a processor ignore a value of xml:space other than default and preserve
+        if (error.Contains("is an invalid xml:space value", StringComparison.Ordinal))
             return;
 
         FuzzAssert.Fail($"System.Xml rejects the document ({error}) but the parser reports nothing");
@@ -328,6 +437,13 @@ public static class XmlFuzzTargets
             "\uFEFF<a>\r\n\t<b attr=\"line\nbreak\">&#x10FFFF;</b>\r</a>",
             "<a><b><c><d><e><f><g><h><i><j>deep</j></i></h></g></f></e></d></c></b></a>",
             "<a><b c=1/><d></a>",
+            "<!DOCTYPE r [<!ENTITY e SYSTEM 'chapter1.xml'><!ENTITY a \"<b/>\"><!ATTLIST i k CDATA 'def'>]><r t='&a;'><p>1 &a; 2</p><i/>&e;</r>",
+            "<!DOCTYPE a SYSTEM 'x\"y'><a><b/></a>",
+            "<xs:s xmlns:xs='u' xmlns='u'><xs:e type='xs:string' xs:x='1'/><p:c xmlns:p='u'/></xs:s>",
+            "<a>&#32;<c/>&#160;</a>",
+            "<a>&#10;<?p d?><!--c--></a>",
+            "<a xml:lang='en' xmlns:p='u' xmlns='v' x='1'>x<![CDATA[y]]>z<b></b><c xml:space='preserve'> <d/></c></a>",
+            "<?xml version='1.0' encoding='iso-8859-1'?>\n<a>1</a>\n",
             "<!DOCTYPE a SYSTEM \"x><root b=\"1\">1</root>",
             "<!DOCTYPE a [ <!ENTITY e 'x'> ><root>1</root>",
             "<!DOCTYPE a [garbage<!FOO><!-- a -- b --><?p:q d?>%p;] foo><a/>",

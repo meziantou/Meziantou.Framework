@@ -3060,4 +3060,20 @@ public sealed class XmlSyntaxTreeTests
             Assert.NotNull(element.SelectSingleSyntaxNode("c"));
         }
     }
+
+    [Fact]
+    public void DocumentationExample_TextValue()
+    {
+        #region XmlSyntaxTree_TextValue
+        var root = XmlSyntaxTree.ParseText("<note>draft</note>").GetRoot();
+        var note = (XmlElementSyntax)root.Nodes[0];
+
+        // WithValue escapes the text, and WithInnerText writes markup as it is
+        Assert.Equal("<note>1 &lt; 2</note>", note.WithValue("1 < 2").ToFullString());
+        Assert.Equal("<note>1 &lt; <b>2</b></note>", note.WithInnerText("1 &lt; <b>2</b>").ToFullString());
+
+        // The same for a new node
+        Assert.Equal("1 &lt; 2", SyntaxFactory.XmlTextValue("1 < 2").ToFullString());
+        #endregion
+    }
 }

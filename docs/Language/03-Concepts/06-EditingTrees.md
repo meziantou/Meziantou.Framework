@@ -99,7 +99,7 @@ Nothing is reformatted: what you keep is kept as it is. [RemoveNodes](cref:Mezia
 
 ## Build nodes
 
-Each language has a `SyntaxFactory` class that builds nodes and tokens. Its methods that take .NET values write the text the language needs, quoting and escaping as required, so the node reads back as the value you gave:
+Each language has a `SyntaxFactory` class that builds nodes and tokens. Its methods that take .NET values write the text the language needs, quoting and escaping as required, so the node reads back as the value you gave, except the few documented as taking markup, such as [SyntaxFactory.XmlText](cref:Meziantou.Framework.Language.Xml.SyntaxFactory.XmlText):
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxTree_SyntaxFactory;format=md-fenced-code-block;dedent=true -->
 ```csharp

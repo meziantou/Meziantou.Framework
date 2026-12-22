@@ -154,7 +154,8 @@ internal sealed partial class LanguageParser
         {
             case SyntaxKind.CharsetRule:
                 // "@charset" is not a rule at all, but the bytes the encoding is sniffed from: it must be exactly that.
-                if (start != 0 || _tokens[0].LeadingTrivia is not null || !string.Equals(_tokens[0].Text, "@charset", StringComparison.Ordinal)
+                // A byte order mark before it is not part of the text of the style sheet.
+                if (start != 0 || _tokens[0].LeadingTrivia?.ToFullString() is not (null or [Lexer.ByteOrderMark]) || !string.Equals(_tokens[0].Text, "@charset", StringComparison.Ordinal)
                     || _tokens[0].TrailingTrivia?.ToFullString() != " " || KindAt(1) != SyntaxKind.StringToken || _tokens[1].Text[0] != '"'
                     || _tokens[1].TrailingTrivia is not null || KindAt(2) != SyntaxKind.SemicolonToken || _tokens[2].LeadingTrivia is not null)
                 {

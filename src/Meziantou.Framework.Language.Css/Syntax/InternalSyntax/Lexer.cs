@@ -21,6 +21,8 @@ namespace Meziantou.Framework.Language.Css.Syntax.InternalSyntax;
 /// </remarks>
 internal sealed class Lexer(SourceText source)
 {
+    public const char ByteOrderMark = '\uFEFF';
+
     private readonly string _text = source.Text;
 
     // Reused by every token: the trivia is copied into a node before the next run is read.
@@ -541,6 +543,15 @@ internal sealed class Lexer(SourceText source)
                     _position++;
                 }
 
+                Add(trivia, SyntaxKind.WhitespaceTrivia, start);
+                continue;
+            }
+
+            // Decoding a style sheet removes its byte order mark, but a caller may have kept it. Anywhere else, U+FEFF is a
+            // character of an identifier.
+            if (c == ByteOrderMark && _position == 0)
+            {
+                _position++;
                 Add(trivia, SyntaxKind.WhitespaceTrivia, start);
                 continue;
             }

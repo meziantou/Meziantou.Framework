@@ -99,7 +99,7 @@ public enum SyntaxKind
     /// <summary>The end of the text. It holds the trivia after the last token.</summary>
     EndOfFileToken = 8400,
 
-    /// <summary>Spaces and tabs.</summary>
+    /// <summary>Spaces and tabs, or a byte order mark at the start of the text.</summary>
     WhitespaceTrivia = 8500,
 
     /// <summary>A line break: <c>\n</c>, <c>\r\n</c>, <c>\r</c>, or a form feed.</summary>

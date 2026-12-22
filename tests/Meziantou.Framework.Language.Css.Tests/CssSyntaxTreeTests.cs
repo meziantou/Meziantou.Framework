@@ -452,6 +452,8 @@ public sealed class CssSyntaxTreeTests
     [InlineData(" @charset \"utf-8\";", "CSS0051@1:8")]
     [InlineData("@charset 'utf-8';", "CSS0051@0:8")]
     [InlineData("a { @charset \"utf-8\"; }", "CSS0014@4:8")]
+    [InlineData("\uFEFF@charset \"utf-8\";a{}", "")]
+    [InlineData("\uFEFF\n@charset \"utf-8\";", "CSS0051@2:8")]
     public void ParseText_ReportsDiagnostics(string text, string expected)
     {
         var tree = CssSyntaxAssert.TextIsFaithful(text);
@@ -621,6 +623,20 @@ public sealed class CssSyntaxTreeTests
         Assert.Equal("color", Assert.Single(rules[0].Block.Declarations).Name);
         Assert.NotNull(rules[1].Selectors);
         Assert.Equal("CSS0021@1:1", CssSyntaxAssert.Diagnostics(tree));
+    }
+
+    [Fact]
+    public void ParseText_ByteOrderMark_IsTrivia()
+    {
+        var root = CssSyntaxAssert.TextIsFaithful("\uFEFF.card{}").GetRoot();
+        Assert.Equal("SelectorList[ComplexSelector[ComplexSelectorPart[CompoundSelector[ClassSelector[. card]]]]]", CssSyntaxAssert.Dump(((CssQualifiedRuleSyntax)root.Statements[0]).Prelude));
+        Assert.Equal("\uFEFF", root.GetFirstToken().LeadingTrivia.ToFullString());
+
+        Assert.Equal(SyntaxKind.ImportRule, CssSyntaxAssert.TextIsFaithful("\uFEFF@import 'a.css';").GetRoot().Statements[0].Kind());
+
+        // Only the first character of the text is a byte order mark
+        Assert.Equal("a\uFEFF", CssSyntaxAssert.TextIsFaithful("a\uFEFF{}").GetRoot().GetFirstToken().Text);
+        Assert.Equal("\uFEFFa", CssSyntaxAssert.TextIsFaithful(" \uFEFFa{}").GetRoot().GetFirstToken().Text);
     }
 
     [Fact]

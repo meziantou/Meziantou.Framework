@@ -64,6 +64,7 @@ The tree is less precise than cmd.exe in these cases:
 - A command after a redirection, as in `>out.txt set A=b` or `>out.txt call other.bat`, is always a [ShellCommandSyntax](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax). Look at its name to find `set`, `goto` and `call`.
 - A redirection that is not at the end of a `set` stays in the value, and the redirections of a `goto` stay in the text of its label token. The commands after them are not affected.
 - What cmd.exe reads between two `%` depends on whether the variable is defined when the line runs. `%A:x=1& echo b%` is read as a reference to `A`, but cmd.exe runs `echo b` when `A` is not defined.
+- cmd.exe runs each side of a pipe in another cmd.exe, which reads the text of its commands again after the first one removed the carets. `echo a | echo b ^& echo c` is read as two commands, but cmd.exe also runs `echo c`: look for escaped operators in the arguments of the commands of a pipeline.
 - The text of the variables is not known, so the operators and commands they hold are not in the tree.
 
 ## One tree for every dialect

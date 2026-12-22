@@ -50,8 +50,11 @@ public static partial class CompressionFuzzTargets
         }
         catch (InvalidDataException)
         {
+            CheckPpmdAsynchronousReads(stream => new Ppmd7DecoderStream(stream, order, memorySize, outputLength: -1, PpmdMaxMemoryUsage, leaveOpen: false), packed, expected: null);
             return;
         }
+
+        CheckPpmdAsynchronousReads(stream => new Ppmd7DecoderStream(stream, order, memorySize, outputLength: -1, PpmdMaxMemoryUsage, leaveOpen: false), packed, decoded);
 
         // The decoded bytes, encoded again with the same parameters, decode to themselves
         if (decoded.Length > PpmdMaxCheckedLength)
@@ -84,8 +87,11 @@ public static partial class CompressionFuzzTargets
         }
         catch (InvalidDataException)
         {
+            CheckPpmdAsynchronousReads(stream => new Ppmd8DecoderStream(stream, order, memorySize, restoreMethod, outputLength: -1, PpmdMaxMemoryUsage, leaveOpen: false), packed, expected: null);
             return;
         }
+
+        CheckPpmdAsynchronousReads(stream => new Ppmd8DecoderStream(stream, order, memorySize, restoreMethod, outputLength: -1, PpmdMaxMemoryUsage, leaveOpen: false), packed, decoded);
 
         // Decoding a known length gives the same bytes
         if (decoded.Length > PpmdMaxCheckedLength)
@@ -133,7 +139,10 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    /// <summary>The order (2 to 64), the memory size (2 KiB to 1 MiB), then the data to encode and decode.</summary>
+    /// <summary>
+    /// The order (2 to 64), the memory size (2 KiB to 1 MiB), then the data to encode and decode. The encoder writes the same data
+    /// with several writes and flushes, and with the memory of another model.
+    /// </summary>
     [FuzzTarget("ppmd7-roundtrip", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetPpmd7RoundTripSeeds))]
     [FuzzDictionary(nameof(PpmdTokens))]
@@ -145,7 +154,87 @@ public static partial class CompressionFuzzTargets
         var encoded = EncodePpmd7(input, order, memorySize);
         using var decoder = new Ppmd7DecoderStream(new MemoryStream(encoded), order, memorySize, input.Length, PpmdMaxMemoryUsage, leaveOpen: false);
         FuzzAssert.True(ReadPpmdOutput(decoder).AsSpan().SequenceEqual(input), "The data does not round trip");
-        FuzzAssert.True(EncodePpmd7(input, order, memorySize).AsSpan().SequenceEqual(encoded), "The encoding is not deterministic");
+        var pool = CreateUsedPpmdMemoryPool();
+        using var output = new MemoryStream();
+        using (var encoder = new Ppmd7EncoderStream(output, order, memorySize, leaveOpen: true, pool))
+        {
+            WriteInParts(encoder, input, orderByte ^ memorySizeByte, isAsync: false);
+        }
+
+        FuzzAssert.True(output.ToArray().AsSpan().SequenceEqual(encoded), "The encoding depends on the writes, on the flushes, or on the memory of the previous model");
+        using var pooledDecoder = new Ppmd7DecoderStream(new MemoryStream(encoded), order, memorySize, input.Length, PpmdMaxMemoryUsage, leaveOpen: false, pool);
+        FuzzAssert.True(ReadPpmdOutput(pooledDecoder).AsSpan().SequenceEqual(input), "The data does not round trip with the memory of the previous model");
+    }
+
+    /// <summary>
+    /// The order (2 to 16, and the restore method in bit 7), the memory size (2 KiB to 1 MiB), then the data to encode and decode.
+    /// The encoder writes the same data with several writes and flushes, and with the memory of another model.
+    /// </summary>
+    [FuzzTarget("ppmd8-writes", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPpmd8WritesSeeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void Ppmd8WritesTarget(byte orderByte, byte memorySizeByte, ReadOnlySpan<byte> data)
+    {
+        var order = 2 + ((orderByte & 0x7F) % 15);
+        var restoreMethod = orderByte >> 7;
+        var memorySize = 2048u << (memorySizeByte % 10);
+        var input = data.ToArray();
+        using var expected = new MemoryStream();
+        using (var encoder = new Ppmd8EncoderStream(expected, order, memorySize, restoreMethod, leaveOpen: true))
+        {
+            encoder.Write(input);
+        }
+
+        var pool = CreateUsedPpmdMemoryPool();
+        using var output = new MemoryStream();
+        using (var encoder = new Ppmd8EncoderStream(output, order, memorySize, restoreMethod, leaveOpen: true, pool))
+        {
+            WriteInParts(encoder, input, orderByte ^ memorySizeByte, isAsync: false);
+        }
+
+        var encoded = output.ToArray();
+        FuzzAssert.True(expected.ToArray().AsSpan().SequenceEqual(encoded), "The encoding depends on the writes, on the flushes, or on the memory of the previous model");
+        foreach (var length in (long[])[-1, input.Length])
+        {
+            using var decoder = new Ppmd8DecoderStream(new MemoryStream(encoded), order, memorySize, restoreMethod, length, PpmdMaxMemoryUsage, leaveOpen: false, pool);
+            FuzzAssert.True(ReadPpmdOutput(decoder).AsSpan().SequenceEqual(input), "The data does not round trip");
+        }
+    }
+
+    /// <summary>Creates a pool whose memory has no zero.</summary>
+    private static PpmdMemoryPool CreateUsedPpmdMemoryPool()
+    {
+        var memory = new byte[(1 << 20) + 64];
+        memory.AsSpan().Fill(0xA5);
+        var pool = new PpmdMemoryPool();
+        pool.Return(memory);
+        return pool;
+    }
+
+    /// <summary>Checks that the asynchronous reads give the same bytes, or an error when <paramref name="expected"/> is <see langword="null"/>.</summary>
+    private static void CheckPpmdAsynchronousReads(Func<Stream, Stream> create, byte[] packed, byte[]? expected)
+    {
+        using var input = new AsynchronousInput(packed);
+        byte[] actual = [];
+        Exception? error;
+        try
+        {
+            using var decoder = create(input);
+            actual = ReadAll(decoder, 4096, PpmdMaxOutputLength, out error, isAsync: true);
+        }
+        catch (InvalidDataException ex)
+        {
+            // The constructor checks the parameters
+            error = ex;
+        }
+
+        FuzzAssert.Equal(expected is null, error is not null, $"The asynchronous reads do not fail as the synchronous ones: {error?.Message}");
+        if (expected is not null)
+        {
+            var common = Math.Min(expected.Length, actual.Length);
+            FuzzAssert.True(expected.AsSpan(0, common).SequenceEqual(actual.AsSpan(0, common)), "The asynchronous reads give other bytes");
+            FuzzAssert.True(expected.Length == actual.Length || common >= PpmdMaxOutputLength, "The asynchronous reads give another length");
+        }
     }
 
     private static byte[] EncodePpmd7(byte[] data, int order, uint memorySize)
@@ -192,6 +281,17 @@ public static partial class CompressionFuzzTargets
         {
             var (order, memory) = parameters[index++ % parameters.Length];
             yield return (name[Prefix.Length..], [order, memory, .. ReadPpmdResource(assembly, name)]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmd8WritesSeeds()
+    {
+        // The smallest memory with the cut-off method: the model restarts when nothing can be cut off
+        yield return ("smallest-cutoff", [0x80, 0, .. Enumerable.Range(0, 4000).Select(i => (byte)(i * i >> 4))]);
+        foreach (var (name, data) in GetPpmd7RoundTripSeeds())
+        {
+            yield return (name, data);
+            yield return (name + "-cutoff", [(byte)(data[0] | 0x80), .. data[1..]]);
         }
     }
 

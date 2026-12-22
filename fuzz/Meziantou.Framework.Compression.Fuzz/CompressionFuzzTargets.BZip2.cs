@@ -39,7 +39,7 @@ public static partial class CompressionFuzzTargets
     internal static void BZip2DecodeTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
-        CheckDecoder(() => new BZip2Stream(new MemoryStream(bytes), CompressionMode.Decompress), "bzip2");
+        CheckDecoder(stream => new BZip2Stream(stream, CompressionMode.Decompress), bytes, "bzip2");
     }
 
     /// <summary>
@@ -78,6 +78,98 @@ public static partial class CompressionFuzzTargets
     }
 
     /// <summary>
+    /// <c>options, seed, data</c>: the data, repeated to fill several blocks of 100 kB when bit 4 of <c>options</c> is set, are
+    /// written with writes of random sizes, and with flushes between them. The bits 0-1 of <c>options</c> are the number of
+    /// threads minus 1, the bits 2-3 the number of passes minus 1, and bit 5 writes asynchronously. The compressed data are the
+    /// same as with one write on one thread, and give the data back; what is written at each flush is the start of them.
+    /// </summary>
+    [FuzzTarget("bzip2-writes", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetBZip2WritesSeeds))]
+    [FuzzDictionary(nameof(BZip2Tokens))]
+    internal static void BZip2WritesTarget(byte options, byte seed, ReadOnlySpan<byte> data)
+    {
+        var threads = 1 + (options & 3);
+        var passes = 1 + ((options >> 2) & 3);
+        var isAsync = (options & 0x20) is not 0;
+        var input = data.ToArray();
+        if ((options & 0x10) is not 0 && input.Length > 0)
+        {
+            // Each copy differs from the previous one, so that the blocks are not periodic
+            var repeated = new byte[130_000];
+            for (var i = 0; i < repeated.Length; i++)
+            {
+                repeated[i] = (byte)(input[i % input.Length] + (i / input.Length));
+            }
+
+            input = repeated;
+        }
+
+        using var expected = new MemoryStream();
+        using (var encoder = new BZip2EncoderStream(expected, 1, leaveOpen: true, passes: passes))
+        {
+            encoder.Write(input);
+        }
+
+        // The public stream has one pass
+        using var actual = new MemoryStream();
+        var flushedLength = 0L;
+        using (Stream stream = passes is 1
+            ? new BZip2Stream(actual, new BZip2CompressionOptions { BlockSize = 1, MaxDegreeOfParallelism = threads }, leaveOpen: true)
+            : new BZip2EncoderStream(actual, 1, leaveOpen: true, passes: passes, maxDegreeOfParallelism: threads))
+        {
+            WriteInParts(stream, input, seed, isAsync, () => flushedLength = actual.Length);
+        }
+
+        var compressed = actual.ToArray();
+        FuzzAssert.True(expected.ToArray().AsSpan().SequenceEqual(compressed), "The bzip2 encoder does not write the same data with several writes, flushes, or threads");
+        FuzzAssert.True(flushedLength <= compressed.Length, "A flush wrote more than the compressed data");
+
+        using var decoder = new BZip2Stream(new MemoryStream(compressed), CompressionMode.Decompress);
+        var output = ReadAll(decoder, 81920, int.MaxValue, out _);
+        FuzzAssert.True(input.AsSpan().SequenceEqual(output), "The bzip2 decoder does not return the data of the encoder");
+    }
+
+    /// <summary>Writes the data with writes of random sizes (some are empty), and flushes the stream after some of them.</summary>
+    private static void WriteInParts(Stream stream, byte[] data, int seed, bool isAsync, Action? flushed = null)
+    {
+        var state = ((uint)seed * 0x9E3779B9) | 1;
+        var offset = 0;
+        while (offset < data.Length)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+
+            // From 0 bytes to about the size of the data
+            var maximum = 1 + (data.Length >> (int)((state >> 8) % 8));
+            var length = Math.Min((int)((state >> 12) % (uint)maximum), data.Length - offset);
+            if (isAsync)
+            {
+                stream.WriteAsync(data, offset, length).GetAwaiter().GetResult();
+            }
+            else
+            {
+                stream.Write(data, offset, length);
+            }
+
+            offset += length;
+            if ((state & 3) is 0)
+            {
+                if (isAsync)
+                {
+                    stream.FlushAsync().GetAwaiter().GetResult();
+                }
+                else
+                {
+                    stream.Flush();
+                }
+
+                flushed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>
     /// <c>data</c>: .Z data. The decoder rejects invalid data with an <see cref="InvalidDataException"/>, and returns the same
     /// bytes when it is read 1 byte at a time.
     /// </summary>
@@ -87,7 +179,7 @@ public static partial class CompressionFuzzTargets
     internal static void UnixCompressDecodeTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
-        CheckDecoder(() => new UnixCompressStream(new MemoryStream(bytes)), "compress");
+        CheckDecoder(stream => new UnixCompressStream(stream), bytes, "compress");
     }
 
     /// <summary>
@@ -103,7 +195,7 @@ public static partial class CompressionFuzzTargets
     {
         var deflate64 = (deflate64Byte & 1) is 0;
         var bytes = data.ToArray();
-        CheckDecoder(() => new Deflate64DecoderStream(new MemoryStream(bytes), deflate64, leaveOpen: false), "deflate");
+        CheckDecoder(stream => new Deflate64DecoderStream(stream, deflate64, leaveOpen: false), bytes, "deflate");
 
         using var decoder = new Deflate64DecoderStream(new MemoryStream(bytes), deflate64, leaveOpen: false);
         var output = ReadAll(decoder, 81920, MaxDecodedLength, out var error);
@@ -216,20 +308,23 @@ public static partial class CompressionFuzzTargets
         var method = methodByte % 9;
         var length = lengthByte1 | (lengthByte2 << 8);
         var bytes = data.ToArray();
-        CheckDecoder(() => method switch
+        CheckDecoder(stream => method switch
         {
-            0 => new ZipShrinkDecoderStream(new MemoryStream(bytes), length, leaveOpen: false),
-            <= 4 => new ZipReduceDecoderStream(new MemoryStream(bytes), method, length, leaveOpen: false),
-            _ => new ZipImplodeDecoderStream(new MemoryStream(bytes), largeWindow: ((method - 5) & 1) is not 0, literalTree: ((method - 5) & 2) is not 0, length, leaveOpen: false),
-        }, "zip legacy", length);
+            0 => new ZipShrinkDecoderStream(stream, length, leaveOpen: false),
+            <= 4 => new ZipReduceDecoderStream(stream, method, length, leaveOpen: false),
+            _ => new ZipImplodeDecoderStream(stream, largeWindow: ((method - 5) & 1) is not 0, literalTree: ((method - 5) & 2) is not 0, length, leaveOpen: false),
+        }, bytes, "zip legacy", length, checkAsynchronousReads: false);
     }
 
-    /// <summary>Decodes with large reads and with reads of 1 byte: the outputs must agree, and so must the errors when both reach the end.</summary>
-    private static void CheckDecoder(Func<Stream> create, string name, int? expectedLength = null)
+    /// <summary>
+    /// Decodes with large reads, with reads of 1 byte, and with asynchronous reads of an input that returns a few bytes at a time:
+    /// the outputs must agree, and so must the errors when the reads reach the end.
+    /// </summary>
+    private static void CheckDecoder(Func<Stream, Stream> create, byte[] data, string name, int? expectedLength = null, bool checkAsynchronousReads = true)
     {
         byte[] expected;
         Exception? expectedError;
-        using (var decoder = create())
+        using (var decoder = create(new MemoryStream(data)))
         {
             expected = ReadAll(decoder, 81920, MaxDecodedLength, out expectedError);
         }
@@ -239,28 +334,40 @@ public static partial class CompressionFuzzTargets
             FuzzAssert.Equal(length, expected.Length, $"The {name} decoder does not return the length of the output");
         }
 
-        byte[] actual;
-        Exception? actualError;
-        using (var decoder = create())
+        using (var decoder = create(new MemoryStream(data)))
         {
-            actual = ReadAll(decoder, 1, MaxOneByteDecodedLength, out actualError);
+            var actual = ReadAll(decoder, 1, MaxOneByteDecodedLength, out var actualError);
+            CheckSameOutput(expected, expectedError, actual, actualError, MaxOneByteDecodedLength, name, "it is read 1 byte at a time");
         }
 
-        var common = Math.Min(expected.Length, actual.Length);
-        FuzzAssert.True(expected.AsSpan(0, common).SequenceEqual(actual.AsSpan(0, common)), $"The {name} decoder returns other bytes when it is read 1 byte at a time");
-        // A read that fails loses the bytes it decoded: the lengths are compared when both reads succeed
-        if (expected.Length < MaxDecodedLength && actual.Length < MaxOneByteDecodedLength)
+        if (!checkAsynchronousReads)
+            return;
+
+        using (var input = new AsynchronousInput(data))
+        using (var decoder = create(input))
         {
-            FuzzAssert.Equal(expectedError is null, actualError is null, $"The {name} decoder rejects the data with one read size only: {expectedError?.Message} / {actualError?.Message}");
+            var actual = ReadAll(decoder, 1000, MaxOneByteDecodedLength, out var actualError, isAsync: true);
+            CheckSameOutput(expected, expectedError, actual, actualError, MaxOneByteDecodedLength, name, "it is read asynchronously");
+        }
+    }
+
+    private static void CheckSameOutput(byte[] expected, Exception? expectedError, byte[] actual, Exception? actualError, int maxActualLength, string name, string condition)
+    {
+        var common = Math.Min(expected.Length, actual.Length);
+        FuzzAssert.True(expected.AsSpan(0, common).SequenceEqual(actual.AsSpan(0, common)), $"The {name} decoder returns other bytes when {condition}");
+        // A read that fails loses the bytes it decoded: the lengths are compared when both reads succeed
+        if (expected.Length < MaxDecodedLength && actual.Length < maxActualLength)
+        {
+            FuzzAssert.Equal(expectedError is null, actualError is null, $"The {name} decoder rejects the data in one case only, when {condition}: {expectedError?.Message} / {actualError?.Message}");
             if (expectedError is null)
             {
-                FuzzAssert.Equal(expected.Length, actual.Length, $"The {name} decoder returns another length when it is read 1 byte at a time");
+                FuzzAssert.Equal(expected.Length, actual.Length, $"The {name} decoder returns another length when {condition}");
             }
         }
     }
 
     /// <summary>Reads at most <paramref name="maxLength"/> bytes; an <see cref="InvalidDataException"/> stops the read.</summary>
-    private static byte[] ReadAll(Stream stream, int readSize, int maxLength, out Exception? error)
+    private static byte[] ReadAll(Stream stream, int readSize, int maxLength, out Exception? error, bool isAsync = false)
     {
         using var output = new MemoryStream();
         var buffer = new byte[readSize];
@@ -269,7 +376,8 @@ public static partial class CompressionFuzzTargets
         {
             while (output.Length < maxLength)
             {
-                var read = stream.Read(buffer, 0, (int)Math.Min(readSize, maxLength - output.Length));
+                var count = (int)Math.Min(readSize, maxLength - output.Length);
+                var read = isAsync ? stream.ReadAsync(buffer, 0, count).GetAwaiter().GetResult() : stream.Read(buffer, 0, count);
                 if (read is 0)
                     break;
 
@@ -296,6 +404,16 @@ public static partial class CompressionFuzzTargets
             yield return (name, [0, .. data]);
             yield return (name + "-passes", [0x20, .. data]);
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBZip2WritesSeeds()
+    {
+        yield return ("empty", [0, 0]);
+        yield return ("runs", [0x05, 1, .. Enumerable.Repeat((byte)'a', 300), .. "abcabcabc"u8, .. Enumerable.Repeat((byte)0, 5)]);
+        yield return ("blocks", [0x10, 2, .. "Hello, bzip2! Hello, blocks!"u8]);
+        yield return ("blocks-threads", [0x13, 3, .. "Hello, bzip2! Hello, blocks!"u8]);
+        yield return ("blocks-threads-async", [0x33, 4, .. "Hello, bzip2! Hello, blocks!"u8]);
+        yield return ("blocks-threads-passes", [0x1F, 5, .. Enumerable.Range(0, 300).Select(i => (byte)(i * i >> 3))]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetUnixCompressSeeds() => GetCompressionTestFiles("UnixCompress/", ".Z").Select(file => (file.Name, file.Data));
@@ -401,5 +519,41 @@ public static partial class CompressionFuzzTargets
             stream.CopyTo(memory);
             yield return (name[BZip2TestDataPrefix.Length..].Replace('/', '-'), memory.ToArray());
         }
+    }
+
+    /// <summary>An input that can only be read asynchronously, 1 to 7 bytes at a time.</summary>
+    private sealed class AsynchronousInput(byte[] data) : Stream
+    {
+        private int _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = Math.Min(Math.Min(buffer.Length, 1 + (_position % 7)), data.Length - _position);
+            data.AsMemory(_position, count).CopyTo(buffer);
+            _position += count;
+            return new(count);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("The decoder reads the input synchronously");
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

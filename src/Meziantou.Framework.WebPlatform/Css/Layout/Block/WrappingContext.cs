@@ -53,7 +53,7 @@ internal static class WrappingContext
     /// when they changed (see <see cref="LayoutContext.RequestWrapRelayout"/>). The areas of the initial containing block
     /// (the viewport) are stored in the coordinates of the content box of the root element.
     /// </summary>
-    public static void Update(LayoutContext context, ContainerBox host, BoxFragment hostFragment, List<OutOfFlowCandidate>? candidates, List<BoxFragment?>? fragments)
+    public static void Update(LayoutContext context, ContainerBox host, BoxFragment hostFragment, List<PendingOutOfFlowItem>? candidates, List<BoxFragment?>? fragments)
     {
         List<WrapExclusion>? exclusions = null;
         if (candidates is not null && fragments is not null)
@@ -61,8 +61,7 @@ internal static class WrappingContext
             (PhysicalRect Rect, WritingDirection WritingDirection)? contentBox = null;
             for (var i = 0; i < candidates.Count; i++)
             {
-                var candidate = candidates[i];
-                if (fragments[i] is not { } fragment || !ReferenceEquals(candidate.ContainingBlock, host))
+                if (fragments[i] is not { } fragment || candidates[i].Candidate is not { } candidate || !ReferenceEquals(candidate.ContainingBlock, host))
                     continue;
 
                 var flow = candidate.Box.Style.Layout.WrapFlow;

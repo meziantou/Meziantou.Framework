@@ -13,6 +13,7 @@ internal sealed class OutOfFlowCandidate
         Box = box;
         ContainingBlock = containingBlock;
         Host = PositionedLayout.GetHost(containingBlock);
+        Host.HostsOutOfFlowBoxes = true;
         StaticHorizontalEdge = staticHorizontalEdge;
         StaticVerticalEdge = staticVerticalEdge;
         CentersHorizontally = centersHorizontally;
@@ -110,14 +111,14 @@ internal sealed class OutOfFlowCandidate
     }
 
     /// <summary>Creates the candidate of an absolutely positioned box whose static-position containing block has the given writing mode and direction.</summary>
-    public static OutOfFlowCandidate Create(ContainerBox box, WritingDirection staticPositionContainingBlock)
-        => Create(box, staticPositionContainingBlock, StaticPositionEdge.Start, StaticPositionEdge.Start);
+    public static OutOfFlowCandidate Create(ContainerBox box, WritingDirection staticPositionContainingBlock, ContainingBlockCache? containingBlocks)
+        => Create(box, staticPositionContainingBlock, StaticPositionEdge.Start, StaticPositionEdge.Start, containingBlocks);
 
     /// <summary>
     /// Creates the candidate of an absolutely positioned box whose static position is at the given edges of its margin box, in
     /// the logical axes of the static-position containing block (https://drafts.csswg.org/css-position-3/#staticpos-rect).
     /// </summary>
-    public static OutOfFlowCandidate Create(ContainerBox box, WritingDirection staticPositionContainingBlock, StaticPositionEdge inlineEdge, StaticPositionEdge blockEdge)
+    public static OutOfFlowCandidate Create(ContainerBox box, WritingDirection staticPositionContainingBlock, StaticPositionEdge inlineEdge, StaticPositionEdge blockEdge, ContainingBlockCache? containingBlocks)
     {
         var inlineSide = inlineEdge == StaticPositionEdge.End ? staticPositionContainingBlock.InlineEnd : staticPositionContainingBlock.InlineStart;
         var blockSide = blockEdge == StaticPositionEdge.End ? staticPositionContainingBlock.BlockEnd : staticPositionContainingBlock.BlockStart;
@@ -126,7 +127,7 @@ internal sealed class OutOfFlowCandidate
         var vertical = inlineIsHorizontal ? blockSide : inlineSide;
         var centersHorizontally = (inlineIsHorizontal ? inlineEdge : blockEdge) == StaticPositionEdge.Center;
         var centersVertically = (inlineIsHorizontal ? blockEdge : inlineEdge) == StaticPositionEdge.Center;
-        return new OutOfFlowCandidate(box, PositionedLayout.FindContainingBlock(box), horizontal, vertical, centersHorizontally, centersVertically);
+        return new OutOfFlowCandidate(box, PositionedLayout.FindContainingBlock(box, containingBlocks), horizontal, vertical, centersHorizontally, centersVertically);
     }
 }
 

@@ -20,6 +20,7 @@ internal sealed class LayoutContext
         Environment = environment;
         Pass = engine.LayoutCount + 1;
         BoxTreeContentsVersion = engine.BoxTree?.ContentsVersion ?? 0;
+        ContainingBlocks = new ContainingBlockCache(engine);
 
         // https://drafts.csswg.org/css-display/#initial-containing-block: the size of the viewport (the iframe for a nested
         // browsing context, see StyleEngine.CreateEnvironment)
@@ -29,6 +30,9 @@ internal sealed class LayoutContext
     }
 
     public LayoutEngine Engine { get; }
+
+    /// <summary>The containing blocks of the absolutely positioned boxes found in the pass.</summary>
+    internal ContainingBlockCache ContainingBlocks { get; }
 
     /// <summary>
     /// The intrinsic sizes of the column spanners of the multi-column container whose content is being measured

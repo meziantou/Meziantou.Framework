@@ -1301,7 +1301,7 @@ internal sealed partial class GridLayoutAlgorithm
 
         // When the container is the containing block, the static position is in the grid area of the box, its containing block
         // (see GridContainerState.GetAbsoluteArea)
-        var inContainingBlock = ReferenceEquals(PositionedLayout.FindContainingBlock(box), _box);
+        var inContainingBlock = ReferenceEquals(PositionedLayout.FindContainingBlock(box, builder.ContainingBlocks), _box);
         // https://drafts.csswg.org/css-align-3/#overflow-values: a safe alignment of a box that overflows falls back to the start edge
         // (see OutOfFlowCandidate.IsSafeHorizontally)
         var safeInline = GetJustifySelf(item.Style).Overflow == OverflowAlignment.Safe && inlineEdge != StaticPositionEdge.Start;

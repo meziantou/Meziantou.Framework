@@ -20,6 +20,9 @@ internal sealed class FragmentBuilder
     /// <summary>The writing mode and the direction of the logical coordinates of the children.</summary>
     public WritingDirection WritingDirection { get; private set; }
 
+    /// <summary>The containing blocks found in the layout pass (see <see cref="LayoutContext.ContainingBlocks"/>), or null.</summary>
+    public ContainingBlockCache? ContainingBlocks { get; init; }
+
     /// <summary>The number of children added so far.</summary>
     public int Count => _children.Count;
 
@@ -52,7 +55,7 @@ internal sealed class FragmentBuilder
     /// inline boxes it is in). The box is laid out when its containing block is (see <see cref="PositionedLayout.LayoutOutOfFlowDescendants"/>).
     /// </summary>
     public void AddOutOfFlowCandidate(ContainerBox box, LogicalOffset staticPosition, PhysicalOffset adjustment = default)
-        => (_outOfFlow ??= []).Add((_children.Count, OutOfFlowCandidate.Create(box, WritingDirection), staticPosition, adjustment));
+        => (_outOfFlow ??= []).Add((_children.Count, OutOfFlowCandidate.Create(box, WritingDirection, ContainingBlocks), staticPosition, adjustment));
 
     /// <summary>
     /// Adds an absolutely positioned box whose static position is given for the edges <paramref name="inlineEdge"/> and
@@ -74,7 +77,7 @@ internal sealed class FragmentBuilder
     public void AddOutOfFlowCandidate(ContainerBox box, LogicalOffset staticPosition, StaticPositionEdge inlineEdge, StaticPositionEdge blockEdge, bool staticPositionIsContainingBlock = false, PhysicalOffset adjustment = default,
         bool safeInline = false, bool safeBlock = false)
     {
-        var candidate = OutOfFlowCandidate.Create(box, WritingDirection, inlineEdge, blockEdge);
+        var candidate = OutOfFlowCandidate.Create(box, WritingDirection, inlineEdge, blockEdge, ContainingBlocks);
         candidate.StaticPositionIsContainingBlock = staticPositionIsContainingBlock;
         if (safeInline || safeBlock)
         {

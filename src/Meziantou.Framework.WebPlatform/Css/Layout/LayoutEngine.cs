@@ -78,6 +78,9 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of updates of the box tree that patched it instead of building it again (see <see cref="BoxTree.TryPatch"/>), for the tests and the diagnostics.</summary>
     public int BoxTreePatchCount { get; private set; }
 
+    /// <summary>The number of ancestors walked by the layouts to find the containing blocks of the absolutely positioned boxes (see <see cref="ContainingBlockCache"/>), for the tests.</summary>
+    internal long WalkedContainingBlockAncestorCount { get; set; }
+
     /// <summary>The number of layouts of the viewport box: a pass lays it out again when its scrollbars change (see <see cref="LayoutViewport(LayoutContext, ContainerBox)"/>), for the tests.</summary>
     internal int ViewportLayoutCount { get; private set; }
 

@@ -1,7 +1,6 @@
 using System.CommandLine;
-using System.Text;
-using System.Text.Json;
 using Meziantou.FileReferencer;
+using Meziantou.Framework;
 using Meziantou.Framework.Globbing;
 
 var pathsArgument = new Argument<string[]>("path")
@@ -17,7 +16,18 @@ var recurseOption = new Option<bool>("--recurse")
 var endOfLineOption = new Option<EndOfLineOption>("--end-of-line")
 {
     Description = "Update end of line characters in the remote file. Allowed value: as-is, auto, cr, lf, crlf",
+    HelpName = "as-is|auto|cr|lf|crlf",
     DefaultValueFactory = _ => EndOfLineOption.Auto,
+    CustomParser = result =>
+    {
+        var value = result.Tokens.Single().Value;
+        if (!EndOfLineOptionParser.TryParse(value, out var option))
+        {
+            result.AddError($"Invalid value '{value}' for the option '--end-of-line'. Expected {EndOfLineOptionParser.ExpectedValues}.");
+        }
+
+        return option;
+    },
 };
 var checkOption = new Option<bool>("--check")
 {
@@ -32,6 +42,12 @@ var gitTrackedOnlyOption = new Option<bool>("--git-tracked-only")
     Description = "Only process files tracked by Git. Untracked and ignored files are skipped",
 };
 
+var rootOption = new Option<string>("--root")
+{
+    Description = "The folder that contains the files the tool can read and write. By default, the Git repository that contains the file",
+    HelpName = "folder",
+};
+
 RootCommand rootCommand = new("Update references");
 rootCommand.Arguments.Add(pathsArgument);
 rootCommand.Options.Add(recurseOption);
@@ -39,6 +55,7 @@ rootCommand.Options.Add(endOfLineOption);
 rootCommand.Options.Add(checkOption);
 rootCommand.Options.Add(excludeOption);
 rootCommand.Options.Add(gitTrackedOnlyOption);
+rootCommand.Options.Add(rootOption);
 rootCommand.SetAction(async (result, cancellationToken) =>
 {
     var recurse = result.CommandResult.GetRequiredValue(recurseOption);
@@ -48,198 +65,60 @@ rootCommand.SetAction(async (result, cancellationToken) =>
     var exclusions = new FileExclusions(result.CommandResult.GetValue(excludeOption) ?? []);
     var gitTrackedOnly = result.CommandResult.GetValue(gitTrackedOnlyOption);
     var hasErrors = false;
-    var hasOutdatedFiles = false;
 
-    IEnumerable<string> files;
-    if (gitTrackedOnly)
+    FullPath? root = null;
+    if (result.CommandResult.GetValue(rootOption) is { } rootValue)
     {
-        var trackedFiles = new List<string>();
-        foreach (var path in paths)
+        if (!Directory.Exists(rootValue))
+        {
+            Console.Error.WriteLine($"Error: the folder '{rootValue}' of the option '--root' does not exist");
+            return 1;
+        }
+
+        root = FullPath.FromPath(rootValue);
+    }
+
+    var files = new List<InputFile>();
+    foreach (var path in paths)
+    {
+        var isDirectory = Directory.Exists(path);
+        if (!isDirectory && !File.Exists(path))
+        {
+            Console.Error.WriteLine($"Error: the path '{path}' does not exist");
+            hasErrors = true;
+            continue;
+        }
+
+        IEnumerable<string> pathFiles;
+        if (gitTrackedOnly)
         {
             try
             {
-                trackedFiles.AddRange(await GitTrackedFiles.GetFilesAsync(path, recurse, cancellationToken));
+                pathFiles = (await GitTrackedFiles.GetFilesAsync(path, recurse, cancellationToken)).Where(file => !exclusions.IsExcluded(file, PathItemType.File));
             }
             catch (GitException ex)
             {
                 Console.Error.WriteLine($"Error: cannot list the files tracked by Git in {path}: {ex.Message}");
                 hasErrors = true;
+                continue;
             }
         }
-
-        files = trackedFiles.Where(file => !exclusions.IsExcluded(file, PathItemType.File));
-    }
-    else
-    {
-        files = exclusions.GetFiles(paths, recurse);
-    }
-
-    var parallelOptions = new ParallelOptions
-    {
-        MaxDegreeOfParallelism = Environment.ProcessorCount,
-        CancellationToken = cancellationToken,
-    };
-    await Parallel.ForEachAsync(files, parallelOptions, async (file, cancellationToken) =>
-    {
-        if (Path.GetFileName(file) == "FileReferences.json")
+        else
         {
-            FileReferences? fileReferences;
-            try
+            pathFiles = exclusions.GetFiles(path, recurse, (folder, ex) =>
             {
-                await using var stream = File.OpenRead(file);
-                fileReferences = await JsonSerializer.DeserializeAsync(stream, SourceGenerationContext.Default.FileReferences, cancellationToken: cancellationToken);
-            }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"Error in file {file}: cannot read the references: {ex.Message}");
+                Console.Error.WriteLine($"Error in folder {folder}: cannot list the files: {ex.Message}");
                 hasErrors = true;
-                return;
-            }
-
-            foreach (var (fileName, fileReference) in fileReferences?.References ?? [])
-            {
-                if (fileReference?.Ref is null)
-                    continue;
-
-                try
-                {
-                    var fileContent = await FileDownloader.DownloadFileRawAsync(file, fileReference.Ref, cancellationToken);
-                    var localFullPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file) ?? Environment.CurrentDirectory, fileName));
-                    if (File.Exists(localFullPath) && (await File.ReadAllBytesAsync(localFullPath, cancellationToken)).AsSpan().SequenceEqual(fileContent))
-                    {
-                        Console.WriteLine($"File {fileName} is already up to date");
-                    }
-                    else if (check)
-                    {
-                        Console.Error.WriteLine($"File {localFullPath} is not up to date with reference {fileReference.Ref}");
-                        hasOutdatedFiles = true;
-                    }
-                    else
-                    {
-                        Console.WriteLine($"Updating file {fileName} with reference {fileReference.Ref}");
-                        await File.WriteAllBytesAsync(localFullPath, fileContent, CancellationToken.None);
-                    }
-                }
-                catch (Exception ex) when (ex is ReferenceException or IOException or UnauthorizedAccessException or ArgumentException)
-                {
-                    // Keep the existing file and process the other references
-                    Console.Error.WriteLine($"Error in file {file}: cannot update file {fileName} with reference {fileReference.Ref}: {ex.Message}");
-                    hasErrors = true;
-                }
-            }
-
-            return;
+            });
         }
 
-        const long CandidateScanThreshold = 64 * 1024;
-        if (new FileInfo(file).Length >= CandidateScanThreshold &&
-            !await FileUtilities.ContainsReferenceCandidateAsync(file, XmlDocReferenceUpdater.IsSupported(file), cancellationToken))
-        {
-            return;
-        }
+        var inputFolder = isDirectory ? FullPath.FromPath(path) : FullPath.FromPath(path).Parent;
+        files.AddRange(pathFiles.Select(file => new InputFile(file, inputFolder)));
+    }
 
-        var content = File.ReadAllText(file);
-        var hasCommentReferences = content.Contains("ref:", StringComparison.OrdinalIgnoreCase) || content.Contains("reference:", StringComparison.OrdinalIgnoreCase);
-        var hasXmlDocReferences = XmlDocReferenceUpdater.IsSupported(file) && content.Contains(XmlDocReferenceUpdater.NamespaceUri, StringComparison.Ordinal);
-        if (!hasCommentReferences && !hasXmlDocReferences)
-            return;
-
-        if (Parser.TryGet(file, out var parser))
-        {
-            var sb = new StringBuilder(hasCommentReferences ? content.Length : 0);
-            var isUpdated = false;
-            ReferenceMatch? match = null;
-            var matchEol = "";
-            var originalContent = new StringBuilder();
-            if (hasCommentReferences)
-            {
-                foreach (var (line, eol) in content.SplitLines())
-                {
-                    if (match is not null)
-                    {
-                        if (!parser.MatchEnd(line))
-                        {
-                            originalContent.Append(line).Append(eol);
-                            continue;
-                        }
-
-                        try
-                        {
-                            sb.Append(await ReferenceRenderer.RenderAsync(file, match, matchEol, eolOptionValue, cancellationToken));
-                            isUpdated = true;
-                        }
-                        catch (ReferenceException ex)
-                        {
-                            // Keep the existing content of the reference
-                            Console.Error.WriteLine($"Error in file {file}: cannot update reference {match.Reference}: {ex.Message}");
-                            hasErrors = true;
-                            sb.Append(originalContent);
-                        }
-
-                        match = null;
-                    }
-                    else
-                    {
-                        match = parser.MatchStart(line);
-                        if (match is not null)
-                        {
-                            Console.WriteLine($"Found start reference: {match.Reference} in file {file}");
-                            matchEol = eol;
-                            originalContent.Clear();
-                        }
-                    }
-
-                    sb.Append(line).Append(eol);
-                }
-            }
-
-            if (match is not null)
-            {
-                Console.Error.WriteLine($"Error in file {file}: cannot update reference {match.Reference}: the end marker is missing");
-                hasErrors = true;
-                sb.Append(originalContent);
-            }
-
-            var newContent = isUpdated ? sb.ToString() : content;
-            if (XmlDocReferenceUpdater.IsSupported(file))
-            {
-                var xmlDocResult = await XmlDocReferenceUpdater.UpdateAsync(file, newContent, eolOptionValue, cancellationToken);
-                if (xmlDocResult.HasErrors)
-                {
-                    hasErrors = true;
-                }
-
-                if (xmlDocResult.ReferenceCount > 0)
-                {
-                    newContent = xmlDocResult.Content;
-                    isUpdated = true;
-                }
-            }
-
-            if (isUpdated)
-            {
-                if (newContent != content)
-                {
-                    if (check)
-                    {
-                        Console.Error.WriteLine($"File {file} is not up to date");
-                        hasOutdatedFiles = true;
-                    }
-                    else
-                    {
-                        Console.WriteLine($"Updating file {file}");
-                        await File.WriteAllTextAsync(file, newContent, FileUtilities.GetEncoding(file), CancellationToken.None);
-                    }
-                }
-                else
-                {
-                    Console.WriteLine($"File {file} is already up to date");
-                }
-            }
-        }
-    });
-
-    return hasErrors || hasOutdatedFiles ? 1 : 0;
+    var updater = new ReferenceUpdater(eolOptionValue, check, root);
+    await updater.UpdateAsync(files, cancellationToken);
+    return hasErrors || updater.HasErrors || updater.HasOutdatedFiles ? 1 : 0;
 });
 
 ParseResult parseResult = rootCommand.Parse(args);

@@ -81,6 +81,8 @@ This configuration:
 - Includes all updated files in the commit
 - Only executes during dependency updates (not on initial PR creation)
 
+A pull request can add references. See [Files the tool can read and write](02-GettingStarted.md#files-the-tool-can-read-and-write) for what they can access.
+
 ## Alternative: Running in CI/CD
 
 Alternatively, you can run the tool in a separate CI workflow after Renovate creates a pull request:

@@ -42,17 +42,18 @@ The namespace URI is only an identifier: it does not need to be downloaded. The 
 - **The content is XML-escaped text.** `<`, `>`, and `&` are escaped, so the code round-trips as text in the generated documentation. No wrapper is added: put the attributes on `<code>` to get a code block.
 - **Every generated line keeps the `///` prefix** of the line containing the start tag. Generated lines are aligned with that start tag. Use `ref:indent="false"` to not apply this indentation; the `///` prefix is preserved anyway.
 - References cannot be nested, and only `///` comments are supported (not `/** */`).
+- The references of the content that a comment marker inserts are not updated: this content is a copy of the referenced file.
 
 Supported attributes (all in the `urn:meziantou:file-referencer` namespace):
 
 - `source` (required) - Path relative to the C# file, or http(s) URL, of the referenced file
 - `lines="12-14"`, `region="Name"`, `dedent="true"`, `trim-final-lines="false"` - Select and transform the content, with the same semantics as the [Markdown code snippets](04-MarkdownSnippets.md)
 - `indent="false"` - Do not align the generated lines with the start tag of the element
-- `eol="lf|crlf|cr|auto|asis"` - Control line ending format
+- `eol="lf|crlf|cr|auto|as-is"` - Control line ending format
 - `format="xmldoc-code"` - Wrap the content in a `<code>` element (see [Source links](#source-links))
 - `source-link="auto|<url>"` - Add a link to the source code after the `<code>` element. Requires `format="xmldoc-code"`.
 
-Unlike comment markers, unknown attributes in the namespace and invalid values are reported as errors. Invalid references, malformed XML in a comment containing a reference, and failures to resolve the source or the selection are reported, leave the existing content of the element unchanged, and make the tool exit with a non-zero exit code. Comments that do not reference the namespace are never parsed.
+As for the comment markers, unknown attributes in the namespace and invalid values are reported as errors. Invalid references, malformed XML in a comment containing a reference, and failures to resolve the source or the selection are reported, leave the existing content of the element unchanged, and make the tool exit with a non-zero exit code. Comments that do not reference the namespace are never parsed.
 
 ## Source links
 

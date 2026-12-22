@@ -26,9 +26,10 @@ Update references
 | Option | Description | Default |
 | --- | --- | --- |
 | `--recurse` | Recurse into subfolders | `true` |
-| `--end-of-line <AsIs\|Auto\|Cr\|CrLf\|Lf>` | Update end of line characters in the remote file. Allowed value: as-is, auto, cr, lf, crlf | `Auto` |
+| `--end-of-line <as-is\|auto\|cr\|lf\|crlf>` | Update end of line characters in the remote file. Allowed value: as-is, auto, cr, lf, crlf | `Auto` |
 | `--check` | Check that all references are up to date without modifying files. Exit with a non-zero exit code if a file is not up to date |  |
 | `--exclude <exclude>` | Skip the files and folders matching the pattern (.gitignore syntax, relative to the current directory). Can be specified multiple times |  |
 | `--git-tracked-only` | Only process files tracked by Git. Untracked and ignored files are skipped |  |
+| `--root <folder>` | The folder that contains the files the tool can read and write. By default, the Git repository that contains the file |  |
 | `-?`, `-h`, `--help` | Show help and usage information |  |
 | `--version` | Show version information |  |

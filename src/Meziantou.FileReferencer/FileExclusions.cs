@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using System.Security;
 using Meziantou.Framework.Globbing;
 
 namespace Meziantou.FileReferencer;
@@ -21,40 +22,76 @@ internal sealed class FileExclusions
         }
     }
 
-    public IEnumerable<string> GetFiles(string[] paths, bool recurse)
+    /// <summary>Lists the file, or the files of the folder.</summary>
+    /// <param name="onError">Called with the path of each folder that cannot be listed. The other folders are still listed</param>
+    public IEnumerable<string> GetFiles(string path, bool recurse, Action<string, Exception> onError)
     {
-        foreach (var path in paths)
+        if (!Directory.Exists(path))
         {
-            if (Directory.Exists(path))
+            if (!IsExcluded(path, PathItemType.File))
             {
-                if (IsExcluded(path, PathItemType.Directory))
-                    continue;
-
-                var options = new EnumerationOptions
-                {
-                    RecurseSubdirectories = recurse,
-                    AttributesToSkip = FileAttributes.None,
-                    IgnoreInaccessible = false,
-                };
-                var files = new FileSystemEnumerable<string>(path, (ref entry) => entry.ToSpecifiedFullPath(), options)
-                {
-                    ShouldIncludePredicate = (ref entry) => !entry.IsDirectory && !IsExcluded(entry.ToFullPath(), PathItemType.File),
-                    ShouldRecursePredicate = (ref entry) => !IsExcluded(entry.ToFullPath(), PathItemType.Directory),
-                };
-
-                foreach (var file in files)
-                {
-                    yield return file;
-                }
+                yield return path;
             }
-            else if (File.Exists(path))
+
+            yield break;
+        }
+
+        if (IsExcluded(path, PathItemType.Directory))
+            yield break;
+
+        var folders = new Stack<string>();
+        folders.Push(path);
+        while (folders.TryPop(out var folder))
+        {
+            List<(string Path, bool IsDirectory)> entries;
+            try
             {
-                if (!IsExcluded(path, PathItemType.File))
+                entries = ListEntries(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                onError(folder, ex);
+                continue;
+            }
+
+            foreach (var entry in entries)
+            {
+                if (!entry.IsDirectory)
                 {
-                    yield return path;
+                    yield return entry.Path;
+                }
+                else if (recurse)
+                {
+                    folders.Push(entry.Path);
                 }
             }
         }
+    }
+
+    private List<(string Path, bool IsDirectory)> ListEntries(string folder)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = false,
+            AttributesToSkip = FileAttributes.None,
+            IgnoreInaccessible = false,
+        };
+        var entries = new FileSystemEnumerable<(string, bool)>(folder, (ref entry) => (entry.ToSpecifiedFullPath(), entry.IsDirectory), options)
+        {
+            ShouldIncludePredicate = (ref entry) =>
+                !RootFolder.IsGitFolder(entry.FileName.ToString()) &&
+                !IsExcluded(entry.ToFullPath(), entry.IsDirectory ? PathItemType.Directory : PathItemType.File) &&
+                !IsLinkToFolder(ref entry),
+        };
+
+        return [.. entries];
+    }
+
+    /// <summary>A link to a folder can point to one of its parents, or outside the folder that the user chose.</summary>
+    private static bool IsLinkToFolder(ref FileSystemEntry entry)
+    {
+        // Other kinds of reparse points, such as the files of a cloud storage, are not links
+        return entry.IsDirectory && entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.ToFileSystemInfo().LinkTarget is not null;
     }
 
     public bool IsExcluded(string path, PathItemType itemType)

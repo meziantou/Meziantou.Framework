@@ -9,7 +9,11 @@ Use `--check` to verify that all references are up to date without modifying any
 Meziantou.FileReferencer . --check
 ````
 
-Each file that would be modified is reported on the standard error, including the files defined in `FileReferences.json` that are missing or have a different content. The tool exits with a non-zero exit code if a file is not up to date or if a reference is invalid.
+Each file that would be modified is reported on the standard error, including the files defined in `FileReferences.json` that are missing or have a different content. The tool exits with a non-zero exit code if a file is not up to date, if a reference is invalid, or if a path of the command line does not exist.
+
+A file that references an outdated file is reported too, because its content will change once the referenced file is updated.
+
+Before you run the tool on the pull requests of other people, see [Files the tool can read and write](02-GettingStarted.md#files-the-tool-can-read-and-write).
 
 ## Process only the files tracked by Git
 

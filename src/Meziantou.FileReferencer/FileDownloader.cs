@@ -5,11 +5,14 @@ using Meziantou.NET.Sdk;
 
 namespace Meziantou.FileReferencer;
 
-internal static class FileDownloader
+internal sealed class FileDownloader
 {
-    private static readonly ConcurrentDictionary<string, Lazy<Task<string>>> DownloadTasks = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> DownloadRawTasks = new(StringComparer.Ordinal);
     private static readonly Lazy<Task<string?>> GitHubToken = new(GetGitHubTokenAsync);
+
+    // Each file is loaded once, so all the references to a file insert the same content
+    private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _remoteTexts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> _remoteFiles = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<LocalFile>>> _localFiles = new(StringComparer.Ordinal);
 
     public static bool TryGetRemoteUri(string url, [NotNullWhen(true)] out Uri? uri)
     {
@@ -22,36 +25,24 @@ internal static class FileDownloader
         return Path.GetFullPath(Path.Combine(parent, url));
     }
 
-    /// <exception cref="ReferenceException">The file does not exist or cannot be downloaded</exception>
-    public static Task<string> DownloadFileAsync(string filePath, string url, CancellationToken cancellationToken = default)
+    /// <exception cref="ReferenceException">The file cannot be downloaded</exception>
+    public Task<string> DownloadTextAsync(Uri uri, CancellationToken cancellationToken)
     {
-        return GetContentAsync(DownloadTasks, filePath, url, uri => DownloadFile(uri, cancellationToken), path => File.ReadAllTextAsync(path, cancellationToken));
+        return DownloadAsync(_remoteTexts, uri, DownloadFile, cancellationToken);
     }
 
-    /// <exception cref="ReferenceException">The file does not exist or cannot be downloaded</exception>
-    public static Task<byte[]> DownloadFileRawAsync(string filePath, string url, CancellationToken cancellationToken = default)
+    /// <exception cref="ReferenceException">The file cannot be downloaded</exception>
+    public Task<byte[]> DownloadBytesAsync(Uri uri, CancellationToken cancellationToken)
     {
-        return GetContentAsync(DownloadRawTasks, filePath, url, uri => DownloadFileRaw(uri, cancellationToken), path => File.ReadAllBytesAsync(path, cancellationToken));
+        return DownloadAsync(_remoteFiles, uri, DownloadFileRaw, cancellationToken);
     }
 
-    private static async Task<T> GetContentAsync<T>(ConcurrentDictionary<string, Lazy<Task<T>>> cache, string filePath, string url, Func<Uri, Task<T>> download, Func<string, Task<T>> read)
+    /// <exception cref="ReferenceException">The file cannot be read</exception>
+    public async Task<LocalFile> ReadLocalFileAsync(string fullPath, CancellationToken cancellationToken)
     {
-        if (TryGetRemoteUri(url, out var uri))
-        {
-            try
-            {
-                return await cache.GetOrAdd(uri.AbsoluteUri, _ => new(() => download(uri))).Value;
-            }
-            catch (HttpRequestException ex)
-            {
-                throw new ReferenceException($"Cannot download '{uri}': {ex.Message}", ex);
-            }
-        }
-
-        var fullPath = GetLocalPath(filePath, url);
         try
         {
-            return await cache.GetOrAdd(fullPath, _ => new(() => read(fullPath))).Value;
+            return await _localFiles.GetOrAdd(fullPath, _ => new(async () => new LocalFile(await File.ReadAllBytesAsync(fullPath, cancellationToken)))).Value;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -60,6 +51,23 @@ internal static class FileDownloader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new ReferenceException($"Cannot read the file '{fullPath}': {ex.Message}", ex);
+        }
+    }
+
+    internal static async Task<T> DownloadAsync<T>(ConcurrentDictionary<string, Lazy<Task<T>>> cache, Uri uri, Func<Uri, CancellationToken, Task<T>> download, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await cache.GetOrAdd(uri.AbsoluteUri, _ => new(() => download(uri, cancellationToken))).Value;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ReferenceException($"Cannot download '{uri}': the server did not answer in time.", ex);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+        {
+            // InvalidOperationException: the charset of the response is unknown
+            throw new ReferenceException($"Cannot download '{uri}': {ex.Message}", ex);
         }
     }
 

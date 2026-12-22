@@ -23,4 +23,5 @@ The tool handles most comment styles. See [Supported file formats](07-SupportedF
 ## Next steps
 
 - [Getting started](02-GettingStarted.md): install the tool and insert your first file.
+- [Files the tool can read and write](02-GettingStarted.md#files-the-tool-can-read-and-write): what to know before you run the tool on a repository that you do not control.
 - [Command reference](10-CommandReference.md): the arguments and the options of the tool.

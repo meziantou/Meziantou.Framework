@@ -21,7 +21,7 @@ public static class FileReferencerFuzzTargets
     [
         "// ref:", "// reference:", "// endref", "// endreference", "/* ref:", "/* endref */", "*/", "# ref:", "# endref", "<!-- ref:", "<!-- endref -->", "-->",
         "-- ref:", "-- endref", "; ref:", "; endref", "#region ref:", "#region", "#endregion", "a.cs", "a.txt", "\r\n", "\r", "\n", "\t", "```", "````",
-        ";indent=false", ";eol=lf", ";eol=crlf", ";eol=cr", ";eol=asis", ";trim-final-lines=false", ";lines=1", ";lines=1-2", ";region=A", ";dedent=true",
+        ";indent=false", ";eol=lf", ";eol=crlf", ";eol=cr", ";eol=asis", ";eol=as-is", ";trim-final-lines=false", ";lines=1", ";lines=1-2", ";region=A", ";dedent=true",
         ";format=md-fenced-code-block", ";language=csharp", ";language=none", ";source-link=https://example.com/",
         "///", "/// ", "urn:meziantou:file-referencer", "xmlns:ref=\"urn:meziantou:file-referencer\"", "ref:source=\"a.cs\"", "ref:region=\"A\"", "ref:lines=\"1\"",
         "ref:dedent=\"true\"", "ref:eol=\"lf\"", "ref:trim-final-lines=\"false\"", "ref:format=\"xmldoc-code\"", "ref:source-link=\"https://example.com/\"", "<code>", "</code>", "/>",
@@ -37,27 +37,54 @@ public static class FileReferencerFuzzTargets
     [FuzzDictionary(nameof(Tokens))]
     internal static void Markers(byte fileNameIndex, string text)
     {
-        var fileName = FuzzReader.Pick(FileNames, fileNameIndex);
-        FuzzAssert.True(Parser.TryGet(fileName, out var parser), "There is no parser for the file");
-
-        var isInReference = false;
+        var lines = new List<string>();
         foreach (var (line, _) in text.SplitLines())
         {
-            if (isInReference)
-            {
-                isInReference = !parser.MatchEnd(line);
-                continue;
-            }
+            lines.Add(line);
+        }
 
-            var match = parser.MatchStart(line);
-            if (match is null)
-                continue;
+        var previousStartLine = -1;
+        foreach (var marker in Parser.Get(FuzzReader.Pick(FileNames, fileNameIndex)).FindMarkers(text))
+        {
+            FuzzAssert.True(marker.StartLine > previousStartLine && marker.StartLine < lines.Count, "The markers are not sorted");
+            FuzzAssert.True(marker.EndLine is null || (marker.EndLine > marker.StartLine && marker.EndLine < lines.Count), "The end marker is not after the start marker");
+            previousStartLine = marker.StartLine;
 
-            isInReference = true;
-            FuzzAssert.True(match.Reference.Length > 0, "The reference is empty");
-            FuzzAssert.True(line.Contains(match.Reference, StringComparison.Ordinal), $"The reference {FuzzAssert.Format(match.Reference)} is not in the line");
-            FuzzAssert.True(line.StartsWith(match.Indentation, StringComparison.Ordinal), "The line does not start with the indentation");
-            FuzzAssert.True(string.IsNullOrWhiteSpace(match.Indentation), "The indentation is not whitespace");
+            var startLine = lines[marker.StartLine];
+            FuzzAssert.True(marker.Match.Reference.Length > 0, "The reference is empty");
+            FuzzAssert.True(startLine.Contains(marker.Match.Reference, StringComparison.Ordinal), $"The reference {FuzzAssert.Format(marker.Match.Reference)} is not in the line");
+            FuzzAssert.True(startLine.StartsWith(marker.Match.Indentation, StringComparison.Ordinal), "The line does not start with the indentation");
+            FuzzAssert.True(string.IsNullOrWhiteSpace(marker.Match.Indentation), "The indentation is not whitespace");
+        }
+    }
+
+    /// <summary>A byte for the file name, a byte for the default end of line, the referenced file, a null character, then the file that contains the references.</summary>
+    [FuzzTarget("file-referencer-update")]
+    [FuzzSeedSource(nameof(GetUpdateSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Update(ReadOnlySpan<byte> data)
+    {
+        var fileName = FuzzReader.Pick(FileNames, FuzzReader.ReadByte(ref data));
+        var defaultEol = FuzzReader.Pick(EndOfLineOptions, FuzzReader.ReadByte(ref data));
+        var source = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
+        var content = FuzzText.Decode(data);
+
+        // Resolving a link starts git, and the XmlDoc target checks the references of the documentation comments
+        if (content.Contains("source-link", StringComparison.Ordinal) || content.Contains(XmlDocReferenceUpdater.NamespaceUri, StringComparison.Ordinal))
+            return;
+
+        var (result, hasErrors) = Render(content);
+        var (secondResult, secondHasErrors) = Render(result);
+        FuzzAssert.Equal(result, secondResult, "The second update modifies the file");
+        FuzzAssert.Equal(hasErrors, secondHasErrors, "The second update does not report the same errors");
+
+        (string Content, bool HasErrors) Render(string value)
+        {
+            var document = ReferenceDocument.TryParse(fileName, value);
+            if (document is null)
+                return (value, false);
+
+            return document.RenderAsync(defaultEol, (_, _, _) => Task.FromResult(source), TextWriter.Null, TextWriter.Null, CancellationToken.None).GetAwaiter().GetResult();
         }
     }
 
@@ -100,8 +127,7 @@ public static class FileReferencerFuzzTargets
         var marker = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var source = FuzzText.Decode(data);
 
-        FuzzAssert.True(Parser.TryGet("a.md", out var parser), "There is no parser for Markdown files");
-        var match = parser.MatchStart(marker);
+        var match = Parser.Get("a.md").MatchStart(marker);
 
         // The tool reads the markers one line at a time, and resolving a link starts git
         if (match is null || marker.Contains('\r', StringComparison.Ordinal) || match.SourceLink is ReferenceMatch.SourceLinkAuto)
@@ -120,10 +146,6 @@ public static class FileReferencerFuzzTargets
         {
             return;
         }
-
-        // The end of a line that ends with a carriage return and an empty line that ends with a line feed are a single end of line
-        if ((match.EndOfLine ?? defaultEol) is EndOfLineOption.AsIs)
-            return;
 
         var resultLines = new List<string>();
         foreach (var (line, _) in result.SplitLines())
@@ -239,6 +261,22 @@ public static class FileReferencerFuzzTargets
         ];
 
         return files.Select((file, index) => FuzzSeed.FromText(index.ToString(CultureInfo.InvariantCulture), [(byte)Array.IndexOf(FileNames, file.FileName)], file.Text));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUpdateSeeds()
+    {
+        (string FileName, string Source, string Content)[] files =
+        [
+            ("a.yml", "shared\n# ref:inner.txt\ninner\n# endref\ntail\n", "# ref:shared.yml\n# endref\nmine: 1\n"),
+            ("a.yml", "x", "# ref: http://127.0.0.1/docs\nname: ci\n# ref:x.txt\n# endref\nend: 1\n"),
+            ("a.yml", "\na\n", "# ref:x.txt;eol=as-is\r# endref\r"),
+            ("a.cs", "#region inner\nint a;\n#endregion\nint b;\n", "// ref:x.txt\n// endref\n#region ref:src.txt\n#endregion\nclass End;\n"),
+            ("a.cs", "#endregion\n", "#region ref:a\n// ref:b\n// endref\n#region ref:c\n#endregion\n"),
+            ("a.txt", "# endref\n", "# ref:a\n// ref:b\n/* endref */\n<!-- ref:c -->\n<!-- endref -->\n"),
+            ("a.md", "```\na\n```\n", "  <!-- ref:a.cs;format=md-fenced-code-block;dedent=true -->\r\n  <!-- endref -->\r\n"),
+        ];
+
+        return files.Select((file, index) => FuzzSeed.FromText(index.ToString(CultureInfo.InvariantCulture), [(byte)Array.IndexOf(FileNames, file.FileName), (byte)index], file.Source + "\0" + file.Content));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetLineSeeds() => ToSeeds(["", "a", "a\nb", "a\r\nb\r\n", "a\rb\n\r\n\n", "\r", "\r\r\n"]);

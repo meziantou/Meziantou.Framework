@@ -88,8 +88,10 @@ public sealed class ExcludeTests : IAsyncLifetime
 
         Assert.True(exclusions.IsExcluded(_directory.GetFullPath("data/list.dat"), PathItemType.File));
         Assert.False(exclusions.IsExcluded(_directory.GetFullPath("sub/data/list.dat"), PathItemType.File));
-        Assert.Equal([_directory.GetFullPath("sub/data/list.dat")], exclusions.GetFiles(
-            [CreateFile("data/list.dat", ""), CreateFile("sub/data/list.dat", "")], recurse: true));
+
+        CreateFile("data/list.dat", "");
+        CreateFile("sub/data/list.dat", "");
+        Assert.Equal([_directory.GetFullPath("sub/data/list.dat")], exclusions.GetFiles(_directory.FullPath, recurse: true, (_, ex) => throw ex));
     }
 
     private string CreateFile(string fileName, string content)

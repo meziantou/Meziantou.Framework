@@ -50,24 +50,21 @@ public sealed class PerformanceTests
         Assert.True(allocated < content.Length * 10L, $"Allocated {allocated} bytes for {content.Length} characters");
     }
 
-    [Theory]
-    [InlineData("unknown.txt")]
-    [InlineData("unknown")]
-    public void Parsers_DoNotShareReferenceState(string path)
+    [Fact]
+    public void MarkerWithManySpaces_IsParsedInLinearTime()
     {
-        Assert.True(Parser.TryGet(path, out var first));
-        Assert.True(Parser.TryGet(path, out var second));
-        Assert.NotNull(first.MatchStart("// ref:first.txt"));
-        Assert.NotNull(second.MatchStart("<!-- ref:second.txt -->"));
-        Assert.True(first.MatchEnd("// endref"));
-        Assert.True(second.MatchEnd("<!-- endref -->"));
+        var spaces = new string(' ', 1_000_000);
+
+        Assert.Empty(Parser.Get("a.md").FindMarkers($"<!-- ref:a{spaces}x\n<!-- endref:a{spaces}x\n"));
+        Assert.Empty(Parser.Get("a.css").FindMarkers($"/* ref:a{spaces}x\n/* endref{spaces}x\n"));
+        Assert.Equal($"a{spaces}x", Assert.Single(Parser.Get("a.yml").FindMarkers($"# ref:a{spaces}x{spaces}")).Match.Reference);
     }
 
     [Fact]
     public async Task XmlDoc_WithoutNamespaceReturnsOriginalString()
     {
         var content = new string(' ', 10_000) + "\n/// <malformed\nclass C;";
-        var result = await XmlDocReferenceUpdater.UpdateAsync("test.cs", content, EndOfLineOption.Auto, TestContext.Current.CancellationToken);
+        var result = await XmlDocReferenceUpdater.UpdateAsync("test.cs", content, EndOfLineOption.Auto, (_, _, _) => Task.FromResult(""), TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken);
 
         Assert.Same(content, result.Content);
         Assert.Equal(0, result.ReferenceCount);

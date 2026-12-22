@@ -10,7 +10,7 @@ public abstract class JsonPathNavigator<TValue>
     }
 
     /// <summary>Gets whether navigation is side-effect-free and values remain stable throughout an evaluation.</summary>
-    /// <remarks>Override with <see langword="true"/> to permit per-evaluation reuse of root-invariant built-in function results and existence tests. The default is <see langword="false"/>.</remarks>
+    /// <remarks>Override with <see langword="true"/> to permit per-evaluation reuse of root-invariant built-in function results, existence tests and singular queries. The default is <see langword="false"/>.</remarks>
     public virtual bool IsPure => false;
 
     /// <summary>Gets the JSON node kind represented by <paramref name="value"/>.</summary>
@@ -48,6 +48,19 @@ public abstract class JsonPathNavigator<TValue>
         property = default;
         return false;
     }
+
+    /// <summary>Gets the number of properties <see cref="GetProperties"/> returns, without enumerating them.</summary>
+    /// <param name="value">The object value.</param>
+    /// <param name="count">When this method returns, contains the number of properties.</param>
+    /// <returns><see langword="false"/> when the properties must be enumerated to be counted.</returns>
+    internal virtual bool TryGetPropertyCount(TValue? value, out int count)
+    {
+        count = 0;
+        return false;
+    }
+
+    /// <summary>Gets whether two values are known to be the same array or object, which is then equal to itself.</summary>
+    internal virtual bool IsSameInstance(TValue? left, TValue? right) => false;
 
     /// <summary>Gets an array length.</summary>
     /// <param name="value">The array value.</param>

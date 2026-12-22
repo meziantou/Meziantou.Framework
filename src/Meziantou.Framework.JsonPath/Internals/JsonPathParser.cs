@@ -34,27 +34,29 @@ internal ref struct JsonPathParser
     private JsonPathToken _current;
     private int _depth;
     private readonly JsonPathFunctionRegistry _functions;
+    private readonly bool _validatePatterns;
 
     /// <summary>The first error found, either by the lexer or by the parser.</summary>
     private string? _error;
 
-    private JsonPathParser(ReadOnlySpan<char> input, JsonPathFunctionRegistry functions)
+    private JsonPathParser(ReadOnlySpan<char> input, JsonPathFunctionRegistry functions, bool validatePatterns)
     {
         _lexer = new JsonPathLexer(input);
         _depth = 0;
         _functions = functions;
+        _validatePatterns = validatePatterns;
         Advance();
     }
 
-    public static JsonPathExpression Parse(ReadOnlySpan<char> input, JsonPathFunctionRegistry? functions = null)
+    public static JsonPathExpression Parse(ReadOnlySpan<char> input, JsonPathFunctionRegistry? functions = null, bool validatePatterns = false)
     {
-        var parser = new JsonPathParser(input, functions ?? JsonPathFunctionRegistry.Default);
+        var parser = new JsonPathParser(input, functions ?? JsonPathFunctionRegistry.Default, validatePatterns);
         return parser.ParseQuery() ?? throw new FormatException(parser._error);
     }
 
-    public static bool TryParse(ReadOnlySpan<char> input, [NotNullWhen(true)] out JsonPathExpression? result, JsonPathFunctionRegistry? functions = null)
+    public static bool TryParse(ReadOnlySpan<char> input, [NotNullWhen(true)] out JsonPathExpression? result, JsonPathFunctionRegistry? functions = null, bool validatePatterns = false)
     {
-        var parser = new JsonPathParser(input, functions ?? JsonPathFunctionRegistry.Default);
+        var parser = new JsonPathParser(input, functions ?? JsonPathFunctionRegistry.Default, validatePatterns);
         result = parser.ParseQuery();
         return result is not null;
     }
@@ -805,6 +807,7 @@ internal ref struct JsonPathParser
             return null;
 
         var args = new List<FunctionArgument>();
+        var lastArgumentPosition = _current.Position;
 
         if (_current.Kind != JsonPathTokenKind.CloseParen)
         {
@@ -817,6 +820,7 @@ internal ref struct JsonPathParser
             while (_current.Kind is JsonPathTokenKind.Comma)
             {
                 Advance();
+                lastArgumentPosition = _current.Position;
                 arg = ParseFunctionArgument(name, funcDef.ParameterTypes, argIndex);
                 if (arg is null)
                     return null;
@@ -834,7 +838,16 @@ internal ref struct JsonPathParser
             return Fail<FunctionCallExpression>($"Function '{name}' expects {funcDef.ParameterTypes.Length} argument(s) but got {args.Count} at position {pos}.");
         }
 
-        return new FunctionCallExpression(name, [.. args], funcDef.ResultType, _functions.GetFunction(name));
+        var result = new FunctionCallExpression(name, [.. args], funcDef.ResultType, _functions.GetFunction(name));
+        if (_validatePatterns && name is "match" or "search" && args[1] is { Kind: FunctionArgumentKind.Literal, Value: string pattern })
+        {
+            // The call keeps the regular expression, so the first evaluation does not compile it again
+            var entry = result.GetOrCreateRegex(pattern, anchored: name is "match", JsonPathEvaluator.CreateRegex);
+            if (entry.Error is not null)
+                return Fail<FunctionCallExpression>($"The pattern of function '{name}' at position {lastArgumentPosition} cannot be used. {entry.Error}");
+        }
+
+        return result;
     }
 
     // function-argument = literal / filter-query / logical-expr / function-expr

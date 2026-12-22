@@ -25,6 +25,27 @@ Assert.Equal(["$['store']['book'][0]['title']: A", "$['store']['book'][1]['title
 ```
 <!-- endref -->
 
+## Get the first match
+
+`TryEvaluateFirst` stops at the first match, and returns its value and its path:
+
+<!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_TryEvaluateFirst;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = JsonNode.Parse("""{"users":[{"name":"Alice"},{"name":"Bob","email":null}]}""");
+
+// Stops at the first match, and returns its path
+if (JsonPath.Parse("$.users[*].email").TryEvaluateFirst(document, out var match))
+{
+    Assert.Equal("$['users'][1]['email']", match.Path);
+
+    // There is a match, whose value is JSON null
+    Assert.Null(match.Value);
+}
+
+Assert.False(JsonPath.Parse("$.users[*].phone").TryEvaluateFirst(document, out _));
+```
+<!-- endref -->
+
 ## Change values by path
 
 `Set`, `Add` and `Remove` change the locations that a query selects in a `JsonNode`:
@@ -268,10 +289,10 @@ brackets makes a query non-singular, so it cannot be compared). The library is t
 `match()` and `search()` take an [I-Regexp (RFC 9485)](https://www.rfc-editor.org/rfc/rfc9485) pattern. The
 implementation is a checking one (RFC 9485 §3.1): a pattern that is not an I-Regexp, such as one using `\d`, `(?:...)`,
 a lazy quantifier or a backreference, makes the function return `false` instead of being handed to .NET's own regular
-expression engine. Patterns follow the XSD semantics RFC 9485 §4 prescribes: `^` and `$` are ordinary characters, `.`
+expression engine. Set `JsonPathParseOptions.ValidatePatterns` to make `Parse` reject such a pattern. A valid pattern
+that is too large to be evaluated, such as `a{1000000}`, throws a `JsonPathEvaluationException`. Patterns follow the XSD semantics RFC 9485 §4 prescribes: `^` and `$` are ordinary characters, `.`
 matches any character except line feed and carriage return, and a character outside the Basic Multilingual Plane
-counts as one character. Two cases of the compliance test suite expect `^` and `$` to be anchors, following the
-non-normative mapping of RFC 9485 §5.3; this library follows §4 instead.
+counts as one character.
 
 ## Limits
 
@@ -289,6 +310,15 @@ nesting; beyond that it throws `JsonPathEvaluationException` in both evaluation 
 parser's because documents can legitimately be deeper than expressions: values produced by `System.Text.Json`'s own
 parsers cannot exceed their default `MaxDepth` of 64, so this only affects values built programmatically, parsed
 with a raised `MaxDepth`, or exposed by a custom navigator.
+
+Filters that nest queries from the root, such as `$..[?$..[?@.a]]`, multiply the depth of the recursion. When the thread
+does not have enough stack left, evaluation throws `JsonPathEvaluationException`.
+
+The evaluation has no other limit by default, and a short query can take a very long time. When the query is not trusted,
+pass `JsonPathEvaluationOptions` with `MaximumWork` and `MaximumResults`. Every evaluation method accepts them.
+
+An object that repeats a name throws `JsonPathEvaluationException` with `JsonNode` and with the streaming methods. With
+`JsonElement`, a name selects the last member.
 
 A custom `JsonPathNavigator<TValue>` should expose an acyclic view of its object model. A cycle — a parent
 back-reference, for example — is reported as this same depth error rather than recursing forever.

@@ -7,6 +7,7 @@ namespace Meziantou.Framework.Json
     public sealed class JsonPath : System.IParsable<Meziantou.Framework.Json.JsonPath>, System.ISpanParsable<Meziantou.Framework.Json.JsonPath>
     {
         public int Add(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value) => throw null;
+        public int Add(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonDocument? root) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonElement root) => throw null;
         public Meziantou.Framework.Json.JsonPathResult Evaluate(System.Text.Json.Nodes.JsonNode? root) => throw null;
@@ -14,6 +15,7 @@ namespace Meziantou.Framework.Json
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonDocument? root, Meziantou.Framework.Json.JsonPathEvaluationMode mode) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonElement root, Meziantou.Framework.Json.JsonPathEvaluationMode mode) => throw null;
         public Meziantou.Framework.Json.JsonPathResult Evaluate(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationMode mode) => throw null;
+        public Meziantou.Framework.Json.JsonPathResult Evaluate(ref System.Text.Json.Utf8JsonReader reader, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonDocument? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode = Meziantou.Framework.Json.JsonPathEvaluationMode.Lax) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<System.Text.Json.JsonElement> Evaluate(System.Text.Json.JsonElement root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode = Meziantou.Framework.Json.JsonPathEvaluationMode.Lax) => throw null;
         public Meziantou.Framework.Json.JsonPathResult Evaluate(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode = Meziantou.Framework.Json.JsonPathEvaluationMode.Lax) => throw null;
@@ -21,7 +23,9 @@ namespace Meziantou.Framework.Json
         public Meziantou.Framework.Json.JsonPathResult<TValue> Evaluate<TValue>(TValue? root, Meziantou.Framework.Json.JsonPathNavigator<TValue> navigator, Meziantou.Framework.Json.JsonPathEvaluationMode mode) => throw null;
         public Meziantou.Framework.Json.JsonPathResult<TValue> Evaluate<TValue>(TValue? root, Meziantou.Framework.Json.JsonPathNavigator<TValue> navigator, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode = Meziantou.Framework.Json.JsonPathEvaluationMode.Lax) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Json.JsonPathMatch> EvaluateStream(System.IO.Stream utf8Json, System.Text.Json.JsonReaderOptions readerOptions = default) => throw null;
+        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Json.JsonPathMatch> EvaluateStream(System.IO.Stream utf8Json, System.Text.Json.JsonReaderOptions readerOptions, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Json.JsonPathMatch> EvaluateStreamAsync(System.IO.Stream utf8Json, System.Text.Json.JsonReaderOptions readerOptions = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Json.JsonPathMatch> EvaluateStreamAsync(System.IO.Stream utf8Json, System.Text.Json.JsonReaderOptions readerOptions, Meziantou.Framework.Json.JsonPathEvaluationOptions options, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Text.Json.JsonElement? EvaluateValue(System.Text.Json.JsonDocument? root) => throw null;
         public System.Text.Json.JsonElement? EvaluateValue(System.Text.Json.JsonElement root) => throw null;
         public System.Text.Json.Nodes.JsonNode? EvaluateValue(System.Text.Json.Nodes.JsonNode? root) => throw null;
@@ -37,14 +41,32 @@ namespace Meziantou.Framework.Json
         public static Meziantou.Framework.Json.JsonPath Parse(System.ReadOnlySpan<char> expression) => throw null;
         public static Meziantou.Framework.Json.JsonPath Parse(string expression) => throw null;
         public static Meziantou.Framework.Json.JsonPath Parse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions) => throw null;
+        public static Meziantou.Framework.Json.JsonPath Parse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathParseOptions options) => throw null;
         public static Meziantou.Framework.Json.JsonPath Parse(string expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions) => throw null;
+        public static Meziantou.Framework.Json.JsonPath Parse(string expression, Meziantou.Framework.Json.JsonPathParseOptions options) => throw null;
         public int Remove(System.Text.Json.Nodes.JsonNode? root) => throw null;
+        public int Remove(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public int Set(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value) => throw null;
+        public int Set(System.Text.Json.Nodes.JsonNode? root, System.Text.Json.Nodes.JsonNode? value, Meziantou.Framework.Json.JsonPathEvaluationOptions options) => throw null;
         public override string ToString() => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonDocument? root, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonElement root, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.Nodes.JsonNode? root, out Meziantou.Framework.Json.JsonPathMatch match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonDocument? root, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonElement root, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonDocument? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.JsonElement root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<System.Text.Json.JsonElement> match) => throw null;
+        public bool TryEvaluateFirst(System.Text.Json.Nodes.JsonNode? root, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch match) => throw null;
+        public bool TryEvaluateFirst<TValue>(TValue? root, Meziantou.Framework.Json.JsonPathNavigator<TValue> navigator, out Meziantou.Framework.Json.JsonPathMatch<TValue> match) => throw null;
+        public bool TryEvaluateFirst<TValue>(TValue? root, Meziantou.Framework.Json.JsonPathNavigator<TValue> navigator, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<TValue> match) => throw null;
+        public bool TryEvaluateFirst<TValue>(TValue? root, Meziantou.Framework.Json.JsonPathNavigator<TValue> navigator, Meziantou.Framework.Json.JsonPathEvaluationOptions options, Meziantou.Framework.Json.JsonPathEvaluationMode mode, out Meziantou.Framework.Json.JsonPathMatch<TValue> match) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> expression, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
         public static bool TryParse(string? expression, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
+        public static bool TryParse(System.ReadOnlySpan<char> expression, Meziantou.Framework.Json.JsonPathParseOptions options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
         public static bool TryParse(string? expression, Meziantou.Framework.Json.JsonPathFunctionRegistry functions, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
+        public static bool TryParse(string? expression, Meziantou.Framework.Json.JsonPathParseOptions options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Json.JsonPath? result) => throw null;
     }
 
     public sealed class JsonPathEvaluationException : System.InvalidOperationException
@@ -170,6 +192,12 @@ namespace Meziantou.Framework.Json
         String = 3,
         Array = 4,
         Object = 5,
+    }
+
+    public sealed class JsonPathParseOptions
+    {
+        public Meziantou.Framework.Json.JsonPathFunctionRegistry Functions { get => throw null; set { } }
+        public bool ValidatePatterns { get => throw null; set { } }
     }
 
     public readonly struct JsonPathProperty<TValue>

@@ -14,7 +14,9 @@ namespace Meziantou.Framework.Json.Internals;
 /// </remarks>
 internal static class JsonNodeModifier
 {
-    public static int Set(JsonPathExpression expression, JsonNode? root, JsonNode? value)
+    private const long MaxMovesPerItem = 4;
+
+    public static int Set(JsonPathExpression expression, JsonNode? root, JsonNode? value, JsonPathEvaluationOptions? options = null)
     {
         var segments = expression.Segments;
         if (segments.Length is 0)
@@ -22,7 +24,7 @@ internal static class JsonNodeModifier
 
         var copies = new ValueCopies(value);
         if (IsSingularPath(segments))
-            return SetSingularPath(segments, root, copies);
+            return SetSingularPath(segments, root, copies, options);
 
         var locations = new Locations(root);
 
@@ -31,9 +33,16 @@ internal static class JsonNodeModifier
         {
             var parents = new List<JsonObject>();
             var seen = new HashSet<JsonNode>(ReferenceEqualityComparer.Instance);
-            foreach (var match in Evaluate(segments[..^1], root))
+            var matchCount = 0;
+            foreach (var match in Evaluate(segments[..^1], root, options, isPrefix: true))
             {
-                if (AsContainer(locations.Find(match.PathNode)) is JsonObject obj && seen.Add(obj))
+                if (AsContainer(locations.Find(match.PathNode)) is not JsonObject obj)
+                    continue;
+
+                // Counts the duplicates, as the evaluation of a query does
+                EnsureWithinLimit(options?.MaximumResults, matchCount, "The maximum result count was exceeded.");
+                matchCount++;
+                if (seen.Add(obj))
                 {
                     EnsureNoCaseConflict(obj, nameSelector.Name);
                     parents.Add(obj);
@@ -48,7 +57,7 @@ internal static class JsonNodeModifier
             return parents.Count;
         }
 
-        var targets = FindChildren(Evaluate(segments, root), locations);
+        var targets = FindChildren(Evaluate(segments, root, options), locations);
         foreach (var target in targets)
         {
             switch (target.Parent)
@@ -65,13 +74,13 @@ internal static class JsonNodeModifier
         return targets.Count;
     }
 
-    public static int Add(JsonPathExpression expression, JsonNode? root, JsonNode? value)
+    public static int Add(JsonPathExpression expression, JsonNode? root, JsonNode? value, JsonPathEvaluationOptions? options = null)
     {
         var copies = new ValueCopies(value);
         var locations = new Locations(root);
         var arrays = new List<JsonArray>();
         var seen = new HashSet<JsonNode>(ReferenceEqualityComparer.Instance);
-        foreach (var match in Evaluate(expression.Segments, root))
+        foreach (var match in Evaluate(expression.Segments, root, options))
         {
             if (AsContainer(locations.Find(match.PathNode)) is JsonArray array && seen.Add(array))
             {
@@ -87,24 +96,34 @@ internal static class JsonNodeModifier
         return arrays.Count;
     }
 
-    public static int Remove(JsonPathExpression expression, JsonNode? root)
+    public static int Remove(JsonPathExpression expression, JsonNode? root, JsonPathEvaluationOptions? options = null)
     {
         if (expression.Segments.Length is 0)
             throw RootCannotChange();
 
-        var targets = FindChildren(Evaluate(expression.Segments, root), new Locations(root));
-
-        // Removing an element moves the next ones, so the elements of an array are removed from the last one
-        targets.Sort((left, right) => right.Step.Index.CompareTo(left.Step.Index));
+        var targets = FindChildren(Evaluate(expression.Segments, root, options), new Locations(root));
+        var indexes = new Dictionary<JsonNode, List<int>>(ReferenceEqualityComparer.Instance);
         foreach (var target in targets)
         {
-            switch (target.Parent)
+            if (!indexes.TryGetValue(target.Parent, out var parentIndexes))
+            {
+                parentIndexes = [];
+                indexes.Add(target.Parent, parentIndexes);
+            }
+
+            parentIndexes.Add(target.Parent is JsonObject obj ? obj.IndexOf(target.Step.Name!) : (int)target.Step.Index);
+        }
+
+        foreach (var (parent, parentIndexes) in indexes)
+        {
+            parentIndexes.Sort();
+            switch (parent)
             {
                 case JsonObject obj:
-                    obj.Remove(target.Step.Name!);
+                    RemoveMembers(obj, parentIndexes);
                     break;
                 case JsonArray array:
-                    array.RemoveAt((int)target.Step.Index);
+                    RemoveElements(array, parentIndexes);
                     break;
             }
         }
@@ -112,9 +131,90 @@ internal static class JsonNodeModifier
         return targets.Count;
     }
 
-    private static JsonPathResult Evaluate(Segment[] segments, JsonNode? root)
+    /// <summary>Removes the members at the given indexes, which are in increasing order.</summary>
+    private static void RemoveMembers(JsonObject obj, List<int> indexes)
     {
-        return JsonPathEvaluator.Evaluate(new JsonPathExpression(segments), root, JsonPathEvaluationMode.Lax);
+        // Removing a member moves the ones that follow it. When many would move, it is faster to add the other members again.
+        if (CountMoves(obj.Count, indexes) > obj.Count * MaxMovesPerItem)
+        {
+            var members = new List<KeyValuePair<string, JsonNode?>>(obj.Count - indexes.Count);
+            var next = 0;
+            for (var i = 0; i < obj.Count; i++)
+            {
+                if (next < indexes.Count && indexes[next] == i)
+                {
+                    next++;
+                }
+                else
+                {
+                    members.Add(obj.GetAt(i));
+                }
+            }
+
+            obj.Clear();
+            foreach (var (name, value) in members)
+            {
+                obj.Add(name, value);
+            }
+
+            return;
+        }
+
+        for (var i = indexes.Count - 1; i >= 0; i--)
+        {
+            obj.RemoveAt(indexes[i]);
+        }
+    }
+
+    /// <summary>Removes the elements at the given indexes, which are in increasing order.</summary>
+    private static void RemoveElements(JsonArray array, List<int> indexes)
+    {
+        if (CountMoves(array.Count, indexes) > array.Count * MaxMovesPerItem)
+        {
+            // Calls the predicate once per element, in order
+            var index = -1;
+            var next = 0;
+            array.RemoveAll(_ =>
+            {
+                index++;
+                if (next == indexes.Count || indexes[next] != index)
+                    return false;
+
+                next++;
+                return true;
+            });
+
+            return;
+        }
+
+        for (var i = indexes.Count - 1; i >= 0; i--)
+        {
+            array.RemoveAt(indexes[i]);
+        }
+    }
+
+    /// <summary>Counts the items that move when the ones at the given indexes are removed one at a time, from the last one.</summary>
+    private static long CountMoves(int count, List<int> indexes)
+    {
+        long moves = 0;
+        for (var i = 0; i < indexes.Count; i++)
+        {
+            moves += count - indexes[i] - (indexes.Count - i);
+        }
+
+        return moves;
+    }
+
+    private static JsonPathResult Evaluate(Segment[] segments, JsonNode? root, JsonPathEvaluationOptions? options, bool isPrefix = false)
+    {
+        return JsonPathEvaluator.Evaluate(new JsonPathExpression(segments), root, JsonPathEvaluationMode.Lax, options, isPrefix);
+    }
+
+    /// <summary>Checks that one more value can be selected.</summary>
+    private static void EnsureWithinLimit(int? maximum, int count, string message)
+    {
+        if (count >= maximum)
+            throw new JsonPathEvaluationException(message);
     }
 
     /// <summary>Finds the container and the step of every match, each one once.</summary>
@@ -152,8 +252,11 @@ internal static class JsonNodeModifier
     /// of the path is made of names only, the missing objects are created. Nothing changes when an index is out of range
     /// or a value on the path is not a container.
     /// </summary>
-    private static int SetSingularPath(Segment[] segments, JsonNode? root, ValueCopies copies)
+    private static int SetSingularPath(Segment[] segments, JsonNode? root, ValueCopies copies, JsonPathEvaluationOptions? options)
     {
+        var evaluation = new EvaluationNavigator<JsonNode>(JsonNodeNavigator.Instance, options);
+        // Nothing changes before every segment is counted
+        evaluation.Check(segments.Length);
         var current = root;
         for (var i = 0; i < segments.Length; i++)
         {
@@ -166,13 +269,15 @@ internal static class JsonNodeModifier
 
                     if (isLast)
                     {
+                        EnsureResultLimit();
                         EnsureNoCaseConflict(obj, name);
                         obj[name] = copies.Next();
                         return 1;
                     }
 
-                    if (TryGetMember(obj, name, out var member))
+                    if (JsonNodeNavigator.TryGetMember(obj, name, out var member))
                     {
+                        EnsureIntermediateLimit();
                         current = member;
                         break;
                     }
@@ -185,6 +290,9 @@ internal static class JsonNodeModifier
                             return 0;
                     }
 
+                    // The objects to create are intermediate results too
+                    EnsureIntermediateLimit();
+                    EnsureResultLimit();
                     EnsureNoCaseConflict(obj, name);
                     foreach (var segment in rest)
                     {
@@ -211,37 +319,22 @@ internal static class JsonNodeModifier
 
                     if (isLast)
                     {
+                        EnsureResultLimit();
                         array[(int)index] = copies.Next();
                         return 1;
                     }
 
+                    EnsureIntermediateLimit();
                     current = array[(int)index];
                     break;
             }
         }
 
         throw new UnreachableException();
-    }
 
-    // Reads a member the way the navigator does: an object configured to ignore case is still matched by its exact name
-    private static bool TryGetMember(JsonObject obj, string name, out JsonNode? member)
-    {
-        if (obj.Options?.PropertyNameCaseInsensitive is true)
-        {
-            foreach (var property in obj)
-            {
-                if (string.Equals(property.Key, name, StringComparison.Ordinal))
-                {
-                    member = property.Value;
-                    return true;
-                }
-            }
-
-            member = null;
-            return false;
-        }
-
-        return obj.TryGetPropertyValue(name, out member);
+        // Each segment selects at most one value
+        void EnsureResultLimit() => EnsureWithinLimit(evaluation.MaximumResults, 0, "The maximum result count was exceeded.");
+        void EnsureIntermediateLimit() => EnsureWithinLimit(evaluation.MaximumIntermediateResults, 0, "The maximum intermediate result count was exceeded.");
     }
 
     /// <summary>
@@ -250,7 +343,8 @@ internal static class JsonNodeModifier
     /// </summary>
     private static void EnsureNoCaseConflict(JsonObject obj, string name)
     {
-        if (obj.Options?.PropertyNameCaseInsensitive is true && obj.ContainsKey(name) && !TryGetMember(obj, name, out _))
+        JsonNodeNavigator.EnsureDistinctNames(obj);
+        if (obj.Options?.PropertyNameCaseInsensitive is true && obj.ContainsKey(name) && !JsonNodeNavigator.TryGetMember(obj, name, out _))
             throw new InvalidOperationException($"The member '{name}' cannot be set: the object ignores the case of names and has a member whose name differs only by case, which it would replace.");
     }
 
@@ -325,7 +419,7 @@ internal static class JsonNodeModifier
 
             node = AsContainer(Find(path.Parent)) switch
             {
-                JsonObject obj when path.Name is not null && TryGetMember(obj, path.Name, out var member) => member,
+                JsonObject obj when path.Name is not null && JsonNodeNavigator.TryGetMember(obj, path.Name, out var member) => member,
                 JsonArray array when path.Name is null => array[(int)path.Index],
                 _ => throw new InvalidOperationException("The document changed during the evaluation of the query."),
             };

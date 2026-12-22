@@ -433,6 +433,85 @@ public sealed class KeyedCollectionTests
         Assert.Equal(1, realm.Execute($"const n = 1_000_000, m = new Map(); for (let i = 0; i < n; i++) m.set(i, i); {code} m.size").AsNumber());
     }
 
+    /// <summary>The keys go to different buckets with any secrets, including the keys chosen to go to the same bucket of the hash functions without secret.</summary>
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void KeyHash_DistributesTheKeys()
+    {
+        const int Count = 4096;
+        var patterns = new (string Name, Func<int, ulong> GetKey)[]
+        {
+            ("integers", i => BitConverter.DoubleToUInt64Bits(i)),
+            ("negative integers", i => BitConverter.DoubleToUInt64Bits(-i - 1)),
+            ("large integers", i => BitConverter.DoubleToUInt64Bits(1e12 + (i * 7919d))),
+            ("fractions", i => BitConverter.DoubleToUInt64Bits(i / 8d)),
+            ("decimals", i => BitConverter.DoubleToUInt64Bits(i / 100d)),
+            ("large multiples", i => BitConverter.DoubleToUInt64Bits(i * 65536d)),
+            ("same double.GetHashCode", i => ((ulong)(0x40000000u + (uint)i) << 32) | (0x40000000u + (uint)i)),
+            ("high bits of the mantissa", i => 0x4000000000000000 + ((ulong)i << 40)),
+            ("indices", i => (ulong)i),
+            ("distant indices", i => (ulong)i * 1000),
+            ("high bits of the indices", i => (ulong)i << 20),
+        };
+
+        var random = new Random(42);
+        foreach (var (name, getKey) in patterns)
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                var buckets = new int[Count * 2];
+                var seed = (ulong)random.NextInt64(long.MinValue, long.MaxValue);
+                var multiplier = (ulong)random.NextInt64(long.MinValue, long.MaxValue) | 1;
+                for (var key = 0; key < Count; key++)
+                {
+                    buckets[KeyHash.Mix(getKey(key), seed, multiplier) & (buckets.Length - 1)]++;
+                }
+
+                // The entries that the lookup of a key visits, on average: 1.25 with a random function
+                var visited = buckets.Sum(count => count * (count + 1L) / 2) / (double)Count;
+                Assert.True(visited < 4, $"{name}: a lookup visits {visited} entries (seed {seed}, multiplier {multiplier})");
+            }
+        }
+    }
+
+    [Fact]
+    public void KeyHash_KeysThatCollideWithoutASeed()
+    {
+        // The keys of the same bucket of each hash table when its hash function has no secret. Quadratic, a case takes minutes
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMinutes(1) });
+        var realm = engine.CreateRealm();
+        var numbers = realm.Execute("""
+            const n = 400_000;
+            const float = new Float64Array(1), words = new Uint32Array(float.buffer);
+            const numbers = Array.from({ length: n }, (_, i) => { words[0] = words[1] = 0x40000000 + i; return float[0]; });
+            const map = new Map(numbers.map(x => [x, x]));
+            const set = new Set(numbers);
+            map.size + set.size + Map.groupBy(numbers, x => x).size;
+            """);
+        Assert.Equal(3 * 400_000, numbers.AsNumber());
+
+        var bigInts = realm.Execute("""
+            const bigInts = new Set();
+            for (let i = 0; i < 32768; i++) bigInts.add(BigInt(i << 16 ^ i));
+            bigInts.size;
+            """);
+        Assert.Equal(32768, bigInts.AsNumber());
+
+        var indices = realm.Execute("""
+            // The inverse of the function that spread the indices in the table of the properties
+            const multiplier = 0x45D9F3B;
+            let inverse = 1;
+            for (let i = 0; i < 6; i++) inverse = Math.imul(inverse, 2 - Math.imul(multiplier, inverse));
+            const sparse = {};
+            for (let i = 1; i < 65536; i++) { const hash = Math.imul(i << 16, inverse); sparse[(hash ^ hash >>> 16) >>> 0] = i; }
+            Object.keys(sparse).length;
+            """);
+        Assert.Equal(65535, indices.AsNumber());
+
+        var constants = realm.Execute("numbers.length = 100_000; const f = (0, eval)('() => [' + numbers.join() + ']'); f().every((x, i) => x === numbers[i]);");
+        Assert.True(constants.AsBoolean());
+    }
+
     [Fact]
     public void Map_IteratorEntries()
     {

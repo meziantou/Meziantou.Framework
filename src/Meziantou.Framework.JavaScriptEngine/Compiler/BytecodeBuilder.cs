@@ -19,7 +19,9 @@ internal sealed class BytecodeBuilder
 
     private readonly List<int> _code = [];
     private readonly List<JsValue> _constants = [];
-    private readonly Dictionary<double, int> _numberConstants = [];
+
+    // The keys are the values, not the numbers: the hash code of a double is a function that a script can invert
+    private readonly Dictionary<JsValue, int> _numberConstants = [];
     private readonly Dictionary<string, int> _stringConstants = new(StringComparer.Ordinal);
     private readonly List<PropertyKey> _keys = [];
     private readonly Dictionary<PropertyKey, int> _keyIndices = [];
@@ -111,10 +113,10 @@ internal sealed class BytecodeBuilder
             var number = value.AsNumber();
             if (!double.IsNaN(number) && !(number == 0 && double.IsNegative(number)))
             {
-                if (_numberConstants.TryGetValue(number, out var existing))
+                if (_numberConstants.TryGetValue(value, out var existing))
                     return existing;
 
-                _numberConstants[number] = _constants.Count;
+                _numberConstants[value] = _constants.Count;
             }
         }
         else if (value.IsString)

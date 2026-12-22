@@ -179,6 +179,33 @@ public sealed class BranchFilterTests
     }
 
     [Fact]
+    public async Task Delta_EveryDistance()
+    {
+        // The reads end in the middle of the vectors and of the distances
+        var data = GetDifferentialData("random");
+        data = data[..Math.Min(data.Length, 3000)];
+        foreach (var distance in Enumerable.Range(1, 40).Concat([63, 64, 65, 255, 256]))
+        {
+            var expected = data.ToArray();
+            for (var i = distance; i < expected.Length; i++)
+            {
+                expected[i] += expected[i - distance];
+            }
+
+            foreach (var readSize in (int[])[1, 15, 16, 17, 33, 100, 5000])
+            {
+                using (var decoder = new DeltaDecoderStream(new MemoryStream(data), distance, leaveOpen: false))
+                {
+                    Assert.Equal(expected, LzmaCodecTests.ReadAll(decoder, readSize));
+                }
+
+                await using var asyncDecoder = new DeltaDecoderStream(BZip2StreamTests.CreateAsyncOnlyReadStream(data, 77), distance, leaveOpen: false);
+                Assert.Equal(expected, await BZip2StreamTests.ReadAllAsync(asyncDecoder, readSize));
+            }
+        }
+    }
+
+    [Fact]
     public void Delta_InvalidDistance()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaEncoderStream(new MemoryStream(), 0, leaveOpen: false));

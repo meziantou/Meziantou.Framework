@@ -9,7 +9,9 @@ internal static class GitConfigReader
         try
         {
             using var stream = GlobCollection.OpenGitIgnoreFile(path);
-            using var reader = new StreamReader(stream);
+
+            // git only skips the byte order mark of UTF-8, and never reads the file as UTF-16
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
             return ParseIgnoreCase(reader.ReadToEnd());
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -24,6 +26,9 @@ internal static class GitConfigReader
         var isCoreSection = false;
         var isContinuation = false;
         var isInQuotes = false;
+
+        // The value of the setting when the previous line set it and continues on the current one
+        string? continuedValue = null;
         foreach (var range in content.Split('\n'))
         {
             var isValue = isContinuation;
@@ -32,11 +37,20 @@ internal static class GitConfigReader
                 isInQuotes = false;
             }
 
-            var line = RemoveComment(content[range].TrimEnd('\r'), ref isInQuotes, out isContinuation).Trim();
-
-            // The end of the value of the previous line, whatever it holds
+            var line = RemoveComment(content[range].TrimEnd('\r'), ref isInQuotes, out isContinuation);
             if (isValue)
+            {
+                if (continuedValue is not null)
+                {
+                    continuedValue = string.Concat(continuedValue, line);
+                    result = ParseBoolean(continuedValue);
+                }
+
                 continue;
+            }
+
+            continuedValue = null;
+            line = line.Trim();
 
             if (line.StartsWith('['))
             {
@@ -58,7 +72,8 @@ internal static class GitConfigReader
             var name = separatorIndex < 0 ? line : line[..separatorIndex];
             if (name.Trim().Equals("ignorecase", StringComparison.OrdinalIgnoreCase))
             {
-                result = separatorIndex < 0 || ParseBoolean(line[(separatorIndex + 1)..]);
+                result = separatorIndex < 0 || ParseBoolean(line[(separatorIndex + 1)..].ToString());
+                continuedValue = isContinuation && separatorIndex >= 0 ? line[(separatorIndex + 1)..].ToString() : null;
             }
         }
 
@@ -93,9 +108,10 @@ internal static class GitConfigReader
         return line;
     }
 
-    private static bool ParseBoolean(ReadOnlySpan<char> value)
+    private static bool ParseBoolean(string value)
     {
-        value = value.Trim().Trim('"');
+        // The quotes can surround any part of the value
+        value = value.Replace("\"", "", StringComparison.Ordinal).Trim();
         if (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("yes", StringComparison.OrdinalIgnoreCase) || value.Equals("on", StringComparison.OrdinalIgnoreCase))
             return true;
 

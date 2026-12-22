@@ -136,8 +136,7 @@ public sealed class GitIgnoreMatcher
         ArgumentNullException.ThrowIfNull(path);
 
         var normalizedPath = NormalizePath(path, nameof(path));
-        var itemType = path.Length > 0 && PathReader.IsPathSeparator(path[^1]) ? PathItemType.Directory : GetItemType(normalizedPath);
-        return IsIgnoredCore(normalizedPath, itemType);
+        return IsIgnoredCore(normalizedPath, path.Length > 0 && PathReader.IsPathSeparator(path[^1]) ? PathItemType.Directory : null);
     }
 
     /// <summary>Determines whether a path of the working tree is ignored.</summary>
@@ -152,7 +151,9 @@ public sealed class GitIgnoreMatcher
     /// <exception cref="UnauthorizedAccessException">A <c>.gitignore</c> file exists but cannot be read.</exception>
     public bool IsIgnored(ReadOnlySpan<char> path, PathItemType itemType) => IsIgnoredCore(NormalizePath(path, nameof(path)), itemType);
 
-    private bool IsIgnoredCore(ReadOnlySpan<char> path, PathItemType itemType)
+    /// <param name="path">The normalized path.</param>
+    /// <param name="itemType">The type of the item, or <see langword="null"/> to read it from the file system.</param>
+    private bool IsIgnoredCore(ReadOnlySpan<char> path, PathItemType? itemType)
     {
         if (path.IsEmpty)
             return false;
@@ -175,18 +176,19 @@ public sealed class GitIgnoreMatcher
             index += separatorIndex + 1;
         }
 
-        return rules.IsExcluded(path, [], itemType);
+        return rules.IsExcluded(path, [], itemType ?? GetItemType(path, rules));
     }
 
-    private PathItemType GetItemType(ReadOnlySpan<char> path)
+    /// <param name="path">The normalized path.</param>
+    /// <param name="parentRules">The rules of the parent directory of the path.</param>
+    private PathItemType GetItemType(ReadOnlySpan<char> path, DirectoryRules parentRules)
     {
         // No file system has such a name, and the methods of DirectoryInfo throw when a path holds one
         if (path.Contains('\0'))
             return PathItemType.File;
 
         // The target of a link does not belong to the working tree, so do not look for the path there
-        var separatorIndex = path.LastIndexOf('/');
-        if (separatorIndex >= 0 && GetRules(path[..separatorIndex]).IsBehindLink)
+        if (parentRules.IsBehindLink)
             return PathItemType.File;
 
         var directory = new DirectoryInfo(Path.Join(RootDirectory, path));

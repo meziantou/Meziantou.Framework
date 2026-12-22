@@ -546,7 +546,7 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
         var baseDirectory = _baseDirectory.AsSpan();
         var comparison = _ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (StartsWithPath(directory, baseDirectory, _ignoreCase) && (directory.Length == baseDirectory.Length || PathReader.IsPathSeparator(directory[baseDirectory.Length])))
+        if (StartsWithPath(directory, baseDirectory, comparison) && (directory.Length == baseDirectory.Length || PathReader.IsPathSeparator(directory[baseDirectory.Length])))
         {
             var rest = directory[baseDirectory.Length..];
             if (!rest.IsEmpty)
@@ -563,7 +563,7 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
         // The path may be an ancestor of the base directory, or the base directory given as a directory and a name
         var parent = directory.TrimEnd(DirectorySeparators.AsSpan());
-        if (parent.IsEmpty || (baseDirectory.Length > parent.Length && StartsWithPath(baseDirectory, parent, _ignoreCase) && PathReader.IsPathSeparator(baseDirectory[parent.Length])))
+        if (parent.IsEmpty || (baseDirectory.Length > parent.Length && StartsWithPath(baseDirectory, parent, comparison) && PathReader.IsPathSeparator(baseDirectory[parent.Length])))
         {
             var remaining = parent.IsEmpty ? baseDirectory : baseDirectory[(parent.Length + 1)..];
             if (filename.IsEmpty)
@@ -578,21 +578,21 @@ public sealed class GlobCollection : IReadOnlyList<IGlobEvaluatable>, IGlobEvalu
 
         return BaseDirectoryRelation.Outside;
 
-        static bool StartsWithPath(ReadOnlySpan<char> path, ReadOnlySpan<char> prefix, bool ignoreCase)
+        // The separators can differ. The names are compared as a whole, as a letter can take two characters.
+        static bool StartsWithPath(ReadOnlySpan<char> path, ReadOnlySpan<char> prefix, StringComparison comparison)
         {
-            if (path.Length < prefix.Length)
-                return false;
-
-            for (var i = 0; i < prefix.Length; i++)
+            while (true)
             {
-                if (path[i] == prefix[i] || (PathReader.IsPathSeparator(path[i]) && PathReader.IsPathSeparator(prefix[i])))
-                    continue;
+                var length = PathReader.IndexOfSeparator(prefix);
+                if (length < 0)
+                    return path.StartsWith(prefix, comparison);
 
-                if (!ignoreCase || !path.Slice(i, 1).Equals(prefix.Slice(i, 1), StringComparison.OrdinalIgnoreCase))
+                if (path.Length <= length || !PathReader.IsPathSeparator(path[length]) || !path[..length].Equals(prefix[..length], comparison))
                     return false;
-            }
 
-            return true;
+                path = path[(length + 1)..];
+                prefix = prefix[(length + 1)..];
+            }
         }
     }
 

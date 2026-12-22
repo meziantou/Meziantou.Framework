@@ -378,6 +378,12 @@ public static class GlobbingFuzzTargets
             if (IsSimpleRelativePath(baseDirectory))
             {
                 FuzzAssert.Equal(isIgnored, globs.IsMatch(baseDirectory + "/" + itemPath, [], itemType), $"The base directory changes the match of {FuzzAssert.Format(path)}");
+                var otherCase = baseDirectory.ToUpperInvariant();
+                if (options is GlobOptions.IgnoreCase && otherCase.Equals(baseDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    FuzzAssert.Equal(isIgnored, globs.IsMatch(otherCase + "/" + itemPath, [], itemType), $"The case of the base directory changes the match of {FuzzAssert.Format(path)}");
+                }
+
                 if (isIgnored)
                 {
                     FuzzAssert.True(globs.IsPartialMatch(baseDirectory), $"{FuzzAssert.Format(path)} is ignored, but the base directory is not a partial match");
@@ -472,6 +478,7 @@ public static class GlobbingFuzzTargets
             var isIgnoreCase = IsIgnoreCase(content);
             FuzzAssert.Equal(isIgnoreCase, IsIgnoreCase([.. content, .. "\n\n[other]\n\tignorecase = true\n[core \"name\"]\n\tignorecase\n"u8]), "The settings of the other sections change the result");
             FuzzAssert.True(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = true\n"u8]), "The last setting is true, but the case is not ignored");
+            FuzzAssert.True(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = false\n\tignorecase = t\\\nr\\\r\nue # comment\\\n"u8]), "The last setting is true on several lines, but the case is not ignored");
             FuzzAssert.False(IsIgnoreCase([.. content, .. "\n\n[core]\n\tignorecase = false\n"u8]), "The last setting is false, but the case is ignored");
         }
         finally
@@ -1071,7 +1078,7 @@ public static class GlobbingFuzzTargets
         ];
         for (var i = 0; i < contents.Length; i++)
         {
-            foreach (var baseDirectory in (string[])["", "src", "src/App", "./a/", "..", "SRC\\App"])
+            foreach (var baseDirectory in (string[])["", "src", "src/App", "./a/", "..", "SRC\\App", "\U00010428/src"])
             {
                 foreach (byte flags in (byte[])[0, 1])
                 {

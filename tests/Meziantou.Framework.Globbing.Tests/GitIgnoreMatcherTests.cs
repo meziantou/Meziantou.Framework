@@ -402,6 +402,13 @@ public sealed class GitIgnoreMatcherTests
     [InlineData("[other]\n\tignorecase = true\n", false)]
     [InlineData("[core]\n\t# ignorecase = true\n", false)]
     [InlineData("[core]\n\teditor = a \\\nignorecase = true\n", false)]
+    [InlineData("[core]\n\tignorecase = tr\\\nue\n", true)]
+    [InlineData("[core]\r\n\tignorecase = \\\r\nt\\\r\nrue\r\n", true)]
+    [InlineData("[core]\n\tignorecase = \"tr\\\nue\"\n", true)]
+    [InlineData("[core]\n\tignorecase = t\"ru\"e\n", true)]
+    [InlineData("[core]\n\tignorecase = true\\\n # comment\n", true)]
+    [InlineData("[core]\n\tignorecase = true\n\tignorecase = fal\\\nse\n", false)]
+    [InlineData("[core]\n\tignorecase = true\n\teditor = a\\\nb\n", true)]
     [InlineData("[core]\n\teditor = \"a#\\\n\" \\\nignorecase = true\n", false)]
     [InlineData("[core]\n\teditor = a \\\r\nignorecase = true\r\n", false)]
     [InlineData("[core]\n\teditor = a \\\\\nignorecase = true\n", true)]
@@ -454,6 +461,40 @@ public sealed class GitIgnoreMatcherTests
         using (new FileStream(excludePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             Assert.Throws<IOException>(() => new GitIgnoreMatcher(rootDirectory.FullPath));
+        }
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF })]
+    [InlineData(new byte[] { 0xFE, 0xFF, (byte)'\n' })]
+    [InlineData(new byte[] { 0xFF, 0xFE, (byte)'\n' })]
+    public void ReadsCoreIgnoreCaseAsUtf8(byte[] prefix)
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "a.txt\n");
+        var path = rootDirectory.CreateEmptyFile(".git/config");
+        File.WriteAllBytes(path, [.. prefix, .. "[core]\n\tignorecase = true\n"u8]);
+        Assert.True(new GitIgnoreMatcher(rootDirectory.FullPath).IsIgnored("A.TXT"));
+    }
+
+    [Fact]
+    public void GitIgnoreFileOfAnIgnoredDirectoryIsNotRead()
+    {
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsWindows(), "The test locks a file");
+
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "build/\n");
+        var path = rootDirectory.CreateTextFile("build/.gitignore", "*.txt\n");
+        rootDirectory.CreateEmptyFile("build/out.dll");
+        rootDirectory.CreateEmptyFile("build/bin/out.dll");
+
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(matcher.IsIgnored("build/out.dll"));
+            Assert.True(matcher.IsIgnored("build/bin"));
+            Assert.True(matcher.IsIgnored("build/bin/out.dll"));
+            Assert.True(matcher.IsIgnored("build/out.dll", PathItemType.File));
         }
     }
 

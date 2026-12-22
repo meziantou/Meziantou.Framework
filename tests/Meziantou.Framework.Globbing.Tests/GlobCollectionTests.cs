@@ -1147,4 +1147,20 @@ y
         Assert.True(globs.IsPartialMatch("src/NAME12"));
         Assert.True(globs.IsMatch("src/name20/a.txt"));
     }
+
+    // A letter outside the basic multilingual plane takes two characters
+    [Theory]
+    [InlineData("\U00010400", "\U00010428")]
+    [InlineData("src/\U00010428a", "SRC/\U00010400A")]
+    [InlineData("\U00010400/src/\u00E9", "\U00010428/SRC/\u00C9")]
+    public void ParseGitIgnore_IgnoreCaseBaseDirectory(string baseDirectory, string directory)
+    {
+        var globs = GlobCollection.ParseGitIgnore("*.txt", baseDirectory, GlobOptions.IgnoreCase);
+        Assert.True(globs.IsMatch(directory + "/a.TXT"));
+        Assert.True(globs.IsMatch(directory, "a.txt", PathItemType.File));
+        Assert.True(globs.IsPartialMatch(directory));
+        Assert.True(globs.IsPartialMatch(directory.Split('/')[0]));
+        Assert.False(globs.IsMatch(directory + "b/a.txt"));
+        Assert.False(GlobCollection.ParseGitIgnore("*.txt", baseDirectory).IsMatch(directory + "/a.txt"));
+    }
 }

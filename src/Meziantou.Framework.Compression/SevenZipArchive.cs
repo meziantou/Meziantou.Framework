@@ -247,14 +247,14 @@ public sealed partial class SevenZipArchive : Archive
         {
             // Another entry of the archive is being read: this one gets its own decoder
             ownsCursor = true;
-            return new SevenZipFolderCursor(source, folder, _decoderContext, slot.SourceLock, modelCache: null, slot.CancellationToken);
+            return new SevenZipFolderCursor(source, folder, _decoderContext, slot.SourceLock, memoryPool: null, slot.CancellationToken);
         }
 
         ownsCursor = false;
         if (slot.Cursor is not { } cursor || cursor.Folder != folder || cursor.Source != source || cursor.Position > item.OffsetInFolder)
         {
             slot.Dispose();
-            cursor = new SevenZipFolderCursor(source, folder, _decoderContext, slot.SourceLock, slot.ModelCache, slot.CancellationToken);
+            cursor = new SevenZipFolderCursor(source, folder, _decoderContext, slot.SourceLock, slot.PpmdMemoryPool, slot.CancellationToken);
             slot.Cursor = cursor;
         }
 
@@ -293,7 +293,7 @@ public sealed partial class SevenZipArchive : Archive
         if (_cursorSlot.Cursor is { InUse: false })
         {
             _cursorSlot.Dispose();
-            _cursorSlot.ModelCache.Clear();
+            _cursorSlot.PpmdMemoryPool.Clear();
         }
 
         _parallelExtractor = parallelExtractor;

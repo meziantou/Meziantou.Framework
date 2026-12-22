@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.IO;
+using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -20,9 +21,9 @@ internal sealed class SevenZipFolderCursor : IDisposable
     /// <param name="folder">The folder.</param>
     /// <param name="context">The password and the limits.</param>
     /// <param name="sourceLock">The lock to hold to use <paramref name="source"/>, or <see langword="null"/> when no other thread uses it.</param>
-    /// <param name="modelCache">The PPMd model of the previous folder, or <see langword="null"/>.</param>
+    /// <param name="memoryPool">The pool that keeps the memory of the PPMd model of the previous folder, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">The token that stops the synchronous reads.</param>
-    public SevenZipFolderCursor(Stream source, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock, SevenZipPpmdModelCache? modelCache, CancellationToken cancellationToken)
+    public SevenZipFolderCursor(Stream source, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock, PpmdMemoryPool? memoryPool, CancellationToken cancellationToken)
     {
         Source = source;
         Folder = folder;
@@ -30,7 +31,7 @@ internal sealed class SevenZipFolderCursor : IDisposable
 
         // The CRC of a folder that has one file is the CRC of the file, which the stream of the entry checks
         _crc = folder.UnpackCrc is not null && folder.UnpackStreamCount is not 1 ? new() : null;
-        _decoder = SevenZipFolderDecoder.Open(source, folder, context, sourceLock, modelCache);
+        _decoder = SevenZipFolderDecoder.Open(source, folder, context, sourceLock, memoryPool);
     }
 
     public Stream Source { get; }

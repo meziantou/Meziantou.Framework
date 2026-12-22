@@ -26,12 +26,16 @@ internal sealed partial class Ppmd8Model
     private const uint EmptyNode = 0xFFFFFFFF;
     private const int MaxOrderBound = 9;
 
+    // The number of consecutive cut-offs that free nothing before the model restarts
+    private const int MaxUselessCutOffs = 32;
+
     private static readonly ushort[] InitBinEsc = [0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051];
     private static readonly byte[] ExpEscape = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
     private static readonly byte[] NS2Indx = CreateNS2Indx();
     private static readonly byte[] NS2BSIndx = CreateNS2BSIndx();
 
-    private readonly byte[] _memory;
+    private readonly PpmdMemoryPool? _memoryPool;
+    private byte[] _memory;
     private readonly uint _size;
     private readonly uint _alignOffset;
     private readonly uint[] _freeList = new uint[NumIndexes];
@@ -60,11 +64,12 @@ internal sealed partial class Ppmd8Model
     private uint _loUnit;
     private uint _hiUnit;
 
-    /// <summary>Allocates the memory of the model. The caller validates <paramref name="memorySize"/> first.</summary>
-    public Ppmd8Model(uint memorySize)
+    /// <summary>Allocates the memory of the model, or takes it from the pool. The caller validates <paramref name="memorySize"/> first.</summary>
+    public Ppmd8Model(uint memorySize, PpmdMemoryPool? memoryPool = null)
     {
-        _memory = PpmdMemory.Allocate(memorySize, out _alignOffset);
+        _memory = PpmdMemory.Allocate(memorySize, memoryPool, out _alignOffset);
         _size = memorySize;
+        _memoryPool = memoryPool;
     }
 
     /// <summary>Gets the number of times the model restored its memory (restart or cut off) because it was full, since <see cref="Init"/>.</summary>
@@ -90,6 +95,17 @@ internal sealed partial class Ppmd8Model
 
         if (memorySize > maxMemoryUsage)
             throw new InvalidDataException($"The PPMd memory size ({memorySize} bytes) exceeds the maximum memory usage ({maxMemoryUsage} bytes).");
+    }
+
+    /// <summary>Returns the memory to the pool. The model cannot be used anymore.</summary>
+    public void ReleaseMemory()
+    {
+        var memory = _memory;
+        _memory = [];
+        if (memory.Length > 0)
+        {
+            _memoryPool?.Return(memory);
+        }
     }
 
     /// <summary>Starts a new model (Ppmd8_Init).</summary>
@@ -921,12 +937,28 @@ internal sealed partial class Ppmd8Model
                 _maxContext = Ctx(_maxContext).Suffix;
             }
 
-            do
+            // When the memory is very small, the contexts that are never cut off can use more than 3/4 of it
+            var lowestUsedMemory = uint.MaxValue;
+            var uselessCutOffs = 0;
+            while (true)
             {
                 CutOff(_maxContext, 0);
                 ExpandTextArea();
+                var usedMemory = GetUsedMemory();
+                if (usedMemory <= 3 * (_size >> 2))
+                    break;
+
+                if (usedMemory < lowestUsedMemory)
+                {
+                    lowestUsedMemory = usedMemory;
+                    uselessCutOffs = 0;
+                }
+                else if (++uselessCutOffs == MaxUselessCutOffs)
+                {
+                    RestartModel();
+                    return;
+                }
             }
-            while (GetUsedMemory() > 3 * (_size >> 2));
 
             _glueCount = 0;
             _orderFall = _maxOrder;

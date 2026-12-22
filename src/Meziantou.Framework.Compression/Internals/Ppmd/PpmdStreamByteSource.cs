@@ -17,6 +17,29 @@ internal sealed class PpmdStreamByteSource : PpmdByteSource
         _stream = stream;
     }
 
+    /// <summary>Gets the number of bytes that <see cref="ReadByte"/> returns without reading the stream.</summary>
+    public int Available => _length - _position;
+
+    /// <summary>Gets a value indicating whether the stream has no more data: only the available bytes remain.</summary>
+    public bool IsEndOfStream => _endOfStream;
+
+    /// <summary>Reads the stream once, and keeps the available bytes, which must not fill the buffer.</summary>
+    public async ValueTask FillAsync(CancellationToken cancellationToken)
+    {
+        _buffer.AsSpan(_position, Available).CopyTo(_buffer);
+        _length -= _position;
+        _position = 0;
+        var read = await _stream.ReadAsync(_buffer.AsMemory(_length), cancellationToken).ConfigureAwait(false);
+        if (read <= 0)
+        {
+            _endOfStream = true;
+        }
+        else
+        {
+            _length += read;
+        }
+    }
+
     public override int ReadByte()
     {
         if (_position < _length)
@@ -57,6 +80,7 @@ internal sealed class PpmdStreamByteSource : PpmdByteSource
         if (_length <= 0)
         {
             _length = 0;
+            _position = 0;
             _endOfStream = true;
             return -1;
         }

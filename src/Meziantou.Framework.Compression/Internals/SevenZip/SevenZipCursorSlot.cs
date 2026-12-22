@@ -1,3 +1,5 @@
+using Meziantou.Framework.Compression.Internals.Ppmd;
+
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
 /// <summary>
@@ -11,8 +13,8 @@ internal sealed class SevenZipCursorSlot : IDisposable
     /// <summary>Gets the lock to hold to read the archive, or <see langword="null"/> when no other thread reads it.</summary>
     public Lock? SourceLock { get; init; }
 
-    /// <summary>Gets the PPMd model kept between the folders.</summary>
-    public SevenZipPpmdModelCache ModelCache { get; init; } = new();
+    /// <summary>Gets the pool that keeps the memory of the PPMd model between the folders.</summary>
+    public PpmdMemoryPool PpmdMemoryPool { get; init; } = new();
 
     /// <summary>Gets the token that stops the synchronous reads.</summary>
     public CancellationToken CancellationToken { get; init; }

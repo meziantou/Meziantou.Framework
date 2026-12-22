@@ -24,15 +24,19 @@ internal static class PpmdMemory
     /// <summary>Gets the offset of the memory of a model in its array.</summary>
     public static uint GetAlignOffset(uint size) => 4 - (size & 3);
 
+    /// <summary>Gets the length of the array of a model: its align offset + <paramref name="size"/> + one spare unit.</summary>
+    public static ulong GetLength(uint size) => (ulong)GetAlignOffset(size) + size + UnitSize;
+
     /// <summary>Allocates the memory of a model: <paramref name="alignOffset"/> + <paramref name="size"/> + one spare unit.</summary>
-    public static byte[] Allocate(uint size, out uint alignOffset)
+    /// <remarks>The array can be longer when it comes from <paramref name="pool"/>, and its content is then not zero.</remarks>
+    public static byte[] Allocate(uint size, PpmdMemoryPool? pool, out uint alignOffset)
     {
         alignOffset = GetAlignOffset(size);
-        var length = (ulong)alignOffset + size + UnitSize;
+        var length = GetLength(size);
         if (length > (ulong)Array.MaxLength)
             throw new InvalidDataException($"The PPMd memory size ({size} bytes) is not supported.");
 
-        return new byte[length];
+        return pool is null ? new byte[length] : pool.Rent((int)length);
     }
 
     /// <summary>

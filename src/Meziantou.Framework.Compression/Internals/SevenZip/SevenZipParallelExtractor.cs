@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
+using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -124,12 +125,12 @@ internal sealed class SevenZipParallelExtractor
 
     private void ExtractGroups(ArchiveExtractor extractor, CancellationTokenSource cancellationTokenSource)
     {
-        var modelCache = new SevenZipPpmdModelCache();
-        while (TryStartGroup(modelCache, cancellationTokenSource.Token) is { } group)
+        var memoryPool = new PpmdMemoryPool();
+        while (TryStartGroup(memoryPool, cancellationTokenSource.Token) is { } group)
         {
             try
             {
-                using var slot = new SevenZipCursorSlot { SourceLock = _sourceLock, ModelCache = modelCache, CancellationToken = cancellationTokenSource.Token };
+                using var slot = new SevenZipCursorSlot { SourceLock = _sourceLock, PpmdMemoryPool = memoryPool, CancellationToken = cancellationTokenSource.Token };
                 group.Slot = slot;
                 foreach (var entry in group.Entries)
                 {
@@ -164,7 +165,7 @@ internal sealed class SevenZipParallelExtractor
     }
 
     /// <summary>Gets the next folder to extract, once its decoders fit in the memory that the other ones leave.</summary>
-    private Group? TryStartGroup(SevenZipPpmdModelCache modelCache, CancellationToken cancellationToken)
+    private Group? TryStartGroup(PpmdMemoryPool memoryPool, CancellationToken cancellationToken)
     {
         lock (_scheduler)
         {
@@ -182,7 +183,7 @@ internal sealed class SevenZipParallelExtractor
                     return group;
                 }
 
-                modelCache.Clear();
+                memoryPool.Clear();
                 Monitor.Wait(_scheduler);
             }
         }

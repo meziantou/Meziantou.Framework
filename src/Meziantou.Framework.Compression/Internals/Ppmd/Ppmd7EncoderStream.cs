@@ -14,46 +14,36 @@ internal sealed class Ppmd7EncoderStream : WriteOnlyStreamBase
     private readonly bool _leaveOpen;
     private readonly Ppmd7Model _model;
     private Ppmd7zRangeEncoder _rangeEncoder;
+    private bool _failed;
     private bool _disposed;
 
     /// <param name="output">The stream the packed data is written to.</param>
     /// <param name="order">The model order, from 2 to 64.</param>
     /// <param name="memorySize">The size of the model memory in bytes.</param>
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="output"/> open when the stream is disposed.</param>
-    public Ppmd7EncoderStream(Stream output, int order, uint memorySize, bool leaveOpen)
-        : this(output, order, CreateModel(memorySize), leaveOpen)
-    {
-    }
-
-    /// <param name="output">The stream the packed data is written to.</param>
-    /// <param name="order">The model order, from 2 to 64.</param>
-    /// <param name="model">The model to encode with, which no other stream uses until this one is disposed.</param>
-    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="output"/> open when the stream is disposed.</param>
-    public Ppmd7EncoderStream(Stream output, int order, Ppmd7Model model, bool leaveOpen)
+    /// <param name="memoryPool">The pool that gives the memory of the model, to reuse the one of another stream.</param>
+    public Ppmd7EncoderStream(Stream output, int order, uint memorySize, bool leaveOpen, PpmdMemoryPool? memoryPool = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfLessThan(order, Ppmd7Model.MinOrder);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(order, Ppmd7Model.MaxOrder);
+        ArgumentOutOfRangeException.ThrowIfLessThan(memorySize, Ppmd7Model.MinMemorySize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(memorySize, Ppmd7Model.MaxMemorySize);
 
         _output = output;
         _leaveOpen = leaveOpen;
-        _model = model;
+        _model = new Ppmd7Model(memorySize, memoryPool);
         _model.Init(order);
         _rangeEncoder.Initialize(output, new byte[16384]);
     }
 
-    private static Ppmd7Model CreateModel(uint memorySize)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(memorySize, Ppmd7Model.MinMemorySize);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(memorySize, Ppmd7Model.MaxMemorySize);
-        return new Ppmd7Model(memorySize);
-    }
-
     /// <summary>
     /// Gets the order and the memory size 7-Zip uses for a compression level (0 to 9, -1 for the default level 5): the memory
-    /// size is 2^(level + 19) bytes (16 MiB at level 5) and the orders are 3, 4, 4, 5, 5, 6, 8, 16, 24 and 32.
+    /// size is 2^(level + 19) bytes (16 MiB at level 5) and the orders are 3, 4, 4, 5, 5, 6, 8, 16, 24 and 32. When the length
+    /// of the data is known, the memory size is reduced, as 7-Zip does, to the smallest power of two, from 64 KiB, that is at
+    /// least 16 times the length.
     /// </summary>
-    public static (int Order, uint MemorySize) GetDefaultParameters(int level)
+    public static (int Order, uint MemorySize) GetDefaultParameters(int level, long knownLength = -1)
     {
         if (level < 0)
         {
@@ -64,25 +54,52 @@ internal sealed class Ppmd7EncoderStream : WriteOnlyStreamBase
             level = 9;
         }
 
-        return (DefaultOrders[level], 1u << (level + 19));
+        var memorySize = 1u << (level + 19);
+        if (knownLength >= 0)
+        {
+            for (var reduced = 1u << 16; reduced < memorySize; reduced <<= 1)
+            {
+                if (knownLength <= reduced / 16)
+                {
+                    memorySize = reduced;
+                    break;
+                }
+            }
+        }
+
+        return (DefaultOrders[level], memorySize);
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfNotUsable();
         var model = _model;
+
+        // The data miss a part of the input when the output throws
+        _failed = true;
         foreach (var value in buffer)
         {
             model.EncodeSymbol(ref _rangeEncoder, value);
         }
+
+        _failed = false;
     }
 
     /// <summary>Writes the bytes the range encoder completed to the output stream. The last bytes are written when the stream is disposed.</summary>
     public override void Flush()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfNotUsable();
+        _failed = true;
         _rangeEncoder.FlushBuffer();
+        _failed = false;
         _output.Flush();
+    }
+
+    private void ThrowIfNotUsable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_failed)
+            throw new IOException("A previous write to the stream failed: the compressed data are incomplete.");
     }
 
     protected override void Dispose(bool disposing)
@@ -92,12 +109,17 @@ internal sealed class Ppmd7EncoderStream : WriteOnlyStreamBase
             _disposed = true;
             try
             {
-                _rangeEncoder.FlushData();
-                _rangeEncoder.FlushBuffer();
-                _output.Flush();
+                // After a failed write, the end of the data would make them look valid
+                if (!_failed)
+                {
+                    _rangeEncoder.FlushData();
+                    _rangeEncoder.FlushBuffer();
+                    _output.Flush();
+                }
             }
             finally
             {
+                _model.ReleaseMemory();
                 if (!_leaveOpen)
                 {
                     _output.Dispose();

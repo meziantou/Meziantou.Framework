@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Compression.Internals.IO;
+using Meziantou.Framework.Compression.Internals.Ppmd;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
 
@@ -21,14 +23,29 @@ internal static class SevenZipFolderDecoder
     /// <param name="folder">The folder.</param>
     /// <param name="context">The password and the limits.</param>
     /// <param name="sourceLock">The lock to hold to use <paramref name="archive"/>, or <see langword="null"/> when no other thread uses it.</param>
-    /// <param name="modelCache">The PPMd model of the previous folder, or <see langword="null"/>.</param>
+    /// <param name="memoryPool">The pool that keeps the memory of the PPMd model of the previous folder, or <see langword="null"/>.</param>
     /// <exception cref="InvalidDataException">The folder exceeds a limit, or the properties of a coder are invalid.</exception>
-    public static Stream Open(Stream archive, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock = null, SevenZipPpmdModelCache? modelCache = null)
+    public static Stream Open(Stream archive, SevenZipFolder folder, SevenZipDecoderContext context, Lock? sourceLock = null, PpmdMemoryPool? memoryPool = null)
     {
         CheckMemoryUsage(folder, context.MaxMemoryUsage);
         CheckInnerOutputs(folder);
-        modelCache?.Trim(folder);
-        return OpenCoder(archive, folder, folder.MainOutStream, context, sourceLock, modelCache);
+        memoryPool?.Trim(GetLargestPpmdModelSize(folder));
+        return OpenCoder(archive, folder, folder.MainOutStream, context, sourceLock, memoryPool);
+    }
+
+    /// <summary>Gets the size of the largest PPMd model of a folder, or 0.</summary>
+    private static uint GetLargestPpmdModelSize(SevenZipFolder folder)
+    {
+        var result = 0u;
+        foreach (var coder in folder.Coders)
+        {
+            if (coder.MethodId is SevenZipMethodId.Ppmd && coder.Properties.Length >= 5)
+            {
+                result = Math.Max(result, BinaryPrimitives.ReadUInt32LittleEndian(coder.Properties.AsSpan(1)));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Gets the memory that all the decoders of a folder allocate: the dictionaries and the models, and the buffers.</summary>
@@ -83,7 +100,7 @@ internal static class SevenZipFolderDecoder
             throw new InvalidDataException($"The inner coders of a folder of the 7z archive decode {total} bytes, for a content of {folder.UnpackSize} bytes.");
     }
 
-    private static SevenZipLimitedStream OpenCoder(Stream archive, SevenZipFolder folder, int coderIndex, SevenZipDecoderContext context, Lock? sourceLock, SevenZipPpmdModelCache? modelCache)
+    private static SevenZipLimitedStream OpenCoder(Stream archive, SevenZipFolder folder, int coderIndex, SevenZipDecoderContext context, Lock? sourceLock, PpmdMemoryPool? memoryPool)
     {
         var coder = folder.Coders[coderIndex];
         var inputs = new Stream[coder.InStreamCount];
@@ -99,7 +116,7 @@ internal static class SevenZipFolderDecoder
                 if (pairIndex >= 0)
                 {
                     var innerIndex = folder.BindPairs[pairIndex].OutIndex;
-                    inputs[i] = OpenCoder(archive, folder, innerIndex, context, sourceLock, modelCache);
+                    inputs[i] = OpenCoder(archive, folder, innerIndex, context, sourceLock, memoryPool);
                     lengths[i] = folder.UnpackSizes[innerIndex];
                 }
                 else
@@ -115,11 +132,11 @@ internal static class SevenZipFolderDecoder
             if (SevenZipCoders.GetInputProfile(coder.MethodId) is { } profile)
             {
                 buffers = Array.ConvertAll(inputs, input => new PrefetchingReadStream(input));
-                decoder = new SevenZipPrefetchingDecoderStream(SevenZipCoders.CreateDecoder(coder, buffers, unpackSize, context, modelCache), inputs, buffers, lengths, profile);
+                decoder = new SevenZipPrefetchingDecoderStream(SevenZipCoders.CreateDecoder(coder, buffers, unpackSize, context, memoryPool), inputs, buffers, lengths, profile);
             }
             else
             {
-                decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, modelCache);
+                decoder = SevenZipCoders.CreateDecoder(coder, inputs, unpackSize, context, memoryPool);
             }
 
             return new SevenZipLimitedStream(decoder, unpackSize);

@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Compression.Internals.SevenZip;
 internal static class SevenZipCoders
 {
     /// <summary>Creates the decoder of a coder. The decoder owns its inputs.</summary>
-    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context, SevenZipPpmdModelCache? modelCache)
+    public static Stream CreateDecoder(SevenZipCoder coder, Stream[] inputs, long unpackSize, SevenZipDecoderContext context, PpmdMemoryPool? memoryPool)
     {
         var id = coder.MethodId;
         var expectedInputs = id == SevenZipMethodId.Bcj2 ? 4 : 1;
@@ -35,7 +35,7 @@ internal static class SevenZipCoders
             SevenZipMethodId.BZip2 => new BZip2Stream(input, CompressionMode.Decompress, leaveOpen: false),
             SevenZipMethodId.Lzma => CreateLzmaDecoder(input, properties, unpackSize, context),
             SevenZipMethodId.Lzma2 => CreateLzma2Decoder(input, properties, unpackSize, context),
-            SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context, modelCache),
+            SevenZipMethodId.Ppmd => CreatePpmdDecoder(input, properties, unpackSize, context, memoryPool),
             SevenZipMethodId.Delta => new DeltaDecoderStream(input, properties.Length > 0 ? properties[0] + 1 : 1, leaveOpen: false),
             SevenZipMethodId.Swap2 => new SwapDecoderStream(input, unitSize: 2, leaveOpen: false),
             SevenZipMethodId.Swap4 => new SwapDecoderStream(input, unitSize: 4, leaveOpen: false),
@@ -108,12 +108,12 @@ internal static class SevenZipCoders
         return new Lzma2DecoderStream(input, property, leaveOpen: false, unpackSize, context.MaxMemoryUsage);
     }
 
-    private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context, SevenZipPpmdModelCache? modelCache)
+    private static Ppmd7DecoderStream CreatePpmdDecoder(Stream input, byte[] properties, long unpackSize, SevenZipDecoderContext context, PpmdMemoryPool? memoryPool)
     {
         if (properties.Length < 5)
             throw new InvalidDataException("The PPMd properties of the 7z archive are truncated.");
 
-        return new Ppmd7DecoderStream(input, properties[0], BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context.MaxMemoryUsage, leaveOpen: false, modelCache);
+        return new Ppmd7DecoderStream(input, properties[0], BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)), unpackSize, context.MaxMemoryUsage, leaveOpen: false, memoryPool);
     }
 
     private static AesCbcDecryptStream CreateAesDecoder(Stream input, byte[] properties, SevenZipDecoderContext context)

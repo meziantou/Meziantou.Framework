@@ -125,6 +125,11 @@ versions `ThrowTypeError<T>` for expressions): they create the error object in t
 entry point), `engine.CurrentRealm` is the realm of the running execution context. A call into a built-in function
 switches the current realm to the realm of the function (`JsBuiltinFunction.Call`), and checks the recursion limit.
 
+The thread that enters the engine owns it (`_ownerThreadId`) until it leaves its outermost scope. `JsEngine.Current` alone
+does not prove it: a scope disposed on another thread (an `await` in the scope) releases the engine, but the first thread
+keeps it in `Current`. The entry points check the owner (`AcquireOwnership`), and the public members that need a scope use
+`JsEngine.CurrentEntered`.
+
 `JsRealm` owns the `Intrinsics` and the global object. `Intrinsics` is a partial class: the intrinsics
 are created on first use, and the globals are listed in `Intrinsics.Globals.cs`. `JsRealm.GlobalThis` is the this
 value of the global code ([[GlobalThisValue]]): the global object, unless the host sets another object with

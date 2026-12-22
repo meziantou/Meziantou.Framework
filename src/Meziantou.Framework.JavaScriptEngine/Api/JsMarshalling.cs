@@ -27,7 +27,7 @@ public sealed partial class JsRealm
     /// <exception cref="InvalidOperationException">The value contains a cycle, or no engine is entered on the thread.</exception>
     public JsValue FromDotNet(object? value)
     {
-        if (JsEngine.Current is null)
+        if (JsEngine.CurrentEntered is null)
             JsObject.ThrowNoEngine();
 
         return new DotNetToJsConverter(this).Convert(value);
@@ -38,7 +38,7 @@ public sealed partial class JsRealm
     /// <exception cref="InvalidOperationException">The value contains a cycle, or no engine is entered on the thread.</exception>
     public JsValue FromDotNet<T>(T value)
     {
-        if (JsEngine.Current is null)
+        if (JsEngine.CurrentEntered is null)
             JsObject.ThrowNoEngine();
 
         if (typeof(T) == typeof(JsValue))

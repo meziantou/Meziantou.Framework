@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
@@ -168,6 +169,228 @@ public sealed class JsEngineEmbeddingTests
 
         // Once the first thread has left the engine, another thread can use it
         Assert.Equal(3, (await Task.Run(() => realm.Execute("3"))).AsNumber());
+    }
+
+    /// <summary>Runs actions on a thread of their own, one after the other: the tests control which thread uses the engine.</summary>
+    private sealed class WorkerThread : IDisposable
+    {
+        private readonly BlockingCollection<Action> _actions = [];
+        private readonly Thread _thread;
+
+        public WorkerThread()
+        {
+            _thread = new Thread(() =>
+            {
+                foreach (var action in _actions.GetConsumingEnumerable())
+                {
+                    action();
+                }
+            })
+            { IsBackground = true };
+            _thread.Start();
+        }
+
+        public Task<T> RunAsync<T>(Func<T> function)
+        {
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _actions.Add(() =>
+            {
+                try
+                {
+                    completion.SetResult(function());
+                }
+                catch (Exception ex)
+                {
+                    completion.SetException(ex);
+                }
+            });
+            return completion.Task.WaitAsync(TimeSpan.FromMinutes(1));
+        }
+
+        public Task<bool> RunAsync(Action action) => RunAsync(() =>
+        {
+            action();
+            return true;
+        });
+
+        public void Dispose()
+        {
+            _actions.CompleteAdding();
+            _thread.Join();
+            _actions.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Enter_ScopeDisposedOnAnotherThread()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var obj = realm.Execute("({ a: 1 })").AsObject();
+        using var first = new WorkerThread();
+        using var second = new WorkerThread();
+
+        // using (engine.Enter()) { await ...; }: the thread that disposes the scope is not the one that entered it
+        var scope = await first.RunAsync(engine.Enter);
+        Assert.Equal(1, await first.RunAsync(() => obj.GetProperty("a").AsNumber()));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(scope.Dispose));
+        Assert.StartsWith("The scope of the engine is disposed on another thread than the one that entered it", exception.Message);
+
+        // The first thread no longer uses the engine
+        exception = await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(() => obj.GetProperty("a")));
+        Assert.StartsWith("No engine is entered on the current thread", exception.Message);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(() => realm.FromDotNet(new[] { 1 })));
+
+        // One thread at a time can enter the engine, the first thread as the others
+        var otherScope = await second.RunAsync(engine.Enter);
+        exception = await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(() => realm.Execute("1")));
+        Assert.StartsWith("The engine is used by another thread", exception.Message);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(engine.Enter));
+        await second.RunAsync(otherScope.Dispose);
+
+        // The scopes of the first thread do not restore the engine it did not leave
+        Assert.Equal(1, await first.RunAsync(() => realm.Execute("1").AsNumber()));
+        exception = await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(() => obj.GetProperty("a")));
+        Assert.StartsWith("No engine is entered on the current thread", exception.Message);
+        Assert.Equal(1, await second.RunAsync(() => realm.Execute("1").AsNumber()));
+
+        // A scope can be moved to other threads when the one that entered it disposes it
+        scope = await first.RunAsync(engine.Enter);
+        await Task.Yield();
+        await first.RunAsync(scope.Dispose);
+        Assert.Equal(1, await second.RunAsync(() => realm.Execute("1").AsNumber()));
+
+        // The default value is not a scope of an engine
+        default(JsEngineScope).Dispose();
+    }
+
+    [Fact]
+    public async Task Enter_InnerScopeDisposedOnAnotherThread()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var first = new WorkerThread();
+        using var second = new WorkerThread();
+
+        // The outer scope, still open, keeps the engine: the other thread does not get it
+        var outer = await first.RunAsync(engine.Enter);
+        var inner = await first.RunAsync(engine.Enter);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(inner.Dispose));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(() => realm.Execute("1")));
+        Assert.StartsWith("The engine is used by another thread", exception.Message);
+        Assert.Equal(1, await first.RunAsync(() => realm.Execute("1").AsNumber()));
+        await first.RunAsync(outer.Dispose);
+        Assert.Equal(1, await second.RunAsync(() => realm.Execute("1").AsNumber()));
+    }
+
+    [Fact]
+    public async Task Enter_ScopeDisposedOnAnotherThreadWhileTheEngineRuns()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var first = new WorkerThread();
+        using var second = new WorkerThread();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var scope = await first.RunAsync(engine.Enter);
+        var running = first.RunAsync(() =>
+        {
+            realm.GlobalObject.SetProperty("block", realm.CreateFunction("block", 0, (_, _) =>
+            {
+                started.Set();
+                release.Wait(TimeSpan.FromMinutes(1));
+                return JsValue.Undefined;
+            }));
+            return realm.Execute("block(); 1").AsNumber();
+        });
+        Assert.True(started.Wait(TimeSpan.FromMinutes(1)));
+
+        // The engine cannot be given to another thread: it is never used by two threads
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(scope.Dispose));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(() => realm.Execute("2")));
+        Assert.StartsWith("The engine cannot be used anymore", exception.Message);
+        release.Set();
+        Assert.Equal(1, await running);
+        foreach (var thread in new[] { first, second })
+        {
+            exception = await Assert.ThrowsAsync<InvalidOperationException>(() => thread.RunAsync(() => realm.Execute("2")));
+            Assert.StartsWith("The engine cannot be used anymore", exception.Message);
+        }
+    }
+
+    [Fact]
+    public async Task EnterExecutionScope_DisposedOnAnotherThread()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var first = new WorkerThread();
+        using var second = new WorkerThread();
+        var scope = await first.RunAsync(() => engine.EnterExecutionScope(new JsExecutionLimits { MaxStatements = 10 }));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(scope.Dispose));
+        Assert.StartsWith("The scope of the engine is disposed on another thread than the one that entered it", exception.Message);
+
+        // The scope is over: its limits no longer apply, and the engine is free
+        foreach (var thread in new[] { second, first })
+        {
+            Assert.Equal(100, await thread.RunAsync(() => realm.Execute("let n = 0; for (let i = 0; i < 100; i++) n++; n").AsNumber()));
+            await thread.RunAsync(() => realm.Execute("globalThis.x = 1"));
+            realm = engine.CreateRealm();
+        }
+
+        // An inner scope: the engine does not know when its entry ends
+        var outer = await first.RunAsync(engine.Enter);
+        scope = await first.RunAsync(() => engine.EnterExecutionScope());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(scope.Dispose));
+        await first.RunAsync(outer.Dispose);
+        exception = await Assert.ThrowsAsync<InvalidOperationException>(() => first.RunAsync(() => realm.Execute("1")));
+        Assert.StartsWith("The engine cannot be used anymore", exception.Message);
+    }
+
+    [Fact]
+    public async Task Engine_NeverRunsOnTwoThreadsAfterAnAwaitInAScope()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var first = new WorkerThread();
+        using var second = new WorkerThread();
+        var scope = await first.RunAsync(engine.Enter);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.RunAsync(scope.Dispose));
+
+        // Both threads use the engine as fast as they can: an execution is refused, or it is the only one
+        var running = 0;
+        var overlaps = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("enter", realm.CreateFunction("enter", 0, (_, _) =>
+            {
+                if (Interlocked.Increment(ref running) != 1)
+                {
+                    Interlocked.Increment(ref overlaps);
+                }
+
+                Thread.SpinWait(50);
+                Interlocked.Decrement(ref running);
+                return JsValue.Undefined;
+            }));
+        }
+
+        var script = JsPreparedScript.Parse("enter()");
+        void Loop()
+        {
+            for (var i = 0; i < 5_000; i++)
+            {
+                try
+                {
+                    realm.Execute(script);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+        }
+
+        await Task.WhenAll(first.RunAsync(Loop), second.RunAsync(Loop));
+        Assert.Equal(0, overlaps);
     }
 
     [Fact]

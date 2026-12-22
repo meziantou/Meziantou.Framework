@@ -40,7 +40,7 @@ public sealed class JsException : Exception
 
     /// <summary>Initializes a new instance of the <see cref="JsException"/> class with the thrown value.</summary>
     public JsException(JsValue value)
-        : this(value, JsEngine.Current?.GetCurrentLocation())
+        : this(value, JsEngine.CurrentEntered?.GetCurrentLocation())
     {
     }
 
@@ -63,7 +63,7 @@ public sealed class JsException : Exception
     {
         get
         {
-            if (_isValuePending && JsEngine.Current?.CurrentRealm is { } realm)
+            if (_isValuePending && JsEngine.CurrentEntered?.CurrentRealm is { } realm)
             {
                 _isValuePending = false;
                 _value = new JsValue(realm.CreateError(ErrorType.Error, _hasMessage ? Message : ""));

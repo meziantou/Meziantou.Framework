@@ -470,6 +470,21 @@ public sealed partial class JsEngine
     }
 
     /// <summary>
+    /// Ends the entry of the outermost execution scope, disposed on another thread than the one that entered it. Returns false
+    /// when code runs in the scope, or when it has an inner scope that is not disposed.
+    /// </summary>
+    private bool TryAbandonExecutionScope(JsExecutionScope scope)
+    {
+        if (_frames.Count > 0 || _hostEntryDepth != 1 || _executionScopes.Count != 1 || !ReferenceEquals(_executionScopes[0], scope))
+            return false;
+
+        _executionScopes.Clear();
+        _hostEntryDepth--;
+        EndExecution();
+        return true;
+    }
+
+    /// <summary>
     /// Throws a <see cref="JsTerminationException"/> when allocating <paramref name="byteCount"/> more bytes would exceed
     /// <see cref="JsEngineOptions.MemoryLimit"/>. The limit is otherwise checked after the allocations, so a single large
     /// allocation (a string whose length the script chooses) must be checked before it is made.

@@ -99,6 +99,11 @@ An engine is used by one thread at a time, and its objects belong to it. To run 
 
 The thread that enters an engine owns it until it disposes its outermost scope. Another thread that enters the engine in the meantime, or calls [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call)..., gets an `InvalidOperationException`: the engine detects the mistake instead of corrupting its state. An engine can move to another thread between two entries, for instance after an `await`.
 
+Dispose a scope on the thread that entered it. The code after an `await` can run on another thread, so do not `await` inside a scope of [Enter](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Enter) or [EnterExecutionScope](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.EnterExecutionScope): close the scope before the `await`, and enter the engine again after it. An `await` whose continuation runs on the same thread, as on the UI thread of an application, is allowed.
+
+- Disposing the scope on another thread throws an `InvalidOperationException`, and releases the engine: the thread that entered the scope can no longer use the objects of the engine without entering it again.
+- When the first thread runs code in the engine at that moment, the engine cannot be given to another thread: every later use of the engine throws an `InvalidOperationException`. Create a new engine.
+
 The objects of an engine cannot be given to another engine, even on the same thread:
 
 - [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call), [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct), [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) and the members of the objects throw an `InvalidOperationException` for a function, a realm or an object of another engine. The engine knows the owner of the functions and of the objects that have properties: an empty object of another engine is not detected, so do not rely on the check.

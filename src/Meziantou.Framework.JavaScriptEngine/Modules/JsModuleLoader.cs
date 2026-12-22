@@ -154,7 +154,7 @@ public sealed class JsModuleLoadRequest
     {
         var engine = Realm.Engine;
         var current = JsEngine.Current;
-        if (current == engine || (current is null && System.Environment.CurrentManagedThreadId == engine.LastEnteredThreadId))
+        if (JsEngine.CurrentEntered == engine || (current is null && System.Environment.CurrentManagedThreadId == engine.LastEnteredThreadId))
         {
             using var scope = engine.Enter();
             FinishCore(module, error, errorMessage);

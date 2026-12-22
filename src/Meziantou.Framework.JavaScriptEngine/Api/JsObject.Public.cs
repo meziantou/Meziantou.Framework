@@ -303,7 +303,7 @@ public partial class JsObject
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal JsEngine CheckHostAccess()
     {
-        var engine = JsEngine.Current;
+        var engine = JsEngine.CurrentEntered;
         if (engine is null)
             ThrowNoEngine();
 

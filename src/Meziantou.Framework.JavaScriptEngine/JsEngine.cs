@@ -14,6 +14,9 @@ public sealed partial class JsEngine : IDisposable
 
     private readonly List<JsRealm> _realms = [];
 
+    // The owner of an engine whose scope was disposed on another thread while the engine was running: it stays in this state
+    private const int AbandonedOwnerThreadId = -1;
+
     // The managed thread id of the thread that entered the engine (0: none)
     private int _ownerThreadId;
 
@@ -36,6 +39,15 @@ public sealed partial class JsEngine : IDisposable
 
     /// <summary>Gets the engine whose code runs on the current thread, if any.</summary>
     internal static JsEngine? Current => s_current;
+
+    /// <summary>
+    /// Gets the engine entered by the current thread, if any. Unlike <see cref="Current"/>, it is null when the scope of the
+    /// thread was disposed on another thread (an <c>await</c> in the scope): the thread cannot be told that it left the
+    /// engine. The members of the public API that need a scope use it.
+    /// </summary>
+    internal static JsEngine? CurrentEntered => s_current is { } engine && engine.IsOwnedByCurrentThread ? engine : null;
+
+    private bool IsOwnedByCurrentThread => Volatile.Read(ref _ownerThreadId) == Environment.CurrentManagedThreadId;
 
     /// <summary>Gets the managed thread id of the last thread that entered the engine (the thread of the engine).</summary>
     internal int LastEnteredThreadId { get; private set; }
@@ -127,15 +139,18 @@ public sealed partial class JsEngine : IDisposable
     /// An engine is used by one thread at a time: the thread that enters it owns it until it disposes its outermost scope.
     /// The owning thread can enter the engine again (nested scopes, callbacks); another thread gets an
     /// <see cref="InvalidOperationException"/> instead of corrupting the state of the engine.
+    /// Dispose the scope on the thread that entered it: do not <c>await</c> in the scope, unless the continuation runs on the
+    /// same thread. <see cref="JsEngineScope.Dispose"/> throws on another thread.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Another thread is using the engine.</exception>
-    public JsEngineScope Enter()
+    public JsEngineScope Enter() => EnterCore(AcquireOwnership());
+
+    private JsEngineScope EnterCore(bool ownsEngine)
     {
         var previous = s_current;
-        var ownsEngine = AcquireOwnership();
         s_current = this;
         SyncDetachedInlineCacheInvalidations();
-        return new JsEngineScope(previous, ownsEngine ? this : null);
+        return new JsEngineScope(this, previous, Environment.CurrentManagedThreadId, ownsEngine);
     }
 
     /// <summary>
@@ -146,26 +161,80 @@ public sealed partial class JsEngine : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool AcquireOwnership()
     {
-        if (ReferenceEquals(s_current, this))
+        // The engine of the thread is not enough: it stays the engine of the thread after a scope disposed on another thread
+        if (ReferenceEquals(s_current, this) && IsOwnedByCurrentThread)
             return false;
 
+        if (!TryAcquireOwnershipCore(out var ownsEngine))
+            ThrowConcurrentAccess();
+
+        return ownsEngine;
+    }
+
+    /// <summary>Makes the current thread the owner of the engine; returns false when another thread uses it.</summary>
+    private bool TryAcquireOwnershipCore(out bool ownsEngine)
+    {
         // The first entry of the thread takes the ownership of the engine; a thread that owns it already (it entered
         // another engine in the meantime) keeps it
         var threadId = Environment.CurrentManagedThreadId;
         var owner = Interlocked.CompareExchange(ref _ownerThreadId, threadId, 0);
+        ownsEngine = owner == 0;
         if (owner != 0 && owner != threadId)
-            ThrowConcurrentAccess();
+            return false;
 
         LastEnteredThreadId = threadId;
-        return owner == 0;
+        if (ownsEngine && ReferenceEquals(s_current, this))
+        {
+            // Left by a scope that was disposed on another thread: it must not be restored when the thread leaves the engine
+            s_current = null;
+        }
+
+        return true;
     }
 
     /// <summary>Releases the ownership taken by the outermost <see cref="Enter"/> of the thread.</summary>
-    internal void ReleaseOwnership() => Volatile.Write(ref _ownerThreadId, 0);
+    internal void ReleaseOwnership()
+    {
+        if (Volatile.Read(ref _ownerThreadId) is not AbandonedOwnerThreadId)
+        {
+            Volatile.Write(ref _ownerThreadId, 0);
+        }
+    }
+
+    /// <summary>
+    /// Handles a scope disposed on another thread than the one that entered it, which still believes that it uses the
+    /// engine: releases the engine that the scope owns, then throws.
+    /// </summary>
+    /// <param name="threadId">The thread that entered the scope.</param>
+    /// <param name="ownsEngine">Whether the scope took the ownership of the engine.</param>
+    /// <param name="executionScope">The scope, when it is an execution scope.</param>
+    [DoesNotReturn]
+    internal void ThrowScopeDisposedOnAnotherThread(int threadId, bool ownsEngine, JsExecutionScope? executionScope = null)
+    {
+        // From now on, no thread can enter the engine, and the thread that entered the scope no longer owns it. An inner scope
+        // of Enter has no state in the engine: the outermost scope, which is still open, keeps the ownership
+        if ((ownsEngine || executionScope is not null) && Interlocked.CompareExchange(ref _ownerThreadId, AbandonedOwnerThreadId, threadId) == threadId)
+        {
+            // When the thread runs code in the engine (it entered it again, as a nested scope), its state cannot be used by
+            // another thread nor repaired from this one: the engine stays abandoned
+            var canRelease = ownsEngine && (executionScope is null ? !IsExecuting : TryAbandonExecutionScope(executionScope));
+            if (canRelease)
+            {
+                Volatile.Write(ref _ownerThreadId, 0);
+            }
+        }
+
+        throw new InvalidOperationException("The scope of the engine is disposed on another thread than the one that entered it: do not use 'await' in the scope of an engine (enter the engine again after the 'await')");
+    }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ThrowConcurrentAccess() => throw new InvalidOperationException("The engine is used by another thread: an engine is used by one thread at a time (create one engine per thread)");
+    private void ThrowConcurrentAccess()
+    {
+        throw new InvalidOperationException(Volatile.Read(ref _ownerThreadId) == AbandonedOwnerThreadId
+            ? "The engine cannot be used anymore: one of its scopes was disposed on another thread while the engine was running"
+            : "The engine is used by another thread: an engine is used by one thread at a time (create one engine per thread)");
+    }
 
     /// <summary>Enters a call: checks the recursion limit and makes the realm of the callee current; returns the previous realm.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

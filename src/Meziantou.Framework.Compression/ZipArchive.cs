@@ -811,8 +811,6 @@ public sealed class ZipArchive : Archive
             {
                 _stream.Dispose();
             }
-
-            AtomicFile.Replace(temporaryPath, archivePath);
         }
         catch
         {
@@ -820,6 +818,8 @@ public sealed class ZipArchive : Archive
             throw;
         }
 
+        // Replace deletes the temporary file when it fails, unless it is the only copy of the archive
+        AtomicFile.Replace(temporaryPath, archivePath);
         return true;
     }
 
@@ -830,15 +830,9 @@ public sealed class ZipArchive : Archive
     /// </summary>
     private async ValueTask RewriteStreamAsync(bool async, byte[] comment, CancellationToken cancellationToken)
     {
-        var temporaryPath = Path.Combine(Path.GetTempPath(), "Meziantou.Framework.Compression-" + Guid.NewGuid().ToString("N") + ".zip");
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None, BufferSize = 81920 };
-        if (!OperatingSystem.IsWindows())
-        {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
         var keepTemporary = false;
-        var temporary = new FileStream(temporaryPath, options);
+        var temporary = TemporaryFileStream.Create(deleteOnClose: false);
+        var temporaryPath = temporary.Name;
         try
         {
             await using (temporary.ConfigureAwait(false))

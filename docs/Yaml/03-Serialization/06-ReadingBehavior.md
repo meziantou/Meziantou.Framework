@@ -68,6 +68,19 @@ Assert.Equal(["default", "extra"], settings!.Tags);
 
 [\[YamlObjectCreationHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlObjectCreationHandlingAttribute) applies to a member or a type; [PreferredObjectCreationHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PreferredObjectCreationHandling) applies to every member.
 
+A replaced value adds nothing. When a key replaces the value of a [merge key](10-AnchorsAliasesAndMergeKeys.md#merge-keys), or the value of a duplicate key with [LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins), the items of the replaced value are not added:
+
+<!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlObjectCreationHandlingTests.cs;region=YamlObjectCreationHandling_MergeKey;format=md-fenced-code-block;dedent=true -->
+```csharp
+var settings = YamlSerializer.Deserialize<Settings>("""
+    <<: { Tags: [merged] }
+    Tags: [extra]
+    """);
+
+Assert.Equal(["default", "extra"], settings!.Tags);
+```
+<!-- endref -->
+
 ## Extra keys
 
 [\[YamlExtensionData\]](cref:Meziantou.Framework.Yaml.Serialization.YamlExtensionDataAttribute) collects the keys that match no member, and writes them back when serializing:

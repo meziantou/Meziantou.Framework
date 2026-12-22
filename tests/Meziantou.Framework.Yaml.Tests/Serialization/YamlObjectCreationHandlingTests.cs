@@ -13,6 +13,19 @@ public sealed class YamlObjectCreationHandlingTests
         #endregion
     }
 
+    [Fact]
+    public void ReadmeExample_PopulateWithAMergeKey()
+    {
+        #region YamlObjectCreationHandling_MergeKey
+        var settings = YamlSerializer.Deserialize<Settings>("""
+            <<: { Tags: [merged] }
+            Tags: [extra]
+            """);
+
+        Assert.Equal(["default", "extra"], settings!.Tags);
+        #endregion
+    }
+
     #region YamlObjectCreationHandling_Settings
     internal sealed class Settings
     {
@@ -201,6 +214,112 @@ public sealed class YamlObjectCreationHandlingTests
         Assert.Same(value.Numbers, value.Replaced);
     }
 
+    // The items added to the current value cannot be removed, so the value of a key that another one replaces is not read into it
+    [Theory]
+    [InlineData("<<: {Numbers: [3]}\nNumbers: [4]\n", new[] { 1, 2, 4 })]
+    [InlineData("Numbers: [4]\n<<: {Numbers: [3]}\n", new[] { 1, 2, 4 })]
+    [InlineData("<<: {Numbers: [3]}\n", new[] { 1, 2, 3 })]
+    [InlineData("<<: [{Numbers: [3]}, {Numbers: [5]}]\n", new[] { 1, 2, 3 })]
+    [InlineData("<<: [{Numbers: [3]}, {Numbers: [5]}]\nNumbers: [4]\n", new[] { 1, 2, 4 })]
+    [InlineData("<<: {<<: {Numbers: [3]}, Numbers: [5]}\n", new[] { 1, 2, 5 })]
+    [InlineData("<<: {Numbers: [5], <<: {Numbers: [3]}}\n", new[] { 1, 2, 5 })]
+    [InlineData("<<: {<<: {Numbers: [3]}, Numbers: [5]}\nNumbers: [4]\n", new[] { 1, 2, 4 })]
+    [InlineData("<<: {Numbers: ~}\nNumbers: [4]\n", new[] { 1, 2, 4 })]
+    [InlineData("<<: {Numbers: [x]}\nNumbers: [4]\n", new[] { 1, 2, 4 })]
+    public void Populate_ExplicitKeyReplacesTheMergedOne(string yaml, int[] expected)
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { Schema = YamlSchemaKind.Extended };
+            Assert.Equal(expected, Read<PopulateModel>(yaml, useSourceGeneration, options)!.Numbers);
+            Assert.Equal(expected, Read<PopulateWithConstructorModel>(yaml + "Name: a\n", useSourceGeneration, options)!.Numbers);
+
+            // The nested object is populated instead of created
+            var nested = Read<PopulateModel>("Child: {" + yaml.TrimEnd('\n').Replace("\n", ", ", StringComparison.Ordinal) + "}\n", useSourceGeneration, options)!;
+            Assert.Equal(expected, nested.Child.Numbers);
+            Assert.Equal(1, nested.Child.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_ExplicitKeyReplacesTheMergedOne_MemberKinds(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Schema = YamlSchemaKind.Extended };
+        var value = Read<PopulateModel>("<<: {ReadOnly: [2], Map: {b: 2}, Child: {Value: 5}, Replaced: [2]}\nReadOnly: [3]\nMap: {c: 3}\nChild: {Numbers: [3]}\nReplaced: [3]\n", useSourceGeneration, options)!;
+
+        Assert.Equal([1, 3], value.ReadOnly);
+        Assert.Equal(["a", "c"], value.Map.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(1, value.Child.Value);
+        Assert.Equal([1, 2, 3], value.Child.Numbers);
+        Assert.Equal([3], value.Replaced);
+
+        options = options with { PreferredObjectCreationHandling = YamlObjectCreationHandling.Populate };
+        value = Read<PopulateModel>("<<: {Replaced: [2]}\nReplaced: [3]\n", useSourceGeneration, options)!;
+        Assert.Equal([1, 3], value.Replaced);
+    }
+
+    [Theory]
+    [InlineData(false, YamlDuplicateKeyHandling.LastWins, new[] { 1, 2, 4 })]
+    [InlineData(true, YamlDuplicateKeyHandling.LastWins, new[] { 1, 2, 4 })]
+    [InlineData(false, YamlDuplicateKeyHandling.FirstWins, new[] { 1, 2, 3 })]
+    [InlineData(true, YamlDuplicateKeyHandling.FirstWins, new[] { 1, 2, 3 })]
+    public void Populate_WithADuplicatedKey(bool useSourceGeneration, YamlDuplicateKeyHandling duplicateKeyHandling, int[] expected)
+    {
+        var options = new YamlSerializerOptions { DuplicateKeyHandling = duplicateKeyHandling, Schema = YamlSchemaKind.Extended };
+
+        Assert.Equal(expected, Read<PopulateModel>("Numbers: [3]\nNumbers: [4]\n", useSourceGeneration, options)!.Numbers);
+        Assert.Equal(expected, Read<PopulateModel>("Child: {Numbers: [3], Numbers: [4]}\n", useSourceGeneration, options)!.Child.Numbers);
+        Assert.Equal(expected, Read<PopulateModel>("<<: {Numbers: [3], Numbers: [4]}\n", useSourceGeneration, options)!.Numbers);
+    }
+
+    // The members and the extension data that follow a merged value can refer to its anchors
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_MergedValue_KeepsTheReferences(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, Schema = YamlSchemaKind.Extended };
+        var value = Read<PopulateModel>("<<: {Numbers: &n [3]}\nReplaced: *n\nother: *n\n", useSourceGeneration, options)!;
+        Assert.Equal([1, 2, 3], value.Numbers);
+        Assert.Same(value.Numbers, value.Replaced);
+        Assert.Same(value.Numbers, value.Extra["other"]);
+
+        value = Read<PopulateModel>("Extra: &b {Numbers: [3], Replaced: [5]}\n<<: *b\nNumbers: [4]\n", useSourceGeneration, options)!;
+        Assert.Equal([1, 2, 4], value.Numbers);
+        Assert.Equal([5], value.Replaced);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_ReplacedMergedValue_CanBeReferenced(bool useSourceGeneration)
+    {
+        const string Yaml = "<<: {Numbers: &n [3]}\nNumbers: [4]\nReplaced: *n\n";
+        var options = new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve, Schema = YamlSchemaKind.Extended };
+
+        var value = Read<PopulateModel>(Yaml, useSourceGeneration, options)!;
+        Assert.Equal([1, 2, 4], value.Numbers);
+        Assert.Equal([3], value.Replaced);
+
+        var constructed = Read<PopulateWithConstructorModel>(Yaml + "Name: a\n", useSourceGeneration, options)!;
+        Assert.Equal([1, 2, 4], constructed.Numbers);
+        Assert.Equal([3], constructed.Replaced);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_MergedValue_ReportsTheErrorAtItsPosition(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { Schema = YamlSchemaKind.Extended };
+        var exception = Assert.Throws<YamlException>(() => Read<PopulateModel>("<<: {Numbers: [x]}\nother: 1\n", useSourceGeneration, options));
+
+        Assert.Equal(0, exception.Start.Line);
+        Assert.Equal(15, exception.Start.Column);
+    }
+
     private static T? Read<T>(string yaml, bool useSourceGeneration, YamlSerializerOptions? options = null)
     {
         options ??= new YamlSerializerOptions();
@@ -274,6 +393,34 @@ internal sealed class PopulateWithConstructorModel(string name)
     public Dictionary<string, object?> Extra { get; set; } = [];
 }
 
+internal sealed class PopulateModel
+{
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<int> Numbers { get; set; } = [1, 2];
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<int> ReadOnly { get; } = [1];
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public Dictionary<string, int> Map { get; set; } = new(StringComparer.Ordinal) { ["a"] = 1 };
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public PopulateChildModel Child { get; set; } = new() { Value = 1 };
+
+    public List<int> Replaced { get; set; } = [1];
+
+    [YamlExtensionData]
+    public Dictionary<string, object?> Extra { get; set; } = [];
+}
+
+internal sealed class PopulateChildModel
+{
+    public int Value { get; set; }
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<int> Numbers { get; set; } = [1, 2];
+}
+
 internal sealed class PopulateInitOnlyModel(string name)
 {
     public string Name { get; } = name;
@@ -288,6 +435,7 @@ internal sealed class PopulateInitOnlyModel(string name)
     public Dictionary<string, object?> Extra { get; init; } = [];
 }
 
+[YamlSerializable(typeof(PopulateModel))]
 [YamlSerializable(typeof(PopulateInitOnlyModel))]
 [YamlSerializable(typeof(PopulateWithConstructorModel))]
 internal sealed partial class PopulateWithConstructorContext : YamlSerializerContext

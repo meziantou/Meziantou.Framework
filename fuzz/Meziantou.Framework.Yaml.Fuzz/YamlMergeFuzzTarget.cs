@@ -8,7 +8,8 @@ namespace Meziantou.Framework.Yaml.Fuzz;
 /// An object has the values that a dictionary reads from the same mapping, whatever the merge keys, their nesting, their
 /// aliases and the duplicate keys, with a parameterless constructor or not, with the reflection-based serializer or the
 /// source-generated one. A dictionary reads the merged mappings as dictionaries before it copies their entries, and an
-/// object reads their entries directly into its members.
+/// object reads their entries directly into its members. A populated member has the items of its initial value, then the ones
+/// of the only key that provides its value.
 /// </summary>
 internal static class YamlMergeFuzzTarget
 {
@@ -37,7 +38,23 @@ internal static class YamlMergeFuzzTarget
         {
             Compare(expected, ReadObjects<MergeTarget>(useContext), "the object read by " + name, (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
             Compare(expected, ReadObjects<MergeRecord>(useContext), "the record read by " + name, (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
-            Compare(expected, ReadObjects<MergeExtensible>(useContext), "the extensible object read by " + name, (left, right) => Get(left, "a") == right.A && left.Keys.Where(key => key != "a").ToHashSet(StringComparer.Ordinal).SetEquals(right.Extra?.Keys ?? Enumerable.Empty<string>()));
+
+            // The extension data is read as untyped values, which a tag can make invalid: "!!bool 1" is an integer, but not a Boolean
+            if (!yaml.Replace("!!merge", string.Empty, StringComparison.Ordinal).Contains('!', StringComparison.Ordinal))
+            {
+                Compare(expected, ReadObjects<MergeExtensible>(useContext), "the extensible object read by " + name, (left, right) => Get(left, "a") == right.A && left.Keys.Where(key => key != "a").ToHashSet(StringComparer.Ordinal).SetEquals(right.Extra?.Keys ?? Enumerable.Empty<string>()));
+            }
+        }
+
+        // An alias gives a populated member the anchored value instead of adding its items
+        if (!yaml.Contains('*', StringComparison.Ordinal))
+        {
+            var expectedLists = ReadObjects<Dictionary<string, List<int>?>>(useContext: false);
+            foreach (var (name, useContext) in (ReadOnlySpan<(string, bool)>)[("reflection", false), ("generated code", true)])
+            {
+                Compare(expectedLists, ReadObjects<MergePopulated>(useContext), "the populated object read by " + name, (left, right) => IsPopulated(left, "a", right.A) && IsPopulated(left, "b", right.B));
+                Compare(expectedLists, ReadObjects<MergePopulatedRecord>(useContext), "the populated record read by " + name, (left, right) => IsPopulated(left, "a", right.A) && IsPopulated(left, "b", right.B));
+            }
         }
 
         Dictionary<string, Dictionary<string, int>?>? Read(bool useContext) => ReadObjects<Dictionary<string, int>>(useContext);
@@ -49,7 +66,7 @@ internal static class YamlMergeFuzzTarget
 
     // A dictionary also reads the values that an explicit key replaces, so an object can accept a document that the
     // dictionary rejects, but not the opposite
-    private static void Compare<T>(Dictionary<string, Dictionary<string, int>?>? expected, Dictionary<string, T?>? actual, string name, Func<Dictionary<string, int>, T, bool> equals)
+    private static void Compare<TValue, T>(Dictionary<string, Dictionary<string, TValue>?>? expected, Dictionary<string, T?>? actual, string name, Func<Dictionary<string, TValue>, T, bool> equals)
         where T : class
     {
         if (expected is null)
@@ -65,6 +82,9 @@ internal static class YamlMergeFuzzTarget
     }
 
     private static int? Get(Dictionary<string, int> values, string key) => values.TryGetValue(key, out var value) ? value : null;
+
+    private static bool IsPopulated(Dictionary<string, List<int>?> values, string key, List<int>? actual)
+        => values.TryGetValue(key, out var items) && items is null ? actual is null : actual is not null && actual.SequenceEqual([7, .. items ?? []]);
 
     private static Dictionary<string, T?>? Capture<T>(Func<Dictionary<string, T?>?> read)
         where T : class
@@ -93,6 +113,10 @@ internal static class YamlMergeFuzzTarget
             "base: &a {a: 1}\nx: {<<: [*a, {b: 2}], c: 3}\ny: *a\n",
             "x: {<<: ~, a: 1}\ny: ~\n",
             "x: {\"<<\": 1, !!merge <<: {a: 1}}\n",
+            "x: {<<: {a: [1], b: [2]}, a: [3]}\n",
+            "x: {<<: [{<<: {a: [1]}, a: [2]}, {a: [3], b: [3]}], b: [4]}\n",
+            "x: {a: [1], a: [2], <<: {b: [1], b: [2]}}\n",
+            "x: {<<: {a: ~, b: [1]}, a: [1], b: ~}\n",
         ];
 
         for (var i = 0; i < documents.Length; i++)
@@ -114,6 +138,32 @@ internal static class YamlMergeFuzzTarget
 
         [YamlPropertyName("c")]
         public int? C { get; set; }
+    }
+
+    internal sealed class MergePopulated
+    {
+        [YamlPropertyName("a")]
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public List<int>? A { get; set; } = [7];
+
+        [YamlPropertyName("b")]
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public List<int>? B { get; set; } = [7];
+    }
+
+    internal sealed class MergePopulatedRecord(int? c = null)
+    {
+        [YamlPropertyName("c")]
+        [YamlIgnore(Condition = YamlIgnoreCondition.WhenWriting)]
+        public int? C { get; } = c;
+
+        [YamlPropertyName("a")]
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public List<int>? A { get; set; } = [7];
+
+        [YamlPropertyName("b")]
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public List<int>? B { get; set; } = [7];
     }
 
     internal sealed record MergeRecord([property: YamlPropertyName("a")] int? A = null, [property: YamlPropertyName("b")] int? B = null, [property: YamlPropertyName("c")] int? C = null);

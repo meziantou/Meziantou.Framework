@@ -2458,6 +2458,44 @@ public sealed partial class YamlSerializerContextGenerator
 
         var requiredMembers = members.Where(static m => m.IsRequired && !m.IsIgnoredOnRead).ToArray();
         var readCandidates = members;
+
+        // The populated members that another key can still replace, which are read at the end of the mapping: a key of the
+        // mapping replaces a merged one, and a duplicated key replaces the previous one when the last one wins. The items
+        // added to a populated value could not be removed.
+        var hasDeferredReads = members.Any(member => !member.IsIgnoredOnRead && CanBePopulated(knownTypes, member, preferredObjectCreationHandling));
+        if (hasDeferredReads)
+        {
+            EmitDeferReadDeclarations(builder, sourceGenerationOptions);
+        }
+
+        void EmitDeferMemberRead(int memberIndex, string? replacedCondition, string keyExpressions, string indent)
+        {
+            if (!hasDeferredReads)
+            {
+                return;
+            }
+
+            builder.Append(indent).Append("if (").Append(GetDeferReadCondition(knownTypes, members[memberIndex], preferredObjectCreationHandling, replacedCondition)).AppendLine(")");
+            builder.Append(indent).AppendLine("{");
+            builder.Append(indent).Append("    DeferRead(").Append(memberIndex).Append(", ").Append(keyExpressions).AppendLine(");");
+            builder.Append(indent).AppendLine("    continue;");
+            builder.Append(indent).AppendLine("}");
+        }
+
+        void EmitReadExtensionData(string keyExpressions, string indent)
+        {
+            if (hasDeferredReads)
+            {
+                builder.Append(indent).AppendLine("if (preservesReferences && deferredReads is not null)");
+                builder.Append(indent).AppendLine("{");
+                builder.Append(indent).Append("    DeferRead(-1, ").Append(keyExpressions).AppendLine(");");
+                builder.Append(indent).AppendLine("    continue;");
+                builder.Append(indent).AppendLine("}");
+            }
+
+            builder.Append(indent).Append("ReadAndStoreExtensionData(").Append(keyExpressions).AppendLine(");");
+        }
+
         for (var i = 0; i < requiredMembers.Length; i++)
         {
             builder.Append("        var __required").Append(index).Append('_').Append(GetIdentifierSuffix(requiredMembers[i].Symbol.Name)).AppendLine(" = false;");
@@ -2560,8 +2598,9 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                }");
         builder.AppendLine("                var matched = false;");
         EmitBeginMemberReads(builder, "                ");
-        foreach (var member in readCandidates)
+        for (var memberIndex = 0; memberIndex < readCandidates.Length; memberIndex++)
         {
+            var member = readCandidates[memberIndex];
             builder.Append("                if (!matched && ").Append(GetShouldReadMemberExpression(member, sourceGenerationOptions)).Append(" && global::System.String.Equals(mergeKey, ").Append(member.SerializedNameExpressionForRead)
                 .Append(", " + propertyNameComparisonExpression + "))");
             builder.AppendLine();
@@ -2579,6 +2618,8 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 builder.Append("                    __required").Append(index).Append('_').Append(GetIdentifierSuffix(member.Symbol.Name)).AppendLine(" = true;");
             }
+
+            EmitDeferMemberRead(memberIndex, replacedCondition: null, "mergeKey, mergeKeyStart, mergeKeyEnd", "                    ");
 
             EmitReadObjectMemberValueWithObjectCreationHandling(
                 knownTypes,
@@ -2598,7 +2639,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                {");
         if (extensionData is not null)
         {
-            builder.AppendLine("                    ReadAndStoreExtensionData(mergeKey, mergeKeyStart, mergeKeyEnd);");
+            EmitReadExtensionData("mergeKey, mergeKeyStart, mergeKeyEnd", "                    ");
         }
         else
         {
@@ -2636,6 +2677,12 @@ public sealed partial class YamlSerializerContextGenerator
         // A duplicate key is detected once the key is matched: in the block of its member, or with the keys that name no member
         builder.AppendLine("            var matched = false;");
         EmitBeginMemberReads(builder, "            ");
+        var keyIsReplacedCondition = duplicateKeyHandling switch
+        {
+            null => "(deferredReads is not null || options.DuplicateKeyHandling == global::Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins)",
+            "LastWins" => "true",
+            _ => "deferredReads is not null",
+        };
         for (var memberIndex = 0; memberIndex < readCandidates.Length; memberIndex++)
         {
             var member = readCandidates[memberIndex];
@@ -2665,6 +2712,8 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("                __required").Append(index).Append('_').Append(GetIdentifierSuffix(member.Symbol.Name)).AppendLine(" = true;");
             }
 
+            EmitDeferMemberRead(memberIndex, keyIsReplacedCondition, "key, keyLocation.Start, keyLocation.End", "                ");
+
             EmitReadObjectMemberValueWithObjectCreationHandling(
                 knownTypes,
                 builder,
@@ -2683,7 +2732,7 @@ public sealed partial class YamlSerializerContextGenerator
         EmitObjectDuplicateKeyCheckWithLazySet(builder, duplicateKeyHandling, propertyNameComparerExpression);
         if (extensionData is not null)
         {
-            builder.AppendLine("                ReadAndStoreExtensionData(key, keyLocation.Start, keyLocation.End);");
+            EmitReadExtensionData("key, keyLocation.Start, keyLocation.End", "                ");
         }
         else
         {
@@ -2693,6 +2742,11 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("        }");
         builder.AppendLine("        reader.ReturnKeySet(seenKeys);");
         builder.AppendLine("        reader.ReturnKeySet(explicitKeys);");
+        if (hasDeferredReads)
+        {
+            EmitApplyDeferredReads(knownTypes, builder, members, typeName, indexByType, preferredObjectCreationHandling, sourceGenerationOptions, extensionData is null ? null : "ReadAndStoreExtensionData");
+        }
+
         if (requiredMembers.Length != 0)
         {
             builder.AppendLine();
@@ -2898,31 +2952,12 @@ public sealed partial class YamlSerializerContextGenerator
         var membersReadOnceCreated = members
             .Where(m => !m.IsIgnoredOnRead && !ctorBoundMembers.Contains(m.Symbol))
             .ToArray();
-        var hasDeferredReads = membersReadOnceCreated.Any(CanBePopulated);
+        var hasDeferredReads = membersReadOnceCreated.Any(member => CanBePopulated(knownTypes, member, preferredObjectCreationHandling));
         var defersExtensionData = hasDeferredReads && extensionData is not null;
         if (hasDeferredReads)
         {
-            builder.AppendLine("        global::System.Collections.Generic.List<(int Member, string Key, global::Meziantou.Framework.Yaml.Mark KeyStart, global::Meziantou.Framework.Yaml.Mark KeyEnd, global::Meziantou.Framework.Yaml.Serialization.YamlReader Reader)>? deferredReads = null;");
-
-            // An alias is read after the node of its anchor, so the nodes that follow a deferred one are deferred too
-            builder.AppendLine("        var preservesReferences = reader.Options.ReferenceHandling != global::Meziantou.Framework.Yaml.YamlReferenceHandling.None;");
-            builder.AppendLine("        void DeferRead(int memberIndex, string deferredKey, global::Meziantou.Framework.Yaml.Mark deferredKeyStart, global::Meziantou.Framework.Yaml.Mark deferredKeyEnd)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            deferredReads ??= new();");
-            builder.AppendLine("            for (var i = deferredReads.Count - 1; memberIndex >= 0 && i >= 0; i--)");
-            builder.AppendLine("            {");
-            builder.AppendLine("                if (deferredReads[i].Member == memberIndex)");
-            builder.AppendLine("                {");
-            builder.AppendLine("                    deferredReads.RemoveAt(i);");
-            builder.AppendLine("                }");
-            builder.AppendLine("            }");
-            builder.AppendLine("            deferredReads.Add((memberIndex, deferredKey, deferredKeyStart, deferredKeyEnd, reader.BufferCurrentNodeAndRemoveDiscriminator(null, false, out _)));");
-            builder.AppendLine("        }");
+            EmitDeferReadDeclarations(builder, sourceGenerationOptions);
         }
-
-        bool CanBePopulated(MemberModel member)
-            => string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal) ||
-               (member.ObjectCreationHandling is null && !string.Equals(preferredObjectCreationHandling, "Replace", StringComparison.Ordinal) && !IsKnownScalar(knownTypes, member.Type));
 
         // Emits the start of the block that reads the member at once, after the block that defers its read
         bool EmitDeferMemberRead(MemberModel member, string keyExpressions, string indent)
@@ -2933,19 +2968,8 @@ public sealed partial class YamlSerializerContextGenerator
                 return false;
             }
 
-            var condition = "(preservesReferences && deferredReads is not null)";
-            if (string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal))
-            {
-                condition = "true";
-            }
-            else if (CanBePopulated(member))
-            {
-                var memberTypeOf = "typeof(" + member.Type.ToDisplayString(FullyQualifiedTypeFormat) + ")";
-                condition += " || (" +
-                    (preferredObjectCreationHandling is null ? "preferredObjectCreationHandling == global::Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate && " : string.Empty) +
-                    "reader.GetConverter(" + memberTypeOf + ").CanPopulate(" + memberTypeOf + "))";
-            }
-
+            // Without an instance, the value of a populated member is always read later
+            var condition = GetDeferReadCondition(knownTypes, member, preferredObjectCreationHandling, replacedCondition: null);
             builder.Append(indent).Append("if (").Append(condition).AppendLine(")");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).Append("    DeferRead(").Append(memberIndex).Append(", ").Append(keyExpressions).AppendLine(");");
@@ -3554,47 +3578,7 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (hasDeferredReads)
         {
-            // The local functions and the emitted reads use the reader parameter, which is the one of the deferred node meanwhile
-            builder.AppendLine();
-            builder.AppendLine("        if (deferredReads is not null)");
-            builder.AppendLine("        {");
-            builder.AppendLine("            var sourceReader = reader;");
-            builder.AppendLine("            foreach (var deferredRead in deferredReads)");
-            builder.AppendLine("            {");
-            builder.AppendLine("                reader = deferredRead.Reader;");
-            builder.AppendLine("                reader.Read();");
-            EmitBeginMemberReads(builder, "                ");
-            builder.AppendLine("                switch (deferredRead.Member)");
-            builder.AppendLine("                {");
-            for (var i = 0; i < membersReadOnceCreated.Length; i++)
-            {
-                builder.Append("                case ").Append(i).AppendLine(":");
-                builder.AppendLine("                {");
-                EmitReadObjectMemberValueWithObjectCreationHandling(
-                    knownTypes,
-                    builder,
-                    membersReadOnceCreated[i],
-                    typeName,
-                    indexByType,
-                    "reader.Skip();",
-                    preferredObjectCreationHandling,
-                    sourceGenerationOptions);
-                builder.AppendLine("                break;");
-                builder.AppendLine("                }");
-            }
-
-            if (defersExtensionData)
-            {
-                builder.AppendLine("                default:");
-                builder.AppendLine("                    BufferExtensionData(deferredRead.Key, deferredRead.KeyStart, deferredRead.KeyEnd);");
-                builder.AppendLine("                    break;");
-            }
-
-            builder.AppendLine("                }");
-            EmitEndMemberReads(builder, "                ", "deferredRead.KeyStart, deferredRead.KeyEnd");
-            builder.AppendLine("            }");
-            builder.AppendLine("            reader = sourceReader;");
-            builder.AppendLine("        }");
+            EmitApplyDeferredReads(knownTypes, builder, membersReadOnceCreated, typeName, indexByType, preferredObjectCreationHandling, sourceGenerationOptions, defersExtensionData ? "BufferExtensionData" : null);
         }
 
         // Apply buffered extension entries.
@@ -6164,6 +6148,113 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         builder.Append(indent).AppendLine("}");
+    }
+
+    /// <summary>Indicates whether the current value of a member can be populated, with the options known when the code is generated.</summary>
+    private static bool CanBePopulated(KnownTypes knownTypes, MemberModel member, string? preferredObjectCreationHandling)
+        => string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal) ||
+           (member.ObjectCreationHandling is null && !string.Equals(preferredObjectCreationHandling, "Replace", StringComparison.Ordinal) && !IsKnownScalar(knownTypes, member.Type));
+
+    /// <summary>Gets the condition that defers the read of a member, for the code that <see cref="EmitDeferReadDeclarations"/> starts.</summary>
+    /// <param name="replacedCondition">The condition for another key to replace the value, or <see langword="null"/> to defer the read of any populated member.</param>
+    private static string GetDeferReadCondition(KnownTypes knownTypes, MemberModel member, string? preferredObjectCreationHandling, string? replacedCondition)
+    {
+        const string FollowsDeferredNode = "(preservesReferences && deferredReads is not null)";
+        if (!CanBePopulated(knownTypes, member, preferredObjectCreationHandling))
+        {
+            return FollowsDeferredNode;
+        }
+
+        if (string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal))
+        {
+            return replacedCondition is null ? "true" : FollowsDeferredNode + " || " + replacedCondition;
+        }
+
+        var memberTypeOf = "typeof(" + member.Type.ToDisplayString(FullyQualifiedTypeFormat) + ")";
+        return FollowsDeferredNode + " || (" +
+            (replacedCondition is null ? string.Empty : replacedCondition + " && ") +
+            (preferredObjectCreationHandling is null ? "preferredObjectCreationHandling == global::Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate && " : string.Empty) +
+            "reader.GetConverter(" + memberTypeOf + ").CanPopulate(" + memberTypeOf + "))";
+    }
+
+    /// <summary>Emits the <c>deferredReads</c> local, and the <c>DeferRead</c> local function that keeps the current node to read it later.</summary>
+    private static void EmitDeferReadDeclarations(StringBuilder builder, SourceGenerationOptionsModel sourceGenerationOptions)
+    {
+        builder.AppendLine("        global::System.Collections.Generic.List<(int Member, string Key, global::Meziantou.Framework.Yaml.Mark KeyStart, global::Meziantou.Framework.Yaml.Mark KeyEnd, global::Meziantou.Framework.Yaml.Serialization.YamlReader Reader)>? deferredReads = null;");
+
+        // An alias is read after the node of its anchor, so the nodes that follow a deferred one are deferred too
+        builder.Append("        var preservesReferences = ").Append(GetPreservesReferencesExpression(sourceGenerationOptions)).AppendLine(";");
+        builder.AppendLine("        void DeferRead(int memberIndex, string deferredKey, global::Meziantou.Framework.Yaml.Mark deferredKeyStart, global::Meziantou.Framework.Yaml.Mark deferredKeyEnd)");
+        builder.AppendLine("        {");
+        builder.AppendLine("            deferredReads ??= new();");
+        builder.AppendLine("            for (var i = deferredReads.Count - 1; memberIndex >= 0 && i >= 0; i--)");
+        builder.AppendLine("            {");
+        builder.AppendLine("                if (deferredReads[i].Member == memberIndex)");
+        builder.AppendLine("                {");
+        builder.AppendLine("                    deferredReads.RemoveAt(i);");
+        builder.AppendLine("                }");
+        builder.AppendLine("            }");
+        builder.AppendLine("            deferredReads.Add((memberIndex, deferredKey, deferredKeyStart, deferredKeyEnd, reader.BufferCurrentNodeAndRemoveDiscriminator(null, false, out _)));");
+        builder.AppendLine("        }");
+    }
+
+    /// <summary>Emits the read of the nodes that <c>DeferRead</c> kept into the <c>instance</c> local.</summary>
+    private static void EmitApplyDeferredReads(
+        KnownTypes knownTypes,
+        StringBuilder builder,
+        IReadOnlyList<MemberModel> members,
+        string typeName,
+        Dictionary<ITypeSymbol, int> indexByType,
+        string? preferredObjectCreationHandling,
+        SourceGenerationOptionsModel sourceGenerationOptions,
+        string? storeExtensionDataMethod)
+    {
+        // The local functions and the emitted reads use the reader parameter, which is the one of the deferred node meanwhile
+        builder.AppendLine();
+        builder.AppendLine("        if (deferredReads is not null)");
+        builder.AppendLine("        {");
+        builder.AppendLine("            var sourceReader = reader;");
+        builder.AppendLine("            foreach (var deferredRead in deferredReads)");
+        builder.AppendLine("            {");
+        builder.AppendLine("                reader = deferredRead.Reader;");
+        builder.AppendLine("                reader.Read();");
+        EmitBeginMemberReads(builder, "                ");
+        builder.AppendLine("                switch (deferredRead.Member)");
+        builder.AppendLine("                {");
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i].IsIgnoredOnRead)
+            {
+                continue;
+            }
+
+            builder.Append("                case ").Append(i).AppendLine(":");
+            builder.AppendLine("                {");
+            EmitReadObjectMemberValueWithObjectCreationHandling(
+                knownTypes,
+                builder,
+                members[i],
+                typeName,
+                indexByType,
+                "reader.Skip();",
+                preferredObjectCreationHandling,
+                sourceGenerationOptions);
+            builder.AppendLine("                break;");
+            builder.AppendLine("                }");
+        }
+
+        if (storeExtensionDataMethod is not null)
+        {
+            builder.AppendLine("                default:");
+            builder.Append("                    ").Append(storeExtensionDataMethod).AppendLine("(deferredRead.Key, deferredRead.KeyStart, deferredRead.KeyEnd);");
+            builder.AppendLine("                    break;");
+        }
+
+        builder.AppendLine("                }");
+        EmitEndMemberReads(builder, "                ", "deferredRead.KeyStart, deferredRead.KeyEnd");
+        builder.AppendLine("            }");
+        builder.AppendLine("            reader = sourceReader;");
+        builder.AppendLine("        }");
     }
 
     /// <summary>Emits the <c>mergedKeys</c> local, which finds the keys of a merged mapping that provide a value.</summary>

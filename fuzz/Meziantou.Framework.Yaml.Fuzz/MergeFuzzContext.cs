@@ -7,6 +7,8 @@ namespace Meziantou.Framework.Yaml.Fuzz;
 [YamlSerializable(typeof(Dictionary<string, YamlMergeFuzzTarget.MergeTarget?>))]
 [YamlSerializable(typeof(Dictionary<string, YamlMergeFuzzTarget.MergeRecord?>))]
 [YamlSerializable(typeof(Dictionary<string, YamlMergeFuzzTarget.MergeExtensible?>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeFuzzTarget.MergePopulated?>))]
+[YamlSerializable(typeof(Dictionary<string, YamlMergeFuzzTarget.MergePopulatedRecord?>))]
 internal sealed partial class MergeFuzzContext : YamlSerializerContext
 {
     public MergeFuzzContext(YamlSerializerOptions options)

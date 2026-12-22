@@ -276,6 +276,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         var memberOrder = contract.GetReadOrder(options);
         var expectedMember = 0;
 
+        // The populated members that another key can still replace: they are read at the end of the mapping
+        List<DeferredRead>? deferredReads = null;
+
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -306,7 +309,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             if (isMergeKey)
             {
                 explicitKeys ??= seenKeys.CopyToSet(reader, contract);
-                ReadAndApplyMergeToInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen);
                 continue;
             }
 
@@ -341,6 +344,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
+                if (reader.ReferenceReader is not null && deferredReads is not null)
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
                 continue;
             }
@@ -357,10 +366,17 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             }
 
             // Most members are assigned the value that their typed converter reads
-            if (member.GetDirectSetter(reader, contract) is { } directSetter &&
+            if (deferredReads is null &&
+                member.GetDirectSetter(reader, contract) is { } directSetter &&
                 (!member.ReadsNullScalarAsNull || reader.TokenType != YamlTokenType.Scalar || !YamlScalar.IsNull(reader)))
             {
                 directSetter.ReadAndSet(reader, instance, in keyLocation);
+                continue;
+            }
+
+            if (MustDeferRead(reader, contract, member, deferredReads, isMerged: false))
+            {
+                DeferRead(reader, ref deferredReads, member, key, keyLocation);
                 continue;
             }
 
@@ -369,6 +385,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         seenKeys.Return(reader);
         reader.ReturnPropertyNameKeySet(explicitKeys);
+        ApplyDeferredReads(instance, contract, deferredReads);
 
         if (requiredSeen is not null)
         {
@@ -440,6 +457,9 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         var mappingLocation = reader.CurrentLocation;
         var requiredSeen = contract.RequiredMembers.Length == 0 ? null : new bool[contract.RequiredMembers.Length];
 
+        // The populated members that another key can still replace: they are read at the end of the mapping
+        List<DeferredRead>? deferredReads = null;
+
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -456,7 +476,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             if (isMergeKey)
             {
                 explicitKeys ??= reader.CopyPropertyNameKeySet(seenKeys!);
-                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen);
                 continue;
             }
 
@@ -484,6 +504,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
+                if (reader.ReferenceReader is not null && deferredReads is not null)
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
                 continue;
             }
@@ -499,11 +525,18 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 continue;
             }
 
+            if (MustDeferRead(reader, contract, member, deferredReads, isMerged: false))
+            {
+                DeferRead(reader, ref deferredReads, member, key, keyLocation);
+                continue;
+            }
+
             ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
         }
 
         reader.ReturnPropertyNameKeySet(seenKeys);
         reader.ReturnPropertyNameKeySet(explicitKeys);
+        ApplyDeferredReads(instance, contract, deferredReads);
 
         if (requiredSeen is not null)
         {
@@ -774,22 +807,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             }
         }
 
-        if (deferredReads is not null)
-        {
-            foreach (var deferredRead in deferredReads)
-            {
-                var deferredReader = deferredRead.Reader;
-                deferredReader.Read();
-                if (deferredRead.Member is { } deferredMember)
-                {
-                    ReadAndApplyMemberValue(deferredReader, instance, contract, deferredMember, deferredRead.KeyLocation);
-                }
-                else
-                {
-                    ReadExtensionData(deferredReader, instance, contract.ExtensionData!, deferredRead.Key, deferredRead.KeyLocation);
-                }
-            }
-        }
+        ApplyDeferredReads(instance, contract, deferredReads);
 
         if (requiredSeen is not null)
         {
@@ -839,7 +857,39 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
            !type.IsDefined(typeof(YamlConverterAttribute), inherit: false) &&
            !readerWriter.TryGetCustomConverter(type, out _);
 
-    /// <summary>Keeps the current node, to read it once the instance is created.</summary>
+    /// <summary>
+    /// Indicates whether the value of a member of an existing instance is read at the end of the mapping: the items added to a
+    /// populated value cannot be removed, so it is only read once no other key can replace it. A key of the mapping replaces
+    /// a merged one, and a duplicated key replaces the previous one with <see cref="YamlDuplicateKeyHandling.LastWins"/>.
+    /// </summary>
+    private static bool MustDeferRead(YamlReader reader, Contract contract, Member member, List<DeferredRead>? deferredReads, bool isMerged)
+        => (reader.ReferenceReader is not null && deferredReads is not null) ||
+           ((isMerged || deferredReads is not null || reader.Options.DuplicateKeyHandling == YamlDuplicateKeyHandling.LastWins) && member.IsPopulated(reader, contract));
+
+    /// <summary>Reads the nodes that <see cref="DeferRead"/> kept into the instance.</summary>
+    private static void ApplyDeferredReads(object instance, Contract contract, List<DeferredRead>? deferredReads)
+    {
+        if (deferredReads is null)
+        {
+            return;
+        }
+
+        foreach (var deferredRead in deferredReads)
+        {
+            var reader = deferredRead.Reader;
+            reader.Read();
+            if (deferredRead.Member is { } member)
+            {
+                ReadAndApplyMemberValue(reader, instance, contract, member, deferredRead.KeyLocation);
+            }
+            else
+            {
+                ReadExtensionData(reader, instance, contract.ExtensionData!, deferredRead.Key, deferredRead.KeyLocation);
+            }
+        }
+    }
+
+    /// <summary>Keeps the current node, to read it once the instance is created and no other key can replace it.</summary>
     /// <remarks>
     /// With <see cref="YamlReferenceHandling.Preserve"/>, the members and the extension data that follow a deferred node are
     /// deferred too, so that an alias is read after the node of its anchor.
@@ -893,7 +943,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         reader.Skip();
     }
 
-    private void ReadAndApplyMergeToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
+    private void ReadAndApplyMergeToInstance(YamlReader reader, object instance, Contract contract, ref List<DeferredRead>? deferredReads, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
     {
         if (!YamlMergeKey.IsEnabled(reader.Options))
         {
@@ -911,7 +961,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
+            ApplyMergeMappingToInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -927,7 +977,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
+                ApplyMergeMappingToInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -938,7 +988,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
     }
 
-    private void ApplyMergeMappingToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
+    private void ApplyMergeMappingToInstance(YamlReader reader, object instance, Contract contract, ref List<DeferredRead>? deferredReads, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
     {
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
@@ -961,7 +1011,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToInstance(reader, instance, contract, explicitKeys, requiredSeen, mergedKeys);
+                ReadAndApplyMergeToInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
@@ -986,12 +1036,24 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
+                if (MustDeferRead(reader, contract, member, deferredReads, isMerged: true))
+                {
+                    DeferRead(reader, ref deferredReads, member, key, keyLocation);
+                    continue;
+                }
+
                 ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
                 continue;
             }
 
             if (contract.ExtensionData is not null)
             {
+                if (reader.ReferenceReader is not null && deferredReads is not null)
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
                 continue;
             }
@@ -1003,7 +1065,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         reader.Read();
     }
 
-    private static void ReadAndApplyMergeToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
+    private static void ReadAndApplyMergeToPopulatedInstance(YamlReader reader, object instance, Contract contract, ref List<DeferredRead>? deferredReads, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
     {
         if (!YamlMergeKey.IsEnabled(reader.Options))
         {
@@ -1021,7 +1083,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
+            ApplyMergeMappingToPopulatedInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -1037,7 +1099,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
+                ApplyMergeMappingToPopulatedInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -1048,7 +1110,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
     }
 
-    private static void ApplyMergeMappingToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
+    private static void ApplyMergeMappingToPopulatedInstance(YamlReader reader, object instance, Contract contract, ref List<DeferredRead>? deferredReads, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
     {
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
@@ -1071,7 +1133,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, mergedKeys);
+                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, ref deferredReads, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
@@ -1096,12 +1158,24 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     continue;
                 }
 
+                if (MustDeferRead(reader, contract, member, deferredReads, isMerged: true))
+                {
+                    DeferRead(reader, ref deferredReads, member, key, keyLocation);
+                    continue;
+                }
+
                 ReadAndApplyMemberValue(reader, instance, contract, member, keyLocation);
                 continue;
             }
 
             if (contract.ExtensionData is not null)
             {
+                if (reader.ReferenceReader is not null && deferredReads is not null)
+                {
+                    DeferRead(reader, ref deferredReads, member: null, key, keyLocation);
+                    continue;
+                }
+
                 ReadExtensionData(reader, instance, contract.ExtensionData, key, keyLocation);
                 continue;
             }

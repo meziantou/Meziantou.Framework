@@ -5349,6 +5349,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private static string? GetDuplicateKeyHandling(SourceGenerationOptionsModel options)
         => options.DuplicateKeyHandling is { Length: > 0 } value ? value : null;
 
+    private static string GetPreservesReferencesExpression(SourceGenerationOptionsModel options)
+        => options.ReferenceHandling switch
+        {
+            null or "" => "reader.Options.ReferenceHandling != global::Meziantou.Framework.Yaml.YamlReferenceHandling.None",
+            "None" => "false",
+            _ => "true",
+        };
+
     private static bool? GetSortedMappingOrder(SourceGenerationOptionsModel options)
         => options.MappingOrder switch
         {

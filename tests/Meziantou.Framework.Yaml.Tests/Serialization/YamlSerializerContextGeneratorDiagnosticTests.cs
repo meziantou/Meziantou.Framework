@@ -2170,6 +2170,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
                 UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow,
                 PreferredObjectCreationHandling = YamlObjectCreationHandling.Populate,
                 DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins,
+                ReferenceHandling = YamlReferenceHandling.None,
                 DiscriminatorStyle = YamlTypeDiscriminatorStyle.Tag,
                 TypeDiscriminatorPropertyName = "$kind",
                 UnknownDerivedTypeHandling = YamlUnknownDerivedTypeHandling.FallBackToBase)]

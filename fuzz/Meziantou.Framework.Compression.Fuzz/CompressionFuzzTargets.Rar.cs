@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Hashing;
 using System.Security.Cryptography;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Compression.Internals.Rar;
@@ -15,8 +17,15 @@ public static partial class CompressionFuzzTargets
     private const long RarMaxMemoryUsage = 16 * 1024 * 1024;
     private const int RarMaxOutput = 4 * 1024 * 1024;
 
-    // The key derivation of RAR5 runs 3 * 2^count iterations: the seeds use 2^15
+    // The key derivation of RAR5 runs 2 * 2^count iterations: the seeds use 2^15
     private const int RarMaxKdfCount = 16;
+
+    // The buffers of the reader, and the entries: an entry takes at least 7 bytes of the archive
+    private const long RarMaxHeaderAllocation = 512 * 1024;
+    private const long RarMaxHeaderAllocationPerByte = 64;
+
+    // The model of the decoder of a comment or a link, its other buffers, and the content
+    private const long RarMaxContentAllocation = RarMaxMemoryUsage + (4 * 1024 * 1024);
 
     private static byte[][] RarTokens =>
     FuzzDictionary.Binary([
@@ -138,6 +147,163 @@ public static partial class CompressionFuzzTargets
             {
                 FuzzAssert.Equal(expected[i].Hash, actual[i].Hash, $"The forward-only reader returns another content for the entry '{expected[i].Name}'");
             }
+        }
+    }
+
+    /// <summary>
+    /// <c>options, data</c>: a RAR archive whose headers get a valid CRC, so that the parser reads the fields that the fuzzer
+    /// changes. Reading the headers allocates at most a multiple of the size of the archive, whatever the sizes that the
+    /// headers declare. When both <see cref="RarArchive"/> and the asynchronous methods of the forward-only reader read the
+    /// whole archive, they return the same entries. The stream of the reader returns at most <c>1 + options</c> bytes per read.
+    /// </summary>
+    [FuzzTarget("rar-headers", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetRarHeadersSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void RarHeadersTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        var bytes = data.ToArray();
+        SetRarHeaderCrcs(bytes);
+        List<(string Name, long Length)>? expected = null;
+        var hasSolidEntry = false;
+        var stream = new MemoryStream(bytes, writable: false);
+        var archiveOptions = CreateRarOptions(password: null);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            using var archive = new RarArchive(stream, archiveOptions);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            expected = [.. archive.Entries.Select(entry => (entry.FullName, entry.Length))];
+            hasSolidEntry = archive.IsSolid || archive.Entries.Any(entry => entry.IsSolid);
+        }
+        catch (Exception ex) when (IsRarError(ex))
+        {
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
+
+        CheckRarHeaderAllocation(bytes, allocated);
+        List<(string Name, long Length)>? actual = [];
+        allocated = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            using var reader = RarArchive.CreateForwardReader(new RarShortReadStream(bytes, 1 + options), archiveOptions, leaveOpen: false);
+            while (reader.MoveToNextEntryAsync().AsTask().GetAwaiter().GetResult())
+            {
+                actual.Add((reader.Entry!.FullName, reader.Entry.Length));
+            }
+        }
+        catch (Exception ex) when (IsRarError(ex))
+        {
+            actual = null;
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        if (expected is null)
+            return;
+
+        // The reader decodes the solid entries that it skips
+        if (!hasSolidEntry)
+        {
+            CheckRarHeaderAllocation(bytes, allocated);
+        }
+
+        if (actual is null)
+            return;
+
+        FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), "The asynchronous methods of the forward-only reader return other entries than RarArchive");
+    }
+
+    private static void CheckRarHeaderAllocation(byte[] archive, long allocated)
+    {
+        // A comment is decoded with the headers, and the reader decodes the target of the links of RAR4. The headers of RAR4
+        // are not larger than 64 KiB
+        var hasContent = !archive.AsSpan().StartsWith("Rar!\u001A\u0007\u0001\u0000"u8) || archive.AsSpan().IndexOf("CMT"u8) >= 0;
+        var maximum = (hasContent ? RarMaxContentAllocation : RarMaxHeaderAllocation) + (RarMaxHeaderAllocationPerByte * archive.Length);
+        FuzzAssert.True(allocated <= maximum, $"Reading the headers of an archive of {archive.Length} bytes allocates {allocated} bytes");
+    }
+
+    /// <summary>Writes the CRC of each header of an archive whose headers are not encrypted.</summary>
+    private static void SetRarHeaderCrcs(Span<byte> data)
+    {
+        if (data.StartsWith("Rar!\u001A\u0007\u0001\u0000"u8))
+        {
+            data = data[8..];
+            while (data.Length > 4)
+            {
+                var header = data[4..];
+                if (!TryReadRarVInt(header, out var size, out var sizeLength) || size > (ulong)(header.Length - sizeLength))
+                    return;
+
+                header = header[..(sizeLength + (int)size)];
+                BinaryPrimitives.WriteUInt32LittleEndian(data, Crc32.HashToUInt32(header));
+                data = data[(4 + header.Length)..];
+
+                // The type, the flags, the size of the extra area, and the size of the data that follow the header
+                header = header[sizeLength..];
+                if (!TryReadRarVInt(header, out _, out var length) || !TryReadRarVInt(header[length..], out var flags, out var flagsLength))
+                    return;
+
+                header = header[(length + flagsLength)..];
+                if ((flags & 1) != 0)
+                {
+                    if (!TryReadRarVInt(header, out _, out length))
+                        return;
+
+                    header = header[length..];
+                }
+
+                if ((flags & 2) != 0)
+                {
+                    if (!TryReadRarVInt(header, out var dataSize, out _) || dataSize > (ulong)data.Length)
+                        return;
+
+                    data = data[(int)dataSize..];
+                }
+            }
+        }
+        else if (data.StartsWith("Rar!\u001A\u0007\u0000"u8))
+        {
+            data = data[7..];
+            while (data.Length >= 7)
+            {
+                var type = data[2];
+                var flags = BinaryPrimitives.ReadUInt16LittleEndian(data[3..]);
+                var size = BinaryPrimitives.ReadUInt16LittleEndian(data[5..]);
+                if (size < 7 || size > data.Length)
+                    return;
+
+                // The files, the services, and the other blocks with the flag 0x8000 are followed by data
+                var dataSize = size >= 11 && ((flags & 0x8000) != 0 || type is 0x74 or 0x7A) ? BinaryPrimitives.ReadUInt32LittleEndian(data[7..]) : 0;
+                BinaryPrimitives.WriteUInt16LittleEndian(data, (ushort)Crc32.HashToUInt32(data[2..size]));
+                data = data[size..];
+                if (dataSize > data.Length)
+                    return;
+
+                data = data[(int)dataSize..];
+            }
+        }
+    }
+
+    private static bool TryReadRarVInt(ReadOnlySpan<byte> data, out ulong value, out int length)
+    {
+        value = 0;
+        for (length = 0; length < Math.Min(10, data.Length);)
+        {
+            var b = data[length];
+            value |= (ulong)(b & 0x7F) << (7 * length);
+            length++;
+            if ((b & 0x80) is 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The test files that are small, or their first headers.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetRarHeadersSeeds()
+    {
+        foreach (var (name, data) in GetRarTestFiles())
+        {
+            yield return (name, [(byte)data.Length, .. data.AsSpan(0, Math.Min(data.Length, 8 * 1024))]);
         }
     }
 
@@ -688,6 +854,14 @@ public static partial class CompressionFuzzTargets
             data.AsSpan(_position, read).CopyTo(buffer.AsSpan(offset));
             _position += read;
             return read;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = Math.Min(Math.Min(buffer.Length, maxRead), data.Length - _position);
+            data.AsSpan(_position, read).CopyTo(buffer.Span);
+            _position += read;
+            return ValueTask.FromResult(read);
         }
 
         public override void Flush()

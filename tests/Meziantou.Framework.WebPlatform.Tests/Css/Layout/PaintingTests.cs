@@ -1856,6 +1856,77 @@ public sealed class PaintingTests : IDisposable
         Assert.Contains("draw-rect (351, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
     }
 
+    // The clip rectangle and the clip path of #c clip all its descendants, also the fixed positioned box #f, whose containing block is the
+    // viewport: they are painted and hit in y = [5, 20) (or [5, 24) for the clip path), as in the browsers
+    [Theory]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div>", 20)]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='opacity: 0.5'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px); overflow: hidden'><div style='opacity: 0.5'><div style='overflow: hidden'><div style='position: relative; z-index: 1'>", 20)]
+    [InlineData("<div style='overflow: hidden'><div id=c style='clip: rect(1px, 30px, 20px, 2px)'><div style='overflow: hidden; z-index: 1'><div style='clip: rect(0, 30px, 30px, 0)'><div style='opacity: 0.5'>", 20)]
+    [InlineData("<div id=c style='clip-path: inset(1px -10px 20px 2px)'><div>", 24)]
+    [InlineData("<div id=c style='clip-path: inset(1px -10px 20px 2px)'><div style='position: relative; z-index: 1'>", 24)]
+    public void ClipRectangle_AppliesToTheFixedPositionedDescendants(string html, int bottom)
+    {
+        var document = Parse("<style>div { position: absolute; width: 26px; height: 44px } #f { position: fixed; left: 3px; top: 5px; background: rgb(255, 0, 0) }</style>" + html + "<div id=f></div>");
+        PhysicalRect? painted = null;
+        var clips = new Stack<PhysicalRect>();
+        var clip = new PhysicalRect(-1000, -1000, 3000, 3000);
+        foreach (var item in document.GetDisplayList()!.Items)
+        {
+            switch (item)
+            {
+                case SaveItem or SaveLayerItem:
+                    clips.Push(clip);
+                    break;
+
+                case RestoreItem:
+                    clip = clips.Pop();
+                    break;
+
+                case ClipRectItem { Rect: var rect }:
+                    clip = Intersect(clip, rect);
+                    break;
+
+                case DrawRectItem { Source: Element { Id: "f" } } draw:
+                    Assert.Null(painted);
+                    painted = Intersect(clip, draw.Rect);
+                    break;
+            }
+        }
+
+        Assert.Equal(new PhysicalRect(3, 5, 26, bottom - 5), painted);
+        Assert.Equal("f", document.ElementFromPoint(10.5, 5.5)?.Id);
+        Assert.Equal("f", document.ElementFromPoint(10.5, bottom - 0.5)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(10.5, bottom + 0.5)?.Id);
+
+        static PhysicalRect Intersect(PhysicalRect first, PhysicalRect second)
+        {
+            var (left, top) = (Math.Max(first.Left, second.Left), Math.Max(first.Top, second.Top));
+            return new PhysicalRect(left, top, Math.Min(first.Right, second.Right) - left, Math.Min(first.Bottom, second.Bottom) - top);
+        }
+    }
+
+    [Fact]
+    public void ClipRectangle_InAScrolledBox_HitsTheFixedPositionedDescendantsInTheClip()
+    {
+        // The clip rectangle is at (100, 100) - (110, 110): #c is moved by the scroll position of its containing block, and #f is not
+        var document = Parse("""
+            <div id=s style='position: absolute; overflow: hidden; width: 300px; height: 300px'>
+              <div style='width: 1000px; height: 1000px'>
+                <div id=c style='position: absolute; left: 120px; top: 100px; width: 50px; height: 50px; clip: rect(0, 10px, 10px, 0)'>
+                  <div id=f style='position: fixed; left: 0; top: 0; width: 200px; height: 200px'></div>
+                </div>
+              </div>
+            </div>
+            """);
+        document.GetElementById("s")!.ScrollLeft = 20;
+        Assert.Equal("f", document.ElementFromPoint(105, 105)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(115, 105)?.Id);
+        Assert.NotEqual("f", document.ElementFromPoint(95, 105)?.Id);
+    }
+
     [Fact]
     public void OverflowClips_OfNestedStackingContexts_DoNotApplyToTheDescendantsOutsideOfTheirContainingBlockChain()
     {

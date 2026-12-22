@@ -11,8 +11,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <summary>
 /// The target of the clips and of the positions of the painted boxes: the input is decoded to nested boxes that clip their overflow, have a
 /// clip rectangle, are positioned, float or establish a stacking context. Each box is painted once, at the position given by the
-/// layout, clipped by its containing blocks that clip their overflow and by the clip rectangles of its ancestors in the document: the
-/// painting shares the clips and the positions of the nested boxes, the target finds them by walking up all the ancestors.
+/// layout, clipped by its containing blocks that clip their overflow and by the clip rectangles of its ancestors in the document, and is hit
+/// in this area: the painting shares the clips and the positions of the nested boxes, the target finds them by walking up all the ancestors.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -103,16 +103,25 @@ public static partial class WebPlatformFuzzTargets
                     FuzzAssert.True(painted.Add(element), $"the box {element.Id} is painted twice: {markup}");
                     var fragment = engine.GetFragments(element)[0];
                     FuzzAssert.True(fragment.GetRectInRoot() == draw.Rect, $"the box {element.Id} is painted at {draw.Rect} instead of {fragment.GetRectInRoot()}: {markup}");
-                    if (!EscapesClipRectangleOutsideOfStackingContext(fragment))
-                    {
-                        FuzzAssert.True(GetExpectedClip(fragment) == clip, $"the clip of the box {element.Id} is {clip} instead of {GetExpectedClip(fragment)}: {markup}");
-                    }
-
+                    FuzzAssert.True(GetExpectedClip(fragment) == clip, $"the clip of the box {element.Id} is {clip} instead of {GetExpectedClip(fragment)}: {markup}");
                     break;
             }
         }
 
         FuzzAssert.Equal(boxCount, painted.Count, $"the number of painted boxes: {markup}");
+
+        // The boxes under a point are the ones whose painted area contains it (the edges of the boxes and of the clips are at integer positions)
+        for (var i = 0; i < 6; i++)
+        {
+            var (x, y) = (3.5 + (i * 7), 2.5 + (i * 11));
+            var hits = new HashSet<Element>(document.ElementsFromPoint(x, y));
+            foreach (var element in painted)
+            {
+                var fragment = engine.GetFragments(element)[0];
+                var isExpected = fragment.GetRectInRoot().Contains(x, y) && GetExpectedClip(fragment)?.Contains(x, y) != false;
+                FuzzAssert.True(isExpected == hits.Contains(element), $"the box {element.Id} is {(isExpected ? "not " : "")}hit at ({x}, {y}): {markup}");
+            }
+        }
 
         PhysicalRect? GetExpectedClip(BoxFragment fragment)
         {
@@ -134,34 +143,6 @@ public static partial class WebPlatformFuzzTargets
             }
 
             return result;
-        }
-
-        // The painting does not apply a clip rectangle to the boxes whose containing block is outside of the clipped box when there is a
-        // stacking context between them: their clip is not checked
-        bool EscapesClipRectangleOutsideOfStackingContext(BoxFragment fragment)
-        {
-            var containingBlocks = new HashSet<LayoutBox>();
-            for (Fragment? ancestor = fragment; ancestor is not null; ancestor = ancestor.Parent)
-            {
-                if (ancestor is BoxFragment { Box: { } containingBlock })
-                {
-                    containingBlocks.Add(containingBlock);
-                }
-            }
-
-            var isInStackingContext = false;
-            for (var box = fragment.Box.Parent; box is not null; box = box.Parent)
-            {
-                if (engine.GetFirstFragment(box) is not BoxFragment ancestor)
-                    continue;
-
-                if (isInStackingContext && !containingBlocks.Contains(box) && Painter.GetCssClipRect(ancestor) is not null)
-                    return true;
-
-                isInStackingContext |= ancestor.EstablishesStackingContext;
-            }
-
-            return false;
         }
 
         // (the empty intersections are the same clip)

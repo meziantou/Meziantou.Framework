@@ -247,6 +247,19 @@ internal sealed partial class Painter
             }
         }
 
+        // The containing block is outside of the stacking context: the deferred clips of the stacking context do not apply to the box,
+        // except the clip rectangles
+        if (!ancestorClips.ReachesGroup)
+        {
+            for (var clip = _group.DeferredClips; clip is not null; clip = clip.Outer)
+            {
+                if (clip.Entry.IsCssClip && cssClips.Add(clip.Entry.Fragment))
+                {
+                    containingBlockClips.Add(clip.Entry);
+                }
+            }
+        }
+
         if (containingBlockClips.Count == containingBlockClipCount)
             return chain;
 

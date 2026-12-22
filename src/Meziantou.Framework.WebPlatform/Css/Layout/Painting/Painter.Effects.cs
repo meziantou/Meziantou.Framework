@@ -950,6 +950,10 @@ internal sealed partial class Painter
             => value is CssPreservedToken { Type: CssTokenType.Ident } || !LengthPercentage.TryParse(value, zoom, nonNegative: false, out var length) ? auto : length.Resolve(0);
     }
 
+    /// <summary>Whether a box may have a clip rectangle or a clip path (see <see cref="IsClippedOut"/>).</summary>
+    internal static bool HasClipRectangleOrClipPath(LayoutBox box)
+        => box is ContainerBox { IsAnonymous: false } && ((box.Style.Layout.IsAbsolutelyPositioned && box.Style.GetComputedValue("clip") is not ("auto" or "")) || box.Style.GetComputedValue("clip-path") is not ("none" or ""));
+
     /// <summary>
     /// Whether a point in the coordinates of a box fragment is outside of its clip rectangle or of its clip path (a basic shape, a
     /// &lt;geometry-box&gt; or a clipPath element), for the hit testing (https://drafts.fxtf.org/css-masking/#the-clip-path: "the

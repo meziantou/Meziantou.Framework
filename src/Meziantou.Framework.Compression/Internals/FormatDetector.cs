@@ -137,7 +137,7 @@ internal static class FormatDetector
             CompressionFormat.Lzma => new LzmaStream(stream, leaveOpen, maxMemoryUsage),
             CompressionFormat.LZip => new LZipStream(stream, leaveOpen, maxMemoryUsage),
             CompressionFormat.UnixCompress => new UnixCompressStream(stream, leaveOpen),
-            CompressionFormat.Zstandard => ZstandardDecoderFactory.Create(stream, outputLength: -1, maxMemoryUsage, leaveOpen),
+            CompressionFormat.Zstandard => ZstandardDecoderFactory.Create(stream, maxMemoryUsage, leaveOpen),
             _ => throw new ArgumentOutOfRangeException(nameof(format)),
         };
     }

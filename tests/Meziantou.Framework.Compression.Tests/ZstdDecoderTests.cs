@@ -1,20 +1,345 @@
 #if NET11_0_OR_GREATER
 using System.Buffers;
+#endif
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Meziantou.Framework.Compression.Internals;
+using Meziantou.Framework.Compression.Internals.Zstandard;
 
 namespace Meziantou.Framework.Compression.Tests;
 
 /// <summary>
 /// The managed Zstandard decoder (used before .NET 11 and on the browser, and shared with Imaging, GeoParquet and
-/// WebPlatform) against libzstd (<see cref="ZstandardStream"/>), on the frames that <see cref="ZstandardStream"/> writes,
-/// and on the frames that <see cref="ZstandardEncoder"/> writes with a raw content dictionary (a prefix).
+/// WebPlatform) against libzstd (<c>ZstandardStream</c>), on the frames that <c>ZstandardStream</c> writes,
+/// and on the frames that <c>ZstandardEncoder</c> writes with a raw content dictionary (a prefix). The stream that
+/// decodes the frames block by block is tested with the managed decoder and with the decoder of the runtime.
 /// </summary>
 public sealed class ZstdDecoderTests
 {
+#if NET11_0_OR_GREATER
     private const int GuardLength = 64;
     private const byte GuardValue = 0xA5;
+#endif
+
+    // The managed decoder, then the default one: the decoder of the runtime from .NET 11
+    public static TheoryData<bool> Decoders => [true, false];
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public async Task DecoderStream_ReturnsTheContentOfTheFrames(bool managed)
+    {
+        // The window (1 KiB) is smaller than the blocks and than the content, and a skippable frame is between the frames
+        byte[] frames =
+        [
+            .. CreateFrame(windowLog: 10, contentSize: null, checksum: true, (1, 1024), (2, 1000), (3, 0), (4, 1)),
+            .. CreateSkippableFrame(100_000),
+            .. CreateFrame(windowLog: null, contentSize: 300, checksum: false, (5, 300)),
+            .. CreateFrame(windowLog: 20, contentSize: 0, checksum: true, (6, 0)),
+            .. CreateSkippableFrame(0),
+        ];
+        byte[] expected = [.. Enumerable.Repeat((byte)1, 1024), .. Enumerable.Repeat((byte)2, 1000), 4, .. Enumerable.Repeat((byte)5, 300)];
+        foreach (var bufferLength in new[] { 1, 7, 1000, 100_000 })
+        {
+            Assert.Equal(expected, Decompress(managed, frames, bufferLength: bufferLength));
+
+            await using var asyncStream = CreateDecoderStream(managed, ZipTestData.CreateAsyncOnlyStream(frames, bufferLength));
+            using var output = new MemoryStream();
+            await asyncStream.CopyToAsync(output, bufferLength, TestContext.Current.CancellationToken);
+            Assert.Equal(expected, output.ToArray());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public void DecoderStream_EmptyInputAndTrailingData_Throw(bool managed)
+    {
+        // The zstd tool rejects them too
+        var frame = CreateFrame(windowLog: 10, contentSize: null, checksum: true, (1, 10));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, []));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, [.. frame, 0]));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, [.. frame, .. "trailing"u8]));
+        Assert.Empty(Decompress(managed, CreateSkippableFrame(3)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public void DecoderStream_InvalidFrames_Throw(bool managed)
+    {
+        var frame = CreateFrame(windowLog: 10, contentSize: 300, checksum: true, (1, 200), (2, 100));
+        Assert.HasCount(300, Decompress(managed, frame));
+        for (var length = 0; length < frame.Length; length++)
+        {
+            Assert.Throws<InvalidDataException>(() => Decompress(managed, frame[..length]));
+        }
+
+        // The checksum, the content size, a block larger than the window
+        frame[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, frame));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, CreateFrame(windowLog: 10, contentSize: 301, checksum: false, (1, 300))));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, CreateFrame(windowLog: 10, contentSize: 299, checksum: false, (1, 300))));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, CreateFrame(windowLog: 10, contentSize: null, checksum: false, (1, 1025))));
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public async Task DecoderStream_ReturnsTheContentBeforeItNeedsMoreData(bool managed)
+    {
+        // The input never ends: a read of the input after its last byte throws. The checksum of the first frame is not
+        // received yet, then the frame is complete
+        var frame = CreateFrame(windowLog: 20, contentSize: null, checksum: true, (1, 100_000), (2, 50));
+        foreach (var input in new[] { frame[..^4], frame })
+        {
+            using var stream = CreateDecoderStream(managed, new OpenPipeStream(input));
+            var content = new byte[100_050];
+            stream.ReadExactly(content);
+            Assert.Equal(2, content[^1]);
+            Assert.Throws<IOException>(() => stream.Read(content));
+
+            await using var asyncStream = CreateDecoderStream(managed, new OpenPipeStream(input));
+            content.AsSpan().Clear();
+            await asyncStream.ReadExactlyAsync(content, TestContext.Current.CancellationToken);
+            Assert.Equal(2, content[^1]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public void DecoderStream_WindowLargerThanTheLimit_Throws(bool managed)
+    {
+        const int Limit = 1024 * 1024;
+        Assert.HasCount(10, Decompress(managed, CreateFrame(windowLog: 20, contentSize: null, checksum: false, (1, 10)), Limit));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, CreateFrame(windowLog: 21, contentSize: null, checksum: false, (1, 10)), Limit));
+        Assert.Throws<InvalidDataException>(() => Decompress(managed, CreateFrame(windowLog: null, contentSize: Limit + 1, checksum: false, (1, 10)), Limit));
+
+        // The decoder does not need the whole window when the content is smaller
+        Assert.HasCount(10, Decompress(managed, CreateFrame(windowLog: 27, contentSize: 10, checksum: false, (1, 10)), Limit));
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public void DecoderStream_LargeWindows(bool managed)
+    {
+        // zstd --long=28 to --long=31. The memory of the managed decoder grows with the content
+        for (var windowLog = 28; windowLog <= 31; windowLog++)
+        {
+            var frame = CreateFrame(windowLog, contentSize: null, checksum: true, (1, 1000));
+            if (managed)
+            {
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
+                Assert.HasCount(1000, Decompress(managed, frame));
+                Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 2 * 1024 * 1024);
+            }
+            else if (windowLog < 30)
+            {
+                // libzstd allocates the whole window
+                Assert.HasCount(1000, Decompress(managed, frame));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public void DecoderStream_DoesNotKeepTheContentInMemory(bool managed)
+    {
+        // 256 MiB of content from 8 KB
+        const int BlockCount = 2048;
+        const int BlockLength = 128 * 1024;
+        var frame = CreateFrame(windowLog: 20, contentSize: null, checksum: true, [.. Enumerable.Range(0, BlockCount).Select(i => ((byte)i, BlockLength))]);
+        var buffer = new byte[BlockLength];
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using var stream = CreateDecoderStream(managed, new MemoryStream(frame), maxMemoryUsage: 1024 * 1024);
+        long length = 0;
+        int read;
+        while ((read = stream.Read(buffer)) > 0)
+        {
+            length += read;
+        }
+
+        Assert.Equal((long)BlockCount * BlockLength, length);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 4 * 1024 * 1024);
+    }
+
+    [Theory]
+    [MemberData(nameof(Decoders))]
+    public async Task DecoderStream_CanceledRead_CanBeResumed(bool managed)
+    {
+        var frame = CreateFrame(windowLog: 20, contentSize: null, checksum: true, (1, 100), (2, 100));
+        await using var stream = CreateDecoderStream(managed, ZipTestData.CreateAsyncOnlyStream(frame, 1));
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        var buffer = new byte[200];
+        await stream.ReadExactlyAsync(buffer.AsMemory(0, 100), TestContext.Current.CancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await stream.ReadAsync(buffer.AsMemory(100), canceled.Token));
+        await stream.ReadExactlyAsync(buffer.AsMemory(100), TestContext.Current.CancellationToken);
+        Assert.Equal([.. Enumerable.Repeat((byte)1, 100), .. Enumerable.Repeat((byte)2, 100)], buffer);
+    }
+
+    [Fact]
+    public void ZipEntry_DeclaredLengthIsNotAllocated()
+    {
+        // A stored entry whose method is changed to Zstandard and whose length is changed to 1.9 GB, in the local header and in
+        // the central directory
+        var frame = CreateFrame(windowLog: 10, contentSize: null, checksum: false, (1, 1000));
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("a.bin", new ZipEntryOptions { CompressionMethod = ZipCompressionMethod.Stored }).Open();
+            entry.Write(frame);
+        }
+
+        var data = zip.ToArray();
+        var centralDirectory = data.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(8), 93);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(22), 1_900_000_000);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(centralDirectory + 10), 93);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(centralDirectory + 24), 1_900_000_000);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using (var archive = new ZipArchive(new MemoryStream(data)))
+        {
+            using var content = archive.Entries[0].Open();
+            Assert.Throws<InvalidDataException>(() => content.CopyTo(Stream.Null));
+        }
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 8 * 1024 * 1024);
+    }
+
+    private static Stream CreateDecoderStream(bool managed, Stream input, long maxMemoryUsage = 2L * 1024 * 1024 * 1024)
+    {
+        return managed ? ZstandardDecoderFactory.CreateManaged(input, maxMemoryUsage, leaveOpen: false) : ZstandardDecoderFactory.Create(input, maxMemoryUsage, leaveOpen: false);
+    }
+
+    private static byte[] Decompress(bool managed, byte[] frames, long maxMemoryUsage = 2L * 1024 * 1024 * 1024, int bufferLength = 4096)
+    {
+        using var stream = CreateDecoderStream(managed, new MemoryStream(frames), maxMemoryUsage);
+        using var output = new MemoryStream();
+        stream.CopyTo(output, bufferLength);
+        Assert.Equal(0, stream.Read(new byte[1]));
+        return output.ToArray();
+    }
+
+    private static byte[] CreateSkippableFrame(int length)
+    {
+        var frame = new byte[8 + length];
+        BinaryPrimitives.WriteUInt32LittleEndian(frame, 0x184D2A53);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(4), length);
+        return frame;
+    }
+
+    /// <summary>Creates a frame of RLE blocks: a block repeats one byte.</summary>
+    /// <param name="windowLog">The base-2 logarithm of the window, or <see langword="null"/> for a window of the size of the content.</param>
+    /// <param name="contentSize">The content size of the header, or <see langword="null"/> when the header does not have one.</param>
+    /// <param name="checksum">Whether the frame ends with the checksum of its content.</param>
+    /// <param name="blocks">The byte and the length of each block.</param>
+    private static byte[] CreateFrame(int? windowLog, long? contentSize, bool checksum, params (byte Value, int Length)[] blocks)
+    {
+        using var frame = new MemoryStream();
+        Span<byte> buffer = stackalloc byte[8];
+        frame.Write([0x28, 0xB5, 0x2F, 0xFD]);
+        frame.WriteByte((byte)((contentSize is null ? 0 : 0b11 << 6) | (windowLog is null ? 1 << 5 : 0) | (checksum ? 1 << 2 : 0)));
+        if (windowLog is not null)
+        {
+            frame.WriteByte((byte)((windowLog.Value - 10) << 3));
+        }
+
+        if (contentSize is not null)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(buffer, contentSize.Value);
+            frame.Write(buffer);
+        }
+
+        var hash = new System.IO.Hashing.XxHash64();
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            var (value, length) = blocks[i];
+            BinaryPrimitives.WriteInt32LittleEndian(buffer, (length << 3) | (1 << 1) | (i == blocks.Length - 1 ? 1 : 0));
+            frame.Write(buffer[..3]);
+            frame.WriteByte(value);
+            if (checksum)
+            {
+                hash.Append(Enumerable.Repeat(value, length).ToArray());
+            }
+        }
+
+        if (checksum)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(buffer, (uint)hash.GetCurrentHashAsUInt64());
+            frame.Write(buffer[..4]);
+        }
+
+        return frame.ToArray();
+    }
+
+    /// <summary>A stream whose reads throw after the last byte, where a read of a pipe that stays open would wait forever.</summary>
+    private sealed class OpenPipeStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public override bool CanSeek => false;
+
+        // The other overloads of MemoryStream call this one in a derived class
+        public override int Read(byte[] buffer, int offset, int count) => Position < Length ? base.Read(buffer, offset, count) : throw new IOException("The data are not available yet.");
+    }
+
+#if NET11_0_OR_GREATER
+    [Theory]
+    [MemberData(nameof(Inputs))]
+    public async Task DecoderStream_ReturnsTheDataOfZstandardStream(string kind, int level)
+    {
+        var data = CreateData(kind);
+        var compressed = Compress(data, level);
+        byte[] frames = [.. compressed, .. compressed];
+        byte[] expected = [.. data, .. data];
+        foreach (var managed in new[] { true, false })
+        {
+            foreach (var bufferLength in new[] { 1000, 1024 * 1024 })
+            {
+                Assert.Equal(expected, Decompress(managed, frames, bufferLength: bufferLength));
+            }
+
+            await using var asyncStream = CreateDecoderStream(managed, ZipTestData.CreateAsyncOnlyStream(frames, 777));
+            using var output = new MemoryStream();
+            await asyncStream.CopyToAsync(output, TestContext.Current.CancellationToken);
+            Assert.Equal(expected, output.ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData(17)]
+    [InlineData(18)]
+    [InlineData(20)]
+    public void DecoderStream_ContentLargerThanTheWindow(int windowLog)
+    {
+        // 5 MB with matches at all the distances up to the window: the window moves several times in the buffer
+        var text = CreateData("Text");
+        var data = new byte[5_000_000];
+        var random = new BZip2StreamTests.PseudoRandom(windowLog);
+        text.CopyTo(data, 0);
+        for (var position = text.Length; position < data.Length;)
+        {
+            var distance = 1 + random.Next(1 << windowLog);
+            var length = Math.Min(data.Length - position, 1 + random.Next(2000));
+            for (var i = 0; i < length; i++)
+            {
+                data[position + i] = data[position + i - Math.Min(distance, position)];
+            }
+
+            position += length;
+        }
+
+        using var output = new MemoryStream();
+        using (var zstd = new ZstandardStream(output, new ZstandardCompressionOptions { Quality = 9, WindowLog2 = windowLog, AppendChecksum = true }, leaveOpen: true))
+        {
+            // (the content size is not in the header: the data are written in two parts)
+            zstd.Write(data.AsSpan(0, 1000));
+            zstd.Flush();
+            zstd.Write(data.AsSpan(1000));
+        }
+
+        foreach (var managed in new[] { true, false })
+        {
+            Assert.True(data.AsSpan().SequenceEqual(Decompress(managed, output.ToArray(), 1 << windowLog)));
+        }
+    }
 
     public static TheoryData<string, int> Inputs
     {
@@ -453,5 +778,5 @@ public sealed class ZstdDecoderTests
             }
         }
     }
-}
 #endif
+}

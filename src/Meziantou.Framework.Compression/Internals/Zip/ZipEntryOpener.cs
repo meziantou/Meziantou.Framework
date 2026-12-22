@@ -186,7 +186,7 @@ internal static class ZipEntryOpener
             ZipCompressionMethod.Shrink => new ZipShrinkDecoderStream(input, GetKnownLength(info, uncompressedSize), leaveOpen: false),
             ZipCompressionMethod.Reduce1 or ZipCompressionMethod.Reduce2 or ZipCompressionMethod.Reduce3 or ZipCompressionMethod.Reduce4 => new ZipReduceDecoderStream(input, info.Method - 1, GetKnownLength(info, uncompressedSize), leaveOpen: false),
             ZipCompressionMethod.Implode => new ZipImplodeDecoderStream(input, largeWindow: (info.Flags & 2) != 0, literalTree: (info.Flags & 4) != 0, GetKnownLength(info, uncompressedSize), leaveOpen: false),
-            ZipCompressionMethod.Zstandard => ZstandardDecoderFactory.Create(input, uncompressedSize, options.MaxMemoryUsage, leaveOpen: false),
+            ZipCompressionMethod.Zstandard => ZstandardDecoderFactory.Create(input, options.MaxMemoryUsage, leaveOpen: false),
             _ => throw new NotSupportedException($"The compression method {info.Method} of the zip entry '{info.FullName}' is not supported."),
         };
     }

@@ -241,7 +241,7 @@ public static class ShellFuzzTargets
         yield return FuzzSeed.FromText("cmd-delimiters", [5, 0], ";echo a\n,echo b\necho;c\ncmd/c echo d\nif,1==1,echo e\nfor,%%i,in,(1),do,echo f\n@@echo g\n@ @;echo h\ni^f 1==1 echo i\n");
         yield return FuzzSeed.FromText("cmd-labels", [5, 0], "echo a && :x & echo b\necho a && ::x & echo b\n:x & echo c\n(\n:x\n:y & echo d\necho e\n)\n(\n::x\n::y & echo f\necho g\n)\n:z ^\necho h\n) x & echo i\n)x & echo j\n");
         yield return FuzzSeed.FromText("cmd-rem", [5, 0], "echo a || rem x & echo b\nif 1==1 rem x & echo b\nrem x ^\necho c\nrem ^\necho d\n(rem )^\necho e\n)\nrem.x & echo f\n>out rem x & echo g\nrem x\x1Aecho h\n");
-        yield return FuzzSeed.FromText("cmd-redirections", [5, 0], ">out (echo a & echo b)\n@>out 2>&1(echo a) 2>nul\necho 14 12>out\necho 16 <&0\n>&2echo a\necho a>&2^\n& echo b\n>out a^\necho b\nset V=a >&2b& echo c\ngoto x 2>&1 & echo d\n");
+        yield return FuzzSeed.FromText("cmd-redirections", [5, 0], ">out (echo a & echo b)\n@>out 2>&1(echo a) 2>nul\necho 14 12>out\necho 16 <&0\n>&2echo a\necho a>&2^\n& echo b\n>out a^\necho b\nset V=a >&2b& echo c\ngoto x 2>&1 & echo d\n^>x out echo e\n2^>^&1 echo f\n");
         yield return FuzzSeed.FromText("cmd-percent", [5, 0], "echo %V:& echo b%\necho %V:~1& echo b%\n%echo a\nec\rho a\nfor /f %%a in ('dir /b ^| findstr x') do(echo %%a)\nif 1==2 (echo a) else(echo b)\n");
         yield return FuzzSeed.FromText("depth-zero", [1, 1], "f() { echo $(( (1 + 2) * 3 )); }; f");
     }

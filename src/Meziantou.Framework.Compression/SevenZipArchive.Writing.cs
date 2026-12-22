@@ -34,6 +34,9 @@ public sealed partial class SevenZipArchive
             throw new NotSupportedException("The 7z archive cannot be updated: it has properties, such as comments, that would be lost.");
 
         _changesPassword = _writerSettings!.InheritEncryption(_database, password);
+
+        // The archive is rewritten to change its encryption, even when its entries do not change
+        _modified = _changesPassword || (_writerSettings.Options.EncryptHeaders && !_database.HasEncryptedHeaders);
     }
 
     private SevenZipFolderWriter CreateFolderWriter(Stream stream)

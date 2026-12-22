@@ -208,6 +208,8 @@ The update keeps the encryption of the archive. Open it with its password in [Ar
 | Another password | The encrypted entries are encrypted again with the new password. |
 | `""` | The encryption is removed. |
 
+The encryption changes even when no entry does.
+
 When only the content is encrypted, an archive can be opened without its password. The entries added to it are then encrypted only when `SevenZipCompressionOptions.Password` is set.
 
 The update keeps the anti-items of the archive (the deletions that 7-Zip records in a differential backup). An archive that has data the library cannot keep, such as comments, cannot be opened in this mode: the constructor throws a `NotSupportedException`.

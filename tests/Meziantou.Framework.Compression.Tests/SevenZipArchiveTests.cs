@@ -2081,16 +2081,21 @@ public sealed class SevenZipArchiveTests
     }
 
     [Theory]
-    [InlineData("other")]
-    [InlineData("")]
-    public void Update_ChangesThePassword(string newPassword)
+    [InlineData("other", true)]
+    [InlineData("other", false)]
+    [InlineData("", true)]
+    [InlineData("", false)]
+    public void Update_ChangesThePassword(string newPassword, bool addsEntry)
     {
         var original = CreateArchive(new SevenZipCompressionOptions { Level = 1, Password = Password, EncryptHeaders = true, Solid = false }, ("a.txt", HelloContent), ("b.txt", DataContent));
         using var stream = CreateExpandableStream(original);
         using (var archive = OpenUpdate(stream, Password, new SevenZipCompressionOptions { Level = 1, Password = newPassword }))
         {
-            using var content = archive.CreateEntry("c.txt").Open();
-            content.Write(UnicodeContent);
+            if (addsEntry)
+            {
+                using var content = archive.CreateEntry("c.txt").Open();
+                content.Write(UnicodeContent);
+            }
         }
 
         if (newPassword.Length > 0)
@@ -2102,7 +2107,21 @@ public sealed class SevenZipArchiveTests
         Assert.All(result.Entries, entry => Assert.Equal(newPassword.Length > 0, entry.IsEncrypted));
         Assert.Equal(HelloContent, ReadAll(result.Entries[0]));
         Assert.Equal(DataContent, ReadAll(result.Entries[1]));
-        Assert.Equal(UnicodeContent, ReadAll(result.Entries[2]));
+        if (addsEntry)
+        {
+            Assert.Equal(UnicodeContent, ReadAll(result.Entries[2]));
+        }
+    }
+
+    [Fact]
+    public void Update_EncryptsTheHeaders()
+    {
+        using var stream = CreateExpandableStream(CreateArchive(new SevenZipCompressionOptions { Level = 1, Password = Password }, ("a.txt", HelloContent)));
+        OpenUpdate(stream, Password, new SevenZipCompressionOptions { Password = Password, EncryptHeaders = true }).Dispose();
+
+        Assert.Throws<ArchivePasswordException>(() => OpenRead(stream, password: null));
+        using var result = OpenRead(stream, Password);
+        Assert.Equal(HelloContent, ReadAll(result.Entries[0]));
     }
 
     [Fact]

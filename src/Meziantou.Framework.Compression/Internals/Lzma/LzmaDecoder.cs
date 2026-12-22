@@ -1,6 +1,8 @@
 // A port of the LZMA decoder of the LZMA SDK (LzmaDec.c) by Igor Pavlov, and of xz-utils (liblzma), which are in the public domain.
 using System.Buffers;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -61,28 +63,44 @@ internal sealed class LzmaDecoder : IDisposable
     private int _windowPosition;
     private bool _windowFull;
     private uint _processedPosition;
+    private bool _windowIsPooled;
     private readonly int _maxWindowSize;
+    private readonly long _maxMemoryUsage;
 
     /// <param name="dictionarySize">The dictionary size of the stream.</param>
     /// <param name="maxOutputLength">The length of the data when it is known (the window is never larger), or -1.</param>
-    /// <param name="maxMemoryUsage">The largest window the decoder may allocate (<see cref="ArchiveReaderOptions.MaxMemoryUsage"/>).</param>
+    /// <param name="maxMemoryUsage">The number of bytes the decoder may allocate for the window (<see cref="ArchiveReaderOptions.MaxMemoryUsage"/>), including the window it replaces while it grows.</param>
     /// <exception cref="InvalidDataException">The window the data need is larger than <paramref name="maxMemoryUsage"/>.</exception>
     public LzmaDecoder(uint dictionarySize, long maxOutputLength, long maxMemoryUsage = long.MaxValue)
     {
-        var max = (long)Math.Max(dictionarySize, 4096u);
-        if (maxOutputLength >= 0)
-        {
-            max = Math.Min(max, Math.Max(maxOutputLength, 1));
-        }
+        var max = GetWindowSize(dictionarySize, maxOutputLength);
 
         // Arrays are limited to about 2 GB: a larger dictionary is useless with a window of the data actually produced
         _maxWindowSize = (int)Math.Min(max, Array.MaxLength);
         if (_maxWindowSize > maxMemoryUsage)
             throw new InvalidDataException($"The LZMA dictionary needs {_maxWindowSize} bytes, more than the maximum memory usage ({maxMemoryUsage} bytes).");
 
-        _windowCapacity = Math.Min(_maxWindowSize, InitialWindowSize);
-        _window = ArrayPool<byte>.Shared.Rent(_windowCapacity);
+        _maxMemoryUsage = maxMemoryUsage;
+        _windowCapacity = GetNextWindowCapacity(0);
+        _window = AllocateWindow(_windowCapacity, maxMemoryUsage, out _windowIsPooled);
     }
+
+    /// <summary>Gets the size of the window of a decoder: the smallest memory limit that it accepts.</summary>
+    public static long GetWindowSize(uint dictionarySize, long maxOutputLength)
+    {
+        var result = (long)Math.Max(dictionarySize, 4096u);
+        return maxOutputLength >= 0 ? Math.Min(result, Math.Max(maxOutputLength, 1)) : result;
+    }
+
+    /// <summary>Gets the memory that a decoder without a limit uses at most: the array of the pool for its window, and the one it replaces.</summary>
+    public static long GetPeakMemoryUsage(long windowSize)
+    {
+        var length = (long)BitOperations.RoundUpToPowerOf2((ulong)windowSize);
+        return windowSize > InitialWindowSize ? length + (length / 2) : length;
+    }
+
+    /// <summary>Gets the size of the array of the pool for the probabilities, in bytes.</summary>
+    public static long GetProbabilitiesMemoryUsage(int lc, int lp) => sizeof(ushort) * (long)BitOperations.RoundUpToPowerOf2((uint)(Literal + (0x300 << (lc + lp))));
 
     /// <summary>Gets the window that contains the decoded data.</summary>
     public byte[] Window => _window;
@@ -158,11 +176,12 @@ internal sealed class LzmaDecoder : IDisposable
 
         if (_windowCapacity < _maxWindowSize)
         {
-            var newCapacity = (int)Math.Min((long)_windowCapacity * 2, _maxWindowSize);
-            var newWindow = ArrayPool<byte>.Shared.Rent(newCapacity);
+            var newCapacity = GetNextWindowCapacity(_windowCapacity);
+            var newWindow = AllocateWindow(newCapacity, _maxMemoryUsage - _window.Length, out var isPooled);
             _window.AsSpan(0, _windowPosition).CopyTo(newWindow);
-            ArrayPool<byte>.Shared.Return(_window);
+            ReturnWindow();
             _window = newWindow;
+            _windowIsPooled = isPooled;
             _windowCapacity = newCapacity;
         }
         else
@@ -170,6 +189,28 @@ internal sealed class LzmaDecoder : IDisposable
             _windowPosition = 0;
             _windowFull = true;
         }
+    }
+
+    /// <summary>Gets the capacity of the window that replaces a window of <paramref name="capacity"/> bytes (0 for the first window).</summary>
+    private int GetNextWindowCapacity(int capacity)
+    {
+        var next = Math.Max(InitialWindowSize, capacity * 2L);
+        if (next >= _maxWindowSize)
+            return _maxWindowSize;
+
+        // The old and the new windows are alive together. When the next window would leave no room for the largest one, the
+        // largest one is allocated now. A limit that no array can exceed does not allocate gigabytes for a few bytes of data.
+        if (next + _maxWindowSize > _maxMemoryUsage && (_maxMemoryUsage < Array.MaxLength || (capacity > 0 && (long)capacity + _maxWindowSize <= _maxMemoryUsage)))
+            return _maxWindowSize;
+
+        return (int)next;
+    }
+
+    /// <summary>Allocates a window from the pool, or with its exact size when the array of the pool, whose length is a power of 2, is larger than <paramref name="maxLength"/>.</summary>
+    private static byte[] AllocateWindow(int capacity, long maxLength, out bool isPooled)
+    {
+        isPooled = BitOperations.RoundUpToPowerOf2((uint)capacity) <= maxLength;
+        return isPooled ? ArrayPool<byte>.Shared.Rent(capacity) : unsafe(GC.AllocateUninitializedArray<byte>(capacity));
     }
 
     /// <summary>Initializes the range decoder from the 5 bytes at <paramref name="position"/>.</summary>
@@ -191,6 +232,79 @@ internal sealed class LzmaDecoder : IDisposable
         data.CopyTo(_window.AsSpan(_windowPosition));
         _windowPosition += data.Length;
         _processedPosition += (uint)data.Length;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="input"/> contains all the bytes that the next symbol reads. The symbol
+    /// is decoded without changing the state of the decoder, so that it can be decoded later when it is not complete. The
+    /// window must not be full.
+    /// </summary>
+    public bool IsNextSymbolComplete(ReadOnlySpan<byte> input)
+    {
+        var reader = new SymbolReader(_probs, _range, _code, input);
+        var posState = _processedPosition & _posMask;
+        if (reader.DecodeBit(IsMatch + (int)((_state << LzmaConstants.NumPosBitsMax) + posState)) == 0)
+        {
+            uint previousByte = _windowPosition > 0 ? _window[_windowPosition - 1] : _windowFull ? _window[_windowCapacity - 1] : 0u;
+            var literal = Literal + (0x300 * (int)(((_processedPosition & _lpMask) << _lc) + (previousByte >> (8 - _lc))));
+            if (_state < 7)
+            {
+                reader.DecodeTree(literal, numBits: 8);
+                return reader.IsComplete;
+            }
+
+            var source = _windowPosition - (int)_rep0 - 1;
+            uint matchByte = _window[source < 0 ? source + _windowCapacity : source];
+            uint symbol = 1;
+            uint offset = 0x100;
+            do
+            {
+                matchByte <<= 1;
+                var matchBit = matchByte & offset;
+                var bit = reader.DecodeBit(literal + (int)(offset + matchBit + symbol));
+                symbol = (symbol << 1) | bit;
+                offset &= bit == 0 ? ~matchBit : matchBit;
+            }
+            while (symbol < 0x100);
+
+            return reader.IsComplete;
+        }
+
+        if (reader.DecodeBit(IsRep + (int)_state) != 0)
+        {
+            if (reader.DecodeBit(IsRepG0 + (int)_state) == 0)
+            {
+                if (reader.DecodeBit(IsRep0Long + (int)((_state << LzmaConstants.NumPosBitsMax) + posState)) == 0)
+                    return reader.IsComplete;
+            }
+            else if (reader.DecodeBit(IsRepG1 + (int)_state) != 0)
+            {
+                reader.DecodeBit(IsRepG2 + (int)_state);
+            }
+
+            reader.DecodeLength(RepLenCoder, posState);
+            return reader.IsComplete;
+        }
+
+        var length = reader.DecodeLength(LenCoder, posState);
+        var lenToPosState = Math.Min(length, LzmaConstants.NumLenToPosStates - 1);
+        var slot = reader.DecodeTree(PosSlot + (int)(lenToPosState << LzmaConstants.NumPosSlotBits), LzmaConstants.NumPosSlotBits);
+        if (slot >= LzmaConstants.StartPosModelIndex)
+        {
+            var numDirectBits = (int)(slot >> 1) - 1;
+            if (slot < LzmaConstants.EndPosModelIndex)
+            {
+                var distance = (2 | (slot & 1)) << numDirectBits;
+                reader.DecodeTree(SpecPos + (int)distance - (int)slot - 1, numDirectBits);
+            }
+            else
+            {
+                reader.DecodeDirectBits(numDirectBits - LzmaConstants.NumAlignBits);
+                reader.DecodeTree(Align, LzmaConstants.NumAlignBits);
+            }
+        }
+
+        return reader.IsComplete;
     }
 
     /// <summary>
@@ -456,19 +570,45 @@ internal sealed class LzmaDecoder : IDisposable
             return;
         }
 
-        if (distance == 0)
+        CopyOverlappingMatch(window, capacity, source, destination, length);
+    }
+
+    /// <summary>Copies a match that overlaps its source, or whose source wraps around the end of the window.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CopyOverlappingMatch(byte[] window, int capacity, int source, int destination, int length)
+    {
+        if (source >= destination)
+        {
+            var count = capacity - source;
+            window.AsSpan(source, count).CopyTo(window.AsSpan(destination));
+            source = 0;
+            destination += count;
+            length -= count;
+        }
+
+        if (destination - source == 1)
         {
             window.AsSpan(destination, length).Fill(window[source]);
             return;
         }
 
-        for (var i = 0; i < length; i++)
+        if (length <= 8)
         {
-            window[destination + i] = window[source];
-            if (++source == capacity)
+            for (var i = 0; i < length; i++)
             {
-                source = 0;
+                window[destination + i] = window[source + i];
             }
+
+            return;
+        }
+
+        // The data repeats with the period destination - source: each copy doubles the number of bytes that can be copied next
+        while (length > 0)
+        {
+            var count = Math.Min(destination - source, length);
+            window.AsSpan(source, count).CopyTo(window.AsSpan(destination));
+            destination += count;
+            length -= count;
         }
     }
 
@@ -566,13 +706,19 @@ internal sealed class LzmaDecoder : IDisposable
 
     public void Dispose()
     {
-        if (_window.Length > 0)
+        ReturnWindow();
+        ReturnProbabilities();
+    }
+
+    private void ReturnWindow()
+    {
+        if (_windowIsPooled)
         {
             ArrayPool<byte>.Shared.Return(_window);
-            _window = [];
+            _windowIsPooled = false;
         }
 
-        ReturnProbabilities();
+        _window = [];
     }
 
     private void ReturnProbabilities()
@@ -581,6 +727,86 @@ internal sealed class LzmaDecoder : IDisposable
         {
             ArrayPool<ushort>.Shared.Return(_probs);
             _probs = [];
+        }
+    }
+
+    /// <summary>Decodes the bits of a symbol without updating the probabilities (a symbol uses each of them once at most), and counts the bytes it reads.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private ref struct SymbolReader(ushort[] probs, uint range, uint code, ReadOnlySpan<byte> input)
+    {
+        private readonly ReadOnlySpan<byte> _input = input;
+        private uint _range = range;
+        private uint _code = code;
+        private int _position;
+
+        /// <summary>Gets a value indicating whether the bits did not need more bytes than the input has.</summary>
+        public readonly bool IsComplete => _position <= _input.Length;
+
+        public uint DecodeBit(int index)
+        {
+            var bound = (_range >> NumBitModelTotalBits) * probs[index];
+            uint bit;
+            if (_code < bound)
+            {
+                _range = bound;
+                bit = 0;
+            }
+            else
+            {
+                _range -= bound;
+                _code -= bound;
+                bit = 1;
+            }
+
+            Normalize();
+            return bit;
+        }
+
+        /// <summary>Decodes the bits of a tree of probabilities, from the most significant bit.</summary>
+        public uint DecodeTree(int index, int numBits)
+        {
+            uint symbol = 1;
+            for (var i = 0; i < numBits; i++)
+            {
+                symbol = (symbol << 1) | DecodeBit(index + (int)symbol);
+            }
+
+            return symbol - (1u << numBits);
+        }
+
+        public void DecodeDirectBits(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                _range >>= 1;
+                if (_code >= _range)
+                {
+                    _code -= _range;
+                }
+
+                Normalize();
+            }
+        }
+
+        public uint DecodeLength(int coder, uint posState)
+        {
+            if (DecodeBit(coder + LenChoice) == 0)
+                return DecodeTree(coder + LenLow + (int)(posState << LzmaConstants.LenNumLowBits), LzmaConstants.LenNumLowBits);
+
+            if (DecodeBit(coder + LenChoice2) == 0)
+                return LzmaConstants.LenNumLowSymbols + DecodeTree(coder + LenMid + (int)(posState << LzmaConstants.LenNumMidBits), LzmaConstants.LenNumMidBits);
+
+            return LzmaConstants.LenNumLowSymbols + LzmaConstants.LenNumMidSymbols + DecodeTree(coder + LenHigh, LzmaConstants.LenNumHighBits);
+        }
+
+        private void Normalize()
+        {
+            if (_range < TopValue)
+            {
+                _range <<= 8;
+                _code = (_code << 8) | (_position < _input.Length ? _input[_position] : 0u);
+                _position++;
+            }
         }
     }
 }

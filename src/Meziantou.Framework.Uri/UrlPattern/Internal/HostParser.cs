@@ -6,9 +6,17 @@ namespace Meziantou.Framework.UrlPatternInternal;
 /// </remarks>
 internal static class HostParser
 {
-    // AllowUnassigned and UseStd3AsciiRules mirror the "domain to ASCII" parameters of the URL Standard,
-    // which runs Unicode ToASCII with UseSTD3ASCIIRules and VerifyDnsLength both false
-    private static readonly IdnMapping IdnMapping = new() { AllowUnassigned = true, UseStd3AsciiRules = false };
+    // The parameters of Unicode ToASCII in the domain parser of the URL Standard, when beStrict is false
+    private static readonly UnicodeIdnaOptions IdnaOptions = new()
+    {
+        CheckHyphens = false,
+        CheckBidi = true,
+        CheckJoiners = true,
+        UseStd3AsciiRules = false,
+        TransitionalProcessing = false,
+        VerifyDnsLength = false,
+        IgnoreInvalidPunycode = false,
+    };
 
     /// <summary>Parses a host and returns its serialization.</summary>
     /// <param name="input">The host, as it appears in the URL.</param>
@@ -53,14 +61,17 @@ internal static class HostParser
         return true;
     }
 
-    /// <summary>Runs the "domain to ASCII" operation of the URL Standard, without its final checks.</summary>
+    /// <summary>Runs the domain parser of the URL Standard, without its final checks.</summary>
     /// <remarks>
     /// <para>
-    /// Unicode ToASCII is defined label by label, so an empty label (which a fixed-text part of a pattern such
-    /// as "." consists of) has to stay empty instead of failing. The caller rejects an empty result and a
-    /// forbidden domain code point, because a pattern and a URL do not reject them the same way.
+    /// The caller rejects an empty result and a forbidden domain code point. An empty label is valid, in a URL and in a
+    /// fixed-text part of a pattern such as ".".
     /// </para>
-    /// <see href="https://url.spec.whatwg.org/#concept-domain-to-ascii">URL Standard - Domain to ASCII</see>
+    /// <para>
+    /// An ASCII domain is only lowercased, even when one of its "xn--" labels is not valid, as the standard requires for web
+    /// compatibility. Such a label makes a domain that also has a non-ASCII label invalid.
+    /// </para>
+    /// <see href="https://url.spec.whatwg.org/#concept-domain-to-ascii">URL Standard - Domain parser</see>
     /// </remarks>
     public static bool TryDomainToAscii(string domain, [NotNullWhen(true)] out string? result)
     {
@@ -70,32 +81,7 @@ internal static class HostParser
             return true;
         }
 
-        var labels = domain.Split('.');
-        for (var i = 0; i < labels.Length; i++)
-        {
-            // ToASCII maps a label to lower case before it encodes it. IdnMapping only does so when ICU is
-            // available, so in globalization-invariant mode "CAFÉ" would encode as "xn--caf-pia" instead of
-            // "xn--caf-dma". Mapping it here covers both modes
-            var label = labels[i].ToLowerInvariant();
-            if (Ascii.IsValid(label))
-            {
-                labels[i] = label;
-                continue;
-            }
-
-            try
-            {
-                labels[i] = IdnMapping.GetAscii(label);
-            }
-            catch (ArgumentException)
-            {
-                result = null;
-                return false;
-            }
-        }
-
-        result = string.Join('.', labels);
-        return true;
+        return UnicodeIdna.TryToAscii(domain, IdnaOptions, out result);
     }
 
     /// <remarks>
@@ -317,19 +303,16 @@ internal static class HostParser
     /// <remarks>
     /// <see href="https://url.spec.whatwg.org/#ends-in-a-number-checker">URL Standard - Ends in a number checker</see>
     /// </remarks>
-    private static bool EndsInANumber(string input)
+    public static bool EndsInANumber(ReadOnlySpan<char> input)
     {
-        var parts = input.Split('.');
-        var last = parts[^1];
-        if (last.Length == 0)
+        // The last part, ignoring the empty part after a trailing dot
+        if (input.EndsWith('.'))
         {
-            if (parts.Length == 1)
-                return false;
-
-            last = parts[^2];
+            input = input[..^1];
         }
 
-        if (last.Length > 0 && !last.AsSpan().ContainsAnyExceptInRange('0', '9'))
+        var last = input[(input.LastIndexOf('.') + 1)..];
+        if (!last.IsEmpty && !last.ContainsAnyExceptInRange('0', '9'))
             return true;
 
         return TryParseIPv4Number(last, out _);

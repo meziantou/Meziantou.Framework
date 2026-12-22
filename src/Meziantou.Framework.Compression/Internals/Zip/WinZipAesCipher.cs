@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -96,13 +97,24 @@ internal sealed class WinZipAesCipher : IDisposable
 
             var length = Math.Min(data.Length, KeyStreamLength - _keyStreamOffset);
             var keyStream = _keyStream.AsSpan(_keyStreamOffset, length);
-            for (var i = 0; i < length; i++)
-            {
-                data[i] ^= keyStream[i];
-            }
-
+            Xor(data[..length], keyStream);
             _keyStreamOffset += length;
             data = data[length..];
+        }
+    }
+
+    private static void Xor(Span<byte> data, ReadOnlySpan<byte> keyStream)
+    {
+        var i = 0;
+        for (; i <= data.Length - Vector<byte>.Count; i += Vector<byte>.Count)
+        {
+            var destination = data.Slice(i, Vector<byte>.Count);
+            (new Vector<byte>(destination) ^ new Vector<byte>(keyStream.Slice(i, Vector<byte>.Count))).CopyTo(destination);
+        }
+
+        for (; i < data.Length; i++)
+        {
+            data[i] ^= keyStream[i];
         }
     }
 

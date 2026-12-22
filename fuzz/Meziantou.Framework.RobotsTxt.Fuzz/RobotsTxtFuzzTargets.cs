@@ -11,8 +11,8 @@ namespace Meziantou.Framework.RobotsTxt.Fuzz;
 /// overload and both <c>ParseAsync</c> overloads read the same file, which matches the one a straightforward reference
 /// parser reads, and the reported errors point at lines of the input. Access checks never throw and agree with a reference
 /// implementation of RFC 9309: the groups naming the agent (case-insensitively) are merged, or else the <c>*</c> groups,
-/// the longest matching pattern wins, <c>Allow</c> wins a tie, and <c>*</c> and a trailing <c>$</c> are the only wildcards,
-/// and percent-encoding is normalized before comparing.
+/// the longest matching pattern wins, <c>Allow</c> wins a tie, <c>*</c> and a trailing <c>$</c> are the only wildcards,
+/// percent-encoding is normalized before comparing, and <c>/robots.txt</c> is always allowed.
 /// </summary>
 public static partial class RobotsTxtFuzzTargets
 {
@@ -25,7 +25,9 @@ public static partial class RobotsTxtFuzzTargets
     // Same bound as the parser: larger values do not fit in a TimeSpan once converted to ticks
     private const double MaxCrawlDelaySeconds = 922_337_203_685d;
 
-    private const string DefaultQueries = "Bot\t/\nGooglebot\t/private/page\nA\t/x\nB\t/anything\n/index.php\n/public/page?q=1\n/fish.html\n/secret/public/page";
+    private static readonly RobotsParseOptions NoLimit = new() { MaxContentLength = int.MaxValue, MaxParseErrors = int.MaxValue };
+
+    private const string DefaultQueries = "Bot\t/\nGooglebot\t/private/page\nA\t/x\nB\t/anything\n/index.php\n/public/page?q=1\n/fish.html\n/secret/public/page\n/robots.txt";
 
     private static readonly string[] Tokens =
     [
@@ -34,7 +36,7 @@ public static partial class RobotsTxtFuzzTargets
         "*", "$", "*$", "/*", "/*.php$", "/", "?", "&", "=", "%2F", "%2f", "%7E", "%3F", "%26", "%3D", "%25", "%2A", "%24", "%62", "%C3%A9", "é", "%", "~", ".", "#", ":", " ", "\t", "\n", "\r", "\r\n", "\n\n", "\uFEFF", "\u0000",
         "Googlebot", "googlebot", "Bingbot", "FuzzBot", "Googlebot-Image", "Googlebot/2.1",
         "0", "1", "1.5", "-1", "1e3", "1E20", "922337203685", "922337203686", "NaN", "Infinity", "-Infinity", ".5", "1,000",
-        "https://example.com/sitemap.xml",
+        "https://example.com/sitemap.xml", "/robots.txt",
     ];
 
     private static readonly string[] RealWorldFiles =
@@ -81,8 +83,43 @@ public static partial class RobotsTxtFuzzTargets
             FuzzAssert.Equal(expected, Describe(Snapshot(fromStream)), "ParseAsync(Stream) and Parse(string) disagree");
         }
 
-        FuzzAssert.Equal(Describe(ReferenceParse(content)), description, "The parser and the reference parser disagree");
+        FuzzAssert.Equal(Describe(ReferenceParse(content, new RobotsParseOptions())), description, "The parser and the reference parser disagree");
         CheckFile(robots, content);
+
+        // RFC 9309 allows blank lines everywhere, so they only change the line numbers of the errors
+        var withBlankLines = Snapshot(RobotsFile.Parse(string.Concat(SplitLines(content).Select(line => line + "\n \n\n")), NoLimit));
+        FuzzAssert.Equal(
+            Describe(Snapshot(RobotsFile.Parse(content, NoLimit)) with { Errors = [] }),
+            Describe(withBlankLines with { Errors = [] }),
+            "Adding blank lines changes the groups or the sitemaps");
+    }
+
+    /// <summary>
+    /// The input is the maximum length of the content (two bytes) and the maximum number of errors (one byte), then a
+    /// robots.txt file. Every parse method ignores the lines that are not complete before the limit, and keeps the first errors.
+    /// </summary>
+    [FuzzTarget("robots-parse-limits")]
+    [FuzzSeedSource(nameof(GetParseLimitsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseLimits(ReadOnlySpan<byte> data)
+    {
+        var options = new RobotsParseOptions
+        {
+            MaxContentLength = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8),
+            MaxParseErrors = FuzzReader.ReadByte(ref data),
+        };
+        var content = FuzzText.Decode(data);
+
+        var robots = RobotsFile.Parse(content, options);
+        var expected = Describe(ReferenceParse(content, options));
+        FuzzAssert.Equal(expected, Describe(Snapshot(robots)), "The parser and the reference parser disagree");
+        FuzzAssert.Equal(content.Length > options.MaxContentLength, robots.IsTruncated, "IsTruncated does not tell whether the content is longer than the limit");
+        FuzzAssert.True(robots.ParseErrors.Count <= options.MaxParseErrors, $"The file has {robots.ParseErrors.Count} errors, more than the limit of {options.MaxParseErrors}");
+
+        using var reader = new StringReader(content);
+        var fromReader = RobotsFile.ParseAsync(reader, options).GetAwaiter().GetResult();
+        FuzzAssert.Equal(expected, Describe(Snapshot(fromReader)), "ParseAsync(TextReader) and Parse(string) disagree");
+        FuzzAssert.Equal(robots.IsTruncated, fromReader.IsTruncated, "IsTruncated of ParseAsync(TextReader) and Parse(string) disagree");
     }
 
     // The readers complete synchronously: they read from memory
@@ -252,6 +289,7 @@ public static partial class RobotsTxtFuzzTargets
             FuzzAssert.True(ReferenceEquals(selected[0], group), $"GetGroup does not return the only group that applies to {FuzzAssert.Format(userAgent)}");
         }
 
+        FuzzAssert.True(ReferenceEquals(group, robots.GetGroup(userAgent)), $"GetGroup returns another instance for the second call with {FuzzAssert.Format(userAgent)}");
         FuzzAssert.True(group.Matches(userAgent), $"The group returned by GetGroup does not match {FuzzAssert.Format(userAgent)}");
         _ = group.ToString();
 
@@ -278,13 +316,15 @@ public static partial class RobotsTxtFuzzTargets
         FuzzAssert.Equal(expectedCrawlDelay, robots.GetCrawlDelay(userAgent), $"GetCrawlDelay is not the crawl delay of the group of {FuzzAssert.Format(userAgent)}");
 
         var expected = ReferenceIsAllowed(expectedRules, path);
-        FuzzAssert.Equal(expected, robots.IsAllowed(userAgent, path), $"IsAllowed and the reference disagree on {query}");
+
+        // RFC 9309 2.2.2: /robots.txt is always allowed, but it is not a rule of the group
+        FuzzAssert.Equal(expected || ReferenceMatches("/robots.txt$", path), robots.IsAllowed(userAgent, path), $"IsAllowed and the reference disagree on {query}");
         FuzzAssert.Equal(expected, group.IsAllowed(path), $"RobotsGroup.IsAllowed(string) and the reference disagree on {query}");
         FuzzAssert.Equal(expected, group.IsAllowed(path.AsSpan()), $"RobotsGroup.IsAllowed(ReadOnlySpan<char>) and the reference disagree on {query}");
 
         if (Uri.TryCreate(path, UriKind.Relative, out var relativeUri))
         {
-            FuzzAssert.Equal(expected, robots.IsAllowed(userAgent, relativeUri), $"IsAllowed(string, Uri) and IsAllowed(string, string) disagree on a relative URI: {query}");
+            FuzzAssert.Equal(robots.IsAllowed(userAgent, path.Split('#')[0]), robots.IsAllowed(userAgent, relativeUri), $"IsAllowed(string, Uri) does not check the path and query of a relative URI: {query}");
         }
 
         if (Uri.TryCreate("https://example.com" + path, UriKind.Absolute, out var absoluteUri))
@@ -337,7 +377,7 @@ public static partial class RobotsTxtFuzzTargets
     }
 
     /// <summary>Parses a robots.txt file the way the documentation describes it, written independently of the parser.</summary>
-    private static ParsedFile ReferenceParse(string content)
+    private static ParsedFile ReferenceParse(string content, RobotsParseOptions options)
     {
         var file = new ParsedFile([], [], []);
         List<string>? agents = null;
@@ -345,7 +385,7 @@ public static partial class RobotsTxtFuzzTargets
         TimeSpan? crawlDelay = null;
         var hasBody = false;
 
-        var lines = SplitLines(content);
+        var lines = SplitLines(content, options.MaxContentLength);
         for (var i = 0; i < lines.Count; i++)
         {
             var lineNumber = i + 1;
@@ -361,12 +401,7 @@ public static partial class RobotsTxtFuzzTargets
             var text = (commentIndex < 0 ? line : line[..commentIndex]).Trim();
             if (text.Length is 0)
             {
-                // A blank line ends the group; a line that only holds a comment is ignored
-                if (commentIndex < 0)
-                {
-                    EndGroup();
-                }
-
+                // Blank lines and comments do not end the group
                 continue;
             }
 
@@ -418,6 +453,7 @@ public static partial class RobotsTxtFuzzTargets
         }
 
         EndGroup();
+        file.Errors.RemoveRange(Math.Min(file.Errors.Count, options.MaxParseErrors), Math.Max(0, file.Errors.Count - options.MaxParseErrors));
         return file;
 
         void EndGroup()
@@ -451,13 +487,19 @@ public static partial class RobotsTxtFuzzTargets
         return true;
     }
 
-    /// <summary>Splits the text at CR, LF and CRLF (RFC 9309); a final line break does not start an empty line.</summary>
-    private static List<string> SplitLines(string content)
+    /// <summary>
+    /// Splits the text at CR, LF and CRLF (RFC 9309); a final line break does not start an empty line. The lines that end
+    /// after <paramref name="maxLength"/> characters, line break excluded, are ignored.
+    /// </summary>
+    private static List<string> SplitLines(string content, int maxLength = int.MaxValue)
     {
         var lines = new List<string>();
         var start = 0;
         for (var i = 0; i < content.Length; i++)
         {
+            if (i > maxLength)
+                return lines;
+
             if (content[i] is not ('\r' or '\n'))
                 continue;
 
@@ -470,7 +512,7 @@ public static partial class RobotsTxtFuzzTargets
             start = i + 1;
         }
 
-        if (start < content.Length)
+        if (start < content.Length && content.Length <= maxLength)
         {
             lines.Add(content[start..]);
         }
@@ -680,6 +722,19 @@ public static partial class RobotsTxtFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetParseLimitsSeeds()
+    {
+        var index = 0;
+        foreach (var content in GetFiles())
+        {
+            // The whole file, its first half with a single error, and no error
+            foreach (var (maxLength, maxErrors) in ((int, byte)[])[(ushort.MaxValue, byte.MaxValue), (content.Length / 2, 1), (content.Length, 0)])
+            {
+                yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"file-{index++}"), [(byte)maxLength, (byte)(maxLength >> 8), maxErrors], content);
+            }
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetMatchSeeds()
     {
         var index = 0;
@@ -714,6 +769,7 @@ public static partial class RobotsTxtFuzzTargets
         yield return FuzzSeed.FromText("dollar-inside", "/a$b\n/a$b\n/a$bc\n/ab");
         yield return FuzzSeed.FromText("encoded-query", "/*https://\n/r?u=https%3a%2F%2fexample.com\n/r?u=https://x\n/https%3A%2F%2Fx\n/a%3Fb?c?d%3Fe&f%26g");
         yield return FuzzSeed.FromText("encoded-literals", "/é%2A*%24$\n/%c3%a9*x$\n/é*$\n/%\n/%4\n/%2562");
+        yield return FuzzSeed.FromText("encoded-around-query", "/*a%2Fb?c%2Fd*%3Fe$\n/xa%2Fb?c/d?e\n/xa/b?c/d?e\n/a%2Fb?a%2Fb?c%2Fd/%3Fe\n/a%2Fb");
         yield return FuzzSeed.FromText("only-dollar", "$\n\n/");
         yield return FuzzSeed.FromText("backtracking", "/*aa*ab$\n/aaaaaaaaaaaaaaaaab\n/aaaaaaaaaaaaaaaaaa\n/ab");
     }
@@ -756,7 +812,7 @@ public static partial class RobotsTxtFuzzTargets
     [GeneratedRegex("^%[0-9A-Fa-f]{2}", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex EscapeRegex();
 
-    [GeneratedRegex("""Parse\("(?<value>(?:[^"\\]|\\.)*)"\)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex("""Parse\("(?<value>(?:[^"\\]|\\.)*)"[,)]""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex StringLiteralRegex();
 
     [GeneratedRegex("""IsAllowed\("(?<agent>(?:[^"\\]|\\.)*)", "(?<path>(?:[^"\\]|\\.)*)"\)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]

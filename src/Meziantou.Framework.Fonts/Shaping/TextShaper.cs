@@ -306,7 +306,7 @@ public static class TextShaper
         // A font that positions the points of Hebrew needs no precomposed letter.
         if (!isPlanned)
         {
-            var featurePlan = new FeaturePlan(features, FirstShaperBit + shaperPlan.PerGlyphCount);
+            var featurePlan = new FeaturePlan(features, FirstShaperBit + shaperPlan.PerGlyphCount, shaperPlan, isRightToLeft, isVertical);
             planned.Features = featurePlan;
             planned.ComposesPresentationForms = shaper == ScriptShaperKind.Hebrew
                 && ((featurePlan.TryGetMask(Mark, out var markMask) && markMask == 0) || !(face.Gpos is { } positioning && HasFeature(positioning, face.GposData.Span, scripts, languages, Mark)));
@@ -342,6 +342,8 @@ public static class TextShaper
         var lookups = planned.Substitutions;
         var hasFractions = planned.HasFractions;
         SetMasks(buffer, plan, hasFractions, shaper, script, isVertical);
+        plan.UpdateChosenGlyphs(buffer.Info);
+
         // A font of Arabic made before OpenType Layout has no substitution for the script: its letters take their forms
         // from the presentation forms it has as characters.
         if (!isPlanned)
@@ -355,9 +357,10 @@ public static class TextShaper
         }
 
         // The model of an Indic script remembers what it asked the font.
+        var substitutionDigests = face.Gsub is null || planned.MorxFlags is not null ? null : cache?.GetDigests(face, isPositioning: false) ?? ShapingCache.Create(face, isPositioning: false);
         if (!isPlanned && shaper == ScriptShaperKind.Indic)
         {
-            planned.Indic = CreateIndicShaper(face, script, scriptTag, scripts, languages, coordinates, plan);
+            planned.Indic = CreateIndicShaper(face, script, scriptTag, scripts, languages, coordinates, plan, substitutionDigests);
         }
 
         var indic = planned.Indic;
@@ -368,7 +371,7 @@ public static class TextShaper
         }
         else if (face.Gsub is { } substitutionTable)
         {
-            applier.Begin(substitutionTable, face.GsubData, isPositioning: false, isRightToLeft, digests: cache?.GetDigests(face, isPositioning: false) ?? ShapingCache.Create(face, isPositioning: false));
+            applier.Begin(substitutionTable, face.GsubData, isPositioning: false, isRightToLeft, digests: substitutionDigests);
         }
 
         // Stage after stage: the lookups of a stage, then what the model of the script does between two stages.
@@ -386,7 +389,7 @@ public static class TextShaper
 
             for (; next < lookups.Count && lookups[next].Stage <= stage; next++)
             {
-                applier.ApplyLookup(lookups[next].Index, lookups[next].Mask, lookups[next].Flags);
+                applier.ApplyLookup(lookups[next].Index, lookups[next].Mask, lookups[next].Flags, lookups[next].FirstBits);
                 isStretchingStage |= lookups[next].Flags.HasFlag(ShaperFeatureFlags.Stretching);
             }
 
@@ -447,6 +450,9 @@ public static class TextShaper
             {
                 indic.ReorderAfterBasicForms(buffer);
             }
+
+            // The models choose the glyphs of some of their features when they reorder the syllables.
+            plan.UpdateChosenGlyphs(buffer.Info);
         }
 
         // The positions: the advance of each glyph, then what the font adds to it.
@@ -508,7 +514,7 @@ public static class TextShaper
             // The plans a cache keeps remember the pairs of their kerning.
             if (!isPlanned && cache is not null)
             {
-                planned.PairKerning = PairKerningCache.TryCreate(face, positioningLookups, isVertical);
+                planned.PairKerning = PairKerningCache.TryCreate(face, positioningLookups, isVertical, planned.MaxKerningPairs);
             }
 
             applier.Begin(gpos, face.GposData, isPositioning: true, isRightToLeft, isVertical, digests);
@@ -544,7 +550,7 @@ public static class TextShaper
         // The pairs of the kerning table are those of a horizontal line
         else if (!isVertical && !hasKerningFeature && face.HasLegacyKerning && (!plan.TryGetMask(Kern, out var kerningMask) || kerningMask != 0))
         {
-            ApplyLegacyKerning(buffer, face, isRightToLeft);
+            ApplyLegacyKerning(buffer, face, isRightToLeft, kerningMask != 0 ? kerningMask : GlobalMask);
         }
 
         // A mark does not move the pen. Without positioning lookups, a mark that has an advance is drawn before the pen
@@ -633,6 +639,10 @@ public static class TextShaper
     /// </summary>
     internal sealed class Plan
     {
+        // The memory of a plan without lookups, and of a lookup.
+        private const int PlanSize = 1024;
+        private const int PlannedLookupSize = 20;
+
         public UnicodeScript Script { get; init; }
 
         public uint[] Languages { get; init; } = [];
@@ -684,6 +694,14 @@ public static class TextShaper
         /// <summary>Gets or sets the kerning of the pairs of glyphs, when the positioning lookups only kern pairs.</summary>
         public PairKerningCache? PairKerning { get; set; }
 
+        /// <summary>Gets the number of pairs of glyphs whose kerning is kept.</summary>
+        public int MaxKerningPairs { get; init; } = PairKerningCache.MaxPairs;
+
+        /// <summary>Gets an estimate of the memory the plan keeps.</summary>
+        public long RetainedMemory
+            => PlanSize + ((Languages.Length + (4L * FeatureSettings.Length)) * sizeof(uint)) + ((Substitutions.Capacity + (Positionings?.Capacity ?? 0)) * (long)PlannedLookupSize)
+                + ((MorxFlags?.Length ?? 0) * (long)sizeof(uint)) + (PairKerning?.RetainedMemory ?? 0) + (Indic?.RetainedMemory ?? 0);
+
         /// <summary>Determines whether the plan is the one of a font shaped with settings.</summary>
         public bool Matches(UnicodeScript script, ReadOnlySpan<uint> languages, bool isRightToLeft, bool isVertical, ReadOnlySpan<ShapingFeature> features)
             => Script == script && IsRightToLeft == isRightToLeft && IsVertical == isVertical && languages.SequenceEqual(Languages) && features.SequenceEqual(FeatureSettings);
@@ -728,69 +746,39 @@ public static class TextShaper
         }
     }
 
-    private static IndicShaper CreateIndicShaper(FontFace face, UnicodeScript script, uint scriptTag, ReadOnlySpan<uint> scripts, ReadOnlySpan<uint> languages, ReadOnlySpan<int> coordinates, FeaturePlan plan)
+    private static IndicShaper CreateIndicShaper(FontFace face, UnicodeScript script, uint scriptTag, ReadOnlySpan<uint> scripts, ReadOnlySpan<uint> languages, ReadOnlySpan<int> coordinates, FeaturePlan plan, LookupDigests? digests)
     {
         // The lookups of the features that tell what the font does with a consonant. A feature the caller turns off is
         // a feature the font does not have.
         var names = new[] { "rphf", "pref", "blwf", "pstf", "vatu" };
         var lookups = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        var data = face.GsubData.Span;
+        var system = face.Gsub?.FindLanguageSystem(data, scripts, languages) ?? 0;
+        var features = system != 0 ? new LayoutFeatures(face.Gsub!, data, coordinates) : default;
+
+        // Each question of the model tries the subtables of the lookups of a feature. The lookups are the ones of a stage
+        // of the model, too: a run that has more subtables than a run can have fails here rather than there.
+        var subtables = new GlyphBuffer(face.Data.Limits);
         foreach (var name in names)
         {
             var tag = ShapingFeature.ToTag(name);
             var isOff = plan.TryGetMask(tag, out var mask) && mask == 0;
-            lookups[name] = face.Gsub is { } table && !isOff ? GetFeatureLookups(table, face.GsubData.Span, scripts, languages, tag, coordinates) : [];
-        }
-
-        return new IndicShaper(face, script, scriptTag, FirstShaperBit, name => lookups[name]);
-    }
-
-    /// <summary>Gets the lookups of a feature of a layout table for the script and the language of a run.</summary>
-    private static int[] GetFeatureLookups(LayoutTable table, ReadOnlySpan<byte> data, ReadOnlySpan<uint> scripts, ReadOnlySpan<uint> languages, uint tag, ReadOnlySpan<int> coordinates)
-    {
-        var system = table.FindLanguageSystem(data, scripts, languages);
-        if (system == 0)
-            return [];
-
-        var substitutions = table.FindFeatureSubstitutions(data, coordinates);
-        var result = new List<int>();
-        var lookupCount = table.GetLookupCount(data);
-        var count = LayoutTable.GetFeatureCount(data, system);
-        for (var i = 0; i < count; i++)
-        {
-            var feature = LayoutTable.GetFeatureIndex(data, system, i);
-            if (table.GetFeatureTag(data, feature) != tag)
-                continue;
-
-            var featureLookups = table.GetFeatureLookupCount(data, feature, substitutions);
-            for (var j = 0; j < featureLookups; j++)
+            lookups[name] = system != 0 && !isOff ? features.GetLookups(system, tag) : [];
+            subtables.StartShaping();
+            foreach (var lookup in lookups[name])
             {
-                var lookup = table.GetFeatureLookup(data, feature, j, substitutions);
-                if (lookup < lookupCount && !result.Contains(lookup))
-                {
-                    result.Add(lookup);
-                }
+                subtables.StartPass(face.Gsub!.GetLookup(data, lookup).SubtableCount);
             }
         }
 
-        result.Sort();
-        return [.. result];
+        return new IndicShaper(face, script, scriptTag, FirstShaperBit, digests, name => lookups[name]);
     }
 
     /// <summary>Determines whether a layout table has a feature for the script and the language of a run.</summary>
     private static bool HasFeature(LayoutTable table, ReadOnlySpan<byte> data, ReadOnlySpan<uint> scripts, ReadOnlySpan<uint> languages, uint tag)
     {
         var system = table.FindLanguageSystem(data, scripts, languages);
-        if (system == 0)
-            return false;
-
-        var count = LayoutTable.GetFeatureCount(data, system);
-        for (var i = 0; i < count; i++)
-        {
-            if (table.GetFeatureTag(data, LayoutTable.GetFeatureIndex(data, system, i)) == tag)
-                return true;
-        }
-
-        return false;
+        return system != 0 && table.HasFeature(data, system, tag);
     }
 
     // The properties of the characters of Latin-1.
@@ -922,7 +910,7 @@ public static class TextShaper
             regionalIndicators = previous is >= 0x1F1E6 and <= 0x1F1FF ? regionalIndicators + 1 : 0;
             var continues = info[i].Category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark
                 || codePoint is ZeroWidthJoiner or (>= 0x1F3FB and <= 0x1F3FF) or (>= 0xE0020 and <= 0xE007F)
-                || (previous == ZeroWidthJoiner && UnicodeEmoji.IsExtendedPictographic(new Rune(codePoint)))
+                || (previous == ZeroWidthJoiner && Rune.TryCreate(codePoint, out var rune) && UnicodeEmoji.IsExtendedPictographic(rune))
                 || (codePoint is >= 0x1F1E6 and <= 0x1F1FF && (regionalIndicators & 1) == 1);
             if (continues)
             {
@@ -989,6 +977,7 @@ public static class TextShaper
                     for (var j = 0; j < count; j++)
                     {
                         SetCharacterProperties(ref copies[j], parts[j]);
+                        hasMarks |= IsMark(copies[j].Category);
                     }
 
                     continue;
@@ -1005,8 +994,8 @@ public static class TextShaper
             buffer.EndOutput();
         }
 
-        // A text without a character that has marks has nothing to order nor to compose: the parts of the characters
-        // the font does not have stay in the order of their decomposition, the canonical order of Unicode.
+        // A text without a character that has marks, in the text or since it was decomposed, has nothing to order nor to
+        // compose.
         if (!hasMarks)
             return;
 
@@ -1536,12 +1525,12 @@ public static class TextShaper
         var lookups = new List<PlannedLookup>();
         var system = table.FindLanguageSystem(data, scripts, languages);
 
-        // The features an instance of a variable font replaces. The conditions are also tested for the default
-        // instance: a range can contain it.
-        var substitutions = table.FindFeatureSubstitutions(data, coordinates);
+        // The features an instance of a variable font replaces are read from the ones that replace them.
+        var features = new LayoutFeatures(table, data, coordinates);
         if (system == 0)
         {
-            AddOrientationForms(table, data, isVertical, listed: [], plan, shaper, lookups, substitutions);
+            AddOrientationForms(table, data, isVertical, listed: [], plan, shaper, lookups, ref features);
+            SortLookups(lookups);
             return lookups;
         }
 
@@ -1550,7 +1539,7 @@ public static class TextShaper
         if (required != LayoutTable.NoFeature && table.GetFeatureTag(data, required) is not 0 and var requiredTag)
         {
             var stage = GetStage(requiredTag, plan, shaper, isRightToLeft, isVertical, out var flags, out _);
-            AddLookups(table, data, required, GlobalMask, lookups, substitutions, stage < 0 ? 0 : stage, flags);
+            AddLookups(table, data, required, GlobalMask, lookups, ref features, stage < 0 ? 0 : stage, flags);
         }
 
         // The fraction features need each other: a numerator without a fraction bar is not a fraction.
@@ -1573,14 +1562,16 @@ public static class TextShaper
             }
         }
 
-        AddOrientationForms(table, data, isVertical, listed, plan, shaper, lookups, substitutions);
+        AddOrientationForms(table, data, isVertical, listed, plan, shaper, lookups, ref features);
 
         hasFractions = hasFrac || (hasNumr && hasDnom);
         for (var i = 0; i < count; i++)
         {
             var feature = LayoutTable.GetFeatureIndex(data, system, i);
             var tag = table.GetFeatureTag(data, feature);
-            if (tag == 0)
+
+            // A feature the language system repeats adds nothing.
+            if (tag == 0 || !features.TryVisit(feature))
                 continue;
 
             var stage = GetStage(tag, plan, shaper, isRightToLeft, isVertical, out var flags, out var shaperMask);
@@ -1590,36 +1581,49 @@ public static class TextShaper
                 if (mask != 0)
                 {
                     hasKerning |= tag == Kern;
-                    AddLookups(table, data, feature, mask, lookups, substitutions, stage, flags);
+                    AddLookups(table, data, feature, mask, lookups, ref features, stage, flags);
                 }
             }
             else if (tag == Frac || tag == Numr || tag == Dnom)
             {
                 if (hasFractions)
                 {
-                    AddLookups(table, data, feature, tag == Frac ? FractionMask : tag == Numr ? NumeratorMask : DenominatorMask, lookups, substitutions, stage, flags);
+                    AddLookups(table, data, feature, tag == Frac ? FractionMask : tag == Numr ? NumeratorMask : DenominatorMask, lookups, ref features, stage, flags);
                 }
             }
             else if (isRightToLeft && !isVertical && tag == Rtlm)
             {
-                AddLookups(table, data, feature, MirrorMask, lookups, substitutions, stage, flags);
+                AddLookups(table, data, feature, MirrorMask, lookups, ref features, stage, flags);
             }
             else if (stage >= 0)
             {
                 hasKerning |= tag == Kern;
-                AddLookups(table, data, feature, shaperMask, lookups, substitutions, stage, flags);
+                AddLookups(table, data, feature, shaperMask, lookups, ref features, stage, flags);
             }
         }
 
-        // The lookups of a stage are applied in the order of the lookup list, each one once: a lookup of several
-        // features applies where any of them does.
+        SortLookups(lookups);
+        return lookups;
+    }
+
+    /// <summary>
+    /// Puts the lookups in the order they are applied: the ones of a stage in the order of the lookup list, each one once.
+    /// A lookup of several features applies where any of them does.
+    /// </summary>
+    private static void SortLookups(List<PlannedLookup> lookups)
+    {
         lookups.Sort((left, right) => left.Stage != right.Stage ? left.Stage.CompareTo(right.Stage) : left.Index.CompareTo(right.Index));
         var unique = 0;
         for (var i = 0; i < lookups.Count; i++)
         {
             if (unique > 0 && lookups[unique - 1].Stage == lookups[i].Stage && lookups[unique - 1].Index == lookups[i].Index)
             {
-                lookups[unique - 1] = lookups[unique - 1] with { Mask = lookups[unique - 1].Mask | lookups[i].Mask, Flags = lookups[unique - 1].Flags | lookups[i].Flags };
+                lookups[unique - 1] = lookups[unique - 1] with
+                {
+                    Mask = lookups[unique - 1].Mask | lookups[i].Mask,
+                    FirstBits = lookups[unique - 1].FirstBits | lookups[i].FirstBits,
+                    Flags = lookups[unique - 1].Flags | lookups[i].Flags,
+                };
             }
             else
             {
@@ -1627,19 +1631,20 @@ public static class TextShaper
             }
         }
 
+        // The plan keeps the list: it takes the memory of the lookups that are left.
         lookups.RemoveRange(unique, lookups.Count - unique);
-        return lookups;
+        lookups.TrimExcess();
     }
 
     /// <summary>Gets the stage a feature is applied in, or -1 for a feature that is only applied when the caller asks for it.</summary>
     /// <param name="tag">The tag of the feature.</param>
-    /// <param name="plan">The features the caller sets.</param>
+    /// <param name="plan">The features the caller sets, or <see langword="null"/> for the stage a feature has when the caller sets none.</param>
     /// <param name="shaper">The features of the shaping model of the script.</param>
     /// <param name="isRightToLeft">The direction of the run.</param>
     /// <param name="isVertical">Whether the run is a vertical line of upright glyphs.</param>
     /// <param name="flags">How the feature is applied.</param>
     /// <param name="mask">The bits of the glyphs the feature applies to, when the caller does not set it.</param>
-    private static int GetStage(uint tag, FeaturePlan plan, ShaperPlan shaper, bool isRightToLeft, bool isVertical, out ShaperFeatureFlags flags, out uint mask)
+    private static int GetStage(uint tag, FeaturePlan? plan, ShaperPlan shaper, bool isRightToLeft, bool isVertical, out ShaperFeatureFlags flags, out uint mask)
     {
         flags = ShaperFeatureFlags.None;
         mask = GlobalMask;
@@ -1666,10 +1671,32 @@ public static class TextShaper
             flags = ShaperFeatureFlags.ManualZeroWidthJoiner | ShaperFeatureFlags.ManualZeroWidthNonJoiner;
         }
 
-        if (plan.TryGetMask(tag, out _))
+        if (plan is not null && plan.TryGetMask(tag, out _))
             return shaper.FinalStage;
 
         return (isVertical ? VerticalFeatures : DefaultFeatures).AsSpan().Contains(tag) && !shaper.IsDisabled(tag) ? shaper.FinalStage : -1;
+    }
+
+    /// <summary>
+    /// Gets the bits of the glyphs a feature applies to when the caller does not set it: the one of every glyph, the one
+    /// of the glyphs the shaper or the model of the script chooses, or 0 for a feature that is only applied when the
+    /// caller asks for it.
+    /// </summary>
+    private static uint GetDefaultMask(uint tag, ShaperPlan shaper, bool isRightToLeft, bool isVertical)
+    {
+        if (GetStage(tag, plan: null, shaper, isRightToLeft, isVertical, out _, out var mask) < 0)
+            return 0;
+
+        if (tag == Frac)
+            return FractionMask;
+
+        if (tag == Numr)
+            return NumeratorMask;
+
+        if (tag == Dnom)
+            return DenominatorMask;
+
+        return tag == Rtlm ? MirrorMask : mask;
     }
 
     /// <summary>
@@ -1686,8 +1713,8 @@ public static class TextShaper
     /// <param name="plan">The features the caller sets.</param>
     /// <param name="shaper">The features of the shaping model of the script.</param>
     /// <param name="lookups">The lookups of the run.</param>
-    /// <param name="substitutions">The features an instance of a variable font replaces.</param>
-    private static void AddOrientationForms(LayoutTable table, ReadOnlySpan<byte> data, bool isVertical, ReadOnlySpan<bool> listed, FeaturePlan plan, ShaperPlan shaper, List<PlannedLookup> lookups, int substitutions)
+    /// <param name="features">Reads the lookups of the features of the table.</param>
+    private static void AddOrientationForms(LayoutTable table, ReadOnlySpan<byte> data, bool isVertical, scoped ReadOnlySpan<bool> listed, FeaturePlan plan, ShaperPlan shaper, List<PlannedLookup> lookups, ref LayoutFeatures features)
     {
         var tags = isVertical ? UprightFormFeatures : SidewaysFormFeatures;
         for (var i = 0; i < tags.Length; i++)
@@ -1709,22 +1736,22 @@ public static class TextShaper
             var feature = table.FindFeature(data, tag);
             if (feature != LayoutTable.NoFeature)
             {
-                AddLookups(table, data, feature, mask, lookups, substitutions, shaper.FinalStage, ShaperFeatureFlags.None);
+                AddLookups(table, data, feature, mask, lookups, ref features, shaper.FinalStage, ShaperFeatureFlags.None);
             }
         }
     }
 
-    private static void AddLookups(LayoutTable table, ReadOnlySpan<byte> data, int feature, uint mask, List<PlannedLookup> lookups, int substitutions, int stage, ShaperFeatureFlags flags)
+    private static void AddLookups(LayoutTable table, ReadOnlySpan<byte> data, int feature, uint mask, List<PlannedLookup> lookups, ref LayoutFeatures features, int stage, ShaperFeatureFlags flags)
     {
-        var count = table.GetFeatureLookupCount(data, feature, substitutions);
         var lookupCount = table.GetLookupCount(data);
-        for (var i = 0; i < count; i++)
+        var indexes = features.ReadLookups(feature);
+        for (var i = 0; i < indexes.Length; i += 2)
         {
             // A feature can name a lookup the table does not have: it is ignored.
-            var lookup = table.GetFeatureLookup(data, feature, i, substitutions);
+            var lookup = FontBinary.UInt16(indexes, i);
             if (lookup < lookupCount)
             {
-                lookups.Add(new PlannedLookup(stage, lookup, mask, flags));
+                lookups.Add(new PlannedLookup(stage, lookup, mask, FirstBits: mask & (0 - mask), flags));
             }
         }
     }
@@ -1776,8 +1803,13 @@ public static class TextShaper
     }
 
     /// <summary>Applies the pair adjustments of the legacy kerning table between each glyph and the next visible glyph that is not a mark.</summary>
-    private static void ApplyLegacyKerning(GlyphBuffer buffer, FontFace face, bool isRightToLeft)
+    /// <param name="buffer">The glyphs, in the order of the text, with their advances.</param>
+    /// <param name="face">The font.</param>
+    /// <param name="isRightToLeft">Whether the run is drawn from right to left.</param>
+    /// <param name="mask">The bits of the mask of a glyph that hold the value of the kerning feature: a pair is kerned where they are not zero for its two glyphs.</param>
+    private static void ApplyLegacyKerning(GlyphBuffer buffer, FontFace face, bool isRightToLeft, uint mask)
     {
+        buffer.StartPass(face.LegacyKerningSubtableCount);
         var info = buffer.Info;
         var positions = buffer.Positions;
         var previous = -1;
@@ -1787,21 +1819,21 @@ public static class TextShaper
             if (info[i].IsMark || info[i].IsIgnorable)
                 continue;
 
-            if (previous >= 0)
+            if (previous >= 0 && (info[previous].Mask & mask) != 0 && (info[i].Mask & mask) != 0)
             {
-                // Half of the adjustment is taken from the advance of the first glyph, and the other half from the
-                // second one, which is moved back by it: the two glyphs are as far apart as the font asks, and the
-                // boundary between them stays between them.
                 // The pairs of the table are a glyph and the glyph on its right: in a right-to-left run, the glyph that
                 // comes later in the text is the one on the left.
-                var adjustment = isRightToLeft ? face.GetLegacyKerning(info[i].Glyph, info[previous].Glyph) : face.GetLegacyKerning(info[previous].Glyph, info[i].Glyph);
-                var first = adjustment >> 1;
-                var second = adjustment - first;
-                positions[previous].XAdvance += first;
-                positions[i].XAdvance += second;
-                positions[i].XOffset += second;
+                var (left, right) = isRightToLeft ? (i, previous) : (previous, i);
+                var adjustment = face.GetLegacyKerning(info[left].Glyph, info[right].Glyph);
                 if (adjustment != 0)
                 {
+                    // Half of the adjustment is taken from the advance of the glyph on the left, and the other half from
+                    // the one on the right, which is moved back by it: the two glyphs are as far apart as the font asks,
+                    // and the boundary between them stays between them.
+                    var half = adjustment >> 1;
+                    positions[left].XAdvance += half;
+                    positions[right].XAdvance += adjustment - half;
+                    positions[right].XOffset += adjustment - half;
                     buffer.MarkUnsafeToBreak(previous, i + 1);
                 }
             }
@@ -1810,22 +1842,39 @@ public static class TextShaper
         }
     }
 
+    /// <summary>A lookup to apply.</summary>
+    /// <param name="Stage">The stage of the shaping that applies the lookup.</param>
+    /// <param name="Index">The index of the lookup in the lookup list.</param>
+    /// <param name="Mask">The bits of the mask of a glyph that hold the values of the features of the lookup.</param>
+    /// <param name="FirstBits">The first bit of the value of each of these features.</param>
+    /// <param name="Flags">How the features of the lookup are applied.</param>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct PlannedLookup(int Stage, int Index, uint Mask, ShaperFeatureFlags Flags);
+    internal readonly record struct PlannedLookup(int Stage, int Index, uint Mask, uint FirstBits, ShaperFeatureFlags Flags);
 
     /// <summary>
     /// The features the caller sets, and where the mask of a glyph holds the value of each one. A feature that is on
     /// for the whole run shares the bit of the features every glyph has; a feature with a value per range of
     /// characters, or with a value above 1 (the choice of an alternate), has bits of its own.
     /// </summary>
+    /// <remarks>
+    /// The values are limited to <see cref="MaxValue"/>, so that one of them cannot take the bits of the others. A feature
+    /// that no bit is left for is applied as if the caller did not set it.
+    /// </remarks>
     internal sealed class FeaturePlan
     {
-        private readonly List<(uint Tag, uint Mask)> _masks = [];
+        /// <summary>The largest value of a feature: a larger one is this one.</summary>
+        public const int MaxValue = byte.MaxValue;
+
+        private readonly List<FeatureMask> _masks = [];
         private readonly ShapingFeature[] _features;
+        private readonly bool _hasChosenGlyphs;
 
         /// <param name="features">The features the caller sets.</param>
         /// <param name="firstBit">The first bit after the ones of the default features, of the fractions and of the shaping model.</param>
-        public FeaturePlan(ReadOnlySpan<ShapingFeature> features, int firstBit)
+        /// <param name="shaper">The features of the shaping model of the script.</param>
+        /// <param name="isRightToLeft">The direction of the run.</param>
+        /// <param name="isVertical">Whether the run is a vertical line of upright glyphs.</param>
+        public FeaturePlan(ReadOnlySpan<ShapingFeature> features, int firstBit, ShaperPlan shaper, bool isRightToLeft, bool isVertical)
         {
             _features = features.ToArray();
             var shift = firstBit;
@@ -1844,21 +1893,36 @@ public static class TextShaper
                         continue;
 
                     isGlobal &= setting.IsGlobal;
-                    maximum = Math.Max(maximum, setting.Value);
-                    last = setting.Value;
+                    last = Math.Clamp(setting.Value, 0, MaxValue);
+                    maximum = Math.Max(maximum, last);
                 }
 
+                // On or off for the whole run.
+                if (isGlobal && last <= 1)
+                {
+                    _masks.Add(new FeatureMask(feature.Tag, last > 0 ? GlobalMask : 0, DefaultMask: 0, SetMask: 0));
+                    continue;
+                }
+
+                // A feature the shaper applies to the glyphs it chooses has one more bit: the glyphs of the ranges, whose
+                // value is the one of the caller.
+                var defaultMask = GetDefaultMask(feature.Tag, shaper, isRightToLeft, isVertical);
+                var isChosen = defaultMask is not (0 or GlobalMask);
                 var bits = 32 - BitOperations.LeadingZeroCount((uint)Math.Max(maximum, 1));
-                if ((isGlobal && last <= 1) || shift + bits > 32)
+                if (shift + bits + (isChosen ? 1 : 0) > 32)
+                    continue;
+
+                var mask = ((1u << bits) - 1) << shift;
+                shift += bits;
+                var setMask = 0u;
+                if (isChosen)
                 {
-                    // On or off for the whole run. A feature that no bit is left for is on where its last value is.
-                    _masks.Add((feature.Tag, last > 0 ? GlobalMask : 0));
+                    setMask = 1u << shift;
+                    shift++;
+                    _hasChosenGlyphs = true;
                 }
-                else
-                {
-                    _masks.Add((feature.Tag, ((1u << bits) - 1) << shift));
-                    shift += bits;
-                }
+
+                _masks.Add(new FeatureMask(feature.Tag, mask, defaultMask, setMask));
             }
         }
 
@@ -1887,29 +1951,64 @@ public static class TextShaper
                 glyph.Mask = GlobalMask;
             }
 
-            // In the order they were given: a later setting replaces an earlier one where both apply. A default feature
-            // that is only turned off for a range stays on elsewhere.
+            // In the order they were given: a later setting replaces an earlier one where both apply. Outside of the ranges,
+            // a feature has the value it has when the caller does not set it.
             foreach (var entry in _masks)
             {
                 if (entry.Mask is 0 or GlobalMask)
                     continue;
 
                 var shift = BitOperations.TrailingZeroCount(entry.Mask);
-                var isDefault = DefaultFeatures.AsSpan().Contains(entry.Tag);
                 foreach (ref var glyph in info)
                 {
-                    var value = isDefault ? 1u : 0u;
+                    var value = entry.DefaultMask == GlobalMask ? 1u : 0u;
+                    var isSet = false;
                     foreach (var setting in _features)
                     {
                         if (setting.Tag == entry.Tag && glyph.Cluster >= setting.Start && glyph.Cluster < setting.End)
                         {
-                            value = (uint)Math.Max(setting.Value, 0);
+                            value = (uint)Math.Clamp(setting.Value, 0, MaxValue);
+                            isSet = true;
                         }
                     }
 
-                    glyph.Mask |= (value << shift) & entry.Mask;
+                    glyph.Mask |= (value << shift) | (isSet ? entry.SetMask : 0);
                 }
             }
         }
+
+        /// <summary>
+        /// Gives the features the caller sets for a range, and that the shaper applies to the glyphs it chooses (the forms of
+        /// the letters that join, the parts of a syllable, the digits of a fraction), their value outside of the range: on
+        /// for the glyphs that are chosen, once they are.
+        /// </summary>
+        public void UpdateChosenGlyphs(Span<GlyphInfo> info)
+        {
+            if (!_hasChosenGlyphs)
+                return;
+
+            foreach (var entry in _masks)
+            {
+                if (entry.SetMask == 0)
+                    continue;
+
+                var on = entry.Mask & (0 - entry.Mask);
+                foreach (ref var glyph in info)
+                {
+                    if ((glyph.Mask & entry.SetMask) == 0)
+                    {
+                        glyph.Mask = (glyph.Mask & ~entry.Mask) | ((glyph.Mask & entry.DefaultMask) != 0 ? on : 0);
+                    }
+                }
+            }
+        }
+
+        /// <summary>The bits of a feature the caller sets.</summary>
+        /// <param name="Tag">The tag of the feature.</param>
+        /// <param name="Mask">The bits of its value: 0 for a feature that is off, the bit of every glyph for one that is on.</param>
+        /// <param name="DefaultMask">The bits of the glyphs the feature applies to outside of the ranges the caller sets it for.</param>
+        /// <param name="SetMask">The bit of the glyphs of these ranges, for a feature the shaper applies to the glyphs it chooses; 0 for another one.</param>
+        [StructLayout(LayoutKind.Auto)]
+        private readonly record struct FeatureMask(uint Tag, uint Mask, uint DefaultMask, uint SetMask);
     }
 }

@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Fonts;
 /// value selects an alternate. A feature applies to the whole run, or to the characters of a range.
 /// </summary>
 /// <param name="Tag">The tag of the feature.</param>
-/// <param name="Value">The value of the feature.</param>
+/// <param name="Value">The value of the feature: 255 at most, a larger value is 255; a negative one turns the feature off.</param>
 /// <param name="Start">The cluster of the first character the value is for.</param>
 /// <param name="End">The cluster after the last character the value is for.</param>
 [StructLayout(LayoutKind.Auto)]

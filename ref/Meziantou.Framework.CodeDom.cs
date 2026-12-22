@@ -6,12 +6,14 @@ namespace Meziantou.Framework.CodeDom
 {
     public class AddEventHandlerStatement : Meziantou.Framework.CodeDom.EventHandlerStatement
     {
+        public AddEventHandlerStatement() { }
         public AddEventHandlerStatement(Meziantou.Framework.CodeDom.Expression? leftExpression, Meziantou.Framework.CodeDom.Expression? rightExpression) { }
     }
 
     public class ArgumentReferenceExpression : Meziantou.Framework.CodeDom.Expression
     {
         public string? Name { get => throw null; set { } }
+        public ArgumentReferenceExpression() { }
         public ArgumentReferenceExpression(Meziantou.Framework.CodeDom.MethodArgumentDeclaration argumentDeclaration) { }
         public ArgumentReferenceExpression(string name) { }
         public static implicit operator Meziantou.Framework.CodeDom.ArgumentReferenceExpression(Meziantou.Framework.CodeDom.MethodArgumentDeclaration methodArgumentDeclaration) => throw null;
@@ -21,6 +23,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? ArrayExpression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Expression> Indices { get => throw null; }
+        public ArrayIndexerExpression() { }
         public ArrayIndexerExpression(Meziantou.Framework.CodeDom.Expression? array, params Meziantou.Framework.CodeDom.Expression[] indices) { }
     }
 
@@ -28,12 +31,14 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? LeftExpression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? RightExpression { get => throw null; set { } }
+        public AssignStatement() { }
         public AssignStatement(Meziantou.Framework.CodeDom.Expression? leftExpression, Meziantou.Framework.CodeDom.Expression? rightExpression) { }
     }
 
     public class AwaitExpression : Meziantou.Framework.CodeDom.Expression
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public AwaitExpression() { }
         public AwaitExpression(Meziantou.Framework.CodeDom.Expression? expression) { }
         public Meziantou.Framework.CodeDom.AwaitExpression ConfigureAwait(bool continueOnCapturedContext) => throw null;
     }
@@ -45,6 +50,7 @@ namespace Meziantou.Framework.CodeDom
     public class BaseTypeParameterConstraint : Meziantou.Framework.CodeDom.TypeParameterConstraint
     {
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public BaseTypeParameterConstraint() { }
         public BaseTypeParameterConstraint(Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -53,6 +59,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.Expression? LeftExpression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.BinaryOperator Operator { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? RightExpression { get => throw null; set { } }
+        public BinaryExpression() { }
         public BinaryExpression(Meziantou.Framework.CodeDom.BinaryOperator op, Meziantou.Framework.CodeDom.Expression? leftExpression, Meziantou.Framework.CodeDom.Expression? rightExpression) { }
     }
 
@@ -210,6 +217,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public CastExpression() { }
         public CastExpression(Meziantou.Framework.CodeDom.Expression? expression, Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -229,6 +237,7 @@ namespace Meziantou.Framework.CodeDom
     public class ClassDeclaration : Meziantou.Framework.CodeDom.ClassOrStructDeclaration
     {
         public Meziantou.Framework.CodeDom.TypeReference? BaseType { get => throw null; set { } }
+        public ClassDeclaration() { }
         public ClassDeclaration(string? name) { }
     }
 
@@ -262,6 +271,7 @@ namespace Meziantou.Framework.CodeDom
         public int Count { get => throw null; }
         public bool IsReadOnly { get => throw null; }
         public T this[int index] { get => throw null; set { } }
+        public CodeObjectCollection() { }
         public CodeObjectCollection(Meziantou.Framework.CodeDom.CodeObject parent) { }
         public TCodeObject Add<TCodeObject>(TCodeObject item) where TCodeObject : T => throw null;
         void System.Collections.Generic.ICollection<T>.Add(T item) { }
@@ -282,6 +292,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public string? Text { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.CommentType Type { get => throw null; set { } }
+        public Comment() { }
         public Comment(string? text, Meziantou.Framework.CodeDom.CommentType type) { }
     }
 
@@ -296,6 +307,7 @@ namespace Meziantou.Framework.CodeDom
     public class CommentStatement : Meziantou.Framework.CodeDom.Statement
     {
         public string? Content { get => throw null; set { } }
+        public CommentStatement() { }
         public CommentStatement(string? content) { }
     }
 
@@ -325,6 +337,7 @@ namespace Meziantou.Framework.CodeDom
 
     public class ConstructorBaseInitializer : Meziantou.Framework.CodeDom.ConstructorInitializer
     {
+        public ConstructorBaseInitializer() { }
         public ConstructorBaseInitializer(params Meziantou.Framework.CodeDom.Expression[] codeExpressions) { }
         public ConstructorBaseInitializer(System.Collections.Generic.IEnumerable<Meziantou.Framework.CodeDom.Expression> codeExpressions) { }
     }
@@ -343,6 +356,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Expression> Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.CommentCollection CommentsAfter { get => throw null; }
         public Meziantou.Framework.CodeDom.CommentCollection CommentsBefore { get => throw null; }
+        protected ConstructorInitializer() { }
         protected ConstructorInitializer(params Meziantou.Framework.CodeDom.Expression[] codeExpressions) { }
         protected ConstructorInitializer(System.Collections.Generic.IEnumerable<Meziantou.Framework.CodeDom.Expression>? codeExpressions) { }
     }
@@ -353,6 +367,7 @@ namespace Meziantou.Framework.CodeDom
 
     public class ConstructorThisInitializer : Meziantou.Framework.CodeDom.ConstructorInitializer
     {
+        public ConstructorThisInitializer() { }
         public ConstructorThisInitializer(params Meziantou.Framework.CodeDom.Expression[] codeExpressions) { }
         public ConstructorThisInitializer(System.Collections.Generic.IEnumerable<Meziantou.Framework.CodeDom.Expression>? codeExpressions) { }
     }
@@ -361,6 +376,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public ConvertExpression() { }
         public ConvertExpression(Meziantou.Framework.CodeDom.Expression? expression, Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -371,6 +387,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CommentCollection CommentsBefore { get => throw null; }
         public Meziantou.Framework.CodeDom.CustomAttributeTarget? Target { get => throw null; }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public CustomAttribute() { }
         public CustomAttribute(Meziantou.Framework.CodeDom.TypeReference? typeReference) { }
     }
 
@@ -380,6 +397,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CommentCollection CommentsBefore { get => throw null; }
         public string? PropertyName { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? Value { get => throw null; set { } }
+        public CustomAttributeArgument() { }
         public CustomAttributeArgument(Meziantou.Framework.CodeDom.Expression? value) { }
         public CustomAttributeArgument(string? propertyName, Meziantou.Framework.CodeDom.Expression? value) { }
     }
@@ -408,6 +426,7 @@ namespace Meziantou.Framework.CodeDom
     public class DefaultValueExpression : Meziantou.Framework.CodeDom.Expression
     {
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public DefaultValueExpression() { }
         public DefaultValueExpression(Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -416,6 +435,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.MethodArgumentCollection Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.TypeParameter> Parameters { get => throw null; }
         public Meziantou.Framework.CodeDom.TypeReference? ReturnType { get => throw null; set { } }
+        public DelegateDeclaration() { }
         public DelegateDeclaration(string? name) { }
     }
 
@@ -437,12 +457,14 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.TypeReference? BaseType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.EnumerationMember> Members { get => throw null; }
+        public EnumerationDeclaration() { }
         public EnumerationDeclaration(string? name) { }
     }
 
     public class EnumerationMember : Meziantou.Framework.CodeDom.MemberDeclaration
     {
         public Meziantou.Framework.CodeDom.Expression? Value { get => throw null; set { } }
+        public EnumerationMember() { }
         public EnumerationMember(string? name) { }
         public EnumerationMember(string? name, Meziantou.Framework.CodeDom.Expression value) { }
     }
@@ -454,6 +476,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.TypeReference? PrivateImplementationType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.StatementCollection? RemoveAccessor { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public EventFieldDeclaration() { }
         public EventFieldDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type) { }
         public EventFieldDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type, Meziantou.Framework.CodeDom.Modifiers modifiers) { }
     }
@@ -462,6 +485,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? LeftExpression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? RightExpression { get => throw null; set { } }
+        protected EventHandlerStatement() { }
         protected EventHandlerStatement(Meziantou.Framework.CodeDom.Expression? leftExpression, Meziantou.Framework.CodeDom.Expression? rightExpression) { }
     }
 
@@ -512,6 +536,7 @@ namespace Meziantou.Framework.CodeDom
         public int Count { get => throw null; }
         public bool IsReadOnly { get => throw null; }
         public Meziantou.Framework.CodeDom.Expression this[int index] { get => throw null; set { } }
+        public ExpressionCollectionStatement() { }
         public ExpressionCollectionStatement(params Meziantou.Framework.CodeDom.Expression[] expressions) { }
         public void Add(Meziantou.Framework.CodeDom.Expression item) { }
         public void Clear() { }
@@ -529,6 +554,7 @@ namespace Meziantou.Framework.CodeDom
     public class ExpressionStatement : Meziantou.Framework.CodeDom.Statement
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public ExpressionStatement() { }
         public ExpressionStatement(Meziantou.Framework.CodeDom.Expression? expression) { }
     }
 
@@ -561,6 +587,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.Expression? InitExpression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Modifiers Modifiers { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public FieldDeclaration() { }
         public FieldDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type) { }
         public FieldDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type, Meziantou.Framework.CodeDom.Modifiers modifiers) { }
         public FieldDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type, Meziantou.Framework.CodeDom.Modifiers modifiers, Meziantou.Framework.CodeDom.Expression? initExpression) { }
@@ -671,6 +698,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.MemberDeclaration> Members { get => throw null; }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.TypeParameter> Parameters { get => throw null; }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.TypeDeclaration> Types { get => throw null; }
+        public InterfaceDeclaration() { }
         public InterfaceDeclaration(string? name) { }
     }
 
@@ -678,6 +706,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public IsInstanceOfTypeExpression() { }
         public IsInstanceOfTypeExpression(Meziantou.Framework.CodeDom.Expression? expression, Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -692,6 +721,7 @@ namespace Meziantou.Framework.CodeDom
     public class LiteralExpression : Meziantou.Framework.CodeDom.Expression
     {
         public object? Value { get => throw null; set { } }
+        public LiteralExpression() { }
         public LiteralExpression(object? value) { }
     }
 
@@ -704,6 +734,7 @@ namespace Meziantou.Framework.CodeDom
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.NullableContext NullableContext { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.XmlCommentCollection XmlComments { get => throw null; }
+        protected MemberDeclaration() { }
         protected MemberDeclaration(string? name) { }
     }
 
@@ -711,6 +742,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? TargetObject { get => throw null; set { } }
+        public MemberReferenceExpression() { }
         public MemberReferenceExpression(Meziantou.Framework.CodeDom.MemberDeclaration? memberDeclaration) { }
         public MemberReferenceExpression(Meziantou.Framework.CodeDom.Expression? targetObject, Meziantou.Framework.CodeDom.MemberDeclaration? memberDeclaration) { }
         public MemberReferenceExpression(Meziantou.Framework.CodeDom.Expression? targetObject, string? memberName) { }
@@ -722,6 +754,7 @@ namespace Meziantou.Framework.CodeDom
         public int Count { get => throw null; }
         public bool IsReadOnly { get => throw null; }
         public Meziantou.Framework.CodeDom.MethodArgumentDeclaration this[int index] { get => throw null; set { } }
+        public MethodArgumentCollection() { }
         public MethodArgumentCollection(Meziantou.Framework.CodeDom.CodeObject parent) { }
         public Meziantou.Framework.CodeDom.MethodArgumentDeclaration Add(Meziantou.Framework.CodeDom.MethodArgumentDeclaration item) => throw null;
         public Meziantou.Framework.CodeDom.MethodArgumentDeclaration Add(Meziantou.Framework.CodeDom.TypeReference type, string name) => throw null;
@@ -750,6 +783,7 @@ namespace Meziantou.Framework.CodeDom
         public bool IsExtension { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public MethodArgumentDeclaration() { }
         public MethodArgumentDeclaration(Meziantou.Framework.CodeDom.TypeReference? type, string? name) { }
     }
 
@@ -761,6 +795,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.TypeReference? PrivateImplementationType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? ReturnType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.StatementCollection? Statements { get => throw null; set { } }
+        public MethodDeclaration() { }
         public MethodDeclaration(string? name) { }
     }
 
@@ -773,6 +808,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.Direction Direction { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.Expression? Value { get => throw null; set { } }
+        public MethodInvokeArgumentExpression() { }
         public MethodInvokeArgumentExpression(Meziantou.Framework.CodeDom.Expression? value) { }
         public MethodInvokeArgumentExpression(Meziantou.Framework.CodeDom.Expression? value, Meziantou.Framework.CodeDom.Direction direction) { }
         public MethodInvokeArgumentExpression(string? name, Meziantou.Framework.CodeDom.Expression? value) { }
@@ -786,6 +822,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Expression> Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.Expression? Method { get => throw null; set { } }
         public System.Collections.Generic.IList<Meziantou.Framework.CodeDom.TypeReference> Parameters { get => throw null; }
+        public MethodInvokeExpression() { }
         public MethodInvokeExpression(Meziantou.Framework.CodeDom.Expression? method) { }
         public MethodInvokeExpression(Meziantou.Framework.CodeDom.Expression? method, params Meziantou.Framework.CodeDom.Expression[] arguments) { }
         public MethodInvokeExpression(Meziantou.Framework.CodeDom.Expression? method, Meziantou.Framework.CodeDom.TypeReference[]? parameters, params Meziantou.Framework.CodeDom.Expression[] arguments) { }
@@ -819,6 +856,7 @@ namespace Meziantou.Framework.CodeDom
     public class NameofExpression : Meziantou.Framework.CodeDom.Expression
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public NameofExpression() { }
         public NameofExpression(Meziantou.Framework.CodeDom.Expression? expression) { }
     }
 
@@ -830,6 +868,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.NamespaceDeclaration> Namespaces { get => throw null; }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.TypeDeclaration> Types { get => throw null; }
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.UsingDirective> Usings { get => throw null; }
+        public NamespaceDeclaration() { }
         public NamespaceDeclaration(string? name) { }
     }
 
@@ -837,6 +876,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Expression> Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public NewArrayExpression() { }
         public NewArrayExpression(Meziantou.Framework.CodeDom.TypeReference? type, params Meziantou.Framework.CodeDom.Expression[] arguments) { }
     }
 
@@ -844,6 +884,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Expression> Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public NewObjectExpression() { }
         public NewObjectExpression(Meziantou.Framework.CodeDom.TypeReference? type, params Meziantou.Framework.CodeDom.Expression[] arguments) { }
     }
 
@@ -867,6 +908,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.Modifiers Modifiers { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? ReturnType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.StatementCollection Statements { get => throw null; }
+        public OperatorDeclaration() { }
         public OperatorDeclaration(string? name) { }
     }
 
@@ -875,6 +917,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.CustomAttribute> CustomAttributes { get => throw null; }
         public Meziantou.Framework.CodeDom.Modifiers Modifiers { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.StatementCollection? Statements { get => throw null; set { } }
+        public PropertyAccessorDeclaration() { }
         public PropertyAccessorDeclaration(Meziantou.Framework.CodeDom.StatementCollection? statements) { }
         public static implicit operator Meziantou.Framework.CodeDom.PropertyAccessorDeclaration(Meziantou.Framework.CodeDom.Statement statement) => throw null;
         public static implicit operator Meziantou.Framework.CodeDom.PropertyAccessorDeclaration(Meziantou.Framework.CodeDom.StatementCollection statements) => throw null;
@@ -887,40 +930,47 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.TypeReference? PrivateImplementationType { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.PropertyAccessorDeclaration? Setter { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public PropertyDeclaration() { }
         public PropertyDeclaration(string? name, Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
     public class RecordDeclaration : Meziantou.Framework.CodeDom.ClassOrStructDeclaration
     {
         public Meziantou.Framework.CodeDom.TypeReference? BaseType { get => throw null; set { } }
+        public RecordDeclaration() { }
         public RecordDeclaration(string? name) { }
     }
 
     public class RecordStructDeclaration : Meziantou.Framework.CodeDom.ClassOrStructDeclaration
     {
+        public RecordStructDeclaration() { }
         public RecordStructDeclaration(string? name) { }
     }
 
     public class RemoveEventHandlerStatement : Meziantou.Framework.CodeDom.EventHandlerStatement
     {
+        public RemoveEventHandlerStatement() { }
         public RemoveEventHandlerStatement(Meziantou.Framework.CodeDom.Expression? leftExpression, Meziantou.Framework.CodeDom.Expression? rightExpression) { }
     }
 
     public class ReturnStatement : Meziantou.Framework.CodeDom.Statement
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public ReturnStatement() { }
         public ReturnStatement(Meziantou.Framework.CodeDom.Expression? expression) { }
     }
 
     public class SnippetExpression : Meziantou.Framework.CodeDom.Expression
     {
         public string? Expression { get => throw null; set { } }
+        public SnippetExpression() { }
         public SnippetExpression(string? expression) { }
     }
 
     public class SnippetStatement : Meziantou.Framework.CodeDom.Statement
     {
         public string? Statement { get => throw null; set { } }
+        public SnippetStatement() { }
         public SnippetStatement(string? statement) { }
     }
 
@@ -934,6 +984,7 @@ namespace Meziantou.Framework.CodeDom
 
     public class StatementCollection : Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.Statement>
     {
+        public StatementCollection() { }
         public StatementCollection(Meziantou.Framework.CodeDom.CodeObject parent) { }
         public Meziantou.Framework.CodeDom.Expression Add(Meziantou.Framework.CodeDom.Expression expression) => throw null;
         public new TCodeObject Add<TCodeObject>(TCodeObject item) where TCodeObject : Meziantou.Framework.CodeDom.Statement => throw null;
@@ -943,6 +994,7 @@ namespace Meziantou.Framework.CodeDom
 
     public class StructDeclaration : Meziantou.Framework.CodeDom.ClassOrStructDeclaration
     {
+        public StructDeclaration() { }
         public StructDeclaration(string? name) { }
     }
 
@@ -953,6 +1005,7 @@ namespace Meziantou.Framework.CodeDom
     public class ThrowStatement : Meziantou.Framework.CodeDom.Statement
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public ThrowStatement() { }
         public ThrowStatement(Meziantou.Framework.CodeDom.Expression? expression) { }
     }
 
@@ -978,6 +1031,7 @@ namespace Meziantou.Framework.CodeDom
     public class TypeOfExpression : Meziantou.Framework.CodeDom.Expression
     {
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public TypeOfExpression() { }
         public TypeOfExpression(Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -985,6 +1039,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.TypeParameterConstraintCollection Constraints { get => throw null; }
         public string? Name { get => throw null; set { } }
+        public TypeParameter() { }
         public TypeParameter(string? name) { }
     }
 
@@ -1021,6 +1076,7 @@ namespace Meziantou.Framework.CodeDom
     public class TypeReferenceExpression : Meziantou.Framework.CodeDom.Expression
     {
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public TypeReferenceExpression() { }
         public TypeReferenceExpression(Meziantou.Framework.CodeDom.TypeReference? type) { }
     }
 
@@ -1028,6 +1084,7 @@ namespace Meziantou.Framework.CodeDom
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.UnaryOperator Operator { get => throw null; set { } }
+        public UnaryExpression() { }
         public UnaryExpression(Meziantou.Framework.CodeDom.UnaryOperator op, Meziantou.Framework.CodeDom.Expression? expression) { }
         public static Meziantou.Framework.CodeDom.UnaryExpression Minus(Meziantou.Framework.CodeDom.Expression expression) => throw null;
         public static Meziantou.Framework.CodeDom.UnaryExpression Not(Meziantou.Framework.CodeDom.Expression expression) => throw null;
@@ -1053,6 +1110,7 @@ namespace Meziantou.Framework.CodeDom
     public class UsingDirective : Meziantou.Framework.CodeDom.Directive
     {
         public string? Namespace { get => throw null; set { } }
+        public UsingDirective() { }
         public UsingDirective(string? ns) { }
     }
 
@@ -1075,12 +1133,14 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.Expression? InitExpression { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
+        public VariableDeclarationStatement() { }
         public VariableDeclarationStatement(string? name, Meziantou.Framework.CodeDom.TypeReference? type, Meziantou.Framework.CodeDom.Expression? initExpression = null) { }
     }
 
     public class VariableReferenceExpression : Meziantou.Framework.CodeDom.Expression
     {
         public string? Name { get => throw null; set { } }
+        public VariableReferenceExpression() { }
         public VariableReferenceExpression(Meziantou.Framework.CodeDom.VariableDeclarationStatement variableDeclarationStatement) { }
         public VariableReferenceExpression(string name) { }
         public static implicit operator Meziantou.Framework.CodeDom.VariableReferenceExpression(Meziantou.Framework.CodeDom.VariableDeclarationStatement variableDeclarationStatement) => throw null;
@@ -1185,6 +1245,7 @@ namespace Meziantou.Framework.CodeDom
     public class XmlComment : Meziantou.Framework.CodeDom.CodeObject
     {
         public System.Xml.Linq.XElement? Element { get => throw null; set { } }
+        public XmlComment() { }
         public XmlComment(System.Xml.Linq.XElement? element) { }
     }
 
@@ -1205,6 +1266,7 @@ namespace Meziantou.Framework.CodeDom
     public class YieldReturnStatement : Meziantou.Framework.CodeDom.Statement
     {
         public Meziantou.Framework.CodeDom.Expression? Expression { get => throw null; set { } }
+        public YieldReturnStatement() { }
         public YieldReturnStatement(Meziantou.Framework.CodeDom.Expression? expression) { }
     }
 }

@@ -15,17 +15,17 @@ namespace UriFuzz;
 
 public static partial class UriFuzzTargets
 {
-    // UrlPattern matches with a backtracking regular expression and no timeout (UrlPatternComponent passes
-    // Timeout.InfiniteTimeSpan, so REGEX_DEFAULT_MATCH_TIMEOUT does not apply). k adjacent groups try about C(n + k, k) ways
-    // to split n characters, a repeated group without a prefix (":id*" in a search: "((?:[\s\S]+?)*)") tries about 2^n,
-    // and the regexp groups are user-supplied regular expressions that can backtrack exponentially, so the inputs are kept
-    // short enough for the worst case to stay fast.
+    // A regexp group is a user-supplied regular expression, which can backtrack exponentially and has no timeout
+    // (UrlPatternComponent passes Timeout.InfiniteTimeSpan, so REGEX_DEFAULT_MATCH_TIMEOUT does not apply). The regular
+    // expressions of the spec, that WebPlatform runs, backtrack a lot too: k adjacent groups try about C(n + k, k) ways to split
+    // n characters, and a repeated group without a prefix (":id*" in a search: "((?:[\s\S]+?)*)") tries about 2^n. The inputs
+    // of these patterns are kept short enough for the worst case to stay fast. UrlPattern has no limit for its own patterns.
     private const double MaxBacktrackingSteps = 1_000_000;
     private const int MaxInputLengthWhenExponential = 16;
     private const int MaxPatternInputs = 4;
 
     // Creating a pattern matches its protocol against the special schemes, and "**" is a repeated full wildcard
-    // ("((?:.*)*)"), so a protocol made of many '*' backtracks exponentially before any input is matched
+    // ("((?:.*)*)" in the spec), so a protocol made of many '*' backtracks exponentially before any input is matched
     private const int MaxRepetitionCodePoints = 16;
 
     private static readonly string[] ComponentNames = ["protocol", "username", "password", "hostname", "port", "pathname", "search", "hash"];
@@ -39,7 +39,8 @@ public static partial class UriFuzzTargets
     /// a pattern created from them has the same pattern strings and matches the same inputs. <c>IsMatch</c> agrees with
     /// <c>Match</c>, a match reports the components of the URL as the match-everything pattern does, a group is a substring
     /// of its component, and ignoring the case only adds matches. A component that decides without its regular expression
-    /// (a wildcard, a fixed text) decides as its regular expression does.
+    /// (a wildcard, a fixed text, or the parts of a pattern whose regular expression would backtrack a lot) decides as its
+    /// regular expression does, with the same groups. A pattern without regexp group takes a reasonable time to match any input.
     /// </summary>
     [FuzzTarget("uri-urlpattern")]
     [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
@@ -47,7 +48,7 @@ public static partial class UriFuzzTargets
     internal static void UrlPatternTarget(ReadOnlySpan<byte> data)
     {
         var testCase = PatternCase.Read(data);
-        if (testCase.CountRepetitionCodePoints() > MaxRepetitionCodePoints)
+        if (testCase.ContainsRegExpGroup() && testCase.CountRepetitionCodePoints() > MaxRepetitionCodePoints)
             return;
 
         var pattern = testCase.CreatePattern();
@@ -101,7 +102,7 @@ public static partial class UriFuzzTargets
 
         FuzzAssert.Equal(pattern.HasRegExpGroups, fixedPoint.HasRegExpGroups, "The pattern created from the pattern strings does not have the same regexp groups");
 
-        CheckTrivialComponents(pattern, testCase);
+        CheckComponentsWithoutRegularExpression(pattern, testCase);
 
         UrlPattern? ignoreCase = null;
         if (!testCase.IgnoreCase && !pattern.HasRegExpGroups)
@@ -110,7 +111,7 @@ public static partial class UriFuzzTargets
             FuzzAssert.True(ignoreCase is not null, "The pattern cannot be created when ignoring the case");
         }
 
-        var maxLength = GetMaxInputLength(pattern);
+        var maxLength = pattern.HasRegExpGroups ? GetMaxInputLength(pattern) : int.MaxValue;
         foreach (var input in testCase.Inputs)
         {
             if (input.GetLength(testCase.InputBaseUrl) > maxLength)
@@ -155,8 +156,8 @@ public static partial class UriFuzzTargets
     /// spec, and matches the same inputs. Both accept or reject the pattern, give the same pattern strings, and give the same
     /// matches with the same groups. The patterns that have a regexp group are excluded (they are ECMAScript regular
     /// expressions, which WebPlatform translates and UrlPattern does not), as are the hostnames whose canonicalization
-    /// depends on IDNA (the two use different IDNA implementations) or on IPv4 (UrlPattern deliberately does not rewrite the
-    /// IPv4 addresses of a pattern, see <see cref="UrlCanonicalizer.CanonicalizeHostname"/>).
+    /// depends on IPv4 (UrlPattern deliberately does not rewrite the IPv4 addresses of a pattern, see
+    /// <see cref="UrlCanonicalizer.CanonicalizeHostname"/>).
     /// </summary>
     [FuzzTarget("uri-urlpattern-webplatform")]
     [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
@@ -213,7 +214,7 @@ public static partial class UriFuzzTargets
 
             if ((result is null) != (webResult is null))
             {
-                if (input.HasSensitiveHostname(testCase.InputBaseUrl) || (result is null && input.HasProtocolWithColon()))
+                if (input.HasSensitiveHostname() || (result is null && input.HasProtocolWithColon()))
                     continue;
 
                 FuzzAssert.Fail($"Only {(result is null ? "WebPlatform" : "UrlPattern")} matches {input} with the pattern {testCase}");
@@ -222,7 +223,7 @@ public static partial class UriFuzzTargets
             if (result is null || webResult is null)
                 continue;
 
-            if (result.Hostname.Input != webResult.Hostname.Input && input.HasSensitiveHostname(testCase.InputBaseUrl))
+            if (result.Hostname.Input != webResult.Hostname.Input && input.HasSensitiveHostname())
                 continue;
 
             for (var i = 0; i < ComponentNames.Length; i++)
@@ -258,7 +259,7 @@ public static partial class UriFuzzTargets
         }
     }
 
-    private static void CheckTrivialComponents(UrlPattern pattern, PatternCase testCase)
+    private static void CheckComponentsWithoutRegularExpression(UrlPattern pattern, PatternCase testCase)
     {
         var values = new List<string>();
         for (var i = 0; i < ComponentNames.Length; i++)
@@ -278,11 +279,16 @@ public static partial class UriFuzzTargets
             }
         }
 
+        // The regular expression that a component does not use is the one that backtracks a lot
+        var maxLength = GetMaxInputLength(pattern);
         var components = pattern.GetComponents();
         for (var i = 0; i < components.Length; i++)
         {
             var component = components[i];
-            if (!component.IsTrivial)
+            if (!component.IsTrivial && !component.UsesPartListMatcher)
+                continue;
+
+            if (component.UsesPartListMatcher && testCase.CountRepetitionCodePoints() > MaxRepetitionCodePoints)
                 continue;
 
             foreach (var value in values)
@@ -290,18 +296,24 @@ public static partial class UriFuzzTargets
                 // A line feed is the only character "." does not match, and a fixed text matches neither a prefix nor another case
                 foreach (var candidate in new[] { value, value + "\n", "\n" + value, value + "x", value.Length > 0 ? value[..^1] : "", value.ToUpperInvariant() })
                 {
+                    // A part list compares the ASCII letters only, which is what a canonicalized component has
+                    if (component.UsesPartListMatcher && (candidate.Length > maxLength || !Ascii.IsValid(candidate)))
+                        continue;
+
                     var expected = component.RegularExpression.Match(candidate);
                     FuzzAssert.Equal(expected.Success, component.IsMatch(candidate), $"The {ComponentNames[i]} {FuzzAssert.Format(candidate)} does not match {FuzzAssert.Format(component.PatternString)} as its regular expression does");
                     if (expected.Success)
                     {
                         FuzzAssert.True(component.TryMatch(candidate, out var match), $"The {ComponentNames[i]} {FuzzAssert.Format(candidate)} matches {FuzzAssert.Format(component.PatternString)} without TryMatch");
-                        FuzzAssert.Equal(FormatRegexGroups(expected), match is null ? "" : FormatRegexGroups(match), $"The {ComponentNames[i]} groups of {FuzzAssert.Format(candidate)} differ from the ones of the regular expression");
+                        for (var group = 0; group < component.GroupNameList.Count; group++)
+                        {
+                            var expectedGroup = expected.Groups[group + 1];
+                            FuzzAssert.Equal(expectedGroup.Success ? expectedGroup.Value : null, match.GetGroup(group), $"The group {group.ToString(System.Globalization.CultureInfo.InvariantCulture)} of the {ComponentNames[i]} {FuzzAssert.Format(candidate)} differs from the one of the regular expression of {FuzzAssert.Format(component.PatternString)}");
+                        }
                     }
                 }
             }
         }
-
-        static string FormatRegexGroups(Match match) => string.Join(", ", match.Groups.Values.Skip(1).Select(group => group.Success ? FuzzAssert.Format(group.Value) : "unmatched"));
     }
 
     private static void CheckGroups(UrlPatternResult result)
@@ -397,10 +409,10 @@ public static partial class UriFuzzTargets
     private static string FormatGroups(IReadOnlyDictionary<string, string?> groups)
         => string.Join(", ", groups.OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => FuzzAssert.Format(group.Key) + ": " + FuzzAssert.Format(group.Value)));
 
-    // Hostnames that UrlPattern and WebPlatform may canonicalize differently on purpose: IDNA (IdnMapping and Meziantou.Framework.Unicode
-    // implement different versions of UTS #46, and IdnMapping depends on ICU), and IPv4 (UrlPattern does not rewrite the IPv4 addresses of a pattern)
+    // Hostnames that UrlPattern and WebPlatform canonicalize differently on purpose: UrlPattern does not rewrite the IPv4 addresses of a
+    // pattern. The digits can be escaped, or written with code points that IDNA maps to a digit
     private static bool IsSensitiveHostname(string? hostname)
-        => hostname is not null && (!System.Text.Ascii.IsValid(hostname) || hostname.Contains('%', StringComparison.Ordinal) || hostname.Contains("xn--", StringComparison.OrdinalIgnoreCase) || (!hostname.StartsWith('[', StringComparison.Ordinal) && hostname.Any(char.IsAsciiDigit)));
+        => hostname is not null && !hostname.StartsWith('[', StringComparison.Ordinal) && UnicodeIdna.ToUnicode(PercentEncoding.Decode(hostname), out _).Any(char.IsAsciiDigit);
 
     private static bool ContainsUnassignedCodePoint(string value)
     {
@@ -417,9 +429,6 @@ public static partial class UriFuzzTargets
     private static bool IsProtocolWithColon(string? protocol)
         => protocol is not null && (protocol.EndsWith(':', StringComparison.Ordinal) ? protocol[..^1] : protocol).Contains(':', StringComparison.Ordinal);
 
-    private static bool IsSensitiveUrl(string? url)
-        => url is not null && (!System.Text.Ascii.IsValid(url) || url.Contains('%', StringComparison.Ordinal) || url.Contains("xn--", StringComparison.OrdinalIgnoreCase));
-
     private static IEnumerable<(string Name, byte[] Data)> GetUrlPatternSeeds()
     {
         yield return ("empty", Array.Empty<byte>());
@@ -431,6 +440,14 @@ public static partial class UriFuzzTargets
         yield return ("init-base", new PatternCase { PatternInit = Init(pathname: "c/*"), PatternBaseUrl = "https://example.com/a/b", InputBaseUrl = "https://example.com/a/", Inputs = [new(null, Init(pathname: "c/d"))] }.Encode());
         yield return ("init-ipv6", new PatternCase { PatternInit = Init(hostname: @"[\:\:ab]"), Inputs = [new(null, Init(hostname: "[0:0:0:0:0:0:0:AB]")), new(null, Init(hostname: "[::ab"))] }.Encode());
         yield return ("init-dot-segments", new PatternCase { PatternInit = Init(pathname: "a/../.."), Inputs = [new(null, Init(pathname: "b\\.."))] }.Encode());
+
+        // The regular expressions of the spec take an exponential time, or a polynomial time of a high degree
+        yield return ("backtrack-hostname", Encode([0], "https://:sub+.example.com/*", "https://" + new string('a', 63) + ".example.org/x"));
+        yield return ("backtrack-prefix", Encode([0], "https://example.com/{a:x}+!", "https://example.com/" + new string('a', 1000), "https://example.com/abaac!"));
+        yield return ("backtrack-wildcards", Encode([0], "https://example.com/*a*a*a*a!", "https://example.com/" + new string('a', 1000), "https://example.com/aabaa!"));
+        yield return ("backtrack-segments", Encode([0], "https://example.com/*+!", "https://example.com/" + new string('/', 1000), "https://example.com/a/b!"));
+        yield return ("backtrack-search", Encode([0], "https://example.com/\\?{&:p}*x", "https://example.com/?" + new string('&', 1000), "https://example.com/?&a&bx"));
+        yield return ("idn", new PatternCase { PatternInit = Init(hostname: "{:x.}?caf\u00E9\u3002--\u00E9"), Inputs = [new(null, Init(hostname: "a.CAF\u00C9\uFF0E--%C3%A9")), new(null, Init(hostname: "\u05D0b"))] }.Encode());
 
         foreach (var literal in GetStringLiterals("UrlPatternTests.cs"))
         {
@@ -700,7 +717,7 @@ public static partial class UriFuzzTargets
         /// <summary>Determines whether the hostname of the pattern may be canonicalized differently by UrlPattern and WebPlatform.</summary>
         public bool HasSensitiveHostname()
         {
-            if (PatternBaseUrl is not null && (IsSensitiveUrl(PatternBaseUrl) || (UrlRecord.TryParse(PatternBaseUrl, baseUrl: null, out var baseUrl) && IsSensitiveHostname(baseUrl.Host))))
+            if (PatternBaseUrl is not null && UrlRecord.TryParse(PatternBaseUrl, baseUrl: null, out var baseUrl) && IsSensitiveHostname(baseUrl.Host))
                 return true;
 
             if (PatternInit is not null)
@@ -713,7 +730,7 @@ public static partial class UriFuzzTargets
             catch (UrlPatternException)
             {
                 // The pattern string is invalid: its hostname may be what WebPlatform accepts
-                return IsSensitiveUrl(PatternString) || PatternString!.Any(char.IsAsciiDigit);
+                return IsSensitiveHostname(PatternString);
             }
         }
 
@@ -802,7 +819,8 @@ public static partial class UriFuzzTargets
         public PatternCaseInput ToScalarValueStrings()
             => new(Url is null ? null : ToScalarValueString(Url), Init?.Select(value => value is null ? null : ToScalarValueString(value)).ToArray());
 
-        public bool HasSensitiveHostname(string? baseUrl) => IsSensitiveUrl(baseUrl) || (Url is not null ? IsSensitiveUrl(Url) : IsSensitiveHostname(Init![3]));
+        // The host of a URL is parsed as WebPlatform does it, IPv4 addresses included
+        public bool HasSensitiveHostname() => Init is not null && IsSensitiveHostname(Init[3]);
 
         // The spec reads the protocol "a:b" as the scheme "a", which UrlPattern rejects (see PatternCase.HasProtocolWithColon)
         public bool HasProtocolWithColon() => Init is not null && IsProtocolWithColon(Init[0]);

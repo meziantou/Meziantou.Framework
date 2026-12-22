@@ -18,8 +18,49 @@ internal sealed class FvarTable
     /// <summary>Gets the named instances.</summary>
     public FontInstanceRecord[] Instances { get; }
 
+    /// <summary>
+    /// Reads the axes of a face, or returns <see langword="null"/> when it does not vary: the table is malformed, declares no
+    /// axis or a version that is not known, or the outlines of the face cannot vary along its axes. The font is then
+    /// used as the static font of its default instance.
+    /// </summary>
+    /// <param name="table">The <c>fvar</c> table.</param>
+    /// <param name="gvarHeader">
+    /// The start of the <c>gvar</c> table (<see cref="GvarTable.HeaderLength"/>) of a face with TrueType outlines; ignored
+    /// when <paramref name="gvarLength"/> is <see langword="null"/>.
+    /// </param>
+    /// <param name="gvarLength">
+    /// The length of the <c>gvar</c> table of a face with TrueType outlines, or <see langword="null"/> for a face that does
+    /// not have the table: its outlines are the same in every instance, and other tables can vary.
+    /// </param>
+    /// <remarks>
+    /// A face whose <c>gvar</c> table cannot be read has no axis: its instances would have the advances and the metrics of
+    /// outlines that are not drawn.
+    /// </remarks>
+    public static FvarTable? ReadOptional(ReadOnlySpan<byte> table, ReadOnlySpan<byte> gvarHeader, long? gvarLength)
+    {
+        var fvar = ReadOptional(table);
+        return fvar is null || (gvarLength is { } length && !GvarTable.IsValidHeader(gvarHeader, length, fvar.Axes.Length)) ? null : fvar;
+    }
+
+    /// <summary>
+    /// Reads the axes the table declares, or returns <see langword="null"/> when it is malformed, declares no axis or a
+    /// version that is not known. The outlines of the face may not vary along them.
+    /// </summary>
+    public static FvarTable? ReadOptional(ReadOnlySpan<byte> table)
+    {
+        try
+        {
+            return Read(table);
+        }
+        catch (InvalidFontException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Reads the table, or returns <see langword="null"/> when it declares no axis or a version that is not known.</summary>
-    public static FvarTable? Read(ReadOnlySpan<byte> table)
+    /// <exception cref="InvalidFontException">The table is malformed.</exception>
+    private static FvarTable? Read(ReadOnlySpan<byte> table)
     {
         if (table.Length < 16 || FontBinary.UInt16(table, 0) != 1)
             return null;

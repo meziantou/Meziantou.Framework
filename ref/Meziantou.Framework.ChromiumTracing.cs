@@ -44,12 +44,10 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingCompleteEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.TimeSpanToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("dur")]
         public System.TimeSpan Duration { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("estack")]
         public System.Collections.Generic.IEnumerable<string>? EndStackTrace { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.NullableTimeSpanToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("tdur")]
         public System.TimeSpan? ThreadDuration { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -112,10 +110,8 @@ namespace Meziantou.Framework.ChromiumTracing
         public System.Collections.Generic.IEnumerable<string>? StackTrace { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("tid")]
         public int? ThreadId { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.NullableDateTimeOffsetToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("tts")]
         public System.DateTimeOffset? ThreadTimestamp { get => throw null; set { } }
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.DateTimeOffsetToTimestampJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("ts")]
         public System.DateTimeOffset Timestamp { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -130,8 +126,7 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingFlowEndEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.BindingPointJsonConverter))]
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault /* 2 */)]
         [System.Text.Json.Serialization.JsonPropertyName("bp")]
         public Meziantou.Framework.ChromiumTracing.BindingPoint BindingPoint { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -150,7 +145,6 @@ namespace Meziantou.Framework.ChromiumTracing
 
     public sealed class ChromiumTracingInstantEvent : Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent
     {
-        [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEventScopeJsonConverter))]
         [System.Text.Json.Serialization.JsonPropertyName("s")]
         public Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEventScope? Scope { get => throw null; set { } }
         [System.Text.Json.Serialization.JsonPropertyName("ph")]
@@ -239,10 +233,10 @@ namespace Meziantou.Framework.ChromiumTracing
         public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter Create(System.IO.Stream stream, bool streamOwned) => throw null;
         public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter Create(string path, System.Text.Json.Serialization.JsonSerializerContext? serializerContext) => throw null;
         public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter Create(System.IO.Stream stream, bool streamOwned, System.Text.Json.Serialization.JsonSerializerContext? serializerContext) => throw null;
-        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(System.IO.Stream stream, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest) => throw null;
-        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(string path, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest) => throw null;
-        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(System.IO.Stream stream, System.Text.Json.Serialization.JsonSerializerContext? serializerContext, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest) => throw null;
-        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(string path, System.Text.Json.Serialization.JsonSerializerContext? serializerContext, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest) => throw null;
+        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(System.IO.Stream stream, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest /* 1 */) => throw null;
+        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(string path, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest /* 1 */) => throw null;
+        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(System.IO.Stream stream, System.Text.Json.Serialization.JsonSerializerContext? serializerContext, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest /* 1 */) => throw null;
+        public static Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter CreateGzip(string path, System.Text.Json.Serialization.JsonSerializerContext? serializerContext, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Fastest /* 1 */) => throw null;
         public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling", Justification = "The options only use source-generated resolvers, so a type that is not registered fails with NotSupportedException instead of falling back to reflection")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "The json options are guarantee to contains the TypeResolver for events")]

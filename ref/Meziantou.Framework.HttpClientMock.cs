@@ -9,6 +9,7 @@ namespace Meziantou.Framework
     public sealed class HttpClientMock : System.IAsyncDisposable
     {
         public Microsoft.AspNetCore.Builder.WebApplication Application { get => throw null; }
+        public HttpClientMock() { }
         public HttpClientMock(Microsoft.Extensions.Logging.ILogger? logger) { }
         public HttpClientMock(Microsoft.Extensions.Logging.ILoggerProvider? loggerProvider) { }
         public HttpClientMock(System.Action<Microsoft.Extensions.Logging.ILoggingBuilder>? configureLogging) { }

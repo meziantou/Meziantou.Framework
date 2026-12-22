@@ -25,6 +25,9 @@ internal static class SevenZipConstants
 
     public const uint DirectoryAttribute = 0x10;
 
+    /// <summary>The Windows attribute of the links, whose content is their reparse data.</summary>
+    public const uint ReparsePointAttribute = 0x400;
+
     public const uint UnixFileTypeMask = 0xF000;
     public const uint UnixSymbolicLink = 0xA000;
     public const uint UnixDirectory = 0x4000;

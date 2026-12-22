@@ -42,12 +42,14 @@ namespace Meziantou.Framework.Fonts
         public Meziantou.Framework.Fonts.AfmVector? VVector { get => throw null; }
         public Meziantou.Framework.Fonts.AfmVector? VerticalWidth { get => throw null; }
         public Meziantou.Framework.Fonts.AfmVector? Width { get => throw null; }
+        internal AfmCharacterMetrics() { }
     }
 
     public sealed class AfmCompositeCharacter
     {
         public string Name { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.AfmCompositePart> Parts { get => throw null; }
+        internal AfmCompositeCharacter() { }
     }
 
     public readonly struct AfmCompositePart : System.IEquatable<Meziantou.Framework.Fonts.AfmCompositePart>
@@ -104,6 +106,7 @@ namespace Meziantou.Framework.Fonts
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.AfmKerningPair> VerticalKerningPairs { get => throw null; }
         public string? Weight { get => throw null; }
         public double? XHeight { get => throw null; }
+        internal AfmFontMetrics() { }
         public Meziantou.Framework.Fonts.AfmCharacterMetrics? GetCharacter(string name) => throw null;
         public Meziantou.Framework.Fonts.AfmCharacterMetrics? GetCharacterByCode(int code) => throw null;
         public Meziantou.Framework.Fonts.AfmVector GetKerning(int firstCode, int secondCode) => throw null;
@@ -209,6 +212,7 @@ namespace Meziantou.Framework.Fonts
         public double? ItalicAngle { get => throw null; }
         public double? UnderlinePosition { get => throw null; }
         public double? UnderlineThickness { get => throw null; }
+        internal AfmWritingDirection() { }
     }
 
     public readonly struct BitmapGlyph : System.IEquatable<Meziantou.Framework.Fonts.BitmapGlyph>
@@ -252,6 +256,7 @@ namespace Meziantou.Framework.Fonts
         public System.Collections.Generic.IReadOnlyList<double> FontMatrix { get => throw null; }
         public int GlyphCount { get => throw null; }
         public bool IsCidKeyed { get => throw null; }
+        internal CffFont() { }
         public void DecodeOutline(int glyphId, Meziantou.Framework.Fonts.OutlineSink sink, ref Meziantou.Framework.Fonts.GlyphBudget budget) { }
         public int GetGlyphByCid(int cid) => throw null;
         public int GetGlyphByCode(int code) => throw null;
@@ -314,6 +319,7 @@ namespace Meziantou.Framework.Fonts
         public double XMin { get => throw null; }
         public double YMax { get => throw null; }
         public double YMin { get => throw null; }
+        internal ColorGlyph() { }
         public static Meziantou.Framework.Fonts.ColorGlyph FromImage(Meziantou.Framework.Fonts.ColorImage image, double left, double top, double width, double height) => throw null;
         public static Meziantou.Framework.Fonts.ColorGlyph FromMask(Meziantou.Framework.Fonts.ColorImage mask, double left, double top, double width, double height) => throw null;
     }
@@ -459,6 +465,7 @@ namespace Meziantou.Framework.Fonts
         public Meziantou.Framework.Fonts.FontEnvironment Environment { get => throw null; }
         public Meziantou.Framework.Fonts.FontResourceLimits Limits { get => throw null; }
         public bool UseEmbeddedBitmaps { get => throw null; }
+        internal FontData() { }
         public string? GetWoffMetadata() => throw null;
         public System.ReadOnlyMemory<byte> GetWoffPrivateData() => throw null;
     }
@@ -471,6 +478,7 @@ namespace Meziantou.Framework.Fonts
 
     public abstract class FontException : System.Exception
     {
+        internal FontException() { }
     }
 
     public sealed class FontFace
@@ -540,6 +548,7 @@ namespace Meziantou.Framework.Fonts
         public int XMin { get => throw null; }
         public int YMax { get => throw null; }
         public int YMin { get => throw null; }
+        internal FontFace() { }
         public Meziantou.Framework.Fonts.ColorGlyph? BuildColorGlyph(int glyphId, int palette, Meziantou.Framework.Fonts.GlyphScratch scratch, ref Meziantou.Framework.Fonts.GlyphBudget budget) => throw null;
         public Meziantou.Framework.Fonts.ColorImage DecodeBitmap(in Meziantou.Framework.Fonts.BitmapGlyph glyph, ref Meziantou.Framework.Fonts.GlyphBudget budget) => throw null;
         public void DecodeOutline(int glyphId, Meziantou.Framework.Fonts.OutlineSink sink, Meziantou.Framework.Fonts.GlyphScratch scratch, ref Meziantou.Framework.Fonts.GlyphBudget budget) { }
@@ -584,6 +593,7 @@ namespace Meziantou.Framework.Fonts
         public const int TableShift = 2;
         public System.ReadOnlySpan<int> Coordinates { get => throw null; }
         public System.ReadOnlySpan<int> UserCoordinates { get => throw null; }
+        internal FontInstance() { }
         public static int Normalize(in Meziantou.Framework.Fonts.FontAxisRecord axis, int value) => throw null;
         public static int ToTableValue(int value) => throw null;
     }
@@ -593,6 +603,7 @@ namespace Meziantou.Framework.Fonts
         public System.ReadOnlySpan<int> Coordinates { get => throw null; }
         public int NameId { get => throw null; }
         public int PostScriptNameId { get => throw null; }
+        internal FontInstanceRecord() { }
     }
 
     public readonly struct FontLineMetrics : System.IEquatable<Meziantou.Framework.Fonts.FontLineMetrics>
@@ -635,6 +646,7 @@ namespace Meziantou.Framework.Fonts
         public Meziantou.Framework.Fonts.FontResourceLimitKind Kind { get => throw null; }
         public long Limit { get => throw null; }
         public long? Requested { get => throw null; }
+        internal FontResourceLimitException() { }
     }
 
     public enum FontResourceLimitKind
@@ -740,6 +752,7 @@ namespace Meziantou.Framework.Fonts
     {
         public Meziantou.Framework.Fonts.GlyphHinting Hinting { get => throw null; }
         public double Size { get => throw null; }
+        internal GlyphHinter() { }
         public static Meziantou.Framework.Fonts.GlyphHinter Create(Meziantou.Framework.Fonts.FontFace face, double size, Meziantou.Framework.Fonts.GlyphHinting hinting, Meziantou.Framework.Fonts.GlyphScratch scratch, Meziantou.Framework.Fonts.FontAllocator allocator) => throw null;
         public double DecodeOutline(int glyphId, Meziantou.Framework.Fonts.OutlineSink sink, Meziantou.Framework.Fonts.GlyphScratch scratch, ref Meziantou.Framework.Fonts.GlyphBudget budget) => throw null;
         public void Dispose() { }
@@ -816,6 +829,7 @@ namespace Meziantou.Framework.Fonts
 
     public sealed class InvalidFontException : Meziantou.Framework.Fonts.FontException
     {
+        internal InvalidFontException() { }
     }
 
     public static class LayoutQueries
@@ -833,6 +847,7 @@ namespace Meziantou.Framework.Fonts
     public sealed class LayoutTable
     {
         public const int NoFeature = 65535;
+        internal LayoutTable() { }
         public int FindFeature(System.ReadOnlySpan<byte> table, uint tag) => throw null;
         public int FindFeatureSubstitutions(System.ReadOnlySpan<byte> table, System.ReadOnlySpan<int> coordinates) => throw null;
         public int FindLanguageSystem(System.ReadOnlySpan<byte> table, System.ReadOnlySpan<uint> scripts, System.ReadOnlySpan<uint> languages) => throw null;
@@ -914,6 +929,7 @@ namespace Meziantou.Framework.Fonts
         public int AssemblyItalicsCorrection { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.MathGlyphPart> AssemblyParts { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.MathGlyphVariant> Variants { get => throw null; }
+        internal MathGlyphConstruction() { }
     }
 
     public readonly struct MathGlyphPart : System.IEquatable<Meziantou.Framework.Fonts.MathGlyphPart>
@@ -1061,6 +1077,7 @@ namespace Meziantou.Framework.Fonts
     {
         public static Meziantou.Framework.Fonts.SystemFontCollection Default { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.SystemFontDescriptor> Fonts { get => throw null; }
+        internal SystemFontCollection() { }
         public static Meziantou.Framework.Fonts.SystemFontCollection Create(System.Collections.Generic.IEnumerable<string> paths) => throw null;
         public Meziantou.Framework.Fonts.SystemFontDescriptor? FindByName(string name) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Fonts.SystemFontDescriptor> GetFamily(string familyName) => throw null;
@@ -1086,8 +1103,10 @@ namespace Meziantou.Framework.Fonts
         public string SubfamilyName { get => throw null; }
         public int Weight { get => throw null; }
         public int WidthClass { get => throw null; }
+        internal SystemFontDescriptor() { }
         public bool Covers(System.Text.Rune character) => throw null;
         public override string ToString() => throw null;
+        public bool TryCovers(System.Text.Rune character, out bool isCovered) => throw null;
     }
 
     public static class TextShaper
@@ -1095,7 +1114,7 @@ namespace Meziantou.Framework.Fonts
         public static void AddText(Meziantou.Framework.Fonts.GlyphBuffer buffer, System.ReadOnlySpan<char> text, int clusterOffset = 0) { }
         public static bool IsSynthesizedSpace(int codePoint) => throw null;
         public static void Shape(Meziantou.Framework.Fonts.GlyphBuffer buffer, Meziantou.Framework.Fonts.FontFace face, Meziantou.Framework.UnicodeScript script, System.ReadOnlySpan<uint> languages, bool isRightToLeft, System.ReadOnlySpan<Meziantou.Framework.Fonts.ShapingFeature> features, bool isVertical = false, Meziantou.Framework.Fonts.GlyphScratch? scratch = null, Meziantou.Framework.Fonts.ShapingCache? cache = null, bool areCharactersMirrored = false, double pointSize = 0d) { }
-        public static Meziantou.Framework.Fonts.ShapingRun[] SplitRuns(System.ReadOnlySpan<char> text, Meziantou.Framework.UnicodeBidiDirection direction = Meziantou.Framework.UnicodeBidiDirection.Auto) => throw null;
+        public static Meziantou.Framework.Fonts.ShapingRun[] SplitRuns(System.ReadOnlySpan<char> text, Meziantou.Framework.UnicodeBidiDirection direction = Meziantou.Framework.UnicodeBidiDirection.Auto /* 0 */) => throw null;
     }
 
     public sealed class TrueTypeGlyphOutlines
@@ -1107,10 +1126,12 @@ namespace Meziantou.Framework.Fonts
 
     public sealed class UnknownFontFormatException : Meziantou.Framework.Fonts.FontException
     {
+        internal UnknownFontFormatException() { }
     }
 
     public sealed class UnsupportedFontFeatureException : Meziantou.Framework.Fonts.FontException
     {
         public string Feature { get => throw null; }
+        internal UnsupportedFontFeatureException() { }
     }
 }

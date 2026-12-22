@@ -135,6 +135,7 @@ public static class QueryStringUtilities
     /// <param name="uri">The base URI.</param>
     /// <param name="queryString">A collection of name value query pairs to set.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="queryString"/> is <see langword="null"/>.</exception>
     public static string AddOrReplaceQueryString(string uri, IEnumerable<(string Name, string? Value)> queryString)
@@ -149,6 +150,7 @@ public static class QueryStringUtilities
     /// <param name="uri">The base URI.</param>
     /// <param name="queryString">A collection of name value query pairs to set.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="queryString"/> is <see langword="null"/>.</exception>
     public static string AddOrReplaceQueryString(string uri, IEnumerable<(string Name, StringValues Value)> queryString)
@@ -163,6 +165,7 @@ public static class QueryStringUtilities
     /// <param name="uri">The base URI.</param>
     /// <param name="queryString">A collection of name value query pairs to set.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="queryString"/> is <see langword="null"/>.</exception>
     public static string AddOrReplaceQueryString(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString)
@@ -178,6 +181,7 @@ public static class QueryStringUtilities
     /// <param name="name">The name of the query key.</param>
     /// <param name="value">The query value.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public static string AddOrReplaceQueryString(string uri, string name, string? value)
@@ -185,18 +189,14 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parsed = ParseQueryCore(GetQueryString(uri));
-        if (parsed is null)
-            return AddQueryString(uri, name, value);
-
-        parsed[name] = value;
-        return SetQueryString(uri, parsed);
+        return AddOrReplaceQueryStringCore(uri, [KeyValuePair.Create(name, new StringValues(value))]);
     }
 
     /// <summary>Adds or replaces the given query keys and values in the URI.</summary>
     /// <param name="uri">The base URI.</param>
     /// <param name="queryString">A collection of name value query pairs to set.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="queryString"/> is <see langword="null"/>.</exception>
     public static string AddOrReplaceQueryString(string uri, IEnumerable<KeyValuePair<string, string?>> queryString)
@@ -211,6 +211,7 @@ public static class QueryStringUtilities
     /// <param name="uri">The base URI.</param>
     /// <param name="name">The name of the query key.</param>
     /// <returns>The combined result.</returns>
+    /// <remarks>The other parameters are kept as they are written in <paramref name="uri"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public static string RemoveQueryString(string uri, string name)
@@ -224,6 +225,11 @@ public static class QueryStringUtilities
     /// <summary>Parse a query string into its component key and value parts.</summary>
     /// <param name="queryString">The raw query string value, with or without the leading '?'.</param>
     /// <returns>A collection of parsed keys and values.</returns>
+    /// <remarks>
+    /// An escape sequence that is not valid UTF-8, such as <c>%FF</c>, is kept as it is written. The collection cannot tell it from
+    /// the text <c>%FF</c>, so writing the collection back with <see cref="SetQueryString(string, IEnumerable{KeyValuePair{string, StringValues}})"/>
+    /// gives <c>%25FF</c>. <see cref="AddOrReplaceQueryString(string, string, string?)"/> and <see cref="RemoveQueryString"/> keep such parameters.
+    /// </remarks>
     public static QueryStringParameterCollection ParseQuery(string? queryString)
     {
         var result = ParseNullableQuery(queryString);
@@ -239,40 +245,42 @@ public static class QueryStringUtilities
     /// <returns>A collection of parsed keys and values, null if there are no entries.</returns>
     public static QueryStringParameterCollection? ParseNullableQuery(string? queryString)
     {
-        return ParseQueryCore(queryString);
-    }
-
-    private static QueryStringParameterCollection? ParseQueryCore(ReadOnlySpan<char> queryString)
-    {
-        if (queryString.StartsWith('?'))
+        var remaining = queryString.AsSpan();
+        if (remaining.StartsWith('?'))
         {
-            queryString = queryString[1..];
+            remaining = remaining[1..];
         }
 
         // The collection is only created when there is a parameter
         QueryStringParameterCollection? result = null;
-        while (!queryString.IsEmpty)
+        while (TryReadParameter(ref remaining, out var parameter))
         {
-            var delimiterIndex = queryString.IndexOf('&');
-            var parameter = delimiterIndex < 0 ? queryString : queryString[..delimiterIndex];
-            queryString = delimiterIndex < 0 ? [] : queryString[(delimiterIndex + 1)..];
-            if (parameter.IsEmpty)
-                continue;
-
             result ??= new QueryStringParameterCollection();
             var equalIndex = parameter.IndexOf('=');
-            if (equalIndex < 0)
-            {
-                result.Append(DecodeComponent(parameter), "");
-            }
-            else
-            {
-                result.Append(DecodeComponent(parameter[..equalIndex].TrimStart()), DecodeComponent(parameter[(equalIndex + 1)..]));
-            }
+            result.Append(DecodeName(parameter, equalIndex), equalIndex < 0 ? "" : DecodeComponent(parameter[(equalIndex + 1)..]));
         }
 
         return result;
     }
+
+    /// <summary>Reads the next parameter that is not empty, as it is written in the query string.</summary>
+    private static bool TryReadParameter(ref ReadOnlySpan<char> queryString, out ReadOnlySpan<char> parameter)
+    {
+        while (!queryString.IsEmpty)
+        {
+            var delimiterIndex = queryString.IndexOf('&');
+            parameter = delimiterIndex < 0 ? queryString : queryString[..delimiterIndex];
+            queryString = delimiterIndex < 0 ? [] : queryString[(delimiterIndex + 1)..];
+            if (!parameter.IsEmpty)
+                return true;
+        }
+
+        parameter = default;
+        return false;
+    }
+
+    private static string DecodeName(ReadOnlySpan<char> parameter, int equalIndex)
+        => DecodeComponent(equalIndex < 0 ? parameter : parameter[..equalIndex].TrimStart());
 
     private static string AddOrReplaceQueryStringCore(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString)
     {
@@ -283,16 +291,49 @@ public static class QueryStringUtilities
             supplied.Append(name, values);
         }
 
-        var parsed = ParseQueryCore(GetQueryString(uri));
-        if (parsed is null)
+        var query = GetQueryString(uri);
+        if (query.Trim('&').IsEmpty)
             return AddQueryString(uri, supplied);
 
-        foreach (var (name, values) in supplied)
+        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
+        try
         {
-            parsed[name] = values;
-        }
+            StartUri(ref sb, uri, keepQuery: false, out var hasQuery, out var anchorIndex);
 
-        return SetQueryString(uri, parsed);
+            // The parameters that do not change are copied as they are written: decoding a parameter and encoding it again would
+            // change the ones that are not valid UTF-8
+            HashSet<string>? replacedNames = null;
+            while (TryReadParameter(ref query, out var parameter))
+            {
+                var name = DecodeName(parameter, parameter.IndexOf('='));
+                if (!supplied.Contains(name))
+                {
+                    sb.Append(hasQuery ? '&' : '?');
+                    sb.Append(parameter);
+                    hasQuery = true;
+                }
+                else if ((replacedNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name))
+                {
+                    // The supplied values take the place of the first occurrence of the name
+                    AppendParameters(ref sb, name, supplied[name], ref hasQuery);
+                }
+            }
+
+            foreach (var (name, values) in supplied)
+            {
+                if (replacedNames?.Contains(name) is not true)
+                {
+                    AppendParameters(ref sb, name, values, ref hasQuery);
+                }
+            }
+
+            return FinishUri(ref sb, uri, anchorIndex);
+        }
+        finally
+        {
+            // A null name can throw before the buffer is returned to the pool
+            sb.Dispose();
+        }
     }
 
     private static string DecodeComponent(ReadOnlySpan<char> value)
@@ -337,13 +378,7 @@ public static class QueryStringUtilities
             StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
             foreach (var (name, values) in queryString)
             {
-                foreach (var value in values)
-                {
-                    if (value is not null)
-                    {
-                        AppendParameter(ref sb, name, value, ref hasQuery);
-                    }
-                }
+                AppendParameters(ref sb, name, values, ref hasQuery);
             }
 
             return FinishUri(ref sb, uri, anchorIndex);
@@ -370,6 +405,17 @@ public static class QueryStringUtilities
     {
         sb.Append(uri.AsSpan(anchorIndex));
         return sb.ToString();
+    }
+
+    private static void AppendParameters(ref ValueStringBuilder sb, string name, StringValues values, ref bool hasQuery)
+    {
+        foreach (var value in values)
+        {
+            if (value is not null)
+            {
+                AppendParameter(ref sb, name, value, ref hasQuery);
+            }
+        }
     }
 
     private static void AppendParameter(ref ValueStringBuilder sb, string name, string value, ref bool hasQuery)

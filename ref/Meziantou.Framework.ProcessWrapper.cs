@@ -9,6 +9,7 @@ namespace Meziantou.Framework
 {
     public sealed class BufferedProcessInstance : Meziantou.Framework.ProcessInstance
     {
+        internal BufferedProcessInstance() { }
         public new System.Runtime.CompilerServices.ConfiguredTaskAwaitable<Meziantou.Framework.BufferedProcessResult> ConfigureAwait(System.Threading.Tasks.ConfigureAwaitOptions options) => throw null;
         public new System.Runtime.CompilerServices.ConfiguredTaskAwaitable<Meziantou.Framework.BufferedProcessResult> ConfigureAwait(bool continueOnCapturedContext) => throw null;
         public new System.Runtime.CompilerServices.TaskAwaiter<Meziantou.Framework.BufferedProcessResult> GetAwaiter() => throw null;
@@ -17,6 +18,7 @@ namespace Meziantou.Framework
     public sealed class BufferedProcessResult : Meziantou.Framework.ProcessResult
     {
         public Meziantou.Framework.ProcessOutputCollection Output { get => throw null; }
+        internal BufferedProcessResult() { }
     }
 
     public sealed class FakeProcess : Meziantou.Framework.IProcessHandle, System.IDisposable
@@ -28,6 +30,7 @@ namespace Meziantou.Framework
         System.IO.Stream Meziantou.Framework.IProcessHandle.InputStream { get => throw null; }
         System.IO.Stream Meziantou.Framework.IProcessHandle.OutputStream { get => throw null; }
         Microsoft.Win32.SafeHandles.SafeProcessHandle? Meziantou.Framework.IProcessHandle.SafeProcessHandle { get => throw null; }
+        internal FakeProcess() { }
         public void Complete(int? exitCode = null) { }
         public static Meziantou.Framework.FakeProcess Create(int exitCode) => throw null;
         public static Meziantou.Framework.FakeProcess Create(int exitCode, System.IO.Stream outputStream, System.IO.Stream errorStream) => throw null;
@@ -80,6 +83,7 @@ namespace Meziantou.Framework
 
     public abstract class InputSource
     {
+        internal InputSource() { }
         public static Meziantou.Framework.InputSource FromBytes(System.ReadOnlyMemory<byte> bytes) => throw null;
         public static Meziantou.Framework.InputSource FromFile(string path) => throw null;
         public static Meziantou.Framework.InputSource FromProcessPipe(Meziantou.Framework.ProcessPipe processPipe) => throw null;
@@ -97,6 +101,7 @@ namespace Meziantou.Framework
 
     public abstract class OutputTarget
     {
+        internal OutputTarget() { }
         public virtual void NotifyProcessCompleted() { }
         public static Meziantou.Framework.OutputTarget ToBytesDelegate(System.Action<byte[]> handler) => throw null;
         public static Meziantou.Framework.OutputTarget ToProcessOutputCollection(Meziantou.Framework.ProcessOutputCollection collection) => throw null;
@@ -116,6 +121,7 @@ namespace Meziantou.Framework
     public sealed class ProcessExecutionException : System.Exception
     {
         public Meziantou.Framework.ProcessExitCode ExitCode { get => throw null; }
+        public ProcessExecutionException() { }
         public ProcessExecutionException(Meziantou.Framework.ProcessExitCode exitCode) { }
         public ProcessExecutionException(string message) { }
         public ProcessExecutionException(Meziantou.Framework.ProcessExitCode exitCode, string message) { }
@@ -142,6 +148,7 @@ namespace Meziantou.Framework
     {
         public int ProcessId { get => throw null; }
         public System.DateTimeOffset StartDate { get => throw null; }
+        internal ProcessInstance() { }
         public System.Runtime.CompilerServices.ConfiguredTaskAwaitable<Meziantou.Framework.ProcessResult> ConfigureAwait(System.Threading.Tasks.ConfigureAwaitOptions options) => throw null;
         public System.Runtime.CompilerServices.ConfiguredTaskAwaitable<Meziantou.Framework.ProcessResult> ConfigureAwait(bool continueOnCapturedContext) => throw null;
         public System.Runtime.CompilerServices.TaskAwaiter<Meziantou.Framework.ProcessResult> GetAwaiter() => throw null;
@@ -175,6 +182,7 @@ namespace Meziantou.Framework
         public string Text { get => throw null; }
         public System.DateTime TimestampUtc { get => throw null; }
         public Meziantou.Framework.ProcessOutputType Type { get => throw null; }
+        internal ProcessOutput() { }
         public void Deconstruct(out Meziantou.Framework.ProcessOutputType type, out string text) => throw null;
         public void Deconstruct(out Meziantou.Framework.ProcessOutputType type, out string text, out System.DateTime timestampUtc) => throw null;
         public override string ToString() => throw null;
@@ -206,6 +214,7 @@ namespace Meziantou.Framework
 
     public sealed class ProcessPipeline
     {
+        internal ProcessPipeline() { }
         public System.Threading.Tasks.Task<Meziantou.Framework.ProcessResult> ExecuteAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.BufferedProcessResult> ExecuteBufferedAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.ProcessPipeline operator |(Meziantou.Framework.ProcessPipeline left, Meziantou.Framework.ProcessWrapper right) => throw null;
@@ -218,6 +227,7 @@ namespace Meziantou.Framework
         public System.DateTimeOffset ExitDate { get => throw null; }
         public int ProcessId { get => throw null; }
         public System.DateTimeOffset StartDate { get => throw null; }
+        internal ProcessResult() { }
         public override string ToString() => throw null;
     }
 
@@ -233,6 +243,7 @@ namespace Meziantou.Framework
     {
         public static Meziantou.Framework.ProcessLogVerbosity DefaultLogVerbosity { get => throw null; set { } }
         public static Meziantou.Framework.IProcessFactory DefaultProcessFactory { get => throw null; set { } }
+        internal ProcessWrapper() { }
         public Meziantou.Framework.ProcessWrapper AddErrorStream(params System.ReadOnlySpan<Meziantou.Framework.OutputTarget> targets) => throw null;
         public static System.IDisposable AddInterceptor(Meziantou.Framework.IProcessStartInfoInterceptor interceptor) => throw null;
         public static System.IDisposable AddInterceptor(Meziantou.Framework.IProcessWrapperInterceptor interceptor) => throw null;
@@ -300,6 +311,7 @@ namespace Meziantou.Framework
     public sealed class SystemProcessFactory : Meziantou.Framework.IProcessFactory
     {
         public static Meziantou.Framework.SystemProcessFactory Instance { get => throw null; }
+        internal SystemProcessFactory() { }
         public Meziantou.Framework.IProcessHandle Create(System.Diagnostics.ProcessStartInfo startInfo) => throw null;
     }
 }

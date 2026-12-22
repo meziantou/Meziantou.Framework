@@ -12,7 +12,6 @@ namespace Meziantou.Framework.Temporal
         Critical = 3,
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.Duration>))]
     public readonly struct Duration : System.IEquatable<Meziantou.Framework.Temporal.Duration>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.Duration>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.Duration>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Duration>
     {
         public long Days { get => throw null; }
@@ -40,6 +39,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.Duration Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.Duration Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.Duration Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.Duration System.IParsable<Meziantou.Framework.Temporal.Duration>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.Duration System.ISpanParsable<Meziantou.Framework.Temporal.Duration>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.Duration System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Duration>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.Duration Round(Meziantou.Framework.Temporal.DurationRoundingOptions options) => throw null;
         public Meziantou.Framework.Temporal.Duration Round(Meziantou.Framework.Temporal.TemporalUnit smallestUnit) => throw null;
         public Meziantou.Framework.Temporal.Duration Subtract(Meziantou.Framework.Temporal.Duration other) => throw null;
@@ -55,6 +57,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.Duration result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.Duration result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.Duration result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.Duration>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Duration result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.Duration>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Duration result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Duration>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Duration result) => throw null;
         public Meziantou.Framework.Temporal.Duration With(long? years = null, long? months = null, long? weeks = null, long? days = null, long? hours = null, long? minutes = null, long? seconds = null, long? milliseconds = null, long? microseconds = null, long? nanoseconds = null) => throw null;
         public static Meziantou.Framework.Temporal.Duration operator +(Meziantou.Framework.Temporal.Duration left, Meziantou.Framework.Temporal.Duration right) => throw null;
         public static bool operator ==(Meziantou.Framework.Temporal.Duration left, Meziantou.Framework.Temporal.Duration right) => throw null;
@@ -97,7 +102,6 @@ namespace Meziantou.Framework.Temporal
         public static bool operator !=(Meziantou.Framework.Temporal.DurationRoundingOptions? left, Meziantou.Framework.Temporal.DurationRoundingOptions? right) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.Instant>))]
     public readonly struct Instant : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.Instant>, System.IEquatable<Meziantou.Framework.Temporal.Instant>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.Instant>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.Instant>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Instant>
     {
         public long EpochMilliseconds { get => throw null; }
@@ -119,6 +123,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.Instant Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.Instant Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.Instant Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.Instant System.IParsable<Meziantou.Framework.Temporal.Instant>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.Instant System.ISpanParsable<Meziantou.Framework.Temporal.Instant>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.Instant System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Instant>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.Instant Round(Meziantou.Framework.Temporal.TemporalRoundingOptions options) => throw null;
         public Meziantou.Framework.Temporal.Instant Round(Meziantou.Framework.Temporal.TemporalUnit smallestUnit) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.Instant other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
@@ -135,6 +142,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.Instant result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.Instant result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.Instant result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.Instant>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Instant result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.Instant>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Instant result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.Instant>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.Instant result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.Instant other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public static Meziantou.Framework.Temporal.Instant operator +(Meziantou.Framework.Temporal.Instant instant, Meziantou.Framework.Temporal.Duration duration) => throw null;
         public static bool operator ==(Meziantou.Framework.Temporal.Instant left, Meziantou.Framework.Temporal.Instant right) => throw null;
@@ -152,7 +162,6 @@ namespace Meziantou.Framework.Temporal
         Never = 1,
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.PlainDate>))]
     public readonly struct PlainDate : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.PlainDate>, System.IEquatable<Meziantou.Framework.Temporal.PlainDate>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.PlainDate>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.PlainDate>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDate>
     {
         public Meziantou.Framework.Temporal.TemporalCalendar Calendar { get => throw null; }
@@ -188,6 +197,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainDate Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.PlainDate Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.PlainDate Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.PlainDate System.IParsable<Meziantou.Framework.Temporal.PlainDate>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainDate System.ISpanParsable<Meziantou.Framework.Temporal.PlainDate>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainDate System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDate>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.PlainDate other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainDate Subtract(Meziantou.Framework.Temporal.Duration duration, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public System.DateOnly ToDateOnly() => throw null;
@@ -205,6 +217,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.PlainDate>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.PlainDate>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDate>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDate result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.PlainDate other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainDate With(int? year = null, int? month = null, string? monthCode = null, int? day = null, string? era = null, int? eraYear = null, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public Meziantou.Framework.Temporal.PlainDate WithCalendar(Meziantou.Framework.Temporal.TemporalCalendar calendar) => throw null;
@@ -218,7 +233,6 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainDate operator -(Meziantou.Framework.Temporal.PlainDate date, Meziantou.Framework.Temporal.Duration duration) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.PlainDateTime>))]
     public readonly struct PlainDateTime : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.PlainDateTime>, System.IEquatable<Meziantou.Framework.Temporal.PlainDateTime>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.PlainDateTime>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.PlainDateTime>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDateTime>
     {
         public Meziantou.Framework.Temporal.TemporalCalendar Calendar { get => throw null; }
@@ -258,6 +272,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainDateTime Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.PlainDateTime Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.PlainDateTime Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.PlainDateTime System.IParsable<Meziantou.Framework.Temporal.PlainDateTime>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainDateTime System.ISpanParsable<Meziantou.Framework.Temporal.PlainDateTime>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainDateTime System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDateTime>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.PlainDateTime Round(Meziantou.Framework.Temporal.TemporalRoundingOptions options) => throw null;
         public Meziantou.Framework.Temporal.PlainDateTime Round(Meziantou.Framework.Temporal.TemporalUnit smallestUnit) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.PlainDateTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
@@ -276,6 +293,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.PlainDateTime>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.PlainDateTime>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainDateTime>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainDateTime result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.PlainDateTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainDateTime With(int? year = null, int? month = null, string? monthCode = null, int? day = null, int? hour = null, int? minute = null, int? second = null, int? millisecond = null, int? microsecond = null, int? nanosecond = null, string? era = null, int? eraYear = null, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public Meziantou.Framework.Temporal.PlainDateTime WithCalendar(Meziantou.Framework.Temporal.TemporalCalendar calendar) => throw null;
@@ -290,7 +310,6 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainDateTime operator -(Meziantou.Framework.Temporal.PlainDateTime dateTime, Meziantou.Framework.Temporal.Duration duration) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.PlainMonthDay>))]
     public readonly struct PlainMonthDay : System.IEquatable<Meziantou.Framework.Temporal.PlainMonthDay>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.PlainMonthDay>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>
     {
         public Meziantou.Framework.Temporal.TemporalCalendar Calendar { get => throw null; }
@@ -305,6 +324,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainMonthDay Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.PlainMonthDay Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.PlainMonthDay Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.PlainMonthDay System.IParsable<Meziantou.Framework.Temporal.PlainMonthDay>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainMonthDay System.ISpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainMonthDay System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.PlainDate ToPlainDate(int year) => throw null;
         public override string ToString() => throw null;
         public string ToString(Meziantou.Framework.Temporal.TemporalFormatOptions? options) => throw null;
@@ -316,12 +338,14 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.PlainMonthDay>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainMonthDay>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainMonthDay result) => throw null;
         public Meziantou.Framework.Temporal.PlainMonthDay With(string? monthCode = null, int? day = null, int? month = null, int? year = null, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public static bool operator ==(Meziantou.Framework.Temporal.PlainMonthDay left, Meziantou.Framework.Temporal.PlainMonthDay right) => throw null;
         public static bool operator !=(Meziantou.Framework.Temporal.PlainMonthDay left, Meziantou.Framework.Temporal.PlainMonthDay right) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.PlainTime>))]
     public readonly struct PlainTime : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.PlainTime>, System.IEquatable<Meziantou.Framework.Temporal.PlainTime>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.PlainTime>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.PlainTime>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainTime>
     {
         public int Hour { get => throw null; }
@@ -344,6 +368,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainTime Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.PlainTime Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.PlainTime Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.PlainTime System.IParsable<Meziantou.Framework.Temporal.PlainTime>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainTime System.ISpanParsable<Meziantou.Framework.Temporal.PlainTime>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainTime System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainTime>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.PlainTime Round(Meziantou.Framework.Temporal.TemporalRoundingOptions options) => throw null;
         public Meziantou.Framework.Temporal.PlainTime Round(Meziantou.Framework.Temporal.TemporalUnit smallestUnit) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.PlainTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
@@ -360,6 +387,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.PlainTime>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.PlainTime>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainTime>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainTime result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.PlainTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainTime With(int? hour = null, int? minute = null, int? second = null, int? millisecond = null, int? microsecond = null, int? nanosecond = null, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public static Meziantou.Framework.Temporal.PlainTime operator +(Meziantou.Framework.Temporal.PlainTime time, Meziantou.Framework.Temporal.Duration duration) => throw null;
@@ -372,7 +402,6 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainTime operator -(Meziantou.Framework.Temporal.PlainTime time, Meziantou.Framework.Temporal.Duration duration) => throw null;
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.PlainYearMonth>))]
     public readonly struct PlainYearMonth : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.PlainYearMonth>, System.IEquatable<Meziantou.Framework.Temporal.PlainYearMonth>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.PlainYearMonth>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>
     {
         public Meziantou.Framework.Temporal.TemporalCalendar Calendar { get => throw null; }
@@ -398,6 +427,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.PlainYearMonth Parse(System.ReadOnlySpan<byte> utf8Text) => throw null;
         public static Meziantou.Framework.Temporal.PlainYearMonth Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.PlainYearMonth Parse(string s) => throw null;
+        static Meziantou.Framework.Temporal.PlainYearMonth System.IParsable<Meziantou.Framework.Temporal.PlainYearMonth>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainYearMonth System.ISpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.PlainYearMonth System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.PlainYearMonth other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainYearMonth Subtract(Meziantou.Framework.Temporal.Duration duration, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public Meziantou.Framework.Temporal.PlainDate ToPlainDate(int day) => throw null;
@@ -411,6 +443,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<byte> utf8Text, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.PlainYearMonth>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.PlainYearMonth>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.PlainYearMonth result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.PlainYearMonth other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.PlainYearMonth With(int? year = null, int? month = null, string? monthCode = null, string? era = null, int? eraYear = null, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public static Meziantou.Framework.Temporal.PlainYearMonth operator +(Meziantou.Framework.Temporal.PlainYearMonth yearMonth, Meziantou.Framework.Temporal.Duration duration) => throw null;
@@ -443,6 +478,7 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.TemporalCalendar Japanese { get => throw null; }
         public static Meziantou.Framework.Temporal.TemporalCalendar Persian { get => throw null; }
         public static Meziantou.Framework.Temporal.TemporalCalendar Roc { get => throw null; }
+        internal TemporalCalendar() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Temporal.TemporalCalendar? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Temporal.TemporalCalendar FromId(string id) => throw null;
@@ -563,6 +599,7 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.TemporalTimeZone Local { get => throw null; }
         public string PrimaryId { get => throw null; }
         public static Meziantou.Framework.Temporal.TemporalTimeZone Utc { get => throw null; }
+        internal TemporalTimeZone() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Temporal.TemporalTimeZone? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public static Meziantou.Framework.Temporal.TemporalTimeZone FromId(string id) => throw null;
@@ -608,7 +645,6 @@ namespace Meziantou.Framework.Temporal
         Critical = 2,
     }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.Temporal.TemporalJsonConverter<Meziantou.Framework.Temporal.ZonedDateTime>))]
     public readonly struct ZonedDateTime : System.IComparable, System.IComparable<Meziantou.Framework.Temporal.ZonedDateTime>, System.IEquatable<Meziantou.Framework.Temporal.ZonedDateTime>, System.IFormattable, System.IParsable<Meziantou.Framework.Temporal.ZonedDateTime>, System.ISpanFormattable, System.ISpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>
     {
         public Meziantou.Framework.Temporal.TemporalCalendar Calendar { get => throw null; }
@@ -655,6 +691,9 @@ namespace Meziantou.Framework.Temporal
         public static Meziantou.Framework.Temporal.ZonedDateTime Parse(System.ReadOnlySpan<char> s) => throw null;
         public static Meziantou.Framework.Temporal.ZonedDateTime Parse(string s) => throw null;
         public static Meziantou.Framework.Temporal.ZonedDateTime Parse(string s, Meziantou.Framework.Temporal.TemporalParseOptions options) => throw null;
+        static Meziantou.Framework.Temporal.ZonedDateTime System.IParsable<Meziantou.Framework.Temporal.ZonedDateTime>.Parse(string s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.ZonedDateTime System.ISpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) => throw null;
+        static Meziantou.Framework.Temporal.ZonedDateTime System.IUtf8SpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) => throw null;
         public Meziantou.Framework.Temporal.ZonedDateTime Round(Meziantou.Framework.Temporal.TemporalRoundingOptions options) => throw null;
         public Meziantou.Framework.Temporal.ZonedDateTime Round(Meziantou.Framework.Temporal.TemporalUnit smallestUnit) => throw null;
         public Meziantou.Framework.Temporal.Duration Since(Meziantou.Framework.Temporal.ZonedDateTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
@@ -676,6 +715,9 @@ namespace Meziantou.Framework.Temporal
         public static bool TryParse(System.ReadOnlySpan<char> s, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, Meziantou.Framework.Temporal.TemporalParseOptions options, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.Temporal.ZonedDateTime>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
+        static bool System.ISpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
+        static bool System.IUtf8SpanParsable<Meziantou.Framework.Temporal.ZonedDateTime>.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Meziantou.Framework.Temporal.ZonedDateTime result) => throw null;
         public Meziantou.Framework.Temporal.Duration Until(Meziantou.Framework.Temporal.ZonedDateTime other, Meziantou.Framework.Temporal.TemporalDifferenceOptions? options = null) => throw null;
         public Meziantou.Framework.Temporal.ZonedDateTime With(int? year = null, int? month = null, string? monthCode = null, int? day = null, int? hour = null, int? minute = null, int? second = null, int? millisecond = null, int? microsecond = null, int? nanosecond = null, string? era = null, int? eraYear = null, System.TimeSpan? offset = null, Meziantou.Framework.Temporal.TemporalDisambiguation disambiguation = Meziantou.Framework.Temporal.TemporalDisambiguation.Compatible, Meziantou.Framework.Temporal.TemporalOffsetOption offsetOption = Meziantou.Framework.Temporal.TemporalOffsetOption.Prefer, Meziantou.Framework.Temporal.TemporalOverflow overflow = Meziantou.Framework.Temporal.TemporalOverflow.Constrain) => throw null;
         public Meziantou.Framework.Temporal.ZonedDateTime WithCalendar(Meziantou.Framework.Temporal.TemporalCalendar calendar) => throw null;

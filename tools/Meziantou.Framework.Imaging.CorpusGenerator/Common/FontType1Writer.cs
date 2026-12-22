@@ -72,13 +72,16 @@ internal sealed class FontType1Writer
     /// <summary>Gets or sets the number of random bytes before each charstring; -1 for charstrings that are not encrypted.</summary>
     public int LenIV { get; set; } = 4;
 
-    /// <summary>Gets the subroutines, as their plain charstrings.</summary>
-    public List<byte[]> Subroutines { get; } = [];
+    /// <summary>Gets the subroutines, as their plain charstrings; <see langword="null"/> for a subroutine that the array has and that is not defined.</summary>
+    public List<byte[]?> Subroutines { get; } = [];
+
+    /// <summary>Gets or sets the subroutines of a second array, which follows the first one as in the hybrid fonts.</summary>
+    public List<byte[]?>? HighResolutionSubroutines { get; set; }
 
     /// <summary>Gets the glyphs and their plain charstrings.</summary>
     public List<(string Name, byte[] Charstring)> CharStrings { get; } = [];
 
-    /// <summary>Assembles a charstring: integers are numbers, strings are operators.</summary>
+    /// <summary>Assembles a charstring: integers are numbers, strings are operators, arrays are the bytes of an operator that has no name.</summary>
     public static byte[] Charstring(params object[] tokens)
     {
         var result = new List<byte>();
@@ -111,8 +114,12 @@ internal sealed class FontType1Writer
                     result.AddRange(Operators[name].Select(b => (byte)b));
                     break;
 
+                case byte[] bytes:
+                    result.AddRange(bytes);
+                    break;
+
                 default:
-                    throw new ArgumentException("A token is an integer or an operator name", nameof(tokens));
+                    throw new ArgumentException("A token is an integer, an operator name or bytes", nameof(tokens));
             }
         }
 
@@ -200,6 +207,11 @@ internal sealed class FontType1Writer
         return [.. result];
     }
 
+    /// <summary>Writes a file without segments whose encrypted part is binary.</summary>
+    /// <param name="firstByte">The first byte of the encrypted part.</param>
+    public byte[] WriteBinaryPfa(byte firstByte)
+        => [.. System.Text.Encoding.Latin1.GetBytes(GetClearText()), .. Encrypt(GetPrivateText(), 55665, firstByte), .. System.Text.Encoding.Latin1.GetBytes(GetTrailer())];
+
     private string GetClearText()
     {
         var builder = new StringBuilder();
@@ -268,16 +280,12 @@ internal sealed class FontType1Writer
         }
 
         Text("/OtherSubrs [ {} {} {} { systemdict /internaldict known not {pop 3} { 1183615869 systemdict /internaldict get exec dup /startlock known {/startlock get exec} {dup /strtlck known {/strtlck get exec} {pop 3} ifelse} ifelse} ifelse } executeonly ] noaccess def\n");
-        Text(string.Create(CultureInfo.InvariantCulture, $"/Subrs {Subroutines.Count} array\n"));
-        for (var i = 0; i < Subroutines.Count; i++)
+        AddSubroutines(Subroutines);
+        if (HighResolutionSubroutines is not null)
         {
-            var data = EncryptCharstring(Subroutines[i]);
-            Text(string.Create(CultureInfo.InvariantCulture, $"dup {i} {data.Length} RD "));
-            result.AddRange(data);
-            Text(" NP\n");
+            AddSubroutines(HighResolutionSubroutines);
         }
 
-        Text("ND\n");
         Text(string.Create(CultureInfo.InvariantCulture, $"2 index /CharStrings {CharStrings.Count} dict dup begin\n"));
         foreach (var (name, charstring) in CharStrings)
         {
@@ -289,6 +297,23 @@ internal sealed class FontType1Writer
 
         Text("end\nend\nreadonly put\nnoaccess put\ndup /FontName get exch definefont pop\nmark currentfile closefile\n");
         return [.. result];
+
+        void AddSubroutines(List<byte[]?> subroutines)
+        {
+            Text(string.Create(CultureInfo.InvariantCulture, $"/Subrs {subroutines.Count} array\n"));
+            for (var i = 0; i < subroutines.Count; i++)
+            {
+                if (subroutines[i] is not { } subroutine)
+                    continue;
+
+                var data = EncryptCharstring(subroutine);
+                Text(string.Create(CultureInfo.InvariantCulture, $"dup {i} {data.Length} RD "));
+                result.AddRange(data);
+                Text(" NP\n");
+            }
+
+            Text("ND\n");
+        }
     }
 
     private static string GetTrailer()
@@ -304,10 +329,10 @@ internal sealed class FontType1Writer
 
     private byte[] EncryptCharstring(byte[] charstring) => LenIV < 0 ? charstring : Encrypt([.. new byte[LenIV], .. charstring], 4330, addRandomBytes: false);
 
-    /// <summary>Encrypts with the cipher of chapter 7; four bytes come first when the plain text has no random bytes of its own.</summary>
-    private static byte[] Encrypt(byte[] plain, int key, bool addRandomBytes = true)
+    /// <summary>Encrypts with the cipher of chapter 7; four bytes come first when the plain text has no random bytes of its own, the first one encrypted as <paramref name="firstByte"/>.</summary>
+    private static byte[] Encrypt(byte[] plain, int key, byte firstByte = 0xB4, bool addRandomBytes = true)
     {
-        byte[] input = addRandomBytes ? [0x6D, 0x65, 0x7A, 0x69, .. plain] : plain;
+        byte[] input = addRandomBytes ? [(byte)(firstByte ^ (key >> 8)), 0x65, 0x7A, 0x69, .. plain] : plain;
         var result = new byte[input.Length];
         var r = key;
         for (var i = 0; i < input.Length; i++)

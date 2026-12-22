@@ -39,13 +39,18 @@ internal sealed class SystemFontCoverageCache
         }
     }
 
-    public SystemFontCoverage Get(SystemFontDescriptor descriptor)
+    /// <summary>Gets the characters of a face, or <see langword="null"/> when its file cannot be read now.</summary>
+    public SystemFontCoverage? Get(SystemFontDescriptor descriptor)
     {
         if (descriptor.Coverage is { } coverage)
             return coverage;
 
         // Reading the file is done outside the lock: two threads may read the same face, and the first one is kept.
+        // A file that cannot be read may be readable later: it is read again when it is asked for.
         coverage = SystemFontScanner.ReadCoverage(descriptor.FilePath, descriptor.FaceIndex);
+        if (coverage is null)
+            return null;
+
         Interlocked.Increment(ref _readCount);
         lock (_lock)
         {

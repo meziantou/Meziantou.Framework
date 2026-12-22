@@ -15,7 +15,6 @@ internal static class RobotsPath
 {
     public const ushort Wildcard = 0xFFFF;
     private const ushort EncodedFlag = 0x100;
-    private const ushort EitherFlag = 0x200;
 
     /// <summary>The largest number of UTF-8 octets that are converted using buffers on the stack.</summary>
     public const int StackallocThreshold = 256;
@@ -77,12 +76,25 @@ internal static class RobotsPath
         }
     }
 
-    public static bool TokenEquals(ushort patternToken, ushort pathToken)
+    /// <summary>
+    /// Gets the tokens that match the query of a path, where <c>/</c> and <c>?</c> are the same as their encoded form.
+    /// </summary>
+    /// <returns><paramref name="pattern"/> when its tokens are the same in the query.</returns>
+    public static ushort[] ToQueryPattern(ushort[] pattern)
     {
-        if ((pathToken & EitherFlag) != 0)
-            return (patternToken & ~EncodedFlag) == (pathToken & ~EitherFlag);
+        const ushort EncodedSlash = '/' | EncodedFlag;
+        const ushort EncodedQuestionMark = '?' | EncodedFlag;
+        if (!pattern.AsSpan().ContainsAny(EncodedSlash, EncodedQuestionMark))
+            return pattern;
 
-        return patternToken == pathToken;
+        var result = new ushort[pattern.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var token = pattern[i];
+            result[i] = token is EncodedSlash or EncodedQuestionMark ? (ushort)(token & ~EncodedFlag) : token;
+        }
+
+        return result;
     }
 
     private static ushort[] Normalize(ReadOnlySpan<char> text, bool isPattern)
@@ -138,7 +150,7 @@ internal static class RobotsPath
                 if (inQuery)
                 {
                     if ((token & ~EncodedFlag) is '/' or '?')
-                        token = (ushort)((token & ~EncodedFlag) | EitherFlag);
+                        token = (ushort)(token & ~EncodedFlag);
                 }
                 else if (token == '?')
                 {

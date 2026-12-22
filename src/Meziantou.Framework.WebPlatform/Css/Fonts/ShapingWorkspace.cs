@@ -113,12 +113,26 @@ internal sealed class ShapingWorkspace : IDisposable
             var glyph = info[i].Glyph = face.MapCodePoint(info[i].CodePoint);
             if (isVertical)
             {
-                positions[i].YAdvance = -face.GetAdvanceHeight(glyph);
+                positions[i].YAdvance = -GetAdvance(face, glyph, isVertical);
             }
             else
             {
-                positions[i].XAdvance = face.GetAdvanceWidth(glyph);
+                positions[i].XAdvance = GetAdvance(face, glyph, isVertical);
             }
+        }
+    }
+
+    /// <summary>The advance of a glyph: a glyph whose variations are malformed has the advance of the default instance.</summary>
+    private static int GetAdvance(SharedFontFace face, int glyph, bool isVertical)
+    {
+        try
+        {
+            return isVertical ? face.GetAdvanceHeight(glyph) : face.GetAdvanceWidth(glyph);
+        }
+        catch (FontException)
+        {
+            var defaultFace = face.WithCoordinates([]);
+            return isVertical ? defaultFace.GetAdvanceHeight(glyph) : defaultFace.GetAdvanceWidth(glyph);
         }
     }
 

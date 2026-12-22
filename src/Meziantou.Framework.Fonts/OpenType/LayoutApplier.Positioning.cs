@@ -192,7 +192,11 @@ internal sealed partial class LayoutApplier
                     if (coverage >= FontBinary.UInt16(data, subtable + 8))
                         return false;
 
-                    var set = subtable + FontBinary.UInt16(data, subtable + 10 + (coverage * 2));
+                    var setOffset = FontBinary.UInt16(data, subtable + 10 + (coverage * 2));
+                    if (setOffset == 0)
+                        return false;
+
+                    var set = subtable + setOffset;
                     parent = set;
                     var recordLength = 2 + length1 + length2;
                     var low = 0;
@@ -228,8 +232,8 @@ internal sealed partial class LayoutApplier
             // A value for each class of first glyph and each class of second glyph.
             case 2:
                 {
-                    var class1 = LayoutCommon.GetClass(data, subtable + FontBinary.UInt16(data, subtable + 8), info[index].Glyph);
-                    var class2 = LayoutCommon.GetClass(data, subtable + FontBinary.UInt16(data, subtable + 10), info[second].Glyph);
+                    var class1 = GetClassAt(data, subtable, FontBinary.UInt16(data, subtable + 8), info[index].Glyph);
+                    var class2 = GetClassAt(data, subtable, FontBinary.UInt16(data, subtable + 10), info[second].Glyph);
                     var class2Count = FontBinary.UInt16(data, subtable + 14);
                     if (class1 >= FontBinary.UInt16(data, subtable + 12) || class2 >= class2Count)
                         return false;
@@ -247,7 +251,7 @@ internal sealed partial class LayoutApplier
         var movesSecond = ApplyValue(data, parent, record + length1, format2, ref _buffer.Positions[second]);
         if (movesFirst || movesSecond)
         {
-            _buffer.MarkUnsafeToBreak(index, second + 1);
+            MarkUnsafeToBreak(index, second + 1);
         }
 
         // The second glyph is the first one of the next pair, unless the lookup moved it.
@@ -289,7 +293,7 @@ internal sealed partial class LayoutApplier
 
         ReadAnchor(data, subtable + entry, out var entryX, out var entryY);
         ReadAnchor(data, subtable + exit, out var exitX, out var exitY);
-        _buffer.MarkUnsafeToBreak(previous, index + 1);
+        MarkUnsafeToBreak(previous, index + 1);
         var positions = _buffer.Positions;
         ref var first = ref positions[previous];
         ref var second = ref positions[index];
@@ -390,19 +394,19 @@ internal sealed partial class LayoutApplier
         // The base is the nearest glyph before the mark that is not a mark. Of the glyphs one glyph was replaced by,
         // the first one carries the marks: the others are passed over, unless the font makes one of them a base of
         // the mark (a letter a substitution put a spacing glyph before).
-        var baseCoverage = subtable + FontBinary.UInt16(data, subtable + 4);
+        var baseCoverage = FontBinary.UInt16(data, subtable + 4);
         var target = PreviousBase(index);
         if (target < 0)
             return false;
 
-        var baseIndex = LayoutCommon.GetCoverage(data, baseCoverage, info[target].Glyph);
+        var baseIndex = GetCoverageAt(data, subtable, baseCoverage, info[target].Glyph);
         while (baseIndex < 0 && (info[target].Props & GlyphInfo.Multiplied) != 0 && GetSequenceRank(info[target]) > 0 && !IsFirstOfItsSequence(target))
         {
             target = PreviousGlyphOfSequence(target);
             if (target < 0)
                 return false;
 
-            baseIndex = LayoutCommon.GetCoverage(data, baseCoverage, info[target].Glyph);
+            baseIndex = GetCoverageAt(data, subtable, baseCoverage, info[target].Glyph);
         }
 
         if (baseIndex < 0)
@@ -410,11 +414,12 @@ internal sealed partial class LayoutApplier
 
         // The base array: for each base, one anchor per class of mark.
         var classCount = FontBinary.UInt16(data, subtable + 6);
-        var bases = subtable + FontBinary.UInt16(data, subtable + 10);
-        if (baseIndex >= FontBinary.UInt16(data, bases))
+        var basesOffset = FontBinary.UInt16(data, subtable + 10);
+        var bases = subtable + basesOffset;
+        if (basesOffset == 0 || baseIndex >= FontBinary.UInt16(data, bases))
             return false;
 
-        return Attach(subtable + FontBinary.UInt16(data, subtable + 8), mark, classCount, bases, bases + 2 + (baseIndex * classCount * 2), target, ref index);
+        return Attach(subtable, mark, classCount, bases, bases + 2 + (baseIndex * classCount * 2), target, ref index);
     }
 
     /// <summary>
@@ -569,14 +574,16 @@ internal sealed partial class LayoutApplier
                 return false;
         }
 
-        var ligatureIndex = LayoutCommon.GetCoverage(data, subtable + FontBinary.UInt16(data, subtable + 4), info[target].Glyph);
-        var ligatures = subtable + FontBinary.UInt16(data, subtable + 10);
-        if (ligatureIndex < 0 || ligatureIndex >= FontBinary.UInt16(data, ligatures))
+        var ligatureIndex = GetCoverageAt(data, subtable, FontBinary.UInt16(data, subtable + 4), info[target].Glyph);
+        var ligaturesOffset = FontBinary.UInt16(data, subtable + 10);
+        var ligatures = subtable + ligaturesOffset;
+        if (ligatureIndex < 0 || ligaturesOffset == 0 || ligatureIndex >= FontBinary.UInt16(data, ligatures))
             return false;
 
         // The ligature: one row of anchors per component.
-        var ligature = ligatures + FontBinary.UInt16(data, ligatures + 2 + (ligatureIndex * 2));
-        var componentCount = FontBinary.UInt16(data, ligature);
+        var ligatureOffset = FontBinary.UInt16(data, ligatures + 2 + (ligatureIndex * 2));
+        var ligature = ligatures + ligatureOffset;
+        var componentCount = ligatureOffset == 0 ? 0 : FontBinary.UInt16(data, ligature);
         if (componentCount == 0)
             return false;
 
@@ -591,7 +598,7 @@ internal sealed partial class LayoutApplier
         }
 
         var classCount = FontBinary.UInt16(data, subtable + 6);
-        return Attach(subtable + FontBinary.UInt16(data, subtable + 8), mark, classCount, ligature, ligature + 2 + (component * classCount * 2), target, ref index);
+        return Attach(subtable, mark, classCount, ligature, ligature + 2 + (component * classCount * 2), target, ref index);
     }
 
     /// <summary>Type 6: a mark is placed on an anchor of the mark that precedes it.</summary>
@@ -617,27 +624,30 @@ internal sealed partial class LayoutApplier
         if (!sameComponent)
             return false;
 
-        var targetIndex = LayoutCommon.GetCoverage(data, subtable + FontBinary.UInt16(data, subtable + 4), first.Glyph);
+        var targetIndex = GetCoverageAt(data, subtable, FontBinary.UInt16(data, subtable + 4), first.Glyph);
         var classCount = FontBinary.UInt16(data, subtable + 6);
-        var marks = subtable + FontBinary.UInt16(data, subtable + 10);
-        if (targetIndex < 0 || targetIndex >= FontBinary.UInt16(data, marks))
+        var marksOffset = FontBinary.UInt16(data, subtable + 10);
+        var marks = subtable + marksOffset;
+        if (targetIndex < 0 || marksOffset == 0 || targetIndex >= FontBinary.UInt16(data, marks))
             return false;
 
-        return Attach(subtable + FontBinary.UInt16(data, subtable + 8), mark, classCount, marks, marks + 2 + (targetIndex * classCount * 2), target, ref index);
+        return Attach(subtable, mark, classCount, marks, marks + 2 + (targetIndex * classCount * 2), target, ref index);
     }
 
     /// <summary>Places a mark so that its anchor is on an anchor of another glyph.</summary>
-    /// <param name="markArray">The mark array: for each mark, its class and its anchor.</param>
+    /// <param name="subtable">The subtable, whose fifth field is the offset of the mark array: for each mark, its class and its anchor.</param>
     /// <param name="markIndex">The coverage index of the mark.</param>
     /// <param name="classCount">The number of classes of marks.</param>
     /// <param name="anchorBase">The table the anchor offsets of the other glyph are from.</param>
     /// <param name="anchors">The row of anchor offsets of the other glyph, one per class.</param>
     /// <param name="target">The glyph the mark is attached to.</param>
     /// <param name="index">The mark; the glyph after it when it is attached.</param>
-    private bool Attach(int markArray, int markIndex, int classCount, int anchorBase, int anchors, int target, ref int index)
+    private bool Attach(int subtable, int markIndex, int classCount, int anchorBase, int anchors, int target, ref int index)
     {
         var data = _data.Span;
-        if (markIndex >= FontBinary.UInt16(data, markArray))
+        var markArrayOffset = FontBinary.UInt16(data, subtable + 8);
+        var markArray = subtable + markArrayOffset;
+        if (markArrayOffset == 0 || markIndex >= FontBinary.UInt16(data, markArray))
             return false;
 
         var markClass = FontBinary.UInt16(data, markArray + 2 + (markIndex * 4));
@@ -649,7 +659,14 @@ internal sealed partial class LayoutApplier
         if (anchor == 0)
             return false;
 
-        ReadAnchor(data, markArray + FontBinary.UInt16(data, markArray + 4 + (markIndex * 4)), out var markX, out var markY);
+        // A mark without anchor is placed by its origin, as in the reference shaper.
+        var (markX, markY) = (0, 0);
+        var markAnchor = FontBinary.UInt16(data, markArray + 4 + (markIndex * 4));
+        if (markAnchor != 0)
+        {
+            ReadAnchor(data, markArray + markAnchor, out markX, out markY);
+        }
+
         ReadAnchor(data, anchorBase + anchor, out var targetX, out var targetY);
 
         // Horizontally, the offset is from the origin of the other glyph: the advances between the two glyphs are

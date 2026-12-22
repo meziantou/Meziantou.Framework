@@ -17,7 +17,7 @@ internal sealed class PrefixedStream : ReadOnlyStreamBase
         _leaveOpen = leaveOpen;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         if (_offset < _prefixLength)
         {
@@ -30,7 +30,7 @@ internal sealed class PrefixedStream : ReadOnlyStreamBase
         return _inner.Read(buffer);
     }
 
-    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         if (_offset < _prefixLength)
         {

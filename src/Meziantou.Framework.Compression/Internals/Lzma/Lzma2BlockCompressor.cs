@@ -18,8 +18,8 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     private readonly long _blockSize;
     private readonly int _checkType;
     private readonly Action<Lzma2Block> _writeBlock;
+    private readonly Func<Stream, Stream>? _createFilter;
     private readonly int _maxWorkers;
-    private readonly bool _useMatchFinderThread;
     private readonly int _minMatchFinderThreadLength;
     private readonly Lock _lock = new();
     private readonly AutoResetEvent? _completed;
@@ -32,6 +32,12 @@ internal sealed class Lzma2BlockCompressor : IDisposable
 
     /// <summary>The encoders no worker uses: their tables are reused. Protected by the lock.</summary>
     private readonly Stack<Lzma2ChunkEncoder> _encoders = new();
+
+    /// <summary>As <see cref="_encoders"/>, for the encoders that find the matches on another thread. Protected by the lock.</summary>
+    private readonly Stack<Lzma2ChunkEncoder> _matchFinderThreadEncoders = new();
+
+    /// <summary>The number of threads that can find the matches of a block, and that no block uses. Protected by the lock.</summary>
+    private int _availableMatchFinderThreads;
     private readonly List<Task> _workers = [];
     private int _activeWorkers;
 
@@ -44,6 +50,9 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     private volatile bool _canceled;
 
     private Lzma2Block? _current;
+
+    /// <summary>Whether a block was submitted since the last time that no block was ready to be returned.</summary>
+    private bool _hasSubmittedBlock;
     private ExceptionDispatchInfo? _exception;
     private bool _disposed;
 
@@ -54,7 +63,8 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     /// <param name="writeBlock">Receives each compressed block, in order, on the calling thread.</param>
     /// <param name="minMatchFinderThreadLength">The minimum length of the blocks whose matches are found on another thread.</param>
     /// <param name="memoryLimit">The approximate number of bytes to use with several threads, or <see langword="null"/> for half of the memory available to the process. At least 1 block is compressed, whatever the limit.</param>
-    public Lzma2BlockCompressor(LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int checkType, Action<Lzma2Block> writeBlock, int minMatchFinderThreadLength = DefaultMinMatchFinderThreadLength, long? memoryLimit = null)
+    /// <param name="createFilter">Creates the stream that filters the data of a block, writes it to its argument, and leaves it open, or <see langword="null"/>. The check is the one of the data before the filter.</param>
+    public Lzma2BlockCompressor(LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int checkType, Action<Lzma2Block> writeBlock, int minMatchFinderThreadLength = DefaultMinMatchFinderThreadLength, long? memoryLimit = null, Func<Stream, Stream>? createFilter = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(blockSize);
         settings.Validate();
@@ -62,53 +72,91 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         _blockSize = blockSize;
         _checkType = checkType;
         _writeBlock = writeBlock;
+        _createFilter = createFilter;
         _minMatchFinderThreadLength = minMatchFinderThreadLength;
 
         var threads = maxDegreeOfParallelism is -1 ? Environment.ProcessorCount : maxDegreeOfParallelism;
         if (threads > 1 && !OperatingSystem.IsBrowser() && !OperatingSystem.IsWasi())
         {
-            // As 7-Zip, the binary trees use 2 threads per block
-            _useMatchFinderThread = blockSize >= minMatchFinderThreadLength && settings is { MatchFinder: LzmaMatchFinderKind.BinaryTree4, Mode: LzmaEncoderMode.Normal };
-            (_maxWorkers, _maxCompletedOutputLength) = GetLimits(settings, blockSize, _useMatchFinderThread ? threads / 2 : threads, _useMatchFinderThread, memoryLimit ?? (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2));
+            // As 7-Zip, the binary trees use 2 threads per block. When the number of threads is odd, a block has a single thread
+            var useMatchFinderThread = blockSize >= minMatchFinderThreadLength && settings is { MatchFinder: LzmaMatchFinderKind.BinaryTree4, Mode: LzmaEncoderMode.Normal };
+            (_maxWorkers, _maxCompletedOutputLength) = GetLimits(settings, blockSize, useMatchFinderThread ? (threads / 2) + (threads % 2) : threads, useMatchFinderThread, memoryLimit ?? (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2), hasFilter: createFilter is not null);
+            _availableMatchFinderThreads = useMatchFinderThread ? threads - _maxWorkers : 0;
             _completed = new AutoResetEvent(initialState: false);
         }
     }
+
+    /// <summary>Gets the maximum number of blocks compressed at the same time.</summary>
+    internal int MaxWorkers => _maxWorkers;
 
     /// <summary>
     /// Limits the number of blocks compressed at the same time to the ones that fit in <paramref name="memoryLimit"/>, but at
     /// least 1. The compressed blocks that wait for a previous one use the rest of the memory.
     /// </summary>
-    internal static (int MaxWorkers, long MaxCompletedOutputLength) GetLimits(LzmaEncoderSettings settings, long blockSize, int maxWorkers, bool useMatchFinderThread, long memoryLimit)
+    internal static (int MaxWorkers, long MaxCompletedOutputLength) GetLimits(LzmaEncoderSettings settings, long blockSize, int maxWorkers, bool useMatchFinderThread, long memoryLimit, bool hasFilter = false)
     {
-        var dictionarySize = (int)Math.Min(settings.DictionarySize, blockSize);
-
-        // The input and the output of the block: the output is as large as the input when the data does not compress
-        var memoryPerWorker = (2 * blockSize) + LzmaMatchFinder.GetMemoryUsage(settings.MatchFinder, dictionarySize) + (useMatchFinderThread ? LzmaMatchFinder.GetBufferMemoryUsage(dictionarySize) : 0);
+        // The input, the filtered input and the output of the block: the output is as large as the input when the data does not compress
+        var memoryPerWorker = ((hasFilter ? 3 : 2) * blockSize) + Lzma2ChunkEncoder.GetMemoryUsage(settings, blockSize, useMatchFinderThread);
 
         // Another block is filled while the workers compress theirs
         var workers = (int)Math.Clamp((memoryLimit - blockSize) / memoryPerWorker, 1, maxWorkers);
         return (workers, Math.Max(0, memoryLimit - blockSize - (workers * memoryPerWorker)));
     }
 
+    /// <summary>Compresses data, and returns the blocks that are ready.</summary>
     public void Write(ReadOnlySpan<byte> data)
+    {
+        while (WritePart(data, out var consumed))
+        {
+            data = data[consumed..];
+        }
+    }
+
+    /// <summary>
+    /// Returns a block that is ready or, when there is none, appends data to the current block. It waits for a block when a
+    /// worker cannot start the next one, so the caller writes the block it returns to its destination before the next call.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <param name="consumed">The number of bytes appended: the caller gives the others to the next call.</param>
+    /// <returns><see langword="false"/> when there is nothing more to do.</returns>
+    public bool WritePart(ReadOnlySpan<byte> data, out int consumed)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _exception?.Throw();
-        while (!data.IsEmpty)
+        consumed = 0;
+        if (_hasSubmittedBlock)
         {
-            _current ??= new Lzma2Block();
-            var count = (int)Math.Min(data.Length, _blockSize - _current.Input.Length);
-            _current.Input.Write(data[..count]);
-            data = data[count..];
-            if (_current.Input.Length == _blockSize)
-            {
-                Submit(isLast: false);
-            }
+            if (WriteNextBlock(waitForAll: false))
+                return true;
+
+            _hasSubmittedBlock = false;
         }
+
+        if (data.IsEmpty)
+            return false;
+
+        _current ??= new Lzma2Block();
+        consumed = (int)Math.Min(data.Length, _blockSize - _current.Input.Length);
+        _current.Input.Write(data[..consumed]);
+        if (_current.Input.Length == _blockSize)
+        {
+            Submit(isLast: false);
+        }
+
+        return true;
     }
 
     /// <summary>Ends the current block, and returns all the blocks.</summary>
     public void Flush()
+    {
+        while (FlushPart())
+        {
+        }
+    }
+
+    /// <summary>Ends the current block, then waits for the next block and returns it.</summary>
+    /// <returns><see langword="false"/> when all the blocks are returned.</returns>
+    public bool FlushPart()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _exception?.Throw();
@@ -117,13 +165,14 @@ internal sealed class Lzma2BlockCompressor : IDisposable
             Submit(isLast: true);
         }
 
-        WriteCompletedBlocks(waitForAll: true);
+        return WriteNextBlock(waitForAll: true);
     }
 
     private void Submit(bool isLast)
     {
         var block = _current!;
         _current = null;
+        _hasSubmittedBlock = true;
         block.UncompressedLength = block.Input.Length;
         _pending.Enqueue(block);
         lock (_lock)
@@ -151,8 +200,6 @@ internal sealed class Lzma2BlockCompressor : IDisposable
                 }
             }
         }
-
-        WriteCompletedBlocks(waitForAll: false);
     }
 
     private void RunWorker()
@@ -178,16 +225,20 @@ internal sealed class Lzma2BlockCompressor : IDisposable
     private void Compress(Lzma2Block block)
     {
         Lzma2ChunkEncoder? encoder = null;
+        var useMatchFinderThread = false;
         try
         {
             lock (_lock)
             {
-                _encoders.TryPop(out encoder);
+                if (_availableMatchFinderThreads > 0 && block.Input.Length >= _minMatchFinderThreadLength)
+                {
+                    _availableMatchFinderThreads--;
+                    useMatchFinderThread = true;
+                }
+
+                (useMatchFinderThread ? _matchFinderThreadEncoders : _encoders).TryPop(out encoder);
             }
 
-            encoder ??= new Lzma2ChunkEncoder(block.Output, _settings);
-            encoder.Output = block.Output;
-            encoder.EncodeBlock(block.Input, _useMatchFinderThread && block.Input.Length >= _minMatchFinderThreadLength, () => _canceled);
             if (_checkType != 0)
             {
                 using var check = new XzFormat.Check(_checkType);
@@ -200,6 +251,14 @@ internal sealed class Lzma2BlockCompressor : IDisposable
                 check.GetValueAndReset(block.Check);
             }
 
+            if (_createFilter is not null)
+            {
+                FilterInput(block);
+            }
+
+            encoder ??= new Lzma2ChunkEncoder(block.Output, _settings);
+            encoder.Output = block.Output;
+            encoder.EncodeBlock(block.Input, useMatchFinderThread, () => _canceled);
             block.Input.Clear();
         }
         catch (Exception ex)
@@ -211,7 +270,12 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         {
             if (encoder is not null)
             {
-                _encoders.Push(encoder);
+                (useMatchFinderThread ? _matchFinderThreadEncoders : _encoders).Push(encoder);
+            }
+
+            if (useMatchFinderThread)
+            {
+                _availableMatchFinderThreads++;
             }
 
             block.IsCompleted = true;
@@ -220,13 +284,30 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         }
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The block disposes its input")]
+    private void FilterInput(Lzma2Block block)
+    {
+        var filtered = new SegmentedBuffer();
+        using (var filter = _createFilter!(filtered))
+        {
+            for (var i = 0; i < block.Input.SegmentCount; i++)
+            {
+                filter.Write(block.Input.GetSegment(i));
+            }
+        }
+
+        block.Input.Dispose();
+        block.Input = filtered;
+    }
+
     /// <summary>
-    /// Returns the first blocks that are compressed, and waits until all of them are returned, or until a worker can start the
-    /// next block. The compressed blocks that follow a slower one are kept in memory, up to a few blocks per worker and to the
-    /// memory limit.
+    /// Returns the first block if it is compressed. Otherwise, waits for it when all the blocks must be returned, or when no
+    /// worker can start the next block. The compressed blocks that follow a slower one are kept in memory, up to a few blocks
+    /// per worker and to the memory limit.
     /// </summary>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "WriteBlock disposes the blocks")]
-    private void WriteCompletedBlocks(bool waitForAll)
+    /// <returns><see langword="false"/> when no block is returned.</returns>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "WriteBlock disposes the block")]
+    private bool WriteNextBlock(bool waitForAll)
     {
         while (_pending.TryPeek(out var block))
         {
@@ -247,16 +328,16 @@ internal sealed class Lzma2BlockCompressor : IDisposable
                 }
 
                 WriteBlock(block);
+                return true;
             }
-            else if (canReturn)
-            {
-                return;
-            }
-            else
-            {
-                _completed!.WaitOne();
-            }
+
+            if (canReturn)
+                return false;
+
+            _completed!.WaitOne();
         }
+
+        return false;
     }
 
     private void WriteBlock(Lzma2Block block)
@@ -298,6 +379,11 @@ internal sealed class Lzma2BlockCompressor : IDisposable
         }
 
         foreach (var encoder in _encoders)
+        {
+            encoder.Dispose();
+        }
+
+        foreach (var encoder in _matchFinderThreadEncoders)
         {
             encoder.Dispose();
         }

@@ -12,6 +12,10 @@ namespace Meziantou.Framework.Fonts;
 /// an accent, found by their codes in the standard encoding that a CID-keyed font does not have, is written with the
 /// outlines of both.
 /// </summary>
+/// <remarks>
+/// The charstrings are limited by <see cref="FontResourceLimits.MaxFontBytes"/>, as the ones of a font can overlap. What
+/// the glyphs cost to decode is charged to the budget of the whole font (<see cref="GlyfInstanceWriter.CreateFontBudget"/>).
+/// </remarks>
 internal static class CffSubsetWriter
 {
     private const int Escape = CffDictReader.Escape;
@@ -20,6 +24,7 @@ internal static class CffSubsetWriter
     private const int CharStringsOperator = 17;
     private const int PrivateOperator = 18;
     private const int SubrsOperator = 19;
+    private const int FontMatrixOperator = Escape + 7;
     private const int RosOperator = Escape + 30;
     private const int CidCountOperator = Escape + 34;
     private const int FdArrayOperator = Escape + 36;
@@ -28,18 +33,19 @@ internal static class CffSubsetWriter
     // The first identifier of the strings of a font: the 391 standard strings come before (Appendix A)
     private const int FirstCustomString = 391;
 
-    // The operators of the Top DICT whose operand is a string identifier or a position, and the identifiers of the
-    // original font: they are not copied (table 9)
-    private static readonly HashSet<int> NotCopiedTopOperators =
+    // The operators of the Top DICT and of the font DICTs whose operand is a string identifier or a position, and the
+    // identifiers of the original font: they are not copied (table 9)
+    private static readonly HashSet<int> NotCopiedOperators =
     [
         0, 1, 2, 3, 4, 13, 14, CharsetOperator, EncodingOperator, CharStringsOperator, PrivateOperator,
         Escape + 0, Escape + 20, Escape + 21, Escape + 22, RosOperator, CidCountOperator, Escape + 35, FdArrayOperator, FdSelectOperator, Escape + 38,
     ];
 
-    // The charstring of a glyph that is not kept: endchar
-    private static readonly byte[] EndChar = [14];
+    // The number of font DICTs a selector of format 0 or 3 can select
+    private const int MaxFontDicts = 256;
 
-    public static byte[] Write(ReadOnlySpan<byte> table, SortedSet<int> glyphs, string fontName, FontEnvironment environment)
+    /// <exception cref="FontResourceLimitException">The charstrings exceed <see cref="FontResourceLimits.MaxFontBytes"/>, or the glyphs exceed the complexity limit of the font.</exception>
+    public static byte[] Write(FontFace face, ReadOnlySpan<byte> table, SortedSet<int> glyphs, string fontName)
     {
         var headerSize = FontBinary.UInt8(table, 2);
         var names = CffIndex.Read(table, headerSize);
@@ -63,21 +69,29 @@ internal static class CffSubsetWriter
         {
             var fdArray = CffIndex.Read(table, ToOffset(GetOperand(topEntries, FdArrayOperator, 0)));
 
+            var fdSelectStart = ToOffset(GetOperand(topEntries, FdSelectOperator, 0));
+            fdSelect = ReadFdSelect(table, fdSelectStart, glyphCount, fdArray.Count);
+
+            // The font DICTs that no glyph can select are not copied: a table can declare one per byte
+            var fontCount = fdSelect[0] == 4 ? fdArray.Count : Math.Min(fdArray.Count, MaxFontDicts);
+
             // Font DICTs may share a private DICT and its subroutines, which are read and copied for each one: the
             // copies are not larger than the table
-            var budget = table.Length + (64L * fdArray.Count);
-            for (var i = 0; i < fdArray.Count; i++)
+            var budget = table.Length + (64L * fontCount);
+            for (var i = 0; i < fontCount; i++)
             {
                 var fontEntries = ReadDict(fdArray.Get(table, i));
                 fonts.Add(ReadPrivate(table, fontEntries, ref budget));
             }
-
-            fdSelect = ReadFdSelect(table, ToOffset(GetOperand(topEntries, FdSelectOperator, 0)), glyphCount, fdArray.Count);
         }
         else
         {
             var budget = table.Length + 64L;
-            fonts.Add(ReadPrivate(table, topEntries, ref budget));
+
+            // The Top DICT has the entries of the font: the font DICT only has the private DICT. Its matrix would
+            // otherwise be applied twice.
+            var (_, privateEntries, subroutines) = ReadPrivate(table, topEntries, ref budget);
+            fonts.Add(([], privateEntries, subroutines));
 
             // Format 3 with one range: every glyph uses the font DICT 0
             fdSelect = new byte[8];
@@ -86,6 +100,28 @@ internal static class CffSubsetWriter
             BinaryPrimitives.WriteUInt16BigEndian(fdSelect.AsSpan(3), 0);
             fdSelect[5] = 0;
             BinaryPrimitives.WriteUInt16BigEndian(fdSelect.AsSpan(6), (ushort)glyphCount);
+        }
+
+        // The units of the outlines are the ones of the font: without a matrix, a CFF table on its own has 1000 units per em
+        // (table 9), whatever the 'head' table says. As in the original font, the matrix of a font DICT is multiplied by
+        // the one of the Top DICT, and the one of the units goes where the font has none.
+        if (face.UnitsPerEm != 1000 && !topEntries.Exists(IsFontMatrix))
+        {
+            (int Operator, double[] Operands) unitsMatrix = (FontMatrixOperator, [1d / face.UnitsPerEm, 0, 0, 1d / face.UnitsPerEm, 0, 0]);
+            if (fonts.Exists(f => f.FontEntries.Exists(IsFontMatrix)))
+            {
+                foreach (var (fontEntries, _, _) in fonts)
+                {
+                    if (!fontEntries.Exists(IsFontMatrix))
+                    {
+                        fontEntries.Add(unitsMatrix);
+                    }
+                }
+            }
+            else
+            {
+                topEntries.Add(unitsMatrix);
+            }
         }
 
         // charset: glyph i has the CID i (format 2, one range from CID 1)
@@ -97,30 +133,15 @@ internal static class CffSubsetWriter
             BinaryPrimitives.WriteUInt16BigEndian(charset.AsSpan(3), (ushort)(glyphCount - 2));
         }
 
-        // A font with glyph names can make a glyph of a base character and an accent found by their codes in the standard
-        // encoding, which the CID-keyed subset does not have: these glyphs are written with the outlines of both
-        var font = isCidKeyed ? null : TryLoadFont(table);
-        using var charStringWriter = new FontByteWriter(environment.CreateAllocator("FontSubsetter"));
-        var charStringItems = new byte[glyphCount][];
-
-        // The glyph 0 and the kept glyphs, in order; the others share one endchar charstring, which is only read
-        Array.Fill(charStringItems, EndChar);
+        using var charStringIndex = new Cff2InstanceWriter.CharStringIndex(glyphCount);
         if (glyphCount > 0)
         {
-            charStringItems[0] = WriteCharString(table, charStrings, font, 0, environment.Limits, charStringWriter);
-            if (glyphCount > 1)
-            {
-                foreach (var glyph in glyphs.GetViewBetween(1, glyphCount - 1))
-                {
-                    charStringItems[glyph] = WriteCharString(table, charStrings, font, glyph, environment.Limits, charStringWriter);
-                }
-            }
+            WriteCharStrings(face, table, charStrings, isCidKeyed ? null : TryLoadFont(table), glyphs, charStringIndex);
         }
 
         var nameIndex = WriteIndex([System.Text.Encoding.ASCII.GetBytes(fontName)]);
         var stringIndex = WriteIndex([System.Text.Encoding.ASCII.GetBytes("Adobe"), System.Text.Encoding.ASCII.GetBytes("Identity")]);
         var globalSubroutinesBytes = table[globalSubroutinesStart..globalSubroutines.End].ToArray();
-        var charStringsIndex = WriteIndex(charStringItems);
 
         // The private DICTs, each followed by its local subroutines: the offset of the subroutines is relative to the
         // start of the private DICT
@@ -139,10 +160,9 @@ internal static class CffSubsetWriter
             privates.Add([.. dict, .. subroutines]);
         }
 
-
         // Every position is written on five bytes: the lengths do not change when the positions are known
         var topWithoutOffsets = new List<(int Operator, double[] Operands)> { (RosOperator, [FirstCustomString, FirstCustomString + 1, 0]) };
-        topWithoutOffsets.AddRange(topEntries.Where(e => !NotCopiedTopOperators.Contains(e.Operator)));
+        topWithoutOffsets.AddRange(topEntries.Where(e => !NotCopiedOperators.Contains(e.Operator)));
         topWithoutOffsets.Add((CidCountOperator, [glyphCount]));
 
         byte[] BuildTopDict(int charsetOffset, int fdSelectOffset, int charStringsOffset, int fdArrayOffset)
@@ -167,7 +187,7 @@ internal static class CffSubsetWriter
             for (var i = 0; i < fonts.Count; i++)
             {
                 var dict = new List<byte>();
-                WriteEntries(dict, fonts[i].FontEntries.Where(e => e.Operator is not (PrivateOperator or Escape + 38)));
+                WriteEntries(dict, fonts[i].FontEntries.Where(e => !NotCopiedOperators.Contains(e.Operator)));
                 WriteFixedInteger(dict, privates[i].Length - fonts[i].Subroutines.Length);
                 WriteFixedInteger(dict, privateOffset);
                 WriteOperator(dict, PrivateOperator);
@@ -183,33 +203,72 @@ internal static class CffSubsetWriter
         var charsetOffset = HeaderLength + nameIndex.Length + topDictIndexLength + stringIndex.Length + globalSubroutinesBytes.Length;
         var fdSelectOffset = charsetOffset + charset.Length;
         var charStringsOffset = fdSelectOffset + fdSelect.Length;
-        var fdArrayOffset = charStringsOffset + charStringsIndex.Length;
+        var fdArrayOffset = charStringsOffset + charStringIndex.IndexLength;
         var fdArrayLength = BuildFdArray(0).Length;
         var fdArrayIndex = BuildFdArray(fdArrayOffset + fdArrayLength);
         var topDictIndex = WriteIndex([BuildTopDict(charsetOffset, fdSelectOffset, charStringsOffset, fdArrayOffset)]);
 
-        var output = new List<byte>(fdArrayOffset + fdArrayLength + privates.Sum(p => p.Length));
-        output.AddRange([1, 0, HeaderLength, 4]);
-        output.AddRange(nameIndex);
-        output.AddRange(topDictIndex);
-        output.AddRange(stringIndex);
-        output.AddRange(globalSubroutinesBytes);
-        output.AddRange(charset);
-        output.AddRange(fdSelect);
-        output.AddRange(charStringsIndex);
-        output.AddRange(fdArrayIndex);
+        var output = new byte[checked(fdArrayOffset + fdArrayLength + privates.Sum(p => p.Length))];
+        ReadOnlySpan<byte> header = [1, 0, HeaderLength, 4];
+        header.CopyTo(output);
+        nameIndex.CopyTo(output, HeaderLength);
+        topDictIndex.CopyTo(output, HeaderLength + nameIndex.Length);
+        stringIndex.CopyTo(output, HeaderLength + nameIndex.Length + topDictIndexLength);
+        globalSubroutinesBytes.CopyTo(output, charsetOffset - globalSubroutinesBytes.Length);
+        charset.CopyTo(output, charsetOffset);
+        fdSelect.CopyTo(output, fdSelectOffset);
+        charStringIndex.WriteIndex(output.AsSpan(charStringsOffset, charStringIndex.IndexLength));
+        fdArrayIndex.CopyTo(output, fdArrayOffset);
+        var position = fdArrayOffset + fdArrayLength;
         foreach (var item in privates)
         {
-            output.AddRange(item);
+            item.CopyTo(output, position);
+            position += item.Length;
         }
 
-        return [.. output];
+        return output;
     }
 
-    /// <summary>Writes the charstring of a kept glyph: the outlines of both glyphs of an accented glyph, otherwise a copy of its charstring.</summary>
-    private static byte[] WriteCharString(ReadOnlySpan<byte> table, CffIndex charStrings, CffFont? font, int glyph, FontResourceLimits limits, FontByteWriter output)
+    private static bool IsFontMatrix((int Operator, double[] Operands) entry) => entry.Operator == FontMatrixOperator && entry.Operands.Length >= 6;
+
+    /// <summary>
+    /// Writes the charstrings of the glyph 0 and of the kept glyphs, in order; the ones of the other glyphs are
+    /// <c>endchar</c>.
+    /// </summary>
+    /// <param name="face">The face.</param>
+    /// <param name="table">The CFF table.</param>
+    /// <param name="charStrings">The charstrings of the table.</param>
+    /// <param name="font">
+    /// The font when its glyphs have names: it can make a glyph of a base character and an accent found by their codes in
+    /// the standard encoding, which the CID-keyed subset does not have. These glyphs are written with the outlines of both.
+    /// </param>
+    /// <param name="glyphs">The glyphs that are kept.</param>
+    /// <param name="index">Receives the charstrings.</param>
+    private static void WriteCharStrings(FontFace face, ReadOnlySpan<byte> table, CffIndex charStrings, CffFont? font, SortedSet<int> glyphs, Cff2InstanceWriter.CharStringIndex index)
     {
-        return (font is null ? null : WriteAccentedGlyph(font, glyph, limits, output)) ?? charStrings.Get(table, glyph).ToArray();
+        var limits = face.Data.Limits;
+        var fontBudget = GlyfInstanceWriter.CreateFontBudget(face);
+        using var writer = new FontByteWriter(face.Data.Environment.CreateAllocator("FontSubsetter"));
+        Add(0, ref fontBudget, table);
+        if (charStrings.Count > 1)
+        {
+            foreach (var glyph in glyphs.GetViewBetween(1, charStrings.Count - 1))
+            {
+                Add(glyph, ref fontBudget, table);
+            }
+        }
+
+        index.Complete();
+
+        void Add(int glyph, ref GlyphBudget fontBudget, ReadOnlySpan<byte> table)
+        {
+            var charString = font is not null && TryWriteAccentedGlyph(font, glyph, limits, writer, ref fontBudget) ? writer.Written : charStrings.Get(table, glyph);
+            var length = (long)index.Length + charString.Length;
+            if (length > limits.MaxFontBytes)
+                throw new FontResourceLimitException(FontResourceLimitKind.FontBytes, limits.MaxFontBytes, length);
+
+            index.Add(glyph, charString);
+        }
     }
 
     /// <summary>Reads the glyph names of a font, or returns <see langword="null"/> when they are malformed: the charstrings are then copied.</summary>
@@ -230,31 +289,48 @@ internal static class CffSubsetWriter
     /// (Adobe Technical Note #5177, appendix C) as the outlines of both, with the width of the original charstring.
     /// </summary>
     /// <returns>
-    /// The charstring, or <see langword="null"/> when the glyph is not made of two others or cannot be decoded: its
-    /// charstring is then copied.
+    /// <see langword="false"/> when the glyph is not made of two others or cannot be decoded: its charstring is then
+    /// copied.
     /// </returns>
-    private static byte[]? WriteAccentedGlyph(CffFont font, int glyph, FontResourceLimits limits, FontByteWriter output)
+    /// <exception cref="FontResourceLimitException">The work of the glyphs exceeds the budget of the font.</exception>
+    private static bool TryWriteAccentedGlyph(CffFont font, int glyph, FontResourceLimits limits, FontByteWriter output, ref GlyphBudget fontBudget)
     {
+        var budget = new GlyphBudget(limits);
+        CffAccentedGlyph? component;
         try
         {
-            var budget = new GlyphBudget(limits);
-            if (font.GetAccentedGlyph(glyph, ref budget) is not { } accented)
-                return null;
+            component = font.GetAccentedGlyph(glyph, ref budget);
+        }
+        catch (FontException)
+        {
+            component = null;
+        }
 
+        // The work of every glyph is charged to the font too: past its budget, the font is rejected
+        fontBudget.Charge(budget.Used);
+        if (component is not { } accented)
+            return false;
+
+        budget = new GlyphBudget(limits);
+        var isWritten = false;
+        try
+        {
             output.Truncate(0);
             var writer = new Type2CharstringWriter(output);
             writer.Begin();
             writer.Width = accented.Width ?? 0;
             writer.WritesZeroWidth = accented.Width is not null;
-            budget = new GlyphBudget(limits);
             font.DecodeOutline(glyph, new Cff2InstanceWriter.CharstringSink(writer), ref budget);
             writer.Finish();
-            return output.Written.ToArray();
+            isWritten = true;
         }
         catch (FontException)
         {
-            return null;
+            // The charstring of the glyph is copied
         }
+
+        fontBudget.Charge(budget.Used);
+        return isWritten;
     }
 
     private static (List<(int Operator, double[] Operands)> FontEntries, List<(int Operator, double[] Operands)> PrivateEntries, byte[] Subroutines) ReadPrivate(ReadOnlySpan<byte> table, List<(int Operator, double[] Operands)> fontEntries, ref long budget)

@@ -111,13 +111,14 @@ internal static partial class TextShaper
                 }
 
                 var supported = true;
+                var instance = font.GetVariationInstance(font.GetEmSize(options.FontSize));
                 for (var i = start; i < end && supported; i++)
                 {
                     var codePoint = codePoints[i].CodePoint;
                     if (codePoints[i].Cluster != codePoints[i].Index || IsLineSeparator(codePoint) || UnicodeProperties.IsDefaultIgnorable(codePoint))
                         continue;
 
-                    supported = font.Font.WouldSubstitute(codePoints[i].Script, feature, font.GetGlyph(codePoint));
+                    supported = font.Font.WouldSubstitute(codePoints[i].Script, feature, font.GetGlyph(codePoint), instance);
                 }
 
                 if (!supported)

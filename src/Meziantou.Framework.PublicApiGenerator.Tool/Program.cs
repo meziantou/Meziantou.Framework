@@ -83,14 +83,32 @@ internal static class Program
         rootCommand.Options.Add(deleteUnexpectedFilesOption);
         rootCommand.Options.Add(verifyNoChangeOption);
 
+        inputOption.Validators.Add(result =>
+        {
+            foreach (var token in result.Tokens)
+            {
+                if (!TryParseInput(token.Value, out _))
+                {
+                    result.AddError(string.IsNullOrWhiteSpace(token.Value) ? "The --input option cannot be empty." : $"Invalid --input value '{token.Value}'. Use either 'path' or 'tfm=path'.");
+                }
+            }
+        });
+        rootCommand.Validators.Add(result =>
+        {
+            // An invalid layout is reported when the option is parsed
+            var fileLayout = PublicApiFileLayout.SingleFile;
+            if (result.GetResult(fileLayoutOption) is { Implicit: false } fileLayoutResult && !(fileLayoutResult.Tokens is [var token] && Enum.TryParse(token.Value, ignoreCase: true, out fileLayout)))
+                return;
+
+            var error = ValidateOutputOptions(fileLayout, result.GetValue(outputOption), result.GetValue(outputFileOption));
+            if (error is not null)
+            {
+                result.AddError(error);
+            }
+        });
+
         rootCommand.SetAction(parseResult =>
         {
-            var inputValues = parseResult.GetValue(inputOption);
-            if (inputValues is null || inputValues.Length == 0)
-            {
-                throw new InvalidOperationException("The --input option is required.");
-            }
-
             var options = new PublicApiOptions
             {
                 FileLayout = parseResult.GetValue(fileLayoutOption),
@@ -113,13 +131,36 @@ internal static class Program
             AddPatterns(options.IncludedAssemblyReferences, parseResult.GetValue(includeAssemblyReferenceOption));
             AddPatterns(options.ExcludedAssemblyReferences, parseResult.GetValue(excludeAssemblyReferenceOption));
 
-            var inputs = ParseInputs(inputValues);
+            var inputs = new List<AssemblySource>();
+            foreach (var inputValue in parseResult.GetValue(inputOption) ?? [])
+            {
+                if (TryParseInput(inputValue, out var input))
+                {
+                    inputs.Add(input);
+                }
+            }
+
             var output = parseResult.GetValue(outputOption);
             var outputFile = parseResult.GetValue(outputFileOption);
             var verifyNoChange = parseResult.GetValue(verifyNoChangeOption);
-            GenerateFiles(inputs, output, outputFile, options, verifyNoChange);
+            try
+            {
+                var errors = GenerateFiles(inputs, output, outputFile, options, verifyNoChange);
+                if (errors.Count == 0)
+                    return 0;
 
-            return 0;
+                parseResult.InvocationConfiguration.Error.WriteLine("Public API validation failed:");
+                foreach (var error in errors)
+                {
+                    parseResult.InvocationConfiguration.Error.WriteLine(" - " + error);
+                }
+            }
+            catch (Exception ex) when (PublicApiErrors.TryGetMessage(ex, out var message))
+            {
+                parseResult.InvocationConfiguration.Error.WriteLine(message);
+            }
+
+            return 1;
         });
 
         var invocationConfiguration = new InvocationConfiguration();
@@ -138,188 +179,72 @@ internal static class Program
         }
     }
 
-    private static void GenerateFiles(IReadOnlyList<AssemblySource> inputs, string? outputDirectory, string? outputFile, PublicApiOptions options, bool verifyNoChange)
+    private static string? ValidateOutputOptions(PublicApiFileLayout fileLayout, string? outputDirectory, string? outputFile)
     {
-        if (options.FileLayout is PublicApiFileLayout.SingleFile)
+        var hasOutputDirectory = !string.IsNullOrWhiteSpace(outputDirectory);
+        var hasOutputFile = !string.IsNullOrWhiteSpace(outputFile);
+        if (fileLayout is PublicApiFileLayout.SingleFile)
         {
-            if (!string.IsNullOrWhiteSpace(outputDirectory) && !string.IsNullOrWhiteSpace(outputFile))
+            return (hasOutputDirectory, hasOutputFile) switch
             {
-                throw new InvalidOperationException("Only one of the --output and --output-file options can be specified when --file-layout is SingleFile.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(outputFile))
-            {
-                var files = PublicApi.Generate(inputs, options);
-                if (files.Count != 1)
-                {
-                    throw new InvalidOperationException($"Expected a single generated file when using {nameof(PublicApiFileLayout.SingleFile)} layout.");
-                }
-
-                var outputFilePath = FullPath.FromPath(outputFile);
-                if (verifyNoChange)
-                {
-                    ThrowIfValidationFailed(ValidateSingleFile(files[0], outputFilePath));
-                    return;
-                }
-
-                outputFilePath.CreateParentDirectory();
-                File.WriteAllText(outputFilePath, files[0].Content);
-                return;
-            }
-
-            if (!string.IsNullOrWhiteSpace(outputDirectory))
-            {
-                if (verifyNoChange)
-                {
-                    var files = PublicApi.Generate(inputs, options);
-                    var outputDirectoryPath = FullPath.FromPath(outputDirectory);
-                    ThrowIfValidationFailed(ValidateDirectory(files, outputDirectoryPath));
-                    return;
-                }
-
-                PublicApi.GenerateToDirectory(inputs, outputDirectory, options);
-                return;
-            }
-
-            throw new InvalidOperationException("Either --output or --output-file is required when --file-layout is SingleFile.");
+                (true, true) => "Only one of the --output and --output-file options can be specified when --file-layout is SingleFile.",
+                (false, false) => "Either --output or --output-file is required when --file-layout is SingleFile.",
+                _ => null,
+            };
         }
 
+        if (hasOutputFile)
+            return "The --output-file option can only be used when --file-layout is SingleFile.";
+
+        return hasOutputDirectory ? null : "The --output option is required.";
+    }
+
+    /// <summary>Writes the files, or returns the differences with the existing files.</summary>
+    private static IReadOnlyList<string> GenerateFiles(IReadOnlyList<AssemblySource> inputs, string? outputDirectory, string? outputFile, PublicApiOptions options, bool verifyNoChange)
+    {
+        var files = PublicApi.Generate(inputs, options);
         if (!string.IsNullOrWhiteSpace(outputFile))
         {
-            throw new InvalidOperationException("The --output-file option can only be used when --file-layout is SingleFile.");
+            var outputFilePath = FullPath.FromPath(outputFile);
+            if (files.Count != 1)
+                throw new InvalidOperationException($"Expected a single generated file when using {nameof(PublicApiFileLayout.SingleFile)} layout.");
+
+            if (verifyNoChange)
+                return PublicApiFileSystem.ValidateFile(files[0], outputFilePath);
+
+            PublicApiFileSystem.WriteFile(files[0], outputFilePath);
+            return [];
         }
 
-        if (string.IsNullOrWhiteSpace(outputDirectory))
-        {
-            throw new InvalidOperationException("The --output option is required.");
-        }
-
+        var outputDirectoryPath = FullPath.FromPath(outputDirectory!);
         if (verifyNoChange)
-        {
-            var files = PublicApi.Generate(inputs, options);
-            var outputDirectoryPath = FullPath.FromPath(outputDirectory);
-            ThrowIfValidationFailed(ValidateDirectory(files, outputDirectoryPath));
-            return;
-        }
+            return PublicApiFileSystem.ValidateDirectory(files, outputDirectoryPath);
 
-        PublicApi.GenerateToDirectory(inputs, outputDirectory, options);
+        PublicApiFileSystem.WriteToDirectory(files, outputDirectoryPath, options.DeleteUnexpectedFiles);
+        return [];
     }
 
-    private static void ThrowIfValidationFailed(List<string> errors)
+    private static bool TryParseInput(string value, [NotNullWhen(true)] out AssemblySource? input)
     {
-        if (errors.Count == 0)
+        input = null;
+        value = value.Trim();
+        if (value.Length == 0)
+            return false;
+
+        // A path can contain '=', but a target framework cannot contain a directory separator
+        var separatorIndex = value.IndexOf('=', StringComparison.Ordinal);
+        if (separatorIndex < 0 || value.AsSpan(0, separatorIndex).ContainsAny('/', '\\') || File.Exists(value))
         {
-            return;
+            input = new AssemblySource(value);
+            return true;
         }
 
-        throw new InvalidOperationException("Public API validation failed:\n" + string.Join('\n', errors.Select(error => " - " + error)));
-    }
+        var targetFramework = value[..separatorIndex].Trim();
+        var assemblyPath = value[(separatorIndex + 1)..].Trim();
+        if (targetFramework.Length == 0 || assemblyPath.Length == 0)
+            return false;
 
-    private static List<string> ValidateSingleFile(PublicApiFile expectedFile, FullPath outputFilePath)
-    {
-        var errors = new List<string>();
-        if (!File.Exists(outputFilePath))
-        {
-            errors.Add($"Expected file '{outputFilePath}' does not exist.");
-            return errors;
-        }
-
-        var actualContent = File.ReadAllText(outputFilePath);
-        if (!AreContentsEqual(expectedFile.Content, actualContent))
-        {
-            errors.Add($"File '{outputFilePath}' is out of date.");
-        }
-
-        return errors;
-    }
-
-    private static List<string> ValidateDirectory(IReadOnlyList<PublicApiFile> expectedFiles, FullPath outputDirectoryPath)
-    {
-        var errors = new List<string>();
-        var comparer = GetRelativePathComparer();
-        var expectedFilesByRelativePath = expectedFiles
-            .GroupBy(file => file.RelativePath, comparer)
-            .ToDictionary(group => group.Key, group => group.Last(), comparer);
-
-        foreach (var expectedFile in expectedFilesByRelativePath.Values)
-        {
-            var outputFilePath = outputDirectoryPath / expectedFile.RelativePath;
-            if (!File.Exists(outputFilePath))
-            {
-                errors.Add($"Expected file '{outputFilePath}' does not exist.");
-                continue;
-            }
-
-            var actualContent = File.ReadAllText(outputFilePath);
-            if (!AreContentsEqual(expectedFile.Content, actualContent))
-            {
-                errors.Add($"File '{outputFilePath}' is out of date.");
-            }
-        }
-
-        if (Directory.Exists(outputDirectoryPath))
-        {
-            foreach (var outputFilePath in Directory.EnumerateFiles(outputDirectoryPath, "*", SearchOption.AllDirectories).Select(FullPath.FromPath))
-            {
-                var relativePath = outputFilePath.MakePathRelativeTo(outputDirectoryPath);
-                if (!expectedFilesByRelativePath.ContainsKey(relativePath))
-                {
-                    errors.Add($"Unexpected file '{outputFilePath}' exists in the output directory.");
-                }
-            }
-        }
-
-        return errors;
-    }
-
-    private static bool AreContentsEqual(string expected, string actual)
-    {
-        return string.Equals(NormalizeLineEndings(expected), NormalizeLineEndings(actual), StringComparison.Ordinal);
-    }
-
-    private static string NormalizeLineEndings(string value)
-    {
-        return value.ReplaceLineEndings("\n");
-    }
-
-    private static StringComparer GetRelativePathComparer()
-    {
-        return OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-    }
-
-    private static List<AssemblySource> ParseInputs(string[] inputValues)
-    {
-        var result = new List<AssemblySource>(inputValues.Length);
-        foreach (var inputValue in inputValues)
-        {
-            if (string.IsNullOrWhiteSpace(inputValue))
-            {
-                throw new InvalidOperationException("The --input option cannot be empty.");
-            }
-
-            var trimmedInputValue = inputValue.Trim();
-            var separatorIndex = trimmedInputValue.IndexOf('=', StringComparison.Ordinal);
-            if (separatorIndex < 0)
-            {
-                result.Add(trimmedInputValue);
-                continue;
-            }
-
-            if (separatorIndex == 0 || separatorIndex == trimmedInputValue.Length - 1)
-            {
-                throw new InvalidOperationException($"Invalid --input value '{inputValue}'. Use either 'path' or 'tfm=path'.");
-            }
-
-            var targetFramework = trimmedInputValue[..separatorIndex].Trim();
-            var assemblyPath = trimmedInputValue[(separatorIndex + 1)..].Trim();
-            if (string.IsNullOrEmpty(targetFramework) || string.IsNullOrEmpty(assemblyPath))
-            {
-                throw new InvalidOperationException($"Invalid --input value '{inputValue}'. Use either 'path' or 'tfm=path'.");
-            }
-
-            result.Add(new AssemblySource(assemblyPath, targetFramework));
-        }
-
-        return result;
+        input = new AssemblySource(assemblyPath, targetFramework);
+        return true;
     }
 }

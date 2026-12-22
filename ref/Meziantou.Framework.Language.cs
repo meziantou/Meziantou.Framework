@@ -188,6 +188,7 @@ namespace Meziantou.Framework.Language
         public int Length { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextLine> Lines { get => throw null; }
         public string Text { get => throw null; }
+        internal SourceText() { }
         public static Meziantou.Framework.Language.SourceText From(string text) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Language.TextChangeRange> GetChangeRanges(Meziantou.Framework.Language.SourceText oldText) => throw null;
         public Meziantou.Framework.Language.TextLine GetLine(int position) => throw null;
@@ -201,6 +202,7 @@ namespace Meziantou.Framework.Language
     {
         public string? Data { get => throw null; }
         public string? Kind { get => throw null; }
+        public SyntaxAnnotation() { }
         public SyntaxAnnotation(string? kind) { }
         public SyntaxAnnotation(string? kind, string? data) { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Language.SyntaxAnnotation? other) => throw null;
@@ -274,6 +276,7 @@ namespace Meziantou.Framework.Language
         public Meziantou.Framework.Language.TextSpan Span { get => throw null; }
         public int SpanStart { get => throw null; }
         public Meziantou.Framework.Language.SyntaxTree? SyntaxTree { get => throw null; }
+        internal SyntaxNode() { }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNode> Ancestors() => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNode> AncestorsAndSelf() => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Language.SyntaxNode> ChildNodes() => throw null;

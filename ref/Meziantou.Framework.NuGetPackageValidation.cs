@@ -15,6 +15,7 @@ namespace Meziantou.Framework.NuGetPackageValidation
         public Meziantou.Framework.FullPath PackagePath { get => throw null; }
         public NuGet.Packaging.PackageReaderBase? SymbolPackage { get => throw null; }
         public System.Collections.Generic.IEnumerable<System.Uri> SymbolServers { get => throw null; }
+        internal NuGetPackageValidationContext() { }
         public void Dispose() { }
         public bool IsRuleExcluded(int ruleId) => throw null;
         public void ReportError(int errorCode, string message, string? helpText = null, string? fileName = null) { }

@@ -35,6 +35,7 @@ namespace Meziantou.Framework
         public Meziantou.Framework.IconifyIconSetInfo? Info { get => throw null; }
         public Meziantou.Framework.IconifyIcon this[string name] { get => throw null; }
         public string Prefix { get => throw null; }
+        internal IconifyIconSet() { }
         public bool ContainsIcon(string name) => throw null;
         public bool TryGetIcon(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.IconifyIcon? icon) => throw null;
     }

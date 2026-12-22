@@ -165,12 +165,12 @@ public sealed class ColorFontTests : IDisposable
         Assert.True(glyphs.TryGetLayers(5, out layers));
         Assert.Equal([new ColorGlyphLayer(11, OpenTypeColorGlyphs.ForegroundPaletteIndex)], layers);
 
-        // A table without base glyph record (e.g. only the paint graphs of the version 1) has no color glyph; a font whose
-        // records are outside of the table is malformed, and is not loaded
+        // A table without base glyph record (e.g. only the paint graphs of the version 1) has no color glyph; neither
+        // does a font whose records are outside of the table: the malformed table is left out, and the text is drawn without colors
         Write16(colr, 2, 0);
         Assert.Null(FontFile.Load(AddTables(BundledFonts.Ahem.Font.Data.Span, ("COLR", colr)))!.Faces[0].ColorGlyphs);
         Write16(colr, 2, 200);
-        Assert.Null(FontFile.Load(AddTables(BundledFonts.Ahem.Font.Data.Span, ("COLR", colr))));
+        Assert.Null(FontFile.Load(AddTables(BundledFonts.Ahem.Font.Data.Span, ("COLR", colr)))!.Faces[0].ColorGlyphs);
         Assert.Null(BundledFonts.Ahem.Font.ColorGlyphs);
 
         static void Write16(byte[] data, int offset, ushort value) => BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(offset), value);

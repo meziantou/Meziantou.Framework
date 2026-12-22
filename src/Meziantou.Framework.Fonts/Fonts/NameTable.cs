@@ -4,8 +4,9 @@ namespace Meziantou.Framework.Fonts;
 /// <remarks>
 /// OpenType specification, "name - Naming Table". A name is taken from the Windows platform in US English when the
 /// font has it, then from the Windows platform in any language, then from the Unicode platform, then from the
-/// Macintosh platform in MacRoman. A record whose string is outside the table is ignored, as if the font did not have
-/// it: a malformed name does not make the font unusable, and another record can still give the name.
+/// Macintosh platform in MacRoman. A record that is outside the table, or whose string is empty or outside it, is ignored,
+/// as if the font did not have it: a malformed name does not make the font unusable, and another record can still give the
+/// name.
 /// </remarks>
 internal static class NameTable
 {
@@ -16,18 +17,18 @@ internal static class NameTable
     public const int TypographicFamilyName = 16;
     public const int TypographicSubfamilyName = 17;
 
+    private const int HeaderLength = 6;
     private const int RecordLength = 12;
 
     /// <summary>Finds a name.</summary>
     /// <returns>The name, or <see langword="null"/> when the table does not have it or it is empty.</returns>
     public static string? Find(ReadOnlySpan<byte> table, int nameId)
     {
-        if (table.IsEmpty)
+        if (table.Length < HeaderLength)
             return null;
 
-        var count = FontBinary.UInt16(table, 2);
+        var records = GetRecords(table, out var count);
         var storageOffset = FontBinary.UInt16(table, 4);
-        var records = FontBinary.Slice(table, 6, (long)count * RecordLength);
         var bestPriority = 0;
         ReadOnlySpan<byte> best = default;
         var bestPlatform = 0;
@@ -47,7 +48,7 @@ internal static class NameTable
                 1 when encoding == 0 => 1,
                 _ => 0,
             };
-            if (priority <= bestPriority || !TryGetString(table, storageOffset, record, out var data))
+            if (priority <= bestPriority || !TryGetString(table, storageOffset, record, out var data) || data.IsEmpty)
                 continue;
 
             best = data;
@@ -55,11 +56,10 @@ internal static class NameTable
             bestPlatform = platform;
         }
 
-        if (bestPriority == 0 || best.IsEmpty)
+        if (bestPriority == 0)
             return null;
 
-        var value = bestPlatform == 1 ? DecodeMacintoshRoman(best) : Encoding.BigEndianUnicode.GetString(best);
-        return value.Length == 0 ? null : value;
+        return bestPlatform == 1 ? DecodeMacintoshRoman(best) : Encoding.BigEndianUnicode.GetString(best);
     }
 
     /// <summary>
@@ -74,12 +74,11 @@ internal static class NameTable
     /// </remarks>
     public static void FindAll(ReadOnlySpan<byte> table, int nameId, List<string> names)
     {
-        if (table.IsEmpty)
+        if (table.Length < HeaderLength)
             return;
 
-        var count = FontBinary.UInt16(table, 2);
+        var records = GetRecords(table, out var count);
         var storageOffset = FontBinary.UInt16(table, 4);
-        var records = FontBinary.Slice(table, 6, (long)count * RecordLength);
         HashSet<string>? values = null;
         HashSet<long>? strings = null;
         long decodedBytes = 0;
@@ -119,6 +118,13 @@ internal static class NameTable
         }
     }
 
+    /// <summary>Gets the records of a table that has its header: those that are inside it, when it ends before the last one.</summary>
+    private static ReadOnlySpan<byte> GetRecords(ReadOnlySpan<byte> table, out int count)
+    {
+        count = Math.Min(FontBinary.UInt16(table, 2), (table.Length - HeaderLength) / RecordLength);
+        return table.Slice(HeaderLength, count * RecordLength);
+    }
+
     /// <summary>Gets the bytes of the string of a record; <see langword="false"/> when they are not all inside the table.</summary>
     private static bool TryGetString(ReadOnlySpan<byte> table, int storageOffset, ReadOnlySpan<byte> record, out ReadOnlySpan<byte> data)
     {
@@ -137,7 +143,7 @@ internal static class NameTable
     // The upper half of the Mac OS Roman character set (the lower half is ASCII), in the order of its bytes from 0x80:
     // the mapping the Unicode Consortium publishes as MAC/ROMAN.TXT. The library carries it so that reading a font
     // does not depend on the code pages of the platform.
-    private const string MacintoshRomanUpperHalf =
+    internal const string MacintoshRomanUpperHalf =
         "\u00C4\u00C5\u00C7\u00C9\u00D1\u00D6\u00DC\u00E1\u00E0\u00E2\u00E4\u00E3\u00E5\u00E7\u00E9\u00E8" +
         "\u00EA\u00EB\u00ED\u00EC\u00EE\u00EF\u00F1\u00F3\u00F2\u00F4\u00F6\u00F5\u00FA\u00F9\u00FB\u00FC" +
         "\u2020\u00B0\u00A2\u00A3\u00A7\u2022\u00B6\u00DF\u00AE\u00A9\u2122\u00B4\u00A8\u2260\u00C6\u00D8" +
@@ -146,6 +152,13 @@ internal static class NameTable
         "\u2013\u2014\u201C\u201D\u2018\u2019\u00F7\u25CA\u00FF\u0178\u2044\u20AC\u2039\u203A\uFB01\uFB02" +
         "\u2021\u00B7\u201A\u201E\u2030\u00C2\u00CA\u00C1\u00CB\u00C8\u00CD\u00CE\u00CF\u00CC\u00D3\u00D4" +
         "\uF8FF\u00D2\u00DA\u00DB\u00D9\u0131\u02C6\u02DC\u00AF\u02D8\u02D9\u02DA\u00B8\u02DD\u02DB\u02C7";
+
+    /// <summary>Gets the code of a character that is not ASCII in the Mac OS Roman character set, or 0 when it is not in the set.</summary>
+    internal static int GetMacintoshRomanCode(int codePoint)
+    {
+        var index = codePoint <= 0xFFFF ? MacintoshRomanUpperHalf.IndexOf((char)codePoint, StringComparison.Ordinal) : -1;
+        return index < 0 ? 0 : 0x80 + index;
+    }
 
     /// <summary>Decodes a name of the Macintosh platform in the Roman script.</summary>
     internal static string DecodeMacintoshRoman(ReadOnlySpan<byte> data)

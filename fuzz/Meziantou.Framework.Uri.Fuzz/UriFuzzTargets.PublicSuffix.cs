@@ -25,7 +25,7 @@ public static partial class UriFuzzTargets
         FuzzAssert.Equal(isValid ? info.PublicSuffix : null, PublicSuffixList.GetPublicSuffix(domain, sources), "GetPublicSuffix disagrees with TryGetDomainInfo");
         FuzzAssert.Equal(isValid ? info.RegistrableDomain : null, PublicSuffixList.GetRegistrableDomain(domain, sources), "GetRegistrableDomain disagrees with TryGetDomainInfo");
         FuzzAssert.Equal(isValid && info.IsKnownPublicSuffix && info.RegistrableDomain is null, PublicSuffixList.IsPublicSuffix(domain, sources), "IsPublicSuffix disagrees with TryGetDomainInfo");
-        CheckUriDomainInfo(domain, sources);
+        CheckUriDomainInfo(domain, isValid, sources);
         if (!isValid)
         {
             FuzzAssert.Equal(default, info, "An invalid domain has a decomposition");
@@ -33,12 +33,15 @@ public static partial class UriFuzzTargets
         }
 
         FuzzAssert.True(sources is not PublicSuffixRuleSources.None, "A domain is valid without any rule source");
-        var expectedDomain = (domain.EndsWith('.', StringComparison.Ordinal) ? domain[..^1] : domain).ToLowerInvariant();
+        var dotted = domain.Replace('\u3002', '.').Replace('\uFF0E', '.').Replace('\uFF61', '.');
+        var expectedDomain = (dotted.EndsWith('.', StringComparison.Ordinal) ? dotted[..^1] : dotted).ToLowerInvariant();
         FuzzAssert.Equal(expectedDomain, info.Domain, "The domain is not normalized");
         if (Ascii.IsValid(info.Domain))
         {
             FuzzAssert.True(info.Domain.Length <= 253 && info.Domain.Split('.').All(label => label.Length is > 0 and <= 63), $"The length of the domain {FuzzAssert.Format(info.Domain)} or of one of its labels is not valid");
         }
+
+        FuzzAssert.False(System.Net.IPAddress.TryParse(info.Domain, out _), $"The IP address {FuzzAssert.Format(info.Domain)} has a decomposition");
 
         FuzzAssert.Equal(info.IsKnownPublicSuffix, info.Source is not PublicSuffixRuleSources.None, "IsKnownPublicSuffix disagrees with Source");
         FuzzAssert.True((info.Source & ~sources) is PublicSuffixRuleSources.None && info.Source is not PublicSuffixRuleSources.All, $"The source {info.Source} is not one of {sources}");
@@ -74,10 +77,11 @@ public static partial class UriFuzzTargets
     }
 
     /// <summary>
-    /// The Uri overload decomposes the host of the URI when it is a domain name, and nothing else. The Unicode host and
+    /// The Uri overload decomposes the host of the URI when it is a domain name, and nothing else. The string overload does
+    /// not decompose a host that a URI reads as an IP address either. The Unicode host and
     /// its ASCII form (<see cref="System.Uri.IdnHost"/>) have the same public suffix rule, which covers the same labels.
     /// </summary>
-    private static void CheckUriDomainInfo(string domain, PublicSuffixRuleSources sources)
+    private static void CheckUriDomainInfo(string domain, bool isDomainValid, PublicSuffixRuleSources sources)
     {
         if (!System.Uri.TryCreate("http://" + domain + "/", UriKind.Absolute, out var uri))
             return;
@@ -85,6 +89,7 @@ public static partial class UriFuzzTargets
         var isValid = PublicSuffixList.TryGetDomainInfo(uri, out var info, sources);
         if (uri.HostNameType is not UriHostNameType.Dns)
         {
+            FuzzAssert.False(isDomainValid && uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6, $"The IP address {FuzzAssert.Format(domain)} has a decomposition");
             FuzzAssert.False(isValid, $"The host {FuzzAssert.Format(uri.Host)} of type {uri.HostNameType} has a decomposition");
             FuzzAssert.Equal(default, info, "An invalid host has a decomposition");
             return;
@@ -92,7 +97,8 @@ public static partial class UriFuzzTargets
 
         FuzzAssert.Equal(isValid, PublicSuffixList.TryGetDomainInfo(uri.Host, out var hostInfo, sources), $"The Uri overload and the string overload disagree on the validity of the host {FuzzAssert.Format(uri.Host)}");
         FuzzAssert.Equal(hostInfo, info, $"The Uri overload and the string overload give different decompositions of the host {FuzzAssert.Format(uri.Host)}");
-        // Uri.IdnHost and PublicSuffixList both convert with IdnMapping, so they map the host the same way in both globalization modes
+
+        // Uri.IdnHost converts with IdnMapping, whose version of UTS #46 is the one of ICU. Only the hosts that both accept are compared
         string idnHost;
         try
         {
@@ -146,6 +152,11 @@ public static partial class UriFuzzTargets
             yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], label + ".com");
             yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], "www." + label);
             yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], label + ".\u98DF\u72EE.com");
+        }
+
+        foreach (var host in new[] { "192.168.1.1", "127.1", "0x7f.1", "example.0x1", "1.2.3.4.5", "example.1a", "www.example\u3002co\uFF0Euk\uFF61", "\u05D0b.com", "xn--a.\u00E9" })
+        {
+            yield return FuzzSeed.FromText("host", [(byte)PublicSuffixRuleSources.All], host);
         }
 
         foreach (var literal in GetStringLiterals("PublicSuffixListTests.cs"))

@@ -71,14 +71,8 @@ public static class AfmFuzzTargets
             FuzzAssert.True(character.Code < 0 || metrics.GetCharacterByCode(character.Code) is not null, $"The character {character.Code} is not found by its code");
         }
 
-        foreach (var pair in metrics.KerningPairs.Concat(metrics.VerticalKerningPairs))
-        {
-            values.AddRange([pair.X, pair.Y]);
-            if (pair is { First: not null, Second: not null })
-            {
-                _ = metrics.GetKerning(pair.First, pair.Second);
-            }
-        }
+        CheckKerning(metrics.KerningPairs, metrics.GetKerning, metrics.GetKerning, values);
+        CheckKerning(metrics.VerticalKerningPairs, metrics.GetVerticalKerning, metrics.GetVerticalKerning, values);
 
         foreach (var track in metrics.TrackKerning)
         {
@@ -93,6 +87,26 @@ public static class AfmFuzzTargets
         foreach (var value in values)
         {
             FuzzAssert.True(Math.Abs(value) <= FontErrors.MaxCoordinate + 1, $"A metric of the AFM file is {value}");
+        }
+    }
+
+    /// <summary>Checks that each pair of names and of codes has the vector of the first pair of the file that has them.</summary>
+    private static void CheckKerning(IReadOnlyList<AfmKerningPair> pairs, Func<string, string, AfmVector> getByName, Func<int, int, AfmVector> getByCode, List<double> values)
+    {
+        var names = new HashSet<(string, string)>();
+        var codes = new HashSet<(int, int)>();
+        foreach (var pair in pairs)
+        {
+            values.AddRange([pair.X, pair.Y]);
+            if (pair is { First: { } first, Second: { } second } && names.Add((first, second)))
+            {
+                FuzzAssert.Equal(new AfmVector(pair.X, pair.Y), getByName(first, second), $"The pair '{first}' '{second}' has another kerning");
+            }
+
+            if (pair is { FirstCode: { } firstCode, SecondCode: { } secondCode } && codes.Add((firstCode, secondCode)))
+            {
+                FuzzAssert.Equal(new AfmVector(pair.X, pair.Y), getByCode(firstCode, secondCode), $"The pair of the codes {firstCode} and {secondCode} has another kerning");
+            }
         }
     }
 
@@ -189,6 +203,30 @@ public static class AfmFuzzTargets
             StartComposites 1
             CC Aacute 2 ; PCC A 0 0 ; PCC acute 194 214 ;
             EndComposites
+            EndFontMetrics
+            """);
+
+        // The same pairs twice, of names and of codes, in both directions, and a character of a code only
+        yield return FuzzSeed.FromText("pairs-twice", [0x0B], """
+            StartFontMetrics 4.1
+            FontName Test
+            StartCharMetrics 3
+            C 65 ; WX 600 ; N A ; L B AB ; L C AC ;
+            C 66 ; WX 600 ; N B ;
+            C 67
+            EndCharMetrics
+            StartKernData
+            StartKernPairs0 4
+            KPX A B 20
+            KPX A B 30
+            KPH <41> <42> -70 0
+            KPX B C 5
+            EndKernPairs
+            StartKernPairs1 2
+            KPY A B 20
+            KPY A B 40
+            EndKernPairs
+            EndKernData
             EndFontMetrics
             """);
     }

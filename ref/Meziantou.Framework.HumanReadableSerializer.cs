@@ -21,7 +21,7 @@ namespace Meziantou.Framework.HumanReadable
         public abstract void WriteValue(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, object? value, System.Type valueType, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface /* 1436 */, AllowMultiple = false)]
     public sealed class HumanReadableConverterAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
         public Meziantou.Framework.HumanReadable.HumanReadableConverter? ConverterInstance { get => throw null; }
@@ -49,14 +49,14 @@ namespace Meziantou.Framework.HumanReadable
         WriteMarker = 1,
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class HumanReadableDefaultValueAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
         public object? DefaultValue { get => throw null; }
         public HumanReadableDefaultValueAttribute(object? defaultValue) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = true)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = true)]
     public sealed class HumanReadableIgnoreAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
         public Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition Condition { get => throw null; set { } }
@@ -80,19 +80,19 @@ namespace Meziantou.Framework.HumanReadable
         public object? Value { get => throw null; }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class HumanReadableIncludeAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class HumanReadablePropertyNameAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
         public string Name { get => throw null; }
         public HumanReadablePropertyNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class HumanReadablePropertyOrderAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
         public int Order { get => throw null; }
@@ -109,6 +109,7 @@ namespace Meziantou.Framework.HumanReadable
 
     public class HumanReadableSerializerException : System.Exception
     {
+        public HumanReadableSerializerException() { }
         public HumanReadableSerializerException(string message) { }
         public HumanReadableSerializerException(string message, System.Exception innerException) { }
     }
@@ -208,6 +209,7 @@ namespace Meziantou.Framework.HumanReadable.Converters
         public System.Collections.Generic.ISet<string> ExcludedHeaderNames { get => throw null; }
         public System.Collections.Generic.IList<Meziantou.Framework.HumanReadable.Converters.HttpHeaderValueFormatter> HeaderValueTransformer { get => throw null; }
         public bool OmitProtocolVersion { get => throw null; set { } }
+        public HumanReadableHttpMessageOptions() { }
         protected HumanReadableHttpMessageOptions(Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpMessageOptions original) { }
         public virtual bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpMessageOptions? other) => throw null;
         public override bool Equals(object? obj) => throw null;
@@ -269,6 +271,7 @@ namespace Meziantou.Framework.HumanReadable.ValueFormatters
 
     public sealed class JsonFormatter : Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter
     {
+        public JsonFormatter() { }
         public JsonFormatter(Meziantou.Framework.HumanReadable.ValueFormatters.JsonFormatterOptions? options) { }
         public override void Format(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, string? value, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }
@@ -312,6 +315,7 @@ namespace Meziantou.Framework.HumanReadable.ValueFormatters
 
     public sealed class XmlFormatter : Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter
     {
+        public XmlFormatter() { }
         public XmlFormatter(Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions? options) { }
         public override void Format(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, string? value, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }

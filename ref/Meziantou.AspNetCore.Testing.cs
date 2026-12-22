@@ -13,6 +13,7 @@ namespace Meziantou.AspNetCore.Testing
     public sealed class BrowserPage : Meziantou.AspNetCore.Testing.TestPage
     {
         public Meziantou.AspNetCore.Testing.WebAppBrowser Browser { get => throw null; }
+        internal BrowserPage() : base(default(Meziantou.AspNetCore.Testing.TestPageSettings)) { }
         protected override void Dispose(bool disposing) { }
         public System.Threading.Tasks.Task GoBackAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task GoForwardAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -77,12 +78,14 @@ namespace Meziantou.AspNetCore.Testing
 
     public sealed class ElementNotFoundException : System.Exception
     {
+        public ElementNotFoundException() { }
         public ElementNotFoundException(string message) { }
         public ElementNotFoundException(string message, System.Exception innerException) { }
     }
 
     public sealed class ElementNotInteractableException : System.Exception
     {
+        public ElementNotInteractableException() { }
         public ElementNotInteractableException(string message) { }
         public ElementNotInteractableException(string message, System.Exception innerException) { }
     }
@@ -107,6 +110,7 @@ namespace Meziantou.AspNetCore.Testing
 
     public sealed class ExpectationFailedException : System.Exception
     {
+        public ExpectationFailedException() { }
         public ExpectationFailedException(string message) { }
         public ExpectationFailedException(string message, System.Exception innerException) { }
     }
@@ -153,6 +157,7 @@ namespace Meziantou.AspNetCore.Testing
         public Meziantou.AspNetCore.Testing.Locator Last { get => throw null; }
         public Meziantou.AspNetCore.Testing.TestPage Page { get => throw null; }
         public string TextContent { get => throw null; }
+        internal Locator() { }
         public Meziantou.AspNetCore.Testing.Locator And(Meziantou.AspNetCore.Testing.Locator locator) => throw null;
         public System.Threading.Tasks.Task CheckAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ClearAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -186,6 +191,7 @@ namespace Meziantou.AspNetCore.Testing
     public sealed class LocatorAssertions
     {
         public Meziantou.AspNetCore.Testing.LocatorAssertions Not { get => throw null; }
+        internal LocatorAssertions() { }
         public System.Threading.Tasks.Task ToBeAttachedAsync(System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ToBeCheckedAsync(System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ToBeDisabledAsync(System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -226,6 +232,7 @@ namespace Meziantou.AspNetCore.Testing
 
     public abstract class LocatorScope
     {
+        internal LocatorScope() { }
         public Meziantou.AspNetCore.Testing.Locator GetByAltText(System.Text.RegularExpressions.Regex text) => throw null;
         public Meziantou.AspNetCore.Testing.Locator GetByAltText(string text, bool exact = false) => throw null;
         public Meziantou.AspNetCore.Testing.Locator GetByLabel(System.Text.RegularExpressions.Regex text) => throw null;
@@ -270,6 +277,7 @@ namespace Meziantou.AspNetCore.Testing
     public sealed class PageAssertions
     {
         public Meziantou.AspNetCore.Testing.PageAssertions Not { get => throw null; }
+        internal PageAssertions() { }
         public System.Threading.Tasks.Task ToHaveTitleAsync(System.Text.RegularExpressions.Regex title, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ToHaveTitleAsync(string title, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ToHaveUrlAsync(System.Text.RegularExpressions.Regex url, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -286,6 +294,7 @@ namespace Meziantou.AspNetCore.Testing
         public Meziantou.AspNetCore.Testing.TestPage Page { get => throw null; }
         public string? Text { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.UserPromptType Type { get => throw null; }
+        internal PageDialog() { }
         public void Accept(string? text = null) { }
         public void Dismiss() { }
         public override string ToString() => throw null;
@@ -294,6 +303,7 @@ namespace Meziantou.AspNetCore.Testing
     public sealed class PageInput
     {
         public Meziantou.Framework.WebPlatform.Dom.UserInput Raw { get => throw null; }
+        internal PageInput() { }
         public System.Threading.Tasks.Task CheckAsync(Meziantou.Framework.WebPlatform.Dom.Element element, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ClearAsync(Meziantou.Framework.WebPlatform.Dom.Element element, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.Task ClickAsync(Meziantou.Framework.WebPlatform.Dom.Element element, Meziantou.AspNetCore.Testing.ClickOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -317,6 +327,7 @@ namespace Meziantou.AspNetCore.Testing
 
     public sealed class StrictModeViolationException : System.Exception
     {
+        public StrictModeViolationException() { }
         public StrictModeViolationException(string message) { }
         public StrictModeViolationException(string message, System.Exception innerException) { }
     }
@@ -384,6 +395,7 @@ namespace Meziantou.AspNetCore.Testing
     public sealed class UnexpectedDialogException : System.Exception
     {
         public Meziantou.AspNetCore.Testing.PageDialog? Dialog { get => throw null; }
+        public UnexpectedDialogException() { }
         public UnexpectedDialogException(string message) { }
         public UnexpectedDialogException(string message, System.Exception innerException) { }
     }
@@ -420,12 +432,14 @@ namespace Meziantou.AspNetCore.Testing.Components
 {
     public sealed class ComponentException : System.Exception
     {
+        public ComponentException() { }
         public ComponentException(string message) { }
         public ComponentException(string message, System.Exception innerException) { }
     }
 
     public sealed class ComponentNotFoundException : System.Exception
     {
+        public ComponentNotFoundException() { }
         public ComponentNotFoundException(string message) { }
         public ComponentNotFoundException(string message, System.Exception innerException) { }
     }
@@ -437,6 +451,7 @@ namespace Meziantou.AspNetCore.Testing.Components
 
     public sealed class ComponentParameterCollectionBuilder<TComponent> where TComponent : Microsoft.AspNetCore.Components.IComponent
     {
+        internal ComponentParameterCollectionBuilder() { }
         public Meziantou.AspNetCore.Testing.Components.ComponentParameterCollectionBuilder<TComponent> Add(System.Linq.Expressions.Expression<System.Func<TComponent, Microsoft.AspNetCore.Components.EventCallback>> parameter, System.Action callback) => throw null;
         public Meziantou.AspNetCore.Testing.Components.ComponentParameterCollectionBuilder<TComponent> Add(System.Linq.Expressions.Expression<System.Func<TComponent, Microsoft.AspNetCore.Components.EventCallback>> parameter, System.Func<System.Threading.Tasks.Task> callback) => throw null;
         public Meziantou.AspNetCore.Testing.Components.ComponentParameterCollectionBuilder<TComponent> Add(System.Linq.Expressions.Expression<System.Func<TComponent, Microsoft.AspNetCore.Components.RenderFragment?>> parameter, string markup) => throw null;
@@ -509,6 +524,7 @@ namespace Meziantou.AspNetCore.Testing.Components
         public string Markup { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.Node> Nodes { get => throw null; }
         public int RenderCount { get => throw null; }
+        internal RenderedComponent() { }
         public Meziantou.Framework.WebPlatform.Dom.Element Find(string selector) => throw null;
         public TElement Find<TElement>(string selector) where TElement : Meziantou.Framework.WebPlatform.Dom.Element => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.Element> FindAll(string selector) => throw null;
@@ -527,6 +543,7 @@ namespace Meziantou.AspNetCore.Testing.Components.JSInterop
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation> Invocations { get => throw null; }
         public Meziantou.AspNetCore.Testing.Components.JSInterop.JSInteropMode Mode { get => throw null; set { } }
+        internal ComponentJSInterop() { }
         public System.Collections.Generic.IReadOnlyList<Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation> GetInvocations(string identifier) => throw null;
         public void Setup(string identifier, System.Func<Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation, object?> handler) { }
         public void Setup(string identifier, object? result) { }
@@ -557,6 +574,7 @@ namespace Meziantou.AspNetCore.Testing.Components.JSInterop
     public sealed class UnplannedJSInvocationException : System.Exception
     {
         public Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation? Invocation { get => throw null; }
+        public UnplannedJSInvocationException() { }
         public UnplannedJSInvocationException(Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation invocation) { }
         public UnplannedJSInvocationException(string message) { }
         public UnplannedJSInvocationException(string message, System.Exception innerException) { }
@@ -582,6 +600,7 @@ namespace Meziantou.AspNetCore.Testing.Components.Navigation
     public sealed class TestNavigationManager : Microsoft.AspNetCore.Components.NavigationManager
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.AspNetCore.Testing.Components.Navigation.NavigationHistoryEntry> History { get => throw null; }
+        internal TestNavigationManager() { }
         protected override void HandleLocationChangingHandlerException(System.Exception ex, Microsoft.AspNetCore.Components.Routing.LocationChangingContext context) { }
         protected override void NavigateToCore(string uri, Microsoft.AspNetCore.Components.NavigationOptions options) { }
     }

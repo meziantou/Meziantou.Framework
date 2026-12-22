@@ -10,6 +10,7 @@ namespace Meziantou.Framework
     public sealed class TemporaryDirectory : System.IAsyncDisposable, System.IDisposable
     {
         public Meziantou.Framework.FullPath FullPath { get => throw null; }
+        internal TemporaryDirectory() { }
         public static Meziantou.Framework.TemporaryDirectory Create() => throw null;
         public static Meziantou.Framework.TemporaryDirectory Create(Meziantou.Framework.FullPath rootDirectory) => throw null;
         public Meziantou.Framework.FullPath CreateDirectory(string relativePath) => throw null;
@@ -31,6 +32,7 @@ namespace Meziantou.Framework
     public sealed class TemporaryFile : System.IAsyncDisposable, System.IDisposable
     {
         public Meziantou.Framework.FullPath FullPath { get => throw null; }
+        internal TemporaryFile() { }
         public static Meziantou.Framework.TemporaryFile Create() => throw null;
         public static Meziantou.Framework.TemporaryFile Create(Meziantou.Framework.FullPath filePath) => throw null;
         public static Meziantou.Framework.TemporaryFile Create(string fileNameOrPath) => throw null;

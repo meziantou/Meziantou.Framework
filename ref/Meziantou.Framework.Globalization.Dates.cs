@@ -37,6 +37,7 @@ namespace Meziantou.Framework.Globalization
         public string Locale { get => throw null; }
         public Meziantou.Framework.Globalization.DateTimeFormatOptions Options { get => throw null; }
         public string Pattern { get => throw null; }
+        internal DateTimeFormatter() { }
         public string Format(System.DateOnly value) => throw null;
         public string Format(System.DateTime value) => throw null;
         public string Format(System.DateTimeOffset value) => throw null;

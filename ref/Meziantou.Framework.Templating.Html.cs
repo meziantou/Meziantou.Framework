@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Templating
 {
     public class HtmlEmailCodeBlock : Meziantou.Framework.Templating.CodeBlock
     {
-        public HtmlEmailCodeBlock(Meziantou.Framework.Templating.Template template, string text, int index) { }
+        public HtmlEmailCodeBlock(Meziantou.Framework.Templating.Template template, string text, int index) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int), default(bool)) { }
         public override string BuildCode() => throw null;
         [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("html")]
         protected virtual string? HtmlDecode(string? html) => throw null;
@@ -16,7 +16,7 @@ namespace Meziantou.Framework.Templating
 
     public sealed class HtmlEmailDirectiveBlock : Meziantou.Framework.Templating.DirectiveBlock
     {
-        public HtmlEmailDirectiveBlock(Meziantou.Framework.Templating.Template template, string text, int index, string name, string value) { }
+        public HtmlEmailDirectiveBlock(Meziantou.Framework.Templating.Template template, string text, int index, string name, string value) : base(default(Meziantou.Framework.Templating.Template), default(string), default(int), default(string), default(string)) { }
         public override string BuildCode() => throw null;
     }
 
@@ -30,7 +30,7 @@ namespace Meziantou.Framework.Templating
     {
         public const string TitleSectionName = "title";
         public System.Collections.Generic.IList<string> ContentIdentifiers { get => throw null; }
-        public HtmlEmailOutput(Meziantou.Framework.Templating.Template template, System.IO.TextWriter writer) { }
+        public HtmlEmailOutput(Meziantou.Framework.Templating.Template template, System.IO.TextWriter writer) : base(default(Meziantou.Framework.Templating.Template), default(System.IO.TextWriter)) { }
         public void BeginSection(string name) { }
         public void EndSection(string name) { }
         public string? GetSection(string name) => throw null;

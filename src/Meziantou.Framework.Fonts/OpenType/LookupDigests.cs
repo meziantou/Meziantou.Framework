@@ -52,6 +52,12 @@ internal sealed class LookupDigests
     // The memory of the digest of a large coverage table that the subtables share: the digest and its entry in the dictionary.
     private const int SharedCoverageSize = 48;
 
+    // A power of 2.
+    private const int RecentCoverageCount = 32;
+
+    // The memory of the digest of a lookup, with where its subtables are kept.
+    private const int LookupSize = 48;
+
     private const int SubstitutionContext = 5;
     private const int SubstitutionChainedContext = 6;
     private const int SubstitutionExtension = 7;
@@ -68,6 +74,10 @@ internal sealed class LookupDigests
     private bool[]? _isComputed;
     private bool[]? _isSimpleSubstitution;
     private Dictionary<int, CoverageCache>? _coverages;
+
+    // The coverage caches used last, each one at a place that depends on its offset: a lookup looks a glyph up in the
+    // coverage of each of its subtables, and the lookups of a run come back to the same ones.
+    private readonly CoverageCache?[] _recentCoverages = new CoverageCache?[RecentCoverageCount];
 
     // The lookup computed first at each offset of the table, and the digests of the large coverage tables.
     private Dictionary<int, int>? _lookupsByOffset;
@@ -112,8 +122,8 @@ internal sealed class LookupDigests
         return true;
     }
 
-    /// <summary>Gives back memory that <see cref="TryReserve"/> reserved for something that is not kept.</summary>
-    public void Release(long bytes) => _memory += bytes;
+    /// <summary>Gets an estimate of the memory the digests and the coverage caches keep.</summary>
+    public long RetainedMemory => MaxMemory - _memory + ((_digests?.Length ?? 0) * (long)LookupSize);
 
     /// <summary>Gets the digest of a lookup, which <see cref="LayoutTable.GetLookup"/> has read.</summary>
     /// <param name="index">The index of the lookup in the lookup list.</param>
@@ -171,6 +181,10 @@ internal sealed class LookupDigests
     /// <returns>The cache, or <see langword="null"/> when the memory of a new one is refused: the glyphs are looked up in the table.</returns>
     public CoverageCache? GetCoverage(int offset)
     {
+        ref var recent = ref _recentCoverages[((offset >> 1) ^ (offset >> 8)) & (RecentCoverageCount - 1)];
+        if (recent is { } found && found.Offset == offset)
+            return found;
+
         _coverages ??= new(RandomizedEqualityComparer<int>.Instance);
         if (!_coverages.TryGetValue(offset, out var coverage))
         {
@@ -181,6 +195,7 @@ internal sealed class LookupDigests
             _coverages.Add(offset, coverage);
         }
 
+        recent = coverage;
         return coverage;
     }
 

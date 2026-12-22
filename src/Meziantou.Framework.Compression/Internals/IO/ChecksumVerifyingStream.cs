@@ -34,28 +34,45 @@ internal sealed class ChecksumVerifyingStream : ReadOnlyStreamBase
 
     public override long Length => _expectedLength >= 0 ? _expectedLength : throw new NotSupportedException();
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
-        if (_expectedLength >= 0)
-        {
-            var remaining = _expectedLength - _length;
-            if (remaining <= 0)
-            {
-                Check();
-                return 0;
-            }
-
-            if (buffer.Length > remaining)
-            {
-                buffer = buffer[..(int)remaining];
-            }
-        }
-
-        if (buffer.IsEmpty)
+        var count = GetReadLength(buffer.Length);
+        if (count is 0)
             return 0;
 
-        var read = _inner.Read(buffer);
-        if (read is 0)
+        var read = _inner.Read(buffer[..count]);
+        return Append(buffer[..read]);
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        var count = GetReadLength(buffer.Length);
+        if (count is 0)
+            return 0;
+
+        var read = await _inner.ReadAsync(buffer[..count], cancellationToken).ConfigureAwait(false);
+        return Append(buffer.Span[..read]);
+    }
+
+    /// <summary>Gets the number of bytes to read, or 0 at the end of the content.</summary>
+    private int GetReadLength(int bufferLength)
+    {
+        if (_expectedLength < 0)
+            return bufferLength;
+
+        var remaining = _expectedLength - _length;
+        if (remaining <= 0)
+        {
+            Check();
+            return 0;
+        }
+
+        return (int)Math.Min(bufferLength, remaining);
+    }
+
+    private int Append(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
         {
             Check();
             return 0;
@@ -63,16 +80,16 @@ internal sealed class ChecksumVerifyingStream : ReadOnlyStreamBase
 
         if (_expectedCrc is not null)
         {
-            _crc.Append(buffer[..read]);
+            _crc.Append(data);
         }
 
-        _length += read;
+        _length += data.Length;
         if (_expectedLength >= 0 && _length == _expectedLength)
         {
             Check();
         }
 
-        return read;
+        return data.Length;
     }
 
     private void Check()

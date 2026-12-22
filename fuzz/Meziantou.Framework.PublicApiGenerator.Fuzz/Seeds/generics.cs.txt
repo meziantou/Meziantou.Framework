@@ -1,0 +1,23 @@
+// csc -target:library -refonly -deterministic -filealign:512 -nullable -out:generics.dll generics.cs.txt
+using System;
+using System.Collections.Generic;
+
+namespace Demo
+{
+    public abstract class Sample<T, TKey> : IEquatable<Sample<T, TKey>>, IVariant<string, T> where T : class?, IDisposable where TKey : unmanaged
+    {
+        protected Sample(T value, int count = 1, string? text = "a\n\"") { }
+        public T? Value { get; protected set; }
+        public T this[int index, params string?[] names] => default!;
+        public abstract (int A, List<(string? B, dynamic C)> D) Tuple(ref TKey value, out nint other, in DateTime date);
+        public virtual bool Equals(Sample<T, TKey>? other) => false;
+        T IVariant<string, T>.Get(string value) => null!;
+        public event EventHandler<T>? Changed;
+        public class Nested<U> : Exception where U : notnull, new() { public U[][,]? Array; }
+    }
+
+    public interface IVariant<in TIn, out TOut> { TOut Get(TIn value); }
+    public interface ICreate<TSelf> where TSelf : ICreate<TSelf> { static abstract TSelf Create(); static virtual int Size => 0; }
+    public delegate ref readonly T Callback<T>(scoped ref T value, params ReadOnlySpan<int> values) where T : allows ref struct;
+    public static class Extensions { extension(string text) { public int Size => 0; public static void Run() { } } }
+}

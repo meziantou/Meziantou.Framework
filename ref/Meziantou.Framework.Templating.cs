@@ -236,6 +236,7 @@ namespace Meziantou.Framework.Templating
 
     public class TemplateException : System.Exception
     {
+        public TemplateException() { }
         public TemplateException(string message) { }
         public TemplateException(string message, System.Exception innerException) { }
     }

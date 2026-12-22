@@ -150,6 +150,21 @@ public sealed class SystemMediaCodecBackendTests
     }
 
     [Theory]
+    [InlineData("h264.mp4")]
+    [InlineData("hevc.mp4")]
+    public void DecodeVideo_HardwareDecoderFailsBeforeTheSimulatedError_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // The first error switches to the software decoder, on which the errors of the hardware decoder are not simulated
+        var frames = DecodeWithFrameErrors(name, [(Chunk: 0, Errors: 1), (Chunk: 3, Errors: 1)]);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
     [InlineData("vp9.webm")]
     [InlineData("av1.mp4")]
     public void DecodeVideo_HardwareOnlyDecoderFailsSeveralTimes_DecodesTheFramesAgain(string name)
@@ -177,6 +192,115 @@ public sealed class SystemMediaCodecBackendTests
         // The new session fails on the frames that the previous one failed on: the stream is invalid
         var exception = Assert.Throws<InvalidDataException>(() => DecodeWithFrameErrors(name, [(Chunk: 3, Errors: 2)]));
         Assert.Contains("VideoToolbox cannot decode a frame", exception.Message, StringComparison.Ordinal);
+    }
+
+    // The host of a virtual machine does not answer in time. Each test has its own decoder, because the first timeout switches
+    // AVC and HEVC to the software decoder, on which the next ones are not simulated. A single timeout for a chunk: the
+    // hardware decoder of the machine that runs the tests can have real ones
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_HostTimeoutOfTheFirstSession_DecodesTheFrames(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        var frames = DecodeWithErrors(name, (decoder, index) => decoder.SimulatedSessionTimeouts = index is 0 ? 1 : 0);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_HostTimeoutOfAFrame_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        var frames = DecodeWithErrors(name, (decoder, index) =>
+        {
+            decoder.SimulatedFrameErrors = index is 3 ? 1 : 0;
+            decoder.SimulatedFrameStatus = Apple.AppleVideoDecoder.KVTParavirtualizationTimeoutErr;
+        });
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_HostTimeoutOfTheNewSession_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // VP9 and AV1 only: the session that replaces the failed one is a software session for AVC and HEVC
+        var frames = DecodeWithErrors(name, (decoder, index) =>
+        {
+            decoder.SimulatedFrameErrors = index is 5 ? 1 : 0;
+            decoder.SimulatedSessionTimeouts = index is 5 ? 1 : 0;
+        });
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("h264.mp4")]
+    [InlineData("hevc.mp4")]
+    public void DecodeVideo_HostNeverCreatesTheHardwareSession_UsesTheSoftwareDecoder(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        var frames = DecodeWithErrors(name, (decoder, _) => decoder.SimulatedSessionTimeouts = 100);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_HostNeverCreatesTheSession_Throws(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        Apple.AppleVideoDecoder? appleDecoder = null;
+        var exception = Assert.Throws<InvalidDataException>(() => DecodeWithErrors(name, (decoder, _) =>
+        {
+            appleDecoder = decoder;
+            decoder.SimulatedSessionTimeouts = 100;
+        }));
+        Assert.Contains("-19092", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(100 - Apple.AppleVideoDecoder.MaxTimeoutsPerChunk, appleDecoder!.SimulatedSessionTimeouts);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_HostNeverDecodesTheFrame_Throws(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        Apple.AppleVideoDecoder? appleDecoder = null;
+        var exception = Assert.Throws<InvalidDataException>(() => DecodeWithErrors(name, (decoder, index) =>
+        {
+            appleDecoder = decoder;
+            decoder.SimulatedFrameErrors = index is 3 ? 100 : 0;
+            decoder.SimulatedFrameStatus = Apple.AppleVideoDecoder.KVTParavirtualizationTimeoutErr;
+        }));
+        Assert.Contains("-19092", exception.Message, StringComparison.Ordinal);
+
+        // The real timeouts of a virtual machine count too
+        Assert.InRange(appleDecoder!.SimulatedFrameErrors, 100 - Apple.AppleVideoDecoder.MaxTimeoutsPerChunk, 99);
     }
 
     [Theory]
@@ -523,6 +647,22 @@ public sealed class SystemMediaCodecBackendTests
     [SupportedOSPlatform("macos")]
     private static List<VideoFrame> DecodeWithFrameErrors(string name, (int Chunk, int Errors)[] errors)
     {
+        return DecodeWithErrors(name, (decoder, index) =>
+        {
+            foreach (var (errorChunk, count) in errors)
+            {
+                if (errorChunk == index)
+                {
+                    decoder.SimulatedFrameErrors = count;
+                }
+            }
+        });
+    }
+
+    // Decodes a fixture with the default options, and calls a method with the index of each chunk before it is decoded
+    [SupportedOSPlatform("macos")]
+    private static List<VideoFrame> DecodeWithErrors(string name, Action<Apple.AppleVideoDecoder, int> configureChunk)
+    {
         var fixture = MediaFixture.Load(name);
         var backend = CreateBackend(new SystemMediaCodecOptions());
         var config = fixture.CreateVideoConfig();
@@ -534,14 +674,7 @@ public sealed class SystemMediaCodecBackendTests
         var index = 0;
         foreach (var chunk in fixture.VideoChunks())
         {
-            foreach (var (errorChunk, count) in errors)
-            {
-                if (errorChunk == index)
-                {
-                    appleDecoder.SimulatedFrameErrors = count;
-                }
-            }
-
+            configureChunk(appleDecoder, index);
             frames.AddRange(appleDecoder.Decode(chunk));
             index++;
         }

@@ -60,17 +60,22 @@ internal sealed class AesCbcEncryptStream : WriteOnlyStreamBase
         if (disposing && !_disposed)
         {
             _disposed = true;
-            if (_pending > 0)
+            try
             {
-                var length = (_pending + BlockSize - 1) / BlockSize * BlockSize;
-                _input.AsSpan(_pending, length - _pending).Clear();
-                Encrypt(length);
+                if (_pending > 0)
+                {
+                    var length = (_pending + BlockSize - 1) / BlockSize * BlockSize;
+                    _input.AsSpan(_pending, length - _pending).Clear();
+                    Encrypt(length);
+                }
             }
-
-            _aes.Dispose();
-            if (!_leaveOpen)
+            finally
             {
-                _inner.Dispose();
+                _aes.Dispose();
+                if (!_leaveOpen)
+                {
+                    _inner.Dispose();
+                }
             }
         }
 

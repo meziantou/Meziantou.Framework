@@ -46,6 +46,7 @@ namespace Meziantou.Framework.Email
 
     public class EmailException : System.IO.IOException
     {
+        public EmailException() { }
         public EmailException(string? message) { }
         public EmailException(string? message, System.Exception? innerException) { }
     }
@@ -111,12 +112,14 @@ namespace Meziantou.Framework.Email
 
     public sealed class EmailResourceLimitException : Meziantou.Framework.Email.EmailException
     {
+        public EmailResourceLimitException() { }
         public EmailResourceLimitException(string? message) { }
         public EmailResourceLimitException(string? message, System.Exception? innerException) { }
     }
 
     public sealed class InvalidEmailDataException : Meziantou.Framework.Email.EmailException
     {
+        public InvalidEmailDataException() { }
         public InvalidEmailDataException(string? message) { }
         public InvalidEmailDataException(string? message, System.Exception? innerException) { }
     }
@@ -170,6 +173,7 @@ namespace Meziantou.Framework.Email
         public string? ContentId { get => throw null; set { } }
         public Meziantou.Framework.Email.MimeContentType ContentType { get => throw null; set { } }
         public Meziantou.Framework.Email.MimeHeaderCollection Headers { get => throw null; }
+        internal MimeEntity() { }
     }
 
     public sealed class MimeHeader
@@ -177,6 +181,7 @@ namespace Meziantou.Framework.Email
         public string Name { get => throw null; }
         public string RawValue { get => throw null; }
         public string Value { get => throw null; }
+        internal MimeHeader() { }
         public static Meziantou.Framework.Email.MimeHeader Create(string name, string value) => throw null;
         public static Meziantou.Framework.Email.MimeHeader CreateRaw(string name, string rawValue) => throw null;
         public override string ToString() => throw null;
@@ -283,6 +288,7 @@ namespace Meziantou.Framework.Email
         public string? Error { get => throw null; }
         public bool IsValid { get => throw null; }
         public System.DateTimeOffset? SigningTime { get => throw null; }
+        internal SmimeSignature() { }
     }
 
     public sealed class SmimeSignedContent
@@ -290,10 +296,12 @@ namespace Meziantou.Framework.Email
         public Meziantou.Framework.Email.MimeEntity Content { get => throw null; }
         public bool IsValid { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Email.SmimeSignature> Signatures { get => throw null; }
+        internal SmimeSignedContent() { }
     }
 
     public sealed class UnsupportedEmailFeatureException : Meziantou.Framework.Email.EmailException
     {
+        public UnsupportedEmailFeatureException() { }
         public UnsupportedEmailFeatureException(string? message) { }
         public UnsupportedEmailFeatureException(string? message, System.Exception? innerException) { }
     }
@@ -564,6 +572,7 @@ namespace Meziantou.Framework.Email.Mapi
         public System.DateTime? Start { get => throw null; }
         public string? TimeZoneDescription { get => throw null; }
         public string? Uid { get => throw null; }
+        internal MapiAppointment() { }
         public Meziantou.Framework.Email.Mapi.MapiRecurrencePattern? GetRecurrence() => throw null;
     }
 
@@ -597,6 +606,7 @@ namespace Meziantou.Framework.Email.Mapi
         public Meziantou.Framework.Email.Mapi.MapiPropertyCollection Properties { get => throw null; }
         public int RenderingPosition { get => throw null; }
         public int? Size { get => throw null; }
+        internal MapiAttachment() { }
         public byte[] GetContent() => throw null;
         public Meziantou.Framework.Email.Mapi.MapiMessage? GetEmbeddedMessage() => throw null;
         public System.IO.Stream OpenRead() => throw null;
@@ -672,6 +682,7 @@ namespace Meziantou.Framework.Email.Mapi
         public string? OfficeLocation { get => throw null; }
         public string? PersonalHomePage { get => throw null; }
         public string? Surname { get => throw null; }
+        internal MapiContact() { }
     }
 
     public sealed class MapiContactBuilder : Meziantou.Framework.Email.Mapi.MapiMessageBuilder
@@ -714,6 +725,7 @@ namespace Meziantou.Framework.Email.Mapi
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Email.Mapi.MapiDistributionListMember> Members { get => throw null; }
         public string? Name { get => throw null; }
+        internal MapiDistributionList() { }
     }
 
     public sealed class MapiDistributionListBuilder : Meziantou.Framework.Email.Mapi.MapiMessageBuilder
@@ -751,6 +763,7 @@ namespace Meziantou.Framework.Email.Mapi
         public string? JournalType { get => throw null; }
         public string? JournalTypeDescription { get => throw null; }
         public System.DateTime? Start { get => throw null; }
+        internal MapiJournal() { }
     }
 
     public sealed class MapiJournalBuilder : Meziantou.Framework.Email.Mapi.MapiMessageBuilder
@@ -771,6 +784,7 @@ namespace Meziantou.Framework.Email.Mapi
     public sealed class MapiMeetingMessage : Meziantou.Framework.Email.Mapi.MapiAppointment
     {
         public Meziantou.Framework.Email.Mapi.MapiMeetingMessageType MeetingMessageType { get => throw null; }
+        internal MapiMeetingMessage() { }
     }
 
     public sealed class MapiMeetingMessageBuilder : Meziantou.Framework.Email.Mapi.MapiAppointmentBuilder
@@ -829,6 +843,7 @@ namespace Meziantou.Framework.Email.Mapi
         public int? Size { get => throw null; }
         public string? Subject { get => throw null; }
         public string? TransportMessageHeaders { get => throw null; }
+        internal MapiMessage() { }
         public string? GetHtmlBody() => throw null;
         public byte[]? GetRtfBody() => throw null;
         public string? GetTextBody() => throw null;
@@ -864,6 +879,7 @@ namespace Meziantou.Framework.Email.Mapi
         public string? SentRepresentingName { get => throw null; set { } }
         public string? Subject { get => throw null; set { } }
         public string? TransportMessageHeaders { get => throw null; set { } }
+        public MapiMessageBuilder() { }
         public MapiMessageBuilder(string messageClass) { }
         public static Meziantou.Framework.Email.Mapi.MapiMessageBuilder FromMessage(Meziantou.Framework.Email.Mapi.MapiMessage message) => throw null;
         public void SetReplyRecipients(System.Collections.Generic.IEnumerable<Meziantou.Framework.Email.Mapi.MapiDistributionListMember> recipients) { }
@@ -909,6 +925,7 @@ namespace Meziantou.Framework.Email.Mapi
         public int? Left { get => throw null; }
         public int? Top { get => throw null; }
         public int? Width { get => throw null; }
+        internal MapiNote() { }
     }
 
     public sealed class MapiNoteBuilder : Meziantou.Framework.Email.Mapi.MapiMessageBuilder
@@ -948,6 +965,7 @@ namespace Meziantou.Framework.Email.Mapi
         public Meziantou.Framework.Email.Mapi.MapiPropertyTag Tag { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiPropertyType Type { get => throw null; }
         public object? Value { get => throw null; }
+        internal MapiProperty() { }
         public byte[] GetBytes() => throw null;
         public long GetSize() => throw null;
         public System.IO.Stream OpenRead() => throw null;
@@ -970,6 +988,7 @@ namespace Meziantou.Framework.Email.Mapi
     public sealed class MapiPropertyCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.Email.Mapi.MapiProperty>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Email.Mapi.MapiProperty>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
+        internal MapiPropertyCollection() { }
         public Meziantou.Framework.Email.Mapi.MapiProperty? Find(Meziantou.Framework.Email.Mapi.MapiNamedProperty name) => throw null;
         public Meziantou.Framework.Email.Mapi.MapiProperty? Find(Meziantou.Framework.Email.Mapi.MapiPropertyTag tag) => throw null;
         public Meziantou.Framework.Email.Mapi.MapiProperty? Find(ushort id) => throw null;
@@ -1055,6 +1074,7 @@ namespace Meziantou.Framework.Email.Mapi
         public Meziantou.Framework.Email.Mapi.MapiPropertyCollection Properties { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiRecipientType RecipientType { get => throw null; }
         public string? SmtpAddress { get => throw null; }
+        internal MapiRecipient() { }
         public override string ToString() => throw null;
     }
 
@@ -1066,6 +1086,7 @@ namespace Meziantou.Framework.Email.Mapi
         public Meziantou.Framework.Email.Mapi.MapiPropertyBag Properties { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiRecipientType RecipientType { get => throw null; set { } }
         public string? SmtpAddress { get => throw null; set { } }
+        public MapiRecipientBuilder() { }
         public MapiRecipientBuilder(string? displayName, string emailAddress, Meziantou.Framework.Email.Mapi.MapiRecipientType recipientType = Meziantou.Framework.Email.Mapi.MapiRecipientType.To) { }
     }
 
@@ -1167,6 +1188,7 @@ namespace Meziantou.Framework.Email.Mapi
         public System.DateTime? ReminderTime { get => throw null; }
         public System.DateTime? StartDate { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiTaskStatus Status { get => throw null; }
+        internal MapiTask() { }
         public Meziantou.Framework.Email.Mapi.MapiRecurrencePattern? GetRecurrence() => throw null;
     }
 
@@ -1264,6 +1286,7 @@ namespace Meziantou.Framework.Email.Storage
         public Meziantou.Framework.Email.MimeMessage Message { get => throw null; }
         public System.Collections.Generic.IReadOnlyDictionary<string, object?> Properties { get => throw null; }
         public long RawFlags { get => throw null; }
+        internal EmlxMessage() { }
     }
 
     public sealed class MailboxConversionOptions
@@ -1281,6 +1304,7 @@ namespace Meziantou.Framework.Email.Storage
         public int FolderCount { get => throw null; }
         public int MessageCount { get => throw null; }
         public int SkippedItemCount { get => throw null; }
+        internal MailboxConversionResult() { }
     }
 
     public static class MailboxConverter
@@ -1314,6 +1338,7 @@ namespace Meziantou.Framework.Email.Storage
     {
         public string FullPath { get => throw null; }
         public static char InfoSeparator { get => throw null; }
+        internal MaildirFolder() { }
         public Meziantou.Framework.Email.Storage.MaildirMessage AddMessage(Meziantou.Framework.Email.MimeMessage message, Meziantou.Framework.Email.Storage.MaildirFlags flags = Meziantou.Framework.Email.Storage.MaildirFlags.None) => throw null;
         public Meziantou.Framework.Email.Storage.MaildirMessage AddMessage(System.ReadOnlySpan<byte> content, Meziantou.Framework.Email.Storage.MaildirFlags flags = Meziantou.Framework.Email.Storage.MaildirFlags.None) => throw null;
         public static Meziantou.Framework.Email.Storage.MaildirFolder Create(string path) => throw null;
@@ -1333,6 +1358,7 @@ namespace Meziantou.Framework.Email.Storage
         public string? Info { get => throw null; }
         public bool IsNew { get => throw null; }
         public string Key { get => throw null; }
+        internal MaildirMessage() { }
         public Meziantou.Framework.Email.MimeMessage Load(Meziantou.Framework.Email.MimeReadOptions? options = null) => throw null;
         public override string ToString() => throw null;
     }
@@ -1353,6 +1379,7 @@ namespace Meziantou.Framework.Email.Storage
         public Meziantou.Framework.Email.MimeMessage Message { get => throw null; }
         public long Offset { get => throw null; }
         public string? Sender { get => throw null; }
+        internal MboxMessage() { }
         public override string ToString() => throw null;
     }
 
@@ -1399,6 +1426,7 @@ namespace Meziantou.Framework.Email.Storage
         public string Id { get => throw null; }
         public string? this[string column] { get => throw null; set { } }
         public string Scope { get => throw null; }
+        internal MorkRow() { }
         public override string ToString() => throw null;
     }
 
@@ -1408,6 +1436,7 @@ namespace Meziantou.Framework.Email.Storage
         public string? Kind { get => throw null; set { } }
         public System.Collections.Generic.IList<Meziantou.Framework.Email.Storage.MorkRow> Rows { get => throw null; }
         public string Scope { get => throw null; }
+        internal MorkTable() { }
         public override string ToString() => throw null;
     }
 
@@ -1492,6 +1521,7 @@ namespace Meziantou.Framework.Email.Storage
         public bool IsOfflineFile { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstFolder RootFolder { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstStore Store { get => throw null; }
+        internal PstFile() { }
         public void Dispose() { }
         public Meziantou.Framework.Email.Storage.PstFolder? GetFolder(string path) => throw null;
         public static Meziantou.Framework.Email.Storage.PstFile Open(byte[] data, Meziantou.Framework.Email.Storage.PstReadOptions? options = null) => throw null;
@@ -1513,6 +1543,7 @@ namespace Meziantou.Framework.Email.Storage
         public string Path { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiPropertyCollection Properties { get => throw null; }
         public int UnreadCount { get => throw null; }
+        internal PstFolder() { }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Email.Mapi.MapiMessage> EnumerateAssociatedItems() => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Email.Mapi.MapiMessage> EnumerateItems() => throw null;
         public Meziantou.Framework.Email.Storage.PstFolder? GetFolder(string name) => throw null;
@@ -1545,6 +1576,7 @@ namespace Meziantou.Framework.Email.Storage
         public System.Guid? RecordKey { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstFolder RootFolder { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstFolder? SearchRoot { get => throw null; }
+        internal PstStore() { }
     }
 
     public sealed class PstValidationIssue
@@ -1553,6 +1585,7 @@ namespace Meziantou.Framework.Email.Storage
         public string Message { get => throw null; }
         public uint? NodeId { get => throw null; }
         public ulong? Offset { get => throw null; }
+        internal PstValidationIssue() { }
         public override string ToString() => throw null;
     }
 
@@ -1560,6 +1593,7 @@ namespace Meziantou.Framework.Email.Storage
     {
         public Meziantou.Framework.Email.Storage.PstWriterFolder DeletedItems { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstWriterFolder RootFolder { get => throw null; }
+        internal PstWriter() { }
         public void Complete() { }
         public static Meziantou.Framework.Email.Storage.PstWriter Create(string path, Meziantou.Framework.Email.Storage.PstWriterOptions? options = null) => throw null;
         public static Meziantou.Framework.Email.Storage.PstWriter Create(System.IO.Stream stream, Meziantou.Framework.Email.Storage.PstWriterOptions? options = null, bool leaveOpen = false) => throw null;
@@ -1574,6 +1608,7 @@ namespace Meziantou.Framework.Email.Storage
         public int ItemCount { get => throw null; }
         public Meziantou.Framework.Email.Storage.PstWriterFolder? Parent { get => throw null; }
         public Meziantou.Framework.Email.Mapi.MapiPropertyBag Properties { get => throw null; }
+        internal PstWriterFolder() { }
         public void AddItem(Meziantou.Framework.Email.Mapi.MapiMessageBuilder item) { }
         public Meziantou.Framework.Email.Storage.PstWriterFolder CreateFolder(string displayName, string? containerClass = null) => throw null;
         public override string ToString() => throw null;

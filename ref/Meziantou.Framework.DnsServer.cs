@@ -9,6 +9,7 @@ namespace Meziantou.Framework.DnsServer.Handler
         public Meziantou.Framework.DnsServer.Handler.DnsServerProtocol Protocol { get => throw null; }
         public Meziantou.Framework.DnsServer.Protocol.DnsMessage Query { get => throw null; }
         public System.Net.EndPoint RemoteEndPoint { get => throw null; }
+        internal DnsRequestContext() { }
         public Meziantou.Framework.DnsServer.Protocol.DnsMessage CreateResponse() => throw null;
     }
 
@@ -114,6 +115,7 @@ namespace Meziantou.Framework.DnsServer.Protocol
 
     public sealed class DnsProtocolException : System.Exception
     {
+        public DnsProtocolException() { }
         public DnsProtocolException(string message) { }
         public DnsProtocolException(string message, System.Exception innerException) { }
     }

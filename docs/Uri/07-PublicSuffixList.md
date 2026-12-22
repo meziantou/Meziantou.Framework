@@ -43,7 +43,7 @@ Assert.True(PublicSuffixList.TryGetDomainInfo(new System.Uri("https://www.exampl
 | [DomainInfo.Domain](cref:Meziantou.Framework.DomainInfo.Domain) | `www.a.example.co.uk`: the normalized host name. |
 
 - [GetRegistrableDomain](cref:Meziantou.Framework.PublicSuffixList.GetRegistrableDomain) returns `null` when the host name is itself a public suffix, such as `co.uk`, and [DomainInfo.Subdomain](cref:Meziantou.Framework.DomainInfo.Subdomain) is `null` when there is no label before the registrable domain.
-- [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) returns everything in one lookup. It accepts a string, a `ReadOnlySpan<char>` or a `Uri`, whose host must be a domain name.
+- [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) returns everything in one lookup. It accepts a string, a `ReadOnlySpan<char>` or a `Uri`, and returns `false` for a host that is not a domain name, such as an IP address.
 - [IsPublicSuffix](cref:Meziantou.Framework.PublicSuffixList.IsPublicSuffix) tells whether the host name is a suffix of the list.
 
 ## Tell whether two hosts are the same site
@@ -64,14 +64,17 @@ Assert.False(IsSameSite("example.co.uk", "contoso.co.uk"));
 
 // github.io is a public suffix: two sites hosted there are different sites
 Assert.False(IsSameSite("alice.github.io", "bob.github.io"));
+
+// An IP address has no registrable domain
+Assert.False(IsSameSite("127.0.0.1", "10.0.0.1"));
 ```
 <!-- endref -->
 
-Check that the registrable domain is not `null`: a host name that is a public suffix has none, and two of them are not the same site.
+Check that the registrable domain is not `null`: a host name that is a public suffix and an IP address have none. Such hosts are the same site only when they are equal.
 
 ## Normalization and invalid input
 
-The host name is lower-cased and a trailing dot is ignored. A host name whose top-level domain is not in the list still has a public suffix, by the implicit `*` rule of the list:
+The host name is lower-cased, a trailing dot is ignored, and the ideographic full stops (`。`, `．` and `｡`) are replaced with a dot, as in a browser. A host name whose top-level domain is not in the list still has a public suffix, by the implicit `*` rule of the list:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/PublicSuffixListTests.cs;region=PublicSuffixList_Normalization;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,13 +95,14 @@ Assert.False(PublicSuffixList.IsPublicSuffix("unknowntld"));
 Assert.False(PublicSuffixList.TryGetDomainInfo("example..com", out _));
 Assert.Null(PublicSuffixList.GetRegistrableDomain(""));
 
-// The host of a Uri must be a domain name, not an IP address
+// An IP address is not a domain name
+Assert.False(PublicSuffixList.TryGetDomainInfo("192.168.1.1", out _));
 Assert.False(PublicSuffixList.TryGetDomainInfo(new System.Uri("https://192.168.1.1/"), out _));
 ```
 <!-- endref -->
 
 - [DomainInfo.IsKnownPublicSuffix](cref:Meziantou.Framework.DomainInfo.IsKnownPublicSuffix) is `false` when no rule of the list matched and the implicit rule applied, and [IsPublicSuffix](cref:Meziantou.Framework.PublicSuffixList.IsPublicSuffix) returns `false` for such a top-level domain.
-- A value that is not a domain name (an empty label, a forbidden character, a label of more than 63 characters in its ASCII form, more than 253 characters) makes [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) return `false`, and the other methods return `null` or `false`. They do not throw.
+- A value that is not a domain name (an empty label, a forbidden character, a label of more than 63 characters in its ASCII form, more than 253 characters, an internationalized name that the URL standard rejects, a last label that is a number, as in an IP address) makes [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) return `false`, and the other methods return `null` or `false`. They do not throw.
 - An internationalized host name keeps the form it was given in: the lookup uses its ASCII form, and the results are parts of the normalized input.
 
 ## Choose the sections of the list

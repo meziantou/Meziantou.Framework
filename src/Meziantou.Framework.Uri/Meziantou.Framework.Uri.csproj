@@ -1,8 +1,6 @@
 <Project Sdk="Meziantou.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Converts internationalized domain names with IdnMapping -->
-    <GlobalizationSensitive>true</GlobalizationSensitive>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <Description>Helpers to manipulate URIs, including an implementation of the WHATWG URL Pattern API</Description>
     <PackageTags>uri, url, urlpattern, whatwg, parsing</PackageTags>
@@ -12,6 +10,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Primitives" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Converts the internationalized domain names to ASCII, without ICU -->
+    <ProjectReference Include="../Meziantou.Framework.Unicode/Meziantou.Framework.Unicode.csproj" />
   </ItemGroup>
 
   <ItemGroup>

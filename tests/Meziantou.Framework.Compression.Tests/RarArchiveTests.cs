@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using Meziantou.Framework.Compression.Internals.Rar;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -206,6 +208,294 @@ public sealed class RarArchiveTests
         Assert.True(archive.Entries[1].IsSolid);
     }
 
+    [Theory]
+    [InlineData(ReadMode.ToEnd)]
+    [InlineData(ReadMode.ExactLength)]
+    [InlineData(ReadMode.FirstByte)]
+    public void Solid_InOrder_DecodesOnce(ReadMode mode)
+    {
+        const int Count = 50;
+        var content = new byte[20_000];
+        var bytes = RarBuilder.CreateRar5([RarBuilder.Rar5Main(solid: true), .. Enumerable.Range(0, Count).Select(i => RarBuilder.Rar5CompressedFile($"file{i}", CreateContent(i), solid: i > 0)), RarBuilder.Rar5End()]);
+        using var stream = new CountingStream(bytes);
+        using var archive = new RarArchive(stream);
+        var headers = stream.BytesRead;
+        for (var i = 0; i < Count; i++)
+        {
+            using var entry = archive.Entries[i].Open();
+            switch (mode)
+            {
+                case ReadMode.ToEnd:
+                    using (var copy = new MemoryStream())
+                    {
+                        entry.CopyTo(copy);
+                        Assert.Equal(CreateContent(i), copy.ToArray());
+                    }
+
+                    break;
+
+                case ReadMode.ExactLength:
+                    entry.ReadExactly(content);
+                    Assert.Equal(CreateContent(i), content);
+                    break;
+
+                default:
+                    Assert.Equal(i, entry.ReadByte());
+                    break;
+            }
+        }
+
+        Assert.True(stream.BytesRead - headers <= bytes.Length, $"{stream.BytesRead - headers} bytes read for an archive of {bytes.Length} bytes");
+
+        static byte[] CreateContent(int index)
+        {
+            var content = new byte[20_000];
+            content.AsSpan().Fill((byte)index);
+            return content;
+        }
+    }
+
+    [Fact]
+    public void Solid_TwoStreams()
+    {
+        // Two entries of a solid archive read at the same time do not share a decoder
+        const string FileName = "libarchive-rar5-multiple-files-solid.rar";
+        var expected = GetExpected(FileName);
+        using var archive = RarFile.OpenRead(GetPath(FileName));
+        using var first = archive.Entries[1].Open();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1000];
+        hash.AppendData(buffer, 0, first.Read(buffer));
+        Assert.Equal(expected.Entries[2].Sha256, ComputeSha256(archive.Entries[2]));
+        int read;
+        while ((read = first.Read(buffer)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+        }
+
+        Assert.Equal(expected.Entries[1].Sha256, Convert.ToHexStringLower(hash.GetHashAndReset()));
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.ReadByte());
+        Assert.Equal(expected.Entries[3].Sha256, ComputeSha256(archive.Entries[3]));
+        Assert.Equal(expected.Entries[0].Sha256, ComputeSha256(archive.Entries[0]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Archives))]
+    public async Task Async(string fileName)
+    {
+        // Once the headers are read, the streams refuse the synchronous reads
+        var expected = GetExpected(fileName);
+        var streams = RarReaderTests.GetVolumePaths(fileName).Select(path => new CountingStream(File.ReadAllBytes(path))).ToArray();
+        var options = new ArchiveReaderOptions { Password = Password, VolumeResolver = index => index < streams.Length ? streams[index] : null };
+        await using var archive = new RarArchive(streams[0], options);
+        foreach (var stream in streams)
+        {
+            stream.IsAsynchronous = true;
+        }
+
+        var count = 0;
+        foreach (var index in Enumerable.Range(0, expected.Entries.Length).Concat(Enumerable.Range(0, Math.Min(3, expected.Entries.Length)).Reverse()))
+        {
+            var expectedEntry = expected.Entries[index];
+            if (expectedEntry.Sha256 is null || IsUnsupported(expectedEntry) || GetPassword(fileName, expectedEntry.Name) is not Password)
+                continue;
+
+            await using var content = await archive.Entries[index].OpenAsync(XunitCancellationToken);
+            Assert.Equal(expectedEntry.Sha256, Convert.ToHexStringLower(await SHA256.HashDataAsync(content, XunitCancellationToken)), $"Content of {expectedEntry.Name}");
+            count++;
+        }
+
+        Assert.Equal(expected.Entries.Any(entry => entry.Sha256 is not null && !IsUnsupported(entry) && GetPassword(fileName, entry.Name) is Password), count > 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Async_CanceledRead(bool dispose)
+    {
+        // The next entry of the solid stream continues after a read that was canceled, or that is still pending
+        var content = new byte[300_000];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)((i * 7) ^ (i >> 8));
+        }
+
+        await using var stream = new CountingStream(RarBuilder.CreateRar5(RarBuilder.Rar5Main(solid: true), RarBuilder.Rar5CompressedFile("a", content, solid: false), RarBuilder.Rar5CompressedFile("b", content, solid: true), RarBuilder.Rar5End()));
+        await using var archive = new RarArchive(stream);
+        stream.IsAsynchronous = true;
+        var first = await archive.Entries[0].OpenAsync(XunitCancellationToken);
+        Assert.True(await first.ReadAsync(new byte[1000], XunitCancellationToken) > 0);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        stream.IsPaused = true;
+        var read = first.CopyToAsync(Stream.Null, cancellation.Token);
+        Assert.False(read.IsCompleted);
+        if (dispose)
+        {
+            await first.DisposeAsync();
+        }
+        else
+        {
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+            await first.DisposeAsync();
+        }
+
+        stream.IsPaused = false;
+        await using (var second = await archive.Entries[1].OpenAsync(XunitCancellationToken))
+        {
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(content)), Convert.ToHexStringLower(await SHA256.HashDataAsync(second, XunitCancellationToken)));
+        }
+
+        if (dispose)
+        {
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<Exception>(() => read);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NotSolid_ReusesTheDecoder(bool forwardOnly)
+    {
+        const int Count = 100;
+        var content = new byte[2000];
+        var bytes = RarBuilder.CreateRar5([RarBuilder.Rar5Main(), .. Enumerable.Range(0, Count).Select(i => RarBuilder.Rar5CompressedFile($"file{i}", content, solid: false)), RarBuilder.Rar5End()]);
+        var buffer = new byte[4096];
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        if (forwardOnly)
+        {
+            using var reader = RarArchive.CreateForwardReader(new MemoryStream(bytes), options: null, leaveOpen: false);
+            while (reader.MoveToNextEntry())
+            {
+                Read(reader.Entry!);
+            }
+        }
+        else
+        {
+            using var archive = new RarArchive(new MemoryStream(bytes));
+            foreach (var entry in archive.Entries)
+            {
+                Read(entry);
+            }
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < Count * 16 * 1024, $"{allocated} bytes allocated for {Count} entries");
+
+        void Read(ArchiveEntry entry)
+        {
+            using var stream = entry.Open();
+            Assert.Equal(content.Length, stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+        }
+    }
+
+    [Theory]
+    [InlineData(1 << 20, true)]
+    [InlineData(1 << 25, false)]
+    public void Decoder_KeptWhenItIsSmall(int size, bool isKept)
+    {
+        var packed = new Rar5CraftedData();
+        packed.Literal(1);
+        for (var length = 1; length < size;)
+        {
+            var count = Math.Min(4096, size - length);
+            packed.Match(1, count);
+            length += count;
+        }
+
+        var data = packed.ToArray();
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("a", data, size, 1 << 25), new RarCraftedEntry("b", data, size, 1 << 25))));
+        for (var i = 0; i < 2; i++)
+        {
+            using (var stream = archive.Entries[i].Open())
+            {
+                Assert.Equal(0, archive.IdleDecoderMemory);
+                stream.CopyTo(Stream.Null);
+            }
+
+            Assert.Equal(isKept, archive.IdleDecoderMemory > 0);
+        }
+    }
+
+    [Fact]
+    public void Solid_CorruptedEntry()
+    {
+        // The entries before the corrupted one can be read, and the entries of the next solid stream too
+        var corrupted = RarBuilder.Rar5CompressedFile("b", [2], solid: true);
+        corrupted[^2] ^= 0xFF;
+        var bytes = RarBuilder.CreateRar5(
+            RarBuilder.Rar5Main(solid: true),
+            RarBuilder.Rar5CompressedFile("a", [1], solid: false),
+            corrupted,
+            RarBuilder.Rar5CompressedFile("c", [3], solid: true),
+            RarBuilder.Rar5CompressedFile("d", [4], solid: false),
+            RarBuilder.Rar5CompressedFile("e", [5], solid: true),
+            RarBuilder.Rar5End());
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(1, ReadByte("a"));
+            Assert.Throws<InvalidDataException>(() => ReadByte("b"));
+            Assert.Throws<InvalidDataException>(() => ReadByte("c"));
+            Assert.Equal(5, ReadByte("e"));
+            Assert.Equal(4, ReadByte("d"));
+        }
+
+        int ReadByte(string name)
+        {
+            using var stream = archive.GetEntry(name)!.Open();
+            return stream.ReadByte();
+        }
+    }
+
+    [Fact]
+    public void Links_LongTarget()
+    {
+        // A symbolic link whose size is unknown: its target is read up to the limit
+        var bytes = RarBuilder.CreateRar4(
+            RarBuilder.Rar4Main(),
+            RarBuilder.Rar4File("link", new byte[4 * 1024 * 1024], flags: 0x0100, attributes: 0xA1FF, unpackedSize: uint.MaxValue),
+            RarBuilder.Rar4File("small", "target"u8.ToArray(), flags: 0x0100, attributes: 0xA1FF, unpackedSize: uint.MaxValue),
+            RarBuilder.Rar4End());
+        using var stream = new CountingStream(bytes);
+        using var archive = new RarArchive(stream);
+        var headers = stream.BytesRead;
+        Assert.Equal(-1, archive.Entries[0].Length);
+        Assert.Throws<InvalidDataException>(() => archive.Entries[0].LinkTarget);
+        Assert.Throws<InvalidDataException>(() => archive.Entries[0].LinkTarget);
+        Assert.True(stream.BytesRead - headers <= 128 * 1024, $"{stream.BytesRead - headers} bytes read");
+        Assert.Equal("target", archive.Entries[1].LinkTarget);
+    }
+
+    [Fact]
+    public async Task ExtractToDirectoryAsync_Links()
+    {
+        // The target of a symbolic link of RAR4 is the content of its entry, which is read asynchronously
+        var bytes = RarBuilder.CreateRar4(
+            RarBuilder.Rar4Main(),
+            RarBuilder.Rar4File("file", [1, 2]),
+            RarBuilder.Rar4File("link", "file"u8.ToArray(), attributes: 0xA1FF),
+            RarBuilder.Rar4File("long", new byte[100_000], attributes: 0xA1FF, unpackedSize: uint.MaxValue),
+            RarBuilder.Rar4End());
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var stream = new CountingStream(bytes);
+            await using var archive = new RarArchive(stream);
+            stream.IsAsynchronous = true;
+            Assert.Equal("file", await archive.Entries[1].GetLinkTargetAsync(XunitCancellationToken));
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await archive.Entries[2].GetLinkTargetAsync(XunitCancellationToken));
+            await Assert.ThrowsAsync<InvalidDataException>(() => archive.ExtractToDirectoryAsync(directory.FullName, cancellationToken: XunitCancellationToken));
+            Assert.Equal([1, 2], await File.ReadAllBytesAsync(Path.Combine(directory.FullName, "file"), XunitCancellationToken));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Links()
     {
@@ -235,6 +525,153 @@ public sealed class RarArchiveTests
         Assert.Throws<ArchivePasswordException>(() => RarFile.OpenRead(GetPath("libarchive-rar4-encrypted-filenames.rar")));
     }
 
+    [Theory]
+    [InlineData("libarchive-rar4-encrypted-filenames.rar")]
+    [InlineData("rarfile-rar3-comment-hpsw.rar")]
+    public void Password_RarFourHeaders_Wrong_LargeArchive(string fileName)
+    {
+        // The size of a header decrypted with a wrong password is random: the archive is larger than most of these sizes
+        byte[] bytes = [.. File.ReadAllBytes(GetPath(fileName)), .. new byte[1024 * 1024]];
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.Throws<ArchivePasswordException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = "wrong" + i.ToString(CultureInfo.InvariantCulture) }));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(23)]
+    [InlineData(24)]
+    public void Password_RarFourHeaders_Truncated(int length)
+    {
+        // The signature and the main header are not encrypted, and an encrypted header starts with its salt
+        var bytes = File.ReadAllBytes(GetPath("libarchive-rar4-encrypted-filenames.rar"));
+        using (var archive = new RarArchive(new MemoryStream(bytes[..20]), new ArchiveReaderOptions { Password = Password }))
+        {
+            Assert.Empty(archive.Entries);
+        }
+
+        Assert.Throws<ArchivePasswordException>(() => new RarArchive(new MemoryStream(bytes[..(20 + length)]), new ArchiveReaderOptions { Password = Password }));
+    }
+
+    [Fact]
+    public void Password_RarFiveHeaders_Corrupted()
+    {
+        // The archive checks the password: the error is not a wrong password
+        var bytes = File.ReadAllBytes(GetPath("rarfile-rar5-hpsw.rar"));
+        bytes[150] ^= 0x01;
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password }));
+        Assert.Throws<ArchivePasswordException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = "wrong" }));
+    }
+
+    [Fact]
+    public void Password_RarFourHeaders_Corrupted()
+    {
+        // The first header verifies the password: the second one, after the salt of the first header, its 64 bytes and the 32
+        // bytes of the content, is corrupted
+        var bytes = File.ReadAllBytes(GetPath("libarchive-rar4-encrypted-filenames.rar"));
+        bytes[20 + 8 + 64 + 32 + 8 + 20] ^= 0x01;
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EncryptedHeaders_ManyEntries(bool rar5)
+    {
+        const int Count = 2000;
+        var content = new byte[1000];
+        byte[] bytes;
+        if (rar5)
+        {
+            var salt = RarBuilder.CreateSalt(1, 16);
+            var ivs = 0;
+            bytes = RarBuilder.CreateRar5(
+            [
+                RarBuilder.Rar5Encryption(Password, salt, kdfCount: 4),
+                Encrypt(RarBuilder.Rar5Main(), 0),
+                .. Enumerable.Range(0, Count).Select(i => Encrypt(RarBuilder.Rar5File($"file{i}.bin", content), content.Length)),
+                Encrypt(RarBuilder.Rar5End(), 0),
+            ]);
+
+            byte[] Encrypt(byte[] block, int dataLength) => RarBuilder.Rar5EncryptHeader(block, Password, salt, kdfCount: 4, RarBuilder.CreateSalt(ivs++, 16), dataLength);
+        }
+        else
+        {
+            // RAR uses the same salt for the headers it writes at once
+            var salt = RarBuilder.CreateSalt(1, 8);
+            var (key, iv) = Internals.Rar.RarKeyStore.DeriveRar3Key(Password, salt);
+            bytes = RarBuilder.CreateRar4(
+            [
+                RarBuilder.Rar4Main(0x0080),
+                .. Enumerable.Range(0, Count).Select(i => Encrypt(RarBuilder.Rar4File($"file{i}.bin", content), content.Length)),
+                Encrypt(RarBuilder.Rar4End(), 0),
+            ]);
+
+            byte[] Encrypt(byte[] block, int dataLength) => RarBuilder.Rar4EncryptHeader(block, key, iv, salt, dataLength);
+        }
+
+        using var archive = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password });
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => $"file{i}.bin"), archive.Entries.Select(entry => entry.FullName));
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(content)), ComputeSha256(archive.Entries[^1]));
+
+        var exception = Assert.Throws<ArchivePasswordException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = "wrong" }));
+        Assert.Contains("password", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MaxKeyDerivationIterations_Entries()
+    {
+        // Each entry has its own salt, and needs 2^4 iterations
+        var bytes = RarBuilder.CreateRar5([RarBuilder.Rar5Main(), .. Enumerable.Range(0, 4).Select(i => RarBuilder.Rar5EncryptedFile($"file{i}", "content"u8.ToArray(), Password, RarBuilder.CreateSalt(i % 3, 16), kdfCount: 4)), RarBuilder.Rar5End()]);
+        using var archive = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 32 });
+        ComputeSha256(archive.Entries[0]);
+        ComputeSha256(archive.Entries[1]);
+        Assert.Throws<InvalidDataException>(() => archive.Entries[2].Open());
+
+        // The keys that are derived already do not count again
+        ComputeSha256(archive.Entries[3]);
+
+        using var allowed = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 48 });
+        foreach (var entry in allowed.Entries)
+        {
+            ComputeSha256(entry);
+        }
+    }
+
+    [Fact]
+    public void MaxKeyDerivationIterations_RarFourHeaders()
+    {
+        var bytes = RarBuilder.CreateRar4(
+            RarBuilder.Rar4Main(0x0080),
+            RarBuilder.Rar4EncryptHeader(RarBuilder.Rar4File("a", [1]), Password, RarBuilder.CreateSalt(1, 8), dataLength: 1),
+            RarBuilder.Rar4EncryptHeader(RarBuilder.Rar4File("b", [1]), Password, RarBuilder.CreateSalt(2, 8), dataLength: 1),
+            RarBuilder.Rar4EncryptHeader(RarBuilder.Rar4End(), Password, RarBuilder.CreateSalt(1, 8)));
+
+        // A key of RAR 2.9 counts for 2^15 iterations
+        using var archive = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = 2 << 15 });
+        Assert.HasCount(2, archive.Entries);
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = Password, MaxKeyDerivationIterations = (2 << 15) - 1 }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(10)]
+    public void KeyDerivation_RarFive(int kdfCount)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var key = Internals.Rar.RarKeyStore.DeriveRar5Key("pässword", salt, kdfCount);
+        Assert.Equal(Derive(0), key.Key);
+        Assert.Equal(Derive(16), key.HashKey);
+        var check = Derive(32);
+        Assert.Equal(Enumerable.Range(0, 8).Select(i => (byte)(check[i] ^ check[i + 8] ^ check[i + 16] ^ check[i + 24])), key.PasswordCheck);
+
+        byte[] Derive(int extraIterations) => Rfc2898DeriveBytes.Pbkdf2("pässword", salt, (1 << kdfCount) + extraIterations, HashAlgorithmName.SHA256, 32);
+    }
+
     [Fact]
     public void Password_RarFive_Wrong()
     {
@@ -255,6 +692,20 @@ public sealed class RarArchiveTests
         // The entries that are not encrypted do not need the password
         Assert.False(archive.GetEntry("a.txt")!.IsEncrypted);
         Assert.Equal(GetExpected("libarchive-rar4-encrypted.rar").Entries.Single(e => e.Name is "a.txt").Sha256, ComputeSha256(archive.GetEntry("a.txt")!));
+    }
+
+    [Fact]
+    public void Password_RarFourSolid_Wrong()
+    {
+        // The next entries depend on the first one, which a wrong password corrupts
+        for (var i = 0; i < 4; i++)
+        {
+            using var archive = RarFile.OpenRead(GetPath("libarchive-rar4-solid-encrypted.rar"), new ArchiveReaderOptions { Password = "wrong" + i.ToString(CultureInfo.InvariantCulture) });
+            foreach (var entry in archive.Entries.Concat(archive.Entries.Reverse()))
+            {
+                Assert.Throws<ArchivePasswordException>(() => ComputeSha256(entry));
+            }
+        }
     }
 
     [Fact]
@@ -302,6 +753,156 @@ public sealed class RarArchiveTests
     }
 
     [Fact]
+    public void MaxEntryCount()
+    {
+        var path = GetPath("rarfile-rar5-subdirs.rar");
+        var count = GetExpected("rarfile-rar5-subdirs.rar").Entries.Length;
+        using var archive = RarFile.OpenRead(path, new ArchiveReaderOptions { MaxEntryCount = count });
+        Assert.HasCount(count, archive.Entries);
+        Assert.Throws<InvalidDataException>(() => RarFile.OpenRead(path, new ArchiveReaderOptions { MaxEntryCount = count - 1 }));
+    }
+
+    [Fact]
+    public void Constructor_ReadsHeadersOnly()
+    {
+        const int Count = 200;
+        var content = new byte[100_000];
+        using var stream = new CountingStream(RarBuilder.CreateRar5([RarBuilder.Rar5Main(), .. Enumerable.Range(0, Count).Select(i => RarBuilder.Rar5File($"file{i}", content)), RarBuilder.Rar5End()]));
+        using var archive = new RarArchive(stream);
+        Assert.HasCount(Count, archive.Entries);
+        Assert.True(stream.BytesRead <= (Count + 2) * 4096, $"{stream.BytesRead} bytes read");
+    }
+
+    [Fact]
+    public void Constructor_SmallEntries_ReadsLargeBlocks()
+    {
+        const int Count = 5000;
+        using var stream = new CountingStream(RarBuilder.CreateRar5([RarBuilder.Rar5Main(), .. Enumerable.Range(0, Count).Select(i => RarBuilder.Rar5File($"file{i}", new byte[200])), RarBuilder.Rar5End()]));
+        using var archive = new RarArchive(stream);
+        Assert.HasCount(Count, archive.Entries);
+        Assert.True(stream.ReadCount <= 40, $"{stream.ReadCount} reads");
+    }
+
+    [Fact]
+    public void Comment_EntryNameEncoding()
+    {
+        // The comment of RAR 2.x is a block in the main header: the sizes, the version, the method (stored) and the CRC of the comment
+        var text = Encoding.Latin1.GetBytes("caf\u00E9");
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(text);
+        var comment = RarBuilder.Rar4Block(0x75, 0, [(byte)text.Length, 0, 20, 0x30, (byte)crc, (byte)(crc >> 8), .. text]);
+        var bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Block(RarBuilder.Rar4MainType, 0x0002, [0, 0, 0, 0, 0, 0, .. comment]));
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        Assert.Equal("caf\u00E9", archive.Comment);
+
+        using var turkish = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { EntryNameEncoding = Encoding.BigEndianUnicode });
+        Assert.Equal("\u6361\u66E9", turkish.Comment);
+    }
+
+    [Fact]
+    public void Extra_UnexpectedRecords()
+    {
+        byte[] time = [1 | 2, 0, 0, 0, 0x50];
+        var valid = RarBuilder.Rar5Record(3, time);
+        byte[][] extras =
+        [
+            // One byte after the last record, a record longer than the area, an empty record, and truncated optional records
+            [.. valid, 0],
+            [.. valid, 1],
+            [.. valid, 60, 2, 0],
+            [.. valid, 0, 0, 0],
+            [.. RarBuilder.Rar5Record(2, 0, 1, 2, 3), .. valid],
+            [.. RarBuilder.Rar5Record(2), .. valid],
+            [.. RarBuilder.Rar5Record(4, 0), .. valid],
+            [.. RarBuilder.Rar5Record(5, 1, 0, 10, 65), .. valid],
+            [.. RarBuilder.Rar5Record(6, 1), .. valid],
+            [.. valid, .. RarBuilder.Rar5Record(3, 1 | 2 | 4, 0, 0)],
+        ];
+        for (var i = 0; i < extras.Length; i++)
+        {
+            var bytes = RarBuilder.CreateRar5(RarBuilder.Rar5Main(), RarBuilder.Rar5File("file", "content"u8.ToArray(), extra: extras[i]), RarBuilder.Rar5End());
+            using var archive = new RarArchive(new MemoryStream(bytes));
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(0x50000000), entry.LastWriteTime, $"Extra area {i}");
+            Assert.Null(entry.LinkTarget);
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData("content"u8)), ComputeSha256(entry));
+        }
+    }
+
+    [Fact]
+    public void Extra_TruncatedEncryptionRecord_Throws()
+    {
+        var bytes = RarBuilder.CreateRar5(RarBuilder.Rar5Main(), RarBuilder.Rar5File("file", new byte[16], extra: RarBuilder.Rar5Record(1, 0, 0, 15, 1, 2)), RarBuilder.Rar5End());
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public void Extra_ServiceHeader()
+    {
+        // RAR 5.21 and earlier write a size 1 byte too small for the data of the service headers (record 7)
+        byte[] extra = [.. RarBuilder.Rar5Record(7, 1, 2, 3), 4];
+        var bytes = RarBuilder.CreateRar5(
+            RarBuilder.Rar5Main(),
+            RarBuilder.Rar5File("file", "content"u8.ToArray()),
+            RarBuilder.Rar5File("STM", "stream"u8.ToArray(), flags: 0x20, extra: extra, type: 3),
+            RarBuilder.Rar5File("RR", "recovery"u8.ToArray(), extra: [0xFF, 0xFF, 0xFF], type: 3),
+            RarBuilder.Rar5End());
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        Assert.Equal("file", Assert.Single(archive.Entries).FullName);
+    }
+
+    [Theory]
+    [InlineData(0x71)]
+    [InlineData(0x75)]
+    [InlineData(0x78)]
+    [InlineData(0xF4)]
+    public void Corrupted_HeaderType(byte type)
+    {
+        // The type of the header of the second file is damaged: the file must not disappear without an error
+        var file = RarBuilder.Rar4File("b", [2]);
+        file[2] = type;
+        var bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Main(), RarBuilder.Rar4File("a", [1]), file, RarBuilder.Rar4End());
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public void OldHeaders_InvalidCrc()
+    {
+        // RAR does not write a valid CRC in the old authenticity, signature and Unix owner headers
+        var bytes = RarBuilder.CreateRar4(
+            RarBuilder.Rar4Main(),
+            RarBuilder.Rar4File("a", [1]),
+            RarBuilder.Rar4Block(0x76, 0, [1, 2, 3], validCrc: false),
+            RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x01, 0x01, 0], data: [1, 2, 3], validCrc: false),
+            RarBuilder.Rar4File("b", [2]),
+            RarBuilder.Rar4Block(0x79, 0, [1, 2, 3], validCrc: false));
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        Assert.Equal(["a", "b"], archive.Entries.Select(entry => entry.FullName));
+
+        bytes = RarBuilder.CreateRar4(RarBuilder.Rar4Main(), RarBuilder.Rar4Block(0x77, 0x8000, [3, 0, 0, 0, 0x02, 0x01, 0], data: [1, 2, 3], validCrc: false));
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public void Corrupted_Content_FailsAgain()
+    {
+        // Reading again after the error does not end the content normally
+        var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-stored.rar"));
+        bytes[^20] ^= 0x55;
+        using var archive = new RarArchive(new MemoryStream(bytes));
+        using var stream = archive.Entries[0].Open();
+        var buffer = new byte[archive.Entries[0].Length + 1];
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Throws<InvalidDataException>(() =>
+            {
+                while (stream.Read(buffer) > 0)
+                {
+                }
+            });
+        }
+    }
+
+    [Fact]
     public void Corrupted_CompressedData()
     {
         var bytes = File.ReadAllBytes(GetPath("libarchive-rar5-compressed.rar"));
@@ -339,6 +940,472 @@ public sealed class RarArchiveTests
             "DwNt6Hu9h1fQjfxYQI0YMecKHk0Jg2L44OY6HCIEqeGFFjtjQ/nxUIBsIQ0IhNIxnJAvJQAdd1ZRAwUEAA==");
         using var archive = new RarArchive(new MemoryStream(bytes));
         Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Rar5_FilterOfTheSameBlockTwice_Throws()
+    {
+        // RAR5 has no chained filters: 7-Zip rejects the archive. Each filter would run over the block for 5 bytes of archive
+        var data = new Rar5CraftedData();
+        data.Filter(0, 1000, type: 1);
+        data.Filter(0, 1000, type: 2);
+        data.Literals(new byte[1000]);
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), 1000, 1 << 20))));
+        Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Rar29_ChainedFilters()
+    {
+        // DELTA then E8E9 on the same block. The hash is the one of the content that 7zz and unrar extract
+        var bytes = new byte[1000];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i % 7 is 0 ? 0x18 : i % 5);
+        }
+
+        var data = new Rar29CraftedData();
+        data.StartLzBlock();
+        data.DeltaFilter(0, 1000, channels: 3);
+        data.E8E9Filter(0, 1000);
+        data.Literals(bytes);
+        data.Match(500, 200);
+        data.Match(1000, 200);
+        data.EndFile();
+        var header = new RarFileHeader { Format = RarFormatVersion.Rar4, UnpackVersion = 29, UnpackedSize = 1400, DictionarySize = 1 << 20, Method = 3 };
+        using var content = RarDecoding.OpenDecoded(new MemoryStream(data.ToArray()), header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false);
+        Assert.Equal("9b6226e87475db72cbdf775ffa84029b3610c367b454cccfdde8f70fe8756a0e", Convert.ToHexStringLower(SHA256.HashData(content)));
+    }
+
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(9, false)]
+    public void Rar29_ChainedFilters_Limit(int count, bool isValid)
+    {
+        var data = new Rar29CraftedData();
+        data.StartLzBlock();
+        for (var i = 0; i < count; i++)
+        {
+            data.DeltaFilter(0, 1000, channels: 1);
+        }
+
+        data.Literals(new byte[1000]);
+        data.EndFile();
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar29(new RarCraftedEntry("data", data.ToArray(), 1000, 1 << 20) { Content = new byte[1000] })));
+        if (isValid)
+        {
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(new byte[1000])), ComputeSha256(archive.Entries[0]));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(9_000, 1_000, 16 << 20)]
+    [InlineData(20_000, 10, 1 << 20)]
+    public void Rar5_ManyFilters(int count, int length, long dictionarySize)
+    {
+        // The second archive has more filters than the queue, for less data than the decoder decodes ahead
+        var data = new Rar5CraftedData();
+        var expected = new byte[count * length];
+        for (var i = 0; i < count; i++)
+        {
+            data.Filter(0, (uint)length, type: 0, channels: 1);
+            data.Literal(0xFF);
+            data.Match(1, length - 1);
+            for (var j = 0; j < length; j++)
+            {
+                expected[(i * length) + j] = (byte)(j + 1);
+            }
+        }
+
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), expected.Length, dictionarySize) { Content = expected })));
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), ComputeSha256(archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Rar5_ManyFiltersAheadOfTheData_Throws()
+    {
+        var data = new Rar5CraftedData();
+        for (var i = 0; i < 10_000; i++)
+        {
+            data.Filter((uint)(10_000 + (i * 10)), 10, type: 1);
+        }
+
+        data.Literals(new byte[110_000]);
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), 110_000, 1 << 20))));
+        Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+    }
+
+    [Fact]
+    public void Rar5_FirstRead_DecodesAPartOfTheContent()
+    {
+        var bytes = Ppmd7Tests.CreateRandomData(8 << 20, seed: 1);
+        var data = new Rar5CraftedData();
+        data.Literals(bytes);
+        var stream = new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), bytes.Length, 128 << 20) { Content = bytes }));
+        using var archive = new RarArchive(stream);
+        using var content = archive.Entries[0].Open();
+        var buffer = new byte[4096];
+        content.ReadExactly(buffer);
+        Assert.Equal(bytes[..4096], buffer);
+        Assert.True(stream.Position < 2 << 20);
+    }
+
+    [Fact]
+    public void Rar5_LargeDeclaredSize_AllocatesLittle()
+    {
+        // The archive says that the content and its dictionary have 1 GiB, and has 100 bytes
+        var data = new Rar5CraftedData();
+        data.Literals(new byte[100]);
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), 1 << 30, 1 << 30))));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => ComputeSha256(archive.Entries[0]));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 6 << 20);
+    }
+
+    [Theory]
+    [InlineData(4L << 30, 5L << 30, 2L << 30, 4L << 30)]
+    [InlineData(4L << 30, 3_000_000_000, 2L << 30, 3_000_004_352)]
+    [InlineData(1L << 30, 5L << 30, 1L << 20, 1L << 30)]
+    [InlineData(1L << 30, 3L << 20, 1L << 20, 4L << 20)]
+    public void Rar5_DictionaryLargerThanMaxMemoryUsage_ThrowsWhenTheEntryIsOpened(long dictionarySize, long size, long maxMemoryUsage, long needed)
+    {
+        var data = new Rar5CraftedData();
+        data.Literals(new byte[100]);
+        using var archive = new RarArchive(
+            new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), size, dictionarySize))),
+            new ArchiveReaderOptions { MaxMemoryUsage = maxMemoryUsage });
+        var exception = Assert.Throws<InvalidDataException>(() => archive.Entries[0].Open());
+        Assert.Contains(needed.ToString(CultureInfo.InvariantCulture), exception.Message);
+        Assert.Contains(maxMemoryUsage.ToString(CultureInfo.InvariantCulture), exception.Message);
+    }
+
+    [Fact]
+    public void Rar5_SmallFileWithADictionaryOf4GiB()
+    {
+        var bytes = Ppmd7Tests.CreateRandomData(100_000, seed: 1);
+        var data = new Rar5CraftedData();
+        data.Literals(bytes);
+        data.Match(100_000, 4000);
+        byte[] expected = [.. bytes, .. bytes[..4000]];
+        using var archive = new RarArchive(new MemoryStream(RarCraftedArchive.CreateRar5(new RarCraftedEntry("data", data.ToArray(), expected.Length, 4L << 30) { Content = expected })));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), ComputeSha256(archive.Entries[0]));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 1 << 20);
+    }
+
+    [Theory]
+    [InlineData(1 << 18, 1 << 18)]
+    [InlineData(1 << 20, 1 << 20)]
+    [InlineData(5 << 20, 5 << 20)]
+    [InlineData(1 << 18, 1 << 21)]
+    [InlineData(1 << 21, 1 << 18)]
+    public void Unpacker_DictionaryLargerThanTheWindow(long firstDictionarySize, long secondDictionarySize)
+    {
+        // Two files of a solid stream, decoded with a window of 256 KiB: the older bytes of the dictionary are in the history
+        var seed = 42u;
+        var expected = new List<byte>();
+        var files = new List<(byte[] Packed, int Size, long DictionarySize)>();
+        var largestDictionary = 0L;
+        foreach (var dictionarySize in (long[])[firstDictionarySize, secondDictionarySize])
+        {
+            largestDictionary = Math.Max(largestDictionary, dictionarySize);
+
+            // What the previous window did not keep cannot be used
+            var maxDistance = files.Count is 0 || firstDictionarySize >= secondDictionarySize ? largestDictionary : 1 << 18;
+            var data = new Rar5CraftedData();
+            var start = expected.Count;
+            while (expected.Count - start < 6 << 20)
+            {
+                var literals = Ppmd7Tests.CreateRandomData(Next(1, 200), expected.Count);
+                data.Literals(literals);
+                expected.AddRange(literals);
+                for (var i = 0; i < 10; i++)
+                {
+                    var distance = Next(0, 4) is 0 ? (int)Math.Min(maxDistance, expected.Count) : Next(1, (int)Math.Min(maxDistance, expected.Count) + 1);
+                    var length = Next(6, 4000);
+                    data.Match(distance, length);
+                    for (var j = 0; j < length; j++)
+                    {
+                        expected.Add(expected[^distance]);
+                    }
+                }
+            }
+
+            files.Add((data.ToArray(), expected.Count - start, dictionarySize));
+        }
+
+        var unpacker = new Rar5Unpacker(1 << 30) { MaxContiguousDictionarySize = 1 << 18 };
+        var actual = new MemoryStream();
+        foreach (var file in files)
+        {
+            unpacker.StartFile(new MemoryStream(file.Packed), file.Size, file.DictionarySize, solid: actual.Length > 0);
+            var buffer = new byte[10_000];
+            int read;
+            while ((read = unpacker.Read(buffer)) > 0)
+            {
+                actual.Write(buffer, 0, read);
+            }
+
+            unpacker.FinishFile();
+            Assert.True(unpacker.IsFileFinished);
+        }
+
+        Assert.True(expected.ToArray().AsSpan().SequenceEqual(actual.ToArray()));
+
+        int Next(int minimum, int maximum)
+        {
+            seed = (seed * 1664525) + 1013904223;
+            return minimum + (int)((seed >> 4) % (uint)(maximum - minimum));
+        }
+    }
+
+    [Theory]
+    [InlineData(1 << 30)]
+    [InlineData(1 << 18)]
+    public void Unpacker_DistanceLargerThanTheDictionary_Throws(long maxContiguousDictionarySize)
+    {
+        var data = new Rar5CraftedData();
+        data.Literal(1);
+        for (var i = 0; i < 1000; i++)
+        {
+            data.Match(1, 4000);
+        }
+
+        data.Match((1 << 20) + 1, 100);
+        var unpacker = new Rar5Unpacker(1 << 30) { MaxContiguousDictionarySize = maxContiguousDictionarySize };
+        unpacker.StartFile(new MemoryStream(data.ToArray()), 4_000_101, 1 << 20, solid: false);
+        Assert.Throws<InvalidDataException>(() =>
+        {
+            var buffer = new byte[10_000];
+            while (unpacker.Read(buffer) > 0)
+            {
+            }
+        });
+        Assert.True(unpacker.IsBroken);
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(65536 - 0x1100)]
+    public void Unpacker_CompressedDataLongerThanTheFile(int size)
+    {
+        // The rest of the data is decoded for the next file of a solid stream: it needs a larger window than the file
+        var bytes = Ppmd7Tests.CreateRandomData(300_000, seed: 1);
+        var data = new Rar5CraftedData();
+        data.Literals(bytes);
+        var unpacker = new Rar5Unpacker(1 << 30);
+        unpacker.StartFile(new MemoryStream(data.ToArray()), size, 1 << 22, solid: false);
+        var buffer = new byte[size + 1];
+        var length = 0;
+        int read;
+        while ((read = unpacker.Read(buffer.AsSpan(length))) > 0)
+        {
+            length += read;
+        }
+
+        Assert.Equal(size, length);
+        unpacker.FinishFile();
+        Assert.True(unpacker.IsFileFinished);
+
+        var next = new Rar5CraftedData();
+        next.Match(300_000, 1000);
+        unpacker.StartFile(new MemoryStream(next.ToArray()), 1000, 1 << 22, solid: true);
+        Assert.Equal(1000, unpacker.Read(buffer.AsSpan(0, 1000)));
+        Assert.Equal(bytes[..1000], buffer[..1000]);
+    }
+
+    [Fact]
+    public void Unpacker_Reuse_DecodesAsANewOne()
+    {
+        // Every compressed entry of the test files (the encrypted ones are random data), complete or not, with one decoder for each format
+        var unpackers = new Dictionary<Type, RarUnpacker>();
+        var index = 0;
+        foreach (var (header, packed) in GetCompressedEntries())
+        {
+            var expected = Decode(RarDecoding.CreateUnpacker(header, 1 << 30), int.MaxValue);
+            var unpacker = RarDecoding.CreateUnpacker(header, 1 << 30);
+            if (!unpackers.TryAdd(unpacker.GetType(), unpacker))
+            {
+                unpacker = unpackers[unpacker.GetType()];
+            }
+
+            // An entry that is not read to its end, and invalid data
+            Decode(unpacker, index % 5000);
+            var original = packed[packed.Length / 2];
+            packed[packed.Length / 2] ^= 0x55;
+            Decode(unpacker, int.MaxValue);
+            packed[packed.Length / 2] = original;
+
+            Assert.Equal(expected, Decode(unpacker, int.MaxValue));
+            index += 777;
+
+            string Decode(RarUnpacker unpacker, int maxLength)
+            {
+                try
+                {
+                    using var stream = (RarUnpackStream)RarDecoding.OpenDecoded(new MemoryStream(packed), header, unpacker, solid: false);
+                    var output = new MemoryStream();
+                    var buffer = new byte[5000];
+                    int read;
+                    while (output.Length < maxLength && (read = stream.Read(buffer)) > 0)
+                    {
+                        output.Write(buffer, 0, read);
+                    }
+
+                    return Convert.ToHexString(SHA256.HashData(output.ToArray()));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+                {
+                    return ex.Message;
+                }
+            }
+        }
+
+        Assert.HasCount(3, unpackers);
+    }
+
+    [Fact]
+    public void Unpacker_Reuse_KeepsTheBuffers()
+    {
+        var data = new Rar5CraftedData();
+        data.Literals(new byte[1000]);
+        var packed = data.ToArray();
+        var unpacker = new Rar5Unpacker(1 << 30);
+        var buffer = new byte[2000];
+        long allocated = 0;
+        for (var i = 0; i < 100; i++)
+        {
+            if (i is 1)
+            {
+                allocated = GC.GetAllocatedBytesForCurrentThread();
+            }
+
+            unpacker.StartFile(new MemoryStream(packed), 1000, 1 << 22, solid: false);
+            Assert.Equal(1000, unpacker.Read(buffer));
+            unpacker.FinishFile();
+        }
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 50_000);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(700)]
+    [InlineData(int.MaxValue)]
+    public async Task UnpackStream_ReadAsync_ReadsTheInputAsynchronously(int maxRead)
+    {
+        foreach (var (header, packed) in GetCompressedEntries())
+        {
+            if (packed.Length > 20_000 && maxRead is 1)
+                continue;
+
+            string? error = null;
+            using var expected = new MemoryStream();
+            using (var stream = RarDecoding.OpenDecoded(new MemoryStream(packed), header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false))
+            {
+                try
+                {
+                    stream.CopyTo(expected);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+                {
+                    error = ex.Message;
+                }
+            }
+
+            using var actual = new MemoryStream();
+            var source = new AsyncOnlyStream(packed, maxRead);
+            await using var asyncStream = (RarUnpackStream)RarDecoding.OpenDecoded(source, header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false);
+            try
+            {
+                await asyncStream.CopyToAsync(actual, TestContext.Current.CancellationToken);
+                Assert.True(asyncStream.IsCompleted);
+                Assert.Null(error);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+            {
+                Assert.Equal(error, ex.Message);
+            }
+
+            Assert.True(expected.ToArray().AsSpan().SequenceEqual(actual.ToArray()));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5000)]
+    public async Task UnpackStream_ReadAsync_CodeOfAFilterLongerThanTheBufferedInput(int maxRead)
+    {
+        var data = new Rar29CraftedData();
+        data.StartLzBlock();
+        data.Literals([1, 2, 3]);
+        data.DeltaFilterWithPadding(0, 100, channels: 1, codeLength: 60_000);
+        data.Literals(Enumerable.Repeat((byte)0xFF, 100).ToArray());
+        data.EndFile();
+        var header = new RarFileHeader { Format = RarFormatVersion.Rar4, UnpackVersion = 29, UnpackedSize = 103, DictionarySize = 1 << 20, Method = 3 };
+        await using var stream = RarDecoding.OpenDecoded(new AsyncOnlyStream(data.ToArray(), maxRead), header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false);
+        using var actual = new MemoryStream();
+        await stream.CopyToAsync(actual, TestContext.Current.CancellationToken);
+        Assert.Equal([1, 2, 3, .. Enumerable.Range(1, 100).Select(value => (byte)value)], actual.ToArray());
+    }
+
+    [Fact]
+    public async Task UnpackStream_ReadAsync_CanBeCanceledThenContinued()
+    {
+        var bytes = Ppmd7Tests.CreateRandomData(200_000, seed: 1);
+        var data = new Rar5CraftedData();
+        data.Literals(bytes);
+        var header = new RarFileHeader { Format = RarFormatVersion.Rar5, UnpackVersion = 50, UnpackedSize = bytes.Length, DictionarySize = 1 << 20, Method = 3 };
+        var source = new AsyncOnlyStream(data.ToArray(), maxRead: 10_000);
+        await using var stream = (RarUnpackStream)RarDecoding.OpenDecoded(source, header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false);
+        using var actual = new MemoryStream();
+        var buffer = new byte[50_000];
+        var canceledReads = 0;
+        while (true)
+        {
+            source.IsPaused = !source.IsPaused;
+            using var cancellation = new CancellationTokenSource();
+            var read = stream.ReadAsync(buffer, cancellation.Token).AsTask();
+            if (!read.IsCompleted)
+            {
+                canceledReads++;
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+                continue;
+            }
+
+            var count = await read;
+            if (count is 0)
+                break;
+
+            actual.Write(buffer, 0, count);
+        }
+
+        Assert.True(canceledReads > 5);
+        Assert.Equal(bytes, actual.ToArray());
+    }
+
+    [Fact]
+    public async Task UnpackStream_DisposedDuringARead_CannotReuseTheDecoder()
+    {
+        var data = new Rar5CraftedData();
+        data.Literals(new byte[1000]);
+        var header = new RarFileHeader { Format = RarFormatVersion.Rar5, UnpackVersion = 50, UnpackedSize = 1000, DictionarySize = 1 << 20, Method = 3 };
+        var source = new AsyncOnlyStream(data.ToArray(), maxRead: 100) { IsPaused = true };
+        var stream = (RarUnpackStream)RarDecoding.OpenDecoded(source, header, RarDecoding.CreateUnpacker(header, 1 << 30), solid: false);
+        using var cancellation = new CancellationTokenSource();
+        var read = stream.ReadAsync(new byte[10], cancellation.Token).AsTask();
+        Assert.False(read.IsCompleted);
+        Assert.False(stream.CanReuseUnpacker);
+        await stream.DisposeAsync();
+        Assert.False(stream.CanReuseUnpacker);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        Assert.True(stream.CanReuseUnpacker);
     }
 
     [Theory]
@@ -395,6 +1462,138 @@ public sealed class RarArchiveTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtractToDirectory_HardLinksAndFileCopies(bool isCopy)
+    {
+        var data = File.ReadAllBytes(GetPath("libarchive-rar5-hardlink.rar"));
+        if (isCopy)
+        {
+            // The redirection record of the second header, from the size of the record to the length of the name
+            var record = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x0C, 0x05, 0x04, 0x00, 0x08]);
+            data[record + 2] = 0x05;
+            const int HeaderStart = 0x3F;
+            const int HeaderEnd = 0x72;
+            System.IO.Hashing.Crc32.Hash(data.AsSpan(HeaderStart + 4, HeaderEnd - HeaderStart - 4), data.AsSpan(HeaderStart, 4));
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using (var archive = new RarArchive(new MemoryStream(data)))
+            {
+                archive.ExtractToDirectory(directory.FullName, new ArchiveExtractionOptions { MaxTotalSize = isCopy ? 10 : 5 });
+                if (isCopy)
+                {
+                    Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.FullName, new ArchiveExtractionOptions { MaxTotalSize = 9, OverwriteFiles = true }));
+                }
+            }
+
+            var link = Path.Combine(directory.FullName, "hardlink.txt");
+            Assert.Equal("1234\n", File.ReadAllText(link));
+            File.WriteAllText(Path.Combine(directory.FullName, "file.txt"), "changed");
+            Assert.Equal(isCopy ? "1234\n" : "changed", File.ReadAllText(link));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Volumes_WithoutEndHeader()
+    {
+        // The volumes of RAR 2.x have no end header, and a file may end at the end of a volume
+        var volumes = CreateRar2Volumes();
+        var options = new ArchiveReaderOptions { VolumeResolver = index => index < volumes.Length ? new MemoryStream(volumes[index]) : null };
+        using var archive = new RarArchive(new MemoryStream(volumes[0]), options);
+        Assert.Equal(["a", "b", "c"], archive.Entries.Select(entry => entry.FullName));
+        Assert.Equal(3, archive.VolumeCount);
+        Assert.True(archive.IsFirstVolume);
+        Assert.False(archive.IsNextVolumeMissing);
+    }
+
+    [Fact]
+    public void Volumes_Missing()
+    {
+        var volumes = CreateRar5Volumes();
+
+        // No entry is split between the first volume and the second one
+        using (var archive = new RarArchive(new MemoryStream(volumes[0])))
+        {
+            Assert.True(archive.IsFirstVolume);
+            Assert.True(archive.IsNextVolumeMissing);
+            Assert.Equal(["a"], archive.Entries.Select(entry => entry.FullName));
+        }
+
+        // The volume starts with the end of "b"
+        using (var archive = new RarArchive(new MemoryStream(volumes[2])))
+        {
+            Assert.False(archive.IsFirstVolume);
+            Assert.False(archive.IsNextVolumeMissing);
+            Assert.Equal(["c"], archive.Entries.Select(entry => entry.FullName));
+        }
+
+        using (var archive = new RarArchive(new MemoryStream(volumes[0]), new ArchiveReaderOptions { VolumeResolver = index => index < volumes.Length ? new MemoryStream(volumes[index]) : null }))
+        {
+            Assert.True(archive.IsFirstVolume);
+            Assert.False(archive.IsNextVolumeMissing);
+            Assert.Equal(["a", "b", "c"], archive.Entries.Select(entry => entry.FullName));
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData([2, 3, 4])), ComputeSha256(archive.Entries[1]));
+        }
+    }
+
+    [Theory]
+    [InlineData("libarchive-rar-multivolume.part0001.rar", true)]
+    [InlineData("libarchive-rar-multivolume.part0002.rar", false)]
+    [InlineData("libarchive-rar-multivolume.part0004.rar", false)]
+    [InlineData("libarchive-rar5-multiarchive-solid.part01.rar", true)]
+    [InlineData("libarchive-rar5-multiarchive-solid.part03.rar", false)]
+    [InlineData("libarchive-rar5-stored.rar", true)]
+    [InlineData("libarchive-rar.rar", true)]
+    public void IsFirstVolume(string fileName, bool expected)
+    {
+        using var archive = RarFile.OpenRead(GetPath(fileName));
+        Assert.Equal(expected, archive.IsFirstVolume);
+        Assert.False(archive.IsNextVolumeMissing);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Volumes_NotTheNextOne_Throws(int volume)
+    {
+        var volumes = CreateRar5Volumes();
+        var options = new ArchiveReaderOptions { VolumeResolver = _ => new MemoryStream(volumes[volume]) };
+        Assert.Throws<InvalidDataException>(() => new RarArchive(new MemoryStream(volumes[0]), options));
+        using var reader = RarArchive.CreateForwardReader(new MemoryStream(volumes[0]), options, leaveOpen: false);
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+    }
+
+    /// <summary>Creates 3 volumes of RAR 2.x, which have no end header, with a file in each of them.</summary>
+    internal static byte[][] CreateRar2Volumes()
+    {
+        return
+        [
+            RarBuilder.CreateRar4(RarBuilder.Rar4Main(0x0001), RarBuilder.Rar4File("a", [1], version: 20)),
+            RarBuilder.CreateRar4(RarBuilder.Rar4Main(0x0001), RarBuilder.Rar4File("b", [2], version: 20)),
+            RarBuilder.CreateRar4(RarBuilder.Rar4Main(0x0001), RarBuilder.Rar4File("c", [3], version: 20)),
+        ];
+    }
+
+    /// <summary>Creates 3 volumes of RAR5: the file "a" in the first one, "b" split between the others, and "c" in the last one.</summary>
+    internal static byte[][] CreateRar5Volumes()
+    {
+        return
+        [
+            RarBuilder.CreateRar5(RarBuilder.Rar5Main(volumeNumber: 0), RarBuilder.Rar5File("a", [1]), RarBuilder.Rar5End(hasNext: true)),
+            RarBuilder.CreateRar5(RarBuilder.Rar5Main(volumeNumber: 1), RarBuilder.Rar5File("b", [2, 3], flags: 0x10, unpackedSize: 3), RarBuilder.Rar5End(hasNext: true)),
+            RarBuilder.CreateRar5(RarBuilder.Rar5Main(volumeNumber: 2), RarBuilder.Rar5File("b", [4], flags: 0x08, unpackedSize: 3, crc: System.IO.Hashing.Crc32.HashToUInt32([2, 3, 4])), RarBuilder.Rar5File("c", [5]), RarBuilder.Rar5End()),
+        ];
     }
 
     internal static string ComputeSha256(ArchiveEntry entry)
@@ -523,6 +1722,33 @@ public sealed class RarArchiveTests
         });
     }
 
+    /// <summary>Gets the headers and the packed data of the compressed entries of the test files that are in one part. The encrypted ones are random data for the decoder.</summary>
+    private static List<(RarFileHeader Header, byte[] Packed)> GetCompressedEntries()
+    {
+        var result = new List<(RarFileHeader Header, byte[] Packed)>();
+        foreach (var path in Directory.GetFiles(Path.GetDirectoryName(GetPath("expected.json"))!, "*.rar").Order(StringComparer.Ordinal))
+        {
+            var bytes = File.ReadAllBytes(path);
+            try
+            {
+                using var archive = new RarArchive(new MemoryStream(bytes), new ArchiveReaderOptions { Password = "password" });
+                foreach (var entry in archive.Entries)
+                {
+                    if (entry.Data is { IsCompressed: true, PartCount: 1 } && entry.Data.GetPart(0) is { Length: > 0 } part && entry.Data.Header.UnpackVersion is not 15)
+                    {
+                        result.Add((entry.Data.Header, bytes.AsSpan((int)part.Offset, (int)part.Length).ToArray()));
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArchivePasswordException)
+            {
+            }
+        }
+
+        Assert.HasCountGreaterThan(20, result);
+        return result;
+    }
+
     private static int FindDataOffset(byte[] archive, RarArchiveEntry entry)
     {
         // The compressed data are at the end of the archive, before the end header
@@ -553,6 +1779,105 @@ public sealed class RarArchiveTests
         }
 
         return result;
+    }
+
+    /// <summary>A stream that refuses the synchronous reads. While it is paused, the reads wait until they are canceled.</summary>
+    private sealed class AsyncOnlyStream(byte[] data, int maxRead) : Stream
+    {
+        private int _position;
+
+        public bool IsPaused { get; set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous reads are not allowed.");
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (IsPaused)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            var count = Math.Min(Math.Min(buffer.Length, maxRead), data.Length - _position);
+            data.AsSpan(_position, count).CopyTo(buffer.Span);
+            _position += count;
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    public enum ReadMode
+    {
+        ToEnd,
+        ExactLength,
+        FirstByte,
+    }
+
+    /// <summary>A seekable stream that counts the bytes that are read.</summary>
+    private sealed class CountingStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public long BytesRead { get; private set; }
+
+        public int ReadCount { get; private set; }
+
+        /// <summary>Gets or sets a value indicating whether the synchronous reads fail.</summary>
+        public bool IsAsynchronous { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the asynchronous reads wait until they are canceled.</summary>
+        public bool IsPaused { get; set; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (IsPaused)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return ReadCore(buffer.Span);
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            Assert.False(IsAsynchronous);
+            return ReadCore(buffer);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        private int ReadCore(Span<byte> buffer)
+        {
+            var read = (int)Math.Min(buffer.Length, Math.Max(0, Length - Position));
+            for (var i = 0; i < read; i++)
+            {
+                buffer[i] = (byte)ReadByte();
+            }
+
+            BytesRead += read;
+            ReadCount++;
+            return read;
+        }
     }
 
     internal sealed record ExpectedArchive(string? Comment, ExpectedEntry[] Entries);

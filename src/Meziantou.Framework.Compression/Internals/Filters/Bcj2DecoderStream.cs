@@ -26,12 +26,13 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
     private readonly long _outputLength;
     private readonly ushort[] _probs = new ushort[256 + 2];
     private readonly byte[] _pending = new byte[4];
-    private readonly byte[] _address = new byte[4];
     private int _pendingIndex;
     private int _pendingCount;
     private long _outputPosition;
     private byte _previousByte;
     private bool _needBit;
+    private bool _needAddress;
+    private LzmaInputBuffer? _inputToFill;
     private int _probIndex;
     private byte _jumpByte;
     private uint _range;
@@ -63,9 +64,39 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
 
     public override long Length => _outputLength >= 0 ? _outputLength : throw new NotSupportedException();
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        while (true)
+        {
+            var read = Decode(buffer);
+            if (read > 0 || _inputToFill is null)
+                return read;
+
+            _inputToFill.Fill();
+        }
+    }
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var read = Decode(buffer.Span);
+            if (read > 0 || _inputToFill is null)
+                return read;
+
+            await _inputToFill.FillAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Decodes the next bytes from the buffered data of the four streams. When it needs more data of one of them, it sets
+    /// <see cref="_inputToFill"/> and returns the bytes it decoded before.
+    /// </summary>
+    private int Decode(Span<byte> buffer)
+    {
+        _inputToFill = null;
         var main = _main;
         var outputLength = _outputLength;
         var written = 0;
@@ -95,14 +126,22 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
             }
 
             // An instruction that ended the previous read
-            if (_needBit)
+            if (_needBit || _needAddress)
             {
-                _needBit = false;
                 DecodeInstruction(_jumpByte, _probIndex, buffer, ref written);
+                if (_inputToFill is not null)
+                    break;
+
                 continue;
             }
 
-            if (main.Available == 0 && !main.Fill(1))
+            if (!main.IsBuffered(1))
+            {
+                _inputToFill = main;
+                break;
+            }
+
+            if (main.Available == 0)
             {
                 if (outputLength >= 0)
                     throw new InvalidDataException("The BCJ2 data is corrupt: the main stream is too short.");
@@ -168,6 +207,9 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
                 if (!DecodeInstruction(b, probIndex, buffer, ref written))
                     break;
             }
+
+            if (_inputToFill is not null)
+                break;
         }
 
         return written;
@@ -177,29 +219,40 @@ internal sealed class Bcj2DecoderStream : ReadOnlyStreamBase
     /// Decodes whether the E8, E9 or Jcc instruction <paramref name="b"/> was converted, and writes the relative address of a
     /// converted instruction to <paramref name="buffer"/>, or to the pending bytes when it does not fit.
     /// </summary>
-    /// <returns><see langword="false"/> when the address does not fit in <paramref name="buffer"/>.</returns>
+    /// <returns><see langword="false"/> when the address does not fit in <paramref name="buffer"/>, or when the next call must decode the instruction because a stream must be filled first.</returns>
     private bool DecodeInstruction(byte b, int probIndex, Span<byte> buffer, ref int written)
     {
-        if (DecodeBit(probIndex) == 0)
+        if (!_needAddress)
         {
-            _previousByte = b;
-            return true;
+            // A bit reads 1 byte at most, after the 5 bytes that initialize the range decoder
+            if (!_rangeCoder.IsBuffered(_initialized ? 1 : 6))
+            {
+                _inputToFill = _rangeCoder;
+                _needBit = true;
+                _jumpByte = b;
+                _probIndex = probIndex;
+                return false;
+            }
+
+            _needBit = false;
+            if (DecodeBit(probIndex) == 0)
+            {
+                _previousByte = b;
+                return true;
+            }
         }
 
         var source = b == 0xE8 ? _call : _jump;
-        uint address;
-        if (source.Available >= 4)
+        if (!source.IsBuffered(4))
         {
-            address = BinaryPrimitives.ReadUInt32BigEndian(source.Buffer.AsSpan(source.Position));
-            source.Position += 4;
-        }
-        else
-        {
-            var addressBytes = _address;
-            source.ReadExactly(addressBytes);
-            address = BinaryPrimitives.ReadUInt32BigEndian(addressBytes);
+            _inputToFill = source;
+            _needAddress = true;
+            _jumpByte = b;
+            return false;
         }
 
+        _needAddress = false;
+        var address = BinaryPrimitives.ReadUInt32BigEndian(source.ReadExactly(4));
         var dest = address - (uint)(_outputPosition + 4);
         _previousByte = (byte)(dest >> 24);
         var room = buffer.Length - written;

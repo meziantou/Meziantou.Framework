@@ -88,8 +88,8 @@ For the letter `l` of Noto Sans, the path is `M173 0L85 0L85 -760L173 -760L173 0
 - A [GlyphBudget](cref:Meziantou.Framework.Fonts.GlyphBudget) counts the work of one glyph against [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity): create one per glyph.
 - A glyph without outline, such as a space, emits nothing.
 - [GlyphBoundsSink](cref:Meziantou.Framework.Fonts.GlyphBoundsSink) is a sink that measures an outline: the smallest rectangle that contains its points and the control points of its curves.
-- [TryGetGlyphBounds](cref:Meziantou.Framework.Fonts.FontFace.TryGetGlyphBounds) gives, in font units:
-  - for TrueType outlines that do not vary (a font without `gvar` table, or the default instance of a variable font), the box the `glyf` table declares for the glyph. A declared box whose sides are swapped is put back in order, as HarfBuzz does;
+- [TryGetGlyphBounds](cref:Meziantou.Framework.Fonts.FontFace.TryGetGlyphBounds) gives, in font units and in the coordinates of the outline:
+  - for TrueType outlines that do not vary (a font without `gvar` table, or the default instance of a variable font), the box the `glyf` table declares for the glyph. A declared box whose sides are swapped is put back in order, as HarfBuzz does. The box is moved like the outline, whose left is at the left side bearing of the glyph;
   - for the TrueType outlines of the other instances of a variable font, and for CFF and CFF2 outlines, the box of the points of the outline, rounded outward;
   - for a font without outlines, the box of the bitmap that [TryGetAnyBitmapGlyph](cref:Meziantou.Framework.Fonts.FontFace.TryGetAnyBitmapGlyph) finds for the glyph at the largest size (see [Bitmap glyphs](#bitmap-glyphs)), when that bitmap gives its size. The JPEG and TIFF images of `sbix` do not: their glyphs have no box.
 - The [DecodeOutline](cref:Meziantou.Framework.Fonts.FontFace.DecodeOutline) overload that takes a size uses the bitmaps of one bit per pixel of the font (`EBDT`, `bdat`): a rectangle per run of pixels of a row. A font loaded with `useEmbeddedBitmaps` uses the strike made for exactly that size; a font without outlines uses the strike that suits any size (see [Bitmap glyphs](#bitmap-glyphs)).
@@ -103,7 +103,7 @@ At small sizes, an outline scaled exactly puts its edges across pixels. [GlyphHi
   - TrueType outlines: the instructions of the font, along both axes. An instance of a variable font is hinted with its own outlines and control values (the `cvar` table). Instructions that break a rule of the specification leave the glyph, or the font when they are in its programs, unhinted.
   - CFF and CFF2 outlines: the horizontal stem hints of each glyph (with the hint masks that replace them along the outline) and the alignment zones of the font (`BlueValues`, `OtherBlues`, `BlueScale`, `BlueShift`, `BlueFuzz`), along the vertical axis. The edges of the stems in a zone go to the zone, the other stems are a whole number of pixels thick, and the overshoots of the zones are suppressed at small sizes. A glyph without stem hints is not changed.
 
-  [Hinting](cref:Meziantou.Framework.Fonts.GlyphHinter.Hinting) gives the mode that is used: [Light](cref:Meziantou.Framework.Fonts.GlyphHinting.Light) for TrueType outlines without instructions, or whose programs cannot be run.
+  [Hinting](cref:Meziantou.Framework.Fonts.GlyphHinter.Hinting) gives the mode that is used: [Light](cref:Meziantou.Framework.Fonts.GlyphHinting.Light) for TrueType outlines without instructions, whose programs cannot be run, or drawn at more than 256 pixels per font unit.
 
 [GlyphHinter.Create](cref:Meziantou.Framework.Fonts.GlyphHinter.Create) prepares a font at a size, and [DecodeOutline](cref:Meziantou.Framework.Fonts.GlyphHinter.DecodeOutline) gives the hinted outline of a glyph and its advance in pixels. A hinter keeps the state of the programs of the font: use it for one operation at a time, and dispose it.
 
@@ -132,7 +132,7 @@ static string? GetSvgDocument(FontFace face, char character)
 ```
 <!-- endref -->
 
-A font that has a malformed list of documents is read without its `SVG ` table: its glyphs are then outlines. A compressed document that is malformed throws an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when it is read. The font keeps nothing: a compressed document is expanded at each call, and is bounded as the work of a glyph is. A document whose text is larger than 16 bytes per operation of [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity) (16 MiB by default) throws a [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) before it is expanded.
+A font that has a malformed list of documents is read without its `SVG ` table: its glyphs are then outlines. A compressed document that is malformed throws an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when it is read. The font keeps nothing: a compressed document is expanded at each call, and is bounded as the work of a glyph is. A document whose text, or compressed form, is larger than 16 bytes per operation of [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity) (16 MiB by default) throws a [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) before it is expanded.
 
 To draw color glyphs without writing a renderer, use [the text API of Meziantou.Framework.Imaging](../Imaging/08-Text/02-Fonts.md#color-glyphs).
 

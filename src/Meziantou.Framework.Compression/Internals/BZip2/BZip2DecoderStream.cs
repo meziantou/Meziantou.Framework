@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.IO.Hashing;
+using System.Numerics;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.BZip2;
@@ -6,23 +9,27 @@ namespace Meziantou.Framework.Compression.Internals.BZip2;
 /// <summary>
 /// Decodes bzip2 data: the streams written by bzip2 (and the concatenated streams of pbzip2 and lbzip2), with the randomized
 /// blocks of bzip2 0.9.0. The CRC of each block and the combined CRC of each stream are checked. The data after the last
-/// stream are ignored when they do not start with the header of a stream.
+/// stream are ignored when they do not start with the header of a stream, unless they are a stream whose header is damaged.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The decoder reads the Huffman codes with lookup tables, and inverts the Burrows-Wheeler transform with the vector of
 /// the successors of each position, packed with the byte of the position in a single array, as bzip2 does.
+/// </para>
+/// <para>
+/// The decoder can stop anywhere when it needs more input: the header of a block is decoded again from its start, and the
+/// state of the other parts is kept. A read returns at most the end of the block, before the next one is read.
+/// </para>
 /// </remarks>
-internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
+internal sealed class BZip2DecoderStream : ResumableDecoderStream
 {
+    private const int InputBufferSize = 64 * 1024;
     private const int MaxRunLength = 2 * 1024 * 1024;
 
-    private readonly Stream _input;
-    private readonly bool _leaveOpen;
+    // The vector grows with the data of the block, up to the size of the blocks
+    private const int MinVectorLength = 4 * 1024;
+
     private readonly bool _multiStream;
-    private readonly byte[] _inputBuffer = new byte[64 * 1024];
-    private int _inputPosition;
-    private int _inputLength;
-    private bool _inputEnded;
 
     // The bits not read yet are the _bitCount lowest bits of _bitBuffer, the next one first. The last _paddingBits of them are
     // zeros added after the end of the input, so that the codes can be looked up: reading them is an error.
@@ -41,6 +48,27 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
     private readonly Crc32 _blockCrc = new(BZip2Constants.CrcParameters);
     private uint _expectedBlockCrc;
 
+    // The header of the current block
+    private int _origin;
+    private int _usedCount;
+    private int _groupCount;
+    private int _selectorCount;
+
+    // The move-to-front lists: the tables of the selectors, then the bytes of the block
+    private readonly byte[] _tables = new byte[BZip2Constants.MaxGroups];
+    private readonly byte[] _symbols = new byte[256];
+
+    // The progress in the selectors, in the lengths of the codes (of the table _tableIndex), and in the symbols
+    private int _selectorIndex;
+    private int _tableIndex;
+    private int _lengthIndex;
+    private int _currentLength;
+    private int _groupRemaining;
+    private int _run;
+    private int _runWeight;
+    private int _blockLength;
+    private readonly int[] _counts = new int[256];
+
     // The output of the current block: the position in the vector, the number of positions left, and the state of the
     // run-length decoding (4 equal bytes are followed by the number of times the byte is repeated)
     private uint _position;
@@ -53,144 +81,212 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
     private int _randomIndex;
 
     public BZip2DecoderStream(Stream input, bool leaveOpen, bool multiStream = true)
+        : base(input, InputBufferSize, leaveOpen)
     {
-        _input = input;
-        _leaveOpen = leaveOpen;
         _multiStream = multiStream;
     }
 
     private enum State
     {
-        StreamHeader,
+        FirstStreamHeader,
+        NextStreamHeader,
         BlockHeader,
+        Selectors,
+        CodeLengths,
+        Symbols,
         BlockData,
         Ended,
-        Disposed,
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override bool TryDecode(Span<byte> buffer, out int written)
     {
-        ObjectDisposedException.ThrowIf(_state is State.Disposed, this);
-
-        var written = 0;
-        while (written < buffer.Length)
+        written = 0;
+        while (true)
         {
+            var completed = true;
             switch (_state)
             {
-                case State.StreamHeader:
-                    if (!ReadStreamHeader(first: true))
-                        throw new InvalidDataException("The data do not start with the header of a bzip2 stream.");
+                case State.FirstStreamHeader:
+                    completed = TryReadFirstStreamHeader();
+                    break;
 
+                case State.NextStreamHeader:
+                    completed = TryReadNextStreamHeader();
                     break;
 
                 case State.BlockHeader:
-                    ReadBlock();
+                    completed = TryReadBlockHeader();
+                    break;
+
+                case State.Selectors:
+                    completed = TryReadSelectors();
+                    break;
+
+                case State.CodeLengths:
+                    completed = TryReadCodeLengths();
+                    break;
+
+                case State.Symbols:
+                    completed = TryDecodeSymbols();
                     break;
 
                 case State.BlockData:
-                    var output = buffer[written..];
-                    var count = _randomized ? WriteRandomized(output) : Write(output);
-                    _blockCrc.Append(output[..count]);
-                    written += count;
+                    written = _randomized ? WriteRandomized(buffer) : Write(buffer);
+                    _blockCrc.Append(buffer[..written]);
                     if (_remaining is 0 && _repeat is 0)
                     {
                         EndBlock();
                     }
 
+                    if (written > 0)
+                        return true;
+
                     break;
 
                 default:
-                    return written;
+                    return true;
             }
-        }
 
-        return written;
+            if (!completed)
+                return false;
+        }
     }
 
-    private bool ReadStreamHeader(bool first)
+    /// <summary>Reads the header of a stream: "BZh" and the size of the blocks, in hundreds of kB.</summary>
+    private bool TryReadFirstStreamHeader()
     {
-        // "BZh" and the size of the blocks, in hundreds of kB. The rest of the last byte of the previous stream is padding.
-        _bitCount -= _bitCount & 7;
-        if (!first && !HasMoreInput())
+        var header = Input.Buffer.AsSpan(Input.Position, Input.End - Input.Position);
+        if (!IsStreamHeader(header))
+            throw new InvalidDataException("The data do not start with the header of a bzip2 stream.");
+
+        if (header.Length < BZip2Constants.StreamHeaderLength)
         {
-            _state = State.Ended;
-            return true;
+            if (Input.IsEndOfStream)
+                throw header.IsEmpty ? new InvalidDataException("The data do not start with the header of a bzip2 stream.") : Truncated();
+
+            return false;
         }
 
-        if (!TryReadByte(out var b) || b is not (byte)'B' || !TryReadByte(out b) || b is not (byte)'Z' || !TryReadByte(out b) || b is not (byte)'h' || !TryReadByte(out b) || b is < (byte)'1' or > (byte)'9')
-        {
-            if (first)
-                return false;
-
-            _state = State.Ended;
-            return true;
-        }
-
-        _blockSize = (b - '0') * BZip2Constants.BlockSizeUnit;
-        _streamCrc = 0;
-        _state = State.BlockHeader;
+        BeginStream(header);
         return true;
     }
 
-    private void ReadBlock()
+    /// <summary>
+    /// Reads what follows a stream: another stream, the end of the input, or other data, which are ignored. As the magic number
+    /// that follows the header of a stream is not in other data, a damaged header does not hide the rest of the file.
+    /// </summary>
+    private bool TryReadNextStreamHeader()
     {
-        var magic = ((ulong)ReadBits(24) << 24) | ReadBits(24);
-        if (magic == BZip2Constants.EndOfStreamMagic)
+        const int MagicLength = 6;
+
+        // The rest of the last byte of the previous stream is padding: return the whole bytes of the bit buffer to the input
+        Input.Position -= (_bitCount - _paddingBits) >> 3;
+        _bitBuffer = 0;
+        _bitCount = 0;
+        _paddingBits = 0;
+
+        var data = Input.Buffer.AsSpan(Input.Position, Input.End - Input.Position);
+        if (IsStreamHeader(data))
         {
-            var crc = ReadBits(32);
+            if (data.Length >= BZip2Constants.StreamHeaderLength)
+            {
+                BeginStream(data);
+                return true;
+            }
+
+            if (!Input.IsEndOfStream)
+                return false;
+
+            if (!data.IsEmpty)
+                throw Truncated();
+        }
+        else if (data.Length >= BZip2Constants.StreamHeaderLength + MagicLength)
+        {
+            var magic = BinaryPrimitives.ReadUInt64BigEndian(data[(BZip2Constants.StreamHeaderLength - 2)..]) & 0xFFFF_FFFF_FFFF;
+            if (magic is BZip2Constants.BlockMagic or BZip2Constants.EndOfStreamMagic)
+                throw new InvalidDataException("The header of a bzip2 stream is damaged.");
+        }
+        else if (!Input.IsEndOfStream)
+        {
+            return false;
+        }
+
+        _state = State.Ended;
+        return true;
+    }
+
+    /// <summary>Gets a value indicating whether the data are the start of the header of a stream, which can be truncated.</summary>
+    private static bool IsStreamHeader(ReadOnlySpan<byte> data)
+    {
+        var magic = "BZh"u8;
+        if (data.Length <= magic.Length)
+            return magic.StartsWith(data);
+
+        return data.StartsWith(magic) && data[magic.Length] is >= (byte)'1' and <= (byte)'9';
+    }
+
+    private void BeginStream(ReadOnlySpan<byte> header)
+    {
+        _blockSize = (header[BZip2Constants.StreamHeaderLength - 1] - '0') * BZip2Constants.BlockSizeUnit;
+        _streamCrc = 0;
+        _state = State.BlockHeader;
+        Input.Position += BZip2Constants.StreamHeaderLength;
+    }
+
+    /// <summary>Reads the start of a block, up to its selectors, or the end of the stream.</summary>
+    private bool TryReadBlockHeader()
+    {
+        // The header is decoded from its start each time more input is available
+        var (position, bitBuffer, bitCount, paddingBits) = (Input.Position, _bitBuffer, _bitCount, _paddingBits);
+        if (TryReadBlockHeaderCore())
+            return true;
+
+        (Input.Position, _bitBuffer, _bitCount, _paddingBits) = (position, bitBuffer, bitCount, paddingBits);
+        return false;
+    }
+
+    private bool TryReadBlockHeaderCore()
+    {
+        if (!TryReadBits(24, out var magicHigh) || !TryReadBits(24, out var magicLow))
+            return false;
+
+        var magic = ((ulong)magicHigh << 24) | magicLow;
+        if (magic is BZip2Constants.EndOfStreamMagic)
+        {
+            if (!TryReadBits(32, out var crc))
+                return false;
+
             if (crc != _streamCrc)
                 throw new InvalidDataException("The combined CRC of the bzip2 stream is incorrect.");
 
-            if (!_multiStream)
-            {
-                _state = State.Ended;
-                return;
-            }
-
-            ReadStreamHeader(first: false);
-            return;
+            _state = _multiStream ? State.NextStreamHeader : State.Ended;
+            return true;
         }
 
-        if (magic != BZip2Constants.BlockMagic)
+        if (magic is not BZip2Constants.BlockMagic)
             throw new InvalidDataException("The bzip2 data have an invalid block header.");
 
-        _expectedBlockCrc = ReadBits(32);
-        _randomized = ReadBits(1) is not 0;
-        var origin = (int)ReadBits(24);
-        var blockLength = DecodeBlock();
-        if (origin >= blockLength)
-            throw new InvalidDataException("The origin pointer of the bzip2 block is invalid.");
+        if (!TryReadBits(32, out _expectedBlockCrc) || !TryReadBits(1, out var randomized) || !TryReadBits(24, out var origin))
+            return false;
 
-        _position = _tt[origin] >> 8;
-        _remaining = blockLength;
-        _lastByte = -1;
-        _runLength = 0;
-        _repeat = 0;
-        _randomCountdown = 0;
-        _randomIndex = 0;
-        _blockCrc.Reset();
-        _state = State.BlockData;
-    }
-
-    /// <summary>Decodes the Huffman codes, the move-to-front and the runs of zeros of a block, and creates the vector of the inverse transform.</summary>
-    /// <returns>The number of bytes of the block.</returns>
-    private int DecodeBlock()
-    {
         // The bytes used in the block, in groups of 16
-        Span<byte> used = stackalloc byte[256];
+        if (!TryReadBits(16, out var groups))
+            return false;
+
         var usedCount = 0;
-        var groups = ReadBits(16);
         for (var i = 0; i < 16; i++)
         {
             if ((groups & (0x8000u >> i)) is 0)
                 continue;
 
-            var bits = ReadBits(16);
+            if (!TryReadBits(16, out var bits))
+                return false;
+
             for (var j = 0; j < 16; j++)
             {
                 if ((bits & (0x8000u >> j)) is not 0)
                 {
-                    used[usedCount++] = (byte)((i * 16) + j);
+                    _symbols[usedCount++] = (byte)((i * 16) + j);
                 }
             }
         }
@@ -198,32 +294,51 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
         if (usedCount is 0)
             throw new InvalidDataException("The bzip2 block does not use any byte.");
 
-        var alphabetSize = usedCount + 2;
-        var groupCount = (int)ReadBits(3);
+        if (!TryReadBits(3, out var groupCount))
+            return false;
+
         if (groupCount is < BZip2Constants.MinGroups or > BZip2Constants.MaxGroups)
             throw new InvalidDataException("The bzip2 block has an invalid number of Huffman tables.");
 
-        var selectorCount = (int)ReadBits(15);
+        if (!TryReadBits(15, out var selectorCount))
+            return false;
+
         if (selectorCount is 0)
             throw new InvalidDataException("The bzip2 block has no selector.");
 
-        // The selectors are move-to-front encoded, in unary. bzip2 1.0.8 ignores the selectors after the maximum.
-        Span<byte> tables = stackalloc byte[BZip2Constants.MaxGroups];
-        for (var i = 0; i < groupCount; i++)
+        _randomized = randomized is not 0;
+        _origin = (int)origin;
+        _usedCount = usedCount;
+        _groupCount = (int)groupCount;
+        _selectorCount = (int)selectorCount;
+        for (var i = 0; i < _tables.Length; i++)
         {
-            tables[i] = (byte)i;
+            _tables[i] = (byte)i;
         }
 
-        for (var i = 0; i < selectorCount; i++)
+        _selectorIndex = 0;
+        _state = State.Selectors;
+        return true;
+    }
+
+    /// <summary>Reads the selectors, which are move-to-front encoded, in unary.</summary>
+    private bool TryReadSelectors()
+    {
+        var tables = _tables.AsSpan();
+        while (_selectorIndex < _selectorCount)
         {
-            var index = 0;
-            while (ReadBits(1) is not 0)
+            if (!TryPeekBits(BZip2Constants.MaxGroups, out var bits))
+                return false;
+
+            // The number of ones before the first zero
+            var index = BitOperations.LeadingZeroCount(~(bits << (32 - BZip2Constants.MaxGroups)));
+            if (index >= _groupCount)
             {
-                index++;
-                if (index >= groupCount)
-                    throw new InvalidDataException("The bzip2 block has an invalid selector.");
+                // The bits after the end of the input are zeros: the selector does not contain any
+                throw new InvalidDataException("The bzip2 block has an invalid selector.");
             }
 
+            ConsumeBits(index + 1);
             var table = tables[index];
             for (var j = index; j > 0; j--)
             {
@@ -231,61 +346,126 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
             }
 
             tables[0] = table;
-            if (i < BZip2Constants.MaxSelectors)
+
+            // bzip2 1.0.8 ignores the selectors after the maximum
+            if (_selectorIndex < BZip2Constants.MaxSelectors)
             {
-                _selectors[i] = table;
+                _selectors[_selectorIndex] = table;
             }
+
+            _selectorIndex++;
         }
 
-        selectorCount = Math.Min(selectorCount, BZip2Constants.MaxSelectors);
+        _selectorCount = Math.Min(_selectorCount, BZip2Constants.MaxSelectors);
+        _tableIndex = 0;
+        _lengthIndex = -1;
+        _state = State.CodeLengths;
+        return true;
+    }
 
-        // The lengths of the codes, as deltas from 5 bits
-        for (var t = 0; t < groupCount; t++)
+    /// <summary>Reads the lengths of the codes of each table, as deltas from the first one.</summary>
+    private bool TryReadCodeLengths()
+    {
+        var alphabetSize = _usedCount + 2;
+        while (_tableIndex < _groupCount)
         {
-            var length = (int)ReadBits(5);
-            for (var i = 0; i < alphabetSize; i++)
+            if (_lengthIndex < 0)
             {
-                while (true)
+                if (!TryReadBits(5, out var length))
+                    return false;
+
+                _currentLength = (int)length;
+                _lengthIndex = 0;
+            }
+
+            while (_lengthIndex < alphabetSize)
+            {
+                if (_currentLength is < 1 or > BZip2Constants.MaxCodeLength)
+                    throw new InvalidDataException("The bzip2 block has an invalid Huffman code length.");
+
+                // 0 ends the length, 10 increments it, and 11 decrements it
+                if (!TryPeekBits(2, out var delta))
+                    return false;
+
+                if (delta < 2)
                 {
-                    if (length is < 1 or > BZip2Constants.MaxCodeLength)
-                        throw new InvalidDataException("The bzip2 block has an invalid Huffman code length.");
-
-                    if (ReadBits(1) is 0)
-                        break;
-
-                    length += ReadBits(1) is 0 ? 1 : -1;
+                    ConsumeBits(1);
+                    _lengths[_lengthIndex++] = (byte)_currentLength;
                 }
-
-                _lengths[i] = (byte)length;
+                else
+                {
+                    ConsumeBits(2);
+                    _currentLength += delta is 2 ? 1 : -1;
+                }
             }
 
-            _codes[t].Build(_lengths.AsSpan(0, alphabetSize));
+            _codes[_tableIndex++].Build(_lengths.AsSpan(0, alphabetSize));
+            _lengthIndex = -1;
         }
 
-        if (_tt.Length < _blockSize)
-        {
-            _tt = new uint[_blockSize];
-        }
+        Array.Clear(_counts);
+        _blockLength = 0;
+        _selectorIndex = 0;
+        _groupRemaining = 0;
+        _run = 0;
+        _runWeight = 1;
+        _state = State.Symbols;
+        return true;
+    }
+
+    /// <summary>Decodes the Huffman codes, the move-to-front and the runs of zeros of a block, and creates the vector of the inverse transform.</summary>
+    private bool TryDecodeSymbols()
+    {
+        var input = Input.Buffer;
+        var inputEnd = Input.End;
+        var position = Input.Position;
+        var bitBuffer = _bitBuffer;
+        var bitCount = _bitCount;
 
         var tt = _tt;
-        Span<byte> mtf = stackalloc byte[256];
-        used[..usedCount].CopyTo(mtf);
-        Span<int> counts = stackalloc int[256];
-        counts.Clear();
-
-        var endOfBlock = usedCount + 1;
-        var length2 = 0;
-        var selectorIndex = 0;
-        var groupRemaining = 0;
-        var run = 0;
-        var runWeight = 1;
-        BZip2HuffmanDecoder code = _codes[0];
-        ReadOnlySpan<ushort> lookup = code.Lookup;
+        var mtf = _symbols.AsSpan();
+        var counts = _counts.AsSpan(0, 256);
+        var length = _blockLength;
+        var selectorIndex = _selectorIndex;
+        var groupRemaining = _groupRemaining;
+        var run = _run;
+        var runWeight = _runWeight;
+        var endOfBlock = _usedCount + 1;
+        var code = _codes[_selectors[Math.Max(0, selectorIndex - 1)]];
+        var lookup = code.Lookup;
         while (true)
         {
+            // Decode a symbol. A block is followed by at least the 80 bits of the end of the stream: a code can always be looked
+            // up with the bits of the longest one.
+            if (bitCount < BZip2Constants.MaxCodeLength)
+            {
+                if (inputEnd - position >= sizeof(ulong))
+                {
+                    var count = (63 - bitCount) >> 3;
+                    bitBuffer = (bitBuffer << (count * 8)) | (BinaryPrimitives.ReadUInt64BigEndian(input.AsSpan(position)) >> (64 - (count * 8)));
+                    bitCount += count * 8;
+                    position += count;
+                }
+                else
+                {
+                    (Input.Position, _bitBuffer, _bitCount) = (position, bitBuffer, bitCount);
+                    var refilled = TryRefill(BZip2Constants.MaxCodeLength);
+                    (position, bitBuffer, bitCount) = (Input.Position, _bitBuffer, _bitCount);
+                    if (!refilled)
+                    {
+                        _blockLength = length;
+                        _selectorIndex = selectorIndex;
+                        _groupRemaining = groupRemaining;
+                        _run = run;
+                        _runWeight = runWeight;
+                        return false;
+                    }
+                }
+            }
+
             if (groupRemaining is 0)
             {
-                if (selectorIndex >= selectorCount)
+                if (selectorIndex >= _selectorCount)
                     throw new InvalidDataException("The bzip2 block has too few selectors.");
 
                 code = _codes[_selectors[selectorIndex++]];
@@ -294,22 +474,15 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
             }
 
             groupRemaining--;
-
-            // Decode a symbol
-            if (_bitCount < BZip2Constants.MaxCodeLength)
-            {
-                Refill();
-            }
-
-            var next = (uint)(_bitBuffer >> (_bitCount - BZip2Constants.MaxCodeLength)) & 0xFFFFF;
+            var next = (uint)(bitBuffer >> (bitCount - BZip2Constants.MaxCodeLength)) & 0xFFFFF;
             int entry = lookup[(int)(next >> (BZip2Constants.MaxCodeLength - BZip2HuffmanDecoder.LookupBits))];
             if (entry is 0)
             {
                 entry = code.DecodeLong(next);
             }
 
-            _bitCount -= entry & 31;
-            if (_bitCount < _paddingBits)
+            bitCount -= entry & 31;
+            if (bitCount < _paddingBits)
                 throw Truncated();
 
             var symbol = entry >> 5;
@@ -331,13 +504,18 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
 
             if (run > 0)
             {
-                if (run > _blockSize - length2)
+                if (run > _blockSize - length)
                     throw new InvalidDataException("The bzip2 block is larger than the block size of the stream.");
 
+                if (run > tt.Length - length)
+                {
+                    tt = GrowVector(length, run);
+                }
+
                 var value = mtf[0];
-                tt.AsSpan(length2, run).Fill(value);
+                tt.AsSpan(length, run).Fill(value);
                 counts[value] += run;
-                length2 += run;
+                length += run;
                 run = 0;
             }
 
@@ -347,30 +525,72 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
             if (symbol > endOfBlock)
                 throw new InvalidDataException("The bzip2 block has an invalid symbol.");
 
-            if (length2 >= _blockSize)
+            if (length >= _blockSize)
                 throw new InvalidDataException("The bzip2 block is larger than the block size of the stream.");
 
+            if (length >= tt.Length)
+            {
+                tt = GrowVector(length, 1);
+            }
+
             var b = BZip2Constants.MoveToFront(mtf, symbol - 1);
-            tt[length2++] = b;
+            tt[length++] = b;
             counts[b]++;
         }
 
+        (Input.Position, _bitBuffer, _bitCount) = (position, bitBuffer, bitCount);
+        BeginBlockData(length);
+        return true;
+    }
+
+    private uint[] GrowVector(int length, int count)
+    {
+        var tt = ArrayPool<uint>.Shared.Rent(Math.Min(_blockSize, Math.Max(MinVectorLength, Math.Max(length + count, length * 2))));
+        _tt.AsSpan(0, length).CopyTo(tt);
+        ReleaseVector();
+        _tt = tt;
+        return tt;
+    }
+
+    private void ReleaseVector()
+    {
+        if (_tt.Length > 0)
+        {
+            ArrayPool<uint>.Shared.Return(_tt);
+            _tt = [];
+        }
+    }
+
+    private void BeginBlockData(int length)
+    {
+        if (_origin >= length)
+            throw new InvalidDataException("The origin pointer of the bzip2 block is invalid.");
+
         // The vector of the inverse transform: the bytes sorted by a stable counting sort give the first column
+        var tt = _tt;
         Span<int> starts = stackalloc int[256];
         var sum = 0;
         for (var i = 0; i < 256; i++)
         {
             starts[i] = sum;
-            sum += counts[i];
+            sum += _counts[i];
         }
 
-        for (var i = 0; i < length2; i++)
+        for (var i = 0; i < length; i++)
         {
             var b = (byte)tt[i];
             tt[starts[b]++] |= (uint)i << 8;
         }
 
-        return length2;
+        _position = tt[_origin] >> 8;
+        _remaining = length;
+        _lastByte = -1;
+        _runLength = 0;
+        _repeat = 0;
+        _randomCountdown = 0;
+        _randomIndex = 0;
+        _blockCrc.Reset();
+        _state = State.BlockData;
     }
 
     private int Write(Span<byte> output)
@@ -493,93 +713,68 @@ internal sealed class BZip2DecoderStream : ReadOnlyStreamBase
         if (crc != _expectedBlockCrc)
             throw new InvalidDataException("The CRC of the bzip2 block is incorrect.");
 
-        _streamCrc = ((_streamCrc << 1) | (_streamCrc >> 31)) ^ crc;
+        _streamCrc = BitOperations.RotateLeft(_streamCrc, 1) ^ crc;
         _state = State.BlockHeader;
     }
 
-    private uint ReadBits(int count)
+    /// <summary>Reads <paramref name="count"/> bits (at most 32), or returns <see langword="false"/> when more input is needed.</summary>
+    private bool TryReadBits(int count, out uint value)
     {
-        if (_bitCount < count)
-        {
-            Refill();
-        }
+        if (!TryPeekBits(count, out value))
+            return false;
 
-        _bitCount -= count;
-        if (_bitCount < _paddingBits)
-            throw Truncated();
-
-        return (uint)((_bitBuffer >> _bitCount) & ((1UL << count) - 1));
+        ConsumeBits(count);
+        return true;
     }
 
-    private bool TryReadByte(out byte value)
+    /// <summary>Returns the next <paramref name="count"/> bits (at most 32) without consuming them. The bits after the end of the input are zeros.</summary>
+    private bool TryPeekBits(int count, out uint value)
     {
-        if (_bitCount < 8)
-        {
-            Refill();
-        }
-
-        if (_bitCount - 8 < _paddingBits)
+        if (_bitCount < count && !TryRefill(count))
         {
             value = 0;
             return false;
         }
 
-        _bitCount -= 8;
-        value = (byte)(_bitBuffer >> _bitCount);
+        value = (uint)((_bitBuffer >> (_bitCount - count)) & ((1UL << count) - 1));
         return true;
     }
 
-    private bool HasMoreInput()
+    private void ConsumeBits(int count)
     {
-        if (_bitCount > _paddingBits)
-            return true;
-
-        return _inputPosition < _inputLength || FillInput();
+        _bitCount -= count;
+        if (_bitCount < _paddingBits)
+            throw Truncated();
     }
 
-    private void Refill()
+    /// <summary>Adds the buffered input to the bit buffer. Returns <see langword="false"/> when it has fewer than <paramref name="count"/> bits, and the input is not at its end.</summary>
+    private bool TryRefill(int count)
     {
+        var input = Input;
         while (_bitCount <= 56)
         {
-            if (_inputPosition == _inputLength && !FillInput())
+            byte value = 0;
+            if (input.Position < input.End)
             {
-                _bitBuffer <<= 8;
-                _bitCount += 8;
+                value = input.Buffer[input.Position++];
+            }
+            else if (input.IsEndOfStream)
+            {
                 _paddingBits += 8;
-                continue;
+            }
+            else
+            {
+                break;
             }
 
-            _bitBuffer = (_bitBuffer << 8) | _inputBuffer[_inputPosition++];
+            _bitBuffer = (_bitBuffer << 8) | value;
             _bitCount += 8;
         }
-    }
 
-    private bool FillInput()
-    {
-        if (_inputEnded || _paddingBits > 0)
-            return false;
-
-        _inputPosition = 0;
-        _inputLength = _input.Read(_inputBuffer);
-        if (_inputLength is 0)
-        {
-            _inputEnded = true;
-            return false;
-        }
-
-        return true;
+        return _bitCount >= count;
     }
 
     private static InvalidDataException Truncated() => new("The bzip2 data are truncated.");
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing && _state is not State.Disposed && !_leaveOpen)
-        {
-            _input.Dispose();
-        }
-
-        _state = State.Disposed;
-        base.Dispose(disposing);
-    }
+    protected override void Release() => ReleaseVector();
 }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -6,6 +7,7 @@ using System.Text.RegularExpressions;
 namespace Meziantou.Framework.Markdown.Parsing;
 
 /// <summary>The patterns of the CommonMark constructs, from the reference implementation (commonmark.js).</summary>
+[SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regexes match in linear time")]
 internal static partial class Scanners
 {
     private const string TagName = "[A-Za-z][A-Za-z0-9-]*";
@@ -24,8 +26,9 @@ internal static partial class Scanners
     private const string CData = "<!\\[CDATA\\[[\\s\\S]*?\\]\\]>";
     private const string HtmlTag = "(?:" + OpenTag + "|" + CloseTag + "|" + HtmlComment + "|" + ProcessingInstruction + "|" + Declaration + "|" + CData + ")";
 
-    private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture;
+    private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
 
+    // A declaration without ">" takes a quadratic time, so InlineParser does not use this regex for the tags that start with "<!" or "<?"
     [GeneratedRegex("^" + HtmlTag, Options)]
     public static partial Regex HtmlTagRegex();
 

@@ -15,6 +15,9 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
     private const int Dle = 0x90;
     private const int WindowSize = 1 << 13;
 
+    // The bytes that a step needs in the buffer of the reader: a follower set (262 bits), and the 64 bits the reader keeps in advance
+    private const int StepInput = 48;
+
     private readonly Stream _input;
     private readonly bool _leaveOpen;
     private readonly LsbBitReader _reader;
@@ -25,7 +28,7 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
     private readonly byte[] _window = new byte[WindowSize];
     private long _position;
     private long _remaining;
-    private bool _followersRead;
+    private int _nextFollowerSet = 255;
     private int _lastByte;
     private int _state;
     private int _lengthByte;
@@ -49,12 +52,30 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
         _distanceShift = 8 - compressionFactor;
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer) => ReadCore(buffer, asynchronous: false);
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var read = ReadCore(buffer.Span, asynchronous: true);
+            if (read > 0 || buffer.IsEmpty || _remaining is 0)
+                return read;
+
+            await _reader.FillAsync(StepInput, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the reader.</summary>
+    private int ReadCore(Span<byte> buffer, bool asynchronous)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_followersRead && _remaining > 0)
+        while (_nextFollowerSet >= 0 && _remaining > 0)
         {
-            ReadFollowerSets();
+            if (asynchronous && !_reader.HasInput(StepInput))
+                return 0;
+
+            ReadFollowerSet(_nextFollowerSet--);
         }
 
         var written = 0;
@@ -67,6 +88,9 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
                 buffer[written++] = Output(value);
                 continue;
             }
+
+            if (asynchronous && !_reader.HasInput(StepInput))
+                break;
 
             var next = ReadFirstStageByte();
             switch (_state)
@@ -144,20 +168,16 @@ internal sealed class ZipReduceDecoderStream : ReadOnlyStreamBase
         return value;
     }
 
-    private void ReadFollowerSets()
+    private void ReadFollowerSet(int value)
     {
-        _followersRead = true;
-        for (var i = 255; i >= 0; i--)
-        {
-            var count = (int)_reader.Read(6);
-            if (count > 32)
-                throw new InvalidDataException("The reduced data have a follower set of more than 32 bytes.");
+        var count = (int)_reader.Read(6);
+        if (count > 32)
+            throw new InvalidDataException("The reduced data have a follower set of more than 32 bytes.");
 
-            _followerCounts[i] = (byte)count;
-            for (var j = 0; j < count; j++)
-            {
-                _followers[(i * 64) + j] = (byte)_reader.Read(8);
-            }
+        _followerCounts[value] = (byte)count;
+        for (var i = 0; i < count; i++)
+        {
+            _followers[(value * 64) + i] = (byte)_reader.Read(8);
         }
     }
 

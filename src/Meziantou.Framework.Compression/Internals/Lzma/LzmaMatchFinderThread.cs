@@ -19,6 +19,9 @@ internal sealed class LzmaMatchFinderThread : IDisposable
     private const int BatchCount = 64;
     private const int BatchLength = 1 << 14;
 
+    /// <summary>The number of bytes of the batches.</summary>
+    public const long BatchesMemoryUsage = (long)BatchCount * BatchLength * sizeof(uint);
+
     /// <summary>The largest number of values of a position: the number of values, then the pairs (length, distance - 1).</summary>
     private const int MaxValuesPerPosition = 1 + (LzmaConstants.MatchLenMax * 2) + 2 + 1;
 
@@ -132,11 +135,11 @@ internal sealed class LzmaMatchFinderThread : IDisposable
     {
         try
         {
-            if (_matchFinder?.TryReset(dictionarySize, producer: null) is not true)
+            if (_matchFinder?.TryReset(dictionarySize, producer: null, input.Length) is not true)
             {
                 _matchFinder?.Dispose();
                 _matchFinder = null;
-                _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, keepBefore: 0);
+                _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, keepBefore: 0, maxInputLength: input.Length);
             }
 
             FindMatches(_matchFinder, input);
@@ -176,6 +179,11 @@ internal sealed class LzmaMatchFinderThread : IDisposable
             }
 
             var isEnd = segment.IsEmpty && segmentIndex == input.SegmentCount;
+            if (isEnd)
+            {
+                matchFinder.EndInput();
+            }
+
             var count = isEnd ? matchFinder.Available : matchFinder.Available - LzmaConstants.MatchLenMax;
             while (count > 0)
             {

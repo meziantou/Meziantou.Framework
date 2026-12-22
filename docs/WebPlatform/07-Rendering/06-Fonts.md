@@ -43,4 +43,5 @@ using var screenshot = context.TakeScreenshot(); // the pixels depend on the fon
 
 - The bundled fonts keep their names and the generic families: only the families that the bundled fonts do not have come from the machine, and the default font does not change.
 - The characters that neither the fonts of the page nor the bundled fonts have are drawn with a font of the machine that has them, as browsers do: the fonts that browsers use for emoji and for the scripts on macOS, Windows and Linux first (such as PingFang SC, Microsoft YaHei, Noto Sans CJK, Geeza Pro, Nirmala UI), then any other installed font. The color emoji font of macOS is too large to be read, so the emoji are not drawn there.
+- A font whose file cannot be read when a page needs it, for example because another process locks it, is skipped for that page. The pages loaded later use it once its file can be read.
 - The layout and the screenshots then depend on the machine. Keep it off when you compare screenshots, or when the pages are untrusted.

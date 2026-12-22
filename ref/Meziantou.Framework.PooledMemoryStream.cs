@@ -12,18 +12,19 @@ namespace Meziantou.Framework
         public override int Capacity { get => throw null; set { } }
         public override long Length { get => throw null; }
         public override long Position { get => throw null; set { } }
+        public PooledMemoryStream() { }
         public PooledMemoryStream(Meziantou.Framework.PooledMemoryStreamOptions options) { }
         public PooledMemoryStream(int initialCapacity) { }
         public PooledMemoryStream(Meziantou.Framework.PooledMemoryStreamOptions options, int initialCapacity) { }
-        void System.Buffers.IBufferWriter<System.Byte>.Advance(int count) { }
+        void System.Buffers.IBufferWriter<byte>.Advance(int count) { }
         public override void CopyTo(System.IO.Stream destination, int bufferSize) { }
         public override System.Threading.Tasks.Task CopyToAsync(System.IO.Stream destination, int bufferSize, System.Threading.CancellationToken cancellationToken) => throw null;
         protected override void Dispose(bool disposing) { }
         public override void Flush() { }
         public override System.Threading.Tasks.Task FlushAsync(System.Threading.CancellationToken cancellationToken) => throw null;
         public override byte[] GetBuffer() => throw null;
-        System.Memory<byte> System.Buffers.IBufferWriter<System.Byte>.GetMemory(int sizeHint) => throw null;
-        System.Span<byte> System.Buffers.IBufferWriter<System.Byte>.GetSpan(int sizeHint) => throw null;
+        System.Memory<byte> System.Buffers.IBufferWriter<byte>.GetMemory(int sizeHint) => throw null;
+        System.Span<byte> System.Buffers.IBufferWriter<byte>.GetSpan(int sizeHint) => throw null;
         public override int Read(System.Span<byte> buffer) => throw null;
         public override int Read(byte[] buffer, int offset, int count) => throw null;
         public override System.Threading.Tasks.ValueTask<int> ReadAsync(System.Memory<byte> buffer, System.Threading.CancellationToken cancellationToken = default) => throw null;

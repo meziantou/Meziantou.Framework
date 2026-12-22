@@ -46,27 +46,32 @@ internal readonly struct FaceStyle
     /// <param name="post">The <c>post</c> table.</param>
     /// <param name="name">The <c>name</c> table.</param>
     public static FaceStyle Read(int macStyle, ReadOnlySpan<byte> os2, ReadOnlySpan<byte> post, ReadOnlySpan<byte> name)
+        => Read(macStyle, os2, post, FaceNames.Read(name));
+
+    /// <summary>Reads the style from the tables of a face whose names were already read.</summary>
+    public static FaceStyle Read(int macStyle, ReadOnlySpan<byte> os2, ReadOnlySpan<byte> post, FaceNames names)
     {
         // OS/2: optional in old fonts. Without it, the weight and the slope come from head.macStyle, and so does the
-        // weight when OS/2.usWeightClass is not a weight (0, or more than 1000)
+        // weight when OS/2.usWeightClass is not a weight (0, or more than 1000). The width is normal without it, and when
+        // OS/2.usWidthClass is not a width (the specification defines 1 to 9)
         var hasOs2 = os2.Length >= MinOs2Length;
         var weightClass = hasOs2 ? FontBinary.UInt16(os2, 4) : 0;
         var selection = hasOs2 ? FontBinary.UInt16(os2, 62) : 0;
         var hasPost = post.Length >= MinPostLength;
-        var hasName = name.Length >= MinNameLength;
+        var widthClass = hasOs2 ? FontBinary.UInt16(os2, 6) : 0;
         return new FaceStyle
         {
             HasOs2 = hasOs2,
             Weight = weightClass is >= 1 and <= 1000 ? weightClass : (macStyle & 0x0001) != 0 ? 700 : 400,
-            WidthClass = hasOs2 ? FontBinary.UInt16(os2, 6) : 5,
+            WidthClass = widthClass is >= 1 and <= 9 ? widthClass : 5,
             Selection = selection,
             IsItalic = hasOs2 ? (selection & 0x0001) != 0 : (macStyle & 0x0002) != 0,
             HasPost = hasPost,
             ItalicAngle = hasPost ? FontBinary.Int32(post, 4) / 65536.0 : 0,
             IsMonospaced = hasPost && FontBinary.UInt32(post, 12) != 0,
-            FamilyName = hasName ? NameTable.Find(name, NameTable.TypographicFamilyName) ?? NameTable.Find(name, NameTable.FamilyName) ?? "" : "",
-            SubfamilyName = hasName ? NameTable.Find(name, NameTable.TypographicSubfamilyName) ?? NameTable.Find(name, NameTable.SubfamilyName) ?? "" : "",
-            PostScriptName = hasName ? NameTable.Find(name, NameTable.PostScriptName) : null,
+            FamilyName = names.FamilyName,
+            SubfamilyName = names.SubfamilyName,
+            PostScriptName = names.PostScriptName,
         };
     }
 }

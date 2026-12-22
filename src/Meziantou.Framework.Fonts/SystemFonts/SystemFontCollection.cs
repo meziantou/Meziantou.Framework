@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -24,13 +26,12 @@ public sealed class SystemFontCollection
 {
     private static readonly Lazy<SystemFontCollection> DefaultCollection = new(() => Create(SystemFontDirectories.GetDefault(Environment.GetEnvironmentVariable)), LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private readonly SystemFontDescriptor[] _fonts;
-    private readonly Dictionary<string, SystemFontDescriptor[]> _families;
+    private readonly Dictionary<string, ReadOnlyCollection<SystemFontDescriptor>> _families;
     private readonly Dictionary<string, SystemFontDescriptor> _names;
 
     private SystemFontCollection(SystemFontDescriptor[] fonts, long coverageBudget)
     {
-        _fonts = fonts;
+        Fonts = Array.AsReadOnly(fonts);
         CoverageCache = new SystemFontCoverageCache(coverageBudget);
         var families = new Dictionary<string, List<SystemFontDescriptor>>(StringComparer.OrdinalIgnoreCase);
         _names = new Dictionary<string, SystemFontDescriptor>(StringComparer.OrdinalIgnoreCase);
@@ -60,10 +61,10 @@ public sealed class SystemFontCollection
             }
         }
 
-        _families = new Dictionary<string, SystemFontDescriptor[]>(families.Count, StringComparer.OrdinalIgnoreCase);
+        _families = new Dictionary<string, ReadOnlyCollection<SystemFontDescriptor>>(families.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, family) in families)
         {
-            _families.Add(name, [.. family]);
+            _families.Add(name, family.AsReadOnly());
         }
     }
 
@@ -75,7 +76,7 @@ public sealed class SystemFontCollection
     internal SystemFontCoverageCache CoverageCache { get; }
 
     /// <summary>Gets the faces, ordered by family, then by file, then by index in the file.</summary>
-    public IReadOnlyList<SystemFontDescriptor> Fonts => _fonts;
+    public IReadOnlyList<SystemFontDescriptor> Fonts { get; }
 
     /// <summary>Creates the collection of the fonts of directories and of font files.</summary>
     /// <param name="paths">The directories, whose subdirectories are scanned too, and the font files. A path that does not exist is ignored.</param>

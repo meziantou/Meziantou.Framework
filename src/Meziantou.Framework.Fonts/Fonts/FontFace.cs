@@ -3,8 +3,10 @@ namespace Meziantou.Framework.Fonts;
 /// <summary>One face of a font file: its table directory and what its fixed-size tables declare.</summary>
 /// <remarks>
 /// <para>
-/// A face is immutable and holds no cache: it can be used by several threads at the same time, each with its own
-/// <see cref="GlyphScratch"/>.
+/// A face can be used by several threads at the same time, each with its own <see cref="GlyphScratch"/>: what it declares
+/// never changes. It keeps what it computes again and again, and only that: the parts of the character map that were
+/// looked up, the classes of the glyphs in the layout tables, and, for an instance of a variable font, the advances. What
+/// it keeps is bounded by the size of the font, and does not change a result.
 /// </para>
 /// <para>
 /// What every use of the font needs is validated when the face is created: the table directory, the required tables,
@@ -54,9 +56,6 @@ public sealed class FontFace
     private readonly int _hvarOffset;
     private readonly int _hvarLength;
     private readonly int _hvarStore;
-
-    // The advance widths of an instance with an HVAR table, by pages of 256 glyphs (see GetVariedAdvanceWidth).
-    private int[]?[]? _advancePages;
     private readonly int _hvarAdvanceMap;
     private readonly int _mvarOffset;
     private readonly int _mvarLength;
@@ -107,15 +106,23 @@ public sealed class FontFace
     private readonly FontFace _default;
     private FontInstance? _instance;
 
+    // The advances of an instance whose tables vary them; null when they are those of the default instance.
+    private GlyphValueCache? _advanceWidths;
+    private GlyphValueCache? _advanceHeights;
+
     // Whether the MVAR table of an instance moves its ascender or its descender.
     private bool _variesLineExtents;
 
-    internal FontFace(FontData data, long directoryOffset)
+    /// <param name="data">The bytes of the file.</param>
+    /// <param name="directoryOffset">Where the table directory of the face is in the file.</param>
+    /// <param name="sharedTables">The tables the other faces of the collection have read, or <see langword="null"/> for a file of one face.</param>
+    internal FontFace(FontData data, long directoryOffset, CollectionTables? sharedTables = null)
     {
         _default = this;
         Data = data;
         var file = data.RawBytes.AsSpan();
         _directory = SfntDirectory.Read(file, directoryOffset);
+        sharedTables?.Charge(SfntDirectory.GetLength(_directory.TableCount));
 
         // head: OpenType specification, "head - Font Header Table".
         // A font of Apple without outlines has bhed instead: the same table under another tag.
@@ -197,8 +204,8 @@ public sealed class FontFace
         // them, by FaceStyle. A field of OS/2 beyond the table is absent.
         TryGetTable(FontTags.Os2, out var os2Memory);
         TryGetTable(FontTags.Post, out var postMemory);
-        TryGetTable(FontTags.Name, out var nameMemory);
-        var style = FaceStyle.Read(macStyle, os2Memory.Span, postMemory.Span, nameMemory.Span);
+        _directory.TryFind(FontTags.Name, out var nameOffset, out var nameLength);
+        var style = FaceStyle.Read(macStyle, os2Memory.Span, postMemory.Span, ReadTable(sharedTables, FontTags.Name, nameOffset, nameLength, FaceNames.Read)!);
         HasOs2 = style.HasOs2;
         Weight = style.Weight;
         WidthClass = style.WidthClass;
@@ -240,16 +247,16 @@ public sealed class FontFace
             UnderlineThickness = FontBinary.Int16(post, 10);
         }
 
-        if (!TryGetTable(FontTags.Cmap, out var cmap) || cmap.Length < 4)
+        if (!_directory.TryFind(FontTags.Cmap, out var cmapOffset, out var cmapLength) || cmapLength < 4)
             throw FontErrors.InvalidTable(FontTags.Cmap, "is missing.");
 
-        _cmap = CmapTable.Read(cmap, GlyphCount);
+        _cmap = ReadTable(sharedTables, FontTags.Cmap, cmapOffset, cmapLength, _ => CmapTable.Read(data.RawBytes.AsMemory(cmapOffset, cmapLength), GlyphCount))!.WithGlyphCount(GlyphCount);
 
         if (_directory.TryFind(FontTags.Kern, out _kernOffset, out _kernLength))
         {
-            var kern = KernTable.Read(file.Slice(_kernOffset, _kernLength));
+            var kern = ReadTable(sharedTables, FontTags.Kern, _kernOffset, _kernLength, KernTable.Read)!;
             _kern = kern.IsEmpty ? null : kern;
-            HasCrossStreamKerning = KernTable.HasCrossStreamSubtable(file.Slice(_kernOffset, _kernLength));
+            HasCrossStreamKerning = kern.HasCrossStreamKerning;
         }
 
         // MATH: the constants and the glyph variants of mathematical layout. A table whose header is not understood is
@@ -279,23 +286,23 @@ public sealed class FontFace
         // GPOS. A table whose header is malformed is left out, as the layout tables are.
         if (_directory.TryFind(FontTags.Morx, out _morxOffset, out _morxLength))
         {
-            Morx = ReadOptional(file.Slice(_morxOffset, _morxLength), MorxTable.Read);
+            Morx = ReadTable(sharedTables, FontTags.Morx, _morxOffset, _morxLength, table => ReadOptional(table, MorxTable.Read));
         }
 
         if (_directory.TryFind(FontTags.Kerx, out _kerxOffset, out _kerxLength))
         {
-            Kerx = ReadOptional(file.Slice(_kerxOffset, _kerxLength), KerxTable.Read);
+            Kerx = ReadTable(sharedTables, FontTags.Kerx, _kerxOffset, _kerxLength, table => ReadOptional(table, KerxTable.Read));
         }
 
         _directory.TryFind(FontTags.Ankr, out _ankrOffset, out _ankrLength);
-        if (TryGetTable(FontTags.Feat, out var feat))
+        if (_directory.TryFind(FontTags.Feat, out var featOffset, out var featLength))
         {
-            Feat = ReadOptional(feat.Span, FeatTable.Read);
+            Feat = ReadTable(sharedTables, FontTags.Feat, featOffset, featLength, table => ReadOptional(table, FeatTable.Read));
         }
 
-        if (TryGetTable(FontTags.Trak, out var trak))
+        if (_directory.TryFind(FontTags.Trak, out var trakOffset, out var trakLength))
         {
-            Trak = ReadOptional(trak.Span, TrakTable.Read);
+            Trak = ReadTable(sharedTables, FontTags.Trak, trakOffset, trakLength, table => ReadOptional(table, TrakTable.Read));
         }
 
         // The outlines: TrueType (glyf and loca), or CFF.
@@ -309,12 +316,12 @@ public sealed class FontFace
         }
         else if (_directory.TryFind(FontTags.Cff, out _cffOffset, out _cffLength))
         {
-            _cff = CffTable.Read(file.Slice(_cffOffset, _cffLength));
+            _cff = ReadTable(sharedTables, FontTags.Cff, _cffOffset, _cffLength, table => CffTable.Read(table));
             Outlines = FontOutlineKind.Cff;
         }
         else if (_directory.TryFind(FontTags.Cff2, out _cffOffset, out _cffLength))
         {
-            _cff = CffTable.Read(file.Slice(_cffOffset, _cffLength), isCff2: true);
+            _cff = ReadTable(sharedTables, FontTags.Cff2, _cffOffset, _cffLength, table => CffTable.Read(table, isCff2: true));
             Outlines = FontOutlineKind.Cff2;
         }
         else
@@ -323,15 +330,16 @@ public sealed class FontFace
         }
 
         // The color glyphs: the palettes, and the layers or the paints of the glyphs. A table whose header is not
-        // understood is left out: the glyphs are then drawn with their outlines.
+        // understood is left out: the glyphs are then drawn with their outlines. The layers are left out with the
+        // palettes the font has and that cannot be read: all of them would have the color of the text.
         if (_directory.TryFind(FontTags.Cpal, out _cpalOffset, out _cpalLength))
         {
-            _cpal = CpalTable.Read(file.Slice(_cpalOffset, _cpalLength));
+            _cpal = ReadTable(sharedTables, FontTags.Cpal, _cpalOffset, _cpalLength, table => ReadOptional(table, CpalTable.Read));
         }
 
-        if (_directory.TryFind(FontTags.Colr, out _colrOffset, out _colrLength))
+        if (_directory.TryFind(FontTags.Colr, out _colrOffset, out _colrLength) && (_cpal is not null || _cpalLength == 0))
         {
-            _colr = ColrTable.Read(file.Slice(_colrOffset, _colrLength));
+            _colr = ReadOptional(file.Slice(_colrOffset, _colrLength), ColrTable.Read);
         }
 
         // The glyphs that are images: the strikes of the sbix table, or the color bitmaps of the CBLC and CBDT tables.
@@ -348,14 +356,7 @@ public sealed class FontFace
         // The glyphs described by SVG documents. A malformed list of documents leaves the table out.
         if (_directory.TryFind(FontTags.Svg, out _svgOffset, out _svgLength))
         {
-            try
-            {
-                _svg = SvgTable.Read(file.Slice(_svgOffset, _svgLength));
-            }
-            catch (InvalidFontException)
-            {
-                _svg = null;
-            }
+            _svg = ReadTable(sharedTables, FontTags.Svg, _svgOffset, _svgLength, table => ReadOptional(table, SvgTable.Read));
         }
 
         // The bitmaps without colors (bloc and bdat in the fonts of Apple). They replace the outlines of a font that
@@ -373,48 +374,44 @@ public sealed class FontFace
         _useMonochromeBitmaps = _eblc is not null && (data.UseEmbeddedBitmaps || _isBitmapOnly);
 
         // The variations: the axes, then the tables that vary the outlines, the advances and the metrics along them.
-        // A table whose header is not understood is left out: what it varies keeps its default value.
+        // A table whose header is not understood is left out: what it varies keeps its default value. The axes are left
+        // out with the table of the outlines.
         if (_directory.TryFind(FontTags.Fvar, out var fvarOffset, out var fvarLength))
         {
-            _fvar = FvarTable.Read(file.Slice(fvarOffset, fvarLength));
+            _fvar = ReadTable(sharedTables, FontTags.Fvar, fvarOffset, fvarLength, FvarTable.ReadOptional);
+            if (_fvar is not null && Outlines == FontOutlineKind.TrueType && _directory.TryFind(FontTags.Gvar, out _gvarOffset, out _gvarLength))
+            {
+                _gvar = GvarTable.Read(file.Slice(_gvarOffset, _gvarLength), _fvar.Axes.Length);
+                if (_gvar is null)
+                {
+                    _fvar = null;
+                }
+            }
         }
 
         if (_fvar is not null)
         {
             _directory.TryFind(FontTags.Avar, out _avarOffset, out _avarLength);
             _directory.TryFind(FontTags.Mvar, out _mvarOffset, out _mvarLength);
-            if (Outlines == FontOutlineKind.TrueType && _directory.TryFind(FontTags.Gvar, out _gvarOffset, out _gvarLength))
-            {
-                _gvar = GvarTable.Read(file.Slice(_gvarOffset, _gvarLength), _fvar.Axes.Length);
-            }
 
-            // HVAR: OpenType specification, "HVAR - Horizontal Metrics Variations Table".
-            if (_directory.TryFind(FontTags.Hvar, out _hvarOffset, out _hvarLength) && _hvarLength >= 20)
+            // HVAR: OpenType specification, "HVAR - Horizontal Metrics Variations Table". It is read for every glyph of a
+            // text, so it is validated whole here: a table with an item outside it is left out, and the advances vary
+            // with the outlines, as in a font without the table.
+            if (_directory.TryFind(FontTags.Hvar, out _hvarOffset, out _hvarLength)
+                && ReadTable(sharedTables, FontTags.Hvar, _hvarOffset, _hvarLength, table => MetricVariations.Read(table, hasOrigins: false)) is { } hvar)
             {
-                var hvar = file.Slice(_hvarOffset, _hvarLength);
-                var store = FontBinary.UInt32(hvar, 4);
-                var map = FontBinary.UInt32(hvar, 8);
-                if (FontBinary.UInt16(hvar, 0) == 1 && store != 0 && store <= hvar.Length - 8 && map <= hvar.Length - 4 && FontBinary.UInt16(hvar, (int)store) == 1)
-                {
-                    _hvarStore = (int)store;
-                    _hvarAdvanceMap = (int)map;
-                }
+                _hvarStore = hvar.Store;
+                _hvarAdvanceMap = hvar.AdvanceMap;
             }
 
             // VVAR: OpenType specification, "VVAR - Vertical Metrics Variations Table". The same form as HVAR, with a
             // mapping for the vertical origins after the three mappings of the metrics.
-            if (_directory.TryFind(FontTags.Vvar, out _vvarOffset, out _vvarLength) && _vvarLength >= 24)
+            if (_directory.TryFind(FontTags.Vvar, out _vvarOffset, out _vvarLength)
+                && ReadTable(sharedTables, FontTags.Vvar, _vvarOffset, _vvarLength, table => MetricVariations.Read(table, hasOrigins: true)) is { } vvar)
             {
-                var vvar = file.Slice(_vvarOffset, _vvarLength);
-                var store = FontBinary.UInt32(vvar, 4);
-                var map = FontBinary.UInt32(vvar, 8);
-                var originMap = FontBinary.UInt32(vvar, 20);
-                if (FontBinary.UInt16(vvar, 0) == 1 && store != 0 && store <= vvar.Length - 8 && map <= vvar.Length - 4 && originMap <= vvar.Length - 4 && FontBinary.UInt16(vvar, (int)store) == 1)
-                {
-                    _vvarStore = (int)store;
-                    _vvarAdvanceMap = (int)map;
-                    _vvarOriginMap = (int)originMap;
-                }
+                _vvarStore = vvar.Store;
+                _vvarAdvanceMap = vvar.AdvanceMap;
+                _vvarOriginMap = vvar.OriginMap;
             }
         }
     }
@@ -485,7 +482,7 @@ public sealed class FontFace
     /// <summary>Gets <c>OS/2.xAvgCharWidth</c>, in font units; 0 when the font has no OS/2 table.</summary>
     public int AverageCharWidth { get; }
 
-    /// <summary>Gets <c>OS/2.usWidthClass</c>, from 1 (ultra-condensed) to 9 (ultra-expanded); 5 when the font has no OS/2 table.</summary>
+    /// <summary>Gets <c>OS/2.usWidthClass</c>, from 1 (ultra-condensed) to 9 (ultra-expanded); 5 (normal) when the font has no OS/2 table or another value.</summary>
     public int WidthClass { get; } = 5;
 
     /// <summary>Gets <c>OS/2.fsSelection</c>; 0 when the font has no OS/2 table.</summary>
@@ -618,15 +615,33 @@ public sealed class FontFace
     /// <remarks>
     /// In an instance of a variable font, the advance of the default instance varies by the delta of the <c>HVAR</c>
     /// table, rounded to a font unit; a font with TrueType outlines and without this table varies its advances with
-    /// the phantom points of its glyphs.
+    /// the phantom points of its glyphs. The instance keeps the advances it computes.
     /// </remarks>
+    /// <exception cref="InvalidFontException">The advance comes from the outline of the glyph (<see cref="VariesAdvancesWithOutlines"/>), which is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">The advance comes from the outline of the glyph, which exceeds the complexity limit.</exception>
     public int GetAdvanceWidth(int glyphId)
     {
-        var budget = new GlyphBudget(Data.Limits);
-        return GetAdvanceWidth(glyphId, ref budget);
+        if ((uint)glyphId >= (uint)GlyphCount)
+            return 0;
+
+        var advances = _advanceWidths;
+        if (advances is null)
+            return GetDefaultAdvanceWidth(glyphId);
+
+        if (!advances.TryGetValue(glyphId, out var advance))
+        {
+            var budget = new GlyphBudget(Data.Limits);
+            advance = GetAdvanceWidth(glyphId, ref budget);
+            advances.SetValue(glyphId, advance);
+        }
+
+        return advance;
     }
 
-    /// <summary>Gets the advance width of a glyph, in font units, charging the phantom points of an instance to a budget.</summary>
+    /// <summary>
+    /// Gets the advance width of a glyph, in font units, charging the phantom points of an instance to a budget: the advance
+    /// is computed at each call, so that what it costs does not depend on the previous ones.
+    /// </summary>
     /// <exception cref="InvalidFontException">The data of the glyph is malformed.</exception>
     /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
     internal int GetAdvanceWidth(int glyphId, ref GlyphBudget budget)
@@ -634,71 +649,30 @@ public sealed class FontFace
         if ((uint)glyphId >= (uint)GlyphCount)
             return 0;
 
-        // The glyphs after the last metric share its advance.
-        var index = Math.Min(glyphId, _horizontalMetricCount - 1);
-        var advance = FontBinary.UInt16(Data.RawBytes.AsSpan(_hmtxOffset, _hmtxLength), index * 4);
-        if (_instance is null)
-            return advance;
+        if (_instance is { AdvanceDeltas: { } deltas })
+            return GetDefaultAdvanceWidth(glyphId) + GetMetricDelta(Data.RawBytes.AsSpan(_hvarOffset, _hvarLength), _hvarAdvanceMap, deltas, glyphId);
 
-        if (_hvarStore != 0)
-            return GetVariedAdvanceWidth(glyphId, advance);
-
-        if (_gvar is not null)
+        if (_instance is not null && _gvar is not null)
             return ItemVariationStore.Round(GlyfOutlineReader.GetAdvance(CreateGlyfContext(), glyphId, ref budget));
 
-        return advance;
+        return GetDefaultAdvanceWidth(glyphId);
     }
 
-    /// <summary>
-    /// Gets the advance width of a glyph of an instance with the delta of the <c>HVAR</c> table. The advances are kept by
-    /// pages of 256 glyphs, computed the first time a glyph of the page is looked up; a page is complete when it is
-    /// published.
-    /// </summary>
-    private int GetVariedAdvanceWidth(int glyphId, int advance)
+    /// <summary>Gets the advance width of a glyph of the font in the default instance: the glyphs after the last metric share its advance.</summary>
+    private int GetDefaultAdvanceWidth(int glyphId)
+        => FontBinary.UInt16(Data.RawBytes.AsSpan(_hmtxOffset, _hmtxLength), Math.Min(glyphId, _horizontalMetricCount - 1) * 4);
+
+    /// <summary>Gets the delta of an advance in the <c>HVAR</c> or the <c>VVAR</c> table, rounded to a font unit.</summary>
+    private static int GetMetricDelta(ReadOnlySpan<byte> table, int map, ItemVariationDeltas deltas, int glyphId)
     {
-        var pages = Volatile.Read(ref _advancePages);
-        if (pages is null)
-        {
-            pages = new int[]?[(GlyphCount + 255) >> 8];
-            pages = Interlocked.CompareExchange(ref _advancePages, pages, null) ?? pages;
-        }
-
-        var page = Volatile.Read(ref pages[glyphId >> 8]);
-        if (page is null)
-        {
-            page = new int[256];
-            var first = glyphId & ~0xFF;
-            try
-            {
-                for (var i = 0; i < page.Length && first + i < GlyphCount; i++)
-                {
-                    var index = Math.Min(first + i, _horizontalMetricCount - 1);
-                    page[i] = ComputeVariedAdvanceWidth(first + i, FontBinary.UInt16(Data.RawBytes.AsSpan(_hmtxOffset, _hmtxLength), index * 4));
-                }
-            }
-            catch (InvalidFontException)
-            {
-                // A malformed table fails for the glyphs whose deltas read past its end, as it does when they are read.
-                return ComputeVariedAdvanceWidth(glyphId, advance);
-            }
-
-            Volatile.Write(ref pages[glyphId >> 8], page);
-        }
-
-        return page[glyphId & 0xFF];
-    }
-
-    private int ComputeVariedAdvanceWidth(int glyphId, int advance)
-    {
-        var hvar = Data.RawBytes.AsSpan(_hvarOffset, _hvarLength);
         var outer = 0;
         var inner = glyphId;
-        if (_hvarAdvanceMap != 0)
+        if (map != 0)
         {
-            ItemVariationStore.ReadIndexMap(hvar, _hvarAdvanceMap, glyphId, out outer, out inner);
+            ItemVariationStore.ReadIndexMap(table, map, glyphId, out outer, out inner);
         }
 
-        return advance + ItemVariationStore.Round(ItemVariationStore.GetDelta(hvar, _hvarStore, outer, inner, _instance!.AdvanceScalars));
+        return ItemVariationStore.Round(deltas.GetDelta(table, outer, inner));
     }
 
     /// <summary>Gets a value indicating whether the font has vertical metrics of its own (<c>vhea</c> and <c>vmtx</c>).</summary>
@@ -745,6 +719,10 @@ public sealed class FontFace
     /// font with TrueType outlines that does not vary them (with its sides in order when the font swaps them),
     /// otherwise the box of the points of its outline, rounded outward.
     /// </summary>
+    /// <remarks>
+    /// The box is in the coordinates of the outline (<see cref="DecodeOutline(int, OutlineSink, GlyphScratch, ref GlyphBudget)"/>):
+    /// a TrueType glyph is placed so that its left is at its left side bearing, wherever its points are.
+    /// </remarks>
     /// <param name="glyphId">The glyph.</param>
     /// <param name="scratch">The working storage of the outline, when it has to be decoded.</param>
     /// <param name="bounds">The box.</param>
@@ -758,23 +736,16 @@ public sealed class FontFace
         if ((uint)glyphId >= (uint)GlyphCount)
             return false;
 
-        if (Outlines == FontOutlineKind.TrueType && (_instance is null || _gvar is null))
+        if (HasDeclaredBounds)
         {
-            // The box the font declares for the glyph, at the start of its description. A box whose sides are not in
-            // order has them swapped, as HarfBuzz does: a box always has its minimum before its maximum.
-            var bytes = Data.RawBytes.AsSpan();
-            var loca = bytes.Slice(_locaOffset, _locaLength);
-            long start = _hasLongLocations ? FontBinary.UInt32(loca, glyphId * 4) : FontBinary.UInt16(loca, glyphId * 2) * 2;
-            long end = _hasLongLocations ? FontBinary.UInt32(loca, (glyphId + 1) * 4) : FontBinary.UInt16(loca, (glyphId + 1) * 2) * 2;
-            if (end - start < 10 || end > _glyfLength)
+            if (!TryGetDeclaredBounds(glyphId, out bounds))
                 return false;
 
-            var glyph = bytes.Slice(_glyfOffset + (int)start, 10);
-            var xMin = FontBinary.Int16(glyph, 2);
-            var yMin = FontBinary.Int16(glyph, 4);
-            var xMax = FontBinary.Int16(glyph, 6);
-            var yMax = FontBinary.Int16(glyph, 8);
-            bounds = new GlyphBox(Math.Min(xMin, xMax), Math.Min(yMin, yMax), Math.Max(xMin, xMax), Math.Max(yMin, yMax));
+            // The outline is moved so that the origin of the glyph is at zero: the one of the component of a composite
+            // glyph whose metrics it uses, else its own
+            var metricsGlyph = FindMetricsGlyph(glyphId);
+            var origin = GetDeclaredLeft(metricsGlyph) - GetLeftSideBearing(metricsGlyph);
+            bounds = new GlyphBox(bounds.XMin - origin, bounds.YMin, bounds.XMax - origin, bounds.YMax);
             return true;
         }
 
@@ -791,6 +762,68 @@ public sealed class FontFace
 
         bounds = new GlyphBox((int)Math.Floor(sink.MinX), (int)Math.Floor(sink.MinY), (int)Math.Ceiling(sink.MaxX), (int)Math.Ceiling(sink.MaxY));
         return true;
+    }
+
+    /// <summary>Gets a value indicating whether the outlines are those the boxes of the <c>glyf</c> table are declared for: TrueType outlines that do not vary.</summary>
+    private bool HasDeclaredBounds => Outlines == FontOutlineKind.TrueType && (_instance is null || _gvar is null);
+
+    /// <summary>
+    /// Gets the box the <c>glyf</c> table declares for a glyph of the default instance, in the coordinates of its data. A
+    /// box whose sides are not in order has them swapped, as HarfBuzz does: a box always has its minimum before its maximum.
+    /// </summary>
+    /// <returns><see langword="false"/> for a glyph that has no description, or whose place is outside the table.</returns>
+    private bool TryGetDeclaredBounds(int glyphId, out GlyphBox bounds)
+    {
+        var glyph = GetGlyphHeader(glyphId);
+        if (glyph.IsEmpty)
+        {
+            bounds = default;
+            return false;
+        }
+
+        var xMin = FontBinary.Int16(glyph, 2);
+        var yMin = FontBinary.Int16(glyph, 4);
+        var xMax = FontBinary.Int16(glyph, 6);
+        var yMax = FontBinary.Int16(glyph, 8);
+        bounds = new GlyphBox(Math.Min(xMin, xMax), Math.Min(yMin, yMax), Math.Max(xMin, xMax), Math.Max(yMin, yMax));
+        return true;
+    }
+
+    /// <summary>Gets the left of the box the <c>glyf</c> table declares for a glyph, which its left side bearing places; 0 without description.</summary>
+    private int GetDeclaredLeft(int glyphId)
+    {
+        var glyph = GetGlyphHeader(glyphId);
+        return glyph.IsEmpty ? 0 : FontBinary.Int16(glyph, 2);
+    }
+
+    /// <summary>Gets the start of the description of a TrueType glyph: the number of its contours and its box; empty when it has none.</summary>
+    private ReadOnlySpan<byte> GetGlyphHeader(int glyphId)
+    {
+        var bytes = Data.RawBytes.AsSpan();
+        var loca = bytes.Slice(_locaOffset, _locaLength);
+        long start = _hasLongLocations ? FontBinary.UInt32(loca, glyphId * 4) : FontBinary.UInt16(loca, glyphId * 2) * 2;
+        long end = _hasLongLocations ? FontBinary.UInt32(loca, (glyphId + 1) * 4) : FontBinary.UInt16(loca, (glyphId + 1) * 2) * 2;
+        return end - start < 10 || end > _glyfLength ? default : bytes.Slice(_glyfOffset + (int)start, 10);
+    }
+
+    /// <summary>
+    /// Finds the glyph whose metrics a TrueType glyph has (<see cref="GlyfOutlineReader.FindMetricsGlyph"/>). It does not fail
+    /// for a malformed glyph, which has no outline, but still has the box and the metrics it declares: it gives the last
+    /// glyph that was reached.
+    /// </summary>
+    private int FindMetricsGlyph(int glyphId)
+    {
+        var budget = new GlyphBudget(Data.Limits);
+        try
+        {
+            GlyfOutlineReader.FindMetricsGlyph(CreateGlyfContext(), ref glyphId, ref budget, out _);
+        }
+        catch (FontException)
+        {
+            // The glyph is the last one that was reached
+        }
+
+        return glyphId;
     }
 
     /// <summary>Gets the ascender, the descender and the line gap of a line of horizontal text, in font units.</summary>
@@ -830,9 +863,12 @@ public sealed class FontFace
     /// <summary>Gets the advance height of a glyph, in font units: how far the pen moves down after it in a vertical line.</summary>
     /// <remarks>
     /// The advance is the one of the <c>vmtx</c> table, varied by the delta of the <c>VVAR</c> table in an instance
-    /// of a variable font. A font without vertical metrics gives every glyph the height of a line of its horizontal
-    /// text, from its ascender to its descender.
+    /// of a variable font; a font with TrueType outlines and without this table varies its advances with the phantom
+    /// points of its glyphs. The instance keeps the advances it computes. A font without vertical metrics gives every
+    /// glyph the height of a line of its horizontal text, from its ascender to its descender.
     /// </remarks>
+    /// <exception cref="InvalidFontException">The advance comes from the outline of the glyph, in an instance without <c>VVAR</c> table, and the glyph is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">The advance comes from the outline of the glyph, which exceeds the complexity limit.</exception>
     public int GetAdvanceHeight(int glyphId)
     {
         if ((uint)glyphId >= (uint)GlyphCount)
@@ -844,21 +880,36 @@ public sealed class FontFace
             return ascender + descender;
         }
 
-        // The glyphs after the last metric share its advance.
-        var index = Math.Min(glyphId, _verticalMetricCount - 1);
-        var advance = FontBinary.UInt16(Data.RawBytes.AsSpan(_vmtxOffset, _vmtxLength), index * 4);
-        if (_instance is null || _vvarStore == 0)
-            return advance;
+        var advances = _advanceHeights;
+        if (advances is null)
+            return GetDefaultAdvanceHeight(glyphId);
 
-        var vvar = Data.RawBytes.AsSpan(_vvarOffset, _vvarLength);
-        var outer = 0;
-        var inner = glyphId;
-        if (_vvarAdvanceMap != 0)
+        if (!advances.TryGetValue(glyphId, out var advance))
         {
-            ItemVariationStore.ReadIndexMap(vvar, _vvarAdvanceMap, glyphId, out outer, out inner);
+            advance = ComputeAdvanceHeight(glyphId);
+            advances.SetValue(glyphId, advance);
         }
 
-        return advance + ItemVariationStore.Round(ItemVariationStore.GetDelta(vvar, _vvarStore, outer, inner, _instance.VerticalScalars));
+        return advance;
+    }
+
+    /// <summary>
+    /// Gets the advance height of a glyph of the default instance, in the <c>vmtx</c> table of the font; 0 when it has none. The
+    /// glyphs after the last metric share its advance.
+    /// </summary>
+    internal int GetDefaultAdvanceHeight(int glyphId)
+        => _verticalMetricCount == 0 ? 0 : FontBinary.UInt16(Data.RawBytes.AsSpan(_vmtxOffset, _vmtxLength), Math.Min(glyphId, _verticalMetricCount - 1) * 4);
+
+    private int ComputeAdvanceHeight(int glyphId)
+    {
+        if (_instance is { VerticalDeltas: { } deltas })
+            return GetDefaultAdvanceHeight(glyphId) + GetMetricDelta(Data.RawBytes.AsSpan(_vvarOffset, _vvarLength), _vvarAdvanceMap, deltas, glyphId);
+
+        var budget = new GlyphBudget(Data.Limits);
+        var context = CreateGlyfContext();
+        GlyfOutlineReader.FindMetricsGlyph(context, ref glyphId, ref budget, out var pointCount);
+        GlyfOutlineReader.GetVerticalDeltas(context, glyphId, pointCount, out _, out var delta, ref budget);
+        return ItemVariationStore.Round(GetDefaultAdvanceHeight(glyphId) + delta);
     }
 
     /// <summary>
@@ -869,7 +920,9 @@ public sealed class FontFace
     /// <para>
     /// Horizontally, the origin is the middle of the advance width. Vertically, it is the one the <c>VORG</c> table
     /// gives (with the delta of the <c>VVAR</c> table in an instance); without that table, the top of the outline
-    /// plus the top side bearing of the <c>vmtx</c> table; without vertical metrics, the top of the outline plus half
+    /// plus the top side bearing of the <c>vmtx</c> table, which is a phantom point of a TrueType glyph: the one of the
+    /// component whose metrics the glyph uses, if any, which varies with the outline in an instance; without vertical
+    /// metrics, the top of the outline plus half
     /// of what the advance height has more than the outline is tall, which centers the glyph in its advance. A glyph
     /// without outline, such as a space, has an outline without height at the baseline.
     /// </para>
@@ -911,9 +964,15 @@ public sealed class FontFace
             {
                 var vvar = bytes.Slice(_vvarOffset, _vvarLength);
                 ItemVariationStore.ReadIndexMap(vvar, _vvarOriginMap, glyphId, out var outer, out var inner);
-                y = ItemVariationStore.Round(y + ItemVariationStore.GetDelta(vvar, _vvarStore, outer, inner, _instance.VerticalScalars));
+                y = ItemVariationStore.Round(y + _instance.VerticalDeltas!.GetDelta(vvar, outer, inner));
             }
 
+            return;
+        }
+
+        if (_verticalMetricCount != 0 && Outlines == FontOutlineKind.TrueType && (uint)glyphId < (uint)GlyphCount)
+        {
+            y = GetTopPhantomPoint(glyphId);
             return;
         }
 
@@ -935,6 +994,27 @@ public sealed class FontFace
         y = top + ((ascender + descender - height) >> 1);
     }
 
+    /// <summary>Gets where the third phantom point of a TrueType glyph of a font with vertical metrics is: the top of its declared box plus its top side bearing.</summary>
+    private int GetTopPhantomPoint(int glyphId)
+    {
+        double delta = 0;
+        if (_instance is not null && _gvar is not null)
+        {
+            var budget = new GlyphBudget(Data.Limits);
+            var context = CreateGlyfContext();
+            GlyfOutlineReader.FindMetricsGlyph(context, ref glyphId, ref budget, out var pointCount);
+            GlyfOutlineReader.GetVerticalDeltas(context, glyphId, pointCount, out delta, out _, ref budget);
+        }
+        else
+        {
+            glyphId = FindMetricsGlyph(glyphId);
+        }
+
+        // A glyph without outline is measured as an outline without height at the baseline
+        var top = TryGetDeclaredBounds(glyphId, out var bounds) ? bounds.YMax : 0;
+        return ItemVariationStore.Round(top + GetTopSideBearing(glyphId) + delta);
+    }
+
     /// <summary>Gets a baseline of a script, in font units: along the y axis of the glyphs for horizontal lines, along their x axis for vertical lines.</summary>
     /// <param name="isVertical"><see langword="true"/> for the baselines of vertical lines.</param>
     /// <param name="scripts">The script tags of the text, by order of preference.</param>
@@ -953,7 +1033,7 @@ public sealed class FontFace
 
         if (outer >= 0 && _instance is not null && _base.VariationStore != 0)
         {
-            coordinate = ItemVariationStore.Round(coordinate + ItemVariationStore.GetDelta(table, _base.VariationStore, outer, inner, _instance.BaselineScalars));
+            coordinate = ItemVariationStore.Round(coordinate + _instance.BaselineDeltas!.GetDelta(table, outer, inner));
         }
 
         return true;
@@ -988,9 +1068,16 @@ public sealed class FontFace
     {
         top = 0;
         height = 0;
-        var isDeclared = Outlines == FontOutlineKind.TrueType && (_instance is null || _gvar is null);
-        if ((!isDeclared && scratch is null) || !TryGetGlyphBounds(glyphId, scratch!, out var bounds))
+        GlyphBox bounds;
+        if (HasDeclaredBounds)
+        {
+            if ((uint)glyphId >= (uint)GlyphCount || !TryGetDeclaredBounds(glyphId, out bounds))
+                return;
+        }
+        else if (scratch is null || !TryGetGlyphBounds(glyphId, scratch, out bounds))
+        {
             return;
+        }
 
         top = bounds.YMax;
         height = bounds.YMax - bounds.YMin;
@@ -1022,13 +1109,13 @@ public sealed class FontFace
     /// <returns>The bytes of the document: those of the font when it is not compressed.</returns>
     /// <remarks>
     /// The font keeps nothing: a compressed document is expanded at each call, and several glyphs can share a document.
-    /// A document is bounded as the work of one glyph is: its text costs an operation of
-    /// <see cref="FontResourceLimits.MaxGlyphComplexity"/> per 16 bytes (16 MiB by default), checked before it is
-    /// expanded.
+    /// A document is bounded as the work of one glyph is: its text (or its compressed form, when it is longer) costs an
+    /// operation of <see cref="FontResourceLimits.MaxGlyphComplexity"/> per 16 bytes (16 MiB by default), checked before
+    /// it is expanded.
     /// </remarks>
     /// <exception cref="ArgumentException">The document is not in the bytes of the font.</exception>
     /// <exception cref="InvalidFontException">The compressed document is malformed.</exception>
-    /// <exception cref="FontResourceLimitException">The expanded document is larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or its text costs more than <see cref="FontResourceLimits.MaxGlyphComplexity"/>.</exception>
+    /// <exception cref="FontResourceLimitException">The expanded document is larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or the document costs more than <see cref="FontResourceLimits.MaxGlyphComplexity"/>.</exception>
     public ReadOnlyMemory<byte> GetSvgDocument(in SvgGlyph glyph)
     {
         var bytes = Data.RawBytes;
@@ -1097,7 +1184,7 @@ public sealed class FontFace
     private bool TryGetColorBitmap(int glyphId, double size, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         var bytes = Data.RawBytes.AsSpan();
-        if (_sbix is not null && _sbix.TryGetGlyph(bytes.Slice(_sbixOffset, _sbixLength), _sbixOffset, glyphId, size, out glyph))
+        if (_sbix is not null && _sbix.TryGetGlyph(bytes.Slice(_sbixOffset, _sbixLength), _sbixOffset, glyphId, size, out glyph, ref budget))
             return true;
 
         if (_cblc is not null && (uint)glyphId < (uint)GlyphCount)
@@ -1311,7 +1398,7 @@ public sealed class FontFace
         => TryGetTable(FontTags.Name, out var name) && name.Length >= 6 ? NameTable.Find(name.Span, nameId) : null;
 
     /// <summary>Gets the values a name of the font has in every language of the <c>name</c> table, each one once.</summary>
-    /// <exception cref="InvalidFontException">The table is malformed.</exception>
+    /// <remarks>A record that is outside the table, or whose string is, is passed over.</remarks>
     public IReadOnlyList<string> GetNames(int nameId)
     {
         var names = new List<string>();
@@ -1337,10 +1424,10 @@ public sealed class FontFace
     /// </summary>
     public int GetLayoutDelta(int outer, int inner)
     {
-        if (_instance is null || Gdef is not { VariationStore: not 0 } gdef)
+        if (_instance is not { LayoutDeltas: { } deltas })
             return 0;
 
-        return ItemVariationStore.Round(ItemVariationStore.GetDelta(GdefData.Span, gdef.VariationStore, outer, inner, _instance.LayoutScalars));
+        return ItemVariationStore.Round(deltas.GetDelta(GdefData.Span, outer, inner));
     }
 
     /// <summary>Gets the face of an instance of a variable font.</summary>
@@ -1385,22 +1472,22 @@ public sealed class FontFace
         var instance = new FontInstance(user, coordinates);
         if (root._hvarStore != 0)
         {
-            instance.AdvanceScalars = ItemVariationStore.ComputeScalars(bytes.Slice(root._hvarOffset, root._hvarLength), root._hvarStore, coordinates);
+            instance.AdvanceDeltas = ItemVariationDeltas.Create(bytes.Slice(root._hvarOffset, root._hvarLength), root._hvarStore, coordinates);
         }
 
         if (root._vvarStore != 0)
         {
-            instance.VerticalScalars = ItemVariationStore.ComputeScalars(bytes.Slice(root._vvarOffset, root._vvarLength), root._vvarStore, coordinates);
+            instance.VerticalDeltas = ItemVariationDeltas.Create(bytes.Slice(root._vvarOffset, root._vvarLength), root._vvarStore, coordinates);
         }
 
         if (root._base.VariationStore != 0)
         {
-            instance.BaselineScalars = ItemVariationStore.ComputeScalars(bytes.Slice(root._baseOffset, root._baseLength), root._base.VariationStore, coordinates);
+            instance.BaselineDeltas = ItemVariationDeltas.Create(bytes.Slice(root._baseOffset, root._baseLength), root._base.VariationStore, coordinates);
         }
 
         if (root.Gdef is { VariationStore: not 0 } gdef)
         {
-            instance.LayoutScalars = ItemVariationStore.ComputeScalars(root.GdefData.Span, gdef.VariationStore, coordinates);
+            instance.LayoutDeltas = ItemVariationDeltas.Create(root.GdefData.Span, gdef.VariationStore, coordinates);
         }
 
         if (root._colr is { VariationStore: not 0 } colr)
@@ -1413,15 +1500,18 @@ public sealed class FontFace
             instance.OutlineScalars = ItemVariationStore.ComputeScalars(bytes.Slice(root._cffOffset, root._cffLength), cff.VariationStore, coordinates);
         }
 
+        instance.MetricDeltas = MvarTable.ReadDeltas(bytes.Slice(root._mvarOffset, root._mvarLength), coordinates);
+
         var face = (FontFace)root.MemberwiseClone();
         face._instance = instance;
+        face._advanceWidths = root._hvarStore != 0 || root._gvar is not null ? new GlyphValueCache(GlyphCount) : null;
+        face._advanceHeights = root._verticalMetricCount != 0 && (root._vvarStore != 0 || root._gvar is not null) ? new GlyphValueCache(GlyphCount) : null;
         face.ApplyMetricVariations(instance);
         return face;
     }
 
     /// <summary>
-    /// Varies the metrics of the font: OpenType specification, "MVAR - Metrics Variations Table". The table gives a
-    /// delta to values of the OS/2, hhea and post tables, each named by a tag.
+    /// Varies the metrics of the font with the deltas of the <c>MVAR</c> table (<see cref="MvarTable"/>), and its weight.
     /// </summary>
     private void ApplyMetricVariations(FontInstance instance)
     {
@@ -1435,27 +1525,10 @@ public sealed class FontFace
             }
         }
 
-        var mvar = Data.RawBytes.AsSpan(_mvarOffset, _mvarLength);
-        if (mvar.Length < 12 || FontBinary.UInt16(mvar, 0) != 1)
-            return;
-
-        var recordSize = FontBinary.UInt16(mvar, 6);
-        var recordCount = FontBinary.UInt16(mvar, 8);
-        var store = FontBinary.UInt16(mvar, 10);
-        if (store == 0 || recordSize < 8)
-            return;
-
-        var records = FontBinary.Slice(mvar, 12, (long)recordCount * recordSize);
-        var scalars = ItemVariationStore.ComputeScalars(mvar, store, instance.Coordinates);
-        for (var i = 0; i < recordCount; i++)
+        foreach (var (tag, delta) in instance.MetricDeltas)
         {
-            var record = records.Slice(i * recordSize, 8);
-            var delta = ItemVariationStore.Round(ItemVariationStore.GetDelta(mvar, store, FontBinary.UInt16(record, 4), FontBinary.UInt16(record, 6), scalars));
-            if (delta == 0)
-                continue;
-
             // The ascender, the descender and the line gap have one tag for the tables that both give them.
-            switch (FontBinary.UInt32(record, 0))
+            switch (tag)
             {
                 case FontTags.MetricAscender:
                     TypoAscender += delta;
@@ -1532,8 +1605,16 @@ public sealed class FontFace
     /// <summary>Gets where the <c>glyf</c> table starts in the bytes of the font.</summary>
     internal int GlyfOffset => _glyfOffset;
 
+    /// <summary>
+    /// Reads a table whose reading takes a time or a memory in proportion to its length: the faces of a collection that have
+    /// the same table read it once.
+    /// </summary>
+    private T? ReadTable<T>(CollectionTables? sharedTables, uint tag, int offset, int length, Func<ReadOnlySpan<byte>, T?> read)
+        where T : class
+        => sharedTables is null ? read(Data.RawBytes.AsSpan(offset, length)) : sharedTables.GetOrRead(tag, offset, length, Data.RawBytes, read);
+
     /// <summary>Reads a table the font can be used without: a malformed header leaves it out.</summary>
-    private static T? ReadOptional<T>(ReadOnlySpan<byte> table, Func<ReadOnlySpan<byte>, T> read)
+    private static T? ReadOptional<T>(ReadOnlySpan<byte> table, Func<ReadOnlySpan<byte>, T?> read)
         where T : class
     {
         try
@@ -1572,6 +1653,9 @@ public sealed class FontFace
 
     /// <summary>Gets a value indicating whether the font has pair adjustments in its legacy kerning table.</summary>
     public bool HasLegacyKerning => _kern is not null;
+
+    /// <summary>Gets the number of subtables of the legacy kerning table, each of them searched for each pair of glyphs.</summary>
+    internal int LegacyKerningSubtableCount => _kern?.SubtableCount ?? 0;
 
     /// <summary>
     /// Gets the adjustment the legacy kerning table gives to the advance of a glyph when another glyph follows it, in
@@ -1713,5 +1797,30 @@ public sealed class FontFace
             throw FontErrors.InvalidTable(tag, "is truncated.");
 
         return Data.RawBytes.AsSpan(offset, length);
+    }
+
+    /// <summary>Where a valid <c>HVAR</c> or <c>VVAR</c> table has its variation store and its mappings.</summary>
+    /// <param name="Store">The position of the variation store.</param>
+    /// <param name="AdvanceMap">The position of the mapping of the advances; 0 when the item of a glyph has its index.</param>
+    /// <param name="OriginMap">The position of the mapping of the vertical origins; 0 when they do not vary.</param>
+    private sealed record MetricVariations(int Store, int AdvanceMap, int OriginMap)
+    {
+        /// <summary>Validates a table whole, or returns <see langword="null"/> when a part of it that is used cannot be read.</summary>
+        public static MetricVariations? Read(ReadOnlySpan<byte> table, bool hasOrigins)
+        {
+            if (table.Length < (hasOrigins ? 24 : 20) || FontBinary.UInt16(table, 0) != 1)
+                return null;
+
+            var store = FontBinary.UInt32(table, 4);
+            var advanceMap = FontBinary.UInt32(table, 8);
+            var originMap = hasOrigins ? FontBinary.UInt32(table, 20) : 0;
+            if (store == 0 || store > table.Length || !ItemVariationStore.IsValid(table, (int)store) || !IsValidMap(table, advanceMap) || !IsValidMap(table, originMap))
+                return null;
+
+            ItemVariationDeltas.HasLargeItems(table, (int)store, out var isOverlapping);
+            return isOverlapping ? null : new MetricVariations((int)store, (int)advanceMap, (int)originMap);
+        }
+
+        private static bool IsValidMap(ReadOnlySpan<byte> table, uint map) => map == 0 || (map <= table.Length && ItemVariationStore.IsValidIndexMap(table, (int)map));
     }
 }

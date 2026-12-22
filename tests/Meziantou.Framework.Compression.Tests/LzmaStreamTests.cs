@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 
 namespace Meziantou.Framework.Compression.Tests;
@@ -77,6 +78,56 @@ public sealed class LzmaStreamTests
         var compressed = Compress(data, options);
         Assert.Equal((byte)((((0 * 5) + 4) * 9) + 8), compressed[0]);
         Assert.Equal(data, Decompress(compressed, readSize: 1));
+    }
+
+    [Theory]
+    [InlineData(4096, 4096)]
+    [InlineData(4097, 6144)]
+    [InlineData(100_000, 131_072)]
+    [InlineData(10 << 20, 12 << 20)]
+    [InlineData(12 << 20, 12 << 20)]
+    [InlineData((12 << 20) + 1, 16 << 20)]
+    [InlineData(1536 << 20, 1536 << 20)]
+    public void Compress_HeaderHasADictionarySizeThatXzRecognizes(int dictionarySize, int expected)
+    {
+        var compressed = Compress([1, 2, 3], new LzmaCompressionOptions { DictionarySize = dictionarySize });
+        Assert.Equal(expected, BinaryPrimitives.ReadInt32LittleEndian(compressed.AsSpan(1)));
+        Assert.Equal([1, 2, 3], Decompress(compressed));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public void Flush_LowEntropyData(int preset)
+    {
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var data = LzmaCodecTests.CreateLowEntropyData(20_000, seed);
+            using var output = new MemoryStream();
+            using (var stream = new LzmaStream(output, new LzmaCompressionOptions { Preset = preset, DictionarySize = 4096 }, leaveOpen: true))
+            {
+                LzmaCodecTests.WriteWithFlushes(stream, data, maxInterval: 500, seed, stream.Flush);
+            }
+
+            Assert.Equal(data, Decompress(output.ToArray()));
+        }
+    }
+
+    [Fact]
+    public async Task Async_BaseStreamWithoutSynchronousCalls()
+    {
+        var data = LzmaCodecTests.CreateRandom(300_000);
+        using var output = new MemoryStream();
+        await using (var stream = new LzmaStream(LzmaCodecTests.CreateAsyncOnlyWriteStream(output), new LzmaCompressionOptions { DictionarySize = 1 << 16 }))
+        {
+            Assert.Equal(0, output.Length);
+            await stream.WriteAsync(data.AsMemory(0, 200_000));
+            await stream.FlushAsync();
+            Assert.InRange(output.Length, 65_536, data.Length);
+            await stream.WriteAsync(data.AsMemory(200_000));
+        }
+
+        Assert.Equal(data, Decompress(output.ToArray()));
     }
 
     [Fact]

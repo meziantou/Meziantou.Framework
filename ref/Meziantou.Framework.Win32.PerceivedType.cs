@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Win32
         public string Extension { get => throw null; }
         public Meziantou.Framework.Win32.PerceivedType PerceivedType { get => throw null; }
         public Meziantou.Framework.Win32.PerceivedTypeSource PerceivedTypeSource { get => throw null; }
+        internal Perceived() { }
         public static void AddDefaultPerceivedTypes() { }
         public static Meziantou.Framework.Win32.Perceived AddPerceived(string extension, Meziantou.Framework.Win32.PerceivedType type) => throw null;
         [System.Runtime.Versioning.SupportedOSPlatform("windows5.1.2600")]

@@ -2,17 +2,12 @@ using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 
 namespace Meziantou.Framework.PublicApiGenerator;
 
 // The members of an enum, used to name the enum values passed to attributes and the enum constants
 internal sealed class EnumMetadata
 {
-    private static readonly Lock LoadedAssembliesCacheLock = new();
-    private static readonly Dictionary<string, EnumMetadata?> LoadedAssembliesCache = new(StringComparer.Ordinal);
-    private static readonly Dictionary<(string AssemblyPath, long LastWriteTime, string EnumFullName), EnumMetadata?> AssemblyFilesCache = [];
-
     private readonly bool _isFlags;
     private readonly Dictionary<ulong, string> _memberNamesByValue;
     private readonly ImmutableArray<(ulong Value, string Name)> _membersDescending;
@@ -103,127 +98,6 @@ internal sealed class EnumMetadata
         }
 
         return new EnumMetadata(isFlags, memberNamesByValue, membersDescending);
-    }
-
-    // Enums declared in other assemblies are searched in the file of the referenced assembly when it is next to the inspected assembly,
-    // then in the assemblies already loaded in the process, then in the directory of the runtime. The files are read, never loaded.
-    public static EnumMetadata? FromReferencedAssembly(string? assemblyDirectory, string? assemblyName, string enumFullName)
-    {
-        // The name comes from metadata, and must not be used to read a file from another directory
-        var fileName = string.IsNullOrEmpty(assemblyName) || !string.Equals(Path.GetFileName(assemblyName), assemblyName, StringComparison.Ordinal)
-            ? null
-            : assemblyName + ".dll";
-
-        EnumMetadata? result = null;
-        if (fileName is not null && !string.IsNullOrEmpty(assemblyDirectory))
-        {
-            result = FromCachedAssemblyFile(Path.Combine(assemblyDirectory, fileName), enumFullName);
-        }
-
-        result ??= FromLoadedAssemblies(enumFullName);
-        if (result is null && fileName is not null && Path.GetDirectoryName(typeof(object).Assembly.Location) is { Length: > 0 } runtimeDirectory)
-        {
-            result = FromCachedAssemblyFile(Path.Combine(runtimeDirectory, fileName), enumFullName);
-        }
-
-        return result;
-    }
-
-    private static EnumMetadata? FromCachedAssemblyFile(string assemblyPath, string enumFullName)
-    {
-        long lastWriteTime;
-        try
-        {
-            if (!File.Exists(assemblyPath))
-                return null;
-
-            lastWriteTime = File.GetLastWriteTimeUtc(assemblyPath).Ticks;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return null;
-        }
-
-        var key = (assemblyPath, lastWriteTime, enumFullName);
-        lock (LoadedAssembliesCacheLock)
-        {
-            if (AssemblyFilesCache.TryGetValue(key, out var cachedMetadata))
-                return cachedMetadata;
-        }
-
-        var result = FromAssemblyFile(assemblyPath, enumFullName);
-        lock (LoadedAssembliesCacheLock)
-        {
-            AssemblyFilesCache[key] = result;
-        }
-
-        return result;
-    }
-
-    public static EnumMetadata? FromLoadedAssemblies(string enumFullName)
-    {
-        lock (LoadedAssembliesCacheLock)
-        {
-            if (LoadedAssembliesCache.TryGetValue(enumFullName, out var cachedMetadata))
-                return cachedMetadata;
-        }
-
-        EnumMetadata? result = null;
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            string? assemblyLocation;
-            try
-            {
-                assemblyLocation = assembly.Location;
-            }
-            catch (NotSupportedException)
-            {
-                continue;
-            }
-
-            if (string.IsNullOrEmpty(assemblyLocation) || !File.Exists(assemblyLocation))
-                continue;
-
-            result = FromAssemblyFile(assemblyLocation, enumFullName);
-            if (result is not null)
-                break;
-        }
-
-        lock (LoadedAssembliesCacheLock)
-        {
-            LoadedAssembliesCache[enumFullName] = result;
-        }
-
-        return result;
-    }
-
-    private static EnumMetadata? FromAssemblyFile(string assemblyPath, string enumFullName)
-    {
-        try
-        {
-            using var stream = File.OpenRead(assemblyPath);
-            using var peReader = new PEReader(stream);
-            if (!peReader.HasMetadata)
-                return null;
-
-            var metadataReader = peReader.GetMetadataReader();
-            foreach (var typeDefinitionHandle in metadataReader.TypeDefinitions)
-            {
-                if (string.Equals(GetFullName(metadataReader, typeDefinitionHandle), enumFullName, StringComparison.Ordinal))
-                    return Create(metadataReader, typeDefinitionHandle);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-        catch (BadImageFormatException)
-        {
-        }
-
-        return null;
     }
 
     public static bool TryGetUnderlyingType(MetadataReader metadataReader, TypeDefinition typeDefinition, out PrimitiveTypeCode typeCode)
@@ -354,17 +228,5 @@ internal sealed class EnumMetadata
                                          metadataReader.StringComparer.Equals(typeDefinition.Name, "FlagsAttribute"),
             _ => false,
         };
-    }
-
-    private static string GetFullName(MetadataReader metadataReader, TypeDefinitionHandle handle)
-    {
-        var typeDefinition = metadataReader.GetTypeDefinition(handle);
-        var name = metadataReader.GetString(typeDefinition.Name);
-        var declaringTypeHandle = typeDefinition.GetDeclaringType();
-        if (!declaringTypeHandle.IsNil)
-            return GetFullName(metadataReader, declaringTypeHandle) + "+" + name;
-
-        var namespaceName = typeDefinition.Namespace.IsNil ? string.Empty : metadataReader.GetString(typeDefinition.Namespace);
-        return namespaceName.Length == 0 ? name : namespaceName + "." + name;
     }
 }

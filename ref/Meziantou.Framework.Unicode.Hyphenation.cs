@@ -10,6 +10,7 @@ namespace Meziantou.Framework
         public bool HyphenatesCapitalizedWords { get => throw null; }
         public string Locale { get => throw null; }
         public static System.Collections.Generic.IReadOnlyList<string> SupportedLanguages { get => throw null; }
+        internal HyphenationDictionary() { }
         public static Meziantou.Framework.HyphenationDictionary? Get(string? language) => throw null;
         public bool Hyphenate(System.ReadOnlySpan<char> word, System.Span<bool> result) => throw null;
         public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;

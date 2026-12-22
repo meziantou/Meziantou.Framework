@@ -56,7 +56,8 @@ internal struct GraphicsState
 
     /// <summary>
     /// Resets what a glyph program never inherits from the control value program: the vectors, the reference points,
-    /// the zone pointers and the loop. The other variables keep the values the control value program set.
+    /// the zone pointers, the loop and the rounding mode, which is the grid again whatever mode the control value program
+    /// ends with. The other variables keep the values the control value program set.
     /// </summary>
     public void ResetForGlyph()
     {
@@ -65,5 +66,6 @@ internal struct GraphicsState
         Rp0 = Rp1 = Rp2 = 0;
         Zp0 = Zp1 = Zp2 = 1;
         Loop = 1;
+        RoundMode = RoundMode.Grid;
     }
 }

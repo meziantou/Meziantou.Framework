@@ -44,6 +44,7 @@ namespace Meziantou.Framework.Globalization
         public static string CldrVersion { get => throw null; }
         public string Locale { get => throw null; }
         public Meziantou.Framework.Globalization.PluralRuleType Type { get => throw null; }
+        internal PluralRules() { }
         public static Meziantou.Framework.Globalization.PluralRules Get(System.Globalization.CultureInfo culture, Meziantou.Framework.Globalization.PluralRuleType type = Meziantou.Framework.Globalization.PluralRuleType.Cardinal) => throw null;
         public static Meziantou.Framework.Globalization.PluralRules Get(string locale, Meziantou.Framework.Globalization.PluralRuleType type = Meziantou.Framework.Globalization.PluralRuleType.Cardinal) => throw null;
         public Meziantou.Framework.Globalization.PluralCategory Select(decimal value) => throw null;

@@ -81,6 +81,7 @@ internal sealed partial class OpenTypeFont
     private static SharedGlyphScratch? s_scratch;
 
     private readonly uint[] _tableTags;
+    private string? _fullName;
     private ConcurrentDictionary<ushort, GlyphBounds?>? _outlineBounds;
 
     internal OpenTypeFont(FontFile file, int faceIndex, SharedFontFace face)
@@ -91,7 +92,6 @@ internal sealed partial class OpenTypeFont
         _tableTags = face.TableTags.ToArray();
         FamilyName = face.FamilyName;
         SubfamilyName = face.SubfamilyName;
-        FullName = face.GetName(NameId.FullName) ?? "";
         PostScriptName = face.PostScriptName ?? "";
         Variations = new FontVariations(face);
     }
@@ -127,7 +127,7 @@ internal sealed partial class OpenTypeFont
     public string SubfamilyName { get; }
 
     /// <summary>The full name of the font (used by <c>local()</c>).</summary>
-    public string FullName { get; }
+    public string FullName => _fullName ??= Face.GetName(NameId.FullName) ?? "";
 
     /// <summary>The PostScript name of the font (used by <c>local()</c>).</summary>
     public string PostScriptName { get; }

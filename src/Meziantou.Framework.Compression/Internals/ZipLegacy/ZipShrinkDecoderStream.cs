@@ -17,6 +17,9 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
     private const int FirstCode = 257;
     private const short Free = -1;
 
+    // The bytes that a step needs in the buffer of the reader: 2 codes, and the 64 bits the reader keeps in advance
+    private const int StepInput = 16;
+
     private readonly Stream _input;
     private readonly bool _leaveOpen;
     private readonly LsbBitReader _reader;
@@ -42,7 +45,22 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
         _parents.AsSpan(FirstCode).Fill(Free);
     }
 
-    public override int Read(Span<byte> buffer)
+    protected override int ReadCore(Span<byte> buffer) => ReadCore(buffer, asynchronous: false);
+
+    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var read = ReadCore(buffer.Span, asynchronous: true);
+            if (read > 0 || buffer.IsEmpty || _remaining is 0)
+                return read;
+
+            await _reader.FillAsync(StepInput, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the reader.</summary>
+    private int ReadCore(Span<byte> buffer, bool asynchronous)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -51,6 +69,9 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
         {
             if (_stackTop == _stack.Length)
             {
+                if (asynchronous && !_reader.HasInput(StepInput))
+                    break;
+
                 DecodeCode();
             }
 
@@ -64,84 +85,82 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
         return written;
     }
 
+    /// <summary>Reads a code, and pushes its string on the stack. A control code has no string.</summary>
     private void DecodeCode()
     {
-        while (true)
+        var code = (int)_reader.Read(_bits);
+        if (code is ControlCode)
         {
-            var code = (int)_reader.Read(_bits);
-            if (code is ControlCode)
+            switch (_reader.Read(_bits))
             {
-                switch (_reader.Read(_bits))
-                {
-                    case 1:
-                        if (_bits >= MaxBits)
-                            throw new InvalidDataException("The shrunk data use codes wider than 13 bits.");
+                case 1:
+                    if (_bits >= MaxBits)
+                        throw new InvalidDataException("The shrunk data use codes wider than 13 bits.");
 
-                        _bits++;
-                        break;
+                    _bits++;
+                    break;
 
-                    case 2:
-                        PartialClear();
-                        break;
+                case 2:
+                    PartialClear();
+                    break;
 
-                    default:
-                        throw new InvalidDataException("The shrunk data contain an invalid control code.");
-                }
+                default:
+                    throw new InvalidDataException("The shrunk data contain an invalid control code.");
+            }
 
+            return;
+        }
+
+        if (_oldCode < 0)
+        {
+            if (code > 255)
+                throw new InvalidDataException("The shrunk data start with an invalid code.");
+
+            _oldCode = code;
+            _finalByte = (byte)code;
+            _stack[--_stackTop] = (byte)code;
+            return;
+        }
+
+        var top = _stack.Length;
+        var current = code;
+        var free = NextFreeCode();
+        while (current >= FirstCode)
+        {
+            if (top <= 1)
+                throw new InvalidDataException("The shrunk data contain an invalid code.");
+
+            var parent = _parents[current];
+            if (parent is not Free)
+            {
+                _stack[--top] = _values[current];
+                current = parent;
                 continue;
             }
 
-            if (_oldCode < 0)
-            {
-                if (code > 255)
-                    throw new InvalidDataException("The shrunk data start with an invalid code.");
+            // The code being added, the only free one that can be used: the previous string and its first byte. It is the
+            // code read, or a prefix of its string when a partial clearing freed the prefix, whose code is assigned again.
+            if (current != free || _oldCode == current)
+                throw new InvalidDataException("The shrunk data contain an undefined code.");
 
-                _oldCode = code;
-                _finalByte = (byte)code;
-                _stack[--_stackTop] = (byte)code;
-                return;
-            }
-
-            var top = _stack.Length;
-            var current = code;
-            if (current >= FirstCode && _parents[current] is Free)
-            {
-                // The code being added: the previous string and its first byte
-                if (current != NextFreeCode())
-                    throw new InvalidDataException("The shrunk data contain an undefined code.");
-
-                _stack[--top] = _finalByte;
-                current = _oldCode;
-            }
-
-            while (current >= FirstCode)
-            {
-                var parent = _parents[current];
-                if (parent is Free || top <= 1)
-                    throw new InvalidDataException("The shrunk data contain an invalid code.");
-
-                _stack[--top] = _values[current];
-                current = parent;
-            }
-
-            if (current is ControlCode)
-                throw new InvalidDataException("The shrunk data contain an invalid code.");
-
-            _finalByte = (byte)current;
             _stack[--top] = _finalByte;
-
-            var free = NextFreeCode();
-            if (free < TableSize)
-            {
-                _parents[free] = (short)_oldCode;
-                _values[free] = _finalByte;
-                _lastCode = free;
-            }
-
-            _oldCode = code;
-            _stackTop = top;
-            return;
+            current = _oldCode;
         }
+
+        if (current is ControlCode)
+            throw new InvalidDataException("The shrunk data contain an invalid code.");
+
+        _finalByte = (byte)current;
+        _stack[--top] = _finalByte;
+        if (free < TableSize)
+        {
+            _parents[free] = (short)_oldCode;
+            _values[free] = _finalByte;
+            _lastCode = free;
+        }
+
+        _oldCode = code;
+        _stackTop = top;
     }
 
     private int NextFreeCode()
@@ -155,11 +174,14 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
         return code;
     }
 
-    /// <summary>Frees the codes that are not the prefix of another code (the leaves of the tree of the strings).</summary>
+    /// <summary>
+    /// Frees the codes that are not the prefix of another code (the leaves of the tree of the strings). The codes after the
+    /// last one assigned are visited too: they may remain from before the previous clearing.
+    /// </summary>
     private void PartialClear()
     {
         var hasChild = new bool[TableSize];
-        for (var code = FirstCode; code <= _lastCode; code++)
+        for (var code = FirstCode; code < TableSize; code++)
         {
             var parent = _parents[code];
             if (parent >= FirstCode)
@@ -168,7 +190,7 @@ internal sealed class ZipShrinkDecoderStream : ReadOnlyStreamBase
             }
         }
 
-        for (var code = FirstCode; code <= _lastCode; code++)
+        for (var code = FirstCode; code < TableSize; code++)
         {
             if (!hasChild[code])
             {

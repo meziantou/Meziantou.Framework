@@ -20,6 +20,7 @@ namespace Meziantou.Framework.WebPlatform.Imaging
     public sealed class ImagingRenderingBackend : Meziantou.Framework.WebPlatform.Rendering.RenderingBackend
     {
         public Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions Options { get => throw null; }
+        public ImagingRenderingBackend() { }
         public ImagingRenderingBackend(Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackendOptions? options) { }
     }
 

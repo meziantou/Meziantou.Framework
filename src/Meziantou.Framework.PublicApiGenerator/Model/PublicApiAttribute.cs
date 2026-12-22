@@ -31,8 +31,8 @@ public sealed class PublicApiAttribute
     public ImmutableArray<PublicApiAttributeNamedArgument> NamedArguments { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the arguments could be decoded. Decoding requires the underlying type of the enums used as argument,
-    /// which is unknown for enums declared in other assemblies; such enums are assumed to be <see cref="int"/>.
+    /// Gets a value indicating whether the arguments could be decoded. Decoding requires the underlying type of the enums used as argument.
+    /// The assemblies that declare them are looked up next to the assembly, then in the assemblies of the runtime. When an enum cannot be found, the underlying type is the one that matches the size of the arguments.
     /// When decoding fails, <see cref="ConstructorArguments"/> and <see cref="NamedArguments"/> are empty.
     /// </summary>
     public bool AreArgumentsDecoded { get; }

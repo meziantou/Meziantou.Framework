@@ -38,19 +38,21 @@ internal ref struct RarSpanReader
     /// <summary>Reads a variable-length integer of RAR5: 7 bits per byte, the high bit set when another byte follows.</summary>
     public ulong ReadVInt()
     {
-        ulong value = 0;
-        for (var shift = 0; shift < 70; shift += 7)
+        return TryReadVInt(out var value) ? value : throw new InvalidDataException("A header of the RAR archive has an invalid number, or is truncated.");
+    }
+
+    /// <summary>Reads a variable-length integer of RAR5, or returns <see langword="false"/> when it is truncated or longer than 10 bytes.</summary>
+    public bool TryReadVInt(out ulong value)
+    {
+        value = 0;
+        for (var shift = 0; shift < 70 && Remaining > 0; shift += 7)
         {
             var b = ReadByte();
-            if (shift < 64)
-            {
-                value |= (ulong)(b & 0x7F) << shift;
-            }
-
+            value |= (ulong)(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
-                return value;
+                return true;
         }
 
-        throw new InvalidDataException("A header of the RAR archive has an invalid number.");
+        return false;
     }
 }

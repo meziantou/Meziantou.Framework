@@ -26,13 +26,13 @@ public sealed class ZipArchiveEntry : ArchiveEntry
     private const uint UnixSymbolicLink = 0xA000;
 
     private readonly ZipEntryInfo _info;
-    private readonly Func<ZipArchiveEntry, Stream>? _open;
+    private readonly Func<ZipArchiveEntry, bool, CancellationToken, ValueTask<Stream>>? _open;
     private readonly bool _fromCentralDirectory;
     private bool _sizesKnown;
     private bool _linkTargetRead;
     private string? _linkTarget;
 
-    internal ZipArchiveEntry(ZipArchive? archive, ZipEntryInfo info, Func<ZipArchiveEntry, Stream> open, bool fromCentralDirectory, bool sizesKnown)
+    internal ZipArchiveEntry(ZipArchive? archive, ZipEntryInfo info, Func<ZipArchiveEntry, bool, CancellationToken, ValueTask<Stream>> open, bool fromCentralDirectory, bool sizesKnown)
     {
         Archive = archive;
         _info = info;
@@ -131,19 +131,7 @@ public sealed class ZipArchiveEntry : ArchiveEntry
     /// reads the content of the entry, decoded as the name is (UTF-8 when the name is not marked as UTF-8 and the options do
     /// not set an encoding), and may throw the exceptions of <see cref="Open"/>.
     /// </summary>
-    public override string? LinkTarget
-    {
-        get
-        {
-            if (!_linkTargetRead)
-            {
-                _linkTarget = IsSymbolicLink && !IsNew ? ReadLinkTarget() : null;
-                _linkTargetRead = true;
-            }
-
-            return _linkTarget;
-        }
-    }
+    public override string? LinkTarget => _linkTargetRead ? _linkTarget : GetLinkTargetAsync(async: false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     public override bool IsEncrypted => _info.IsEncrypted;
@@ -200,9 +188,26 @@ public sealed class ZipArchiveEntry : ArchiveEntry
     public override Stream Open()
     {
         EnsureNotDeleted();
-        if (!IsNew)
-            return _open!(this);
+        return IsNew ? OpenWrite() : _open!(this, false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+    }
 
+    /// <summary>Opens the content of the entry as <see cref="Open"/> does, and reads its headers asynchronously.</summary>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>A stream of the content of the entry.</returns>
+    /// <exception cref="InvalidDataException">The archive is corrupted.</exception>
+    /// <exception cref="ArchivePasswordException">The entry is encrypted and the password is missing or wrong.</exception>
+    /// <exception cref="NotSupportedException">The entry is compressed or encrypted with a method that is not supported.</exception>
+    /// <exception cref="InvalidOperationException">The new entry is a directory, or another new entry is being written.</exception>
+    /// <exception cref="IOException">The new entry is already written.</exception>
+    public override async Task<Stream> OpenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureNotDeleted();
+        return IsNew ? OpenWrite() : await _open!(this, true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private ZipWriter.EntryWriteStream OpenWrite()
+    {
         if (IsDirectory)
             throw new InvalidOperationException("The entry is a directory: it has no content.");
 
@@ -305,6 +310,19 @@ public sealed class ZipArchiveEntry : ArchiveEntry
         _linkTargetRead = true;
     }
 
+    internal override ValueTask<string?> GetLinkTargetAsync(CancellationToken cancellationToken) => GetLinkTargetAsync(async: true, cancellationToken);
+
+    private async ValueTask<string?> GetLinkTargetAsync(bool async, CancellationToken cancellationToken)
+    {
+        if (!_linkTargetRead)
+        {
+            _linkTarget = IsSymbolicLink && !IsNew ? await ReadLinkTargetAsync(async, cancellationToken).ConfigureAwait(false) : null;
+            _linkTargetRead = true;
+        }
+
+        return _linkTarget;
+    }
+
     internal void SetSizesKnown() => _sizesKnown = true;
 
     /// <summary>Gets the external attributes and the "version made by" of a Unix mode and MS-DOS attributes.</summary>
@@ -350,20 +368,23 @@ public sealed class ZipArchiveEntry : ArchiveEntry
             throw new InvalidOperationException("The entry is deleted.");
     }
 
-    private string ReadLinkTarget()
+    private async ValueTask<string> ReadLinkTargetAsync(bool async, CancellationToken cancellationToken)
     {
-        using var stream = Open();
-        using var buffer = new MemoryStream();
-        var chunk = new byte[4096];
-        int read;
-        while ((read = stream.Read(chunk)) > 0)
+        var stream = async ? await OpenAsync(cancellationToken).ConfigureAwait(false) : Open();
+        await using (stream.ConfigureAwait(false))
         {
-            if (buffer.Length + read > MaxLinkTargetLength)
-                throw new InvalidDataException($"The target of the symbolic link '{FullName}' is too long.");
+            using var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            int read;
+            while ((read = async ? await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false) : stream.Read(chunk)) > 0)
+            {
+                if (buffer.Length + read > MaxLinkTargetLength)
+                    throw new InvalidDataException($"The target of the symbolic link '{FullName}' is too long.");
 
-            buffer.Write(chunk, 0, read);
+                buffer.Write(chunk, 0, read);
+            }
+
+            return (_info.NameEncoding ?? Encoding.UTF8).GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
         }
-
-        return (_info.NameEncoding ?? Encoding.UTF8).GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 }

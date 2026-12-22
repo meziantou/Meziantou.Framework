@@ -41,7 +41,7 @@ Assert.True(File.Exists(Path.Combine(outputDirectory, "Meziantou.Framework.Publi
 ```
 <!-- endref -->
 
-Existing files are overwritten, and files that the generator does not write are left in place. Set [DeleteUnexpectedFiles](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.DeleteUnexpectedFiles) to delete them, such as the files of types that no longer exist, when the directory only contains the API files.
+Existing files are overwritten when their content changes, and files that the generator does not write are left in place. Set [DeleteUnexpectedFiles](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.DeleteUnexpectedFiles) to delete them, such as the files of types that no longer exist, when the directory only contains the API files. Links to other directories are not followed.
 
 ## Read a file or a loaded assembly
 
@@ -55,6 +55,10 @@ var fromReflection = PublicApi.Generate(typeof(PublicApi).Assembly);        // U
 Assert.Equal(fromMetadata, fromReflection);
 ```
 <!-- endref -->
+
+A loaded assembly is read from its metadata in memory, so it can be loaded from a file or from a byte array. A dynamic assembly has no such metadata: [Generate](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.Generate) throws a `NotSupportedException`.
+
+A file that is not a valid .NET assembly makes [Generate](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.Generate) and [ReadAssembly](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.ReadAssembly) throw a `BadImageFormatException`, or an `InvalidOperationException` when it is a native file, without .NET metadata.
 
 ## Multi-targeted libraries
 
@@ -71,7 +75,7 @@ var files = PublicApi.Generate(
 ```
 <!-- endref -->
 
-The items are [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) values: a path or an `Assembly` converts to one implicitly. The target framework of each build is read from its `TargetFrameworkAttribute`. To set it explicitly, create the [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) with a target framework moniker:
+The items are [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) values: a path or an `Assembly` converts to one implicitly. The target framework of each build is read from its `TargetFrameworkAttribute`, and its platform, such as the one of `net10.0-windows`, from its `TargetPlatformAttribute`. To set it explicitly, create the [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) with a target framework moniker, or with a short name such as `net10.0-windows`:
 
 <!-- ref:../../../samples/Meziantou.Framework.PublicApiGenerator.Samples/ReadmeSnippets.cs;region=PublicApi_GenerateMultiTargetWithMonikers;format=md-fenced-code-block;dedent=true -->
 ```csharp

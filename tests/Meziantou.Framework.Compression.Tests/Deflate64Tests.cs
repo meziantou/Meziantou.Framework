@@ -164,6 +164,141 @@ public sealed class Deflate64Tests
         Assert.Equal(trailer, rest);
     }
 
+    [Theory]
+    [InlineData(CompressionLevel.Fastest, 1)]
+    [InlineData(CompressionLevel.SmallestSize, 3)]
+    [InlineData(CompressionLevel.SmallestSize, 5000)]
+    [InlineData(CompressionLevel.NoCompression, 1)]
+    public async Task Decompress_AsyncOnlyStream(CompressionLevel level, int maxReadLength)
+    {
+        byte[] data = [.. CreateText(100_000), .. CreateRandomData(20_000), .. new byte[100_000]];
+        var compressed = CompressWithDeflateStream(data, level);
+        await using var decoder = new Deflate64DecoderStream(BZip2StreamTests.CreateAsyncOnlyReadStream(compressed, maxReadLength), deflate64: false, leaveOpen: false);
+        Assert.Equal(data, await BZip2StreamTests.ReadAllAsync(decoder));
+        Assert.True(decoder.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Decompress_OpenConnection_ReturnsCompleteData()
+    {
+        var data = CreateText(100_000);
+        await BZip2StreamTests.AssertReadFromOpenConnectionAsync(CompressWithDeflateStream(data, CompressionLevel.Optimal), data, stream => new Deflate64DecoderStream(stream, deflate64: false, leaveOpen: false));
+    }
+
+    [Fact]
+    public async Task ReadAsync_CanBeCanceledThenContinued()
+    {
+        var data = CreateText(100_000);
+        await BZip2StreamTests.AssertReadCanBeCanceledAsync(CompressWithDeflateStream(data, CompressionLevel.Optimal), data, stream => new Deflate64DecoderStream(stream, deflate64: false, leaveOpen: false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decompress_EveryDistance(bool deflate64)
+    {
+        // Matches of all the short distances, whose copies overlap, with lengths around the sizes of the vectors, and far matches
+        var writer = new ZipLegacyMethodsTests.LsbBitWriter();
+        writer.Write(1, 1);
+        writer.Write(2, 1);
+        var expected = new List<byte>();
+        for (var i = 0; i < 40; i++)
+        {
+            var literal = (byte)(i * 3);
+            writer.WriteCode(8, 0x30 + literal);
+            expected.Add(literal);
+        }
+
+        void WriteMatch(int length, int distance)
+        {
+            // The length codes 257 to 264 (lengths 3 to 10) have 7 bits, and the ones of the lengths from 11 have extra bits
+            if (length <= 10)
+            {
+                writer.WriteCode(7, length - 2);
+            }
+            else
+            {
+                Assert.True(length is >= 35 and < 43);
+                writer.WriteCode(7, 273 - 256);
+                writer.Write(3, length - 35);
+            }
+
+            var code = 0;
+            while (code < 29 && GetDistanceBase(code + 1) <= distance)
+            {
+                code++;
+            }
+
+            writer.WriteCode(5, code);
+            writer.Write(Math.Max(0, (code / 2) - 1), distance - GetDistanceBase(code));
+            for (var i = 0; i < length; i++)
+            {
+                expected.Add(expected[^distance]);
+            }
+        }
+
+        for (var distance = 1; distance <= 40; distance++)
+        {
+            WriteMatch(3, distance);
+            WriteMatch(10, distance);
+            WriteMatch(35 + (distance % 8), distance);
+        }
+
+        // More than 2 windows of Deflate64
+        while (expected.Count < 200_000)
+        {
+            WriteMatch(35 + (expected.Count % 8), Math.Min(expected.Count, 32768 - (expected.Count % 1000)));
+        }
+
+        writer.WriteCode(7, 0);
+        Assert.Equal(expected.ToArray(), Decode(writer.ToArray(), deflate64));
+        Assert.Equal(expected.ToArray(), Decode(writer.ToArray(), deflate64, readSize: 1));
+
+        static int GetDistanceBase(int code) => code < 4 ? code + 1 : ((2 + (code & 1)) << ((code / 2) - 1)) + 1;
+    }
+
+    [Fact]
+    public void Decompress_ReturnsTheDataBeforeAnError_ThenKeepsFailing()
+    {
+        // 'a' and 'b' in a fixed Huffman block, then a match before the start of the data
+        var writer = new ZipLegacyMethodsTests.LsbBitWriter();
+        writer.Write(1, 1);
+        writer.Write(2, 1);
+        writer.WriteCode(8, 0x30 + 'a');
+        writer.WriteCode(8, 0x30 + 'b');
+        writer.WriteCode(7, 1);
+        writer.WriteCode(5, 3);
+        writer.WriteCode(7, 0);
+        using var decoder = new Deflate64DecoderStream(new MemoryStream(writer.ToArray()), deflate64: true, leaveOpen: false);
+        var buffer = new byte[100];
+        Assert.Equal(2, decoder.Read(buffer));
+        Assert.Equal("ab"u8.ToArray(), buffer[..2]);
+        Assert.Throws<InvalidDataException>(() => decoder.Read(buffer));
+        Assert.Throws<InvalidDataException>(() => decoder.Read(buffer));
+        Assert.Throws<InvalidOperationException>(() => decoder.GetUnconsumedInput());
+    }
+
+    [Fact]
+    public void Decompress_DamagedData_KeepsFailing()
+    {
+        var compressed = CompressWithDeflateStream(CreateText(50_000), CompressionLevel.Optimal);
+        for (var i = 0; i < 30; i++)
+        {
+            var damaged = compressed.ToArray();
+            damaged[i * compressed.Length / 30] ^= 0x55;
+            using var decoder = new Deflate64DecoderStream(new MemoryStream(damaged), deflate64: true, leaveOpen: false);
+            try
+            {
+                ReadAll(decoder);
+            }
+            catch (InvalidDataException)
+            {
+                Assert.Throws<InvalidDataException>(() => decoder.ReadByte());
+                Assert.Throws<InvalidDataException>(() => decoder.Read(new byte[100]));
+            }
+        }
+    }
+
     [Fact]
     public void GetUnconsumedInput_BeforeTheEnd_Throws()
     {

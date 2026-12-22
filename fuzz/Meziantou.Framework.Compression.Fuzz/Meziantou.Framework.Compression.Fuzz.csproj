@@ -12,6 +12,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- There is no RAR encoder: the unit tests and the targets write the compressed data symbol by symbol -->
+    <Compile Include="..\..\tests\Meziantou.Framework.Compression.Tests\RarBitWriter.cs" Link="Rar\RarBitWriter.cs" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Compression.Tests\RarFlatCode.cs" Link="Rar\RarFlatCode.cs" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Compression.Tests\Rar5CraftedData.cs" Link="Rar\Rar5CraftedData.cs" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Compression.Tests\Rar29CraftedData.cs" Link="Rar\Rar29CraftedData.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Compression\Meziantou.Framework.Compression.csproj" />
   </ItemGroup>

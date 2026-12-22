@@ -85,6 +85,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.FullPathComparer CaseSensitive { get => throw null; }
         public static Meziantou.Framework.FullPathComparer Default { get => throw null; }
         public bool IsCaseSensitive { get => throw null; }
+        internal FullPathComparer() { }
         public int Compare(Meziantou.Framework.FullPath x, Meziantou.Framework.FullPath y) => throw null;
         public bool Equals(Meziantou.Framework.FullPath x, Meziantou.Framework.FullPath y) => throw null;
         public int GetHashCode(Meziantou.Framework.FullPath obj) => throw null;
@@ -226,6 +227,7 @@ namespace Meziantou.Framework
         public static Meziantou.Framework.KnownFolder Videos { get => throw null; }
         public static Meziantou.Framework.KnownFolder VideosLibrary { get => throw null; }
         public static Meziantou.Framework.KnownFolder Windows { get => throw null; }
+        internal KnownFolder() { }
         public override string ToString() => throw null;
     }
 

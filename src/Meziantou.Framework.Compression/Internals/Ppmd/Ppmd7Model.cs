@@ -28,9 +28,10 @@ internal sealed class Ppmd7Model
     private static readonly byte[] NS2Indx = CreateNS2Indx();
     private static readonly byte[] NS2BSIndx = CreateNS2BSIndx();
 
-    private readonly byte[] _memory;
-    private readonly uint _size;
-    private readonly uint _alignOffset;
+    private readonly PpmdMemoryPool? _memoryPool;
+    private byte[] _memory;
+    private uint _size;
+    private uint _alignOffset;
     private readonly uint[] _freeList = new uint[NumIndexes];
     private readonly PpmdSee[] _see = new PpmdSee[DummySeeIndex + 1];
     private readonly ushort[] _binSumm = new ushort[256 * 64]; // 128 rows are used, the others make every byte index valid
@@ -54,15 +55,31 @@ internal sealed class Ppmd7Model
     private uint _loUnit;
     private uint _hiUnit;
 
-    /// <summary>Allocates the memory of the model. The caller validates <paramref name="memorySize"/> first.</summary>
-    public Ppmd7Model(uint memorySize)
+    /// <summary>Allocates the memory of the model, or takes it from the pool. The caller validates <paramref name="memorySize"/> first.</summary>
+    public Ppmd7Model(uint memorySize, PpmdMemoryPool? memoryPool = null)
     {
-        _memory = PpmdMemory.Allocate(memorySize, out _alignOffset);
+        _memory = PpmdMemory.Allocate(memorySize, memoryPool, out _alignOffset);
         _size = memorySize;
+        _memoryPool = memoryPool;
     }
 
     /// <summary>Gets the number of times the model restarted because its memory was full, since <see cref="Init"/>.</summary>
     public int RestartCount { get; private set; }
+
+    /// <summary>
+    /// Changes the size of the memory the model uses, before <see cref="Init"/>, without allocating it again. Returns
+    /// <see langword="false"/> when the allocated memory is too small. The size changes the behavior of the model: the rest of
+    /// the memory is not used.
+    /// </summary>
+    public bool TrySetMemorySize(uint memorySize)
+    {
+        if (PpmdMemory.GetLength(memorySize) > (ulong)_memory.Length)
+            return false;
+
+        _alignOffset = PpmdMemory.GetAlignOffset(memorySize);
+        _size = memorySize;
+        return true;
+    }
 
     /// <summary>Validates the parameters of a model, as 7-Zip does.</summary>
     public static void ValidateParameters(int order, uint memorySize, long maxMemoryUsage)
@@ -75,6 +92,17 @@ internal sealed class Ppmd7Model
 
         if (memorySize > maxMemoryUsage)
             throw new InvalidDataException($"The PPMd memory size ({memorySize} bytes) exceeds the maximum memory usage ({maxMemoryUsage} bytes).");
+    }
+
+    /// <summary>Returns the memory to the pool. The model cannot be used anymore.</summary>
+    public void ReleaseMemory()
+    {
+        var memory = _memory;
+        _memory = [];
+        if (memory.Length > 0)
+        {
+            _memoryPool?.Return(memory);
+        }
     }
 
     /// <summary>Starts a new model (Ppmd7_Init).</summary>

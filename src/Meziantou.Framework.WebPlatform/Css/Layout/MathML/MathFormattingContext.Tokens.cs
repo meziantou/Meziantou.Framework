@@ -168,7 +168,7 @@ internal sealed partial class MathFormattingContext
             return null;
 
         var parameters = MathFontParameters.Get(box.Style);
-        return MathStretchyGlyphs.TryGetGlyph(parameters.Font, codePoint, IsRightToLeft(box), out var glyph) ? (parameters, glyph, codePoint) : null;
+        return MathStretchyGlyphs.TryGetGlyph(parameters.Font, parameters.EmSize, codePoint, IsRightToLeft(box), out var glyph) ? (parameters, glyph, codePoint) : null;
     }
 
     /// <summary>

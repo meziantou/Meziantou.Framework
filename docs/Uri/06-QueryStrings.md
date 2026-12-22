@@ -46,7 +46,7 @@ Each method takes a URL and returns a new one:
 | Method | Effect |
 | --- | --- |
 | [AddQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddQueryString) | Appends parameters after the existing ones, which stay as they are. |
-| [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) | Replaces every value of the parameters that exist, keeping their position, and appends the others. |
+| [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) | Replaces every value of the parameters that exist, at the position of the first one, and appends the others. |
 | [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) | Removes a parameter and all its values. |
 | [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) | Replaces the whole query string. |
 
@@ -71,16 +71,17 @@ Assert.Equal(uri, QueryStringUtilities.AddQueryString(uri, "author", null));
 Assert.Equal("https://example.com/search?q=novels#results", QueryStringUtilities.AddOrReplaceQueryString(uri, "q", "novels"));
 Assert.Equal("https://example.com/search#results", QueryStringUtilities.AddOrReplaceQueryString(uri, "q", null));
 
-// The parameters that are kept are written again
-Assert.Equal("https://example.com/?q=a%20b&debug=&page=2", QueryStringUtilities.AddOrReplaceQueryString("https://example.com/?q=a+b&debug", "page", "2"));
+// The other parameters stay as they are
+Assert.Equal("https://example.com/?q=a+b&debug&page=2", QueryStringUtilities.AddOrReplaceQueryString("https://example.com/?q=a+b&debug", "page", "2"));
 ```
 <!-- endref -->
 
 - Names and values are percent-encoded; a space becomes `%20`.
 - The overloads take one name and value, or several parameters as tuples, `KeyValuePair` values or a dictionary, with `string` or `StringValues` values.
 - A `null` value adds nothing. With [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), it removes the parameter.
-- A name that is supplied several times to [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) keeps all the supplied values, grouped at the position of the name: `null` is ignored when the name is also supplied with a value.
-- [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) and [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) write the whole query string again, so the parameters they keep are encoded again: `?q=a+b` becomes `?q=a%20b`, which has the same meaning, and `?debug` becomes `?debug=`.
+- A name that is supplied several times to [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) keeps all the supplied values, grouped at the position of the first occurrence of the name: `null` is ignored when the name is also supplied with a value.
+- [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) and [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) keep the other parameters as they are written: `?q=a+b&debug` is not encoded again, and a value that is not valid UTF-8, such as `?id=%FF`, does not change. Only the empty parameters (`&&`) are dropped.
+- [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) encodes all the parameters. When they come from [ParseQuery](cref:Meziantou.Framework.QueryStringUtilities.ParseQuery), `?q=a+b` becomes `?q=a%20b` and `?debug` becomes `?debug=`, which have the same meaning, but a value that is not valid UTF-8 changes. See [Limitations](08-Limitations.md).
 
 ## Edit a parsed query string
 

@@ -26,6 +26,8 @@ namespace Meziantou.Framework.Fonts;
 /// </description></item>
 /// <item><description>The kerning pairs of the AFM file become a <c>kern</c> table.</description></item>
 /// </list>
+/// A glyph whose charstring is malformed is empty, as a glyph of a font whose charstring cannot be decoded is not drawn,
+/// and keeps its advance width when the charstring gives it; the font is rejected when no charstring can be converted.
 /// Converting the charstrings runs every one of them: the operations of each glyph are charged to its own
 /// <see cref="GlyphBudget"/>, and the operations of the whole font to a budget in proportion with its size.
 /// </remarks>
@@ -92,6 +94,8 @@ internal static class Type1FontConverter
         var perFile = 64L * data.Length;
         var fontComplexity = limits.MaxGlyphComplexity > long.MaxValue - perFile ? long.MaxValue : limits.MaxGlyphComplexity + perFile;
         var fontBudget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = fontComplexity });
+        InvalidFontException? firstError = null;
+        var hasValidGlyph = false;
         for (var glyph = 0; glyph < glyphs.Count; glyph++)
         {
             offsets[glyph] = output.Length;
@@ -105,10 +109,16 @@ internal static class Type1FontConverter
             try
             {
                 converter.Convert(font.GetCharstring(glyphs[glyph]), writer, ref budget);
+                hasValidGlyph = true;
             }
             catch (InvalidFontException exception)
             {
-                throw new InvalidFontException($"{exception.Message} (glyph '{glyphNames[glyph]}')", exception);
+                // What was written of the glyph is replaced with an empty charstring, which has the width
+                firstError ??= new InvalidFontException($"{exception.Message} (glyph '{glyphNames[glyph]}')", exception);
+                output.Truncate(offsets[glyph]);
+                writer.Begin();
+                writer.Width = converter.AdvanceWidth;
+                writer.Finish();
             }
 
             fontBudget.Charge(converter.Operations);
@@ -121,6 +131,9 @@ internal static class Type1FontConverter
             if (output.Length > limits.MaxFontBytes)
                 throw new FontResourceLimitException(FontResourceLimitKind.FontBytes, limits.MaxFontBytes, output.Length);
         }
+
+        if (!hasValidGlyph && firstError is not null)
+            throw firstError;
 
         offsets[glyphs.Count] = output.Length;
 

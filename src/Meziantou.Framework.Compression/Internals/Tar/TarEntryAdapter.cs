@@ -1,102 +1,46 @@
-using System.Formats.Tar;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Tar;
 
-/// <summary>An entry of a tar archive read by <see cref="TarReader"/>.</summary>
+/// <summary>An entry of a tar archive.</summary>
 internal sealed class TarEntryAdapter : ArchiveEntry
 {
-    private readonly Func<TarEntryAdapter, Stream> _open;
+    private readonly TarEntryHeader _header;
+    private readonly Func<TarEntryHeader, Stream> _open;
 
-    private TarEntryAdapter(TarEntry entry, Func<TarEntryAdapter, Stream> open)
+    /// <param name="header">The header of the entry.</param>
+    /// <param name="open">Opens the content of an entry that is not empty.</param>
+    public TarEntryAdapter(TarEntryHeader header, Func<TarEntryHeader, Stream> open)
     {
+        _header = header;
         _open = open;
-        EntryType = entry.EntryType;
-        FullName = entry.Name;
-        Length = IsRegularFile(entry.EntryType) ? entry.Length : 0;
-        LastWriteTime = entry.ModificationTime;
-        UnixFileMode = entry.Mode;
-        LinkTarget = entry.EntryType is TarEntryType.SymbolicLink ? entry.LinkName : null;
-        HardLinkTarget = entry.EntryType is TarEntryType.HardLink ? entry.LinkName : null;
-        if (entry is PaxTarEntry or GnuTarEntry)
-        {
-            var (access, creation) = entry switch
-            {
-                PaxTarEntry pax => (GetPaxTime(pax, "atime"), GetPaxTime(pax, "ctime")),
-                GnuTarEntry gnu => (gnu.AccessTime == default ? (DateTimeOffset?)null : gnu.AccessTime, (DateTimeOffset?)null),
-                _ => (null, null),
-            };
-            LastAccessTime = access;
-            CreationTime = creation;
-        }
     }
 
-    public TarEntryType EntryType { get; }
+    public override string FullName => _header.Name;
 
-    /// <summary>Gets or sets the offset of the content in a seekable archive, for random access.</summary>
-    public long DataOffset { get; set; } = -1;
+    public override long Length => _header.Length;
 
-    public override string FullName { get; }
+    public override long CompressedLength => _header.StoredLength;
 
-    public override long Length { get; }
+    public override DateTimeOffset? LastWriteTime => _header.ModificationTime;
 
-    public override long CompressedLength => Length;
+    public override DateTimeOffset? CreationTime => _header.ChangeTime;
 
-    public override DateTimeOffset? LastWriteTime { get; }
+    public override DateTimeOffset? LastAccessTime => _header.AccessTime;
 
-    public override DateTimeOffset? CreationTime { get; }
+    public override bool IsDirectory => _header.Kind is TarEntryKind.Directory;
 
-    public override DateTimeOffset? LastAccessTime { get; }
+    public override string? LinkTarget => _header.Kind is TarEntryKind.SymbolicLink ? _header.LinkName : null;
 
-    public override bool IsDirectory => EntryType is TarEntryType.Directory;
+    public override string? HardLinkTarget => _header.Kind is TarEntryKind.HardLink ? _header.LinkName : null;
 
-    public override string? LinkTarget { get; }
-
-    public override string? HardLinkTarget { get; }
-
-    public override UnixFileMode? UnixFileMode { get; }
+    public override UnixFileMode? UnixFileMode => _header.Mode;
 
     public override Stream Open()
     {
         if (IsDirectory)
             throw new InvalidOperationException("The entry is a directory.");
 
-        return _open(this);
-    }
-
-    /// <summary>Creates the entry of a tar entry, or returns <see langword="null"/> for an entry that is not a file, a directory or a link (devices, FIFOs).</summary>
-    public static TarEntryAdapter? Create(TarEntry entry, Func<TarEntryAdapter, Stream> open)
-    {
-        return entry.EntryType switch
-        {
-            TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile or TarEntryType.Directory or TarEntryType.SymbolicLink or TarEntryType.HardLink => new TarEntryAdapter(entry, open),
-            _ => null,
-        };
-    }
-
-    public static bool IsRegularFile(TarEntryType type) => type is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile;
-
-    private static DateTimeOffset? GetPaxTime(PaxTarEntry entry, string name)
-    {
-        if (!entry.ExtendedAttributes.TryGetValue(name, out var value))
-            return null;
-
-        if (!decimal.TryParse(value, System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-            return null;
-
-        if (seconds < -62135596800m || seconds > 253402300799m)
-            return null;
-
-        return DateTimeOffset.UnixEpoch.AddTicks((long)(seconds * TimeSpan.TicksPerSecond));
-    }
-
-    internal static Stream EmptyStream() => new MemoryStream([], writable: false);
-
-    internal static Stream Window(Stream archive, TarEntryAdapter entry)
-    {
-        if (entry.Length is 0 || entry.DataOffset < 0)
-            return EmptyStream();
-
-        return new BoundedReadStream(archive, entry.DataOffset, entry.Length);
+        return _open(_header);
     }
 }

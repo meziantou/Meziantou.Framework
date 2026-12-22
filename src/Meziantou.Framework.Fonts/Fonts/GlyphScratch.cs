@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Fonts;
 /// The working storage of the decoding of a glyph, charged to an allocator. It grows to the largest glyph and is
 /// kept by its owner, so that decoding the same glyphs again allocates nothing.
 /// </summary>
-/// <remarks>A font has no cache and no state of its own: several threads can decode its glyphs, each with its own scratch.</remarks>
+/// <remarks>A font keeps no outline and no working storage of its own: several threads can decode its glyphs, each with its own scratch.</remarks>
 public sealed class GlyphScratch : IDisposable
 {
     private const int InitialCapacity = 128;

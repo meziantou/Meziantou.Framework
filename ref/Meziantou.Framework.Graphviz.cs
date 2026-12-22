@@ -14,6 +14,7 @@ namespace Meziantou.Framework.Graphviz
         public bool IsStrict { get => throw null; }
         public string? Name { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Graphviz.GraphvizWarning> Warnings { get => throw null; }
+        internal GraphvizDocument() { }
         public static Meziantou.Framework.Graphviz.GraphvizDocument Parse(string text, Meziantou.Framework.Graphviz.GraphvizParseOptions? options = null) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Graphviz.GraphvizDocument? document) => throw null;
         public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? text, Meziantou.Framework.Graphviz.GraphvizParseOptions? options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Graphviz.GraphvizDocument? document, out Meziantou.Framework.Graphviz.GraphvizParseError error) => throw null;
@@ -39,6 +40,7 @@ namespace Meziantou.Framework.Graphviz
     public sealed class GraphvizParseException : System.Exception
     {
         public Meziantou.Framework.Graphviz.GraphvizParseError Error { get => throw null; }
+        public GraphvizParseException() { }
         public GraphvizParseException(Meziantou.Framework.Graphviz.GraphvizParseError error) { }
         public GraphvizParseException(string message) { }
         public GraphvizParseException(string message, System.Exception? innerException) { }

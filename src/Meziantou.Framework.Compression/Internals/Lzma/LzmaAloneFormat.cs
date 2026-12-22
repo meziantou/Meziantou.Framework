@@ -8,11 +8,10 @@ internal static class LzmaAloneFormat
 {
     public const int HeaderSize = 13;
 
-    /// <summary>Reads the header and returns a decoder of the data that follows it in <paramref name="input"/>.</summary>
+    /// <summary>Reads the header, which must be buffered, and returns a decoder of the data that follows it in <paramref name="input"/>.</summary>
     public static LzmaDecoderStream CreateDecoder(LzmaInputBuffer input, long maxMemoryUsage)
     {
-        Span<byte> header = stackalloc byte[HeaderSize];
-        input.ReadExactly(header);
+        var header = input.ReadExactly(HeaderSize);
         if (!LzmaDecoder.TryDecodeProperties(header[0], out var lc, out var lp, out var pb))
             throw new InvalidDataException("The LZMA data is corrupt: the properties are invalid.");
 
@@ -40,9 +39,25 @@ internal static class LzmaAloneFormat
     {
         var encoder = new LzmaEncoderStream(output, settings, writeEndMarker: true, leaveOpen: true);
         Span<byte> header = stackalloc byte[HeaderSize];
-        encoder.Properties.CopyTo(header);
+        header[0] = encoder.Properties[0];
+        BinaryPrimitives.WriteUInt32LittleEndian(header[1..], GetHeaderDictionarySize((uint)settings.DictionarySize));
         BinaryPrimitives.WriteUInt64LittleEndian(header[5..], ulong.MaxValue);
         output.Write(header);
         return encoder;
+    }
+
+    /// <summary>
+    /// Gets the dictionary size to write to the header: the smallest 2^n or 2^n + 2^(n-1) that is at least the size of the
+    /// dictionary. As xz does, since the format has no magic number and xz only recognizes these sizes.
+    /// </summary>
+    internal static uint GetHeaderDictionarySize(uint dictionarySize)
+    {
+        var d = dictionarySize - 1;
+        d |= d >> 2;
+        d |= d >> 3;
+        d |= d >> 4;
+        d |= d >> 8;
+        d |= d >> 16;
+        return d == uint.MaxValue ? d : d + 1;
     }
 }

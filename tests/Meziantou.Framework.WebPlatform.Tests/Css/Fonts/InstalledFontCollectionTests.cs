@@ -237,6 +237,129 @@ public sealed class InstalledFontCollectionTests : IDisposable
         Assert.Null(Assert.Single(fonts.GetFamilyFonts(face.FamilyName)).Font);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SystemFonts_FallbackFoundWhileAFileCannotBeReadIsLookedForAgain(bool isCoverageRead)
+    {
+        // Both fonts have the Arabic letter: ComplexShapingTest is the first one by name
+        const int Alef = 0x0627;
+        using var directory = new TemporaryDirectory();
+        var first = directory.Write("first.ttf", ReadResource("ComplexShapingTest.ttf"));
+        directory.Write("second.ttf", ReadResource("ShapingTest.ttf"));
+        var systemFonts = SystemFontCollection.Create([directory.Path]);
+        var fonts = InstalledFontCollection.FromSystemFonts(systemFonts);
+        var patient = InstalledFontCollection.FromSystemFonts(systemFonts);
+        fonts.RetryDelay = 0;
+        patient.RetryDelay = long.MaxValue / 2;
+        if (isCoverageRead)
+        {
+            // The character map is known: only the loading of the font fails
+            Assert.True(Assert.Single(fonts.GetFamilyFonts("ComplexShapingTest")).TryCovers(Alef, out var isCovered));
+            Assert.True(isCovered);
+        }
+
+        using (new FileStream(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal("ShapingTest", fonts.FindSystemFallbackFamily(Alef));
+            Assert.Equal("ShapingTest", patient.FindSystemFallbackFamily(Alef));
+        }
+
+        Assert.Equal("ComplexShapingTest", fonts.FindSystemFallbackFamily(Alef));
+        Assert.Equal("ShapingTest", patient.FindSystemFallbackFamily(Alef));
+
+        // The family is final once every file was read
+        File.Delete(first);
+        Assert.Equal("ComplexShapingTest", fonts.FindSystemFallbackFamily(Alef));
+    }
+
+    [Fact]
+    public void SystemFonts_CharacterFoundInNoFontWhileAFileCannotBeReadIsLookedForAgain()
+    {
+        const int Alef = 0x0627;
+        using var directory = new TemporaryDirectory();
+        var path = directory.Write("regular.ttf", ReadResource("ShapingTest.ttf"));
+        var fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        fonts.RetryDelay = 0;
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Null(fonts.FindSystemFallbackFamily(Alef));
+        }
+
+        Assert.Equal("ShapingTest", fonts.FindSystemFallbackFamily(Alef));
+    }
+
+    [Fact]
+    public void SystemFonts_FamilyWhoseFileCannotBeReadIsUsedByTheNextDocuments()
+    {
+        var regular = ReadResource("ShapingTest.ttf");
+        using var directory = new TemporaryDirectory();
+        var path = directory.Write("regular.ttf", regular);
+        var fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        const string Html = "<style>@font-face { font-family: test; src: local('ShapingTest-Regular') }</style><span id=a style='font-family: ShapingTest, Ahem'>aaaa</span><span id=b style='font-family: test, Ahem'>aaaa</span>";
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var document = Load(Html, fonts);
+            Assert.Equal(80, GetWidth(document, "a"));
+            Assert.Equal(80, GetWidth(document, "b"));
+        }
+
+        var next = Load(Html, fonts);
+        Assert.Equal(40, GetWidth(next, "a"));
+        Assert.Equal(40, GetWidth(next, "b"));
+
+        // The file is read once
+        var font = Assert.Single(fonts.Fonts).Font;
+        File.Delete(path);
+        Assert.NotNull(font);
+        Assert.Same(font, Assert.Single(fonts.Fonts).Font);
+    }
+
+    [Fact]
+    public void SystemFonts_FallbackFaceWhoseFileCannotBeReadIsLookedForAgainByTheDocument()
+    {
+        // The family of the fallback is known, but the file of its bold face cannot be read when a text first needs it
+        const int Alef = 0x0627;
+        const int Beh = 0x0628;
+        var regular = ReadResource("ShapingTest.ttf");
+        using var directory = new TemporaryDirectory();
+        directory.Write("a-regular.ttf", regular);
+        var bold = directory.Write("b-bold.ttf", SetStyle(regular, weight: 700, selection: 0x0020));
+        var fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        var document = Load("<span id=a style='font-weight: bold'>a</span>", fonts);
+        var list = document.GetStyleEngine().GetStyle(document.GetElementById("a")!).Fonts;
+
+        using (new FileStream(bold, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Null(list.FindFontForCharacter(Alef));
+        }
+
+        Assert.Equal(700, list.FindFontForCharacter(Beh)!.Font.WeightClass);
+    }
+
+    [Fact]
+    public void SystemFonts_FileThatIsNotAValidFontIsReadOnce()
+    {
+        // The index does not read the horizontal header: the scan accepts a font whose header is invalid, and the reader rejects it
+        var regular = ReadResource("ShapingTest.ttf");
+        using var directory = new TemporaryDirectory();
+        var path = directory.Write("regular.ttf", ClearTable(regular, "hhea"u8));
+        var fonts = InstalledFontCollection.FromSystemFonts(SystemFontCollection.Create([directory.Path]));
+        fonts.RetryDelay = 0;
+        var font = Assert.Single(fonts.Fonts);
+        Assert.True(font.TryCovers(0x0627, out var isCovered));
+        Assert.True(isCovered);
+        Assert.Null(font.Font);
+        Assert.Null(fonts.FindSystemFallbackFamily(0x0627));
+
+        // The valid file that replaces it is not read: the result is final
+        File.WriteAllBytes(path, regular);
+        Assert.Null(font.Font);
+        Assert.Null(fonts.FindSystemFallbackFamily(0x0627));
+    }
+
     [Fact]
     public void SystemFonts_CapabilitiesFromTheIndex()
     {
@@ -315,6 +438,23 @@ public sealed class InstalledFontCollectionTests : IDisposable
         }
 
         return bytes;
+    }
+
+    /// <summary>Fills a table of a font with zeros.</summary>
+    private static byte[] ClearTable(byte[] font, ReadOnlySpan<byte> tag)
+    {
+        var result = (byte[])font.Clone();
+        var tableCount = BinaryPrimitives.ReadUInt16BigEndian(result.AsSpan(4));
+        for (var i = 0; i < tableCount; i++)
+        {
+            var record = result.AsSpan(12 + (i * 16), 16);
+            if (record[..4].SequenceEqual(tag))
+            {
+                result.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..])).Clear();
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Sets the weight class and the selection flags of the OS/2 table of a font.</summary>

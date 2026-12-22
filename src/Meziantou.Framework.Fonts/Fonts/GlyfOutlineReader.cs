@@ -80,51 +80,10 @@ internal static class GlyfOutlineReader
     /// Gets the advance of a glyph of an instance of a variable font from its phantom points: the way a font without
     /// <c>HVAR</c> table varies its advances.
     /// </summary>
-    public static double GetAdvance(in GlyfContext context, int glyphId, ref GlyphBudget budget, int depth = 0)
+    public static double GetAdvance(in GlyfContext context, int glyphId, ref GlyphBudget budget)
     {
+        FindMetricsGlyph(context, ref glyphId, ref budget, out var pointCount);
         GetMetrics(context, glyphId, out var advance, out _);
-        var data = GetGlyphData(context, glyphId);
-        var pointCount = 0;
-        if (data.Length >= 10)
-        {
-            var contourCount = FontBinary.Int16(data, 0);
-            if (contourCount > 0)
-            {
-                pointCount = FontBinary.UInt16(data, 10 + ((contourCount - 1) * 2)) + 1;
-            }
-            else if (contourCount < 0)
-            {
-                if (depth >= MaxCompositeDepth)
-                    throw FontErrors.InvalidTable(FontTags.Glyf, "has composite glyphs nested too deeply, or that refer to each other.");
-
-                // The component whose metrics the glyph uses, if any: the last one that says so.
-                var metricsComponent = -1;
-                var position = 10;
-                while (true)
-                {
-                    budget.Charge(1);
-                    var flags = FontBinary.UInt16(data, position);
-                    if ((flags & UseMyMetrics) != 0)
-                    {
-                        metricsComponent = FontBinary.UInt16(data, position + 2);
-                    }
-
-                    position += GetComponentLength(flags);
-                    pointCount++;
-                    if ((flags & MoreComponents) == 0)
-                        break;
-                }
-
-                if (metricsComponent >= 0)
-                {
-                    if (metricsComponent >= context.GlyphCount)
-                        throw FontErrors.InvalidTable(FontTags.Glyf, $"has a composite glyph that refers to the glyph {metricsComponent}, which the font does not have.");
-
-                    return GetAdvance(context, metricsComponent, ref budget, depth + 1);
-                }
-            }
-        }
-
         if (context.Variations is null)
             return advance;
 
@@ -135,6 +94,83 @@ internal static class GlyfOutlineReader
         sumY.Clear();
         context.Variations.AddDeltas(context.Gvar, glyphId, context.Coordinates, pointCount + 4, pointCount, sumX, sumY, contours: default, work: default, ref budget);
         return advance + sumX[1] - sumX[0];
+    }
+
+    /// <summary>
+    /// Gets how far the vertical phantom points of a glyph of an instance of a variable font are from those of its default
+    /// instance: the way a font without <c>VVAR</c> table varies its vertical metrics.
+    /// </summary>
+    /// <param name="context">The tables, with the variations of the instance.</param>
+    /// <param name="metricsGlyph">The glyph whose phantom points a glyph has (<see cref="FindMetricsGlyph"/>).</param>
+    /// <param name="pointCount">The number of points of the glyph, without its phantom points.</param>
+    /// <param name="top">What is added to the vertical origin, the third phantom point.</param>
+    /// <param name="advanceHeight">What is added to the advance height: the fourth phantom point is below the third one by the advance.</param>
+    /// <param name="budget">The budget of the glyph.</param>
+    public static void GetVerticalDeltas(in GlyfContext context, int metricsGlyph, int pointCount, out double top, out double advanceHeight, ref GlyphBudget budget)
+    {
+        Span<double> sumX = stackalloc double[4];
+        Span<double> sumY = stackalloc double[4];
+        sumX.Clear();
+        sumY.Clear();
+        context.Variations?.AddDeltas(context.Gvar, metricsGlyph, context.Coordinates, pointCount + 4, pointCount, sumX, sumY, contours: default, work: default, ref budget);
+        top = sumY[2];
+        advanceHeight = sumY[2] - sumY[3];
+    }
+
+    /// <summary>
+    /// Finds the glyph whose phantom points a glyph has: itself, or the component of a composite glyph whose metrics it uses,
+    /// if any, the last one that says so, which can be a composite glyph too.
+    /// </summary>
+    /// <param name="context">The tables.</param>
+    /// <param name="glyphId">The glyph, replaced by the one that is found; when the data is malformed, by the last one that was reached.</param>
+    /// <param name="budget">The budget of the glyph.</param>
+    /// <param name="pointCount">The number of points of the glyph that is found, without its phantom points: a composite glyph has one per component.</param>
+    /// <exception cref="InvalidFontException">The components of the glyph are malformed.</exception>
+    /// <exception cref="FontResourceLimitException">The glyph has more components than its budget allows.</exception>
+    public static void FindMetricsGlyph(in GlyfContext context, ref int glyphId, ref GlyphBudget budget, out int pointCount)
+    {
+        for (var depth = 0; ; depth++)
+        {
+            pointCount = 0;
+            var data = GetGlyphData(context, glyphId);
+            if (data.Length < 10)
+                return;
+
+            var contourCount = FontBinary.Int16(data, 0);
+            if (contourCount >= 0)
+            {
+                pointCount = contourCount == 0 ? 0 : FontBinary.UInt16(data, 10 + ((contourCount - 1) * 2)) + 1;
+                return;
+            }
+
+            if (depth >= MaxCompositeDepth)
+                throw FontErrors.InvalidTable(FontTags.Glyf, "has composite glyphs nested too deeply, or that refer to each other.");
+
+            var metricsComponent = -1;
+            var position = 10;
+            while (true)
+            {
+                budget.Charge(1);
+                var flags = FontBinary.UInt16(data, position);
+                if ((flags & UseMyMetrics) != 0)
+                {
+                    metricsComponent = FontBinary.UInt16(data, position + 2);
+                }
+
+                position += GetComponentLength(flags);
+                pointCount++;
+                if ((flags & MoreComponents) == 0)
+                    break;
+            }
+
+            if (metricsComponent < 0)
+                return;
+
+            if (metricsComponent >= context.GlyphCount)
+                throw FontErrors.InvalidTable(FontTags.Glyf, $"has a composite glyph that refers to the glyph {metricsComponent}, which the font does not have.");
+
+            glyphId = metricsComponent;
+        }
     }
 
     internal static ReadOnlySpan<byte> GetGlyphData(in GlyfContext context, int glyphId) => context.Glyf.Slice(GetGlyphOffset(context, glyphId, out var length), length);

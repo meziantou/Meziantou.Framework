@@ -27,8 +27,8 @@ public static partial class UriFuzzTargets
 
     /// <summary>
     /// Parses a URL, with or without a base URL, with the WHATWG URL parser of UrlPattern (<see cref="UrlRecord"/>). The
-    /// parser never throws, and agrees with WebPlatform's URL parser on whether the URL is valid and on its components
-    /// (except for the hosts that depend on IDNA). The serialization of the URL parses into the same URL; the
+    /// parser never throws, and agrees with WebPlatform's URL parser on whether the URL is valid and on its components,
+    /// including the internationalized hosts. The serialization of the URL parses into the same URL; the
     /// match-everything pattern matches the URL and reports its components; and for a special scheme, the pattern made of the
     /// escaped components of the URL matches it (the pattern side and the URL side are canonicalized the same way).
     /// </summary>
@@ -61,11 +61,7 @@ public static partial class UriFuzzTargets
         }
 
         var webUrl = WebUrl.Parse(input, baseUrl);
-        var isSensitive = IsSensitiveUrl(input) || IsSensitiveUrl(baseUrl);
-        if (isValid != (webUrl is not null) && !isSensitive)
-        {
-            FuzzAssert.Fail($"Only {(isValid ? "UrlPattern" : "WebPlatform")} parses the URL");
-        }
+        FuzzAssert.Equal(webUrl is not null, isValid, "UrlPattern and WebPlatform disagree on whether the URL is valid");
 
         if (url is null)
             return;
@@ -75,7 +71,7 @@ public static partial class UriFuzzTargets
         FuzzAssert.Equal(href, Serialize(reparsed), "The serialization of the URL is not a fixed point");
         FuzzAssert.Equal(string.Join("\n", GetComponents(url)), string.Join("\n", GetComponents(reparsed)), $"The serialization {FuzzAssert.Format(href)} parses into other components");
 
-        if (webUrl is not null && (!isSensitive || webUrl.Hostname == (url.Host ?? "")))
+        if (webUrl is not null)
         {
             FuzzAssert.Equal(webUrl.Href, href, "WebPlatform serializes the URL differently");
             FuzzAssert.Equal(webUrl.Protocol, url.Scheme + ":", "WebPlatform gives another protocol");
@@ -283,6 +279,11 @@ public static partial class UriFuzzTargets
         yield return ("ipv4", Encode([0], "http://0x7f.1/"));
         yield return ("ipv6", Encode([0], "http://[::ffff:1.2.3.4]:80/"));
         yield return ("idn", Encode([0], "https://caf\u00E9.example/\u00E9?\u00E9#\u00E9"));
+        yield return ("idn-invalid-punycode", Encode([0], "https://xn--a.com/"));
+        yield return ("idn-invalid-punycode-mixed", Encode([0], "https://xn--a.caf\u00E9/"));
+        yield return ("idn-bidi", Encode([0], "https://\u05D0b.com/"));
+        yield return ("idn-hyphens", Encode([0], "https://--\u00E9.\u00E9-/"));
+        yield return ("idn-dots", Encode([0], "https://a.\u3002b\uFF0Ec\uFF61/"));
         yield return ("opaque", Encode([0], "mailto:user@example.com?subject=a b"));
         yield return ("file", Encode([0], "file:///C:/a/b"));
 

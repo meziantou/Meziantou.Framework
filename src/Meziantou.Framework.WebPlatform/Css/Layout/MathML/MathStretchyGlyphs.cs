@@ -49,7 +49,7 @@ internal static class MathStretchyGlyphs
     /// the glyph of the first available font; in rtl, its <c>rtlm</c> variant (the single substitutions of the feature), else the
     /// glyph of the Bidi_Mirroring_Glyph of a Bidi_Mirrored character (a failure when it has none).
     /// </summary>
-    public static bool TryGetGlyph(MatchedFont font, int codePoint, bool rightToLeft, out ushort glyph)
+    public static bool TryGetGlyph(MatchedFont font, double emSize, int codePoint, bool rightToLeft, out ushort glyph)
     {
         glyph = font.GetGlyph(codePoint);
         if (glyph == 0)
@@ -57,7 +57,7 @@ internal static class MathStretchyGlyphs
 
         if (rightToLeft)
         {
-            var mirrored = font.Font.GetMathSubstitution(glyph, OpenTypeTag.RightToLeftMirroredForms);
+            var mirrored = font.Font.GetMathSubstitution(glyph, OpenTypeTag.RightToLeftMirroredForms, instance: font.GetVariationInstance(emSize));
             if (mirrored != glyph)
             {
                 glyph = mirrored;
@@ -149,7 +149,7 @@ internal static class MathStretchyGlyphs
         if (shaped.Glyphs is not [var placed])
             return shaped;
 
-        var substitute = shaped.Font.Font.GetMathSubstitution(placed.Glyph, feature);
+        var substitute = shaped.Font.Font.GetMathSubstitution(placed.Glyph, feature, instance: shaped.Font.GetVariationInstance(shaped.EmSize));
         return substitute == placed.Glyph ? shaped : ShapeGlyph(shaped.Font, shaped.EmSize, substitute);
     }
 

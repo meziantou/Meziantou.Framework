@@ -499,6 +499,9 @@ internal static partial class ArabicShaper
 
             var stretching = MeasureStretching(buffer, face, index);
             added += stretching.RepeatingCount * Math.Min(stretching.Copies, int.MaxValue - 1);
+
+            // The width of the word chooses the number of the parts and their places.
+            buffer.MarkUnsafeToBreak(stretching.WordStart, index);
             index = stretching.Start;
         }
 
@@ -570,10 +573,10 @@ internal static partial class ArabicShaper
 
     /// <summary>Measures the stretching glyph whose parts end at an index, and the word it encloses, before it in this order.</summary>
     /// <returns>
-    /// The start of the parts, the number of parts that repeat, the number of copies of each of them, the amount each
-    /// copy overlaps the one before it, and the room that is left around the parts.
+    /// The start of the word, the start of the parts, the number of parts that repeat, the number of copies of each of
+    /// them, the amount each copy overlaps the one before it, and the room that is left around the parts.
     /// </returns>
-    private static (int Start, int RepeatingCount, long Copies, long Overlap, long Remaining) MeasureStretching(GlyphBuffer buffer, FontFace face, int end)
+    private static (int WordStart, int Start, int RepeatingCount, long Copies, long Overlap, long Remaining) MeasureStretching(GlyphBuffer buffer, FontFace face, int end)
     {
         var start = end;
         long fixedWidth = 0;
@@ -596,9 +599,11 @@ internal static partial class ArabicShaper
 
         // The text the glyph encloses: the word that follows it in the text, which is before it in this order.
         long textWidth = 0;
-        for (var i = start; i > 0 && !IsStretching(buffer.Info[i - 1]) && IsEnclosed(buffer.Info[i - 1]); i--)
+        var wordStart = start;
+        while (wordStart > 0 && !IsStretching(buffer.Info[wordStart - 1]) && IsEnclosed(buffer.Info[wordStart - 1]))
         {
-            textWidth += buffer.Positions[i - 1].XAdvance;
+            wordStart--;
+            textWidth += buffer.Positions[wordStart].XAdvance;
         }
 
         // The room the repeating parts have, and the number of times they fill it. When they do not fill it exactly,
@@ -617,7 +622,7 @@ internal static partial class ArabicShaper
             }
         }
 
-        return (start, repeatingCount, copies, overlap, remaining);
+        return (wordStart, start, repeatingCount, copies, overlap, remaining);
     }
 
     private static bool IsStretching(in GlyphInfo info) => info.ShaperData is StretchFixed or StretchRepeating;

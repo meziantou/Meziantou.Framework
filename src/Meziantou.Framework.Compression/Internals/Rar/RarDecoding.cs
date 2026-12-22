@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression.Internals.Crypto;
 using Meziantou.Framework.Compression.Internals.IO;
 
@@ -30,6 +32,70 @@ internal static class RarDecoding
             29 or 36 => unpacker is Rar3Unpacker,
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Gets the decoder of an entry: <paramref name="unpacker"/> when it decodes the compression of the entry, so that its
+    /// buffers and its tables are allocated once, a new one otherwise. The stream that used <paramref name="unpacker"/> must
+    /// be closed (<see cref="RarUnpackStream.CanReuseUnpacker"/>).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The compression is not supported.</exception>
+    public static RarUnpacker GetUnpacker(RarUnpacker? unpacker, RarFileHeader header, long maxMemoryUsage)
+    {
+        return unpacker is not null && IsCompatible(unpacker, header) ? unpacker : CreateUnpacker(header, maxMemoryUsage);
+    }
+
+    /// <summary>Returns whether <paramref name="unpacker"/> finished a file, so that an entry can continue its solid stream.</summary>
+    public static bool CanContinue([NotNullWhen(true)] RarUnpacker? unpacker, RarFileHeader header)
+    {
+        return unpacker is { IsBroken: false, IsFileFinished: true } && IsCompatible(unpacker, header);
+    }
+
+    /// <summary>Returns whether an exception tells that the data are invalid or not supported, as opposed to an I/O error or a cancellation.</summary>
+    public static bool IsFormatException(Exception exception) => exception is InvalidDataException or ArchivePasswordException or NotSupportedException;
+
+    /// <summary>Creates the exception of an entry that depends, in a solid archive, on an entry that could not be decoded.</summary>
+    public static Exception CreateDependencyException(string name, Exception error)
+    {
+        var message = $"The entry '{name}' cannot be decoded: a previous entry of the solid archive could not be decoded. {error.Message}";
+        return error switch
+        {
+            NotSupportedException => new NotSupportedException(message, error),
+            ArchivePasswordException => new ArchivePasswordException(message, error),
+            _ => new InvalidDataException(message, error),
+        };
+    }
+
+    /// <summary>
+    /// Decodes and discards the rest of the content of an entry, which the next entries of the solid stream depend on. The
+    /// task is completed when <paramref name="async"/> is <see langword="false"/>.
+    /// </summary>
+    /// <param name="decoded">The content, without verification.</param>
+    /// <param name="name">The name of the entry.</param>
+    /// <param name="passwordUnchecked">Whether the content depends on a password that the archive cannot check: corrupted data are then reported as a password error.</param>
+    /// <param name="async">Whether to read the compressed data asynchronously.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    public static async ValueTask DrainAsync(RarUnpackStream decoded, string name, bool passwordUnchecked, bool async, CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            // The decoder finishes the file at the read that returns 0
+            while ((async ? await decoded.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) : decoded.Read(buffer)) > 0)
+            {
+            }
+
+            if (decoded.Unpacker is { IsBroken: true } or { IsFileFinished: false })
+                throw new InvalidDataException($"The data of the entry '{name}' are corrupted.");
+        }
+        catch (InvalidDataException ex) when (passwordUnchecked)
+        {
+            throw new ArchivePasswordException($"The content of the entry '{name}', which the next entries depend on, is corrupted. The password may be wrong.", ex);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Checks that the method of an entry is supported before its data are read.</summary>
@@ -119,7 +185,7 @@ internal static class RarDecoding
     {
         private long _remaining = length;
 
-        public override int Read(Span<byte> buffer)
+        protected override int ReadCore(Span<byte> buffer)
         {
             if (_remaining <= 0 || buffer.IsEmpty)
                 return 0;
@@ -130,6 +196,21 @@ internal static class RarDecoding
             }
 
             var read = inner.Read(buffer);
+            _remaining -= read;
+            return read;
+        }
+
+        protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (_remaining <= 0 || buffer.IsEmpty)
+                return 0;
+
+            if (buffer.Length > _remaining)
+            {
+                buffer = buffer[..(int)_remaining];
+            }
+
+            var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             _remaining -= read;
             return read;
         }

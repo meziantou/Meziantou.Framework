@@ -192,6 +192,7 @@ namespace Meziantou.Framework.Geo
         public Meziantou.Framework.Geo.CoordinateReferenceSystem? CoordinateReferenceSystem { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
         public System.Collections.Generic.IDictionary<string, object?> Properties { get => throw null; }
+        public GeoFeatureCollection() { }
         public GeoFeatureCollection(System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoFeature> features) { }
         public Meziantou.Framework.Geo.GeoBounds? GetBounds() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds(Meziantou.Framework.Geo.GeoEdgeType edgeType) => throw null;
@@ -205,6 +206,7 @@ namespace Meziantou.Framework.Geo
         public bool IsEmpty { get => throw null; }
         public Meziantou.Framework.Geo.GeoPosition? LabelPosition { get => throw null; }
         public abstract Meziantou.Framework.Geo.GeoGeometryType Type { get; }
+        internal GeoGeometry() { }
         public Meziantou.Framework.Geo.GeoGeometry? Buffer(double distance, Meziantou.Framework.Geo.GeoBufferOptions? options = null) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? Clip(Meziantou.Framework.Geo.GeoBounds bounds) => throw null;
         public Meziantou.Framework.Geo.GeoGeometry? ConvexHull() => throw null;

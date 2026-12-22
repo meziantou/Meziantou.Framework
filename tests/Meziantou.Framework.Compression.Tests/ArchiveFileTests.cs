@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.IO.Pipes;
 using System.Security.Cryptography;
+using System.Text;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -22,8 +24,13 @@ public sealed class ArchiveFileTests
         { "Archive/sample.tar.Z", ArchiveFormat.Tar, CompressionFormat.UnixCompress },
         { "Archive/sample.tar.zst", ArchiveFormat.Tar, CompressionFormat.Zstandard },
         { "Archive/hello.txt.gz", ArchiveFormat.Unknown, CompressionFormat.GZip },
+        { "Archive/empty.tar", ArchiveFormat.Tar, CompressionFormat.None },
+        { "Archive/sparse-gnu.tar", ArchiveFormat.Tar, CompressionFormat.None },
+        { "Archive/sparse-pax-1.0.tar", ArchiveFormat.Tar, CompressionFormat.None },
         { "Zip/deflate.zip", ArchiveFormat.Zip, CompressionFormat.None },
         { "Zip/sfx.zip", ArchiveFormat.Zip, CompressionFormat.None },
+        { "Zip/split-infozip.z01", ArchiveFormat.Zip, CompressionFormat.None },
+        { "Zip/split-infozip.zip", ArchiveFormat.Zip, CompressionFormat.None },
         { "SevenZip/lzma2.7z", ArchiveFormat.SevenZip, CompressionFormat.None },
         { "Rar/libarchive-rar5-compressed.rar", ArchiveFormat.Rar, CompressionFormat.None },
         { "Rar/libarchive-rar.rar", ArchiveFormat.Rar, CompressionFormat.None },
@@ -40,6 +47,15 @@ public sealed class ArchiveFileTests
         "Archive/sample.tar.lz",
         "Archive/sample.tar.Z",
         "Archive/sample.tar.zst",
+    ];
+
+    // Created by GNU tar: the old GNU format, and the versions 0.0, 0.1 and 1.0 of the PAX format
+    public static TheoryData<string> SparseTars =>
+    [
+        "Archive/sparse-gnu.tar",
+        "Archive/sparse-pax-0.0.tar",
+        "Archive/sparse-pax-0.1.tar",
+        "Archive/sparse-pax-1.0.tar",
     ];
 
     [Theory]
@@ -64,6 +80,106 @@ public sealed class ArchiveFileTests
     {
         using var stream = ZipTestData.CreateForwardOnlyStream(File.ReadAllBytes(GetPath("Archive/sample.tar")), 512);
         Assert.Throws<ArgumentException>("stream", () => ArchiveFile.DetectFormat(stream));
+    }
+
+    [Theory]
+    [InlineData(512, ArchiveFormat.Tar)]
+    [InlineData(1024, ArchiveFormat.Tar)]
+    [InlineData(100_000, ArchiveFormat.Tar)]
+    [InlineData(511, ArchiveFormat.Unknown)]
+    [InlineData(0, ArchiveFormat.Unknown)]
+    public void DetectFormat_Zeros(int length, ArchiveFormat format)
+    {
+        var data = new byte[length];
+        Assert.Equal(format, ArchiveFile.DetectFormat(new MemoryStream(data)).Format);
+        if (format is ArchiveFormat.Tar)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(data));
+            Assert.Equal(ArchiveFormat.Tar, archive.Format);
+            Assert.Empty(archive.Entries);
+
+            using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 100));
+            Assert.Equal(ArchiveFormat.Tar, reader.Format);
+            Assert.False(reader.MoveToNextEntry());
+        }
+    }
+
+    [Fact]
+    public void DetectFormat_ZerosThenOtherData()
+    {
+        // An ISO 9660 image starts with 32 KiB of zeros
+        byte[] data = [.. new byte[32 * 1024], 1, .. "CD001"u8, .. new byte[2000]];
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, CompressionFormat.None), ArchiveFile.DetectFormat(new MemoryStream(data)));
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+
+        var compressed = CompressGZip(data);
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, CompressionFormat.GZip), ArchiveFile.DetectFormat(new MemoryStream(compressed)));
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(compressed)));
+    }
+
+    [Fact]
+    public void EmptyTar_Compressed()
+    {
+        var compressed = CompressGZip(File.ReadAllBytes(GetPath("Archive/empty.tar")));
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Tar, CompressionFormat.GZip), ArchiveFile.DetectFormat(new MemoryStream(compressed)));
+        using var archive = ArchiveFile.Open(new MemoryStream(compressed));
+        Assert.Equal(ArchiveFormat.Tar, archive.Format);
+        Assert.Empty(archive.Entries);
+
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(compressed, 100));
+        Assert.Equal(CompressionFormat.GZip, reader.CompressionFormat);
+        Assert.False(reader.MoveToNextEntry());
+    }
+
+    [Fact]
+    public void DetectFormat_UsesTheMemoryLimitOfTheOptions()
+    {
+        // The frame needs a window of 8 MiB, and its content is 1 GiB of zeros (RLE blocks of 128 KiB), after the tar header
+        var data = CreateLargeZstandardTar();
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 1024 * 1024 };
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Tar, CompressionFormat.Zstandard), ArchiveFile.DetectFormat(new MemoryStream(data)));
+        Assert.Equal(new ArchiveFormatInfo(ArchiveFormat.Unknown, CompressionFormat.Zstandard), ArchiveFile.DetectFormat(new MemoryStream(data), options));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data), options));
+        Assert.Throws<InvalidDataException>(() => ArchiveReader.Create(new MemoryStream(data), options));
+        Assert.Equal(ArchiveFormat.Tar, ArchiveFile.DetectFormat(new MemoryStream(data), new ArchiveReaderOptions { MaxMemoryUsage = 8 * 1024 * 1024 }).Format);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 4 * 1024 * 1024);
+    }
+
+    /// <summary>Creates a .tar.zst with a file of 1 GiB of zeros: the frame has a raw block with the header of the file, then RLE blocks.</summary>
+    private static byte[] CreateLargeZstandardTar()
+    {
+        const int BlockLength = 128 * 1024;
+        const long FileLength = 1024 * 1024 * 1024;
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, System.Formats.Tar.TarEntryFormat.Ustar, leaveOpen: true))
+        {
+            writer.WriteEntry(new System.Formats.Tar.UstarTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "zeros.bin"));
+        }
+
+        var header = tar.ToArray().AsSpan(0, 512).ToArray();
+        SetTarSize(header, System.Text.Encoding.ASCII.GetBytes(Convert.ToString(FileLength, 8).PadLeft(11, '0')));
+
+        using var frame = new MemoryStream();
+        frame.Write([0x28, 0xB5, 0x2F, 0xFD, 0, (23 - 10) << 3]);
+        WriteBlockHeader(length: 512, type: 0, last: false);
+        frame.Write(header);
+        for (var i = 0; i < FileLength / BlockLength; i++)
+        {
+            WriteBlockHeader(BlockLength, type: 1, last: false);
+            frame.WriteByte(0);
+        }
+
+        WriteBlockHeader(1024, type: 1, last: true);
+        frame.WriteByte(0);
+        return frame.ToArray();
+
+        void WriteBlockHeader(int length, int type, bool last)
+        {
+            var value = (length << 3) | (type << 1) | (last ? 1 : 0);
+            frame.Write([(byte)value, (byte)(value >> 8), (byte)(value >> 16)]);
+        }
     }
 
     [Theory]
@@ -112,6 +228,129 @@ public sealed class ArchiveFileTests
         }
 
         Assert.Equal(["hello.txt", "docs/", "docs/lines.txt", "docs/sub/", "docs/sub/nested.txt", "link-to-hello"], names);
+    }
+
+    [Theory]
+    [InlineData("Archive/sample.tar")]
+    [InlineData("Archive/sample.tar.gz")]
+    [InlineData("Archive/sample.tar.bz2")]
+    [InlineData("Archive/sample.tar.Z")]
+    [InlineData("Archive/sample.tar.xz")]
+    [InlineData("Archive/sample.tar.lzma")]
+    [InlineData("Archive/sample.tar.lz")]
+    [InlineData("Archive/sample.tar.zst")]
+    [InlineData("Archive/sparse-gnu.tar")]
+    [InlineData("Archive/sparse-pax-0.0.tar")]
+    [InlineData("Archive/sparse-pax-1.0.tar")]
+    public async Task ArchiveReader_CreateAsync_StreamThatRefusesSynchronousReads(string name)
+    {
+        var bytes = File.ReadAllBytes(GetPath(name));
+        using var archive = ArchiveFile.Open(new MemoryStream(bytes));
+        var expected = archive.Entries.Select(entry => (entry.FullName, entry.Length, entry.IsDirectory ? "" : Hash(entry))).ToList();
+        foreach (var maxRead in new[] { 1, 100_000 })
+        {
+            foreach (var readContent in new[] { true, false })
+            {
+                var actual = new List<(string FullName, long Length, string Hash)>();
+                await using var reader = await ArchiveReader.CreateAsync(ZipTestData.CreateAsyncOnlyStream(bytes, maxRead), cancellationToken: TestContext.Current.CancellationToken);
+                Assert.Equal(ArchiveFormat.Tar, reader.Format);
+                while (await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+                {
+                    var entry = reader.Entry!;
+                    var hash = "";
+                    if (!entry.IsDirectory && readContent)
+                    {
+                        await using var stream = reader.OpenEntryStream();
+                        hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, TestContext.Current.CancellationToken));
+                    }
+
+                    actual.Add((entry.FullName, entry.Length, hash));
+                }
+
+                Assert.Equal(readContent ? expected : expected.Select(entry => (entry.FullName, entry.Length, "")), actual);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ArchiveReader_CreateAsync_Path()
+    {
+        await using (var reader = await ArchiveReader.CreateAsync(GetPath("Archive/sample.tar.gz"), cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(CompressionFormat.GZip, reader.CompressionFormat);
+            Assert.True(await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+            Assert.Equal("hello.txt", reader.Entry!.FullName);
+        }
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await ArchiveReader.CreateAsync(GetPath("Archive/README.md"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await ArchiveReader.CreateAsync(GetPath("Archive/hello.txt.gz"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<NotSupportedException>(async () => await ArchiveReader.CreateAsync(GetPath("SevenZip/lzma2.7z"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<FileNotFoundException>(async () => await ArchiveReader.CreateAsync(GetPath("Archive/missing.tar"), cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("Archive/sample.tar")]
+    [InlineData("Archive/sample.tar.gz")]
+    [InlineData("Archive/README.md")]
+    public async Task ArchiveReader_CreateAsync_LeaveOpen(string name)
+    {
+        foreach (var leaveOpen in new[] { true, false })
+        {
+            using var stream = new MemoryStream(File.ReadAllBytes(GetPath(name)));
+            try
+            {
+                await using var reader = await ArchiveReader.CreateAsync(stream, options: null, leaveOpen, TestContext.Current.CancellationToken);
+            }
+            catch (InvalidDataException)
+            {
+            }
+
+            Assert.Equal(leaveOpen, stream.CanRead);
+        }
+    }
+
+    [Fact]
+    public async Task ArchiveReader_CanceledMove_CanBeResumed()
+    {
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        var stream = ZipTestData.CreateAsyncOnlyStream(File.ReadAllBytes(GetPath("Archive/sample.tar")), 100);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ArchiveReader.CreateAsync(stream, options: null, leaveOpen: true, canceled.Token));
+
+        var names = new List<string>();
+        await using var reader = await ArchiveReader.CreateAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        while (await reader.MoveToNextEntryAsync(TestContext.Current.CancellationToken))
+        {
+            names.Add(reader.Entry!.FullName);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reader.MoveToNextEntryAsync(canceled.Token));
+        }
+
+        Assert.Equal(["hello.txt", "docs/", "docs/lines.txt", "docs/sub/", "docs/sub/nested.txt", "link-to-hello"], names);
+    }
+
+    [Fact]
+    public async Task ArchiveReader_CompressedTar_ChecksTheChecksumAfterTheLastEntry()
+    {
+        // The CRC of the content is in the last 8 bytes of a gzip file. Tar has no checksum for the content of the files
+        var data = File.ReadAllBytes(GetPath("Archive/sample.tar.gz"));
+        data[^8] ^= 1;
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 0));
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.True(reader.MoveToNextEntry());
+        }
+
+        Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+
+        await using var asyncReader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 0));
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.True(await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+        }
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -242,6 +481,20 @@ public sealed class ArchiveFileTests
     }
 
     [Fact]
+    public void Open_SplitZipFromItsLastVolume()
+    {
+        // The .zip file is the last volume: it starts in the middle of the data of an entry
+        using var expected = ZipFile.OpenRead(GetPath("Zip/split-infozip.zip"));
+        foreach (var name in new[] { "Zip/split-infozip.zip", "Zip/split-infozip.z01" })
+        {
+            using var archive = ArchiveFile.Open(GetPath(name));
+            Assert.Equal(ArchiveFormat.Zip, archive.Format);
+            Assert.Equal(((Archive)expected).Entries.Select(entry => (entry.FullName, entry.Length)), archive.Entries.Select(entry => (entry.FullName, entry.Length)));
+            Assert.All(archive.Entries.Where(entry => !entry.IsDirectory), entry => Assert.Equal(entry.Length, Read(entry).Length));
+        }
+    }
+
+    [Fact]
     public void Open_CompressedFileThatIsNotATar()
     {
         var exception = Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath("Archive/hello.txt.gz")));
@@ -268,6 +521,279 @@ public sealed class ArchiveFileTests
         using var reader = ArchiveReader.Create(new MemoryStream(zip.ToArray()));
         Assert.Equal(ArchiveFormat.Zip, reader.Format);
         Assert.False(reader.MoveToNextEntry());
+    }
+
+    [Theory]
+    [MemberData(nameof(SparseTars))]
+    public void Tar_SparseFiles(string name)
+    {
+        // The contents are described in TestData/Archive/README.md
+        (string Name, long Length, string Hash)[] expected =
+        [
+            ("sparse.bin", 200_000, "33F5499F640589AD1D85A90EE919CBD54BABFDF95163F12CD8FAEBA923E76FA8"),
+            ("hole.bin", 65_536, "DE2F256064A0AF797747C2B97505DC0B9F3DF0DE4F489EAC731C23AE9CA9CC31"),
+            ("many.bin", 100_000, "78F71EE9FF8DAB83C2C210E156F04B9B2BD142C253FD733F3AE8D5CFA276BA93"),
+            ("after.txt", 23, "A2B27702F39C501EFFCC5ED9C28B4D863DEF08DDC695905491D1257ED7574791"),
+        ];
+        var lastWriteTime = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
+
+        using (var archive = ArchiveFile.Open(GetPath(name)))
+        {
+            Assert.Equal(expected, archive.Entries.Select(entry => (entry.FullName, entry.Length, Hash(entry))));
+            Assert.Equal(1024, archive.Entries[0].CompressedLength);
+            Assert.Equal(0, archive.Entries[1].CompressedLength);
+            Assert.All(archive.Entries, entry => Assert.Equal(lastWriteTime, entry.LastWriteTime));
+        }
+
+        var bytes = File.ReadAllBytes(GetPath(name));
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(bytes, 1000));
+        foreach (var entry in expected)
+        {
+            Assert.True(reader.MoveToNextEntry());
+            Assert.Equal(entry, (reader.Entry!.FullName, reader.Entry.Length, Hash(reader.Entry)));
+        }
+
+        Assert.False(reader.MoveToNextEntry());
+
+        // The content that is not read is skipped
+        using var skippingReader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(bytes, 1000));
+        var names = new List<string>();
+        while (skippingReader.MoveToNextEntry())
+        {
+            names.Add(skippingReader.Entry!.FullName);
+        }
+
+        Assert.Equal(expected.Select(entry => entry.Name), names);
+    }
+
+    [Fact]
+    public void Tar_SparseFile_InvalidMap_Throws()
+    {
+        // The offset and the length of the first segment of the old GNU format, and the length of the file
+        foreach (var (position, value) in new[] { (386, "00000777777\0"), (398, "77777777777\0"), (398, "00000100000\0"), (483, "00000000010\0"), (483, "\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF\u00FF"), (386, "0000000000x\0") })
+        {
+            var data = File.ReadAllBytes(GetPath("Archive/sparse-gnu.tar"));
+            System.Text.Encoding.Latin1.GetBytes(value).CopyTo(data, position);
+            UpdateTarChecksum(data);
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+            using var reader = ArchiveReader.Create(new MemoryStream(data));
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+
+            // The reader does not read the rest of the archive as if it were valid
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+
+        // The map at the start of the content, in the version 1.0 of the PAX format: "3\n65536\n..."
+        foreach (var value in new[] { "x\n65536\n", "9999999", "99999999999999999999999\n", "\n" })
+        {
+            var data = File.ReadAllBytes(GetPath("Archive/sparse-pax-1.0.tar"));
+            System.Text.Encoding.ASCII.GetBytes(value).CopyTo(data, data.AsSpan().IndexOf("\n65536\n"u8) - 1);
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+        }
+    }
+
+    [Fact]
+    public void Tar_SparseFile_MapLargerThanTheMemoryLimit_Throws()
+    {
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath("Archive/sparse-gnu.tar"), new ArchiveReaderOptions { MaxMemoryUsage = 100 }));
+        using var archive = ArchiveFile.Open(GetPath("Archive/sparse-gnu.tar"), new ArchiveReaderOptions { MaxMemoryUsage = 2048 });
+        Assert.HasCount(4, archive.Entries);
+    }
+
+    [Theory]
+    [InlineData("GNU.sparse.offset=0", "GNU.sparse.numbytes=0", "GNU.sparse.offset=0", "GNU.sparse.numbytes=0")]
+    [InlineData("GNU.sparse.map=0,0,0,0")]
+    public void Tar_SparseFile_MapOfTheExtendedAttributesLargerThanTheMemoryLimit_Throws(params string[] attributes)
+    {
+        var content = new StringBuilder();
+        foreach (var attribute in attributes.Prepend("GNU.sparse.size=0"))
+        {
+            // The length of the record includes its two digits
+            content.Append(CultureInfo.InvariantCulture, $"{attribute.Length + 4} {attribute}\n");
+        }
+
+        // The extended attributes, then an empty file
+        var data = new byte[5 * 512];
+        WriteHeader(0, (byte)'x', content.Length);
+        Encoding.ASCII.GetBytes(content.ToString()).CopyTo(data, 512);
+        WriteHeader(1024, (byte)'0', 0);
+
+        // The map has two segments of 16 bytes
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 31 };
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data), options));
+        using (var reader = ArchiveReader.Create(new MemoryStream(data), options))
+        {
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+
+        using var archive = ArchiveFile.Open(new MemoryStream(data), new ArchiveReaderOptions { MaxMemoryUsage = 32 });
+        Assert.Equal(0L, Assert.Single(archive.Entries).Length);
+
+        void WriteHeader(int position, byte type, int length)
+        {
+            var header = data.AsSpan(position, 512);
+            "file"u8.CopyTo(header);
+            Encoding.ASCII.GetBytes("0000644\0" + "0000000\0" + "0000000\0" + Convert.ToString(length, 8).PadLeft(11, '0') + "\0" + "00000000000\0" + "        ").CopyTo(header[100..]);
+            header[156] = type;
+            "ustar\000"u8.CopyTo(header[257..]);
+            var checksum = 0;
+            foreach (var value in header)
+            {
+                checksum += value;
+            }
+
+            Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(header[148..]);
+        }
+    }
+
+    [Theory]
+    [InlineData(System.Formats.Tar.TarEntryFormat.V7)]
+    [InlineData(System.Formats.Tar.TarEntryFormat.Ustar)]
+    [InlineData(System.Formats.Tar.TarEntryFormat.Pax)]
+    [InlineData(System.Formats.Tar.TarEntryFormat.Gnu)]
+    public void Tar_ReadsTheEntriesOfTarWriter(System.Formats.Tar.TarEntryFormat format)
+    {
+        var time = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var isV7 = format is System.Formats.Tar.TarEntryFormat.V7;
+        var fileType = isV7 ? System.Formats.Tar.TarEntryType.V7RegularFile : System.Formats.Tar.TarEntryType.RegularFile;
+
+        // The name needs the prefix field of ustar, and it is longer than all the fields in PAX and GNU
+        var directoryName = format switch
+        {
+            System.Formats.Tar.TarEntryFormat.V7 => "dir",
+            System.Formats.Tar.TarEntryFormat.Ustar => new string('d', 90),
+            _ => new string('d', 300),
+        };
+        var fileName = directoryName + "/" + new string('f', isV7 ? 50 : 80) + (format is System.Formats.Tar.TarEntryFormat.Pax or System.Formats.Tar.TarEntryFormat.Gnu ? "-\u00E9.txt" : ".txt");
+
+        // Ustar has no field for a link target longer than 100 characters
+        var target = format is System.Formats.Tar.TarEntryFormat.Ustar ? directoryName : fileName;
+
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, format, leaveOpen: true))
+        {
+            Write(System.Formats.Tar.TarEntryType.Directory, directoryName + "/");
+            Write(fileType, fileName, content: "content"u8.ToArray());
+            Write(System.Formats.Tar.TarEntryType.SymbolicLink, "symlink", linkName: target);
+            Write(System.Formats.Tar.TarEntryType.HardLink, "hardlink", linkName: target);
+            if (!isV7)
+            {
+                // Skipped: the library returns the files, the directories and the links
+                Write(System.Formats.Tar.TarEntryType.Fifo, "fifo");
+            }
+
+            Write(fileType, "last.bin", content: new byte[512]);
+
+            void Write(System.Formats.Tar.TarEntryType type, string name, string? linkName = null, byte[]? content = null)
+            {
+                System.Formats.Tar.TarEntry entry = format switch
+                {
+                    System.Formats.Tar.TarEntryFormat.V7 => new System.Formats.Tar.V7TarEntry(type, name),
+                    System.Formats.Tar.TarEntryFormat.Ustar => new System.Formats.Tar.UstarTarEntry(type, name),
+                    System.Formats.Tar.TarEntryFormat.Gnu => new System.Formats.Tar.GnuTarEntry(type, name) { AccessTime = time.AddDays(1) },
+                    _ => new System.Formats.Tar.PaxTarEntry(type, name, new Dictionary<string, string>(StringComparer.Ordinal) { ["atime"] = "1704251045.5" }),
+                };
+                entry.ModificationTime = time;
+                entry.Mode = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+                if (linkName is not null)
+                {
+                    entry.LinkName = linkName;
+                }
+
+                if (content is not null)
+                {
+                    entry.DataStream = new MemoryStream(content);
+                }
+
+                writer.WriteEntry(entry);
+            }
+        }
+
+        using var archive = ArchiveFile.Open(new MemoryStream(tar.ToArray()));
+        Assert.Equal([directoryName + "/", fileName, "symlink", "hardlink", "last.bin"], archive.Entries.Select(entry => entry.FullName));
+        Assert.True(archive.Entries[0].IsDirectory);
+        Assert.Equal("content"u8.ToArray(), Read(archive.Entries[1]));
+        Assert.Equal(target, archive.Entries[2].LinkTarget);
+        Assert.Equal(target, archive.Entries[3].HardLinkTarget);
+        Assert.Equal(512, archive.Entries[4].Length);
+        Assert.All(archive.Entries, entry => Assert.Equal(time, entry.LastWriteTime));
+        Assert.All(archive.Entries, entry => Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserExecute, entry.UnixFileMode));
+        Assert.Equal(format switch
+        {
+            System.Formats.Tar.TarEntryFormat.Pax => time.AddDays(1).AddSeconds(0.5),
+            System.Formats.Tar.TarEntryFormat.Gnu => time.AddDays(1),
+            _ => null,
+        }, archive.Entries[1].LastAccessTime);
+    }
+
+    [Fact]
+    public void Tar_EndOfTheArchive()
+    {
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, System.Formats.Tar.TarEntryFormat.Ustar, leaveOpen: true))
+        {
+            writer.WriteEntry(new System.Formats.Tar.UstarTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "a.txt") { DataStream = new MemoryStream("content"u8.ToArray()) });
+        }
+
+        // Like GNU tar, the library accepts an archive that ends after an entry, even without the padding of its content
+        var data = tar.ToArray();
+        foreach (var length in new[] { 512 + 7, 1024, 1536, 2048 })
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(data[..length]));
+            Assert.Equal("content"u8.ToArray(), Read(Assert.Single(archive.Entries)));
+
+            using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data[..length], 100));
+            Assert.True(reader.MoveToNextEntry());
+            Assert.False(reader.MoveToNextEntry());
+        }
+
+        // A part of the content, or of the next header
+        foreach (var length in new[] { 512 + 6, 1025 })
+        {
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data[..length])));
+
+            using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data[..length], 100));
+            Assert.True(reader.MoveToNextEntry());
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+    }
+
+    [Fact]
+    public void Tar_PrefixAfterExtendedAttributesWithoutPath()
+    {
+        // The extended attributes only replace the fields they contain, as for tar
+        var attributes = "20 atime=1704182645\n"u8.ToArray();
+        var data = new List<byte>();
+        Add("PaxHeader/file.txt", prefix: "", type: 'x', attributes);
+        Add("file.txt", prefix: "dir/sub", type: '0', "content"u8.ToArray());
+        data.AddRange(new byte[1024]);
+
+        using var archive = ArchiveFile.Open(new MemoryStream([.. data]));
+        var entry = Assert.Single(archive.Entries);
+        Assert.Equal("dir/sub/file.txt", entry.FullName);
+        Assert.Equal(7, entry.Length);
+
+        void Add(string name, string prefix, char type, byte[] content)
+        {
+            var header = new byte[512];
+            Encoding.ASCII.GetBytes(name, header);
+            Encoding.ASCII.GetBytes(Convert.ToString(content.Length, 8).PadLeft(11, '0'), header.AsSpan(124));
+            header[156] = (byte)type;
+            "ustar\000"u8.CopyTo(header.AsSpan(257));
+            Encoding.ASCII.GetBytes(prefix, header.AsSpan(345));
+            UpdateTarChecksum(header);
+            data.AddRange(header);
+            data.AddRange(content);
+            data.AddRange(new byte[512 - content.Length]);
+        }
+    }
+
+    [Fact]
+    public void Tar_WrongHeaderChecksum_Throws()
+    {
+        var data = File.ReadAllBytes(GetPath("Archive/sparse-gnu.tar"));
+        data[0] ^= 1;
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
     }
 
     [Fact]
@@ -302,15 +828,7 @@ public sealed class ArchiveFileTests
 
         // The size field of the extended attributes header is the largest value it can hold, and its checksum is updated
         var data = tar.ToArray();
-        "77777777777\0"u8.CopyTo(data.AsSpan(124));
-        "        "u8.CopyTo(data.AsSpan(148));
-        var checksum = 0;
-        foreach (var value in data.AsSpan(0, 512))
-        {
-            checksum += value;
-        }
-
-        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(data, 148);
+        SetTarSize(data, "77777777777\0"u8);
 
         Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
         using var reader = ArchiveReader.Create(new MemoryStream(data));
@@ -332,15 +850,7 @@ public sealed class ArchiveFileTests
         // reader of .NET 10 would allocate a buffer of this size before reading the attributes (fuzz regression). .NET 11 reads
         // 1 MB of metadata at most.
         var data = tar.ToArray();
-        System.Text.Encoding.Latin1.GetBytes(size).CopyTo(data, 124);
-        "        "u8.CopyTo(data.AsSpan(148));
-        var checksum = 0;
-        foreach (var value in data.AsSpan(0, 512))
-        {
-            checksum += value;
-        }
-
-        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(data, 148);
+        SetTarSize(data, System.Text.Encoding.Latin1.GetBytes(size));
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
@@ -686,10 +1196,883 @@ public sealed class ArchiveFileTests
     }
 
     [Fact]
+    public void ExtractToDirectory_RootOfTheFileSystem()
+    {
+        using var directory = new ExtractionDirectory();
+        var root = Path.GetPathRoot(directory.Path)!;
+        var name = Path.GetRelativePath(root, directory.Path).Replace('\\', '/') + "/file.txt";
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile(name, "content"))));
+
+        archive.ExtractToDirectory(root);
+
+        Assert.Equal("content", File.ReadAllText(Path.Combine(directory.Path, "file.txt")));
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(100, true)]
+    [InlineData(1_000_000, false)]
+    [InlineData(1_000_000, true)]
+    public async Task ExtractToDirectory_InvalidContent_KeepsTheExistingFile(int length, bool async)
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateCorruptedZip(length);
+        var path = Path.Combine(directory.Path, "file.bin");
+
+        await ExtractAsync(overwriteFiles: false);
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
+
+        await File.WriteAllTextAsync(path, "existing", TestContext.Current.CancellationToken);
+        await ExtractAsync(overwriteFiles: true);
+        Assert.Equal("existing", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal([path], Directory.GetFileSystemEntries(directory.Path));
+
+        using var zip = new ZipArchive(new MemoryStream(data));
+        if (async)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => zip.Entries[0].ExtractToFileAsync(path, overwrite: true, TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => zip.Entries[0].ExtractToFile(path, overwrite: true));
+        }
+
+        Assert.Equal("existing", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal([path], Directory.GetFileSystemEntries(directory.Path));
+
+        async Task ExtractAsync(bool overwriteFiles)
+        {
+            using var archive = new ZipArchive(new MemoryStream(data));
+            if (async)
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => archive.ExtractToDirectoryAsync(directory.Path, overwriteFiles, TestContext.Current.CancellationToken));
+            }
+            else
+            {
+                Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.Path, overwriteFiles));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractToDirectoryAsync_Cancelled_KeepsTheExistingFile(bool overwriteFiles)
+    {
+        using var directory = new ExtractionDirectory();
+        var path = Path.Combine(directory.Path, "file.bin");
+        if (overwriteFiles)
+        {
+            await File.WriteAllTextAsync(path, "existing", TestContext.Current.CancellationToken);
+        }
+
+        var temporaryFiles = 0;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var stream = new CallbackStream(CreateTar(TarFile("file.bin", new string('a', 1_000_000))), 500_000, () =>
+        {
+            temporaryFiles = Directory.GetFiles(directory.Path, "*.tmp").Length;
+            cancellation.Cancel();
+        });
+        using var reader = ArchiveReader.Create(stream);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ExtractToDirectoryAsync(directory.Path, overwriteFiles, cancellation.Token));
+
+        Assert.Equal(1, temporaryFiles);
+        Assert.Equal(overwriteFiles ? [path] : [], Directory.GetFileSystemEntries(directory.Path));
+        if (overwriteFiles)
+        {
+            Assert.Equal("existing", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public void ExtractToDirectory_ADirectoryExistsAtThePathOfAFile()
+    {
+        using var directory = new ExtractionDirectory();
+        Directory.CreateDirectory(Path.Combine(directory.Path, "file"));
+        Directory.CreateDirectory(Path.Combine(directory.Path, "link"));
+        Directory.CreateDirectory(Path.Combine(directory.Path, "hardlink"));
+        System.Formats.Tar.TarEntry[] entries = [TarFile("file", "content"), TarSymbolicLink("link", "source"), TarHardLink("hardlink", "source")];
+        foreach (var entry in entries)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile("source", "source"), entry)));
+            Assert.Throws<IOException>(() => archive.ExtractToDirectory(directory.Path, overwriteFiles: true));
+            Assert.True(Directory.Exists(Path.Combine(directory.Path, entry.Name)));
+            Assert.Null(new DirectoryInfo(Path.Combine(directory.Path, entry.Name)).LinkTarget);
+        }
+
+        Assert.HasCount(4, Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void ExtractToDirectory_Permissions()
+    {
+        using var directory = new ExtractionDirectory();
+        var time = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var data = CreateTar(
+            // A directory that is listed before, and one that is listed after, the read-only directories it contains
+            TarDirectory("before", "r-x------", time),
+            TarDirectory("before/sub", "r-xr-x---", time),
+            TarFile("before/sub/file.txt", "content", "r--r-----"),
+            TarFile("after/sub/file.txt", "content", "rwxr-xr-x"),
+            TarDirectory("after/sub", "---------", time),
+            TarDirectory("after/sub", "r-xr-xr-x", time),
+            TarDirectory("after", "r-x------", time));
+
+        // The second extraction replaces the read-only files of the read-only directories
+        for (var i = 0; i < 2; i++)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(data));
+            archive.ExtractToDirectory(directory.Path, overwriteFiles: i > 0);
+            Assert.Equal("r-x------", GetMode("before"));
+            Assert.Equal("r-xr-x---", GetMode("before/sub"));
+            Assert.Equal("r--r-----", GetMode("before/sub/file.txt"));
+            Assert.Equal("r-x------", GetMode("after"));
+            Assert.Equal("r-xr-xr-x", GetMode("after/sub"));
+            Assert.Equal("rwxr-xr-x", GetMode("after/sub/file.txt"));
+            foreach (var name in new[] { "before", "before/sub", "after", "after/sub" })
+            {
+                Assert.Equal(time.UtcDateTime, Directory.GetLastWriteTimeUtc(Path.Combine(directory.Path, name)));
+            }
+
+            if (i is 0)
+            {
+                // The entries of these directories come after their files, so nothing makes them writable before
+                File.SetUnixFileMode(Path.Combine(directory.Path, "after"), ParseMode("rwx------"));
+                File.SetUnixFileMode(Path.Combine(directory.Path, "after/sub"), ParseMode("rwx------"));
+            }
+        }
+
+        string GetMode(string name) => FormatMode(File.GetUnixFileMode(Path.Combine(directory.Path, name)));
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData(false)]
+    [InlineData(true)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task ExtractToDirectory_ContentIsPrivateWhileItIsWritten(bool async)
+    {
+        using var directory = new ExtractionDirectory();
+        List<string> modes = [];
+        var data = CreateTar(TarDirectory("private", "rwx------"), TarFile("private/file.bin", new string('a', 1_000_000), "rw-r-----"));
+        using var stream = new CallbackStream(data, 500_000, () =>
+        {
+            modes.Add(FormatMode(File.GetUnixFileMode(Path.Combine(directory.Path, "private"))));
+            modes.AddRange(Directory.GetFiles(Path.Combine(directory.Path, "private")).Select(path => FormatMode(File.GetUnixFileMode(path))));
+        });
+        using var reader = ArchiveReader.Create(stream);
+        if (async)
+        {
+            await reader.ExtractToDirectoryAsync(directory.Path, cancellationToken: TestContext.Current.CancellationToken);
+        }
+        else
+        {
+            reader.ExtractToDirectory(directory.Path);
+        }
+
+        // The directory, the temporary file, and the file that reserves the name
+        Assert.Equal(["rwx------", "rw-------", "rw-------"], modes);
+        Assert.Equal("rw-r-----", FormatMode(File.GetUnixFileMode(Path.Combine(directory.Path, "private", "file.bin"))));
+        Assert.HasCount(1, Directory.GetFiles(Path.Combine(directory.Path, "private")));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void ExtractToDirectory_WithoutPermissions_KeepsTheOnesOfTheExistingFile()
+    {
+        using var directory = new ExtractionDirectory();
+        var path = Path.Combine(directory.Path, "file.txt");
+        File.WriteAllText(path, "existing");
+        File.SetUnixFileMode(path, ParseMode("rw-------"));
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var content = archive.CreateEntry("file.txt").Open();
+            content.Write("new"u8);
+        }
+
+        stream.Position = 0;
+        using (var archive = new ZipArchive(stream))
+        {
+            Assert.Null(archive.Entries[0].UnixFileMode);
+            archive.ExtractToDirectory(directory.Path, overwriteFiles: true);
+        }
+
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.Equal("rw-------", FormatMode(File.GetUnixFileMode(path)));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void ExtractToDirectory_TheMetadataOfADirectoryAreNotSetThroughALink()
+    {
+        using var directory = new ExtractionDirectory();
+        var outside = Directory.CreateDirectory(Path.Combine(directory.Path, "outside")).FullName;
+        File.SetUnixFileMode(outside, ParseMode("rwx------"));
+        var time = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        Directory.SetLastWriteTimeUtc(outside, time);
+        var destination = Directory.CreateDirectory(Path.Combine(directory.Path, "out")).FullName;
+        File.CreateSymbolicLink(Path.Combine(destination, "existing"), outside);
+
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarDirectory("existing", "rwxrwxrwx"))));
+        archive.ExtractToDirectory(destination, overwriteFiles: true);
+
+        Assert.Equal("rwx------", FormatMode(File.GetUnixFileMode(outside)));
+        Assert.Equal(time, Directory.GetLastWriteTimeUtc(outside));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void TemporaryFileIsPrivate()
+    {
+        using var stream = Internals.IO.TemporaryFileStream.Create();
+        Assert.Equal("rw-------", FormatMode(File.GetUnixFileMode(stream.Name)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractToDirectory_CreatesHardLinks(bool async)
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(TarFile("dir/file.txt", "content"), TarHardLink("link1.txt", "dir/file.txt"), TarHardLink("dir/link2.txt", "./link1.txt"), TarHardLink("link1.txt", "dir/file.txt"));
+        var options = new ArchiveExtractionOptions { OverwriteFiles = true, MaxTotalSize = 7 };
+
+        // The second extraction replaces the links of the first one
+        for (var i = 0; i < 2; i++)
+        {
+            using var reader = ArchiveReader.Create(new MemoryStream(data));
+            if (async)
+            {
+                await reader.ExtractToDirectoryAsync(directory.Path, options, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                reader.ExtractToDirectory(directory.Path, options);
+            }
+
+            Assert.HasCount(4, Directory.GetFileSystemEntries(directory.Path, "*", SearchOption.AllDirectories));
+            Assert.Equal("content", await File.ReadAllTextAsync(Path.Combine(directory.Path, "link1.txt"), TestContext.Current.CancellationToken));
+        }
+
+        // The three files share their content
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, "dir", "file.txt"), "changed", TestContext.Current.CancellationToken);
+        Assert.Equal("changed", await File.ReadAllTextAsync(Path.Combine(directory.Path, "link1.txt"), TestContext.Current.CancellationToken));
+        Assert.Equal("changed", await File.ReadAllTextAsync(Path.Combine(directory.Path, "dir", "link2.txt"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void HardLink_TryCreate()
+    {
+        using var directory = new ExtractionDirectory();
+        var target = Path.Combine(directory.Path, "file \u00E9.txt");
+        var link = Path.Combine(directory.Path, "link.txt");
+        Assert.False(Internals.IO.HardLink.TryCreate(link, target));
+        File.WriteAllText(target, "content");
+        Assert.True(Internals.IO.HardLink.TryCreate(link, target));
+        Assert.Equal("content", File.ReadAllText(link));
+        Assert.False(Internals.IO.HardLink.TryCreate(link, target));
+    }
+
+    [Fact]
+    public void ExtractToDirectory_AFileReplacedAfterAHardLinkDoesNotChangeTheLink()
+    {
+        using var directory = new ExtractionDirectory();
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile("file.txt", "first"), TarHardLink("link.txt", "file.txt"), TarFile("file.txt", "second"))));
+
+        archive.ExtractToDirectory(directory.Path, overwriteFiles: true);
+
+        Assert.Equal("second", File.ReadAllText(Path.Combine(directory.Path, "file.txt")));
+        Assert.Equal("first", File.ReadAllText(Path.Combine(directory.Path, "link.txt")));
+    }
+
+    [Fact]
+    public void ExtractToDirectory_AHardLinkToAFileThatTheArchiveDoesNotContainIsACopy()
+    {
+        using var directory = new ExtractionDirectory();
+        var existing = Path.Combine(directory.Path, "existing.txt");
+        File.WriteAllText(existing, "existing");
+        var time = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(existing, time);
+        var data = CreateTar(TarHardLink("link.txt", "existing.txt"));
+        using (var archive = ArchiveFile.Open(new MemoryStream(data)))
+        {
+            Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(directory.Path, new ArchiveExtractionOptions { MaxTotalSize = 7 }));
+            Assert.Equal([existing], Directory.GetFileSystemEntries(directory.Path));
+            archive.ExtractToDirectory(directory.Path, new ArchiveExtractionOptions { MaxTotalSize = 8 });
+        }
+
+        var link = Path.Combine(directory.Path, "link.txt");
+        Assert.Equal("existing", File.ReadAllText(link));
+        Assert.Equal(time, File.GetLastWriteTimeUtc(existing));
+        File.WriteAllText(link, "changed");
+        Assert.Equal("existing", File.ReadAllText(existing));
+    }
+
+    [Theory]
+    [InlineData("../outside.txt")]
+    [InlineData("link/../../outside.txt")]
+    [InlineData("link/file.txt")]
+    [InlineData("link-to-file")]
+    [InlineData("missing.txt")]
+    [InlineData("dir")]
+    [InlineData("/file.txt")]
+    [InlineData("")]
+    public void ExtractToDirectory_RejectsHardLinks(string target)
+    {
+        using var directory = new ExtractionDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "outside.txt"), "outside");
+        var destination = Path.Combine(directory.Path, "out");
+        var data = CreateTar(TarFile("dir/file.txt", "content"), TarSymbolicLink("link", "dir"), TarSymbolicLink("link-to-file", "dir/file.txt"), TarHardLink("hardlink.txt", "dir/file.txt"));
+        SetTargetOfLastLink(data, target);
+        foreach (var overwriteFiles in new[] { false, true })
+        {
+            using var reader = ArchiveReader.Create(new MemoryStream(data));
+            Assert.Throws<IOException>(() => reader.ExtractToDirectory(destination, overwriteFiles));
+            Assert.False(File.Exists(Path.Combine(destination, "hardlink.txt")));
+        }
+    }
+
+    [Theory]
+    [InlineData("link/evil.txt")]
+    [InlineData("link/sub/evil.txt")]
+    [InlineData("LINK/evil.txt")]
+    public void ExtractToDirectory_RejectsFilesWrittenThroughALink(string name)
+    {
+        using var directory = new ExtractionDirectory();
+        Directory.CreateDirectory(Path.Combine(directory.Path, "case"));
+        if (!Directory.Exists(Path.Combine(directory.Path, "CASE")) && name.StartsWith("LINK", StringComparison.Ordinal))
+            return;
+
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarDirectory("dir"), TarSymbolicLink("link", "dir"), TarFile(name, "evil"))));
+        Assert.Throws<IOException>(() => archive.ExtractToDirectory(directory.Path, overwriteFiles: true));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(directory.Path, "dir")));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("..")]
+    public void ExtractToDirectory_RejectsSymbolicLinks(string target)
+    {
+        using var directory = new ExtractionDirectory();
+        var destination = Path.Combine(directory.Path, "out");
+        var data = CreateTar(TarSymbolicLink("link", "placeholder"));
+        SetTargetOfLastLink(data, target);
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        Assert.Throws<IOException>(() => archive.ExtractToDirectory(destination, overwriteFiles: true));
+        Assert.Empty(Directory.GetFileSystemEntries(destination));
+    }
+
+    [Fact]
+    public void ExtractToDirectory_ALinkReplacesAFileAndAFileReplacesALink()
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(
+            TarFile("a.txt", "a"),
+            TarFile("b.txt", "b"),
+            TarSymbolicLink("b.txt", "a.txt"),
+            TarFile("b.txt", "replaced"),
+            TarSymbolicLink("c.txt", "b.txt"),
+            TarHardLink("c.txt", "a.txt"));
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+
+        archive.ExtractToDirectory(directory.Path, overwriteFiles: true);
+
+        Assert.Equal("a", File.ReadAllText(Path.Combine(directory.Path, "a.txt")));
+        Assert.Equal("replaced", File.ReadAllText(Path.Combine(directory.Path, "b.txt")));
+        Assert.Equal("a", File.ReadAllText(Path.Combine(directory.Path, "c.txt")));
+        Assert.Null(new FileInfo(Path.Combine(directory.Path, "c.txt")).LinkTarget);
+        Assert.HasCount(3, Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractToDirectory_LinksToDirectories(bool async)
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(
+            TarSymbolicLink("chain", "early"),
+            TarSymbolicLink("early", "dir/sub"),
+            TarSymbolicLink("to-file", "dir/sub/file.txt"),
+            TarSymbolicLink("missing", "nothing"),
+            TarFile("dir/sub/file.txt", "content"),
+            TarSymbolicLink("late", "dir/sub"),
+            TarSymbolicLink("through", "early/deep"),
+            TarDirectory("dir/sub/deep"));
+
+        // The second extraction replaces the links to directories
+        for (var i = 0; i < 2; i++)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(data));
+            if (async)
+            {
+                await archive.ExtractToDirectoryAsync(directory.Path, overwriteFiles: i > 0, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                archive.ExtractToDirectory(directory.Path, overwriteFiles: i > 0);
+            }
+
+            foreach (var name in new[] { "chain", "early", "late", "through" })
+            {
+                Assert.True(Directory.Exists(Path.Combine(directory.Path, name)), name);
+                Assert.True(File.GetAttributes(Path.Combine(directory.Path, name)).HasFlag(FileAttributes.Directory | FileAttributes.ReparsePoint), name);
+            }
+
+            Assert.Equal(@"dir\sub", new DirectoryInfo(Path.Combine(directory.Path, "early")).LinkTarget);
+            Assert.Equal("content", await File.ReadAllTextAsync(Path.Combine(directory.Path, "chain", "file.txt"), TestContext.Current.CancellationToken));
+            Assert.Equal("content", await File.ReadAllTextAsync(Path.Combine(directory.Path, "to-file"), TestContext.Current.CancellationToken));
+            Assert.False(File.GetAttributes(Path.Combine(directory.Path, "to-file")).HasFlag(FileAttributes.Directory));
+            Assert.False(File.GetAttributes(Path.Combine(directory.Path, "missing")).HasFlag(FileAttributes.Directory));
+        }
+
+        // A file replaces a link to a directory, and does not change the directory
+        using (var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile("early", "file"), TarFile("late", new string('a', 1_000_000)), TarHardLink("through", "early")))))
+        {
+            archive.ExtractToDirectory(directory.Path, overwriteFiles: true);
+        }
+
+        Assert.Equal("file", await File.ReadAllTextAsync(Path.Combine(directory.Path, "early"), TestContext.Current.CancellationToken));
+        Assert.Equal("file", await File.ReadAllTextAsync(Path.Combine(directory.Path, "through"), TestContext.Current.CancellationToken));
+        Assert.Equal(1_000_000, new FileInfo(Path.Combine(directory.Path, "late")).Length);
+        Assert.Equal("content", await File.ReadAllTextAsync(Path.Combine(directory.Path, "dir", "sub", "file.txt"), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("dir\\file.txt", "dir\\file.txt")]
+    [InlineData("existing.txt:Zone.Identifier", "existing.txt_Zone.Identifier")]
+    [InlineData("a<b>c\"d|e?f*g\u0001h", "a_b_c_d_e_f_g_h")]
+    public void ReplaceInvalidWindowsCharacters(string path, string expected)
+    {
+        Assert.Equal(expected, Internals.ArchiveExtractor.ReplaceInvalidWindowsCharacters(path));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ExtractToDirectory_DoesNotWriteAlternateDataStreams()
+    {
+        using var directory = new ExtractionDirectory();
+        var existing = Path.Combine(directory.Path, "existing.txt");
+        File.WriteAllText(existing, "existing");
+        var data = CreateTar(TarFile("existing.txt:stream", "stream"), TarFile("dir/a?b.txt", "content"), TarHardLink("link.txt", "dir/a?b.txt"), TarSymbolicLink("symlink.txt", "dir/a?b.txt"));
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+
+        archive.ExtractToDirectory(directory.Path);
+
+        Assert.False(File.Exists(existing + ":stream"));
+        Assert.Equal("stream", File.ReadAllText(Path.Combine(directory.Path, "existing.txt_stream")));
+        Assert.Equal("content", File.ReadAllText(Path.Combine(directory.Path, "dir", "a_b.txt")));
+        Assert.Equal("content", File.ReadAllText(Path.Combine(directory.Path, "link.txt")));
+        Assert.Equal("content", File.ReadAllText(Path.Combine(directory.Path, "symlink.txt")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractionOptions_Limits(bool async)
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(TarDirectory("dir"), TarFile("dir/a.txt", new string('a', 300_000)), TarSymbolicLink("link", "dir"), TarFile("b.txt", "content"));
+
+        await ExtractAsync(new ArchiveExtractionOptions { MaxEntryCount = 3 }, "count", succeeds: false);
+        Assert.False(File.Exists(Path.Combine(directory.Path, "count", "b.txt")));
+        Assert.True(File.Exists(Path.Combine(directory.Path, "count", "dir", "a.txt")));
+        await ExtractAsync(new ArchiveExtractionOptions { MaxEntryCount = 4 }, "count4", succeeds: true);
+
+        await ExtractAsync(new ArchiveExtractionOptions { MaxTotalSize = 299_999 }, "size", succeeds: false);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(directory.Path, "size", "dir")));
+        await ExtractAsync(new ArchiveExtractionOptions { MaxTotalSize = 300_006 }, "size6", succeeds: false);
+        Assert.False(File.Exists(Path.Combine(directory.Path, "size6", "b.txt")));
+        await ExtractAsync(new ArchiveExtractionOptions { MaxTotalSize = 300_007 }, "size7", succeeds: true);
+
+        async Task ExtractAsync(ArchiveExtractionOptions options, string name, bool succeeds)
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(data));
+            using var reader = ArchiveReader.Create(new MemoryStream(data));
+            var destination = Path.Combine(directory.Path, name);
+            var readerDestination = Path.Combine(directory.Path, name + "-reader");
+            if (async && succeeds)
+            {
+                await archive.ExtractToDirectoryAsync(destination, options, TestContext.Current.CancellationToken);
+                await reader.ExtractToDirectoryAsync(readerDestination, options, TestContext.Current.CancellationToken);
+            }
+            else if (async)
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => archive.ExtractToDirectoryAsync(destination, options, TestContext.Current.CancellationToken));
+                await Assert.ThrowsAsync<InvalidDataException>(() => reader.ExtractToDirectoryAsync(readerDestination, options, TestContext.Current.CancellationToken));
+            }
+            else if (succeeds)
+            {
+                archive.ExtractToDirectory(destination, options);
+                reader.ExtractToDirectory(readerDestination, options);
+            }
+            else
+            {
+                Assert.Throws<InvalidDataException>(() => archive.ExtractToDirectory(destination, options));
+                Assert.Throws<InvalidDataException>(() => reader.ExtractToDirectory(readerDestination, options));
+            }
+
+            Assert.Equal(GetNames(destination), GetNames(readerDestination));
+        }
+
+        static string[] GetNames(string path) => [.. Directory.GetFileSystemEntries(path, "*", SearchOption.AllDirectories).Select(entry => Path.GetRelativePath(path, entry)).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public void ArchiveExtractor_ExtractFileFromSeveralThreads()
+    {
+        using var directory = new ExtractionDirectory();
+        var entries = Enumerable.Range(0, 200).Select(i => TarFile($"dir{i % 7}/sub/{i}.txt", new string((char)('a' + (i % 26)), i * 1000))).ToArray();
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(entries)));
+        var totalSize = archive.Entries.Sum(entry => entry.Length);
+        var selectorCalls = 0;
+        Extract("out", totalSize);
+        foreach (var entry in archive.Entries)
+        {
+            Assert.Equal(new string((char)('a' + (int.Parse(Path.GetFileNameWithoutExtension(entry.Name), System.Globalization.CultureInfo.InvariantCulture) % 26)), (int)entry.Length), File.ReadAllText(Path.Combine(directory.Path, "out", entry.FullName)));
+        }
+
+        Assert.Equal(200, selectorCalls);
+        Assert.Throws<AggregateException>(() => Extract("limited", totalSize - 1));
+        var files = Directory.GetFiles(Path.Combine(directory.Path, "limited"), "*", SearchOption.AllDirectories);
+        Assert.DoesNotContain(files, file => file.EndsWith(".tmp", StringComparison.Ordinal));
+        Assert.True(files.Sum(file => new FileInfo(file).Length) < totalSize);
+
+        void Extract(string name, long maxTotalSize)
+        {
+            var options = new ArchiveExtractionOptions
+            {
+                MaxTotalSize = maxTotalSize,
+                MaxEntryCount = 200,
+                EntryPathSelector = entry =>
+                {
+                    selectorCalls++;
+                    return entry.FullName;
+                },
+            };
+            var extractor = new Internals.ArchiveExtractor(Path.Combine(directory.Path, name), options, ArchiveFormat.SevenZip);
+            var contents = archive.Entries.Select(entry => (Entry: entry, Content: new string((char)('a' + (int.Parse(Path.GetFileNameWithoutExtension(entry.Name), System.Globalization.CultureInfo.InvariantCulture) % 26)), (int)entry.Length))).ToArray();
+            Parallel.ForEach(contents, item => extractor.ExtractFile(item.Entry, () => new MemoryStream(Encoding.UTF8.GetBytes(item.Content)), TestContext.Current.CancellationToken));
+            extractor.Complete();
+        }
+    }
+
+    [Fact]
+    public void ExtractionOptions_Validation()
+    {
+        var options = new ArchiveExtractionOptions();
+        Assert.False(options.OverwriteFiles);
+        Assert.Equal(int.MaxValue, options.MaxEntryCount);
+        Assert.Equal(long.MaxValue, options.MaxTotalSize);
+        Assert.Equal(1, options.MaxDegreeOfParallelism);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxEntryCount = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxTotalSize = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
+    }
+
+    [Fact]
+    public void ExtractionOptions_EntryPathSelector()
+    {
+        using var directory = new ExtractionDirectory();
+        var data = CreateTar(TarDirectory("root"), TarFile("root/a.txt", "a"), TarFile("root/b.log", "b"), TarHardLink("root/c.txt", "root/a.txt"), TarFile("../evil.txt", "evil"));
+        using var archive = ArchiveFile.Open(new MemoryStream(data));
+        var options = new ArchiveExtractionOptions
+        {
+            // The skipped entry is not counted. The path of an entry whose name leaves the directory can be replaced.
+            MaxEntryCount = 4,
+            EntryPathSelector = entry => entry.FullName switch
+            {
+                "../evil.txt" => "safe.txt",
+                var name when name.EndsWith(".log", StringComparison.Ordinal) => null,
+                var name => name["root".Length..].TrimStart('/'),
+            },
+        };
+
+        archive.ExtractToDirectory(directory.Path, options);
+
+        Assert.Equal(["a.txt", "c.txt", "safe.txt"], Directory.GetFileSystemEntries(directory.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        File.WriteAllText(Path.Combine(directory.Path, "a.txt"), "changed");
+        Assert.Equal("changed", File.ReadAllText(Path.Combine(directory.Path, "c.txt")));
+    }
+
+    [Theory]
+    [InlineData("../evil.txt")]
+    [InlineData("/evil.txt")]
+    [InlineData("link/evil.txt")]
+    [InlineData("a\0b")]
+    public void ExtractionOptions_EntryPathSelector_RejectsPathsOutsideOfTheDirectory(string path)
+    {
+        using var directory = new ExtractionDirectory();
+        var destination = Path.Combine(directory.Path, "out");
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarSymbolicLink("link", "."), TarFile("file.txt", "content"))));
+        var options = new ArchiveExtractionOptions { EntryPathSelector = entry => entry.LinkTarget is null ? path : entry.FullName };
+
+        Assert.Throws<IOException>(() => archive.ExtractToDirectory(destination, options));
+
+        Assert.Equal([Path.Combine(destination, "link")], Directory.GetFileSystemEntries(destination));
+        Assert.Equal([destination], Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact]
+    public void ExtractionOptions_EntryPathSelector_TheTargetOfAHardLinkIsSkipped()
+    {
+        using var directory = new ExtractionDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "file.txt"), "existing");
+        using var archive = ArchiveFile.Open(new MemoryStream(CreateTar(TarFile("file.txt", "content"), TarHardLink("link.txt", "file.txt"))));
+        var options = new ArchiveExtractionOptions { EntryPathSelector = entry => entry.HardLinkTarget is null ? null : entry.FullName };
+
+        Assert.Throws<IOException>(() => archive.ExtractToDirectory(directory.Path, options));
+        Assert.HasCount(1, Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact]
+    public async Task ExtractionOptions_StaticMethods()
+    {
+        using var directory = new ExtractionDirectory();
+        string[] archives = ["Archive/sample.tar.gz", "Zip/deflate.zip", "SevenZip/lzma2.7z", "Rar/libarchive-rar5-compressed.rar"];
+        foreach (var name in archives)
+        {
+            var path = GetPath(name);
+            var options = new ArchiveExtractionOptions { MaxEntryCount = 0 };
+            Assert.Throws<InvalidDataException>(() => ArchiveFile.ExtractToDirectory(path, directory.Path, options));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveFile.ExtractToDirectoryAsync(path, directory.Path, options, cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        var none = new ArchiveExtractionOptions { EntryPathSelector = _ => null };
+        ZipFile.ExtractToDirectory(GetPath(archives[1]), directory.Path, none);
+        await ZipFile.ExtractToDirectoryAsync(GetPath(archives[1]), directory.Path, none, cancellationToken: TestContext.Current.CancellationToken);
+        SevenZipFile.ExtractToDirectory(GetPath(archives[2]), directory.Path, none);
+        await SevenZipFile.ExtractToDirectoryAsync(GetPath(archives[2]), directory.Path, none, cancellationToken: TestContext.Current.CancellationToken);
+        RarFile.ExtractToDirectory(GetPath(archives[3]), directory.Path, none);
+        await RarFile.ExtractToDirectoryAsync(GetPath(archives[3]), directory.Path, none, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact]
+    public void ExtractToFile_WritesToTheTargetOfALink()
+    {
+        using var directory = new ExtractionDirectory();
+        var target = Path.Combine(directory.Path, "target.txt");
+        var link = Path.Combine(directory.Path, "link.txt");
+        File.CreateSymbolicLink(link, "target.txt");
+        using var archive = ArchiveFile.Open(GetPath("Archive/sample.tar"));
+        var entry = archive.GetEntry("hello.txt")!;
+
+        Assert.Throws<IOException>(() => entry.ExtractToFile(link));
+        entry.ExtractToFile(link, overwrite: true);
+        Assert.Equal("Hello, archive!\n", File.ReadAllText(target));
+        entry.ExtractToFile(link, overwrite: true);
+
+        Assert.Equal("target.txt", new FileInfo(link).LinkTarget);
+        Assert.HasCount(2, Directory.GetFileSystemEntries(directory.Path));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task ExtractToFile_Device()
+    {
+        var mode = File.GetUnixFileMode("/dev/null");
+        using var archive = ArchiveFile.Open(GetPath("Archive/sample.tar"));
+        var entry = archive.GetEntry("hello.txt")!;
+
+        entry.ExtractToFile("/dev/null", overwrite: true);
+        await entry.ExtractToFileAsync("/dev/null", overwrite: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(mode, File.GetUnixFileMode("/dev/null"));
+        Assert.Equal(0, new FileInfo("/dev/null").Length);
+    }
+
+    [Fact]
+    public void Documentation_ExtractionOptions()
+    {
+        using var directory = new ExtractionDirectory();
+        var path = GetPath("Archive/sample.tar.gz");
+        var destination = directory.Path;
+
+        #region ArchiveExtractionOptions_Limits
+        var options = new ArchiveExtractionOptions
+        {
+            OverwriteFiles = true,
+
+            // An archive that has more entries, or more content, throws an InvalidDataException
+            MaxEntryCount = 10_000,
+            MaxTotalSize = 1024 * 1024 * 1024,
+
+            // Extracts the text files only
+            EntryPathSelector = entry => entry.FullName.EndsWith(".txt", StringComparison.Ordinal) ? entry.FullName : null,
+        };
+
+        ArchiveFile.ExtractToDirectory(path, destination, options);
+        #endregion
+
+        Assert.True(File.Exists(Path.Combine(destination, "hello.txt")));
+        Assert.Null(new FileInfo(Path.Combine(destination, "link-to-hello")).LinkTarget);
+    }
+
+    private static byte[] CreateTar(params System.Formats.Tar.TarEntry[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(stream, leaveOpen: true))
+        {
+            foreach (var entry in entries)
+            {
+                writer.WriteEntry(entry);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    private static System.Formats.Tar.UstarTarEntry TarFile(string name, string content, string mode = "rw-r--r--")
+    {
+        return new(System.Formats.Tar.TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(content)), Mode = ParseMode(mode) };
+    }
+
+    private static System.Formats.Tar.UstarTarEntry TarDirectory(string name, string mode = "rwxr-xr-x", DateTimeOffset? time = null)
+    {
+        return new(System.Formats.Tar.TarEntryType.Directory, name) { Mode = ParseMode(mode), ModificationTime = time ?? DateTimeOffset.UnixEpoch };
+    }
+
+    private static System.Formats.Tar.UstarTarEntry TarSymbolicLink(string name, string target) => new(System.Formats.Tar.TarEntryType.SymbolicLink, name) { LinkName = target };
+
+    private static System.Formats.Tar.UstarTarEntry TarHardLink(string name, string target) => new(System.Formats.Tar.TarEntryType.HardLink, name) { LinkName = target };
+
+    /// <summary>Replaces the target of the link that ends a tar archive by one that <see cref="System.Formats.Tar.TarWriter"/> may not accept.</summary>
+    private static void SetTargetOfLastLink(byte[] tar, string target)
+    {
+        // The two empty blocks of the end of the archive follow the header
+        var header = tar.AsSpan(tar.Length - (3 * 512), 512);
+        var linkName = header.Slice(157, 100);
+        linkName.Clear();
+        Encoding.UTF8.GetBytes(target, linkName);
+        var checksum = header.Slice(148, 8);
+        checksum.Fill((byte)' ');
+        var sum = 0;
+        foreach (var value in header)
+        {
+            sum += value;
+        }
+
+        Encoding.UTF8.GetBytes(Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ", checksum);
+    }
+
+    private static UnixFileMode ParseMode(string mode)
+    {
+        var result = 0;
+        foreach (var c in mode)
+        {
+            result = (result << 1) | (c is '-' ? 0 : 1);
+        }
+
+        return (UnixFileMode)result;
+    }
+
+    private static string FormatMode(UnixFileMode mode)
+    {
+        return string.Create(9, (int)mode, static (span, mode) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (mode & (0x100 >> i)) is 0 ? '-' : "rwx"[i % 3];
+            }
+        });
+    }
+
+    /// <summary>Creates a zip archive whose only entry, <c>file.bin</c>, does not have the content that its CRC-32 tells.</summary>
+    private static byte[] CreateCorruptedZip(int length)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, new ZipCompressionOptions { CompressionMethod = ZipCompressionMethod.Stored }))
+        {
+            using var content = archive.CreateEntry("file.bin").Open();
+            content.Write(Enumerable.Repeat((byte)'a', length).ToArray());
+        }
+
+        // A byte at the end of the content
+        var data = stream.ToArray();
+        data[data.AsSpan().LastIndexOf("aaaaaaaaaa"u8) + 5]++;
+        return data;
+    }
+
+    /// <summary>A directory whose content can be deleted whatever its permissions are.</summary>
+    private sealed class ExtractionDirectory : IDisposable
+    {
+        public ExtractionDirectory()
+        {
+            // The temporary directory of macOS is under a link, /var
+            var path = Directory.CreateTempSubdirectory().FullName;
+            Path = OperatingSystem.IsMacOS() && path.StartsWith("/var/", StringComparison.Ordinal) ? "/private" + path : path;
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                MakeWritable(new DirectoryInfo(Path));
+            }
+
+            Directory.Delete(Path, recursive: true);
+        }
+
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        private static void MakeWritable(DirectoryInfo directory)
+        {
+            directory.UnixFileMode |= UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            foreach (var child in directory.EnumerateDirectories())
+            {
+                if (child.LinkTarget is null)
+                {
+                    MakeWritable(child);
+                }
+            }
+        }
+    }
+
+    /// <summary>A stream that calls a method once, when it is read past a position.</summary>
+    private sealed class CallbackStream(byte[] data, long position, Action callback) : MemoryStream(data)
+    {
+        private Action? _callback = callback;
+
+        public override bool CanSeek => false;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var result = base.Read(buffer, offset, Math.Min(count, 4096));
+            if (Position > position && _callback is { } callback)
+            {
+                _callback = null;
+                callback();
+            }
+
+            return result;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var array = new byte[Math.Min(buffer.Length, 4096)];
+            var result = Read(array, 0, array.Length);
+            array.AsSpan(0, result).CopyTo(buffer);
+            return result;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(Read(buffer.Span));
+        }
+    }
+
+    [Fact]
     public void MaxMemoryUsage_AppliesToTheDecompressionOfTheTarArchive()
     {
-        // xz -6 uses an 8 MiB dictionary
-        var options = new ArchiveReaderOptions { MaxMemoryUsage = 1024 * 1024 };
+        // xz -6 uses an 8 MiB dictionary, and the block declares the size of its data, which is smaller
+        var options = new ArchiveReaderOptions { MaxMemoryUsage = 4096 };
         Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath("Archive/sample.tar.xz"), options));
         Assert.Throws<InvalidDataException>(() =>
         {
@@ -698,6 +2081,71 @@ public sealed class ArchiveFileTests
 
         using var archive = ArchiveFile.Open(GetPath("Archive/sample.tar.xz"), new ArchiveReaderOptions { MaxMemoryUsage = 16 * 1024 * 1024 });
         Assert.HasCount(6, archive.Entries);
+    }
+
+    [Theory]
+    [InlineData("Archive/sample.tar", 6)]
+    [InlineData("Archive/sample.tar.gz", 6)]
+    [InlineData("Zip/deflate.zip", 0)]
+    [InlineData("Rar/libarchive-rar5-compressed.rar", 0)]
+    public async Task MaxEntryCount_Reader(string name, int entryCount)
+    {
+        if (entryCount is 0)
+        {
+            using var archive = ArchiveFile.Open(GetPath(name));
+            entryCount = archive.Entries.Count;
+        }
+
+        using (var reader = ArchiveReader.Create(GetPath(name), new ArchiveReaderOptions { MaxEntryCount = entryCount }))
+        {
+            for (var i = 0; i < entryCount; i++)
+            {
+                Assert.True(reader.MoveToNextEntry());
+            }
+
+            Assert.False(reader.MoveToNextEntry());
+        }
+
+        var options = new ArchiveReaderOptions { MaxEntryCount = entryCount - 1 };
+        using var limitedReader = ArchiveReader.Create(GetPath(name), options);
+        await using var asyncReader = await ArchiveReader.CreateAsync(GetPath(name), options, TestContext.Current.CancellationToken);
+        for (var i = 0; i < entryCount - 1; i++)
+        {
+            Assert.True(limitedReader.MoveToNextEntry());
+            Assert.True(await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+        }
+
+        // The entry that exceeds the limit is not available, and the next calls throw too
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Throws<InvalidDataException>(() => limitedReader.MoveToNextEntry());
+            Assert.Null(limitedReader.Entry);
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+            Assert.Null(asyncReader.Entry);
+        }
+    }
+
+    [Theory]
+    [InlineData("Archive/sample.tar")]
+    [InlineData("Archive/sample.tar.gz")]
+    public void MaxEntryCount_Open_Tar(string name)
+    {
+        using var archive = ArchiveFile.Open(GetPath(name), new ArchiveReaderOptions { MaxEntryCount = 6 });
+        Assert.HasCount(6, archive.Entries);
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath(name), new ArchiveReaderOptions { MaxEntryCount = 5 }));
+    }
+
+    [Fact]
+    public void MaxTemporaryFileSize_LimitsTheDecompressionOfTheTarArchive()
+    {
+        var length = new FileInfo(GetPath("Archive/sample.tar")).Length;
+        using var archive = ArchiveFile.Open(GetPath("Archive/sample.tar.gz"), new ArchiveReaderOptions { MaxTemporaryFileSize = length });
+        Assert.HasCount(6, archive.Entries);
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(GetPath("Archive/sample.tar.gz"), new ArchiveReaderOptions { MaxTemporaryFileSize = length - 1 }));
+
+        // No temporary file
+        using var tar = ArchiveFile.Open(GetPath("Archive/sample.tar"), new ArchiveReaderOptions { MaxTemporaryFileSize = 0 });
+        Assert.HasCount(6, tar.Entries);
     }
 
     [Fact]
@@ -793,6 +2241,32 @@ public sealed class ArchiveFileTests
         Assert.HasCount(2, contents);
     }
 
+    [Fact]
+    public async Task Documentation_Async()
+    {
+        var names = new List<string>();
+        await using var stream = ZipTestData.CreateAsyncOnlyStream(await File.ReadAllBytesAsync(GetPath("Archive/sample.tar.gz"), TestContext.Current.CancellationToken), 4096);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        #region ArchiveReader_Async
+        // The stream may refuse synchronous reads, as the body of an ASP.NET Core request does
+        await using var reader = await ArchiveReader.CreateAsync(stream, cancellationToken: cancellationToken);
+        while (await reader.MoveToNextEntryAsync(cancellationToken))
+        {
+            var entry = reader.Entry!;
+            if (entry.IsDirectory)
+                continue;
+
+            await using var content = await entry.OpenAsync(cancellationToken);
+            using var copy = new MemoryStream();
+            await content.CopyToAsync(copy, cancellationToken);
+            names.Add(entry.FullName);
+        }
+        #endregion
+
+        Assert.Equal(["hello.txt", "docs/lines.txt", "docs/sub/nested.txt", "link-to-hello"], names);
+    }
+
     private static void AssertSample(IReadOnlyList<ArchiveEntry> entries, bool readTwice)
     {
         AssertSampleEntries(entries);
@@ -827,6 +2301,37 @@ public sealed class ArchiveFileTests
     }
 
     private static string Hash(ArchiveEntry entry) => Convert.ToHexString(SHA256.HashData(Read(entry)));
+
+    private static byte[] CompressGZip(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            gzip.Write(data);
+        }
+
+        return output.ToArray();
+    }
+
+    /// <summary>Sets the size field of the first header of a tar archive, and updates its checksum.</summary>
+    private static void SetTarSize(byte[] data, ReadOnlySpan<byte> size)
+    {
+        size.CopyTo(data.AsSpan(124));
+        UpdateTarChecksum(data);
+    }
+
+    /// <summary>Updates the checksum of the first header of a tar archive.</summary>
+    private static void UpdateTarChecksum(byte[] data)
+    {
+        "        "u8.CopyTo(data.AsSpan(148));
+        var checksum = 0;
+        foreach (var value in data.AsSpan(0, 512))
+        {
+            checksum += value;
+        }
+
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(data, 148);
+    }
 
     private static byte[] ReadAll(Stream stream)
     {

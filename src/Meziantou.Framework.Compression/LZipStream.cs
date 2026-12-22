@@ -18,6 +18,10 @@ namespace Meziantou.Framework.Compression;
 /// end a block in the middle of the data: <see cref="Flush"/> writes the compressed data available so far, and the data
 /// can be decompressed once the stream is disposed.
 /// </para>
+/// <para>
+/// When a write to the base stream fails or is canceled, the compressed data is incomplete: the next writes throw an
+/// <see cref="IOException"/>, and disposing the stream does not write the end of the data.
+/// </para>
 /// </remarks>
 public sealed class LZipStream : Stream
 {
@@ -29,13 +33,13 @@ public sealed class LZipStream : Stream
     /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the stream is disposed.</param>
     public LZipStream(Stream stream, CompressionMode mode, bool leaveOpen = false)
     {
-        _core = CodecStreamCore.Create(stream, mode, leaveOpen, input => new LZipReader(input, leaveOpen: true), output => CreateWriter(output, new LZipCompressionOptions()));
+        _core = CodecStreamCore.Create(stream, mode, leaveOpen, input => new LZipReader(input, new LZipDecompressionOptions().MaxMemoryUsage), output => CreateWriter(output, new LZipCompressionOptions()));
     }
 
     /// <summary>Initializes a decompression stream whose decoder allocates at most <paramref name="maxMemoryUsage"/> bytes for its window (the archive readers).</summary>
     internal LZipStream(Stream stream, bool leaveOpen, long maxMemoryUsage)
     {
-        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => new LZipReader(input, leaveOpen: true, maxMemoryUsage));
+        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => new LZipReader(input, maxMemoryUsage));
     }
 
     /// <summary>Initializes a new instance of the <see cref="LZipStream"/> class that compresses at a compression level.</summary>
@@ -56,6 +60,16 @@ public sealed class LZipStream : Stream
     {
         ArgumentNullException.ThrowIfNull(options);
         _core = CodecStreamCore.CreateCompressor(stream, leaveOpen, output => CreateWriter(output, options));
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LZipStream"/> class that decompresses with options.</summary>
+    /// <param name="stream">The stream to read the compressed data from.</param>
+    /// <param name="options">The options of the decompression.</param>
+    /// <param name="leaveOpen"><see langword="true"/> to leave <paramref name="stream"/> open when the stream is disposed.</param>
+    public LZipStream(Stream stream, LZipDecompressionOptions options, bool leaveOpen = false)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _core = CodecStreamCore.CreateDecompressor(stream, leaveOpen, input => new LZipReader(input, options.MaxMemoryUsage));
     }
 
     /// <summary>Gets the stream that contains the compressed data.</summary>

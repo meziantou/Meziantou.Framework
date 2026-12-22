@@ -85,6 +85,7 @@ namespace Meziantou.Framework.Yaml
 
     public class SemanticErrorException : Meziantou.Framework.Yaml.YamlException
     {
+        public SemanticErrorException() { }
         public SemanticErrorException(string message) { }
         public SemanticErrorException(string message, System.Exception inner) { }
         public SemanticErrorException(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message) { }
@@ -93,6 +94,7 @@ namespace Meziantou.Framework.Yaml
 
     public class SyntaxErrorException : Meziantou.Framework.Yaml.YamlException
     {
+        public SyntaxErrorException() { }
         public SyntaxErrorException(string message) { }
         public SyntaxErrorException(string message, System.Exception inner) { }
         public SyntaxErrorException(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message) { }
@@ -101,6 +103,7 @@ namespace Meziantou.Framework.Yaml
 
     public class TagDirectiveCollection : System.Collections.ObjectModel.KeyedCollection<string, Meziantou.Framework.Yaml.Tokens.TagDirective>
     {
+        public TagDirectiveCollection() { }
         public TagDirectiveCollection(System.Collections.Generic.IEnumerable<Meziantou.Framework.Yaml.Tokens.TagDirective> tagDirectives) { }
         protected override void ClearItems() { }
         public new bool Contains(Meziantou.Framework.Yaml.Tokens.TagDirective directive) => throw null;
@@ -260,6 +263,7 @@ namespace Meziantou.Framework.Yaml
         public int DocumentCount { get => throw null; }
         public Meziantou.Framework.Yaml.YamlElement Root { get => throw null; }
         public System.ReadOnlyMemory<byte> Utf8Text { get => throw null; }
+        internal YamlDocument() { }
         public void Dispose() { }
         public Meziantou.Framework.Yaml.YamlElement GetDocumentRoot(int index) => throw null;
         public static Meziantou.Framework.Yaml.YamlDocument Parse(System.IO.Stream utf8Yaml, Meziantou.Framework.Yaml.Utf8YamlReaderOptions options = default) => throw null;
@@ -319,7 +323,7 @@ namespace Meziantou.Framework.Yaml
             readonly object System.Collections.IEnumerator.Current { get => throw null; }
             public readonly void Dispose() { }
             public readonly Meziantou.Framework.Yaml.YamlElement.MappingEnumerator GetEnumerator() => throw null;
-            System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.YamlElement, Meziantou.Framework.Yaml.YamlElement>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.YamlElement,Meziantou.Framework.Yaml.YamlElement>>.GetEnumerator() => throw null;
+            System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.YamlElement, Meziantou.Framework.Yaml.YamlElement>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.YamlElement, Meziantou.Framework.Yaml.YamlElement>>.GetEnumerator() => throw null;
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
             public bool MoveNext() => throw null;
             public void Reset() { }
@@ -350,6 +354,7 @@ namespace Meziantou.Framework.Yaml
         public Meziantou.Framework.Yaml.Mark End { get => throw null; }
         public string? SourceName { get => throw null; }
         public Meziantou.Framework.Yaml.Mark Start { get => throw null; }
+        public YamlException() { }
         public YamlException(string message) { }
         public YamlException(string message, System.Exception inner) { }
         public YamlException(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end, string message) { }
@@ -762,6 +767,7 @@ namespace Meziantou.Framework.Yaml.Nodes
     {
         public abstract bool IsImplicit { get; set; }
         public abstract Meziantou.Framework.Yaml.YamlStyle Style { get; set; }
+        internal YamlContainer() { }
     }
 
     public class YamlMapping : Meziantou.Framework.Yaml.Nodes.YamlContainer, System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>, System.Collections.Generic.IDictionary<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>, System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>, System.Collections.IEnumerable
@@ -780,12 +786,12 @@ namespace Meziantou.Framework.Yaml.Nodes
         public override string? Tag { get => throw null; set { } }
         public System.Collections.Generic.ICollection<Meziantou.Framework.Yaml.Nodes.YamlNode?> Values { get => throw null; }
         public void Add(Meziantou.Framework.Yaml.Nodes.YamlNode key, Meziantou.Framework.Yaml.Nodes.YamlNode? value) { }
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode,Meziantou.Framework.Yaml.Nodes.YamlNode>>.Add(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>.Add(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) { }
         public void Clear() { }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode,Meziantou.Framework.Yaml.Nodes.YamlNode>>.Contains(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>.Contains(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) => throw null;
         public bool ContainsKey(Meziantou.Framework.Yaml.Nodes.YamlNode key) => throw null;
         public bool ContainsKey(string key) => throw null;
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode,Meziantou.Framework.Yaml.Nodes.YamlNode>>.CopyTo(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>[] array, int arrayIndex) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>.CopyTo(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>[] array, int arrayIndex) { }
         public override Meziantou.Framework.Yaml.Nodes.YamlNode DeepClone() => throw null;
         public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -794,7 +800,7 @@ namespace Meziantou.Framework.Yaml.Nodes
         public static Meziantou.Framework.Yaml.Nodes.YamlMapping Load(Meziantou.Framework.Yaml.EventReader eventReader) => throw null;
         public bool Remove(Meziantou.Framework.Yaml.Nodes.YamlNode key) => throw null;
         public bool Remove(string key) => throw null;
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode,Meziantou.Framework.Yaml.Nodes.YamlNode>>.Remove(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?>>.Remove(System.Collections.Generic.KeyValuePair<Meziantou.Framework.Yaml.Nodes.YamlNode, Meziantou.Framework.Yaml.Nodes.YamlNode?> item) => throw null;
         public void RemoveAt(int index) { }
         public bool TryGetValue(Meziantou.Framework.Yaml.Nodes.YamlNode key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Meziantou.Framework.Yaml.Nodes.YamlNode value) => throw null;
         public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Meziantou.Framework.Yaml.Nodes.YamlNode value) => throw null;
@@ -805,6 +811,7 @@ namespace Meziantou.Framework.Yaml.Nodes
         public abstract string? Anchor { get; set; }
         public abstract bool IsCanonical { get; }
         public abstract string? Tag { get; set; }
+        internal YamlNode() { }
         public abstract Meziantou.Framework.Yaml.Nodes.YamlNode DeepClone();
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Yaml.Events.ParsingEvent> EnumerateEvents() => throw null;
         public static Meziantou.Framework.Yaml.Nodes.YamlNode FromObject(object value, Meziantou.Framework.Yaml.YamlSerializerOptions? options = null, System.Type? expectedType = null) => throw null;
@@ -819,6 +826,7 @@ namespace Meziantou.Framework.Yaml.Nodes
     {
         public Meziantou.Framework.Yaml.Events.ParsingEvent Current { get => throw null; }
         object System.Collections.IEnumerator.Current { get => throw null; }
+        internal YamlNodeEventEnumerator() { }
         public void Dispose() { }
         public System.Collections.Generic.IEnumerator<Meziantou.Framework.Yaml.Events.ParsingEvent> GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
@@ -1020,15 +1028,16 @@ namespace Meziantou.Framework.Yaml.Serialization
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class YamlBlockSequenceItemStyleAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlSequenceItemStyle MappingStyle { get => throw null; set { } }
         public Meziantou.Framework.Yaml.YamlSequenceItemStyle SequenceStyle { get => throw null; set { } }
+        public YamlBlockSequenceItemStyleAttribute() { }
         public YamlBlockSequenceItemStyleAttribute(Meziantou.Framework.Yaml.YamlSequenceItemStyle mappingStyle) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Constructor, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Constructor /* 32 */, AllowMultiple = false)]
     public sealed class YamlConstructorAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
     }
@@ -1042,12 +1051,12 @@ namespace Meziantou.Framework.Yaml.Serialization
         public abstract void Write(Meziantou.Framework.Yaml.Serialization.YamlWriter writer, object? value);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface /* 1436 */, AllowMultiple = false)]
     public sealed class YamlConverterAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
-        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
+        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)]
         public System.Type ConverterType { get => throw null; }
-        public YamlConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] System.Type converterType) { }
+        public YamlConverterAttribute([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor /* 1 */)] System.Type converterType) { }
     }
 
     public abstract class YamlConverterFactory : Meziantou.Framework.Yaml.Serialization.YamlConverter
@@ -1066,7 +1075,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public sealed override void Write(Meziantou.Framework.Yaml.Serialization.YamlWriter writer, object? value) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = true)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface /* 1028 */, AllowMultiple = true)]
     public sealed class YamlDerivedTypeAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public System.Type DerivedType { get => throw null; }
@@ -1077,7 +1086,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public YamlDerivedTypeAttribute(System.Type derivedType, string discriminator) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true, Inherited = false)]
     public sealed class YamlDerivedTypeMappingAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public System.Type BaseType { get => throw null; }
@@ -1096,25 +1105,25 @@ namespace Meziantou.Framework.Yaml.Serialization
         public override string ToString() => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Field /* 256 */, AllowMultiple = false)]
     public sealed class YamlEnumMemberNameAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public string Name { get => throw null; }
         public YamlEnumMemberNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */)]
     public sealed class YamlExtensionDataAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface /* 1420 */, AllowMultiple = false)]
     public sealed class YamlIgnoreAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlIgnoreCondition Condition { get => throw null; set { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */)]
     public sealed class YamlIncludeAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
     }
@@ -1126,28 +1135,28 @@ namespace Meziantou.Framework.Yaml.Serialization
         public YamlLocation(Meziantou.Framework.Yaml.Mark start, Meziantou.Framework.Yaml.Mark end) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface /* 1420 */, AllowMultiple = false)]
     public sealed class YamlNamingPolicyAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlKnownNamingPolicy NamingPolicy { get => throw null; }
         public YamlNamingPolicyAttribute(Meziantou.Framework.Yaml.YamlKnownNamingPolicy namingPolicy) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field /* 396 */, AllowMultiple = false)]
     public sealed class YamlNumberHandlingAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlNumberHandling Handling { get => throw null; }
         public YamlNumberHandlingAttribute(Meziantou.Framework.Yaml.YamlNumberHandling handling) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field /* 396 */, AllowMultiple = false)]
     public sealed class YamlObjectCreationHandlingAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlObjectCreationHandling Handling { get => throw null; }
         public YamlObjectCreationHandlingAttribute(Meziantou.Framework.Yaml.YamlObjectCreationHandling handling) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Interface /* 1028 */)]
     public sealed class YamlPolymorphicAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle DiscriminatorStyle { get => throw null; set { } }
@@ -1156,14 +1165,14 @@ namespace Meziantou.Framework.Yaml.Serialization
         public Meziantou.Framework.Yaml.YamlUnknownDerivedTypeHandling UnknownDerivedTypeHandling { get => throw null; set { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */)]
     public sealed class YamlPropertyNameAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public string Name { get => throw null; }
         public YamlPropertyNameAttribute(string name) { }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */)]
     public sealed class YamlPropertyOrderAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public int Order { get => throw null; }
@@ -1183,6 +1192,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public Meziantou.Framework.Yaml.Mark Start { get => throw null; }
         public string? Tag { get => throw null; }
         public Meziantou.Framework.Yaml.Serialization.YamlTokenType TokenType { get => throw null; }
+        internal YamlReader() : base(default(Meziantou.Framework.Yaml.YamlSerializerOptions)) { }
         public Meziantou.Framework.Yaml.Serialization.YamlReader BufferCurrentNodeAndRemoveDiscriminator(string? discriminatorPropertyName, bool removeTag, out string? discriminatorValue) => throw null;
         public static string BufferCurrentNodeToString(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static string BufferCurrentNodeToStringAndFindDiscriminator(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string discriminatorPropertyName, out string? discriminatorValue) => throw null;
@@ -1215,7 +1225,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public bool TryGetCustomConverter(System.Type typeToConvert, out Meziantou.Framework.Yaml.Serialization.YamlConverter? converter) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */)]
     public sealed class YamlRequiredAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
     }
@@ -1253,7 +1263,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static bool TryParseUInt64(System.ReadOnlySpan<char> value, out ulong result) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = true, Inherited = false)]
     public sealed class YamlSerializableAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public System.Type Type { get => throw null; }
@@ -1264,12 +1274,13 @@ namespace Meziantou.Framework.Yaml.Serialization
     public abstract class YamlSerializerContext : Meziantou.Framework.Yaml.IYamlTypeInfoResolver
     {
         public Meziantou.Framework.Yaml.YamlSerializerOptions Options { get => throw null; }
+        protected YamlSerializerContext() { }
         protected YamlSerializerContext(Meziantou.Framework.Yaml.YamlSerializerOptions options) { }
         public Meziantou.Framework.Yaml.YamlSerializerOptions CreateOptions(System.Func<Meziantou.Framework.Yaml.YamlSerializerOptions, Meziantou.Framework.Yaml.YamlSerializerOptions> configure) => throw null;
         public abstract Meziantou.Framework.Yaml.YamlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Yaml.YamlSerializerOptions options);
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class /* 4 */, AllowMultiple = false, Inherited = false)]
     public sealed class YamlSourceGenerationOptionsAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlSequenceItemStyle BlockSequenceMappingStyle { get => throw null; set { } }
@@ -1305,7 +1316,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public bool WriteIndented { get => throw null; set { } }
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field /* 384 */, AllowMultiple = false)]
     public sealed class YamlStringStyleAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.ScalarStyle Style { get => throw null; }
@@ -1343,6 +1354,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierKind Kind { get => throw null; }
         public string? TypeDiscriminatorPropertyName { get => throw null; }
         public System.Collections.ObjectModel.ReadOnlyCollection<Meziantou.Framework.Yaml.Serialization.YamlUnionCaseInfo> UnionCases { get => throw null; }
+        internal YamlTypeClassifierContext() { }
         public static Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext CreateForPolymorphicType(System.Type declaringType, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Yaml.YamlDerivedType> derivedTypes, string? typeDiscriminatorPropertyName) => throw null;
         public static Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext CreateForUnion(System.Type declaringType, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Yaml.Serialization.YamlUnionCaseInfo> unionCases) => throw null;
     }
@@ -1393,7 +1405,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public override Meziantou.Framework.Yaml.Serialization.YamlTypeClassifier CreateYamlClassifier(Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext context, Meziantou.Framework.Yaml.YamlSerializerOptions options) => throw null;
     }
 
-    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, AllowMultiple = false)]
+    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct /* 12 */, AllowMultiple = false)]
     public sealed class YamlUnmappedMemberHandlingAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
         public Meziantou.Framework.Yaml.YamlUnmappedMemberHandling Handling { get => throw null; }
@@ -1546,6 +1558,7 @@ namespace Meziantou.Framework.Yaml.Syntax
         public Meziantou.Framework.Yaml.Syntax.YamlSyntaxNode Root { get => throw null; }
         public string Text { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Yaml.Syntax.YamlSyntaxToken> Tokens { get => throw null; }
+        internal YamlSyntaxTree() { }
         public static Meziantou.Framework.Yaml.Syntax.YamlSyntaxTree Parse(string yaml, Meziantou.Framework.Yaml.Syntax.YamlSyntaxOptions? options = null) => throw null;
         public string ToFullString() => throw null;
         public void WriteTo(System.IO.TextWriter writer) { }

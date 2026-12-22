@@ -8,7 +8,7 @@ internal sealed partial class LayoutApplier
 {
     private bool ApplyContext(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        var glyph = _buffer.Info[index].Glyph;
+        var glyph = _buffer.Glyphs[index].Glyph;
         switch (FontBinary.UInt16(data, subtable))
         {
             case 1:
@@ -73,8 +73,14 @@ internal sealed partial class LayoutApplier
         var count = FontBinary.UInt16(data, ruleSet);
         for (var i = 0; i < count; i++)
         {
+            _buffer.ChargeComparisons(1);
+
             // A rule: the number of glyphs, the number of lookups, the glyphs after the first one, the lookups.
-            var rule = ruleSet + FontBinary.UInt16(data, ruleSet + 2 + (i * 2));
+            var ruleOffset = FontBinary.UInt16(data, ruleSet + 2 + (i * 2));
+            if (ruleOffset == 0)
+                continue;
+
+            var rule = ruleSet + ruleOffset;
             var glyphCount = FontBinary.UInt16(data, rule);
             if (glyphCount == 0)
                 continue;
@@ -88,7 +94,7 @@ internal sealed partial class LayoutApplier
 
     private bool ApplyChainedContext(ReadOnlySpan<byte> data, int subtable, ref int index)
     {
-        var glyph = _buffer.Info[index].Glyph;
+        var glyph = _buffer.Glyphs[index].Glyph;
         switch (FontBinary.UInt16(data, subtable))
         {
             case 1:
@@ -165,9 +171,15 @@ internal sealed partial class LayoutApplier
         var count = FontBinary.UInt16(data, ruleSet);
         for (var i = 0; i < count; i++)
         {
+            _buffer.ChargeComparisons(1);
+
             // A rule: the glyphs before (the nearest first), the glyphs of the sequence after its first one, the
             // glyphs after, then the lookups; each list starts with its length.
-            var rule = ruleSet + FontBinary.UInt16(data, ruleSet + 2 + (i * 2));
+            var ruleOffset = FontBinary.UInt16(data, ruleSet + 2 + (i * 2));
+            if (ruleOffset == 0)
+                continue;
+
+            var rule = ruleSet + ruleOffset;
             var backtrackCount = FontBinary.UInt16(data, rule);
             var input = rule + 2 + (backtrackCount * 2);
             var inputCount = FontBinary.UInt16(data, input);
@@ -240,7 +252,7 @@ internal sealed partial class LayoutApplier
         else
         {
             // The rule saw every glyph from its backtrack to its lookahead: shaping them apart could give other glyphs.
-            _buffer.MarkUnsafeToBreak(first, lookaheadLast + 1);
+            MarkUnsafeToBreak(first, lookaheadLast + 1);
         }
 
         // Each lookup applies at one glyph of the sequence, which is the sequence as the previous lookups left it: a
@@ -248,6 +260,7 @@ internal sealed partial class LayoutApplier
         var data = _data.Span;
         var count = inputCount;
         var end = last + 1;
+        _buffer.ChargeComparisons(lookupCount);
         for (var i = 0; i < lookupCount; i++)
         {
             var sequenceIndex = FontBinary.UInt16(data, lookups + (i * 4));
@@ -295,35 +308,61 @@ internal sealed partial class LayoutApplier
     }
 
     /// <summary>Matches values against the glyphs that follow a glyph, passing over the glyphs the lookup skips.</summary>
+    /// <remarks>The glyphs that are read are charged to the budget of the buffer: a lookup can have thousands of rules.</remarks>
     private bool MatchForward(int start, int count, LayoutMatchKind kind, int values, int valuesBase, bool isContext, Span<int> positions, out int last)
     {
         var data = _data.Span;
-        var info = _buffer.Info;
+        var info = _buffer.Glyphs;
+        var length = info.Length;
         var index = start;
+        var skipped = 0;
+        var passedOver = 0;
         last = start;
         for (var i = 0; i < count; i++)
         {
             var value = FontBinary.UInt16(data, values + (i * 2));
+            var from = index;
+            var checkpoint = from + PassedOverGlyphs.LongSearch;
+            bool isMatch;
             while (true)
             {
                 index++;
-                if (index >= info.Length)
-                    return false;
-
-                ref readonly var candidate = ref info[index];
-                if (IsSkipped(candidate))
-                    continue;
-
-                // A glyph the rule replaces is one the feature applies to; a glyph of another syllable is not seen
-                // by a feature that works inside a syllable.
-                if ((isContext || (candidate.Mask & _mask) != 0) && (_syllable < 0 || candidate.Syllable == _syllable)
-                    && Matches(data, kind, value, valuesBase, candidate.Glyph))
+                if (index >= length)
                 {
+                    isMatch = false;
                     break;
                 }
 
-                if (!IsTransparent(candidate, isContext))
-                    return false;
+                ref readonly var candidate = ref info[index];
+                if (IsSkipped(candidate))
+                {
+                    passedOver++;
+                }
+                else
+                {
+                    // A glyph the rule replaces is one the feature applies to; a glyph of another syllable is not seen
+                    // by a feature that works inside a syllable.
+                    isMatch = (isContext || (candidate.Mask & _mask) != 0) && (_syllable < 0 || candidate.Syllable == _syllable)
+                        && Matches(data, kind, value, valuesBase, candidate.Glyph);
+                    if (isMatch || !IsTransparent(candidate, isContext))
+                        break;
+                }
+
+                if (index >= checkpoint)
+                {
+                    skipped += SkipForward(GetSearch(value, valuesBase, kind, isContext), ref index, ref checkpoint);
+                }
+            }
+
+            if (index - from > PassedOverGlyphs.LongSearch)
+            {
+                RememberForward(GetSearch(value, valuesBase, kind, isContext), from, index);
+            }
+
+            if (!isMatch)
+            {
+                _buffer.ChargeComparisons(index - start - skipped - passedOver, passedOver);
+                return false;
             }
 
             if (!positions.IsEmpty)
@@ -332,41 +371,72 @@ internal sealed partial class LayoutApplier
             }
         }
 
+        _buffer.ChargeComparisons(index - start - skipped - passedOver, passedOver);
         last = index;
         return true;
     }
 
     /// <summary>Matches values against the glyphs that precede a glyph, the nearest first.</summary>
+    /// <remarks>The glyphs that are read are charged to the budget of the buffer, as those that follow a glyph are.</remarks>
     private bool MatchBackward(int start, int count, LayoutMatchKind kind, int values, int valuesBase, out int first)
     {
         var data = _data.Span;
-        var info = _buffer.Info;
+        var info = _buffer.Glyphs;
         var index = start;
+        var skipped = 0;
+        var passedOver = 0;
         first = start;
         for (var i = 0; i < count; i++)
         {
             var value = FontBinary.UInt16(data, values + (i * 2));
+            var from = index;
+            var checkpoint = from - PassedOverGlyphs.LongSearch;
+            bool isMatch;
             while (true)
             {
                 index--;
                 if (index < 0)
-                    return false;
+                {
+                    isMatch = false;
+                    break;
+                }
 
                 ref readonly var candidate = ref info[index];
                 if (IsSkipped(candidate))
-                    continue;
+                {
+                    passedOver++;
+                }
+                else
+                {
+                    isMatch = (_syllable < 0 || candidate.Syllable == _syllable) && Matches(data, kind, value, valuesBase, candidate.Glyph);
+                    if (isMatch || !IsTransparent(candidate, isContext: true))
+                        break;
+                }
 
-                if ((_syllable < 0 || candidate.Syllable == _syllable) && Matches(data, kind, value, valuesBase, candidate.Glyph))
-                    break;
+                if (index <= checkpoint)
+                {
+                    skipped += SkipBackward(GetSearch(value, valuesBase, kind, isContext: true), ref index, ref checkpoint);
+                }
+            }
 
-                if (!IsTransparent(candidate, isContext: true))
-                    return false;
+            if (from - index > PassedOverGlyphs.LongSearch)
+            {
+                RememberBackward(GetSearch(value, valuesBase, kind, isContext: true), from, index);
+            }
+
+            if (!isMatch)
+            {
+                _buffer.ChargeComparisons(start - index - skipped - passedOver, passedOver);
+                return false;
             }
         }
 
+        _buffer.ChargeComparisons(start - index - skipped - passedOver, passedOver);
         first = index;
         return true;
     }
+
+    private PassedOverGlyphs.Search GetSearch(int value, int valuesBase, LayoutMatchKind kind, bool isContext) => new(value, valuesBase, kind, isContext, _flag, _markSet, _syllable);
 
     private static bool Matches(ReadOnlySpan<byte> data, LayoutMatchKind kind, int value, int valueBase, int glyph)
     {
@@ -374,7 +444,7 @@ internal sealed partial class LayoutApplier
         {
             LayoutMatchKind.Glyph => glyph == value,
             LayoutMatchKind.Class => (valueBase < 0 ? 0 : LayoutCommon.GetClass(data, valueBase, glyph)) == value,
-            _ => LayoutCommon.GetCoverage(data, valueBase + value, glyph) >= 0,
+            _ => GetCoverageAt(data, valueBase, value, glyph) >= 0,
         };
     }
 }

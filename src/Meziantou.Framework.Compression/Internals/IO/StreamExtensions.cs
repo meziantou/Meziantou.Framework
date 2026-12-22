@@ -31,7 +31,7 @@ internal static class StreamExtensions
     {
         if (stream.CanSeek)
         {
-            if (stream.Position + count > stream.Length)
+            if (count > stream.Length - stream.Position)
                 throw new InvalidDataException("Unexpected end of data.");
 
             stream.Position += count;

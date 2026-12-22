@@ -11,15 +11,34 @@ public sealed class RarFileTests
     [InlineData("a.part01.rar", 1, "a.part02.rar")]
     [InlineData("a.part0001.rar", 3, "a.part0004.rar")]
     [InlineData("a.part9.rar", 1, "a.part10.rar")]
+    [InlineData("a.part1.exe", 1, "a.part2.rar")]
+    [InlineData("a.part01.exe", 2, "a.part03.rar")]
+    [InlineData("A.PART1.EXE", 1, "A.PART2.RAR")]
+    [InlineData("a.part1.sfx", 1, "a.part2.rar")]
+    [InlineData("vol01.rar", 1, "vol02.rar")]
+    [InlineData("vol99.rar", 1, "vol100.rar")]
+    [InlineData("2024-vol1.rar", 1, "2024-vol2.rar")]
+    [InlineData("a.part1of3.rar", 1, "a.part2of3.rar")]
+    [InlineData("a.2024.part1.rar", 1, "a.2024.part2.rar")]
+    [InlineData("a.rar", 1, null)]
+    public void GetVolumePath_NewNaming(string fileName, int index, string? expected)
+    {
+        var directory = Path.GetTempPath();
+        Assert.Equal(expected is null ? null : Path.Join(directory, expected), RarFile.GetVolumePath(Path.Join(directory, fileName), index, newVolumeNaming: true));
+    }
+
+    [Theory]
     [InlineData("a.rar", 1, "a.r00")]
     [InlineData("a.rar", 2, "a.r01")]
     [InlineData("a.rar", 101, "a.s00")]
     [InlineData("A.RAR", 1, "A.R00")]
     [InlineData("a.b.rar", 1, "a.b.r00")]
-    public void GetVolumePath(string fileName, int index, string expected)
+    [InlineData("a.exe", 1, "a.r00")]
+    [InlineData("backup2024.rar", 1, "backup2024.r00")]
+    public void GetVolumePath_OldNaming(string fileName, int index, string expected)
     {
         var directory = Path.GetTempPath();
-        Assert.Equal(Path.Join(directory, expected), RarFile.GetVolumePath(Path.Join(directory, fileName), index));
+        Assert.Equal(Path.Join(directory, expected), RarFile.GetVolumePath(Path.Join(directory, fileName), index, newVolumeNaming: false));
     }
 
     [Fact]
@@ -70,6 +89,67 @@ public sealed class RarFileTests
 
             // The last entry of the volume continues in the missing volume
             Assert.Throws<InvalidDataException>(() => archive.Entries[^1].Open());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("archive.part1.exe", "archive.part2.rar", "archive.part3.rar")]
+    [InlineData("vol01.rar", "vol02.rar", "vol03.rar")]
+    [InlineData("archive.rar", "archive.r00", "archive.r01")]
+    [InlineData("archive2024.rar", "archive2024.r00", "archive2024.r01")]
+    public async Task OpenRead_VolumeNames(params string[] names)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var volumes = CreateRar5Volumes();
+            for (var i = 0; i < names.Length; i++)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(directory.FullName, names[i]), volumes[i], XunitCancellationToken);
+            }
+
+            var path = Path.Combine(directory.FullName, names[0]);
+            using (var archive = RarFile.OpenRead(path))
+            {
+                Assert.Equal(["a", "b", "c"], archive.Entries.Select(entry => entry.FullName));
+                Assert.Equal(Convert.ToHexStringLower(SHA256.HashData([2, 3, 4])), ComputeSha256(archive.Entries[1]));
+            }
+
+            // The extraction fails before writing a file when a volume is missing
+            File.Delete(Path.Combine(directory.FullName, names[1]));
+            var destination = Path.Combine(directory.FullName, "output");
+            Assert.Throws<InvalidDataException>(() => RarFile.ExtractToDirectory(path, destination));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveFile.ExtractToDirectoryAsync(path, destination, cancellationToken: XunitCancellationToken));
+            Assert.Throws<InvalidDataException>(() => RarFile.ExtractToDirectory(Path.Combine(directory.FullName, names[2]), destination));
+            Assert.False(Directory.Exists(destination));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OpenRead_OldVersionVolumeNames()
+    {
+        // RAR 2.x numbers the volumes in the extension: the file with the next number is another archive
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string[] names = ["backup2024.rar", "backup2024.r00", "backup2024.r01"];
+            var volumes = CreateRar2Volumes();
+            for (var i = 0; i < names.Length; i++)
+            {
+                File.WriteAllBytes(Path.Combine(directory.FullName, names[i]), volumes[i]);
+            }
+
+            File.WriteAllBytes(Path.Combine(directory.FullName, "backup2025.rar"), volumes[0]);
+            using var archive = RarFile.OpenRead(Path.Combine(directory.FullName, names[0]));
+            Assert.Equal(["a", "b", "c"], archive.Entries.Select(entry => entry.FullName));
         }
         finally
         {

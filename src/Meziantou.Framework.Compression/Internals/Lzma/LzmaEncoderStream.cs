@@ -1,6 +1,5 @@
 // A port of the LZMA encoder of the LZMA SDK by Igor Pavlov, which is in the public domain.
 using System.Buffers.Binary;
-using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -8,13 +7,14 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 /// Encodes a raw LZMA stream (the 7z and zip LZMA methods, the data of the .lzma and .lz formats). Disposing the stream
 /// encodes the rest of the input, writes the end marker when requested, and flushes the range encoder.
 /// </summary>
-internal sealed class LzmaEncoderStream : WriteOnlyStreamBase
+internal sealed class LzmaEncoderStream : CodecEncoderStream
 {
     private readonly Stream _output;
     private readonly bool _leaveOpen;
     private readonly bool _writeEndMarker;
     private readonly LzmaEncoder _encoder;
     private bool _started;
+    private bool _ended;
     private bool _disposed;
 
     /// <param name="output">The stream that receives the compressed data.</param>
@@ -38,10 +38,10 @@ internal sealed class LzmaEncoderStream : WriteOnlyStreamBase
     /// <summary>Gets the 5-byte LZMA properties: the lc/lp/pb byte, then the dictionary size (little-endian).</summary>
     public byte[] Properties { get; }
 
-    /// <summary>Gets the number of compressed bytes written to the output.</summary>
+    /// <summary>Gets the number of compressed bytes of the LZMA stream written to the output.</summary>
     internal long CompressedLength { get; private set; }
 
-    /// <summary>Gets the number of uncompressed bytes written to the stream.</summary>
+    /// <summary>Gets the number of uncompressed bytes of the LZMA stream.</summary>
     internal long UncompressedLength { get; private set; }
 
     public override void Write(ReadOnlySpan<byte> buffer)
@@ -67,13 +67,50 @@ internal sealed class LzmaEncoderStream : WriteOnlyStreamBase
         }
 
         var rc = _encoder.RangeEncoder;
-        _encoder.CodeOneBlock(finishing, useLimits: false, 0, 0);
-        if (rc.Length >= 1 << 16 || finishing)
+        bool hasMoreOutput;
+        do
         {
-            _output.Write(rc.Buffer, 0, rc.Length);
-            CompressedLength += rc.Length;
-            rc.Clear();
+            _encoder.CodeOneBlock(finishing, useLimits: false, 0, 0);
+            hasMoreOutput = rc.Length >= LzmaEncoder.MaxBufferedOutput;
+            if (rc.Length >= 1 << 16 || finishing)
+            {
+                WriteOutput();
+            }
         }
+        while (hasMoreOutput);
+    }
+
+    private void WriteOutput()
+    {
+        var rc = _encoder.RangeEncoder;
+        _output.Write(rc.Buffer, 0, rc.Length);
+        CompressedLength += rc.Length;
+        rc.Clear();
+    }
+
+    /// <summary>Encodes the rest of the input and writes the end of the LZMA stream. <see cref="Reset"/> starts another one.</summary>
+    public void EndStream()
+    {
+        _ended = true;
+        _encoder.EndInput();
+        Encode(finishing: true);
+        if (_writeEndMarker)
+        {
+            _encoder.WriteEndMarker();
+        }
+
+        _encoder.RangeEncoder.Flush();
+        WriteOutput();
+    }
+
+    /// <summary>Starts another LZMA stream, which is encoded as by a new encoder, with the memory of the previous one.</summary>
+    public void Reset()
+    {
+        _encoder.Reset();
+        _started = false;
+        _ended = false;
+        CompressedLength = 0;
+        UncompressedLength = 0;
     }
 
     protected override void Dispose(bool disposing)
@@ -83,19 +120,15 @@ internal sealed class LzmaEncoderStream : WriteOnlyStreamBase
             _disposed = true;
             try
             {
-                _encoder.EndInput();
-                Encode(finishing: true);
-                if (_writeEndMarker)
+                if (!IsAborted)
                 {
-                    _encoder.WriteEndMarker();
-                }
+                    if (!_ended)
+                    {
+                        EndStream();
+                    }
 
-                var rc = _encoder.RangeEncoder;
-                rc.Flush();
-                _output.Write(rc.Buffer, 0, rc.Length);
-                CompressedLength += rc.Length;
-                rc.Clear();
-                _output.Flush();
+                    _output.Flush();
+                }
             }
             finally
             {

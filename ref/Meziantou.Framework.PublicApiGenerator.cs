@@ -44,6 +44,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public string Name { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<string> TargetFrameworks { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiAggregatedSymbol> Types { get => throw null; }
+        internal PublicApiAggregatedAssembly() { }
         public Meziantou.Framework.PublicApiGenerator.PublicApiAggregatedSymbol? FindSymbolByDocumentationId(string documentationId) => throw null;
         public Meziantou.Framework.PublicApiGenerator.PublicApiAssembly? GetAssembly(string targetFramework) => throw null;
         public override string ToString() => throw null;
@@ -64,6 +65,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiSymbol> Symbols { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<string> TargetFrameworks { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiSymbolVariant> Variants { get => throw null; }
+        internal PublicApiAggregatedSymbol() { }
         public Meziantou.Framework.PublicApiGenerator.PublicApiSymbol? GetSymbol(string targetFramework) => throw null;
         public override string ToString() => throw null;
     }
@@ -74,6 +76,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public bool IsSZArray { get => throw null; }
         public override Meziantou.Framework.PublicApiGenerator.PublicApiTypeReferenceKind Kind { get => throw null; }
         public int Rank { get => throw null; }
+        internal PublicApiArrayTypeReference() { }
     }
 
     public sealed class PublicApiAssembly
@@ -92,6 +95,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiType> Types { get => throw null; }
         public bool UsesUpdatedMemorySafetyRules { get => throw null; }
         public System.Version Version { get => throw null; }
+        internal PublicApiAssembly() { }
         public Meziantou.Framework.PublicApiGenerator.PublicApiSymbol? FindSymbolByDocumentationId(string documentationId) => throw null;
         public Meziantou.Framework.PublicApiGenerator.PublicApiType? FindType(string fullName) => throw null;
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiSymbol> GetAllSymbols() => throw null;
@@ -105,6 +109,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiNamedTypeReference AttributeType { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiAttributeArgument> ConstructorArguments { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiAttributeNamedArgument> NamedArguments { get => throw null; }
+        internal PublicApiAttribute() { }
         public override string ToString() => throw null;
     }
 
@@ -114,6 +119,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiAttributeArgumentKind Kind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
         public object? Value { get => throw null; }
+        internal PublicApiAttributeArgument() { }
         public override string ToString() => throw null;
     }
 
@@ -130,6 +136,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiAttributeNamedArgumentKind Kind { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiAttributeArgument Value { get => throw null; }
+        internal PublicApiAttributeNamedArgument() { }
         public override string ToString() => throw null;
     }
 
@@ -156,6 +163,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiSymbol? Symbol { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference? TypeReference { get => throw null; }
+        internal PublicApiDeclarationSegment() { }
         public override string ToString() => throw null;
     }
 
@@ -189,6 +197,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiMethod? RaiseMethod { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiMethod? RemoveMethod { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
+        internal PublicApiEvent() { }
     }
 
     public sealed class PublicApiExtensionBlock
@@ -199,6 +208,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public string MarkerTypeMetadataName { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiMember> Members { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiParameter Receiver { get => throw null; }
+        internal PublicApiExtensionBlock() { }
         public override string ToString() => throw null;
     }
 
@@ -213,6 +223,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public override Meziantou.Framework.PublicApiGenerator.PublicApiSymbolKind Kind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind RefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
+        internal PublicApiField() { }
     }
 
     public sealed class PublicApiFile : System.IEquatable<Meziantou.Framework.PublicApiGenerator.PublicApiFile>
@@ -240,6 +251,7 @@ namespace Meziantou.Framework.PublicApiGenerator
     {
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiDeclarationSegment> Segments { get => throw null; }
         public string Text { get => throw null; }
+        internal PublicApiFormattedDeclaration() { }
         public override string ToString() => throw null;
     }
 
@@ -263,15 +275,18 @@ namespace Meziantou.Framework.PublicApiGenerator
     {
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind RefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
+        internal PublicApiFunctionPointerParameter() { }
     }
 
     public sealed class PublicApiFunctionPointerTypeReference : Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference
     {
         public Meziantou.Framework.PublicApiGenerator.PublicApiCallingConvention CallingConvention { get => throw null; }
+        public System.Collections.Immutable.ImmutableArray<string> CallingConventionModifiers { get => throw null; }
         public override Meziantou.Framework.PublicApiGenerator.PublicApiTypeReferenceKind Kind { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiFunctionPointerParameter> Parameters { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind ReturnRefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference ReturnType { get => throw null; }
+        internal PublicApiFunctionPointerTypeReference() { }
     }
 
     public sealed class PublicApiGenericParameter
@@ -288,6 +303,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiNullableAnnotation NullableAnnotation { get => throw null; }
         public int Ordinal { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiVariance Variance { get => throw null; }
+        internal PublicApiGenericParameter() { }
         public override string ToString() => throw null;
     }
 
@@ -303,6 +319,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public bool IsStatic { get => throw null; }
         public bool IsVirtual { get => throw null; }
         public bool RequiresUnsafe { get => throw null; }
+        internal PublicApiMember() { }
     }
 
     public sealed class PublicApiMemberReference
@@ -311,6 +328,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public string DocumentationId { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiSymbolKind Kind { get => throw null; }
         public string Name { get => throw null; }
+        internal PublicApiMemberReference() { }
         public override string ToString() => throw null;
     }
 
@@ -346,6 +364,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind ReturnRefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference ReturnType { get => throw null; }
         public bool ReturnsVoid { get => throw null; }
+        internal PublicApiMethod() { }
     }
 
     public enum PublicApiMethodKind
@@ -370,6 +389,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public System.Guid ModuleVersionId { get => throw null; }
         public string Name { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiPdbReference> PdbReferences { get => throw null; }
+        internal PublicApiModule() { }
         public override string ToString() => throw null;
     }
 
@@ -388,6 +408,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public string Namespace { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<string?> TupleElementNames { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference> TypeArguments { get => throw null; }
+        internal PublicApiNamedTypeReference() { }
     }
 
     public enum PublicApiNullableAnnotation
@@ -423,6 +444,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public int Ordinal { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind RefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
+        internal PublicApiParameter() { }
         public override string ToString() => throw null;
     }
 
@@ -447,6 +469,7 @@ namespace Meziantou.Framework.PublicApiGenerator
     {
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference ElementType { get => throw null; }
         public override Meziantou.Framework.PublicApiGenerator.PublicApiTypeReferenceKind Kind { get => throw null; }
+        internal PublicApiPointerTypeReference() { }
     }
 
     public sealed class PublicApiProperty : Meziantou.Framework.PublicApiGenerator.PublicApiMember
@@ -461,6 +484,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiRefKind RefKind { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiMethod? SetMethod { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference Type { get => throw null; }
+        internal PublicApiProperty() { }
     }
 
     public sealed class PublicApiReadOptions
@@ -492,6 +516,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public virtual string MetadataName { get => throw null; }
         public string Name { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiMetadataOrigin? Origin { get => throw null; }
+        internal PublicApiSymbol() { }
         public override string ToString() => throw null;
     }
 
@@ -539,6 +564,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public Meziantou.Framework.PublicApiGenerator.PublicApiSymbol Symbol { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiSymbol> Symbols { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<string> TargetFrameworks { get => throw null; }
+        internal PublicApiSymbolVariant() { }
         public override string ToString() => throw null;
     }
 
@@ -550,6 +576,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiExtensionBlock> ExtensionBlocks { get => throw null; }
         public string FullName { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiGenericParameter> GenericParameters { get => throw null; }
+        public Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference? InlineArrayElementType { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference> Interfaces { get => throw null; }
         public bool IsAbstract { get => throw null; }
         public bool IsClosed { get => throw null; }
@@ -567,6 +594,7 @@ namespace Meziantou.Framework.PublicApiGenerator
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiType> NestedTypes { get => throw null; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiTypeKind TypeKind { get => throw null; }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference> UnionCaseTypes { get => throw null; }
+        internal PublicApiType() { }
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.PublicApiGenerator.PublicApiType> GetTypeAndNestedTypes() => throw null;
     }
 
@@ -601,12 +629,14 @@ namespace Meziantou.Framework.PublicApiGenerator
         public override Meziantou.Framework.PublicApiGenerator.PublicApiTypeReferenceKind Kind { get => throw null; }
         public string Name { get => throw null; }
         public int Ordinal { get => throw null; }
+        internal PublicApiTypeParameterReference() { }
     }
 
     public abstract class PublicApiTypeReference : System.IEquatable<Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference>
     {
         public abstract Meziantou.Framework.PublicApiGenerator.PublicApiTypeReferenceKind Kind { get; }
         public Meziantou.Framework.PublicApiGenerator.PublicApiNullableAnnotation NullableAnnotation { get => throw null; }
+        internal PublicApiTypeReference() { }
         public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.PublicApiGenerator.PublicApiTypeReference? other) => throw null;
         public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;

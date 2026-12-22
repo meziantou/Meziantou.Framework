@@ -75,7 +75,11 @@ internal sealed class Type1Font : IDisposable
     public bool HasStandardEncoding { get; private set; }
 
     /// <summary>Gets where the decrypted subroutines are in <see cref="Program"/>, by their index; the font defines the indexes it uses, which can leave gaps.</summary>
-    public Dictionary<int, (int Start, int Length)> Subroutines { get; } = [];
+    /// <remarks>The font chooses the indexes: they are hashed with a random seed, so that they cannot all fall in one bucket.</remarks>
+    public Dictionary<int, (int Start, int Length)> Subroutines { get; } = new(RandomizedEqualityComparer<int>.Instance);
+
+    /// <summary>Gets the number of subroutines the font declares; it does not have to define them all.</summary>
+    public int SubroutineCount { get; private set; }
 
     /// <summary>Gets the names of the glyphs and where their decrypted charstrings are in <see cref="Program"/>, in the order of the font program; a name is given once.</summary>
     public List<(string Name, int Start, int Length)> CharStrings { get; } = [];
@@ -227,7 +231,11 @@ internal sealed class Type1Font : IDisposable
             throw FontErrors.InvalidType1("the PFB file has no binary segment.");
     }
 
-    /// <summary>Splits a PFA file at the <c>eexec</c> operator: the encrypted part starts after the white space that follows it (7.2).</summary>
+    /// <summary>
+    /// Splits a file without segments at the <c>eexec</c> operator: the encrypted part starts after the white space that
+    /// follows it (7.2). The first encrypted byte cannot be a space, a tab, a carriage return or a line feed; it can be
+    /// one of the other white space characters of PostScript, a null or a form feed, when the encrypted part is binary.
+    /// </summary>
     private static void SplitAtEexec(ReadOnlySpan<byte> data, out ReadOnlySpan<byte> clearText, out ReadOnlySpan<byte> encrypted)
     {
         var tokenizer = new PostScriptTokenizer(data);
@@ -242,7 +250,7 @@ internal sealed class Type1Font : IDisposable
                 continue;
 
             var position = tokenizer.Position;
-            while (position < data.Length && PostScriptTokenizer.IsWhiteSpace(data[position]))
+            while (position < data.Length && data[position] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
             {
                 position++;
             }
@@ -382,7 +390,7 @@ internal sealed class Type1Font : IDisposable
         var isStandard = value.IsExecutable(text, "StandardEncoding"u8);
         if (isStandard)
         {
-            encoding = (string?[])CffFont.StandardEncoding.Value.Clone();
+            encoding = (string?[])CffPredefinedTables.StandardEncoding.Value.Clone();
         }
         else if (value.Kind == PostScriptTokenKind.Number)
         {
@@ -415,7 +423,7 @@ internal sealed class Type1Font : IDisposable
                 code++;
             }
 
-            isStandard = encoding.AsSpan().SequenceEqual(CffFont.StandardEncoding.Value);
+            isStandard = encoding.AsSpan().SequenceEqual(CffPredefinedTables.StandardEncoding.Value);
         }
         else
         {
@@ -469,7 +477,6 @@ internal sealed class Type1Font : IDisposable
         var tokenizer = new PostScriptTokenizer(text);
         var lenIV = 4;
         var subroutines = new List<(int Index, int Start, int Length)>();
-        var subroutineCount = 0;
         var charstrings = new List<(string Name, int Start, int Length)>();
         var hasPrivate = false;
         while (true)
@@ -519,12 +526,23 @@ internal sealed class Type1Font : IDisposable
                     break;
 
                 case "Subrs" when tokenizer.Peek().IsInteger:
-                    subroutineCount = (int)tokenizer.Read().Number;
-                    if (subroutineCount < 0)
-                        throw FontErrors.InvalidType1($"the font declares {subroutineCount} subroutines.");
+                {
+                    var count = (int)tokenizer.Read().Number;
+                    if (count < 0)
+                        throw FontErrors.InvalidType1($"the font declares {count} subroutines.");
 
-                    ReadSubroutines(ref tokenizer, text, subroutines);
+                    // A hybrid font has an array for the low resolutions, then one for the high resolutions, whose
+                    // charstrings are not the same: the first one is used, as other readers do. The entries of the
+                    // others are read to skip their binary data.
+                    var isFirst = SubroutineCount == 0;
+                    ReadSubroutines(ref tokenizer, text, isFirst ? subroutines : null);
+                    if (isFirst)
+                    {
+                        SubroutineCount = count;
+                    }
+
                     break;
+                }
 
                 case "CharStrings" when tokenizer.Peek().IsInteger:
                     tokenizer.Read();
@@ -538,8 +556,8 @@ internal sealed class Type1Font : IDisposable
 
         foreach (var (index, start, length) in subroutines)
         {
-            if (index >= subroutineCount)
-                throw FontErrors.InvalidType1($"the subroutine {index} is outside the {subroutineCount} subroutines of the font.");
+            if (index >= SubroutineCount)
+                throw FontErrors.InvalidType1($"the subroutine {index} is outside the {SubroutineCount} subroutines of the font.");
 
             Subroutines[index] = DecryptCharstring(text, start, length, lenIV);
         }
@@ -558,8 +576,8 @@ internal sealed class Type1Font : IDisposable
         }
     }
 
-    /// <summary>Reads the entries <c>dup index length RD binary NP</c> of the subroutines, up to the first token that is not <c>dup</c>.</summary>
-    private static void ReadSubroutines(ref PostScriptTokenizer tokenizer, ReadOnlySpan<byte> text, List<(int Index, int Start, int Length)> subroutines)
+    /// <summary>Reads the entries <c>dup index length RD binary NP</c> of the subroutines, up to the first token that is not <c>dup</c>; without a list, they are skipped.</summary>
+    private static void ReadSubroutines(ref PostScriptTokenizer tokenizer, ReadOnlySpan<byte> text, List<(int Index, int Start, int Length)>? subroutines)
     {
         // "array"
         tokenizer.Read();
@@ -579,7 +597,7 @@ internal sealed class Type1Font : IDisposable
             tokenizer.Read();
             var start = tokenizer.Position + 1;
             var binary = tokenizer.ReadBinary((int)length.Number);
-            subroutines.Add(((int)index.Number, start, binary.Length));
+            subroutines?.Add(((int)index.Number, start, binary.Length));
             while (IsSubroutineTerminator(tokenizer.Peek(), text))
             {
                 tokenizer.Read();

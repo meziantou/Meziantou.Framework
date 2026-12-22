@@ -6,7 +6,7 @@ using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
 // Compiled into Meziantou.Framework.Imaging, Meziantou.Framework.Geo.GeoParquet, Meziantou.Framework.WebPlatform and
-// Meziantou.Framework.Compression (before .NET 11), internal to each, in the namespace of each library.
+// Meziantou.Framework.Compression, internal to each, in the namespace of each library.
 #if MEZIANTOU_FRAMEWORK_IMAGING
 namespace Meziantou.Framework.Imaging.Internals;
 #elif MEZIANTOU_FRAMEWORK_WEBPLATFORM
@@ -21,12 +21,24 @@ namespace Meziantou.Framework.Geo.Internals;
 /// A decoder of Zstandard frames (RFC 8878) into a buffer that holds the whole output, so that a match reads the bytes
 /// decoded before it in place. The dictionaries are not supported, except the raw content dictionaries of
 /// <see cref="DecompressWithRawDictionary"/>. An instance keeps its decoding tables between calls and is not thread-safe.
+/// A stream decodes a frame block by block, into a buffer that holds the window only, with <see cref="ReadFrameHeader"/>,
+/// <see cref="BeginFrame"/>, <see cref="GetBlockContentLength"/> and <see cref="DecodeBlock"/>.
 /// </summary>
 /// <remarks>The sections cited are those of RFC 8878.</remarks>
 internal sealed class ZstdDecoder
 {
-    private const uint FrameMagic = 0xFD2FB528;
-    private const int MaxBlockSize = 128 * 1024;
+    /// <summary>The magic number of a frame, little-endian (section 3.1.1).</summary>
+    internal const uint FrameMagic = 0xFD2FB528;
+
+    /// <summary>The largest number of bytes that a block produces, or that it takes without its header (section 3.1.1.2).</summary>
+    internal const int MaxBlockSize = 128 * 1024;
+
+    /// <summary>The length of the header of a block (section 3.1.1.2).</summary>
+    internal const int BlockHeaderLength = 3;
+
+    /// <summary>The room after the content of a block that lets <see cref="DecodeBlock"/> copy all the sequences by vectors.</summary>
+    internal const int OutputSlack = WildcopyOverlength;
+
     private const int MaxLiteralsLengthSymbol = 35;
     private const int MaxMatchLengthSymbol = 52;
     private const int MaxOffsetSymbol = 31;
@@ -103,6 +115,9 @@ internal sealed class ZstdDecoder
     private readonly byte[] _literals = new byte[MaxBlockSize + WildcopyOverlength];
     private int _huffmanMaxBits = -1;
 
+    // The repeated offsets of the frame (section 3.1.1.5)
+    private readonly int[] _repeatedOffsets = new int[3];
+
     // The tables of the sequences of the previous block of the frame, which the Repeat_Mode uses: predefined or described
     private FseTable? _literalsLengths;
     private FseTable? _offsets;
@@ -132,7 +147,7 @@ internal sealed class ZstdDecoder
                 throw Corrupt("the data end inside a frame magic number.");
 
             var magic = BinaryPrimitives.ReadUInt32LittleEndian(source[position..]);
-            if ((magic & 0xFFFFFFF0) == 0x184D2A50)
+            if (IsSkippableFrameMagic(magic))
             {
                 // Section 3.1.2: a skippable frame
                 if (source.Length - position < 8)
@@ -188,7 +203,7 @@ internal sealed class ZstdDecoder
                     throw Corrupt("the data end inside a frame magic number.");
 
                 var magic = BinaryPrimitives.ReadUInt32LittleEndian(source[position..]);
-                if ((magic & 0xFFFFFFF0) == 0x184D2A50)
+                if (IsSkippableFrameMagic(magic))
                 {
                     if (source.Length - position < 8)
                         throw Corrupt("a skippable frame is truncated.");
@@ -269,7 +284,7 @@ internal sealed class ZstdDecoder
         return output;
     }
 
-    private static InvalidDataException Corrupt(string message) => new("The Zstandard data are invalid: " + message);
+    internal static InvalidDataException Corrupt(string message) => new("The Zstandard data are invalid: " + message);
 
     private InvalidDataException Overflow()
     {
@@ -277,24 +292,34 @@ internal sealed class ZstdDecoder
         return new("The Zstandard data are invalid: the frames produce more bytes than expected.");
     }
 
-    /// <summary>Decodes one frame (section 3.1.1) after its magic number.</summary>
-    /// <returns>The number of bytes of the frame.</returns>
-    private int DecodeFrame(ReadOnlySpan<byte> frame, Span<byte> output, ref int written)
+    /// <summary>Gets a value indicating whether a magic number is the one of a skippable frame (section 3.1.2).</summary>
+    internal static bool IsSkippableFrameMagic(uint magic) => (magic & 0xFFFFFFF0) == 0x184D2A50;
+
+    /// <summary>Gets the length of the header of a frame, without its magic number, from its first byte (section 3.1.1.1).</summary>
+    internal static int GetFrameHeaderLength(byte descriptor)
+    {
+        var singleSegment = (descriptor & 0x20) != 0;
+        return 1 + (singleSegment ? 0 : 1) + GetDictionaryIdSize(descriptor) + GetContentSizeSize(descriptor);
+    }
+
+    private static int GetDictionaryIdSize(byte descriptor) => (descriptor & 3) switch { 0 => 0, 1 => 1, 2 => 2, _ => 4 };
+
+    private static int GetContentSizeSize(byte descriptor) => (descriptor >> 6) switch { 0 => (descriptor & 0x20) != 0 ? 1 : 0, 1 => 2, 2 => 4, _ => 8 };
+
+    /// <summary>Reads the header of a frame (section 3.1.1.1), after its magic number.</summary>
+    internal static FrameHeader ReadFrameHeader(ReadOnlySpan<byte> frame)
     {
         if (frame.IsEmpty)
             throw Corrupt("a frame header is truncated.");
 
         // Section 3.1.1.1.1: Frame_Header_Descriptor
         var descriptor = frame[0];
-        var contentSizeFlag = descriptor >> 6;
         var singleSegment = (descriptor & 0x20) != 0;
         if ((descriptor & 0x08) != 0)
             throw Corrupt("the reserved bit of a frame header is set.");
 
         var hasChecksum = (descriptor & 0x04) != 0;
-        var dictionaryIdSize = (descriptor & 3) switch { 0 => 0, 1 => 1, 2 => 2, _ => 4 };
-        var contentSizeSize = contentSizeFlag switch { 0 => singleSegment ? 1 : 0, 1 => 2, 2 => 4, _ => 8 };
-        var headerLength = 1 + (singleSegment ? 0 : 1) + dictionaryIdSize + contentSizeSize;
+        var headerLength = GetFrameHeaderLength(descriptor);
         if (frame.Length < headerLength)
             throw Corrupt("a frame header is truncated.");
 
@@ -311,6 +336,7 @@ internal sealed class ZstdDecoder
         }
 
         ulong dictionaryId = 0;
+        var dictionaryIdSize = GetDictionaryIdSize(descriptor);
         for (var i = 0; i < dictionaryIdSize; i++)
         {
             dictionaryId |= (ulong)frame[position + i] << (8 * i);
@@ -321,6 +347,7 @@ internal sealed class ZstdDecoder
             throw Corrupt("a frame needs a dictionary.");
 
         ulong? contentSize = null;
+        var contentSizeSize = GetContentSizeSize(descriptor);
         if (contentSizeSize > 0)
         {
             ulong value = 0;
@@ -330,7 +357,6 @@ internal sealed class ZstdDecoder
             }
 
             contentSize = contentSizeSize == 2 ? value + 256 : value;
-            position += contentSizeSize;
         }
 
         if (singleSegment)
@@ -338,80 +364,115 @@ internal sealed class ZstdDecoder
             windowSize = contentSize!.Value;
         }
 
-        var frameStart = written;
-        var blockMaximumSize = (int)Math.Min(windowSize, MaxBlockSize);
-        var window = (long)Math.Min(windowSize, int.MaxValue);
+        return new FrameHeader(headerLength, windowSize, contentSize, hasChecksum);
+    }
 
-        // The state of the frame: the Huffman table and the FSE tables are repeated from earlier blocks of the frame only
+    /// <summary>
+    /// Starts to decode the blocks of a frame: the Huffman table, the FSE tables and the offsets are repeated from earlier
+    /// blocks of the frame only.
+    /// </summary>
+    internal void BeginFrame()
+    {
         _huffmanMaxBits = -1;
         _literalsLengths = null;
         _offsets = null;
         _matchLengths = null;
-        Span<int> repeatedOffsets = [1, 4, 8];
+        _repeatedOffsets[0] = 1;
+        _repeatedOffsets[1] = 4;
+        _repeatedOffsets[2] = 8;
+    }
+
+    /// <summary>Reads the 3 bytes of the header of a block (section 3.1.1.2).</summary>
+    internal static int ReadBlockHeader(ReadOnlySpan<byte> data) => data[0] | (data[1] << 8) | (data[2] << 16);
+
+    /// <summary>Gets a value indicating whether a block is the last one of its frame.</summary>
+    internal static bool IsLastBlock(int blockHeader) => (blockHeader & 1) != 0;
+
+    /// <summary>Checks the header of a block and gets the length of the content that follows it.</summary>
+    internal static int GetBlockContentLength(int blockHeader, int blockMaximumSize)
+    {
+        var blockSize = blockHeader >> 3;
+        if (blockSize > blockMaximumSize)
+            throw Corrupt("a block is larger than the maximum block size of its frame.");
+
+        return ((blockHeader >> 1) & 3) switch
+        {
+            0 or 2 => blockSize,
+            1 => 1,
+            _ => throw Corrupt("a block has the reserved type."),
+        };
+    }
+
+    /// <summary>
+    /// Decodes a block (section 3.1.1.2). The output ends with the content of the frame decoded before the block, at least the
+    /// last <see cref="FrameHeader.WindowSize"/> bytes of it.
+    /// </summary>
+    /// <param name="blockHeader">The header of the block, checked by <see cref="GetBlockContentLength"/>.</param>
+    /// <param name="content">The content of the block.</param>
+    /// <param name="output">The output.</param>
+    /// <param name="written">The position of the output, advanced past the block.</param>
+    /// <param name="frameStart">The position, in the output, of the first byte of the frame that is still there.</param>
+    /// <param name="header">The header of the frame.</param>
+    internal void DecodeBlock(int blockHeader, ReadOnlySpan<byte> content, Span<byte> output, ref int written, int frameStart, in FrameHeader header)
+    {
+        var blockSize = blockHeader >> 3;
+        switch ((blockHeader >> 1) & 3)
+        {
+            case 0:
+                if (output.Length - written < blockSize)
+                    throw Overflow();
+
+                content.CopyTo(output[written..]);
+                written += blockSize;
+                break;
+
+            case 1:
+                if (output.Length - written < blockSize)
+                    throw Overflow();
+
+                output.Slice(written, blockSize).Fill(content[0]);
+                written += blockSize;
+                break;
+
+            default:
+                var start = written;
+                DecodeCompressedBlock(content, output, ref written, frameStart, (long)Math.Min(header.WindowSize, int.MaxValue), _repeatedOffsets);
+                if (written - start > header.BlockMaximumSize)
+                    throw Corrupt("a block produces more bytes than the maximum block size of its frame.");
+
+                break;
+        }
+    }
+
+    /// <summary>Decodes one frame (section 3.1.1) after its magic number.</summary>
+    /// <returns>The number of bytes of the frame.</returns>
+    private int DecodeFrame(ReadOnlySpan<byte> frame, Span<byte> output, ref int written)
+    {
+        var header = ReadFrameHeader(frame);
+        var position = header.Length;
+        var frameStart = written;
+        BeginFrame();
         while (true)
         {
-            // Section 3.1.1.2: Block_Header
-            if (frame.Length - position < 3)
+            if (frame.Length - position < BlockHeaderLength)
                 throw Corrupt("a block header is truncated.");
 
-            var blockHeader = frame[position] | (frame[position + 1] << 8) | (frame[position + 2] << 16);
-            position += 3;
-            var isLast = (blockHeader & 1) != 0;
-            var blockType = (blockHeader >> 1) & 3;
-            var blockSize = blockHeader >> 3;
-            if (blockSize > blockMaximumSize)
-                throw Corrupt("a block is larger than the maximum block size of its frame.");
+            var blockHeader = ReadBlockHeader(frame[position..]);
+            position += BlockHeaderLength;
+            var contentLength = GetBlockContentLength(blockHeader, header.BlockMaximumSize);
+            if (frame.Length - position < contentLength)
+                throw Corrupt("a block is truncated.");
 
-            switch (blockType)
-            {
-                case 0:
-                    if (frame.Length - position < blockSize)
-                        throw Corrupt("a raw block is truncated.");
-
-                    if (output.Length - written < blockSize)
-                        throw Overflow();
-
-                    frame.Slice(position, blockSize).CopyTo(output[written..]);
-                    written += blockSize;
-                    position += blockSize;
-                    break;
-
-                case 1:
-                    if (frame.Length - position < 1)
-                        throw Corrupt("an RLE block is truncated.");
-
-                    if (output.Length - written < blockSize)
-                        throw Overflow();
-
-                    output.Slice(written, blockSize).Fill(frame[position]);
-                    written += blockSize;
-                    position++;
-                    break;
-
-                case 2:
-                    if (frame.Length - position < blockSize)
-                        throw Corrupt("a compressed block is truncated.");
-
-                    var start = written;
-                    DecodeCompressedBlock(frame.Slice(position, blockSize), output, ref written, frameStart, window, repeatedOffsets);
-                    if (written - start > blockMaximumSize)
-                        throw Corrupt("a block produces more bytes than the maximum block size of its frame.");
-
-                    position += blockSize;
-                    break;
-
-                default:
-                    throw Corrupt("a block has the reserved type.");
-            }
-
-            if (isLast)
+            DecodeBlock(blockHeader, frame.Slice(position, contentLength), output, ref written, frameStart, header);
+            position += contentLength;
+            if (IsLastBlock(blockHeader))
                 break;
         }
 
-        if (contentSize is { } expected && (ulong)(written - frameStart) != expected)
+        if (header.ContentSize is { } expected && (ulong)(written - frameStart) != expected)
             throw Corrupt("a frame does not produce the content size of its header.");
 
-        if (hasChecksum)
+        if (header.HasChecksum)
         {
             if (frame.Length - position < 4)
                 throw Corrupt("the checksum of a frame is truncated.");
@@ -1479,6 +1540,18 @@ internal sealed class ZstdDecoder
 
         table.Build(distribution[..symbol], accuracyLog);
         return reader.BytesUsed;
+    }
+
+    /// <summary>The header of a frame (section 3.1.1.1).</summary>
+    /// <param name="Length">The length of the header, without the magic number.</param>
+    /// <param name="WindowSize">The size of the window.</param>
+    /// <param name="ContentSize">The size of the content, or <see langword="null"/> when the header does not have it.</param>
+    /// <param name="HasChecksum">Whether a checksum of 4 bytes follows the last block.</param>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct FrameHeader(int Length, ulong WindowSize, ulong? ContentSize, bool HasChecksum)
+    {
+        /// <summary>Gets the largest number of bytes that a block of the frame takes or produces (section 3.1.1.2.4).</summary>
+        public int BlockMaximumSize => (int)Math.Min(WindowSize, MaxBlockSize);
     }
 
     /// <summary>The errors of the execution of a sequence (section 3.1.1.4), thrown once the next sequences decode.</summary>

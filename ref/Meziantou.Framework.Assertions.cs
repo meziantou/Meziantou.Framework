@@ -565,6 +565,7 @@ namespace Meziantou.Framework.Assertions
 
     public sealed class AssertionException : System.Exception
     {
+        public AssertionException() { }
         public AssertionException(string? message) { }
         public AssertionException(string? message, System.Exception? innerException) { }
     }
@@ -597,6 +598,7 @@ namespace Meziantou.Framework.Assertions.Architecture
     [System.Diagnostics.StackTraceHidden]
     public sealed class ArchitectureAssert
     {
+        internal ArchitectureAssert() { }
         public void AllMatch(System.Collections.Generic.IEnumerable<Meziantou.Framework.Assertions.Architecture.TypeElement> types, System.Func<Meziantou.Framework.Assertions.Architecture.TypeElement, bool> predicate, string? message = null, [System.Runtime.CompilerServices.CallerArgumentExpression("types")] string? typesExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null) { }
         public void AllMatch<TMember>(System.Collections.Generic.IEnumerable<TMember> members, System.Func<TMember, bool> predicate, string? message = null, [System.Runtime.CompilerServices.CallerArgumentExpression("members")] string? membersExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null) where TMember : Meziantou.Framework.Assertions.Architecture.MemberElement { }
         public void DependsOnlyOn(System.Collections.Generic.IEnumerable<Meziantou.Framework.Assertions.Architecture.MemberElement> members, System.Func<Meziantou.Framework.Assertions.Architecture.TypeReference, bool> predicate, string? message = null, [System.Runtime.CompilerServices.CallerArgumentExpression("members")] string? membersExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null) { }
@@ -630,6 +632,7 @@ namespace Meziantou.Framework.Assertions.Architecture
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.AssemblyElement> Assemblies { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.TypeElement> Types { get => throw null; }
+        internal ArchitectureModel() { }
         public Meziantou.Framework.Assertions.Architecture.TypeElement? FindType(System.Type type) => throw null;
         public Meziantou.Framework.Assertions.Architecture.TypeElement? FindType(string fullName) => throw null;
         public static Meziantou.Framework.Assertions.Architecture.ArchitectureModel FromAssemblies(params System.Collections.Generic.IEnumerable<System.Reflection.Assembly> assemblies) => throw null;
@@ -649,6 +652,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public System.Collections.Generic.IReadOnlyList<System.Reflection.AssemblyName> References { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.TypeElement> Types { get => throw null; }
         public System.Version Version { get => throw null; }
+        internal AssemblyElement() { }
         public override string ToString() => throw null;
     }
 
@@ -657,6 +661,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public System.Collections.Generic.IReadOnlyList<object?> ConstructorArguments { get => throw null; }
         public System.Collections.Generic.IReadOnlyDictionary<string, object?> NamedArguments { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Type { get => throw null; }
+        internal AttributeElement() { }
         public override string ToString() => throw null;
     }
 
@@ -668,6 +673,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public Meziantou.Framework.Assertions.Architecture.MemberElement? SourceMember { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Target { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.MemberReference? TargetMember { get => throw null; }
+        internal Dependency() { }
         public override string ToString() => throw null;
     }
 
@@ -709,6 +715,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public override Meziantou.Framework.Assertions.Architecture.SourceLocation? Location { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.MethodElement? Remover { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Type { get => throw null; }
+        internal EventElement() { }
     }
 
     public sealed class FieldElement : Meziantou.Framework.Assertions.Architecture.MemberElement
@@ -720,6 +727,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public override bool IsStatic { get => throw null; }
         public override Meziantou.Framework.Assertions.Architecture.SourceLocation? Location { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Type { get => throw null; }
+        internal FieldElement() { }
     }
 
     public abstract class MemberElement
@@ -732,6 +740,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public abstract bool IsStatic { get; }
         public abstract Meziantou.Framework.Assertions.Architecture.SourceLocation? Location { get; }
         public string Name { get => throw null; }
+        internal MemberElement() { }
         public bool HasAttribute(System.Type attributeType) => throw null;
         public override string ToString() => throw null;
     }
@@ -741,6 +750,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public Meziantou.Framework.Assertions.Architecture.TypeReference DeclaringType { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.MemberReferenceKind Kind { get => throw null; }
         public string Name { get => throw null; }
+        internal MemberReference() { }
         public override string ToString() => throw null;
     }
 
@@ -764,6 +774,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public override Meziantou.Framework.Assertions.Architecture.SourceLocation? Location { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.ParameterElement> Parameters { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference ReturnType { get => throw null; }
+        internal MethodElement() { }
         public override string ToString() => throw null;
     }
 
@@ -774,6 +785,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public string Name { get => throw null; }
         public int Position { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Type { get => throw null; }
+        internal ParameterElement() { }
         public override string ToString() => throw null;
     }
 
@@ -788,6 +800,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public override Meziantou.Framework.Assertions.Architecture.SourceLocation? Location { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.MethodElement? Setter { get => throw null; }
         public Meziantou.Framework.Assertions.Architecture.TypeReference Type { get => throw null; }
+        internal PropertyElement() { }
     }
 
     public readonly struct SourceLocation : System.IEquatable<Meziantou.Framework.Assertions.Architecture.SourceLocation>
@@ -844,6 +857,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public string Namespace { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.TypeElement> NestedTypes { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.PropertyElement> Properties { get => throw null; }
+        internal TypeElement() { }
         public bool HasAttribute(System.Type attributeType) => throw null;
         public bool HasAttribute<T>() where T : System.Attribute => throw null;
         public bool Implements(System.Type interfaceType) => throw null;
@@ -891,6 +905,7 @@ namespace Meziantou.Framework.Assertions.Architecture
         public string Name { get => throw null; }
         public string Namespace { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Assertions.Architecture.TypeReference> SignatureTypes { get => throw null; }
+        internal TypeReference() { }
         public bool Is(System.Type type) => throw null;
         public bool Is<T>() => throw null;
         public bool IsInNamespace(string @namespace) => throw null;

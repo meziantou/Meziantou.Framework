@@ -1,0 +1,42 @@
+// csc -target:library -refonly -deterministic -filealign:512 -unsafe -out:members.dll members.cs.txt
+using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+[assembly: InternalsVisibleTo("Other")]
+
+[Flags]
+public enum Kind : ulong { None = 0, [Obsolete("Use None")] A = 1, B = 1UL << 63 }
+
+[AttributeUsage(AttributeTargets.All)]
+public sealed class MarkerAttribute : Attribute
+{
+    public MarkerAttribute(params object[] values) { }
+    public Type Type { get; set; }
+    public Kind[] Kinds;
+}
+
+[StructLayout(LayoutKind.Explicit, Size = 16)]
+public unsafe ref struct Layout
+{
+    [FieldOffset(0)] public fixed int Buffer[4];
+    [FieldOffset(0)] public delegate* unmanaged[Cdecl, SuppressGCTransition]<int*, ref readonly byte, void> Function;
+    public const decimal Amount = -1.50m;
+    public const char Separator = '}';
+    public static readonly double Value;
+}
+
+[InlineArray(4)]
+public struct Inline { private int _element; }
+
+public class Members
+{
+    [Marker(1, "a", typeof(Inline), null, new int[] { 1 }, Kind.B, Type = typeof(System.Collections.Generic.List<>), Kinds = new[] { Kind.A })]
+    public required int Property { get; init; }
+    public static explicit operator checked int(Members value) => 0;
+    public static explicit operator int(Members value) => 0;
+    public static Members operator +(Members left, Members right) => left;
+    [return: Marker] public ref int Method(Kind kind = Kind.A | Kind.B, [Marker] double value = double.NaN, DateTime date = default) => throw null;
+    [DllImport("kernel32")] public static extern void Native();
+    protected internal virtual void Virtual(string text) { }
+}

@@ -26,6 +26,7 @@ namespace Meziantou.Framework.Imaging.Barcodes
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.PointD> Corners { get => throw null; }
         public Meziantou.Framework.Barcodes.Barcode2DDecodeResult Result { get => throw null; }
         public string Text { get => throw null; }
+        internal Barcode2DImageResult() { }
         public override string ToString() => throw null;
     }
 
@@ -53,6 +54,7 @@ namespace Meziantou.Framework.Imaging.Barcodes
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.PointD> Corners { get => throw null; }
         public Meziantou.Framework.Barcodes.BarcodeDecodeResult Result { get => throw null; }
         public string Text { get => throw null; }
+        internal BarcodeImageResult() { }
         public override string ToString() => throw null;
     }
 
@@ -80,6 +82,7 @@ namespace Meziantou.Framework.Imaging.Barcodes
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Imaging.PointD> Corners { get => throw null; }
         public Meziantou.Framework.Barcodes.QRCodeDecodeResult Result { get => throw null; }
         public string Text { get => throw null; }
+        internal QRCodeImageResult() { }
         public override string ToString() => throw null;
     }
 

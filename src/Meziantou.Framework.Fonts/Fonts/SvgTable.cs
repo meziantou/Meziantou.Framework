@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Hashing;
 
 namespace Meziantou.Framework.Fonts;
@@ -17,8 +18,9 @@ internal sealed class SvgTable
     private const int RecordLength = 12;
 
     /// <summary>
-    /// The bytes of the text of a document that cost an operation of the budget of a glyph, charged before the document
-    /// is expanded and read: the default budget reads documents of 16 MiB.
+    /// The bytes of a document that cost an operation of the budget of a glyph, charged before the document is expanded
+    /// and read: those of its text, or those of its compressed form when it is longer. The default budget reads documents
+    /// of 16 MiB.
     /// </summary>
     internal const int BytesPerOperation = 16;
 
@@ -117,11 +119,21 @@ internal sealed class SvgTable
 
     private static long GetCost(long length) => (length + BytesPerOperation - 1) / BytesPerOperation;
 
+    /// <summary>Opens a stream on the bytes of the font, without copying them.</summary>
+    private static MemoryStream OpenRead(ReadOnlyMemory<byte> memory)
+    {
+        // The stream only reads the array: the data stays read-only.
+        var isArray = unsafe(MemoryMarshal.TryGetArray(memory, out var segment));
+        return isArray && segment.Array is not null
+            ? new MemoryStream(segment.Array, segment.Offset, segment.Count, writable: false)
+            : new MemoryStream(memory.ToArray(), writable: false);
+    }
+
     /// <summary>Gets the text of a document, expanded when it is compressed.</summary>
     /// <param name="document">The bytes of the document in the font.</param>
     /// <param name="documentMemory">The same bytes, returned as they are when the document is not compressed.</param>
     /// <param name="limits">The limits whose <see cref="FontResourceLimits.MaxFontBytes"/> bounds the expanded document.</param>
-    /// <param name="budget">The budget of the glyph the document is read for, charged an operation per <see cref="BytesPerOperation"/> bytes of its text before it is expanded.</param>
+    /// <param name="budget">The budget of the glyph the document is read for, charged an operation per <see cref="BytesPerOperation"/> bytes of the longer of its compressed form and its text before it is expanded.</param>
     /// <exception cref="InvalidFontException">The compressed document is malformed.</exception>
     /// <exception cref="FontResourceLimitException">The expanded document is larger than the limit, or its text than the budget.</exception>
     public static ReadOnlyMemory<byte> Decode(ReadOnlySpan<byte> document, ReadOnlyMemory<byte> documentMemory, FontResourceLimits limits, ref GlyphBudget budget)
@@ -144,12 +156,13 @@ internal sealed class SvgTable
 
         // A font has no cache: a document is expanded each time a glyph asks for it, and several records, or a record
         // of many glyphs, can share one document. The text is charged as the work of a glyph before it is allocated, so
-        // that a document of a few kilobytes cannot expand to hundreds of megabytes for every glyph that asks for it.
-        budget.Charge(GetCost(length));
+        // that a document of a few kilobytes cannot expand to hundreds of megabytes for every glyph that asks for it. A
+        // compressed form longer than the text is charged instead: blocks that expand to nothing are read too.
+        budget.Charge(GetCost(Math.Max(document.Length, length)));
         var destination = new byte[length];
         try
         {
-            using var input = new MemoryStream(document.ToArray(), writable: false);
+            using var input = OpenRead(documentMemory);
             using var gzip = new GZipStream(input, CompressionMode.Decompress);
             var written = 0;
             while (written < destination.Length)

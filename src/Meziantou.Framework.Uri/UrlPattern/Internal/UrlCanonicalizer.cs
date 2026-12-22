@@ -130,6 +130,10 @@ internal static class UrlCanonicalizer
         if (!HostParser.TryDomainToAscii(domain, out var asciiDomain))
             throw new UrlPatternException($"Invalid hostname: '{value}'");
 
+        // The code points that the conversion ignores, such as a soft hyphen, can be all there is
+        if (asciiDomain.Length == 0)
+            throw new UrlPatternException("Invalid hostname: the hostname is empty");
+
         foreach (var c in asciiDomain)
         {
             if (HostParser.IsForbiddenDomainCodePoint(c))

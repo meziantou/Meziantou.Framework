@@ -90,7 +90,7 @@ Assert.True(realm.Execute("sameCounter === counter").AsBoolean());
 
 The members of the JavaScript class:
 
-- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new` throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). An abstract class, or a class without public constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its objects can be returned to them.
+- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new` throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). The attribute can also be on a constructor that is not public: the scripts can call it, but not the other .NET assemblies. An abstract class, or a class without public or marked constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its objects can be returned to them.
 - The public instance methods are methods of the prototype, and the public instance properties and fields are accessors of the prototype: a read-only property, an `init` property or a `readonly` field has no setter. As for the members of a JavaScript class, they are not enumerable.
 - The public static members are properties of the constructor.
 - The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`). [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member, or one accessor of a property: a property whose setter is ignored is read-only for the scripts. `ToString`, `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
@@ -111,6 +111,7 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 | Arrays, collections and dictionaries with string keys of these types | | yes |
 | `void`, `Task`, `ValueTask` | | `undefined`, a promise |
 | `Task<T>`, `ValueTask<T>` | | a promise of the result |
+| A `Task` or a `Task<T>` that is `null` | | `null` |
 | [JsRealm](cref:Meziantou.Framework.JavaScriptEngine.JsRealm) | the realm of the function | |
 
 - A missing argument is `undefined`. A parameter that has a default value gets it when the argument is missing or `undefined`. The `length` of a function counts the parameters before the first one that has a default value.
@@ -214,6 +215,7 @@ An override has the attributes of the member that it overrides, unless it has it
 
 - When the base class that declares the member is not exported, `[JsName]` on the override gives the member its JavaScript name, and `[JsIgnore]` hides it. When several classes override the member, the attribute of the most derived class applies. The other overloads of the member are not affected.
 - When an exported base class exposes the member, the scripts call the override through the prototype of this base class, so `[JsIgnore]` on the override cannot hide it: this is the error `MFJS007`. Put the attribute on the member of the base class.
+- For the same reason, `[JsName]` on the override cannot rename a member that an exported base class exposes: another name is the error `MFJS007`. When the exported base class hides the member with `[JsIgnore]`, an override with `[JsName]` exposes it in the derived class.
 
 A member declared with `new` and `[JsIgnore]` hides all the members of the non-exported base classes that have its name.
 
@@ -227,9 +229,10 @@ The generator reports what it cannot expose as a build error:
 | `MFJS002` | The class is generic, nested in a generic type, or file-local. |
 | `MFJS003` | A member has a type that cannot be converted, is generic, or has a `ref`, `out`, `in` or `params` parameter; or the constructor does not set the `required` members. Hide the member with `[JsIgnore]`. |
 | `MFJS004` | Two members have the same JavaScript name, such as the overloads of a method. Rename one with `[JsName]`, or hide it with `[JsIgnore]`. |
-| `MFJS005` | The class has several public constructors and none, or more than one, is marked with `[JsConstructor]`. |
+| `MFJS005` | The class has several public constructors and none is marked with `[JsConstructor]`, or several constructors are marked. |
 | `MFJS006` | A `[JsName]` or the `Name` of `[JsExport]` is empty. |
-| `MFJS007` | An attribute has no effect: `[JsIgnore]` is on an override of a member that an exported base class exposes. Put it on the member of the base class. |
+| `MFJS007` | An attribute has no effect: `[JsIgnore]` or `[JsName]` is on an override of a member that an exported base class exposes (put it on the member of the base class), `[JsName]` is on an accessor (put it on the property), or `[JsConstructor]` is on a constructor that is obsolete with an error. |
+| `MFJS008` | The class, or one of its members, is named `JsClass` or `__JsExportClass`: the generated code declares members that have these names in the class. |
 
 ## Expose a class by hand
 

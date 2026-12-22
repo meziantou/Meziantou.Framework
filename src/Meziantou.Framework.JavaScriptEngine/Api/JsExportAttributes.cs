@@ -48,6 +48,10 @@ public enum JsBaseClassMembers
 }
 
 /// <summary>Sets the JavaScript name of a member of a class marked with <see cref="JsExportAttribute"/>, instead of its camelCase name.</summary>
+/// <remarks>
+/// On an override, the attribute names the member of the base class, unless an exported base class exposes the member under
+/// another name: the source generator then reports an error, and the attribute must be on the member of the base class.
+/// </remarks>
 /// <param name="name">The JavaScript name of the member.</param>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
 public sealed class JsNameAttribute(string name) : Attribute
@@ -66,7 +70,10 @@ public sealed class JsIgnoreAttribute : Attribute
 {
 }
 
-/// <summary>Selects the constructor of the JavaScript class when a class marked with <see cref="JsExportAttribute"/> has several public constructors.</summary>
+/// <summary>
+/// Selects the constructor of the JavaScript class of a class marked with <see cref="JsExportAttribute"/>, when it has several
+/// public constructors or when the constructor is not public: the scripts can call a constructor marked with this attribute.
+/// </summary>
 [AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
 public sealed class JsConstructorAttribute : Attribute
 {

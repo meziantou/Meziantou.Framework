@@ -43,6 +43,17 @@ public sealed class JsExportGeneratorTests
     [InlineData("MFJS007", "public class C { public virtual void M() { } } [JsExport] public partial class B : C { } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
     [InlineData("MFJS007", "[JsExport] public partial class C { public virtual void M() { } } [JsExport] public partial class B : C { } [JsExport] public partial class A : B { [JsIgnore] public override void M() { } }")]
     [InlineData("MFJS007", "[JsExport] public partial class C { public virtual void M() { } } public class B : C { [JsIgnore] public override void M() { } } [JsExport] public partial class A : B { }")]
+    [InlineData("MFJS005", "[JsExport] public partial class A { public A() { } [JsConstructor] internal A(int a) { } [JsConstructor] private A(string a) { } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class A { public A() { } [JsConstructor, System.Obsolete(\"\", true)] public A(int a) { } }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { public virtual int M() => 1; } [JsExport] public partial class A : B { [JsName(\"b\")] public override int M() => 2; }")]
+    [InlineData("MFJS007", "[JsExport] public partial class B { public virtual int P => 1; } [JsExport] public partial class A : B { [JsName(\"b\")] public override int P => 2; }")]
+    [InlineData("MFJS007", "[JsExport] public partial class A { public int P { [JsName(\"b\")] get; set; } }")]
+    [InlineData("MFJS008", "[JsExport] public partial class A { public int JsClass => 1; }")]
+    [InlineData("MFJS008", "[JsExport] public partial class A { [JsIgnore] public int JsClass() => 1; }")]
+    [InlineData("MFJS008", "[JsExport] public partial class A { private class JsClass { } }")]
+    [InlineData("MFJS008", "[JsExport] public partial class A { private const int __JsExportClass = 1; }")]
+    [InlineData("MFJS008", "[JsExport] public partial class JsClass { }")]
+    [InlineData("MFJS008", "[JsExport] public partial class __JsExportClass { }")]
     public void Generator_UnsupportedDeclaration_ReportsADiagnostic(string id, string declarations)
     {
         var result = RunGenerator("#nullable enable\nusing Meziantou.Framework.JavaScriptEngine;\n" + declarations);
@@ -612,6 +623,88 @@ public sealed class JsExportGeneratorTests
         }
     }
 
+    [Fact]
+    public void Generator_AttributeOnTwoPartialDeclarations_KeepsOneOutputPerClass()
+    {
+        const string Source = """
+            using Meziantou.Framework.JavaScriptEngine;
+
+            [JsExport]
+            public partial class A { public int First => 1; }
+
+            [JsExport]
+            public partial class A { public int Second => 1; }
+
+            [JsExport]
+            public partial class Other { }
+            """;
+
+        var result = RunGenerator(Source);
+
+        // The only error is the one of the compiler, on the second attribute
+        Assert.Empty(result.GeneratorDiagnostics);
+        var error = Assert.Single(result.OutputDiagnostics, diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning);
+        Assert.Equal("CS0579", error.Id);
+        Assert.HasCount(2, result.GeneratedSources);
+        var generated = Assert.Single(result.GeneratedSources, source => source.Contains("partial class @A ", StringComparison.Ordinal));
+        Assert.Contains("\"first\"", generated, StringComparison.Ordinal);
+        Assert.Contains("\"second\"", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generator_JsClassMemberOfABaseClass_IsHiddenWithoutWarnings()
+    {
+        var result = RunGenerator("using Meziantou.Framework.JavaScriptEngine; public class B { public int JsClass => 1; } [JsExport] public partial class A : B { }");
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.OutputDiagnostics.Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        Assert.Contains("((global::B)GetThis<global::A>(thisValue)).@JsClass", Assert.Single(result.GeneratedSources), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void JsConstructor_NotPublic_IsTheConstructorOfTheClass()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("Internal", realm.GetClass(InternalConstructor.JsClass));
+            realm.GlobalObject.SetProperty("Private", realm.GetClass(PrivateConstructor.JsClass));
+        }
+
+        Assert.Equal("1|5", realm.Execute("[Internal.length, new Internal(5).value].join('|')").AsString());
+        Assert.Equal("1|x", realm.Execute("[Private.length, new Private('x').value].join('|')").AsString());
+    }
+
+    [Fact]
+    public void JsName_OnAnOverrideOfAnExportedClass()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("value", realm.FromDotNet(new RenamedOverrides()));
+        }
+
+        // The same name as the base class is valid, and a member that the base class hides is exposed
+        Assert.Equal("constructor,shown|derived|derived|undefined", realm.Execute("[Object.getOwnPropertyNames(Object.getPrototypeOf(value)).sort().join(), value.same(), value.shown(), typeof value.hidden].join('|')").AsString());
+    }
+
+    [Fact]
+    public async Task NullTask_IsNull()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("tasks", realm.FromDotNet(new NullableTasks()));
+        }
+
+        Assert.Equal("true,true,true,true", realm.Execute("[tasks.none(), tasks.noneOfT(), tasks.property, tasks.notAnnotated()].map(value => value === null).join()").AsString());
+        var result = await engine.RunUntilSettledAsync(realm.Execute("Promise.all([tasks.some(), tasks.someOfT()]).then(values => values.join('|'))"));
+        Assert.Equal("|1", result.AsString());
+    }
+
 #if NET11_0_OR_GREATER
     [Fact]
     public void Generator_Ieee754Types_AreConverted()
@@ -856,3 +949,63 @@ public sealed partial class OwnMembers : OwnMembersBase
     [JsName("renamed")]
     public override string Renamed() => "derived";
 }
+
+[JsExport]
+public sealed partial class InternalConstructor
+{
+    public InternalConstructor()
+    {
+    }
+
+    [JsConstructor]
+    internal InternalConstructor(int value) => Value = value;
+
+    public int Value { get; }
+}
+
+[JsExport]
+public sealed partial class PrivateConstructor
+{
+    [JsConstructor]
+    private PrivateConstructor(string value) => Value = value;
+
+    public string Value { get; }
+}
+
+[JsExport]
+public partial class RenamedOverridesBase
+{
+    [JsName("same")]
+    public virtual string Same() => "base";
+
+    [JsIgnore]
+    public virtual string Hidden() => "base";
+}
+
+[JsExport]
+public sealed partial class RenamedOverrides : RenamedOverridesBase
+{
+    [JsName("same")]
+    public override string Same() => "derived";
+
+    [JsName("shown")]
+    public override string Hidden() => "derived";
+}
+
+#pragma warning disable MA0022 // Return Task.FromResult instead of returning null
+[JsExport]
+public sealed partial class NullableTasks
+{
+    public Task? None() => null;
+
+    public Task<int>? NoneOfT() => null;
+
+    public Task<string?>? Property => null;
+
+    public Task NotAnnotated() => null!;
+
+    public Task? Some() => Task.CompletedTask;
+
+    public Task<int>? SomeOfT() => Task.FromResult(1);
+}
+#pragma warning restore MA0022

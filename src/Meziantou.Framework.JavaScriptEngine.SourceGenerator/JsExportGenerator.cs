@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -21,6 +22,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
     private const string RuntimeNamespace = "Meziantou.Framework.JavaScriptEngine";
     private const string Runtime = "global::" + RuntimeNamespace + ".";
     private const string Category = "Meziantou.Framework.JavaScriptEngine.SourceGeneration";
+    private const string ClassPropertyName = "JsClass";
     private const string NestedClassName = "__JsExportClass";
 
     private static readonly DiagnosticDescriptor TypeMustBePartial = new(
@@ -58,7 +60,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor AmbiguousConstructor = new(
         id: "MFJS005",
         title: "The constructor of the JavaScript class is ambiguous",
-        messageFormat: "Class '{0}' has several public constructors: mark the constructor of the JavaScript class with [JsConstructor], or hide the others with [JsIgnore]",
+        messageFormat: "Class '{0}' has several constructors: mark only the constructor of the JavaScript class with [JsConstructor], or hide the other public constructors with [JsIgnore]",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -79,6 +81,14 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor ReservedName = new(
+        id: "MFJS008",
+        title: "Name is reserved for the generated code",
+        messageFormat: "'{0}' cannot be named '{1}': the source generator of [JsExport] declares a member that has this name in the class. Rename it.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -88,6 +98,8 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                 RuntimeNamespace + ".JsExportAttribute",
                 (node, _) => node is ClassDeclarationSyntax or RecordDeclarationSyntax,
                 (context, cancellationToken) => CreateOutput(context, cancellationToken))
+            .Collect()
+            .SelectMany((outputs, _) => KeepOneOutputPerClass(outputs))
             .WithTrackingName(OutputsTrackingName);
 
         context.RegisterSourceOutput(outputs, (context, output) =>
@@ -121,6 +133,23 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         });
     }
 
+    // Several partial declarations of a class can have the attribute while the code is edited. The compiler reports it
+    // (CS0579), but adding two sources with the same name would remove the bindings of all the classes.
+    private static List<ExportOutput> KeepOneOutputPerClass(ImmutableArray<ExportOutput> outputs)
+    {
+        var result = new List<ExportOutput>(outputs.Length);
+        var hintNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var output in outputs)
+        {
+            if (hintNames.Add(output.HintName))
+            {
+                result.Add(output);
+            }
+        }
+
+        return result;
+    }
+
     private static ExportOutput CreateOutput(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
     {
         var type = (INamedTypeSymbol)context.TargetSymbol;
@@ -129,7 +158,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         var typeLocation = ((TypeDeclarationSyntax)context.TargetNode).Identifier.GetLocation();
         var knownTypes = new KnownTypes(context.SemanticModel.Compilation);
 
-        if (!ValidateType(type, typeLocation, diagnostics))
+        if (!ValidateType(type, typeLocation, diagnostics) || !ValidateReservedNames(type, typeLocation, diagnostics))
             return new ExportOutput(hintName, Source: null, diagnostics.ToImmutableEquatableArray());
 
         var className = type.Name;
@@ -210,6 +239,28 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         return true;
     }
 
+    // The members that have the names of the generated ones do not compile, whether they are exposed or not
+    private static bool ValidateReservedNames(INamedTypeSymbol type, Location location, List<DiagnosticInfo> diagnostics)
+    {
+        var isValid = true;
+        foreach (var name in (string[])[ClassPropertyName, NestedClassName])
+        {
+            if (type.Name == name)
+            {
+                diagnostics.Add(DiagnosticInfo.Create(ReservedName, location, type.ToDisplayString(), name));
+                isValid = false;
+            }
+
+            foreach (var member in type.GetMembers(name))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(ReservedName, member.Locations.FirstOrDefault() ?? location, member.ToDisplayString(), name));
+                isValid = false;
+            }
+        }
+
+        return isValid;
+    }
+
     private static bool IsPartial(INamedTypeSymbol type)
     {
         foreach (var reference in type.DeclaringSyntaxReferences)
@@ -223,26 +274,31 @@ public sealed class JsExportGenerator : IIncrementalGenerator
 
     private static ConstructorModel? SelectConstructor(INamedTypeSymbol type, Location typeLocation, KnownTypes knownTypes, List<DiagnosticInfo> diagnostics)
     {
-        var constructors = type.InstanceConstructors
-            .Where(constructor => constructor.DeclaredAccessibility == Accessibility.Public && !knownTypes.HasIgnoreAttribute(constructor) && !IsObsoleteError(constructor) && !HasObsoleteErrorParameter(constructor, type))
-            .ToList();
+        // The generated code is in the class: it can call a constructor that is not public
+        var constructors = type.InstanceConstructors.Where(constructor => knownTypes.HasConstructorAttribute(constructor) && !knownTypes.HasIgnoreAttribute(constructor)).ToList();
         if (constructors.Count == 0)
-            return null;
-
-        var constructor = constructors[0];
-        if (constructors.Count > 1)
         {
-            var selected = constructors.Where(knownTypes.HasConstructorAttribute).ToList();
-            if (selected.Count != 1)
-            {
-                diagnostics.Add(DiagnosticInfo.Create(AmbiguousConstructor, typeLocation, type.ToDisplayString()));
+            constructors = type.InstanceConstructors
+                .Where(constructor => constructor.DeclaredAccessibility == Accessibility.Public && !knownTypes.HasIgnoreAttribute(constructor) && !IsObsoleteError(constructor) && !HasObsoleteErrorParameter(constructor, type))
+                .ToList();
+            if (constructors.Count == 0)
                 return null;
-            }
-
-            constructor = selected[0];
         }
 
+        if (constructors.Count > 1)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(AmbiguousConstructor, typeLocation, type.ToDisplayString()));
+            return null;
+        }
+
+        var constructor = constructors[0];
         var location = constructor.Locations.FirstOrDefault() ?? typeLocation;
+        if (IsObsoleteError(constructor) || HasObsoleteErrorParameter(constructor, type))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, location, "JsConstructor", constructor.ToDisplayString(), "the constructor, or the type of a parameter, is obsolete with an error. Mark another constructor with [JsConstructor]."));
+            return null;
+        }
+
         if (HasRequiredMembers(type) && !constructor.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
         {
             diagnostics.Add(DiagnosticInfo.Create(UnsupportedMember, location, constructor.ToDisplayString(), "the class has required members that the constructor does not set ([SetsRequiredMembers])"));
@@ -326,7 +382,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
 
                 if (member is IPropertySymbol property)
                 {
-                    AddIgnoredAccessors(property, location);
+                    AddAccessorAttributes(property, location);
                 }
 
                 if (hiddenNames.Contains(member.Name))
@@ -357,7 +413,18 @@ public sealed class JsExportGenerator : IIncrementalGenerator
                     }
                     else
                     {
-                        continue;
+                        // The exported base class defines the member under its own name. When it hides the member, this class
+                        // defines it.
+                        resolvedMembers.Add(original);
+                        if (exportedBaseMembers.Find(original) is { } exposedMember)
+                        {
+                            if (exposedMember.JsName != jsName)
+                            {
+                                diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, location, "JsName", member.ToDisplayString(), GetExportedBaseReason(exposedMember, "Mark this member with [JsName] instead.")));
+                            }
+
+                            continue;
+                        }
                     }
                 }
                 else
@@ -426,11 +493,19 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         // A diagnostic about a member of another assembly is on the exported class
         Location? GetLocation(ISymbol symbol) => IsExternal(symbol) ? typeLocation : symbol.Locations.FirstOrDefault();
 
-        void AddIgnoredAccessors(IPropertySymbol property, Location? location)
+        void AddAccessorAttributes(IPropertySymbol property, Location? location)
         {
             foreach (var accessor in (IMethodSymbol?[])[property.GetMethod, property.SetMethod])
             {
-                if (accessor is null || !knownTypes.HasIgnoreAttribute(accessor))
+                if (accessor is null)
+                    continue;
+
+                if (knownTypes.TryGetJsName(accessor, out _))
+                {
+                    diagnostics.Add(DiagnosticInfo.Create(AttributeHasNoEffect, GetLocation(accessor) ?? location, "JsName", accessor.ToDisplayString(), "the accessors have the name of their property. Mark the property with [JsName] instead."));
+                }
+
+                if (!knownTypes.HasIgnoreAttribute(accessor))
                     continue;
 
                 ignoredAccessors.Add(GetOriginalDefinition(accessor));
@@ -943,7 +1018,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
         var writer = new CodeWriter();
         writer.WriteLine("// <auto-generated/>");
         writer.WriteLine("#nullable enable");
-        writer.WriteLine("#pragma warning disable CS0612, CS0618 // The members can be obsolete");
+        writer.WriteLine("#pragma warning disable CS0108, CS0612, CS0618 // The JsClass property can hide a member of a base class, and the members can be obsolete");
         var diagnosticIds = GetDiagnosticIds(model);
         if (diagnosticIds.Count > 0)
         {
@@ -982,7 +1057,7 @@ public sealed class JsExportGenerator : IIncrementalGenerator
 
         writer.OpenBlock();
         writer.WriteLine("/// <summary>Gets the JavaScript class of <see cref=\"" + typeName + "\"/>: use it with <see cref=\"" + Runtime + "JsRealm.GetClass(" + Runtime + "JsClass)\"/>.</summary>");
-        writer.WriteLine("public static " + (exportedBaseName is null ? string.Empty : "new ") + Runtime + "JsClass JsClass => " + NestedClassName + ".Instance;");
+        writer.WriteLine("public static " + (exportedBaseName is null ? string.Empty : "new ") + Runtime + "JsClass " + ClassPropertyName + " => " + NestedClassName + ".Instance;");
         if (!type.IsStatic)
         {
             writer.WriteLine();
@@ -1089,9 +1164,10 @@ public sealed class JsExportGenerator : IIncrementalGenerator
     {
         return kind switch
         {
-            ResultKind.Task => "realm.CreatePromise(" + expression + ")",
+            // A null task is null, whether its type is nullable or not: CreatePromise would throw an exception to the host
+            ResultKind.Task => expression + " is { } task ? realm.CreatePromise(task) : " + Runtime + "JsValue.Null",
             ResultKind.ValueTask => "realm.CreatePromise(" + expression + ".AsTask())",
-            ResultKind.TaskOfT => "realm.CreatePromise(" + expression + ", value => realm.FromDotNet(value))",
+            ResultKind.TaskOfT => expression + " is { } task ? realm.CreatePromise(task, value => realm.FromDotNet(value)) : " + Runtime + "JsValue.Null",
             ResultKind.ValueTaskOfT => "realm.CreatePromise(" + expression + ".AsTask(), value => realm.FromDotNet(value))",
             _ => "realm.FromDotNet(" + expression + ")",
         };

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Language.Ini.Internals;
@@ -21,11 +22,18 @@ namespace Meziantou.Framework.Language.Ini.Syntax.InternalSyntax;
 /// </para>
 /// <para>
 /// In the git dialect, a value runs on the lines below it while a line ends with <c>\</c>, so its token holds those line
-/// breaks.
+/// breaks. Only <c>\n</c> and <c>\r\n</c> end a line there: a carriage return on its own is whitespace, as are the space and
+/// the tab, and no other character is.
 /// </para>
 /// </remarks>
 internal sealed class Lexer(SourceText source, IniParseOptions options)
 {
+    /// <summary>The characters git allows in a key, which starts with a letter.</summary>
+    private static readonly SearchValues<char> GitNameCharacters = SearchValues.Create("-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    /// <summary>The characters git allows in a section name, in front of its quoted subsection.</summary>
+    private static readonly SearchValues<char> GitSectionNameCharacters = SearchValues.Create("-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
     private readonly string _text = source.Text;
     private readonly List<LexerDiagnostic> _diagnostics = [];
     private readonly List<GreenNode?> _trivia = [];
@@ -112,32 +120,88 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
                 Position++;
                 return SyntaxFactory.Token(leading, SyntaxKind.EqualsToken, trailing: null);
 
-            case ':':
+            case ':' when options.EffectiveAllowColonSeparator:
                 Position++;
                 return SyntaxFactory.Token(leading, SyntaxKind.ColonToken, trailing: null);
         }
 
         var start = Position;
-        while (!IsAtEnd && Current is not ('=' or ':') && !IsEndOfLine(Current) && !IsInlineCommentStart(Position))
+        while (!IsAtEnd && Current != '=' && !(Current == ':' && options.EffectiveAllowColonSeparator) && !IsAtEndOfLine(Position) && !IsInlineCommentStart(Position))
         {
             Position++;
         }
 
-        return Text(leading, SyntaxKind.KeyToken, start);
+        return options.IsGit ? GitKey(leading, start) : Text(leading, SyntaxKind.KeyToken, start);
     }
 
+    /// <summary>Creates the token of a git key, and reports one that git refuses.</summary>
+    /// <remarks>Git allows only spaces and tabs between a key and its <c>=</c>, so a carriage return there is part of the key, which is then reported.</remarks>
+    private GreenToken GitKey(GreenNode? leading, int start)
+    {
+        var end = Position;
+        while (end > start && _text[end - 1] is ' ' or '\t')
+        {
+            end--;
+        }
+
+        Position = end;
+        var text = _text[start..end];
+        if (!IsGitKey(text))
+        {
+            AddDiagnostic(start, end - start, IniDiagnosticDescriptors.InvalidGitKey, text);
+        }
+
+        return SyntaxFactory.Token(leading, SyntaxKind.KeyToken, text, LexTrailingTrivia(alwaysAllowComment: false));
+    }
+
+    private static bool IsGitKey(string text) => char.IsAsciiLetter(text[0]) && !text.AsSpan().ContainsAnyExcept(GitNameCharacters);
+
+    /// <summary>Reads a section name, which may hold <c>]</c>, as the name of <c>[[Mm]akefile]</c> does.</summary>
+    /// <remarks>
+    /// The name ends at the first <c>]</c> that nothing but a comment follows on its line. When there is none, something else
+    /// follows the header on its line, and the name ends at the first <c>]</c>.
+    /// </remarks>
     private GreenToken LexSectionName(GreenNode? leading)
     {
         if (Current == ']')
             return LexCloseBracket(leading);
 
         var start = Position;
-        while (!IsAtEnd && Current != ']' && !IsEndOfLine(Current) && !IsInlineCommentStart(Position))
+        var firstBracket = -1;
+        while (!IsAtEnd && !IsAtEndOfLine(Position) && !IsInlineCommentStart(Position))
         {
+            if (Current == ']')
+            {
+                if (EndsHeader(Position))
+                    return Text(leading, SyntaxKind.KeyToken, start);
+
+                if (firstBracket < 0)
+                {
+                    firstBracket = Position;
+                }
+            }
+
             Position++;
         }
 
+        if (firstBracket >= 0)
+        {
+            Position = firstBracket;
+        }
+
         return Text(leading, SyntaxKind.KeyToken, start);
+    }
+
+    /// <summary>Determines whether only whitespace, or a comment, follows the <c>]</c> at <paramref name="position"/> on its line.</summary>
+    private bool EndsHeader(int position)
+    {
+        do
+        {
+            position++;
+        }
+        while (position < _text.Length && IsWhitespaceAt(position));
+
+        return position >= _text.Length || IsAtEndOfLine(position) || _text[position] is ';' or '#';
     }
 
     private GreenToken LexCloseBracket(GreenNode? leading)
@@ -151,8 +215,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     /// <summary>Reads a git section name, such as <c>core</c> or <c>remote "origin"</c>, whose quotes may hold <c>]</c>.</summary>
     /// <remarks>
     /// The name of <c>remote "origin"</c> is <c>remote.origin</c>, as git names it: the value text of the token. In the
-    /// subsection, a backslash escapes the character after it. A name that is not a section name followed by a quoted
-    /// subsection is its text.
+    /// subsection, a backslash escapes the character after it. A name that git refuses is its text, and is reported.
     /// </remarks>
     private GreenToken LexGitSectionName(GreenNode? leading)
     {
@@ -161,11 +224,11 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
 
         var start = Position;
         var quoteStart = -1;
-        while (!IsAtEnd && !IsEndOfLine(Current))
+        while (!IsAtEnd && !IsAtEndOfLine(Position))
         {
             if (quoteStart >= 0)
             {
-                if (Current == '\\' && Position + 1 < _text.Length && !IsEndOfLine(_text[Position + 1]))
+                if (Current == '\\' && Position + 1 < _text.Length && !IsAtEndOfLine(Position + 1))
                 {
                     Position += 2;
                     continue;
@@ -196,37 +259,59 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
             AddDiagnostic(quoteStart, 1, IniDiagnosticDescriptors.UnclosedQuote);
         }
 
+        // Git allows no whitespace between the name and the brackets.
         var end = TrimEnd(start, Position);
+        var hasWhitespaceAround = (start > 0 && IsWhitespaceAt(start - 1)) || (end < Position && Current == ']');
         Position = end;
         var text = _text[start..end];
-        var trailing = LexTrailingTrivia(alwaysAllowComment: false);
         var name = GetGitSectionName(text);
+        if (quoteStart < 0 && (name is null || hasWhitespaceAround))
+        {
+            AddDiagnostic(start, end - start, IniDiagnosticDescriptors.InvalidGitSectionName, text);
+        }
+
+        var trailing = LexTrailingTrivia(alwaysAllowComment: false);
         if (name is null || string.Equals(name, text, StringComparison.Ordinal))
             return SyntaxFactory.Token(leading, SyntaxKind.KeyToken, text, trailing);
 
         return SyntaxFactory.TokenWithValue(leading, SyntaxKind.KeyToken, text, name, name, trailing);
     }
 
-    /// <summary>Gets the name git gives the header text <c>section "subsection"</c>, <c>section.subsection</c>, or <see langword="null"/> when the text is not one.</summary>
-    internal static string? GetGitSectionName(string text)
+    /// <summary>
+    /// Gets the name git gives the header text <c>section</c>, <c>section "subsection"</c>, or <c>section.subsection</c>, or
+    /// <see langword="null"/> when git refuses the text.
+    /// </summary>
+    /// <remarks>
+    /// The last form is the old one, whose subsection git reads as lower case: <c>[branch.Main]</c> is
+    /// <c>[branch "main"]</c>. The case of the section is kept, as names are compared without it.
+    /// </remarks>
+    private static string? GetGitSectionName(string text)
     {
-        var index = 0;
-        while (index < text.Length && !IsWhitespace(text[index]) && text[index] != '"')
+        var sectionEnd = text.AsSpan().IndexOfAnyExcept(GitSectionNameCharacters);
+        if (sectionEnd < 0)
+        {
+            sectionEnd = text.Length;
+        }
+
+        if (sectionEnd == 0)
+            return null;
+
+        var dot = text.AsSpan(0, sectionEnd).IndexOf('.');
+        var section = dot < 0 ? text[..sectionEnd] : string.Concat(text.AsSpan(0, dot), text[dot..sectionEnd].ToLowerInvariant());
+        if (sectionEnd == text.Length)
+            return section;
+
+        var index = sectionEnd;
+        while (index < text.Length && text[index] is ' ' or '\t' or '\r')
         {
             index++;
         }
 
-        var sectionEnd = index;
-        while (index < text.Length && IsWhitespace(text[index]))
-        {
-            index++;
-        }
-
-        if (sectionEnd == 0 || index == sectionEnd || index >= text.Length || text[index] != '"')
+        if (index == sectionEnd || index >= text.Length || text[index] != '"')
             return null;
 
         var builder = new StringBuilder(text.Length);
-        builder.Append(text, 0, sectionEnd).Append('.');
+        builder.Append(section).Append('.');
         for (index++; index < text.Length; index++)
         {
             var current = text[index];
@@ -248,7 +333,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     private GreenToken LexRestOfLine(GreenNode? leading)
     {
         var start = Position;
-        while (!IsAtEnd && !IsEndOfLine(Current) && !IsInlineCommentStart(Position))
+        while (!IsAtEnd && !IsAtEndOfLine(Position) && !IsInlineCommentStart(Position))
         {
             Position++;
         }
@@ -341,10 +426,10 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
         var trimLength = 0;
         var quoteStart = -1;
         var contentEnd = start;
-        while (!IsAtEnd && !IsEndOfLine(Current))
+        while (!IsAtEnd && !IsAtEndOfLine(Position))
         {
             var current = Current;
-            if (quoteStart < 0 && IsWhitespace(current))
+            if (quoteStart < 0 && IsWhitespaceAt(Position))
             {
                 // Whitespace is part of the value only when something other than whitespace follows it.
                 if (trimLength == 0)
@@ -372,7 +457,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
                 if (!IsAtEnd)
                 {
                     var next = Current;
-                    if (IsEndOfLine(next))
+                    if (IsAtEndOfLine(Position))
                     {
                         // The value continues on the next line.
                         TryLexEndOfLine();
@@ -395,7 +480,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
                                 builder.Append(next);
                                 break;
                             default:
-                                AddDiagnostic(escapeStart, 2, IniDiagnosticDescriptors.InvalidEscapeSequence, next);
+                                AddDiagnostic(escapeStart, 2, IniDiagnosticDescriptors.InvalidEscapeSequence, next == '\r' ? "<CR>" : next);
                                 builder.Append(current).Append(next);
                                 break;
                         }
@@ -474,12 +559,12 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
             if (close >= 0)
             {
                 var after = close + 1;
-                while (after < _text.Length && IsWhitespace(_text[after]))
+                while (after < _text.Length && IsWhitespaceAt(after))
                 {
                     after++;
                 }
 
-                if (after >= _text.Length || IsEndOfLine(_text[after]) || IsInlineCommentStart(after))
+                if (after >= _text.Length || IsAtEndOfLine(after) || IsInlineCommentStart(after))
                 {
                     isQuoted = true;
                     return close + 1;
@@ -489,11 +574,11 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
 
         // The whitespace that ends the line is left out, but not a character a backslash escapes.
         var end = start;
-        while (!IsAtEnd && !IsEndOfLine(Current) && !IsInlineCommentStart(Position))
+        while (!IsAtEnd && !IsAtEndOfLine(Position) && !IsInlineCommentStart(Position))
         {
-            var isEscape = escapes && Current == '\\' && Position + 1 < _text.Length && !IsEndOfLine(_text[Position + 1]);
+            var isEscape = escapes && Current == '\\' && Position + 1 < _text.Length && !IsAtEndOfLine(Position + 1);
             Position += isEscape ? 2 : 1;
-            if (isEscape || !IsWhitespace(_text[Position - 1]))
+            if (isEscape || !IsWhitespaceAt(Position - 1))
             {
                 end = Position;
             }
@@ -512,10 +597,10 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
             if (current == quote)
                 return i;
 
-            if (IsEndOfLine(current))
+            if (IsAtEndOfLine(i))
                 return -1;
 
-            if (escapes && current == '\\' && i + 1 < _text.Length && !IsEndOfLine(_text[i + 1]))
+            if (escapes && current == '\\' && i + 1 < _text.Length && !IsAtEndOfLine(i + 1))
             {
                 i++;
             }
@@ -526,7 +611,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
 
     private void SkipToEndOfLine()
     {
-        while (!IsAtEnd && !IsEndOfLine(Current))
+        while (!IsAtEnd && !IsAtEndOfLine(Position))
         {
             Position++;
         }
@@ -617,7 +702,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
             return true;
         }
 
-        while (!IsAtEnd && IsWhitespace(Current))
+        while (!IsAtEnd && IsWhitespaceAt(Position))
         {
             Position++;
         }
@@ -627,7 +712,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
 
     private bool TryLexEndOfLine()
     {
-        if (IsAtEnd || !IsEndOfLine(Current))
+        if (IsAtEnd || !IsAtEndOfLine(Position))
             return false;
 
         Position += Current == '\r' && LookAhead == '\n' ? 2 : 1;
@@ -645,10 +730,11 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     private GreenTrivia CreateTrivia(int start)
     {
         var text = _text.AsSpan(start, Position - start);
-        var kind = text[0] switch
+        var kind = text switch
         {
-            ';' or '#' => SyntaxKind.CommentTrivia,
-            '\r' or '\n' => SyntaxKind.EndOfLineTrivia,
+            [';' or '#', ..] => SyntaxKind.CommentTrivia,
+            "\n" or "\r\n" => SyntaxKind.EndOfLineTrivia,
+            "\r" when !options.IsGit => SyntaxKind.EndOfLineTrivia,
             _ => SyntaxKind.WhitespaceTrivia,
         };
 
@@ -665,7 +751,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     /// <summary>Gets where the text from <paramref name="start"/> to <paramref name="end"/> ends once the whitespace after it is left out.</summary>
     private int TrimEnd(int start, int end)
     {
-        while (end > start && IsWhitespace(_text[end - 1]))
+        while (end > start && IsWhitespaceAt(end - 1))
         {
             end--;
         }
@@ -684,7 +770,7 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
         return options.EffectiveInlineComments switch
         {
             IniInlineCommentMode.Anywhere => true,
-            IniInlineCommentMode.AfterWhitespace => position > 0 && IsWhitespace(_text[position - 1]),
+            IniInlineCommentMode.AfterWhitespace => position > 0 && IsWhitespaceAt(position - 1),
             _ => false,
         };
     }
@@ -700,6 +786,24 @@ internal sealed class Lexer(SourceText source, IniParseOptions options)
     private bool IsAtEnd => Position >= _text.Length;
     private char Current => Position < _text.Length ? _text[Position] : '\0';
     private char LookAhead => Position + 1 < _text.Length ? _text[Position + 1] : '\0';
+
+    /// <summary>Gets whether a line break starts at <paramref name="position"/>: in the git dialect, <c>\r</c> starts one only in front of <c>\n</c>.</summary>
+    private bool IsAtEndOfLine(int position) => _text[position] switch
+    {
+        '\n' => true,
+        '\r' => !options.IsGit || (position + 1 < _text.Length && _text[position + 1] == '\n'),
+        _ => false,
+    };
+
+    /// <summary>Gets whether the character at <paramref name="position"/> is whitespace that does not break the line, as the dialect reads it.</summary>
+    private bool IsWhitespaceAt(int position)
+    {
+        var value = _text[position];
+        if (options.IsGit)
+            return value is ' ' or '\t' || (value == '\r' && !IsAtEndOfLine(position));
+
+        return IsWhitespace(value);
+    }
 
     private static bool IsEndOfLine(char value) => value is '\r' or '\n';
 

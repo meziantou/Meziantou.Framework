@@ -16,12 +16,12 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     private readonly GreenNode _endOfFileToken;
 
     /// <summary>Creates a document from entries that already end their lines, such as the ones the parser reads.</summary>
-    public IniDocumentSyntax(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions options)
+    public IniDocumentSyntax(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions? options)
         : this(entries, endOfFileToken, options, diagnostics: null, annotations: null)
     {
     }
 
-    private IniDocumentSyntax(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private IniDocumentSyntax(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions? options, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.IniDocument, diagnostics, annotations)
     {
         SlotCount = 2;
@@ -29,17 +29,30 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         _entries = entries;
         AdjustFlagsAndWidth(endOfFileToken);
         _endOfFileToken = endOfFileToken;
-        Options = options;
+        SpecifiedOptions = options;
     }
 
-    public IniParseOptions Options { get; }
+    /// <summary>Gets the options the document is read with.</summary>
+    public IniParseOptions Options => SpecifiedOptions ?? IniParseOptions.Default;
 
-    /// <summary>Creates a document from entries built or edited by hand, ending the line of each one that needs it.</summary>
-    public static IniDocumentSyntax Create(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions options)
-        => new(EndLines(entries, endOfFileToken, options), endOfFileToken, options);
+    /// <summary>Gets the options the document was parsed with, or given, or <see langword="null"/> for one built from entries alone.</summary>
+    /// <remarks>
+    /// A document built from entries alone keeps the text of each one as it was built, since its entries can be written for
+    /// options the document is given only later, by <see cref="IniSyntaxTree.Create(Ini.IniDocumentSyntax, IniParseOptions?, string?)"/>.
+    /// </remarks>
+    public IniParseOptions? SpecifiedOptions { get; }
+
+    /// <summary>Creates a document from entries built or edited by hand, writing them so that they read back as the same entries.</summary>
+    /// <exception cref="ArgumentException">An entry cannot be written so that <paramref name="options"/> read it back.</exception>
+    public static IniDocumentSyntax Create(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions? options)
+    {
+        entries = KeepEntriesApart(entries, ref endOfFileToken, options);
+
+        return new(entries, endOfFileToken, options);
+    }
 
     public IniDocumentSyntax WithOptions(IniParseOptions options)
-        => ReferenceEquals(options, Options) ? this : new IniDocumentSyntax(_entries, _endOfFileToken, options, GetDiagnostics(), GetAnnotations());
+        => ReferenceEquals(options, SpecifiedOptions) ? this : new IniDocumentSyntax(_entries, _endOfFileToken, options, GetDiagnostics(), GetAnnotations());
 
     internal override GreenNode? GetSlot(int index) => index switch
     {
@@ -51,13 +64,14 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots)
     {
         var endOfFileToken = RequiredSlot(slots[1]);
+        var entries = KeepEntriesApart(slots[0], ref endOfFileToken, SpecifiedOptions);
 
-        return new IniDocumentSyntax(EndLines(slots[0], endOfFileToken, Options), endOfFileToken, Options, GetDiagnostics(), GetAnnotations());
+        return new IniDocumentSyntax(entries, endOfFileToken, SpecifiedOptions, GetDiagnostics(), GetAnnotations());
     }
 
     internal override bool IsListSlot(int index) => index is 0;
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new IniDocumentSyntax(_entries, _endOfFileToken, Options, diagnostics, GetAnnotations());
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new IniDocumentSyntax(_entries, _endOfFileToken, Options, GetDiagnostics(), annotations);
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new IniDocumentSyntax(_entries, _endOfFileToken, SpecifiedOptions, diagnostics, GetAnnotations());
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new IniDocumentSyntax(_entries, _endOfFileToken, SpecifiedOptions, GetDiagnostics(), annotations);
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Ini.IniDocumentSyntax(this, parent, position);
 
     /// <summary>Keeps every entry of an edited document on lines of its own, so that it reads back as the same entries.</summary>
@@ -80,7 +94,14 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     /// </item>
     /// <item>
     /// In the git dialect, a value that ends the text with a backslash is followed by a blank line once its line ends, so
-    /// that it does not continue on the entry after it.
+    /// that it does not continue on the entry after it; see <see cref="EndLine"/>.
+    /// </item>
+    /// <item>
+    /// An entry that was not written for the options of the document is written again if they do not read it back; see
+    /// <see cref="EntryAdapter"/>.
+    /// </item>
+    /// <item>
+    /// A byte order mark stays at the start of the document, whatever is inserted in front of the entry that held it.
     /// </item>
     /// <item>
     /// With <see cref="IniParseOptions.AllowMultilineValues"/>, an entry after a property is indented no more than its key,
@@ -88,10 +109,29 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     /// </item>
     /// </list>
     /// </remarks>
-    internal static GreenNode? EndLines(GreenNode? entries, GreenNode endOfFileToken, IniParseOptions options)
+    /// <param name="entries">The entries.</param>
+    /// <param name="endOfFileToken">The end of the document, which loses the byte order mark it holds when entries come before it.</param>
+    /// <param name="specifiedOptions">The options of the document, or <see langword="null"/> when it was given none.</param>
+    /// <exception cref="ArgumentException">An entry cannot be written so that the options read it back.</exception>
+    private static GreenNode? KeepEntriesApart(GreenNode? entries, ref GreenNode endOfFileToken, IniParseOptions? specifiedOptions)
     {
+        var options = specifiedOptions ?? IniParseOptions.Default;
         var items = GreenNodeList.ToArray(entries);
-        var changed = KeepSkippedTextWithItsHeader(ref items);
+        var changed = false;
+        if (specifiedOptions is not null)
+        {
+            for (var i = 0; i < items.Length; i++)
+            {
+                if (items[i] is IniEntrySyntax item && EntryAdapter.Adapt(item, specifiedOptions) is var adapted && !ReferenceEquals(adapted, item))
+                {
+                    items[i] = adapted;
+                    changed = true;
+                }
+            }
+        }
+
+        changed |= KeepSkippedTextWithItsHeader(ref items, options);
+        changed |= KeepByteOrderMarkFirst(items, ref endOfFileToken);
         GreenNode? endOfLine = null;
         for (var i = 0; i < items.Length; i++)
         {
@@ -101,20 +141,14 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
 
             if (entry.RawKind == (int)SyntaxKind.IniProperty)
             {
-                entry = EndValueLines(entry, ref endOfLine, entries);
+                entry = EndValueLines(entry, ref endOfLine, entries, options);
             }
 
             var next = i + 1 < items.Length ? items[i + 1] : null;
             var needsEndOfLine = next is null ? StartsWithComment((endOfFileToken as GreenToken)?.LeadingTrivia) : next.RawKind != (int)SyntaxKind.IniSkippedText;
-            if (needsEndOfLine && !EndsItsLine(entry))
+            if (needsEndOfLine && !EndsItsLine(entry, options))
             {
-                entry = SyntaxNodeRemover.AppendTrailingTrivia(entry, GetEndOfLine(ref endOfLine, entries));
-
-                // A git value that ended the text with a backslash now continues on the next line: a blank line ends it there.
-                if (options.IsGit && entry.GetLastTerminal() is GreenToken { RawKind: (int)SyntaxKind.ValueToken } value && Lexer.EndsWithLineContinuation(value.Text))
-                {
-                    entry = SyntaxNodeRemover.AppendTrailingTrivia(entry, GetEndOfLine(ref endOfLine, entries));
-                }
+                entry = EndLine(entry, GetEndOfLine(ref endOfLine, entries, options), options);
             }
 
             if (!ReferenceEquals(entry, items[i]))
@@ -132,14 +166,78 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         return changed ? SyntaxFactory.List(items) : entries;
     }
 
+    /// <summary>Adds <paramref name="endOfLine"/> after an entry that does not end its line.</summary>
+    /// <remarks>
+    /// In the git dialect, a value that ends the text with a backslash would continue on the next line once the line ends: a
+    /// blank line ends it there. A carriage return that ends the text is a character of the line, which a line feed would
+    /// turn into a line break: the line ends with <c>\r\n</c> then.
+    /// </remarks>
+    internal static GreenNode EndLine(GreenNode entry, GreenNode endOfLine, IniParseOptions options)
+    {
+        if (!options.IsGit)
+            return SyntaxNodeRemover.AppendTrailingTrivia(entry, endOfLine);
+
+        if (entry.ToFullString() is [.., '\r'] && endOfLine.ToFullString() is "\n")
+        {
+            endOfLine = SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, "\r\n");
+        }
+
+        var continues = entry.GetLastTerminal() is GreenToken { RawKind: (int)SyntaxKind.ValueToken, TrailingTrivia: null } value && Lexer.EndsWithLineContinuation(value.Text);
+        entry = SyntaxNodeRemover.AppendTrailingTrivia(entry, endOfLine);
+        return continues ? SyntaxNodeRemover.AppendTrailingTrivia(entry, endOfLine) : entry;
+    }
+
+    /// <summary>Keeps a byte order mark at the start of the document, when an edit put something in front of it or removed what followed it.</summary>
+    /// <returns>Whether any entry changed.</returns>
+    private static bool KeepByteOrderMarkFirst(GreenNode?[] items, ref GreenNode endOfFileToken)
+    {
+        var start = Array.FindIndex(items, item => item is { FullWidth: > 0 });
+        if (start < 0)
+            return false;
+
+        var changed = false;
+        var hasByteOrderMark = false;
+        for (var i = start + 1; i < items.Length; i++)
+        {
+            if (items[i] is { } item && FirstToken(item) is { } token && StartsWithByteOrderMark(token.LeadingTrivia))
+            {
+                items[i] = ReplaceToken(item, token, WithoutByteOrderMark(token));
+                hasByteOrderMark = true;
+                changed = true;
+            }
+        }
+
+        if (endOfFileToken is GreenToken endOfFile && StartsWithByteOrderMark(endOfFile.LeadingTrivia))
+        {
+            endOfFileToken = WithoutByteOrderMark(endOfFile);
+            hasByteOrderMark = true;
+        }
+
+        // A U+FEFF that starts the text is a byte order mark. One that starts a key, now that what was in front of it is
+        // gone, stays part of the key behind a byte order mark.
+        if (FirstToken(items[start]!) is { } first && !StartsWithByteOrderMark(first.LeadingTrivia) && (hasByteOrderMark || (first.LeadingTrivia is null && first.Text is ['\ufeff', ..])))
+        {
+            items[start] = ReplaceToken(items[start]!, first, first.WithTrivia(GreenList.Concat(SyntaxFactory.Trivia(SyntaxKind.WhitespaceTrivia, "\ufeff"), first.LeadingTrivia), first.TrailingTrivia));
+            changed = true;
+        }
+
+        return changed;
+
+        static bool StartsWithByteOrderMark(GreenNode? trivia)
+            => GreenNodeList.Count(trivia) > 0 && GreenNodeList.ElementAt(trivia, 0) is { RawKind: (int)SyntaxKind.WhitespaceTrivia, FullWidth: 1 } first && first.ToFullString() is "\ufeff";
+
+        static GreenToken WithoutByteOrderMark(GreenToken token)
+            => token.WithTrivia(SyntaxFactory.List(GreenNodeList.ToArray(token.LeadingTrivia).AsSpan(1)), token.TrailingTrivia);
+    }
+
     /// <summary>Moves skipped text back after the section header whose line it is on, or removes it when that header is gone.</summary>
     /// <returns>Whether anything was moved or removed.</returns>
-    private static bool KeepSkippedTextWithItsHeader(ref GreenNode?[] items)
+    private static bool KeepSkippedTextWithItsHeader(ref GreenNode?[] items, IniParseOptions options)
     {
         var hasStrayText = false;
         for (var i = 0; i < items.Length; i++)
         {
-            if (items[i]?.RawKind == (int)SyntaxKind.IniSkippedText && !OwnsSkippedText(i > 0 ? items[i - 1] : null))
+            if (items[i]?.RawKind == (int)SyntaxKind.IniSkippedText && !OwnsSkippedText(i > 0 ? items[i - 1] : null, options))
             {
                 hasStrayText = true;
                 break;
@@ -157,7 +255,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         {
             if (item?.RawKind == (int)SyntaxKind.IniSkippedText)
             {
-                if (result.Count > 0 && OwnsSkippedText(result[^1]))
+                if (result.Count > 0 && OwnsSkippedText(result[^1], options))
                 {
                     result.Add(item);
                 }
@@ -173,7 +271,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
             result.Add(item);
             if (item?.RawKind == (int)SyntaxKind.IniSection)
             {
-                openHeader = EndsItsLine(item) ? -1 : result.Count - 1;
+                openHeader = EndsItsLine(item, options) ? -1 : result.Count - 1;
             }
         }
 
@@ -181,11 +279,11 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         return true;
 
         // The parser keeps skipped text only after a section header, on the line of the header.
-        static bool OwnsSkippedText(GreenNode? previous) => previous?.RawKind == (int)SyntaxKind.IniSection && !EndsItsLine(previous);
+        static bool OwnsSkippedText(GreenNode? previous, IniParseOptions options) => previous?.RawKind == (int)SyntaxKind.IniSection && !EndsItsLine(previous, options);
     }
 
     /// <summary>Ends the lines of a value that continues on the lines below it, but the last one.</summary>
-    private static GreenNode EndValueLines(GreenNode property, ref GreenNode? endOfLine, GreenNode? entries)
+    private static GreenNode EndValueLines(GreenNode property, ref GreenNode? endOfLine, GreenNode? entries, IniParseOptions options)
     {
         var continuations = property.GetSlot(3);
         var count = GreenNodeList.Count(continuations);
@@ -193,18 +291,18 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
             return property;
 
         var value = property.GetSlot(2) as GreenToken;
-        if (value is not null && !HasEndOfLine(value.TrailingTrivia))
+        if (value is not null && !HasEndOfLine(value.TrailingTrivia, options))
         {
-            value = value.WithTrivia(value.LeadingTrivia, GreenList.Concat(value.TrailingTrivia, GetEndOfLine(ref endOfLine, entries)));
+            value = value.WithTrivia(value.LeadingTrivia, GreenList.Concat(value.TrailingTrivia, GetEndOfLine(ref endOfLine, entries, options)));
         }
 
         GreenNode?[]? lines = null;
         for (var i = 0; i < count - 1; i++)
         {
-            if (GreenNodeList.ElementAt(continuations, i) is GreenToken line && !HasEndOfLine(line.TrailingTrivia))
+            if (GreenNodeList.ElementAt(continuations, i) is GreenToken line && !HasEndOfLine(line.TrailingTrivia, options))
             {
                 lines ??= GreenNodeList.ToArray(continuations);
-                lines[i] = line.WithTrivia(line.LeadingTrivia, GreenList.Concat(line.TrailingTrivia, GetEndOfLine(ref endOfLine, entries)));
+                lines[i] = line.WithTrivia(line.LeadingTrivia, GreenList.Concat(line.TrailingTrivia, GetEndOfLine(ref endOfLine, entries, options)));
             }
         }
 
@@ -269,7 +367,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
     }
 
     /// <summary>Gets the first token of an entry that has text or trivia, which is where its line starts.</summary>
-    private static GreenToken? FirstToken(GreenNode entry)
+    internal static GreenToken? FirstToken(GreenNode entry)
     {
         for (var i = 0; i < entry.SlotCount; i++)
         {
@@ -315,7 +413,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
 
     /// <summary>Gets the whitespace at the start of the line of a token whose leading trivia is <paramref name="trivia"/>.</summary>
     /// <remarks>A byte order mark does not indent a line, as the lexer does not count it.</remarks>
-    private static string GetIndentation(GreenNode? trivia)
+    internal static string GetIndentation(GreenNode? trivia)
     {
         var indentation = "";
         var count = GreenNodeList.Count(trivia);
@@ -345,19 +443,23 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         return token.WithTrivia(SyntaxFactory.List(leading), token.TrailingTrivia);
     }
 
-    private static bool EndsItsLine(GreenNode entry) => HasEndOfLine((entry.GetLastTerminal() as GreenToken)?.TrailingTrivia);
+    internal static bool EndsItsLine(GreenNode entry, IniParseOptions options) => HasEndOfLine((entry.GetLastTerminal() as GreenToken)?.TrailingTrivia, options);
 
-    private static bool HasEndOfLine(GreenNode? trivia)
+    private static bool HasEndOfLine(GreenNode? trivia, IniParseOptions options)
     {
         var count = GreenNodeList.Count(trivia);
         for (var i = 0; i < count; i++)
         {
-            if (GreenNodeList.ElementAt(trivia, i)?.RawKind == (int)SyntaxKind.EndOfLineTrivia)
+            if (GreenNodeList.ElementAt(trivia, i) is { } item && IsEndOfLine(item, options))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary>Determines whether trivia ends a line in the dialect: an entry of another document can bring a <c>\r</c>, which git does not read as a line break.</summary>
+    private static bool IsEndOfLine(GreenNode trivia, IniParseOptions options)
+        => trivia.RawKind == (int)SyntaxKind.EndOfLineTrivia && !(options.IsGit && trivia.ToFullString() is "\r");
 
     /// <summary>Determines whether a comment comes before the first line break of <paramref name="trivia"/>, so it would join the line before it.</summary>
     private static bool StartsWithComment(GreenNode? trivia)
@@ -377,10 +479,10 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
         return false;
     }
 
-    private static GreenNode GetEndOfLine(ref GreenNode? endOfLine, GreenNode? entries)
-        => endOfLine ??= FindEndOfLine(entries) ?? SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, "\n");
+    private static GreenNode GetEndOfLine(ref GreenNode? endOfLine, GreenNode? entries, IniParseOptions options)
+        => endOfLine ??= FindEndOfLine(entries, options) ?? SyntaxFactory.Trivia(SyntaxKind.EndOfLineTrivia, "\n");
 
-    private static GreenNode? FindEndOfLine(GreenNode? entries)
+    private static GreenNode? FindEndOfLine(GreenNode? entries, IniParseOptions options)
     {
         var count = GreenNodeList.Count(entries);
         for (var i = 0; i < count; i++)
@@ -390,7 +492,7 @@ internal sealed class IniDocumentSyntax : IniSyntaxNode
             for (var j = 0; j < triviaCount; j++)
             {
                 var trivia = GreenNodeList.ElementAt(trailing, j);
-                if (trivia?.RawKind == (int)SyntaxKind.EndOfLineTrivia)
+                if (trivia is not null && IsEndOfLine(trivia, options))
                     return trivia;
             }
         }

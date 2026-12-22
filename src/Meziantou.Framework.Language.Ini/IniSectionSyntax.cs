@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Meziantou.Framework.Language.InternalSyntax;
+using Green = Meziantou.Framework.Language.Ini.Syntax.InternalSyntax;
 
 namespace Meziantou.Framework.Language.Ini;
 
@@ -29,7 +30,7 @@ public sealed class IniSectionSyntax : IniEntrySyntax
         if (openBracketToken.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && closeBracketToken.Node == Green.GetSlot(2))
             return this;
 
-        return SyntaxFactory.IniSection(openBracketToken, nameToken, closeBracketToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.IniSection(openBracketToken, nameToken, closeBracketToken, DialectOptions).WithAnnotationsFrom(this);
     }
 
     public IniSectionSyntax WithOpenBracketToken(SyntaxToken openBracketToken) => Update(openBracketToken, NameToken, CloseBracketToken);
@@ -37,8 +38,9 @@ public sealed class IniSectionSyntax : IniEntrySyntax
 
     /// <summary>Returns this section with a new name.</summary>
     /// <remarks>
-    /// In a document, the name is checked the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), as
-    /// <see cref="SyntaxFactory.SectionName(string, IniParseOptions)"/> checks it. Otherwise it is checked as
+    /// The name is checked the way the document reads it (see <see cref="IniDocumentSyntax.Options"/>), as
+    /// <see cref="SyntaxFactory.SectionName(string, IniParseOptions)"/> checks it. A section an edit returned keeps the
+    /// options of the document it comes from, so edits can be chained. A section built without options is checked as
     /// <see cref="SyntaxFactory.SectionName(string)"/> checks it.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
@@ -47,10 +49,14 @@ public sealed class IniSectionSyntax : IniEntrySyntax
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        var options = (Parent as IniDocumentSyntax)?.Options ?? SyntaxFactory.StrictOptions;
+        var options = DialectOptions ?? SyntaxFactory.StrictOptions;
         var token = SyntaxFactory.TrySectionName(name, options) ?? throw new ArgumentException($"'{name}' cannot be written as an INI section name.", nameof(name));
         return WithNameToken(token.WithTriviaFrom(NameToken));
     }
+
+    /// <summary>Gets the options to write this section for: those of its document, or of the one it comes from, or <see langword="null"/> when it was built without any.</summary>
+    private IniParseOptions? DialectOptions
+        => (Parent as IniDocumentSyntax)?.SpecifiedOptions ?? ((Green.IniSectionSyntax)Green).Options ?? (Parent as IniDocumentSyntax)?.Options;
 
     public IniSectionSyntax WithCloseBracketToken(SyntaxToken closeBracketToken) => Update(OpenBracketToken, NameToken, closeBracketToken);
 

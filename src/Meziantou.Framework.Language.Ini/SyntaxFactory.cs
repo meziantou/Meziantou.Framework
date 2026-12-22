@@ -124,8 +124,9 @@ public static class SyntaxFactory
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="text"/> would not read back as this key under <paramref name="options"/>: it is empty, starts with
-    /// <c>[</c>, <c>;</c>, or <c>#</c>, has whitespace around it, holds <c>=</c>, <c>:</c>, or a line break, or holds a
-    /// <c>;</c> or <c>#</c> that would start a comment.
+    /// <c>[</c>, <c>;</c>, or <c>#</c>, has whitespace around it, holds <c>=</c>, a <c>:</c> that would be the
+    /// separator, or a line break, or holds a <c>;</c> or <c>#</c> that would start a comment. In the git dialect, a key is a
+    /// letter followed by letters, digits, and <c>-</c>.
     /// </exception>
     public static SyntaxToken Key(string text, IniParseOptions options)
     {
@@ -138,8 +139,8 @@ public static class SyntaxFactory
     /// <summary>Creates a section name token written exactly as <paramref name="text"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="text"/> would not read back as this name: it is empty, has whitespace around it, or holds <c>]</c>,
-    /// <c>;</c>, <c>#</c>, or a line break.
+    /// <paramref name="text"/> would not read back as this name: it is empty, has whitespace around it, or holds a
+    /// <c>]</c> that nothing but whitespace follows, <c>;</c>, <c>#</c>, or a line break.
     /// </exception>
     public static SyntaxToken SectionName(string text)
     {
@@ -152,7 +153,9 @@ public static class SyntaxFactory
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="text"/> would not read back as this name under <paramref name="options"/>: it is empty, has
-    /// whitespace around it, holds <c>]</c> or a line break, or holds a <c>;</c> or <c>#</c> that would start a comment.
+    /// whitespace around it, holds a <c>]</c> that nothing but whitespace or a comment would follow, or a line break, or holds
+    /// a <c>;</c> or <c>#</c> that would start a comment. In the git dialect, the name is letters, digits, and <c>-</c>, then
+    /// an optional <c>.</c> and any subsection.
     /// </exception>
     public static SyntaxToken SectionName(string text, IniParseOptions options)
     {
@@ -247,11 +250,15 @@ public static class SyntaxFactory
     }
 
     /// <summary>Creates a document from <paramref name="entries"/>, ending the line of each one that another follows.</summary>
-    /// <remarks>An entry followed by <see cref="IniSkippedTextSyntax"/> is left as it is, since that text is the rest of its line.</remarks>
+    /// <remarks>
+    /// An entry followed by <see cref="IniSkippedTextSyntax"/> is left as it is, since that text is the rest of its line. The
+    /// entries keep the text they were built with, whichever options that was for: give these options to
+    /// <see cref="IniSyntaxTree.Create(IniDocumentSyntax, IniParseOptions?, string?)"/> to read the document with them.
+    /// </remarks>
     public static IniDocumentSyntax IniDocument(SyntaxList<IniEntrySyntax> entries, SyntaxToken endOfFileToken)
-        => IniDocument(entries, endOfFileToken, IniParseOptions.Default);
+        => IniDocument(entries, endOfFileToken, options: null);
 
-    internal static IniDocumentSyntax IniDocument(SyntaxList<IniEntrySyntax> entries, SyntaxToken endOfFileToken, IniParseOptions options)
+    internal static IniDocumentSyntax IniDocument(SyntaxList<IniEntrySyntax> entries, SyntaxToken endOfFileToken, IniParseOptions? options)
         => (IniDocumentSyntax)Green.IniDocumentSyntax.Create(entries.Green, endOfFileToken.Node ?? Green.SyntaxFactory.Token(SyntaxKind.EndOfFileToken), options).CreateRed();
 
     /// <summary>Creates a section header such as <c>[database]</c>, ending with a line feed like every line of a document.</summary>
@@ -262,13 +269,16 @@ public static class SyntaxFactory
     /// <summary>Creates a section header such as <c>[database]</c> for a document read with <paramref name="options"/>, ending with a line feed like every line of a document.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> cannot be written as a section name; see <see cref="SectionName(string, IniParseOptions)"/>.</exception>
-    public static IniSectionSyntax IniSection(string name, IniParseOptions options) => IniSection(SectionName(name, options));
+    public static IniSectionSyntax IniSection(string name, IniParseOptions options) => IniSection(SectionName(name, options), options);
 
-    internal static IniSectionSyntax IniSection(SyntaxToken nameToken)
-        => IniSection(Token(SyntaxKind.OpenBracketToken), nameToken, Token(TriviaList(), SyntaxKind.CloseBracketToken, TriviaList(LineFeed)));
+    internal static IniSectionSyntax IniSection(SyntaxToken nameToken, IniParseOptions? options = null)
+        => IniSection(Token(SyntaxKind.OpenBracketToken), nameToken, Token(TriviaList(), SyntaxKind.CloseBracketToken, TriviaList(LineFeed)), options);
 
     public static IniSectionSyntax IniSection(SyntaxToken openBracketToken, SyntaxToken nameToken, SyntaxToken closeBracketToken)
-        => (IniSectionSyntax)new Green.IniSectionSyntax(Required(openBracketToken, SyntaxKind.OpenBracketToken), Required(nameToken, SyntaxKind.KeyToken), Required(closeBracketToken, SyntaxKind.CloseBracketToken)).CreateRed();
+        => IniSection(openBracketToken, nameToken, closeBracketToken, options: null);
+
+    internal static IniSectionSyntax IniSection(SyntaxToken openBracketToken, SyntaxToken nameToken, SyntaxToken closeBracketToken, IniParseOptions? options)
+        => (IniSectionSyntax)new Green.IniSectionSyntax(Required(openBracketToken, SyntaxKind.OpenBracketToken), Required(nameToken, SyntaxKind.KeyToken), Required(closeBracketToken, SyntaxKind.CloseBracketToken), options).CreateRed();
 
     /// <summary>Creates <c>key=value</c>, quoting <paramref name="value"/> when it has to be, and ending with a line feed like every line of a document.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
@@ -300,7 +310,7 @@ public static class SyntaxFactory
         var keyToken = Key(key);
         var (valueToken, continuations) = ValueLines(value, options, "    ", LineFeed, nameof(value));
 
-        return IniProperty(keyToken, Token(SyntaxKind.EqualsToken), valueToken, TokenList(continuations));
+        return IniProperty(keyToken, Token(SyntaxKind.EqualsToken), valueToken, TokenList(continuations), options);
     }
 
     /// <exception cref="ArgumentException"><paramref name="separatorToken"/> is neither <c>=</c> nor <c>:</c>.</exception>
@@ -318,6 +328,14 @@ public static class SyntaxFactory
     /// is not a <see cref="SyntaxKind.ValueToken"/>.
     /// </exception>
     public static IniPropertySyntax IniProperty(SyntaxToken keyToken, SyntaxToken separatorToken, SyntaxToken valueToken, SyntaxTokenList continuationTokens)
+        => IniProperty(keyToken, separatorToken, valueToken, continuationTokens, options: null);
+
+    /// <param name="keyToken">The key.</param>
+    /// <param name="separatorToken">The separator.</param>
+    /// <param name="valueToken">The first line of the value.</param>
+    /// <param name="continuationTokens">The lines the value continues on.</param>
+    /// <param name="options">The options the tokens are written for, or <see langword="null"/> when they were built without any.</param>
+    internal static IniPropertySyntax IniProperty(SyntaxToken keyToken, SyntaxToken separatorToken, SyntaxToken valueToken, SyntaxTokenList continuationTokens, IniParseOptions? options)
     {
         var separatorKind = separatorToken.Kind();
         if (separatorKind is not (SyntaxKind.EqualsToken or SyntaxKind.ColonToken))
@@ -326,7 +344,7 @@ public static class SyntaxFactory
         if (continuationTokens.Any(token => !token.IsKind(SyntaxKind.ValueToken)))
             throw new ArgumentException("An INI value continues on value tokens.", nameof(continuationTokens));
 
-        return (IniPropertySyntax)new Green.IniPropertySyntax(Required(keyToken, SyntaxKind.KeyToken), separatorToken.Node!, Required(valueToken, SyntaxKind.ValueToken), continuationTokens.Node).CreateRed();
+        return (IniPropertySyntax)new Green.IniPropertySyntax(Required(keyToken, SyntaxKind.KeyToken), separatorToken.Node!, Required(valueToken, SyntaxKind.ValueToken), continuationTokens.Node, options).CreateRed();
     }
 
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
@@ -374,28 +392,22 @@ public static class SyntaxFactory
             }
         }
 
-        var trailing = entry.GetTrailingTrivia();
-        if (trailing.Any(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia)))
+        if (Green.IniDocumentSyntax.EndsItsLine(entry.Green, options))
             return entry;
 
-        // A git value that ends the text with a backslash would continue on the next line once the line ends: a blank
-        // line ends it there. A value that ends the text with a backslash and a carriage return continues on a line that
-        // a line feed would only complete: a second line feed ends it.
-        if (options.IsGit && entry.GetLastToken() is { RawKind: (int)SyntaxKind.ValueToken } last
-            && (Green.Lexer.EndsWithLineContinuation(last.Text) || (last.Text is [.., '\r'] &&string.Equals(endOfLine.ToFullString(), "\n", StringComparison.Ordinal))))
-        {
-            return entry.WithTrailingTrivia([.. trailing, endOfLine, endOfLine]);
-        }
-
-        return entry.WithTrailingTrivia([.. trailing, endOfLine]);
+        return (IniEntrySyntax)Green.IniDocumentSyntax.EndLine(entry.Green, endOfLine.UnderlyingNode!, options).CreateRed();
     }
 
     /// <summary>Gets the first line break of the document holding <paramref name="node"/>, or a line feed when it has none.</summary>
     internal static SyntaxTrivia GetEndOfLine(SyntaxNode node)
     {
-        var endOfLine = node.AncestorsAndSelf().Last().DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+        var root = node.AncestorsAndSelf().Last();
+        var endOfLine = root.DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+        if (endOfLine.RawKind != 0)
+            return endOfLine;
 
-        return endOfLine.RawKind == 0 ? LineFeed : endOfLine;
+        // A line feed after the carriage return that ends the only line of a git file makes this line break.
+        return root is IniDocumentSyntax { Options.IsGit: true } && root.ToFullString() is [.., '\r'] ? CarriageReturnLineFeed : LineFeed;
     }
 
     /// <summary>Splits <paramref name="value"/> at its line breaks: <c>\r\n</c>, <c>\r</c>, or <c>\n</c>.</summary>
@@ -565,16 +577,14 @@ public static class SyntaxFactory
         }
     }
 
-    /// <summary>Writes a value of the git dialect as git writes it: escaped, and in quotes when it has whitespace around it or a <c>;</c> or <c>#</c>.</summary>
+    /// <summary>Writes a value of the git dialect as git writes it: escaped, and in quotes when it has a space around it or holds a <c>;</c>, a <c>#</c>, or a carriage return.</summary>
     /// <remarks>
-    /// A carriage return cannot be written: git has no escape for it, and this parser reads one as the end of a line.
+    /// Git has no escape for a carriage return, and writes one as it is, in quotes. A tab and a line feed are always
+    /// escaped, so only a space or a carriage return can be lost at the ends of the value.
     /// </remarks>
     private static SyntaxToken? GitValue(string value, IniParseOptions options)
     {
-        if (value.Contains('\r', StringComparison.Ordinal))
-            return null;
-
-        var needsQuotes = (value.Length > 0 && (Green.Lexer.IsWhitespace(value[0]) || Green.Lexer.IsWhitespace(value[^1]))) || value.AsSpan().IndexOfAny(';', '#') >= 0;
+        var needsQuotes = value is [' ', ..] or [.., ' '] || value.AsSpan().IndexOfAny(';', '#', '\r') >= 0;
         var builder = new StringBuilder(value.Length + 2);
         if (needsQuotes)
         {
@@ -621,13 +631,14 @@ public static class SyntaxFactory
     /// <param name="options">The options of the document.</param>
     /// <param name="isContinuation">Whether the line continues a value, so that its leading trivia starts a line.</param>
     /// <param name="value">What the line should read back as.</param>
-    internal static bool ReadsBackAs(SyntaxToken token, IniParseOptions options, bool isContinuation, string value)
+    /// <param name="allowDiagnostics">Whether a mistake in the line, such as an escape git does not know, is accepted when it does not change the value.</param>
+    internal static bool ReadsBackAs(SyntaxToken token, IniParseOptions options, bool isContinuation, string value, bool allowDiagnostics = false)
     {
         var lexer = new Green.Lexer(SourceText.From(token.ToFullString()), options);
         var lexed = lexer.Lex(isContinuation ? Green.LexerMode.ValueContinuation : Green.LexerMode.Value);
 
         return lexed.RawKind == (int)SyntaxKind.ValueToken
-            && lexer.Diagnostics.Count == 0
+            && (allowDiagnostics || lexer.Diagnostics.Count == 0)
             && lexed.GetLeadingTriviaWidth() == token.LeadingTrivia.FullSpan.Length
             && string.Equals(lexed.Text, token.Text, StringComparison.Ordinal)
             && string.Equals(lexed.ValueText, value, StringComparison.Ordinal);
@@ -635,6 +646,10 @@ public static class SyntaxFactory
 
     internal static SyntaxToken? TryKey(string text, IniParseOptions options)
         => Lex(text, Green.LexerMode.LineStart, SyntaxKind.KeyToken, options, rejectCommentStart: true);
+
+    /// <summary>Determines whether a document read with <paramref name="options"/> reads <paramref name="text"/> as this key, even if it reports it.</summary>
+    internal static bool KeyReadsBack(string text, IniParseOptions options)
+        => Lex(text, Green.LexerMode.LineStart, SyntaxKind.KeyToken, options, rejectCommentStart: true, allowDiagnostics: true) is not null;
 
     /// <summary>Writes a section name so that a document read with <paramref name="options"/> reads it back, or returns <see langword="null"/>.</summary>
     /// <remarks>In the git dialect, <c>remote.origin</c> is written <c>remote "origin"</c>, as git writes it.</remarks>
@@ -650,12 +665,17 @@ public static class SyntaxFactory
         return Lex(written, Green.LexerMode.SectionName, SyntaxKind.KeyToken, options, rejectCommentStart: true) is { } token && token.ValueText == text ? token : null;
     }
 
+    /// <summary>Reads <paramref name="text"/> as the name of a header, even if it is reported, or returns <see langword="null"/> when the name would not be the whole text.</summary>
+    internal static SyntaxToken? ReadSectionName(string text, IniParseOptions options)
+        => Lex(text, Green.LexerMode.SectionName, SyntaxKind.KeyToken, options, rejectCommentStart: true, allowDiagnostics: true);
+
     /// <summary>Reads <paramref name="text"/> as <paramref name="mode"/> would, and returns the token if it is the whole text and nothing else.</summary>
-    private static SyntaxToken? Lex(string text, Green.LexerMode mode, SyntaxKind kind, IniParseOptions options, bool rejectCommentStart)
+    private static SyntaxToken? Lex(string text, Green.LexerMode mode, SyntaxKind kind, IniParseOptions options, bool rejectCommentStart, bool allowDiagnostics = false)
     {
-        var lexer = new Green.Lexer(SourceText.From(text), options);
+        // A section name can hold a ']', so where it ends depends on the one that closes the header.
+        var lexer = new Green.Lexer(SourceText.From(mode == Green.LexerMode.SectionName ? text + "]" : text), options);
         var token = lexer.Lex(mode);
-        if (token.RawKind != (int)kind || lexer.Diagnostics.Count > 0 || token.LeadingTrivia is not null || token.TrailingTrivia is not null || token.Width != text.Length)
+        if (token.RawKind != (int)kind || (!allowDiagnostics && lexer.Diagnostics.Count > 0) || token.LeadingTrivia is not null || token.TrailingTrivia is not null || token.Width != text.Length)
             return null;
 
         if (rejectCommentStart && text is [';' or '#', ..])

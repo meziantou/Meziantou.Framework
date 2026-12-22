@@ -15,9 +15,9 @@ public sealed record IniParseOptions
 
     /// <summary>Gets the family of syntax the document is read with. Defaults to <see cref="IniDialect.Generic"/>.</summary>
     /// <remarks>
-    /// <see cref="IniDialect.Git"/> reads comments, quotes, escapes, and keys without a value as git does, whatever
-    /// <see cref="InlineComments"/>, <see cref="AllowQuotedValues"/>, <see cref="AllowEscapes"/>,
-    /// <see cref="AllowMultilineValues"/>, and <see cref="AllowKeysWithoutValue"/> say.
+    /// <see cref="IniDialect.Git"/> reads comments, quotes, escapes, separators, and keys without a value as git does,
+    /// whatever <see cref="InlineComments"/>, <see cref="AllowQuotedValues"/>, <see cref="AllowEscapes"/>,
+    /// <see cref="AllowMultilineValues"/>, <see cref="AllowColonSeparator"/>, and <see cref="AllowKeysWithoutValue"/> say.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="IniDialect"/>.</exception>
     public IniDialect Dialect
@@ -40,6 +40,15 @@ public sealed record IniParseOptions
     /// is a property. When it is not allowed, the line is still read as a property, and <c>INI0004</c> is reported.
     /// </summary>
     public bool AllowKeysWithoutValue { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether <c>:</c> separates a key from its value, as <c>=</c> does. Defaults to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set it to <see langword="false"/> for the formats that only have <c>=</c>, such as systemd units, desktop entries,
+    /// and the files of the Windows profile functions: <c>C:\path=1</c> then has the key <c>C:\path</c>.
+    /// </remarks>
+    public bool AllowColonSeparator { get; init; } = true;
 
     /// <summary>
     /// Gets a value indicating whether a value continues on the lines that follow it when they are indented more than its
@@ -78,19 +87,36 @@ public sealed record IniParseOptions
 
     /// <summary>
     /// Gets a value indicating whether a section name used twice (<c>INI0006</c>) and a key used twice in the same
-    /// section (<c>INI0007</c>) are reported as warnings. Names are compared with <see cref="NameComparer"/>.
+    /// section (<c>INI0007</c>) are reported as warnings. Keys are compared with <see cref="NameComparer"/>, and section
+    /// names with <see cref="SectionNameComparer"/>.
     /// </summary>
     public bool ReportDuplicates { get; init; }
 
     /// <summary>
-    /// Gets how section names and keys are compared to find duplicates. Defaults to <see cref="StringComparer.OrdinalIgnoreCase"/>,
-    /// or, with <see cref="IniDialect.Git"/>, to a comparer that ignores the case of section names and keys but not of
-    /// subsections, as git does: <c>Remote.origin</c> is <c>remote.origin</c>, not <c>remote.Origin</c>.
+    /// Gets how section names and keys are compared by the lookups and to find duplicates. Defaults to
+    /// <see cref="StringComparer.OrdinalIgnoreCase"/>, or, with <see cref="IniDialect.Git"/>, to a comparer that ignores the
+    /// case of section names and keys but not of subsections, as git does: <c>Remote.origin</c> is <c>remote.origin</c>, not
+    /// <c>remote.Origin</c>.
     /// </summary>
+    /// <remarks><see cref="SectionNameComparer"/> compares the section names another way.</remarks>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     public StringComparer NameComparer
     {
         get => field ?? (Dialect is IniDialect.Git ? GitNameComparer.Instance : StringComparer.OrdinalIgnoreCase);
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    /// <summary>
+    /// Gets how section names are compared by the lookups and to find duplicates. Defaults to <see cref="NameComparer"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set it to <see cref="StringComparer.Ordinal"/> for the formats that compare section names with case and keys without
+    /// it, such as <c>.editorconfig</c>, whose section names are globs, and Python's <c>configparser</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    public StringComparer SectionNameComparer
+    {
+        get => field ?? NameComparer;
         init => field = value ?? throw new ArgumentNullException(nameof(value));
     }
 
@@ -100,6 +126,8 @@ public sealed record IniParseOptions
     internal IniInlineCommentMode EffectiveInlineComments => IsGit ? IniInlineCommentMode.Anywhere : InlineComments;
 
     internal bool EffectiveAllowKeysWithoutValue => IsGit || AllowKeysWithoutValue;
+
+    internal bool EffectiveAllowColonSeparator => !IsGit && AllowColonSeparator;
 
     internal bool EffectiveAllowMultilineValues => !IsGit && AllowMultilineValues;
 

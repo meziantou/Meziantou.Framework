@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Compression;
+using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.Zip;
+using Meziantou.Framework.Compression.Internals.ZipLegacy;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.CompressionFuzz;
@@ -203,6 +206,175 @@ public static partial class CompressionFuzzTargets
             && string.Equals(localInfo.FullName, info.FullName.Replace('\\', '/'), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <c>options, data</c>: a zip archive, read asynchronously from a stream that refuses the synchronous reads and whose
+    /// reads return at most <c>1 + options * 16</c> bytes, by the forward-only reader and by <see cref="ZipArchive"/>. They
+    /// return the entries, the contents, the targets of the links and the exceptions of the synchronous methods.
+    /// </summary>
+    [FuzzTarget("zip-read-async", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetZipReaderSeeds))]
+    [FuzzDictionary(nameof(ZipTokens))]
+    internal static void ZipReadAsyncTarget(byte maxReadByte, ReadOnlySpan<byte> data)
+    {
+        var maxRead = 1 + (maxReadByte * 16);
+        var bytes = data.ToArray();
+        foreach (var forwardOnly in new[] { true, false })
+        {
+            var expected = ReadZipEntriesAsync(bytes, maxRead, forwardOnly, async: false).GetAwaiter().GetResult();
+            var actual = ReadZipEntriesAsync(bytes, maxRead, forwardOnly, async: true).GetAwaiter().GetResult();
+            FuzzAssert.Equal(expected.Error, actual.Error, "The asynchronous reads of the archive do not fail as the synchronous ones");
+            FuzzAssert.Equal(expected.Entries.Count, actual.Entries.Count, "The asynchronous reads do not return the same entries");
+            for (var i = 0; i < expected.Entries.Count; i++)
+            {
+                FuzzAssert.Equal(expected.Entries[i].Name, actual.Entries[i].Name, "The asynchronous reads return another name");
+                FuzzAssert.Equal(expected.Entries[i].Error, actual.Entries[i].Error, "The asynchronous reads of a content do not fail as the synchronous ones");
+                FuzzAssert.True(expected.Entries[i].Content.AsSpan().SequenceEqual(actual.Entries[i].Content), "The asynchronous reads return another content");
+                FuzzAssert.Equal(expected.Entries[i].LinkTarget, actual.Entries[i].LinkTarget, "The asynchronous reads return another link target");
+            }
+        }
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive is disposed by the using declaration, whichever way it is opened")]
+    private static async Task<(List<(string Name, byte[]? Content, Type? Error, string? LinkTarget)> Entries, Type? Error)> ReadZipEntriesAsync(byte[] bytes, int maxRead, bool forwardOnly, bool async)
+    {
+        var entries = new List<(string Name, byte[]? Content, Type? Error, string? LinkTarget)>();
+        try
+        {
+            var stream = new ZipFuzzStream(bytes, maxRead, seekable: !forwardOnly, async);
+            if (forwardOnly)
+            {
+                using var reader = ZipArchive.CreateForwardReader(stream, CreateZipOptions(), leaveOpen: false);
+                while (async ? await reader.MoveToNextEntryAsync().ConfigureAwait(false) : reader.MoveToNextEntry())
+                {
+                    entries.Add(await ReadZipEntryAsync((ZipArchiveEntry)reader.Entry!, async).ConfigureAwait(false));
+                }
+            }
+            else
+            {
+                using var archive = async
+                    ? await ZipArchive.CreateAsync(stream, readerOptions: CreateZipOptions()).ConfigureAwait(false)
+                    : new ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: false, CreateZipOptions(), compressionOptions: null);
+                foreach (var entry in archive.Entries)
+                {
+                    entries.Add(await ReadZipEntryAsync(entry, async).ConfigureAwait(false));
+                }
+            }
+
+            return (entries, null);
+        }
+        catch (Exception ex) when (IsZipFuzzException(ex))
+        {
+            return (entries, ex.GetType());
+        }
+    }
+
+    private static async Task<(string Name, byte[]? Content, Type? Error, string? LinkTarget)> ReadZipEntryAsync(ZipArchiveEntry entry, bool async)
+    {
+        // The other methods are decoded by streams that are not specific to zip
+        if (entry.CompressionMethod is ZipCompressionMethod.BZip2 or ZipCompressionMethod.Zstandard)
+            return (entry.FullName, null, null, null);
+
+        try
+        {
+            using var stream = async ? await entry.OpenAsync().ConfigureAwait(false) : entry.Open();
+            var (content, error) = await ReadZipFuzzStreamAsync(stream, async).ConfigureAwait(false);
+            var linkTarget = error is not null ? null : async ? await entry.GetLinkTargetAsync(CancellationToken.None).ConfigureAwait(false) : entry.LinkTarget;
+            return (entry.FullName, content, error, linkTarget);
+        }
+        catch (Exception ex) when (IsZipFuzzException(ex))
+        {
+            return (entry.FullName, null, ex.GetType(), null);
+        }
+    }
+
+    /// <summary>Reads a stream, up to <see cref="MaxZipEntryOutput"/> bytes.</summary>
+    private static async Task<(byte[]? Content, Type? Error)> ReadZipFuzzStreamAsync(Stream stream, bool async)
+    {
+        var output = new byte[MaxZipEntryOutput];
+        try
+        {
+            var length = async
+                ? await stream.ReadAtLeastAsync(output, output.Length, throwOnEndOfStream: false).ConfigureAwait(false)
+                : stream.ReadAtLeast(output, output.Length, throwOnEndOfStream: false);
+            return (output.AsSpan(0, length).ToArray(), null);
+        }
+        catch (Exception ex) when (IsZipFuzzException(ex))
+        {
+            return (null, ex.GetType());
+        }
+    }
+
+    /// <summary>
+    /// <c>method, options, length, data</c>: the data of a method (Shrink, Reduce with its 4 factors, Implode with its 4
+    /// variants, Deflate and Deflate64), a maximum length of the asynchronous reads, and the length of the content (16 bits,
+    /// little-endian). The decoders throw an <see cref="InvalidDataException"/> only, return the length, and decode alike with
+    /// synchronous and with asynchronous reads.
+    /// </summary>
+    [FuzzTarget("zip-decoders", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetZipDecodersSeeds))]
+    internal static void ZipDecodersTarget(byte method, byte maxReadByte, byte lengthLow, byte lengthHigh, ReadOnlySpan<byte> data)
+    {
+        method %= 11;
+        var length = lengthLow | (lengthHigh << 8);
+        var bytes = data.ToArray();
+        using var decoder = CreateZipFuzzDecoder(method, length, new ZipFuzzStream(bytes, int.MaxValue, seekable: false, async: false));
+        var expected = ReadZipFuzzStreamAsync(decoder, async: false).GetAwaiter().GetResult();
+        using var asyncDecoder = CreateZipFuzzDecoder(method, length, new ZipFuzzStream(bytes, 1 + maxReadByte, seekable: false, async: true));
+        var actual = ReadZipFuzzStreamAsync(asyncDecoder, async: true).GetAwaiter().GetResult();
+        FuzzAssert.Equal(expected.Error, actual.Error, "The asynchronous reads do not fail as the synchronous ones");
+        FuzzAssert.True(expected.Content.AsSpan().SequenceEqual(actual.Content), "The asynchronous reads return another content");
+        FuzzAssert.True(method >= 9 || expected.Error is not null || expected.Content!.Length == length, "The content does not have its length");
+    }
+
+    private static Stream CreateZipFuzzDecoder(byte method, int length, Stream input) => method switch
+    {
+        0 => new ZipShrinkDecoderStream(input, length, leaveOpen: false),
+        <= 4 => new ZipReduceDecoderStream(input, method, length, leaveOpen: false),
+        <= 8 => new ZipImplodeDecoderStream(input, largeWindow: ((method - 5) & 1) != 0, literalTree: ((method - 5) & 2) != 0, length, leaveOpen: false),
+        _ => new Deflate64DecoderStream(input, deflate64: method is 10, leaveOpen: false),
+    };
+
+    /// <summary>
+    /// <c>options, data</c>: the content of a stored entry (bit 0: an encrypted entry, whose CRC-32 is not checked; bit 1: a
+    /// zip64 entry) followed by its data descriptor, read from a stream whose reads return at most <c>1 + options / 4</c>
+    /// bytes. The content ends at the first position of the descriptors that match, as found by checking every position.
+    /// </summary>
+    [FuzzTarget("zip-descriptor-scan", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetZipDescriptorScanSeeds))]
+    [FuzzDictionary(nameof(ZipTokens))]
+    internal static void ZipDescriptorScanTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        var stored = (options & 1) is 0;
+        var zip64 = (options & 2) is not 0;
+        var expectedLength = -1;
+        var expectedDescriptorLength = 0;
+        var crc = new System.IO.Hashing.Crc32();
+        for (var i = 0; i < data.Length && expectedLength < 0; i++)
+        {
+            if (ZipDataDescriptor.TryMatch(data[i..Math.Min(data.Length, i + ZipDataDescriptor.MaxLookahead)], i, stored ? crc.GetCurrentHashAsUInt32() : null, stored, zip64, requireNextSignature: true, out _, out expectedDescriptorLength))
+            {
+                expectedLength = i;
+            }
+
+            crc.Append(data.Slice(i, 1));
+        }
+
+        using var input = new PushbackStream(new ZipFuzzStream(data.ToArray(), options < 252 ? 1 + (options / 4) : int.MaxValue, seekable: false, async: false));
+        using var stream = new ZipDescriptorScanStream(input, stored, zip64);
+        using var content = new MemoryStream();
+        try
+        {
+            stream.CopyTo(content);
+            FuzzAssert.Equal(expectedLength, (int)content.Length, "The content does not end at the first descriptor");
+            FuzzAssert.True(data.StartsWith(content.ToArray()), "The content is not the start of the data");
+            FuzzAssert.Equal(expectedLength + expectedDescriptorLength, (int)input.Position, "The input is not after the descriptor");
+        }
+        catch (InvalidDataException)
+        {
+            FuzzAssert.Equal(-1, expectedLength, "The descriptor is not found");
+        }
+    }
+
     private static ArchiveReaderOptions CreateZipOptions() => new() { Password = "password", MaxMemoryUsage = 1 << 20 };
 
     private static bool IsZipFuzzException(Exception ex) => ex is InvalidDataException or ArchivePasswordException or NotSupportedException;
@@ -245,6 +417,68 @@ public static partial class CompressionFuzzTargets
         {
             yield return (name, [0, .. data]);
             yield return (name + "-large-reads", [255, .. data]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZipDecodersSeeds()
+    {
+        foreach (var (name, data) in GetZipTestFiles())
+        {
+            var position = 0;
+            var index = 0;
+            while (position + 30 <= data.Length && BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(position)) is 0x04034B50)
+            {
+                var flags = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(position + 6));
+                var method = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(position + 8));
+                var compressedSize = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(position + 18));
+                var length = (ushort)Math.Min(ushort.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(position + 22)));
+                var start = position + 30 + BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(position + 26)) + BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(position + 28));
+                if (compressedSize < 0 || start + (long)compressedSize > data.Length)
+                    break;
+
+                int? decoder = method switch
+                {
+                    1 => 0,
+                    >= 2 and <= 5 => method - 1,
+                    6 => 5 + ((flags >> 1) & 3),
+                    8 => 9,
+                    9 => 10,
+                    _ => null,
+                };
+                if (decoder is { } value && (flags & 1) is 0)
+                {
+                    var content = data.AsSpan(start, Math.Min(compressedSize, 60_000)).ToArray();
+                    yield return ($"{name}-{index}", [(byte)value, 255, (byte)length, (byte)(length >> 8), .. content]);
+                    if (value is >= 5 and <= 8)
+                    {
+                        // The other size of the window
+                        yield return ($"{name}-{index}-window", [(byte)(5 + ((value - 5) ^ 1)), 3, (byte)length, (byte)(length >> 8), .. content]);
+                    }
+                }
+
+                position = start + compressedSize;
+                index++;
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZipDescriptorScanSeeds()
+    {
+        foreach (var length in new[] { 0, 1, 12, 100, 65_508, 65_536, 70_000 })
+        {
+            // The content has signatures
+            var content = new byte[length];
+            for (var i = 0; i < length; i++)
+            {
+                content[i] = "PK\u0007\u0008PK\u0001\u0002PKPPK\0"u8[i % 14];
+            }
+
+            var crc = System.IO.Hashing.Crc32.Hash(content);
+            byte[] size = [(byte)length, (byte)(length >> 8), (byte)(length >> 16), 0];
+            yield return ($"signature-{length}", [252, .. content, .. "PK\u0007\u0008"u8, .. crc, .. size, .. size, .. "PK\u0001\u0002"u8, 1, 2, 3]);
+            yield return ($"no-signature-{length}", [252, .. content, .. crc, .. size, .. size, .. "PK\u0003\u0004"u8]);
+            yield return ($"zip64-{length}", [254, .. content, .. "PK\u0007\u0008"u8, .. crc, .. size, 0, 0, 0, 0, .. size, 0, 0, 0, 0, .. "PK\u0001\u0002"u8]);
+            yield return ($"encrypted-{length}", [101, .. content, .. "PK\u0007\u0008"u8, 1, 2, 3, 4, .. size, 5, 0, 0, 0, .. "PK\u0001\u0002"u8]);
         }
     }
 
@@ -300,5 +534,71 @@ public static partial class CompressionFuzzTargets
 
             base.Dispose(disposing);
         }
+    }
+
+    /// <summary>A read-only stream that has only synchronous reads or only asynchronous reads, which return at most a number of bytes.</summary>
+    private sealed class ZipFuzzStream(byte[] data, int maxRead, bool seekable, bool async) : Stream
+    {
+        private long _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => seekable;
+
+        public override bool CanWrite => false;
+
+        public override long Length => seekable ? data.Length : throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => seekable ? _position : throw new NotSupportedException();
+            set => _position = seekable ? value : throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            FuzzAssert.True(!async, "An asynchronous method reads the stream synchronously");
+            return ReadCore(buffer);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            FuzzAssert.True(async, "A synchronous method reads the stream asynchronously");
+            return new(ReadCore(buffer.Span));
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        private int ReadCore(Span<byte> buffer)
+        {
+            if (_position >= data.Length)
+                return 0;
+
+            var length = Math.Min(Math.Min(buffer.Length, maxRead), data.Length - (int)_position);
+            data.AsSpan((int)_position, length).CopyTo(buffer);
+            _position += length;
+            return length;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            Position = origin switch
+            {
+                SeekOrigin.Begin => offset,
+                SeekOrigin.Current => Position + offset,
+                _ => Length + offset,
+            };
+            return _position;
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

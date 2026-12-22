@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Text;
 using Meziantou.Framework.Compression;
@@ -37,7 +38,8 @@ public static partial class CompressionFuzzTargets
     /// <summary>
     /// <c>method, encryption, options, entries</c>: the compression method and the encryption (indexes), the options (bit 0:
     /// a seekable output, bit 1: <see cref="Zip64Mode.Always"/>, bit 2: an update that deletes the first entry, bits 3-4: the
-    /// compression level), then the entries separated by 0xFF: a kind (0 a file, 1 a directory, 2 a symbolic link, 3 a file
+    /// compression level, bit 5: asynchronous writes to a stream that refuses the synchronous ones, where the links are
+    /// files), then the entries separated by 0xFF: a kind (0 a file, 1 a directory, 2 a symbolic link, 3 a file
     /// with a Unix mode and a comment), the name, 0, and the content. The archive is read back by <see cref="ZipArchive"/> and
     /// by the forward-only reader, which return the names, the contents, the methods and the metadata written.
     /// </summary>
@@ -79,6 +81,11 @@ public static partial class CompressionFuzzTargets
         {
             var part = FuzzReader.ReadUntil(ref data, ZipWriterEntrySeparator);
             var kind = FuzzReader.ReadByte(ref part) % 4;
+            if (kind is 2 && (flags & 32) != 0)
+            {
+                kind = 0;
+            }
+
             var name = GetZipFuzzName(FuzzReader.ReadUntil(ref part, 0), entries.Count, isDirectory: kind is 1);
             if (!names.Add(name))
                 continue;
@@ -86,44 +93,7 @@ public static partial class CompressionFuzzTargets
             entries.Add(new ZipFuzzEntry(name, kind, kind is 1 ? [] : part.ToArray()));
         }
 
-        using var output = new MemoryStream();
-        using (var archive = new ZipArchive(seekable ? output : new ZipFuzzNonSeekableStream(output), ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
-        {
-            archive.Comment = "fuzz é";
-            foreach (var entry in entries)
-            {
-                switch (entry.Kind)
-                {
-                    case 1:
-                        archive.CreateEntry(entry.Name);
-                        break;
-
-                    case 2:
-                        archive.CreateSymbolicLinkEntry(entry.Name, entry.LinkTarget);
-                        break;
-
-                    default:
-                        var entryOptions = entry.Kind is 3 ? new ZipEntryOptions { UnixFileMode = (UnixFileMode)0x1A4, Comment = entry.Name } : null;
-                        using (var stream = archive.CreateEntry(entry.Name, entryOptions).Open())
-                        {
-                            // Writes of several sizes
-                            var content = entry.Content.AsSpan();
-                            var size = 1;
-                            while (!content.IsEmpty)
-                            {
-                                var length = Math.Min(size, content.Length);
-                                stream.Write(content[..length]);
-                                content = content[length..];
-                                size = (size * 5) + 1;
-                            }
-                        }
-
-                        break;
-                }
-            }
-        }
-
-        var bytes = output.ToArray();
+        var bytes = WriteZipFuzzEntriesAsync(entries, options, seekable, async: (flags & 32) != 0).GetAwaiter().GetResult();
         var readerOptions = new ArchiveReaderOptions { Password = ZipWriterPassword };
         AssertZipRoundTrip(bytes, entries, method, encryption, readerOptions);
 
@@ -138,6 +108,146 @@ public static partial class CompressionFuzzTargets
             }
 
             AssertZipRoundTrip(updated.ToArray(), entries.GetRange(1, entries.Count - 1), method, encryption, readerOptions);
+        }
+    }
+
+    private static async Task<byte[]> WriteZipFuzzEntriesAsync(List<ZipFuzzEntry> entries, ZipCompressionOptions options, bool seekable, bool async)
+    {
+        using var output = new MemoryStream();
+        using var stream = new ZipFuzzWriteStream(output, seekable, async);
+        await WriteZipFuzzEntriesAsync(stream, entries, options, async).ConfigureAwait(false);
+        return output.ToArray();
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The archive is disposed by DisposeZipFuzzAsync")]
+    private static async Task WriteZipFuzzEntriesAsync(ZipFuzzWriteStream output, List<ZipFuzzEntry> entries, ZipCompressionOptions options, bool async)
+    {
+        var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options);
+        try
+        {
+            archive.Comment = "fuzz é";
+            foreach (var entry in entries)
+            {
+                await WriteZipFuzzEntryAsync(archive, entry, async).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await DisposeZipFuzzAsync(archive, async).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WriteZipFuzzEntryAsync(ZipArchive archive, ZipFuzzEntry entry, bool async)
+    {
+        if (entry.Kind is 1)
+        {
+            archive.CreateEntry(entry.Name);
+            return;
+        }
+
+        if (entry.Kind is 2)
+        {
+            archive.CreateSymbolicLinkEntry(entry.Name, entry.LinkTarget);
+            return;
+        }
+
+        var entryOptions = entry.Kind is 3 ? new ZipEntryOptions { UnixFileMode = (UnixFileMode)0x1A4, Comment = entry.Name } : null;
+        var newEntry = archive.CreateEntry(entry.Name, entryOptions);
+        var stream = async ? await newEntry.OpenAsync().ConfigureAwait(false) : newEntry.Open();
+        try
+        {
+            // Writes of several sizes
+            var content = entry.Content.AsMemory();
+            var size = 1;
+            while (!content.IsEmpty)
+            {
+                var length = Math.Min(size, content.Length);
+                if (async)
+                {
+                    await stream.WriteAsync(content[..length]).ConfigureAwait(false);
+                }
+                else
+                {
+                    stream.Write(content.Span[..length]);
+                }
+
+                content = content[length..];
+                size = (size * 5) + 1;
+            }
+        }
+        finally
+        {
+            await DisposeZipFuzzAsync(stream, async).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task DisposeZipFuzzAsync<T>(T value, bool async)
+        where T : IDisposable, IAsyncDisposable
+    {
+        if (async)
+        {
+            await value.DisposeAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            value.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// <c>options, position, contents</c>: entries (their contents are separated by 0xFF) written to a stream (bit 0:
+    /// seekable) with a method (bits 1-2) and an encryption (bits 3-4), synchronously or asynchronously (bit 5). The stream
+    /// fails once, after <c>position</c> bytes (16 bits, little-endian). The caller gets the exception of the stream, and no
+    /// end of central directory record is written after the failure.
+    /// </summary>
+    [FuzzTarget("zip-failed-write", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetZipFailedWriteSeeds))]
+    internal static void ZipFailedWriteTarget(byte flags, byte positionLow, byte positionHigh, ReadOnlySpan<byte> data)
+    {
+        var async = (flags & 32) != 0;
+        var encryption = ((flags >> 3) & 3) switch
+        {
+            1 => ZipEncryption.ZipCrypto,
+            2 => ZipEncryption.Aes128,
+            _ => ZipEncryption.None,
+        };
+        var options = new ZipCompressionOptions
+        {
+            CompressionMethod = ((flags >> 1) & 3) switch
+            {
+                0 => ZipCompressionMethod.Stored,
+                1 => ZipCompressionMethod.Lzma,
+                _ => ZipCompressionMethod.Deflate,
+            },
+            CompressionLevel = CompressionLevel.Fastest,
+            Encryption = encryption,
+            Password = encryption is ZipEncryption.None ? null : ZipWriterPassword,
+        };
+
+        var entries = new List<ZipFuzzEntry>();
+        while (!data.IsEmpty && entries.Count < 8)
+        {
+            entries.Add(new ZipFuzzEntry("entry" + entries.Count, Kind: 0, FuzzReader.ReadUntil(ref data, ZipWriterEntrySeparator).ToArray()));
+        }
+
+        using var output = new MemoryStream();
+        var failure = new IOException("The write fails");
+        using var stream = new ZipFuzzWriteStream(output, seekable: (flags & 1) != 0, async) { Failure = failure, MaxLength = positionLow | (positionHigh << 8) };
+        IOException? exception = null;
+        try
+        {
+            WriteZipFuzzEntriesAsync(stream, entries, options, async).GetAwaiter().GetResult();
+        }
+        catch (IOException ex)
+        {
+            exception = ex;
+        }
+
+        FuzzAssert.Equal(stream.HasFailed, exception is not null, "A failed write is not reported");
+        if (exception is not null)
+        {
+            FuzzAssert.True(ReferenceEquals(failure, exception), "The exception is not the one of the stream");
+            FuzzAssert.True(!stream.HasEndOfCentralDirectory, "An end of central directory record is written after a failed write");
         }
     }
 
@@ -282,6 +392,19 @@ public static partial class CompressionFuzzTargets
             {
                 var flags = (byte)((method + encryption) % 2 | (encryption is 4 ? 2 : 0) | (method is 1 ? 4 : 0) | ((encryption % 4) << 3));
                 yield return ($"method{method}-encryption{encryption}", [(byte)method, (byte)encryption, flags, .. entries]);
+                yield return ($"method{method}-encryption{encryption}-async", [(byte)method, (byte)encryption, (byte)(flags | 32), .. entries]);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetZipFailedWriteSeeds()
+    {
+        byte[] contents = [.. "content of the first entry"u8, ZipWriterEntrySeparator, ZipWriterEntrySeparator, .. "content of the last entry"u8];
+        for (var flags = 0; flags < 64; flags++)
+        {
+            foreach (var position in new byte[] { 0, 45, 90, 200 })
+            {
+                yield return ($"flags{flags}-position{position}", [(byte)flags, position, 0, .. contents]);
             }
         }
     }
@@ -305,31 +428,72 @@ public static partial class CompressionFuzzTargets
         public string LinkTarget => Encoding.UTF8.GetString(Content) is { Length: > 0 } target ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(target)) : "target";
     }
 
-    /// <summary>A write-only stream that is not seekable.</summary>
-    private sealed class ZipFuzzNonSeekableStream(Stream inner) : Stream
+    /// <summary>A write-only stream that has only synchronous writes or only asynchronous writes, and that can fail once, after a number of bytes.</summary>
+    private sealed class ZipFuzzWriteStream(MemoryStream inner, bool seekable, bool async) : Stream
     {
+        private long _written;
+
+        public IOException? Failure { get; set; }
+
+        public long MaxLength { get; set; }
+
+        public bool HasFailed { get; private set; }
+
+        /// <summary>Gets a value indicating whether an end of central directory record is written after the failure.</summary>
+        public bool HasEndOfCentralDirectory { get; private set; }
+
         public override bool CanRead => false;
 
-        public override bool CanSeek => false;
+        public override bool CanSeek => seekable;
 
         public override bool CanWrite => true;
 
-        public override long Length => throw new NotSupportedException();
+        public override long Length => seekable ? inner.Length : throw new NotSupportedException();
 
         public override long Position
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
+            get => seekable ? inner.Position : throw new NotSupportedException();
+            set => inner.Position = seekable ? value : throw new NotSupportedException();
         }
 
-        public override void Flush() => inner.Flush();
+        public override void Flush() => FuzzAssert.True(!async, "An asynchronous method flushes the stream synchronously");
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 
-        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void SetLength(long value) => inner.SetLength(seekable ? value : throw new NotSupportedException());
 
-        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            FuzzAssert.True(!async, "An asynchronous method writes to the stream synchronously");
+            WriteCore(buffer);
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            FuzzAssert.True(async, "A synchronous method writes to the stream asynchronously");
+            WriteCore(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        private void WriteCore(ReadOnlySpan<byte> buffer)
+        {
+            if (Failure is not null && !HasFailed && _written + buffer.Length > MaxLength)
+            {
+                HasFailed = true;
+                throw Failure;
+            }
+
+            HasEndOfCentralDirectory |= HasFailed && buffer.IndexOf("PK\u0005\u0006"u8) >= 0;
+            _written += buffer.Length;
+            inner.Write(buffer);
+        }
     }
 }

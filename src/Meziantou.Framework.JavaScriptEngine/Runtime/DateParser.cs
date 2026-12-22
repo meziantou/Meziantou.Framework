@@ -6,12 +6,15 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// Date.parse: the Date Time String Format (https://tc39.es/ecma262/#sec-date-time-string-format) with the extensions
 /// of V8 (a lowercase "t" or "z", an offset without colon such as "+0100"), then the formats of
 /// toString and toUTCString and the usual legacy formats, with the heuristics of V8 ("Jan 1 2000 10:00 GMT+0100",
-/// "1/2/2000", "2000-1-2 10:00:00"...). It never uses the culture-dependent parsing of .NET.
+/// "1/2/2000", "2000-1-2 10:00:00"...). The heuristics reject a negative year, like the ones of V8, but the specification
+/// requires that the strings of toString and toUTCString are read: they are, only in these exact formats. It never uses the culture-dependent parsing of .NET.
 /// </summary>
 internal static class DateParser
 {
     private const int None = int.MinValue;
 
+    private static readonly string[] WeekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    private static readonly string[] MonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     private static readonly string[] MonthPrefixes = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
     public static double Parse(string value, NamedTimeZone timeZone)
@@ -19,7 +22,89 @@ internal static class DateParser
         if (TryParseIso(value, timeZone, out var result))
             return result;
 
-        return ParseLegacy(value, timeZone);
+        result = ParseLegacy(value, timeZone);
+        if (double.IsNaN(result) && TryParseNegativeYear(value, out var time))
+            return time;
+
+        return result;
+    }
+
+    /// <summary>
+    /// The strings of toString ("Thu Feb 15 -1199 14:13:20 GMT+0000 (UTC)") and toUTCString ("Thu, 15 Feb -1199 14:13:20 GMT")
+    /// for a negative year, exactly as they are written (https://tc39.es/ecma262/#sec-date.parse).
+    /// </summary>
+    private static bool TryParseNegativeYear(string value, out double result)
+    {
+        result = double.NaN;
+        var position = 0;
+        if (!TryReadName(value, ref position, WeekdayNames, out _))
+            return false;
+
+        int month;
+        int day;
+        var isUtcString = TryReadChar(value, ref position, ',');
+        if (isUtcString)
+        {
+            if (!TryReadChar(value, ref position, ' ') || !TryReadDigits(value, ref position, 2, out day) || !TryReadChar(value, ref position, ' ') || !TryReadName(value, ref position, MonthNames, out month))
+                return false;
+        }
+        else
+        {
+            if (!TryReadChar(value, ref position, ' ') || !TryReadName(value, ref position, MonthNames, out month) || !TryReadChar(value, ref position, ' ') || !TryReadDigits(value, ref position, 2, out day))
+                return false;
+        }
+
+        // The year has at least four digits, and the time values at most six
+        if (!TryReadChar(value, ref position, ' ') || !TryReadChar(value, ref position, '-') || !TryReadDigits(value, ref position, 4, out var year))
+            return false;
+
+        for (var i = 0; i < 2 && TryReadDigits(value, ref position, 1, out var digit); i++)
+        {
+            year = (year * 10) + digit;
+        }
+
+        if (!TryReadChar(value, ref position, ' ') || !TryReadDigits(value, ref position, 2, out var hour)
+            || !TryReadChar(value, ref position, ':') || !TryReadDigits(value, ref position, 2, out var minute)
+            || !TryReadChar(value, ref position, ':') || !TryReadDigits(value, ref position, 2, out var second)
+            || string.CompareOrdinal(value, position, " GMT", 0, 4) != 0)
+        {
+            return false;
+        }
+
+        position += 4;
+        var offsetMinutes = 0;
+        if (!isUtcString)
+        {
+            var isNegativeOffset = TryReadChar(value, ref position, '-');
+            if ((!isNegativeOffset && !TryReadChar(value, ref position, '+')) || !TryReadDigits(value, ref position, 2, out var offsetHour) || !TryReadDigits(value, ref position, 2, out var offsetMinute) || offsetHour > 23 || offsetMinute > 59)
+                return false;
+
+            offsetMinutes = ((offsetHour * 60) + offsetMinute) * (isNegativeOffset ? -1 : 1);
+
+            // The name of the time zone is optional
+            if (string.CompareOrdinal(value, position, " (", 0, 2) == 0 && value[^1] == ')')
+            {
+                position = value.Length;
+            }
+        }
+
+        if (position != value.Length || year == 0 || day is < 1 or > 31 || hour > 23 || minute > 59 || second > 59)
+            return false;
+
+        var date = DateOperations.MakeDate(DateOperations.MakeDay(-year, month, day), DateOperations.MakeTime(hour, minute, second, 0));
+        result = DateOperations.TimeClip(date - (offsetMinutes * DateOperations.MsPerMinute));
+        return true;
+    }
+
+    /// <summary>Reads a name of three letters; the result is its index.</summary>
+    private static bool TryReadName(string value, ref int position, string[] names, out int index)
+    {
+        index = position + 3 <= value.Length ? Array.IndexOf(names, value.Substring(position, 3)) : -1;
+        if (index < 0)
+            return false;
+
+        position += 3;
+        return true;
     }
 
     /// <summary>The Date Time String Format: date-only forms are UTC, date-time forms without offset are local time.</summary>

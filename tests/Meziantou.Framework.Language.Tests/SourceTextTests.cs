@@ -243,4 +243,71 @@ public sealed class SourceTextTests
 
         Assert.Equal(newText, old.WithChanges([new TextChange(range.Span, replacement)]).Text);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithChanges_InsertsBeforeTheChangeThatReplacesTheTextAtTheSamePosition(bool reversed)
+    {
+        TextChange[] changes = [new TextChange(new TextSpan(1, 0), "[NEW]"), new TextChange(TextSpan.FromBounds(1, 4), "Z")];
+        if (reversed)
+        {
+            Array.Reverse(changes);
+        }
+
+        Assert.Equal("x[NEW]Zend", SourceText.From("x123end").WithChanges(changes).Text);
+    }
+
+    [Fact]
+    public void WithChanges_KeepsTheOrderOfTheInsertionsAtTheSamePosition()
+    {
+        var text = SourceText.From("xy").WithChanges([new TextChange(new TextSpan(1, 0), "A"), new TextChange(new TextSpan(1, 0), "B")]);
+
+        Assert.Equal("xABy", text.Text);
+    }
+
+    [Fact]
+    public void WithChanges_InsertsAfterTheChangeThatReplacesTheTextInFrontOfThePosition()
+    {
+        var text = SourceText.From("x123end").WithChanges([new TextChange(new TextSpan(4, 0), "[NEW]"), new TextChange(TextSpan.FromBounds(1, 4), "Z")]);
+
+        Assert.Equal("xZ[NEW]end", text.Text);
+    }
+
+    [Theory]
+    [InlineData(2, 6, 4, 8)]
+    [InlineData(2, 6, 2, 4)]
+    [InlineData(2, 6, 2, 6)]
+    [InlineData(2, 6, 4, 4)]
+    public void WithChanges_RejectsChangesThatOverlap(int start, int end, int otherStart, int otherEnd)
+    {
+        var text = SourceText.From("0123456789");
+        TextChange[] changes = [new TextChange(TextSpan.FromBounds(start, end), "A"), new TextChange(TextSpan.FromBounds(otherStart, otherEnd), "B")];
+
+        Assert.Throws<ArgumentException>(() => text.WithChanges(changes));
+        Assert.Throws<ArgumentException>(() => text.WithChanges(changes.Reverse()));
+    }
+
+    /// <summary>The end of the text a change is compared with is the one of the original text, not of the text the other changes give.</summary>
+    [Fact]
+    public void WithChanges_IgnoresAChangeReachingPastTheEndOfTheOriginalText()
+    {
+        var text = SourceText.From("ab").WithChanges([new TextChange(new TextSpan(2, 0), "cdef"), new TextChange(TextSpan.FromBounds(0, 4), "X")]);
+
+        Assert.Equal("abcdef", text.Text);
+    }
+
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(600)]
+    public void GetChangeRanges_TrimsALongCommonSuffix(int suffixLength)
+    {
+        var suffix = new string('s', suffixLength);
+        var range = Assert.Single(SourceText.From("a12" + suffix).GetChangeRanges(SourceText.From("a3" + suffix)));
+
+        Assert.Equal(new TextSpan(1, 1), range.Span);
+        Assert.Equal(2, range.NewLength);
+    }
 }

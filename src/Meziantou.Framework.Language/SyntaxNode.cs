@@ -31,6 +31,10 @@ public abstract class SyntaxNode
 
     private SyntaxTree? _syntaxTree;
 
+    // The node that holds the first token, once it was looked for. Without it, asking each node of a long operator chain for
+    // its first token would go down the whole chain each time.
+    private SyntaxNode? _firstTokenParent;
+
     internal GreenNode Green { get; }
 
     /// <summary>Gets the character offset of the start of this node, including its leading trivia.</summary>
@@ -184,26 +188,41 @@ public abstract class SyntaxNode
     /// <summary>Returns the first token below this node, or <see cref="SyntaxToken.None"/> when it has none.</summary>
     public SyntaxToken GetFirstToken()
     {
-        var node = this;
-        while (true)
-        {
-            SyntaxNode? next = null;
-            foreach (var child in node.ChildNodesAndTokens())
-            {
-                if (child.AsToken(out var token))
-                    return token;
+        if (!Green.ContainsToken)
+            return default;
 
-                if (child.AsNode(out var childNode) && childNode.Green.GetFirstTerminal() is not null)
-                {
-                    next = childNode;
-                    break;
-                }
+        var node = this;
+        while (node._firstTokenParent is null)
+        {
+            var child = FirstChildWithToken(node);
+            if (child.IsToken)
+            {
+                node._firstTokenParent = node;
+                break;
             }
 
-            if (next is null)
-                return default;
+            node = child.AsNode()!;
+        }
 
-            node = next;
+        // Remembered by every node on the way, so none of them goes down again
+        var holder = node._firstTokenParent;
+        while (!ReferenceEquals(node, this))
+        {
+            node = node.Parent!;
+            node._firstTokenParent = holder;
+        }
+
+        return FirstChildWithToken(holder).AsToken();
+
+        static SyntaxNodeOrToken FirstChildWithToken(SyntaxNode node)
+        {
+            foreach (var child in node.ChildNodesAndTokens())
+            {
+                if (child.UnderlyingNode is { ContainsToken: true })
+                    return child;
+            }
+
+            return default;
         }
     }
 
@@ -219,7 +238,7 @@ public abstract class SyntaxNode
                 if (child.AsToken(out var token))
                     return token;
 
-                if (child.AsNode(out var childNode) && childNode.Green.GetLastTerminal() is not null)
+                if (child.AsNode(out var childNode) && childNode.Green.ContainsToken)
                 {
                     next = childNode;
                     break;

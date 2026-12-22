@@ -1,9 +1,18 @@
+using System.Runtime.CompilerServices;
+using Meziantou.Framework.Language.Syntax;
+
 namespace Meziantou.Framework.Language.Json;
 
 /// <summary>Builds a new tree by visiting an old one and returning replacements.</summary>
 /// <remarks>
+/// <para>
 /// A node whose parts all come back unchanged is returned as it was, so rewriting a tree and changing nothing in it
 /// costs nothing and keeps every node.
+/// </para>
+/// <para>
+/// Return <see langword="null"/> for an element of a list, such as a member or an element of an array, to remove it. A node
+/// that has to be there, such as the value of a member, is kept.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs" ref:region="JsonSyntaxRewriter_RenameMembers" ref:dedent="true">
@@ -21,6 +30,15 @@ namespace Meziantou.Framework.Language.Json;
 /// </example>
 public class JsonSyntaxRewriter : JsonSyntaxVisitor<SyntaxNode?>
 {
+    /// <exception cref="InsufficientExecutionStackException">The document is nested too deeply to rewrite.</exception>
+    public override SyntaxNode? Visit(JsonSyntaxNode? node)
+    {
+        // The rewrite recurses, and a tree built by hand can nest deeper than the stack holds
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+
+        return base.Visit(node);
+    }
+
     public override SyntaxNode? VisitJsonDocument(JsonDocumentSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -114,57 +132,21 @@ public class JsonSyntaxRewriter : JsonSyntaxVisitor<SyntaxNode?>
         return rewritten is null ? list : new SyntaxTriviaList(rewritten);
     }
 
+    /// <summary>Rewrites the elements of a list. An element the rewrite returns <see langword="null"/> for is removed.</summary>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SyntaxList<TNode> VisitList<TNode>(SyntaxList<TNode> list)
         where TNode : JsonSyntaxNode
-    {
-        List<TNode>? rewritten = null;
-        for (var i = 0; i < list.Count; i++)
-        {
-            var visited = Visit(list[i]) as TNode;
-            if (rewritten is null && (visited is null || ReferenceEquals(visited, list[i])))
-            {
-                if (visited is not null)
-                    continue;
-            }
+        => SyntaxListRewriter.VisitList(list, Visit);
 
-            rewritten ??= [.. list.Take(i)];
-            if (visited is not null)
-            {
-                rewritten.Add(visited);
-            }
-        }
-
-        return rewritten is null ? list : new SyntaxList<TNode>(rewritten);
-    }
-
-    /// <summary>Rewrites the elements of a separated list, keeping its separators in place.</summary>
+    /// <summary>Rewrites the elements of a separated list and its separators.</summary>
+    /// <remarks>
+    /// An element the rewrite returns <see langword="null"/> for is removed, together with the separator after it, or
+    /// the one before it when it is the last element, and the trivia they hold.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The rewrite returned a node that cannot take the place of the one it rewrote.</exception>
     public virtual SeparatedSyntaxList<TNode> VisitList<TNode>(SeparatedSyntaxList<TNode> list)
         where TNode : JsonSyntaxNode
-    {
-        var withSeparators = list.GetWithSeparators();
-        List<SyntaxNodeOrToken>? rewritten = null;
-        for (var i = 0; i < withSeparators.Count; i++)
-        {
-            var item = withSeparators[i];
-            SyntaxNodeOrToken visited;
-            if (item.AsNode(out var node))
-            {
-                visited = Visit((JsonSyntaxNode)node) ?? node;
-            }
-            else
-            {
-                visited = VisitToken(item.AsToken());
-            }
-
-            if (rewritten is null && visited == item)
-                continue;
-
-            rewritten ??= [.. withSeparators.Take(i)];
-            rewritten.Add(visited);
-        }
-
-        return rewritten is null ? list : new SeparatedSyntaxList<TNode>(new SyntaxNodeOrTokenList(rewritten));
-    }
+        => SyntaxListRewriter.VisitList(list, Visit, VisitToken);
 
     public virtual SyntaxTokenList VisitList(SyntaxTokenList list)
     {

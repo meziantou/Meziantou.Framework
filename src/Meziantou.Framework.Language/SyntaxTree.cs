@@ -97,8 +97,24 @@ public abstract class SyntaxTree
     }
 
     /// <summary>Gets the ranges of this tree that differ from <paramref name="oldTree"/>.</summary>
+    /// <remarks>The spans are the ones of the text of this tree. Where text was removed and nothing replaces it, the span is empty.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="oldTree"/> is <see langword="null"/>.</exception>
-    public virtual ImmutableArray<TextSpan> GetChangedSpans(SyntaxTree oldTree) => GetChanges(oldTree).Select(change => change.Span).ToImmutableArray();
+    public virtual ImmutableArray<TextSpan> GetChangedSpans(SyntaxTree oldTree)
+    {
+        var changes = GetChanges(oldTree);
+        var result = ImmutableArray.CreateBuilder<TextSpan>(changes.Length);
+
+        // The changes are in source order, and their spans are the ones of the old text
+        var delta = 0;
+        foreach (var change in changes)
+        {
+            var newLength = change.NewText?.Length ?? 0;
+            result.Add(new TextSpan(change.Span.Start + delta, newLength));
+            delta += newLength - change.Span.Length;
+        }
+
+        return result.MoveToImmutable();
+    }
 
     /// <summary>Determines whether the two trees have the same structure and text.</summary>
     public virtual bool IsEquivalentTo([NotNullWhen(true)] SyntaxTree? other) => other is not null && GetRoot().IsEquivalentTo(other.GetRoot());

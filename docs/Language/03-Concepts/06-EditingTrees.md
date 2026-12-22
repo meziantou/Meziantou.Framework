@@ -28,7 +28,9 @@ Assert.True(root.Content[0].IsIncrementallyIdenticalTo(((XmlElementSyntax)update
 
 Every node has a `With…` method for each of its parts, such as `WithName`, `WithValue` or `WithInnerText`, which returns a copy of the node with that part changed. Use them to build the replacement from the node you replace.
 
-[ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) throws an `ArgumentException` when the node is not part of the root: after an edit, look for the nodes in the new root, not in the old one. [ReplaceNodes](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNodes) replaces several nodes in one edit, and [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken) and [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia) replace a token or a trivia.
+[ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) throws an `ArgumentException` when the node is not part of the root: after an edit, look for the nodes in the new root, not in the old one. It also throws when the replacement cannot be there, such as a number in place of a member of a JSON object.
+
+[ReplaceNodes](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNodes) replaces several nodes in one edit. It calls your function with each node and with the same node after the replacements inside it: build the replacement from the second one to keep them. The [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken) and [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia) replace a token or a trivia.
 
 ## Keep the comments
 
@@ -54,6 +56,8 @@ Assert.Equal("a   z # keep this\n", tree.GetRoot().ReplaceNode(second, replaceme
 [InsertNodesBefore](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesBefore) and [InsertNodesAfter](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesAfter) add nodes to the list that contains another node, and [ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) with a list of nodes replaces one node by several. The nodes of most languages also have `Add…` methods, such as [AddMembers](cref:Meziantou.Framework.Language.Json.JsonObjectSyntax.AddMembers) on a JSON object.
 
 Some languages lay out what you insert for you: INI and TOML start each new entry on a line of its own, and their documents have methods that set a value the way the surrounding entries are written. See [INI](../06-Ini.md#edit-values) and [TOML](../07-Toml.md#edit-values).
+
+An element added to a separated list gets a separator. It is written like the ones the list has, with their spaces and line breaks but without their comments, or like the language writes it when the list has none. In a shell script it only separates the statements: `;` or a line break, or `&` for `cmd`. A command added after `a & b` does not make `b` run in the background.
 
 ## Remove a node
 

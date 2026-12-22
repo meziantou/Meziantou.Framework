@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Fuzzing;
 
@@ -19,7 +20,7 @@ public static partial class CompressionFuzzTargets
     private static string[] ArchiveSeedFiles =>
     [
         "TestData/Zip/deflate.zip", "TestData/Zip/sfx.zip", "TestData/SevenZip/lzma2.7z", "TestData/Rar/libarchive-rar.rar",
-        "TestData/Rar/libarchive-rar5-compressed.rar",
+        "TestData/Rar/libarchive-rar5-compressed.rar", "TestData/Zip/split-infozip.zip",
     ];
 
     // Written as FuzzText encodes bytes: a byte from 0x80 that is not part of UTF-8 is the unpaired surrogate U+DC00 + byte
@@ -28,6 +29,8 @@ public static partial class CompressionFuzzTargets
         "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
         "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
         "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=",
+        "GNU.sparse.map=", "GNU.sparse.name=", "GNU.sparse.size=", "GNU.sparse.realsize=", "GNU.sparse.offset=", "GNU.sparse.numbytes=",
+        "GNU.sparse.major=1\n", "GNU.sparse.minor=0\n",
     ]);
 
     /// <summary>
@@ -120,6 +123,171 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <c>readSize, data</c>: a tar archive whose headers get the checksum of their bytes, so that a change of a header is not
+    /// rejected by its checksum. <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/>, the forward reader and its
+    /// asynchronous methods, on a stream that refuses the synchronous reads, return the same entries and accept the same
+    /// archives. When <see cref="TarReader"/> accepts the archive too, the files that are not sparse have the same names and
+    /// contents.
+    /// </summary>
+    [FuzzTarget("tar-reader", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetTarReaderSeeds))]
+    [FuzzDictionary(nameof(ArchiveTokens))]
+    internal static void TarReaderTarget(byte readSizeByte, ReadOnlySpan<byte> data)
+    {
+        var readSize = 1 + (readSizeByte * 64);
+        var bytes = data.ToArray();
+        FixTarChecksums(bytes, out var hasEmptyLongName);
+        if (ArchiveFile.DetectFormat(new MemoryStream(bytes)) is not { Format: ArchiveFormat.Tar, CompressionFormat: CompressionFormat.None })
+            return;
+
+        var random = ReadTarEntries(entries =>
+        {
+            using var archive = ArchiveFile.Open(new MemoryStream(bytes, writable: false), CreateArchiveOptions());
+            foreach (var entry in archive.Entries)
+            {
+                entries.Add((entry.FullName, entry.Length, IsTarLink(entry) ? null : ExerciseEntry(entry, entry.Open)));
+            }
+        });
+        var forward = ReadTarEntries(entries =>
+        {
+            using var reader = ArchiveReader.Create(new ForwardOnlyFuzzStream(bytes, readSize), CreateArchiveOptions());
+            while (reader.MoveToNextEntry())
+            {
+                entries.Add((reader.Entry!.FullName, reader.Entry.Length, ExerciseEntry(reader.Entry, reader.OpenEntryStream)));
+            }
+        });
+        var forwardAsync = ReadTarEntries(entries => ReadTarEntriesAsync(bytes, readSize, entries).GetAwaiter().GetResult());
+        AssertSameTarEntries(random, forward, "The forward reader");
+        AssertSameTarEntries(random, forwardAsync, "The asynchronous forward reader");
+        // TarReader gives another name to the entry that follows a long name entry without content, which the library ignores
+        if (random is null || hasEmptyLongName || bytes.AsSpan().IndexOf("GNU.sparse"u8) >= 0)
+            return;
+
+        List<(string Name, byte[] Content)> reference = [];
+        try
+        {
+            using var reader = new TarReader(new MemoryStream(bytes, writable: false));
+            while (reader.GetNextEntry() is { } entry)
+            {
+                if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile)
+                {
+                    using var content = new MemoryStream();
+                    entry.DataStream?.CopyTo(content);
+                    reference.Add((entry.Name, content.ToArray()));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or NotSupportedException or FormatException or ArgumentException or OverflowException)
+        {
+            return;
+        }
+
+        // TarReader may return more files: the library returns an empty file whose name ends with a slash as a directory, and
+        // TarReader continues after a single block of zeros, where GNU tar and the library stop
+        var position = 0;
+        foreach (var (name, _, content) in random.Where(entry => entry.Content is not null))
+        {
+            while (position < reference.Count && !(IsSameTarName(name, reference[position].Name) && reference[position].Content.AsSpan().SequenceEqual(content)))
+            {
+                position++;
+            }
+
+            FuzzAssert.True(position < reference.Count, $"TarReader does not return the file '{name}', or it returns another content");
+            position++;
+        }
+    }
+
+    /// <summary>Compares the names of a file. <see cref="TarReader"/> also uses the prefix of the name in a header whose magic is not "ustar".</summary>
+    private static bool IsSameTarName(string name, string reference) => reference == name || reference.EndsWith("/" + name, StringComparison.Ordinal);
+
+    private static bool IsTarLink(ArchiveEntry entry) => entry.LinkTarget is not null || entry.HardLinkTarget is not null;
+
+    private static List<(string Name, long Length, byte[]? Content)>? ReadTarEntries(Action<List<(string Name, long Length, byte[]? Content)>> read)
+    {
+        var entries = new List<(string Name, long Length, byte[]? Content)>();
+        try
+        {
+            read(entries);
+            return entries;
+        }
+        catch (Exception ex) when (IsArchiveFuzzException(ex))
+        {
+            return null;
+        }
+    }
+
+    private static async Task ReadTarEntriesAsync(byte[] bytes, int readSize, List<(string Name, long Length, byte[]? Content)> entries)
+    {
+        await using var reader = await ArchiveReader.CreateAsync(new ForwardOnlyFuzzStream(bytes, readSize, asyncOnly: true), CreateArchiveOptions()).ConfigureAwait(false);
+        while (await reader.MoveToNextEntryAsync().ConfigureAwait(false))
+        {
+            var entry = reader.Entry!;
+            byte[]? content = null;
+            if (!entry.IsDirectory && entry.Length < MaxArchiveEntryOutput)
+            {
+                await using var stream = reader.OpenEntryStream();
+                using var copy = new MemoryStream();
+                await stream.CopyToAsync(copy).ConfigureAwait(false);
+                content = copy.ToArray();
+            }
+
+            entries.Add((entry.FullName, entry.Length, content));
+        }
+    }
+
+    private static void AssertSameTarEntries(List<(string Name, long Length, byte[]? Content)>? expected, List<(string Name, long Length, byte[]? Content)>? actual, string reader)
+    {
+        FuzzAssert.Equal(expected is null, actual is null, reader + " and ArchiveFile.Open do not accept the same tar archives");
+        if (expected is null || actual is null)
+            return;
+
+        FuzzAssert.Equal(expected.Count, actual.Count, reader + " and ArchiveFile.Open return a different number of entries");
+        for (var i = 0; i < expected.Count; i++)
+        {
+            FuzzAssert.Equal((expected[i].Name, expected[i].Length), (actual[i].Name, actual[i].Length), reader + " and ArchiveFile.Open return different entries");
+            FuzzAssert.True(expected[i].Content is null || actual[i].Content is null || expected[i].Content.AsSpan().SequenceEqual(actual[i].Content), $"{reader} and ArchiveFile.Open return a different content for '{expected[i].Name}'");
+        }
+    }
+
+    /// <summary>Writes the checksum of the headers of a tar archive: the record at the start, and each one after the content of the previous entry.</summary>
+    private static void FixTarChecksums(byte[] data, out bool hasEmptyLongName)
+    {
+        hasEmptyLongName = false;
+        const int RecordLength = 512;
+        for (long position = 0; position + RecordLength <= data.Length;)
+        {
+            var header = data.AsSpan((int)position, RecordLength);
+            if (!header.ContainsAnyExcept((byte)0))
+                return;
+
+            "        "u8.CopyTo(header[148..]);
+            var checksum = 0;
+            foreach (var value in header)
+            {
+                checksum += value;
+            }
+
+            for (var i = 0; i < 6; i++)
+            {
+                header[148 + i] = (byte)('0' + ((checksum >> (3 * (5 - i))) & 7));
+            }
+
+            header[154] = 0;
+            long size = 0;
+            foreach (var digit in header.Slice(124, 12))
+            {
+                if (digit is < (byte)'0' or > (byte)'7')
+                    break;
+
+                size = (size * 8) + (digit - '0');
+            }
+
+            hasEmptyLongName |= size is 0 && header[156] is (byte)'L' or (byte)'K';
+            position += RecordLength + ((size + RecordLength - 1) / RecordLength * RecordLength);
+        }
+    }
+
     /// <summary>Reads the metadata and up to <see cref="MaxArchiveEntryOutput"/> bytes of the content of an entry; returns the content when it is read to its end without error.</summary>
     private static byte[]? ExerciseEntry(ArchiveEntry entry, Func<Stream> open)
     {
@@ -190,6 +358,38 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetTarReaderSeeds()
+    {
+        foreach (var (name, data) in GetArchiveTestFiles())
+        {
+            if (name.EndsWith(".tar", StringComparison.Ordinal))
+            {
+                // (the rest of the archive is zeros, and the end of the archive is optional)
+                var length = Math.Min(data.Length, data.AsSpan().LastIndexOfAnyExcept((byte)0) + 1 + 1024);
+                yield return ("tar-" + name, [255, .. data.AsSpan(0, length)]);
+            }
+        }
+
+        foreach (var format in new[] { TarEntryFormat.V7, TarEntryFormat.Ustar, TarEntryFormat.Pax, TarEntryFormat.Gnu })
+        {
+            using var tar = new MemoryStream();
+            using (var writer = new TarWriter(tar, format, leaveOpen: true))
+            {
+                TarEntry entry = format switch
+                {
+                    TarEntryFormat.V7 => new V7TarEntry(TarEntryType.V7RegularFile, "dir/a.txt"),
+                    TarEntryFormat.Ustar => new UstarTarEntry(TarEntryType.RegularFile, new string('d', 90) + "/a.txt"),
+                    TarEntryFormat.Gnu => new GnuTarEntry(TarEntryType.RegularFile, new string('d', 120) + "/a.txt"),
+                    _ => new PaxTarEntry(TarEntryType.RegularFile, new string('d', 120) + "/a.txt"),
+                };
+                entry.DataStream = new MemoryStream("content"u8.ToArray());
+                writer.WriteEntry(entry);
+            }
+
+            yield return ("tar-writer-" + format, [255, .. tar.ToArray()]);
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetArchiveTestFiles()
     {
         var assembly = typeof(CompressionFuzzTargets).Assembly;
@@ -202,8 +402,8 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    /// <summary>A non-seekable stream over bytes, whose reads return at most a given number of bytes.</summary>
-    private sealed class ForwardOnlyFuzzStream(byte[] data, int maxRead) : Stream
+    /// <summary>A non-seekable stream over bytes, whose reads return at most a given number of bytes, and which may refuse the synchronous reads.</summary>
+    private sealed class ForwardOnlyFuzzStream(byte[] data, int maxRead, bool asyncOnly = false) : Stream
     {
         private int _position;
 
@@ -224,6 +424,16 @@ public static partial class CompressionFuzzTargets
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
+        {
+            FuzzAssert.False(asyncOnly, "An asynchronous method reads the stream synchronously");
+            return ReadData(buffer);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.FromResult(ReadData(buffer.AsSpan(offset, count)));
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(ReadData(buffer.Span));
+
+        private int ReadData(Span<byte> buffer)
         {
             var count = Math.Min(Math.Min(buffer.Length, maxRead), data.Length - _position);
             data.AsSpan(_position, count).CopyTo(buffer);

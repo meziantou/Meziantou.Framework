@@ -3469,6 +3469,168 @@ public sealed class JsEngineTests
         Assert.True(realm.Execute("started").AsBoolean());
     }
 
+    // Each module of the chain imports the next one: a recursive algorithm needs much more than the stack of the thread. The
+    // process terminates when one of them overflows the stack
+    [Theory]
+    [InlineData("import 'm{0}'; globalThis.count++;", "globalThis.count++;", true, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "import 'm0'; globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "await 0; globalThis.count++;", false, "10001")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "await 0; throw new Error('failed');", false, "Error: failed")]
+    [InlineData("import 'm{0}'; globalThis.count++;", "throw new Error('failed');", false, "Error: failed")]
+    [InlineData("export * from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    [InlineData("export {{ x }} from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    [InlineData("export {{ x }} from 'm{0}';", "export let y = 1;", false, "SyntaxError: The requested module 'm9999' does not provide an export named 'x'")]
+    [InlineData("export defer {{ x }} from 'm{0}';", "export let x = 1; globalThis.count = 'x';", false, "x")]
+    public void Module_LongChainDoesNotOverflowTheStack(string source, string lastSource, bool completesDuringCall, string expected)
+    {
+        const int Length = 10_000;
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name =>
+                {
+                    var index = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
+                    return index < Length ? string.Format(CultureInfo.InvariantCulture, source, index + 1) : lastSource;
+                }, completesDuringCall),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("""
+                var count = 0;
+                import('m0').then(ns => { if (Object.keys(ns).length > 0 && ns.x !== 1) count = 'ns.x is ' + ns.x; }, e => { count = String(e); });
+                """);
+            engine.RunJobs();
+            return realm.Execute("String(count)").AsString();
+        });
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("import 'm{0}';", true)]
+    [InlineData("import 'm{0}';", false)]
+    [InlineData("import defer * as ns from 'm{0}'; export {{ ns }};", false)]
+    [InlineData("export * from 'm{0}';", false)]
+    public void Module_DeferredLongChainDoesNotOverflowTheStack(string source, bool completesDuringCall)
+    {
+        const int Length = 10_000;
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name =>
+                {
+                    var index = int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture);
+                    return index < Length ? string.Format(CultureInfo.InvariantCulture, source, index + 1) + "globalThis.count++; export let own = " + name[1..] : "globalThis.count++;";
+                }, completesDuringCall),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("var count = 0; var ns; import.defer('m0').then(value => { ns = value; }, e => { count = String(e); });");
+            engine.RunJobs();
+            return realm.Execute("count + ',' + ns.own + ',' + count").AsString();
+        });
+
+        Assert.Equal(source.Contains("defer", StringComparison.Ordinal) ? "0,0,1" : "0,0,10001", result);
+    }
+
+    [Fact]
+    public void Module_NestedEvaluationOfDeferredModulesThrowsRangeError()
+    {
+        // The body of each module evaluates the next one: the evaluations nest, as function calls do
+        var result = RunWithSmallStack(() =>
+        {
+            using var engine = new JsEngine(new JsEngineOptions
+            {
+                ModuleLoader = new GeneratedModuleLoader(name => "import defer * as ns from 'm" + (int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture) + 1) + "'; globalThis.count++; export let x = ns.x;", completesDuringCall: false, maxCount: 5_000),
+            });
+
+            var realm = engine.CreateRealm();
+            realm.Execute("var count = 0; var result; import('m0').then(value => { result = 'fulfilled'; }, e => { result = String(e); });");
+            engine.RunJobs();
+            Assert.InRange(realm.Execute("count").AsNumber(), 10, 4_999);
+
+            // The engine can still run code, and the error of the module is kept
+            realm.Execute("import('m0').catch(e => { result += ', ' + e.name; });");
+            engine.RunJobs();
+            return realm.Execute("result").AsString();
+        });
+
+        Assert.Equal("RangeError: Maximum call stack size exceeded, RangeError", result);
+    }
+
+    [Theory]
+    [InlineData(true, "main>a,a>a1,a1>shared,shared>main,a1>a2,a>a2,main>b,b>shared")]
+    [InlineData(false, "main>a,main>b,a>a1,a>a2,b>shared,a1>shared,a1>a2,shared>main")]
+    public void ModuleLoader_RequestsAreInTheOrderOfTheSpecification(bool completesDuringCall, string expected)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["main"] = "import 'a'; import 'b';",
+            ["a"] = "import 'a1'; import 'a2';",
+            ["a1"] = "import 'shared'; import 'a2';",
+            ["a2"] = "",
+            ["b"] = "import 'shared';",
+            ["shared"] = "import 'main';",
+        };
+
+        var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall);
+        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = loader });
+        var realm = engine.CreateRealm();
+        var main = realm.ParseModule(files["main"], "main");
+        loader.Modules.Add("main", main);
+        main.LoadRequestedModules();
+        engine.RunJobs();
+        Assert.Equal(JsModuleStatus.Unlinked, main.Status);
+        Assert.Equal(expected, string.Join(',', loader.Log));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Module_FailedLinkCanBeRetried(bool terminate)
+    {
+        // The initialization of an environment runs code (the function declarations): the limits can stop it
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["a"] = "import 'b'; export let x = 1;",
+            ["b"] = "import 'main'; export * from 'lib'; export function f() { }",
+            ["lib"] = string.Concat(Enumerable.Range(0, 200_000).Select(i => "export{y as y" + i + "};")) + "let y = 1;",
+        };
+
+        var loader = new GeneratedModuleLoader(name => files[name], completesDuringCall: false);
+        using var engine = new JsEngine(new JsEngineOptions { ModuleLoader = loader });
+        var realm = engine.CreateRealm();
+        var main = realm.ParseModule("import { x } from 'a'; import * as ns from 'b';" + (terminate ? "" : "import { missing } from 'a';"), "main");
+        loader.Modules.Add("main", main);
+        main.LoadRequestedModules();
+        engine.RunJobs();
+        for (var i = 0; i < 2; i++)
+        {
+            if (terminate)
+            {
+                using (engine.EnterExecutionScope(new JsExecutionLimits { MemoryLimit = 1 }))
+                {
+                    Assert.Throws<JsTerminationException>(main.Link);
+                }
+            }
+            else
+            {
+                Assert.StartsWith("SyntaxError", Assert.Throws<JsException>(main.Link).Message, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(JsModuleStatus.Unlinked, main.Status);
+        }
+
+        if (terminate)
+        {
+            main.Link();
+            Assert.Equal(JsModuleStatus.Linked, main.Status);
+        }
+    }
+
     [Fact]
     public void Module_TerminationDuringTopLevelAwaitFailsTheModuleAndItsImporters()
     {
@@ -5147,6 +5309,75 @@ public sealed class JsEngineTests
             {
                 module = request.Realm.ParseModule(code, name);
                 _modules[name] = module;
+            }
+
+            request.Complete(module);
+        }
+    }
+
+    private static T RunWithSmallStack<T>(Func<T> action)
+    {
+        T result = default!;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = action();
+            }
+            catch (Exception ex)
+            {
+                exception = ex;
+            }
+        }, maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The action failed: " + exception, exception);
+
+        return result;
+    }
+
+    /// <summary>Loads modules generated from their name, during the request or when the jobs run.</summary>
+    private sealed class GeneratedModuleLoader(Func<string, string> getSource, bool completesDuringCall, int maxCount = int.MaxValue) : JsModuleLoader
+    {
+        private readonly Queue<JsModuleLoadRequest> _requests = [];
+
+        public Dictionary<string, JsModule> Modules { get; } = new(StringComparer.Ordinal);
+
+        public List<string> Log { get; } = [];
+
+        protected internal override void LoadImportedModule(JsModuleLoadRequest request)
+        {
+            Log.Add(request.ReferrerUrl + ">" + request.Specifier);
+            if (completesDuringCall)
+            {
+                Complete(request);
+                return;
+            }
+
+            _requests.Enqueue(request);
+            if (_requests.Count == 1)
+            {
+                request.Realm.Engine.EnqueueJob(CompleteRequests);
+            }
+        }
+
+        private void CompleteRequests()
+        {
+            while (_requests.TryPeek(out var request))
+            {
+                Complete(request);
+                _requests.Dequeue();
+            }
+        }
+
+        private void Complete(JsModuleLoadRequest request)
+        {
+            if (!Modules.TryGetValue(request.Specifier, out var module))
+            {
+                module = request.Realm.ParseModule(Modules.Count < maxCount ? getSource(request.Specifier) : "export let x = 1;", request.Specifier);
+                Modules.Add(request.Specifier, module);
             }
 
             request.Complete(module);

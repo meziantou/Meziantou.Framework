@@ -11,6 +11,10 @@ namespace Meziantou.Framework.JavaScriptEngine.Modules;
 /// </summary>
 internal sealed class SourceTextModuleEntries
 {
+    // The import entries by local name, and the requests by module and phase: only used while the entries are collected
+    private Dictionary<string, ImportEntry> _importsByLocalName = new(StringComparer.Ordinal);
+    private Dictionary<(ModuleRequest Request, ModulePhase Phase), ModuleRequest> _requests = [];
+
     private SourceTextModuleEntries()
     {
     }
@@ -33,11 +37,28 @@ internal sealed class SourceTextModuleEntries
     /// <summary>[[OptionalIndirectExportEntries]]</summary>
     public List<ExportEntry> OptionalIndirectExportEntries { get; } = [];
 
+    /// <summary>Gets the local and the indirect exports, by export name (a module exports a name once).</summary>
+    public Dictionary<string, ExportEntry> Exports { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the exports of the <c>export defer</c> declarations by export name, with their positions in
+    /// <see cref="OptionalIndirectExportEntries"/>.
+    /// </summary>
+    public Dictionary<string, (ExportEntry Entry, int Index)> DeferredExports { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the entries of <see cref="OptionalIndirectExportEntries"/> that are <c>export * from</c> declarations, with
+    /// their positions.
+    /// </summary>
+    public List<(ExportEntry Entry, int Index)> OptionalStarExports { get; } = [];
+
     /// <summary>Collects the entries of the import and export declarations of the module.</summary>
     public static SourceTextModuleEntries Collect(Ast.Program program)
     {
         var entries = new SourceTextModuleEntries();
         entries.CollectEntries(program);
+        entries._importsByLocalName = null!;
+        entries._requests = null!;
         return entries;
     }
 
@@ -53,7 +74,7 @@ internal sealed class SourceTextModuleEntries
                         var request = AddRequest(import.Source, import.Attributes, import.Phase, GetImportedNames(import));
                         foreach (var specifier in import.Specifiers)
                         {
-                            ImportEntries.Add(specifier switch
+                            AddImport(specifier switch
                             {
                                 ImportDefaultSpecifier s when import.Phase == ModulePhase.Source => new ImportEntry(request, ImportName: null, s.Local.Name),
                                 ImportDefaultSpecifier s => new ImportEntry(request, "default", s.Local.Name),
@@ -82,7 +103,7 @@ internal sealed class SourceTextModuleEntries
                     break;
                 case ExportNamedDeclaration export:
                     {
-                        var importedNames = new ImportedNames([.. export.Specifiers.Select(s => GetName(s.Local)).Distinct(StringComparer.Ordinal)], []);
+                        var importedNames = new ImportedNames(new NameSet(export.Specifiers.Select(s => GetName(s.Local))), NameSet.Empty);
                         var request = export.IsDeferred
                             ? CreateRequest(export.Source!, export.Attributes, ModulePhase.Evaluation, importedNames)
                             : AddRequest(export.Source!, export.Attributes, ModulePhase.Evaluation, importedNames);
@@ -108,7 +129,7 @@ internal sealed class SourceTextModuleEntries
                         if (exportAll.IsDeferred)
                         {
                             // A deferred re-export of a namespace object is a deferred namespace, like import defer
-                            var request = CreateRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Defer, new ImportedNames([], filter));
+                            var request = CreateRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Defer, new ImportedNames(NameSet.Empty, filter));
                             OptionalIndirectExportEntries.Add(filter is null
                                 ? new ExportEntry(GetName(exportAll.Exported!), request, ExportImportKind.All, importName: null, localName: null)
                                 : new ExportEntry(GetName(exportAll.Exported!), request, ExportImportKind.FilteredNamespace, importName: null, localName: null, filter));
@@ -123,7 +144,7 @@ internal sealed class SourceTextModuleEntries
                         }
                         else
                         {
-                            var request = AddRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Evaluation, new ImportedNames([], filter));
+                            var request = AddRequest(exportAll.Source, exportAll.Attributes, ModulePhase.Evaluation, new ImportedNames(NameSet.Empty, filter));
                             exportEntries.Add(filter is null
                                 ? new ExportEntry(GetName(exportAll.Exported), request, ExportImportKind.All, importName: null, localName: null)
                                 : new ExportEntry(GetName(exportAll.Exported), request, ExportImportKind.FilteredNamespace, importName: null, localName: null, filter));
@@ -151,8 +172,7 @@ internal sealed class SourceTextModuleEntries
         {
             if (entry.ModuleRequest is null)
             {
-                var import = ImportEntries.Find(i => i.LocalName == entry.LocalName);
-                if (import is null)
+                if (!_importsByLocalName.TryGetValue(entry.LocalName!, out var import))
                 {
                     LocalExportEntries.Add(entry);
                 }
@@ -178,37 +198,72 @@ internal sealed class SourceTextModuleEntries
                 IndirectExportEntries.Add(entry);
             }
         }
+
+        IndexExports();
+    }
+
+    private void AddImport(ImportEntry entry)
+    {
+        ImportEntries.Add(entry);
+        _importsByLocalName.TryAdd(entry.LocalName, entry);
+    }
+
+    private void IndexExports()
+    {
+        foreach (var entry in LocalExportEntries)
+        {
+            Exports.Add(entry.ExportName!, entry);
+        }
+
+        foreach (var entry in IndirectExportEntries)
+        {
+            Exports.Add(entry.ExportName!, entry);
+        }
+
+        for (var i = 0; i < OptionalIndirectExportEntries.Count; i++)
+        {
+            var entry = OptionalIndirectExportEntries[i];
+            if (entry.ExportName is null)
+            {
+                OptionalStarExports.Add((entry, i));
+            }
+            else
+            {
+                DeferredExports.Add(entry.ExportName, (entry, i));
+            }
+        }
     }
 
     /// <summary>The [[ImportedNames]] of the request of an import declaration (DirectImportedNames and FilteredNamespaceImportedNames).</summary>
     private static ImportedNames GetImportedNames(ImportDeclaration import)
     {
-        var names = ImportedNames.Empty();
-
         // The source of a module is not its exports
         if (import.Phase == ModulePhase.Source)
-            return names;
+            return ImportedNames.Empty();
 
+        var direct = new NameSet();
+        var ns = NameSet.Empty;
         foreach (var specifier in import.Specifiers)
         {
             switch (specifier)
             {
                 case ImportDefaultSpecifier:
-                    names.Direct = ImportedNames.Merge(names.Direct, ["default"]);
+                    direct.Add("default");
                     break;
                 case ImportSpecifier s:
-                    names.Direct = ImportedNames.Merge(names.Direct, [GetName(s.Imported)]);
+                    direct.Add(GetName(s.Imported));
                     break;
                 case ImportNamespaceSpecifier s:
-                    names.Namespace = ImportedNames.Merge(names.Namespace, GetNames(s.Names));
+                    // A declaration has at most one namespace import
+                    ns = GetNames(s.Names);
                     break;
             }
         }
 
-        return names;
+        return new ImportedNames(direct, ns);
     }
 
-    private static List<string>? GetNames(List<Node>? names) => names?.ConvertAll(GetName);
+    private static NameSet? GetNames(List<Node>? names) => names is null ? null : new NameSet(names.Select(GetName));
 
     /// <summary>
     /// Adds a request to [[RequestedModules]] (ModuleRequests): the requests of the same module with the same phase are
@@ -217,16 +272,13 @@ internal sealed class SourceTextModuleEntries
     private ModuleRequest AddRequest(StringLiteral source, List<ImportAttribute> attributes, ModulePhase phase, ImportedNames importedNames)
     {
         var request = CreateRequest(source, attributes, phase, importedNames);
-        foreach (var existing in RequestedModules)
+        if (_requests.TryGetValue((request, phase), out var existing))
         {
-            if (existing.Phase == phase && existing.Equals(request))
-            {
-                existing.ImportedNames.Direct = ImportedNames.Merge(existing.ImportedNames.Direct, importedNames.Direct);
-                existing.ImportedNames.Namespace = ImportedNames.Merge(existing.ImportedNames.Namespace, importedNames.Namespace);
-                return existing;
-            }
+            existing.ImportedNames.Add(importedNames.Direct, importedNames.Namespace);
+            return existing;
         }
 
+        _requests.Add((request, phase), request);
         RequestedModules.Add(request);
         return request;
     }

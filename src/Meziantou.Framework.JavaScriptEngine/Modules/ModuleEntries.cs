@@ -6,7 +6,7 @@ namespace Meziantou.Framework.JavaScriptEngine.Modules;
 /// with a <see cref="NamespaceNamesFilter"/> is a filtered namespace (<c>import { a, b } as ns from</c>,
 /// https://tc39.es/proposal-deferred-reexports/).
 /// </summary>
-internal sealed record ImportEntry(ModuleRequest ModuleRequest, string? ImportName, string LocalName, List<string>? NamespaceNamesFilter = null)
+internal sealed record ImportEntry(ModuleRequest ModuleRequest, string? ImportName, string LocalName, NameSet? NamespaceNamesFilter = null)
 {
     public bool IsNamespace => ImportName is null;
 }
@@ -37,7 +37,7 @@ internal enum ExportImportKind
 /// <remarks>
 /// The entries are compared by reference: a filtered namespace export is identified by its entry.
 /// </remarks>
-internal sealed class ExportEntry(string? exportName, ModuleRequest? moduleRequest, ExportImportKind importKind, string? importName, string? localName, List<string>? namespaceNamesFilter = null)
+internal sealed class ExportEntry(string? exportName, ModuleRequest? moduleRequest, ExportImportKind importKind, string? importName, string? localName, NameSet? namespaceNamesFilter = null)
 {
     public string? ExportName { get; } = exportName;
 
@@ -49,7 +49,7 @@ internal sealed class ExportEntry(string? exportName, ModuleRequest? moduleReque
 
     public string? LocalName { get; } = localName;
 
-    public List<string>? NamespaceNamesFilter { get; } = namespaceNamesFilter;
+    public NameSet? NamespaceNamesFilter { get; } = namespaceNamesFilter;
 }
 
 /// <summary>

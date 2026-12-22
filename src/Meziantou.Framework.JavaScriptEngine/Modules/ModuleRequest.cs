@@ -50,7 +50,18 @@ internal sealed class ModuleRequest(string specifier, KeyValuePair<string, strin
 
     public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as ModuleRequest);
 
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Specifier);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Specifier, StringComparer.Ordinal);
+        foreach (var attribute in Attributes)
+        {
+            hash.Add(attribute.Key, StringComparer.Ordinal);
+            hash.Add(attribute.Value, StringComparer.Ordinal);
+        }
+
+        return hash.ToHashCode();
+    }
 
     /// <summary>Gets the value of the <c>type</c> attribute, if any.</summary>
     public string? Type

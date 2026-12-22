@@ -18,8 +18,8 @@ public abstract class JsCyclicModule : JsModule
     /// <summary>[[RequestedModules]]</summary>
     internal List<ModuleRequest> RequestedModules { get; } = [];
 
-    /// <summary>[[LoadedModules]]</summary>
-    internal List<(ModuleRequest Request, JsModule Module)> LoadedModules { get; } = [];
+    /// <summary>[[LoadedModules]]: the module of each request.</summary>
+    internal Dictionary<ModuleRequest, JsModule> LoadedModules { get; } = [];
 
     /// <summary>
     /// [[OptionalIndirectExportEntries]] (https://tc39.es/proposal-deferred-reexports/): the entries of the <c>export defer</c>
@@ -55,11 +55,8 @@ public abstract class JsCyclicModule : JsModule
     /// <summary>GetImportedModule(referrer, request)</summary>
     internal JsModule GetImportedModule(ModuleRequest request)
     {
-        foreach (var (loadedRequest, module) in LoadedModules)
-        {
-            if (loadedRequest.Equals(request))
-                return module;
-        }
+        if (LoadedModules.TryGetValue(request, out var module))
+            return module;
 
         throw new InvalidOperationException("The module '" + request.Specifier + "' is not loaded");
     }
@@ -69,5 +66,5 @@ public abstract class JsCyclicModule : JsModule
     /// provide <paramref name="importedNames"/> (null for all of them), and of the <c>export * from</c> declarations that
     /// may re-export them from other modules.
     /// </summary>
-    internal virtual List<ModuleRequest> GetOptionalIndirectExportsModuleRequests(List<string>? importedNames) => [];
+    internal virtual List<ModuleRequest> GetOptionalIndirectExportsModuleRequests(NameSet? importedNames) => [];
 }

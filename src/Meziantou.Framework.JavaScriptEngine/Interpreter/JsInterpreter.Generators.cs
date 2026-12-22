@@ -38,7 +38,7 @@ internal static partial class JsInterpreter
         return capability.Promise;
     }
 
-    private static JsValue RunWithDepth(JsEngine engine, Frame frame)
+    internal static JsValue RunWithDepth(JsEngine engine, Frame frame)
     {
         engine.CheckCallDepth();
         engine.CallDepth++;

@@ -127,7 +127,7 @@ internal sealed class ModuleNamespaceObject : JsObject
             ModuleOperations.EnsureDeferredExportEvaluated(cyclic, name);
         }
 
-        var binding = _module.ResolveExport(name, [])!;
+        var binding = _module.ResolveExport(name)!;
         var target = binding.Module;
         if (binding.FilteredNamespaceExport is { } filteredNamespaceExport)
             return ((JsSourceTextModule)target).GetFilteredNamespaceExport(filteredNamespaceExport);

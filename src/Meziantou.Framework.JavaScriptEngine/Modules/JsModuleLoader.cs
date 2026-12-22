@@ -87,7 +87,8 @@ public sealed class JsModuleLoadRequest
     /// <summary>Completes the request with the loaded module (FinishLoadingImportedModule).</summary>
     /// <remarks>
     /// On the thread of the engine (a thread that has entered it, e.g. in <see cref="JsModuleLoader.LoadImportedModule"/>,
-    /// or the last thread that entered it), the loading continues now. On another thread (e.g. the continuation of a
+    /// or the last thread that entered it), the loading continues now, or once the call of
+    /// <see cref="JsModuleLoader.LoadImportedModule"/> that completes the request returns. On another thread (e.g. the continuation of a
     /// download), the completion is queued and the loading continues on the thread of the engine, from the next
     /// <see cref="JsEngine.RunJobs"/>.
     /// </remarks>

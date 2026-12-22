@@ -75,9 +75,9 @@ public sealed class JsSyntheticModule : JsModule
         return capability.Promise;
     }
 
-    internal override List<string> GetExportedNames(List<JsModule> exportStarSet) => [.. _exportNames];
+    internal override IReadOnlyList<string> GetExportedNames() => _exportNames;
 
-    internal override ResolvedBinding? ResolveExport(string exportName, List<(JsModule Module, string ExportName)> resolveSet)
+    internal override ResolvedBinding? ResolveExport(string exportName)
         => _environmentInfo.IndexOf(exportName) >= 0 ? new ResolvedBinding(this, exportName) : null;
 
     internal override int GetBindingSlot(string bindingName) => _environmentInfo.IndexOf(bindingName);

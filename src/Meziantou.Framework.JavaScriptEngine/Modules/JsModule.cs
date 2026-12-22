@@ -114,11 +114,11 @@ public abstract class JsModule : JsScriptOrModule
     /// </summary>
     public static JsModule? FromNamespace(JsValue value) => value.Cell is ModuleNamespaceObject ns ? ns.Module : null;
 
-    /// <summary>GetExportedNames(exportStarSet)</summary>
-    internal abstract List<string> GetExportedNames(List<JsModule> exportStarSet);
+    /// <summary>GetExportedNames(), in the order of the specification.</summary>
+    internal abstract IReadOnlyList<string> GetExportedNames();
 
-    /// <summary>ResolveExport(exportName, resolveSet): a binding, null (not found or circular), or <see cref="ResolvedBinding.Ambiguous"/>.</summary>
-    internal abstract ResolvedBinding? ResolveExport(string exportName, List<(JsModule Module, string ExportName)> resolveSet);
+    /// <summary>ResolveExport(exportName): a binding, null (not found or circular), or <see cref="ResolvedBinding.Ambiguous"/>. The modules of the graph must be loaded.</summary>
+    internal abstract ResolvedBinding? ResolveExport(string exportName);
 
     /// <summary>Gets the slot of a binding of the module environment.</summary>
     internal abstract int GetBindingSlot(string bindingName);

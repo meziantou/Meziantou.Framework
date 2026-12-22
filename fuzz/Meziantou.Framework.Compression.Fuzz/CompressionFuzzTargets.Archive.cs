@@ -200,10 +200,13 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// Compares the names of a file. <see cref="TarReader"/> also uses the prefix of the name in a header whose magic is not "ustar",
-    /// and ignores it after extended attributes without a path, where the other tools use it.
+    /// and ignores it after extended attributes without a path, where the other tools use it. It adds a separator after a prefix
+    /// that ends with one.
     /// </summary>
     private static bool IsSameTarName(string name, string reference)
     {
+        name = name.Replace("//", "/", StringComparison.Ordinal);
+        reference = reference.Replace("//", "/", StringComparison.Ordinal);
         return reference == name || reference.EndsWith("/" + name, StringComparison.Ordinal) || name.EndsWith("/" + reference, StringComparison.Ordinal);
     }
 

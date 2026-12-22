@@ -75,6 +75,8 @@ internal sealed class Dog : Animal;
 
 A `Dog` named Rex is then written as `!dog` followed by `Name: Rex`.
 
+A derived type that has its own [converter](07-CustomConverters.md), or that is a collection, is written by this converter, which cannot add a discriminator key. Use the [Tag](cref:Meziantou.Framework.Yaml.YamlTypeDiscriminatorStyle.Tag) style for it: with a discriminator key, writing it throws a `NotSupportedException`.
+
 ## Register derived types from another assembly
 
 When you cannot change the base type, for instance in a plugin system, register the derived types in the options with `PolymorphismOptions.DerivedTypeMappings`:

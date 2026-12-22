@@ -13,6 +13,34 @@ internal sealed class ErrorHandlingNonNullableInitObject
     public object Obj { get; init; } = "";
 }
 
+internal class ErrorHandlingThrowingConstructor
+{
+    public ErrorHandlingThrowingConstructor() => throw new InvalidOperationException("Explains the problem");
+
+    public int A { get; set; }
+}
+
+internal sealed class ErrorHandlingThrowingParameterizedConstructor
+{
+    public ErrorHandlingThrowingParameterizedConstructor(int a) => throw new InvalidOperationException("Explains the problem of " + a);
+
+    public int A { get; }
+}
+
+internal struct ErrorHandlingThrowingMembers
+{
+    public int A
+    {
+        readonly get => throw new InvalidOperationException("Explains the read");
+        set => throw new InvalidOperationException("Explains the write");
+    }
+}
+
+internal sealed class ErrorHandlingMissingMethodConstructor
+{
+    public ErrorHandlingMissingMethodConstructor() => throw new MissingMethodException("Explains the missing method");
+}
+
 internal sealed class ErrorHandlingDecimalHolder
 {
     public decimal Value { get; set; }
@@ -131,6 +159,10 @@ internal sealed class ErrorHandlingShapeHolder
 
 [YamlSerializable(typeof(ErrorHandlingNonNullableObject))]
 [YamlSerializable(typeof(ErrorHandlingNonNullableInitObject))]
+[YamlSerializable(typeof(ErrorHandlingThrowingConstructor))]
+[YamlSerializable(typeof(ErrorHandlingThrowingParameterizedConstructor))]
+[YamlSerializable(typeof(ErrorHandlingThrowingMembers))]
+[YamlSerializable(typeof(ErrorHandlingMissingMethodConstructor))]
 [YamlSerializable(typeof(ErrorHandlingDecimalHolder))]
 [YamlSerializable(typeof(ErrorHandlingDecimalRecord))]
 [YamlSerializable(typeof(ErrorHandlingPopulateHolder))]
@@ -433,6 +465,28 @@ public class YamlSerializerErrorHandlingTests
             "A: &a {Name: x}\nB: {Name: *a}\n",
             new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.Preserve },
             "Expected a Scalar token but found 'Alias'.");
+    }
+
+    // The exception is the one of the user code, not the one that reflection wraps it in
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExceptionOfTheUserCode_IsNotWrappedByReflection(bool useSourceGeneration)
+    {
+        Assert.Contains("Explains the problem", GetError<ErrorHandlingThrowingConstructor>("A: 1").Message);
+        Assert.Contains("Explains the problem of 1", GetError<ErrorHandlingThrowingParameterizedConstructor>("A: 1").Message);
+        Assert.Contains("Explains the missing method", GetError<ErrorHandlingMissingMethodConstructor>("A: 1").Message);
+        Assert.Contains("Explains the write", GetError<ErrorHandlingThrowingMembers>("A: 1").Message);
+
+        var context = new ErrorHandlingYamlContext();
+        var exception = Assert.ThrowsAny<Exception>(() => useSourceGeneration
+            ? YamlSerializer.Serialize(new ErrorHandlingThrowingMembers(), context)
+            : YamlSerializer.Serialize(new ErrorHandlingThrowingMembers()));
+        Assert.Contains("Explains the read", exception.Message);
+
+        Exception GetError<T>(string yaml) => Assert.ThrowsAny<Exception>(() => useSourceGeneration
+            ? YamlSerializer.Deserialize<T>(yaml, new ErrorHandlingYamlContext())
+            : YamlSerializer.Deserialize<T>(yaml));
     }
 
     [Fact]

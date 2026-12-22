@@ -86,6 +86,8 @@ internal sealed class Product
 
 [\[YamlIgnore\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute) without a condition means [Always](cref:Meziantou.Framework.Yaml.YamlIgnoreCondition.Always). [IgnoreReadOnlyProperties](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyProperties) and [IgnoreReadOnlyFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyFields) skip the members that have no setter when writing.
 
+A member that is not read cannot be set through the constructor either: the parameter with the same name gets its default value, whatever the YAML contains.
+
 ## Fields and non-public members
 
 Only the public properties are serialized by default. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.

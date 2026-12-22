@@ -2322,17 +2322,7 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.Append("                ").Append(GetExtensionDataNotAssignableThrowStatement(extensionData, typeName)).AppendLine();
                 }
                 builder.AppendLine("            }");
-                builder.AppendLine("            var list = (global::System.Collections.Generic.IList<global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>>)mapping;");
-                builder.AppendLine("            for (var i = 0; i < list.Count; i++)");
-                builder.AppendLine("            {");
-                builder.AppendLine("                var pair = list[i];");
-                builder.AppendLine("                if (pair.Key is global::Meziantou.Framework.Yaml.Nodes.YamlValue keyValue && global::System.String.Equals(keyValue.Value, extensionKey, global::System.StringComparison.Ordinal))");
-                builder.AppendLine("                {");
-                builder.AppendLine("                    list[i] = new global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>(pair.Key, extensionValue);");
-                builder.AppendLine("                    return;");
-                builder.AppendLine("                }");
-                builder.AppendLine("            }");
-                builder.AppendLine("            mapping.Add(new global::Meziantou.Framework.Yaml.Nodes.YamlValue(extensionKey), extensionValue);");
+                builder.AppendLine("            mapping[extensionKey] = extensionValue;");
                 builder.AppendLine("        }");
                 builder.AppendLine();
             }
@@ -2466,7 +2456,7 @@ public sealed partial class YamlSerializerContextGenerator
                 member,
                 typeName,
                 indexByType,
-                extensionData is not null ? "ReadAndStoreExtensionData(mergeKey, mergeKeyStart, mergeKeyEnd);" : "reader.Skip();",
+                "reader.Skip();",
                 preferredObjectCreationHandling,
                 sourceGenerationOptions);
 
@@ -2550,7 +2540,7 @@ public sealed partial class YamlSerializerContextGenerator
                 member,
                 typeName,
                 indexByType,
-                extensionData is not null ? "ReadAndStoreExtensionData(key, keyLocation.Start, keyLocation.End);" : "reader.Skip();",
+                "reader.Skip();",
                 preferredObjectCreationHandling,
                 sourceGenerationOptions);
             builder.AppendLine("            }");
@@ -2666,6 +2656,10 @@ public sealed partial class YamlSerializerContextGenerator
         var parameterSeenVarNames = new string[parameters.Length];
         var parameterMembers = new MemberModel?[parameters.Length];
 
+        // The parameter of a member that is not read has no key: it always gets its default value
+        var ignoredMemberNames = GetIgnoredMemberNames(knownTypes, typeSymbol);
+        var parameterIgnored = new bool[parameters.Length];
+
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
@@ -2695,6 +2689,7 @@ public sealed partial class YamlSerializerContextGenerator
                     : ApplyNamingPolicy(parameterName, propertyNamingPolicy));
             }
 
+            parameterIgnored[i] = matchedMember is null ? ignoredMemberNames.Contains(parameterName) : matchedMember.IsIgnoredOnRead;
             parameterValueVarNames[i] = $"__ctor{index}_{parameterName}";
             parameterSeenVarNames[i] = $"__ctor{index}_{parameterName}_seen";
         }
@@ -2737,6 +2732,87 @@ public sealed partial class YamlSerializerContextGenerator
             var member = bufferedMembers[i];
             bufferedMemberValueVarNames[member.Symbol] = $"__member{index}_{GetIdentifierSuffix(member.Symbol.Name)}";
             bufferedMemberSeenVarNames[member.Symbol] = $"__member{index}_{GetIdentifierSuffix(member.Symbol.Name)}_seen";
+        }
+
+        // The members whose current value can be populated, which needs the instance: they are read once it is created. Their
+        // index is the one of the deferred reads. The members set by an object initializer cannot be: it creates the instance.
+        var preferredObjectCreationHandling = TryGetObjectCreationHandlingOverride(knownTypes, typeSymbol) ?? GetPreferredObjectCreationHandling(sourceGenerationOptions);
+        var membersReadOnceCreated = members
+            .Where(m => !m.IsIgnoredOnRead && !m.NeedsObjectInitializer && !ctorBoundMembers.Contains(m.Symbol))
+            .ToArray();
+        var hasDeferredReads = membersReadOnceCreated.Any(CanBePopulated);
+        var defersExtensionData = hasDeferredReads && extensionData is { IsInitOnly: false };
+        if (hasDeferredReads)
+        {
+            builder.AppendLine("        global::System.Collections.Generic.List<(int Member, string Key, global::Meziantou.Framework.Yaml.Mark KeyStart, global::Meziantou.Framework.Yaml.Mark KeyEnd, global::Meziantou.Framework.Yaml.Serialization.YamlReader Reader)>? deferredReads = null;");
+
+            // An alias is read after the node of its anchor, so the nodes that follow a deferred one are deferred too
+            builder.AppendLine("        var preservesReferences = reader.Options.ReferenceHandling != global::Meziantou.Framework.Yaml.YamlReferenceHandling.None;");
+            builder.AppendLine("        void DeferRead(int memberIndex, string deferredKey, global::Meziantou.Framework.Yaml.Mark deferredKeyStart, global::Meziantou.Framework.Yaml.Mark deferredKeyEnd)");
+            builder.AppendLine("        {");
+            builder.AppendLine("            deferredReads ??= new();");
+            builder.AppendLine("            for (var i = deferredReads.Count - 1; memberIndex >= 0 && i >= 0; i--)");
+            builder.AppendLine("            {");
+            builder.AppendLine("                if (deferredReads[i].Member == memberIndex)");
+            builder.AppendLine("                {");
+            builder.AppendLine("                    deferredReads.RemoveAt(i);");
+            builder.AppendLine("                }");
+            builder.AppendLine("            }");
+            builder.AppendLine("            deferredReads.Add((memberIndex, deferredKey, deferredKeyStart, deferredKeyEnd, reader.BufferCurrentNodeAndRemoveDiscriminator(null, false, out _)));");
+            builder.AppendLine("        }");
+        }
+
+        bool CanBePopulated(MemberModel member)
+            => string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal) ||
+               (member.ObjectCreationHandling is null && !string.Equals(preferredObjectCreationHandling, "Replace", StringComparison.Ordinal) && !IsKnownScalar(knownTypes, member.Type));
+
+        // Emits the start of the block that reads the member at once, after the block that defers its read
+        bool EmitDeferMemberRead(MemberModel member, string keyExpressions, string indent)
+        {
+            var memberIndex = Array.IndexOf(membersReadOnceCreated, member);
+            if (!hasDeferredReads || memberIndex < 0)
+            {
+                return false;
+            }
+
+            var condition = "(preservesReferences && deferredReads is not null)";
+            if (string.Equals(member.ObjectCreationHandling, "Populate", StringComparison.Ordinal))
+            {
+                condition = "true";
+            }
+            else if (CanBePopulated(member))
+            {
+                var memberTypeOf = "typeof(" + member.Type.ToDisplayString(FullyQualifiedTypeFormat) + ")";
+                condition += " || (" +
+                    (preferredObjectCreationHandling is null ? "preferredObjectCreationHandling == global::Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate && " : string.Empty) +
+                    "reader.GetConverter(" + memberTypeOf + ").CanPopulate(" + memberTypeOf + "))";
+            }
+
+            builder.Append(indent).Append("if (").Append(condition).AppendLine(")");
+            builder.Append(indent).AppendLine("{");
+            builder.Append(indent).Append("    DeferRead(").Append(memberIndex).Append(", ").Append(keyExpressions).AppendLine(");");
+            builder.Append(indent).AppendLine("}");
+            builder.Append(indent).AppendLine("else");
+            builder.Append(indent).AppendLine("{");
+            return true;
+        }
+
+        void EmitBufferExtensionData(string keyExpressions, string indent)
+        {
+            if (defersExtensionData)
+            {
+                builder.Append(indent).AppendLine("if (preservesReferences && deferredReads is not null)");
+                builder.Append(indent).AppendLine("{");
+                builder.Append(indent).Append("    DeferRead(-1, ").Append(keyExpressions).AppendLine(");");
+                builder.Append(indent).AppendLine("}");
+                builder.Append(indent).AppendLine("else");
+                builder.Append(indent).AppendLine("{");
+                builder.Append(indent).Append("    BufferExtensionData(").Append(keyExpressions).AppendLine(");");
+                builder.Append(indent).AppendLine("}");
+                return;
+            }
+
+            builder.Append(indent).Append("BufferExtensionData(").Append(keyExpressions).AppendLine(");");
         }
 
         // Parameters
@@ -2921,6 +2997,11 @@ public sealed partial class YamlSerializerContextGenerator
         // Constructor parameters first.
         for (var i = 0; i < parameters.Length; i++)
         {
+            if (parameterIgnored[i])
+            {
+                continue;
+            }
+
             var parameter = parameters[i];
             var parameterName = parameter.Name ?? string.Empty;
 
@@ -3000,8 +3081,14 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 builder.Append("                    ").Append(requiredVar).AppendLine(" = true;");
             }
+            var canDefer = EmitDeferMemberRead(member, "mergeKey, mergeKeyStart, mergeKeyEnd", "                    ");
             EmitFlaggedMemberRead(builder, "                    ", () => EmitReadMemberValueWithCustomConverter(knownTypes, builder, localModel, indexByType, sourceGenerationOptions));
             builder.Append("                    ").Append(localSeenVar).AppendLine(" = true;");
+            if (canDefer)
+            {
+                builder.AppendLine("                    }");
+            }
+
             builder.AppendLine("                }");
         }
 
@@ -3024,14 +3111,13 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("                    ").Append(readOnlyRequiredVar).AppendLine(" = true;");
             }
 
-            if (extensionData is not null)
+            var canDefer = EmitDeferMemberRead(member, "mergeKey, mergeKeyStart, mergeKeyEnd", "                    ");
+            builder.AppendLine("                    reader.Skip();");
+            if (canDefer)
             {
-                builder.AppendLine("                    BufferExtensionData(mergeKey, mergeKeyStart, mergeKeyEnd);");
+                builder.AppendLine("                    }");
             }
-            else
-            {
-                builder.AppendLine("                    reader.Skip();");
-            }
+
             builder.AppendLine("                }");
         }
 
@@ -3041,7 +3127,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("                {");
         if (extensionData is not null)
         {
-            builder.AppendLine("                    BufferExtensionData(mergeKey, mergeKeyStart, mergeKeyEnd);");
+            EmitBufferExtensionData("mergeKey, mergeKeyStart, mergeKeyEnd", "                    ");
         }
         else
         {
@@ -3093,6 +3179,11 @@ public sealed partial class YamlSerializerContextGenerator
         // Constructor parameters first.
         for (var i = 0; i < parameters.Length; i++)
         {
+            if (parameterIgnored[i])
+            {
+                continue;
+            }
+
             var parameter = parameters[i];
             var parameterName = parameter.Name ?? string.Empty;
 
@@ -3171,8 +3262,14 @@ public sealed partial class YamlSerializerContextGenerator
             {
                 builder.Append("                ").Append(requiredVar).AppendLine(" = true;");
             }
+            var canDefer = EmitDeferMemberRead(member, "key, keyLocation.Start, keyLocation.End", "                ");
             EmitFlaggedMemberRead(builder, "                ", () => EmitReadMemberValueWithCustomConverter(knownTypes, builder, localModel, indexByType, sourceGenerationOptions));
             builder.Append("                ").Append(localSeenVar).AppendLine(" = true;");
+            if (canDefer)
+            {
+                builder.AppendLine("                }");
+            }
+
             builder.AppendLine("            }");
         }
 
@@ -3194,14 +3291,13 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("                ").Append(readOnlyRequiredVar).AppendLine(" = true;");
             }
 
-            if (extensionData is not null)
+            var canDefer = EmitDeferMemberRead(member, "key, keyLocation.Start, keyLocation.End", "                ");
+            builder.AppendLine("                reader.Skip();");
+            if (canDefer)
             {
-                builder.AppendLine("                BufferExtensionData(key, keyLocation.Start, keyLocation.End);");
+                builder.AppendLine("                }");
             }
-            else
-            {
-                builder.AppendLine("                reader.Skip();");
-            }
+
             builder.AppendLine("            }");
         }
 
@@ -3211,7 +3307,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("            {");
         if (extensionData is not null)
         {
-            builder.AppendLine("                BufferExtensionData(key, keyLocation.Start, keyLocation.End);");
+            EmitBufferExtensionData("key, keyLocation.Start, keyLocation.End", "                ");
         }
         else
         {
@@ -3236,7 +3332,7 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append("            ").Append(parameterValueVarNames[i]).Append(" = ").Append(defaultExpr).AppendLine(";");
                 builder.AppendLine("        }");
             }
-            else
+            else if (!parameterIgnored[i])
             {
                 builder.Append("        if (!").Append(parameterSeenVarNames[i]).AppendLine(")");
                 builder.AppendLine("        {");
@@ -3319,27 +3415,10 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.AppendLine("                mapping = new global::Meziantou.Framework.Yaml.Nodes.YamlMapping();");
                     builder.Append("                ").Append(initOnlyExtensionDataValueVarName).AppendLine(" = mapping;");
                     builder.AppendLine("            }");
-                    builder.AppendLine("            var list = (global::System.Collections.Generic.IList<global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>>)mapping;");
-                    builder.AppendLine("            for (var entryIndex = 0; entryIndex < extensionEntries.Count; entryIndex++)");
+                    builder.AppendLine("            for (var i = 0; i < extensionEntries.Count; i++)");
                     builder.AppendLine("            {");
-                    builder.AppendLine("                var entry = extensionEntries[entryIndex];");
-                    builder.AppendLine("                var extensionKey = entry.Key;");
-                    builder.AppendLine("                var extensionValue = entry.Value;");
-                    builder.AppendLine("                var replaced = false;");
-                    builder.AppendLine("                for (var i = 0; i < list.Count; i++)");
-                    builder.AppendLine("                {");
-                    builder.AppendLine("                    var pair = list[i];");
-                    builder.AppendLine("                    if (pair.Key is global::Meziantou.Framework.Yaml.Nodes.YamlValue keyValue && global::System.String.Equals(keyValue.Value, extensionKey, global::System.StringComparison.Ordinal))");
-                    builder.AppendLine("                    {");
-                    builder.AppendLine("                        list[i] = new global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>(pair.Key, extensionValue);");
-                    builder.AppendLine("                        replaced = true;");
-                    builder.AppendLine("                        break;");
-                    builder.AppendLine("                    }");
-                    builder.AppendLine("                }");
-                    builder.AppendLine("                if (!replaced)");
-                    builder.AppendLine("                {");
-                    builder.AppendLine("                    mapping.Add(new global::Meziantou.Framework.Yaml.Nodes.YamlValue(extensionKey), extensionValue);");
-                    builder.AppendLine("                }");
+                    builder.AppendLine("                var entry = extensionEntries[i];");
+                    builder.AppendLine("                mapping[entry.Key] = entry.Value;");
                     builder.AppendLine("            }");
                 }
 
@@ -3437,6 +3516,51 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        }");
         }
 
+        if (hasDeferredReads)
+        {
+            // The local functions and the emitted reads use the reader parameter, which is the one of the deferred node meanwhile
+            builder.AppendLine();
+            builder.AppendLine("        if (deferredReads is not null)");
+            builder.AppendLine("        {");
+            builder.AppendLine("            var sourceReader = reader;");
+            builder.AppendLine("            foreach (var deferredRead in deferredReads)");
+            builder.AppendLine("            {");
+            builder.AppendLine("                reader = deferredRead.Reader;");
+            builder.AppendLine("                reader.Read();");
+            EmitBeginMemberReads(builder, "                ");
+            builder.AppendLine("                switch (deferredRead.Member)");
+            builder.AppendLine("                {");
+            for (var i = 0; i < membersReadOnceCreated.Length; i++)
+            {
+                builder.Append("                case ").Append(i).AppendLine(":");
+                builder.AppendLine("                {");
+                EmitReadObjectMemberValueWithObjectCreationHandling(
+                    knownTypes,
+                    builder,
+                    membersReadOnceCreated[i],
+                    typeName,
+                    indexByType,
+                    "reader.Skip();",
+                    preferredObjectCreationHandling,
+                    sourceGenerationOptions);
+                builder.AppendLine("                break;");
+                builder.AppendLine("                }");
+            }
+
+            if (defersExtensionData)
+            {
+                builder.AppendLine("                default:");
+                builder.AppendLine("                    BufferExtensionData(deferredRead.Key, deferredRead.KeyStart, deferredRead.KeyEnd);");
+                builder.AppendLine("                    break;");
+            }
+
+            builder.AppendLine("                }");
+            EmitEndMemberReads(builder, "                ", "deferredRead.KeyStart, deferredRead.KeyEnd");
+            builder.AppendLine("            }");
+            builder.AppendLine("            reader = sourceReader;");
+            builder.AppendLine("        }");
+        }
+
         // Apply buffered extension entries.
         if (extensionData is not null && !extensionData.IsInitOnly)
         {
@@ -3478,27 +3602,10 @@ public sealed partial class YamlSerializerContextGenerator
                     builder.Append("                ").Append(GetExtensionDataNotAssignableThrowStatement(extensionData, typeName)).AppendLine();
                 }
                 builder.AppendLine("            }");
-                builder.AppendLine("            var list = (global::System.Collections.Generic.IList<global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>>)mapping;");
-                builder.AppendLine("            for (var entryIndex = 0; entryIndex < extensionEntries.Count; entryIndex++)");
+                builder.AppendLine("            for (var i = 0; i < extensionEntries.Count; i++)");
                 builder.AppendLine("            {");
-                builder.AppendLine("                var entry = extensionEntries[entryIndex];");
-                builder.AppendLine("                var extensionKey = entry.Key;");
-                builder.AppendLine("                var extensionValue = entry.Value;");
-                builder.AppendLine("                var replaced = false;");
-                builder.AppendLine("                for (var i = 0; i < list.Count; i++)");
-                builder.AppendLine("                {");
-                builder.AppendLine("                    var pair = list[i];");
-                builder.AppendLine("                    if (pair.Key is global::Meziantou.Framework.Yaml.Nodes.YamlValue keyValue && global::System.String.Equals(keyValue.Value, extensionKey, global::System.StringComparison.Ordinal))");
-                builder.AppendLine("                    {");
-                builder.AppendLine("                        list[i] = new global::System.Collections.Generic.KeyValuePair<global::Meziantou.Framework.Yaml.Nodes.YamlNode, global::Meziantou.Framework.Yaml.Nodes.YamlNode?>(pair.Key, extensionValue);");
-                builder.AppendLine("                        replaced = true;");
-                builder.AppendLine("                        break;");
-                builder.AppendLine("                    }");
-                builder.AppendLine("                }");
-                builder.AppendLine("                if (!replaced)");
-                builder.AppendLine("                {");
-                builder.AppendLine("                    mapping.Add(new global::Meziantou.Framework.Yaml.Nodes.YamlValue(extensionKey), extensionValue);");
-                builder.AppendLine("                }");
+                builder.AppendLine("                var entry = extensionEntries[i];");
+                builder.AppendLine("                mapping[entry.Key] = entry.Value;");
                 builder.AppendLine("            }");
             }
             builder.AppendLine("        }");

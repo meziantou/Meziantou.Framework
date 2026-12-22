@@ -1,7 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.JavaScriptEngine.Ast;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 using Meziantou.Framework.JavaScriptEngine.Interpreter;
+using Meziantou.Framework.JavaScriptEngine.Parsing;
+using Meziantou.Framework.JavaScriptEngine.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Interpreter;
 
@@ -2022,6 +2025,102 @@ public sealed class InterpreterTests
         // The completion value of a chain is the one of the branch that runs
         Assert.Equal(("b", null), RunOnThread("var x = 2; if (x === 1) 'a'; else if (x === 2) 'b'; else 'c'", maxStackSize: 256 * 1024));
         Assert.Equal(("undefined", null), RunOnThread("var x = 3; String(eval(\"if (x === 1) 'a'; else if (x === 2) 'b';\"))", maxStackSize: 256 * 1024));
+    }
+
+    // A break, a continue or a return closes the iterators of the loops it leaves once the body completed: no handler of the
+    // body catches the errors of return() (ForIn/OfBodyEvaluation), neither does the one that closes the iterator
+    [Theory]
+    [InlineData("try { for (var x of it('throw')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { for (var x of it('get')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "outer:G")]
+    [InlineData("try { for (var x of it('obj')) { try { break; } catch (e) { log.push('inner:' + e.name); } } } catch (e) { log.push('outer:' + e.name); }", "ret,outer:TypeError")]
+    [InlineData("try { l: for (var i = 0; i < 2; i++) { for (var x of it('throw')) { try { continue l; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e + i); }", "ret,outer:R0")]
+    [InlineData("function f() { for (var x of it('throw')) { try { return 1; } catch (e) { log.push('inner:' + e); } } return 2; } try { log.push(f()); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { try { return 1; } catch (e) { log.push('1:' + e); } } catch (e) { log.push('2:' + e); } finally { log.push('f'); } } } catch (e) { log.push('3:' + e); return 3; } } log.push(f())", "f,ret,3:R,3")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { for (var y of it('throw')) { try { return 1; } catch (e) { log.push('1:' + e); } } } catch (e) { log.push('2:' + e); break; } } } catch (e) { log.push('3:' + e); } return 4; } log.push(f())", "ret,2:R,ret,3:R,4")]
+    [InlineData("function f() { try { for (var x of it('throw')) { try { for (var y of it('')) { try { return 1; } catch (e) { log.push('1:' + e); } } } catch (e) { log.push('2:' + e); } } } catch (e) { log.push('3:' + e); return 5; } } log.push(f())", "ret,ret,3:R,5")]
+    [InlineData("try { for (var x of it('throw')) { try { if (x < 3) throw 'B' + x; if (x === 3) continue; break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "inner:B0,inner:B1,inner:B2,ret,outer:R")]
+    [InlineData("try { for (var x of it('throw')) { try { try { break; } finally { log.push('f'); } } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "f,ret,outer:R")]
+    [InlineData("function f() { for (var x of it('throw')) { try { try { return 1; } catch (e) { log.push('1:' + e); } finally { log.push('f1'); } } catch (e) { log.push('2:' + e); } finally { log.push('f2'); } } } try { f(); } catch (e) { log.push('3:' + e); }", "f1,f2,ret,3:R")]
+    [InlineData("try { l: { for (var x of it('throw')) { try { break l; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { l: switch (1) { case 1: for (var x of it('throw')) { try { switch (x) { case 0: break l; } } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("try { for (let x of it('throw')) { let y = x; try { let z = () => x + y; log.push(z()); break; } catch (e) { log.push('inner:' + e); } } } catch (e) { let w = 5; log.push('outer:' + e + (() => w)()); }", "0,ret,outer:R5")]
+    [InlineData("try { for (var x of it('throw')) { with ({ q: 1 }) { try { break; } catch (e) { log.push('inner:' + e); } } } } catch (e) { log.push('outer:' + e + typeof q); }", "ret,outer:Rundefined")]
+    [InlineData("try { for (var x of it('throw')) { try { try { throw 1; } catch { break; } } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("class B extends Object { constructor() { super(); const f = () => this; for (var x of it('throw')) { try { return; } catch (e) { log.push('inner:' + e); } } } } try { new B(); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function f() { var n = 0; for (var i = 0; i < 50; i++) { try { for (var x of it('throw')) { try { if (x === 2) break; n++; } catch (e) { return 'inner'; } } } catch (e) { n += 100; } } return n; } log = [f()]", "5100")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); } log.push(i.next().done)", "ret,outer:R,true")]
+    [InlineData("function* g() { for (var x of it('')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); log.push(i.return(5).value); log.push(i.next().done)", "ret,5,true")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); log.push(i.throw('T').value); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "inner:T,1,ret,outer:R")]
+    [InlineData("function* g() { try { for (var x of it('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('mid:' + e); yield 'm'; } } var i = g(); i.next(); log.push(i.return(5).value, i.next().done)", "ret,mid:R,m,true")]
+    [InlineData("function* g() { for (var x of it('throw')) { try { yield* [1, 2]; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "ret,outer:R")]
+    [InlineData("function* g() { for (var x of it('')) { try { yield* it('throw'); } catch (e) { log.push('inner:' + e); return 9; } } } var i = g(); i.next(); log.push(i.return(5).value)", "ret,inner:R,ret,9")]
+    [InlineData("function* g() { var a; try { [a = yield] = it('throw'); } catch (e) { log.push('mid:' + e); } } var i = g(); i.next()", "ret,mid:R")]
+    [InlineData("var o = { [Symbol.iterator]() { return { next() { return { done: false, value: undefined }; }, return() { log.push('ret'); throw 'R'; } }; } }; function* g() { for (var q of it('throw')) { try { var a; [a = yield 1] = o; } catch (e) { log.push('inner:' + e); break; } } } var i = g(); i.next(); try { i.return(5); } catch (e) { log.push('outer:' + e); }", "ret,inner:R,ret,outer:R")]
+    [InlineData("try { for (var x of it('')) { try { var [a] = it('throw'); } catch (e) { log.push('inner:' + e); break; } } } catch (e) { log.push('outer:' + e); }", "ret,inner:R,ret")]
+    [InlineData("function* g() { for (var [a = yield] of [it2()]) { } } function it2() { return { [Symbol.iterator]() { return { next() { return { done: false }; }, return() { throw 'R'; } }; } }; } var i = g(); i.next(); try { i.return(1); } catch (e) { log.push('outer:' + e); }", "outer:R")]
+    [InlineData("(async () => { try { for await (var x of ait('throw')) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "ret,outer:R")]
+    [InlineData("var o = { [Symbol.asyncIterator]() { return { next() { return { value: 1, done: false }; }, return() { return Promise.reject('R'); } }; } }; (async () => { try { for await (var x of o) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "outer:R")]
+    [InlineData("(async () => { try { for await (var x of ait('obj')) { try { return 1; } catch (e) { log.push('inner:' + e.name); } } } catch (e) { log.push('outer:' + e.name); } })()", "ret,outer:TypeError")]
+    [InlineData("(async () => { for await (var x of ait('throw')) { try { return 1; } catch (e) { log.push('inner:' + e); } } })().then(v => log.push('v:' + v), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("(async () => { for (var x of it('throw')) { try { await 1; return await 2; } catch (e) { log.push('inner:' + e); } } })().then(v => log.push('v:' + v), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("async function* g() { for await (var x of ait('throw')) { try { yield x; } catch (e) { log.push('inner:' + e); } } } var i = g(); i.next().then(() => i.return(5)).then(v => log.push('v:' + v.value), e => log.push('e:' + e))", "ret,e:R")]
+    [InlineData("async function* g() { for await (var x of ait('')) { try { yield x; } catch (e) { log.push('inner:' + e); break; } } } var i = g(); i.next().then(() => i.return(Promise.reject('P'))).then(v => log.push('v:' + v.value), e => log.push('e:' + e))", "inner:P,ret,v:undefined")]
+    [InlineData("try { for (using r of [{ [Symbol.dispose]() { log.push('d'); throw 'D'; } }]) { try { break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "d,outer:D")]
+    [InlineData("try { for (var x of it('throw')) { try { using r = { [Symbol.dispose]() { log.push('d'); } }; break; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); }", "d,ret,outer:R")]
+    [InlineData("try { for (var x of it('throw')) { try { using r = { [Symbol.dispose]() { log.push('d'); throw 'D'; } }; break; } catch (e) { log.push('inner:' + e); if (x === 1) break; } } } catch (e) { log.push('outer:' + e); }", "d,inner:D,d,inner:D,ret,outer:R")]
+    [InlineData("(async () => { try { for (var x of it('throw')) { try { await using r = { [Symbol.asyncDispose]() { log.push('d'); } }; return 1; } catch (e) { log.push('inner:' + e); } } } catch (e) { log.push('outer:' + e); } })()", "d,ret,outer:R")]
+    public void IteratorClosedByAJump_ErrorsAreThrownOutsideOfTheLoop(string code, string expected)
+    {
+        const string Helpers = """
+            function make(m, symbol) {
+              return {
+                i: 0,
+                [symbol]() { return this; },
+                next() { return { value: this.i, done: this.i++ > 5 }; },
+                get return() {
+                  if (m === 'get') throw 'G';
+                  return () => { log.push('ret'); if (m === 'throw') throw 'R'; return m === 'obj' ? 1 : {}; };
+                },
+              };
+            }
+            function it(m) { return make(m, Symbol.iterator); }
+            function ait(m) { return make(m, Symbol.asyncIterator); }
+            var log = [];
+
+            """;
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }, new() { CompilationThreshold = 10 }])
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            realm.Execute(Helpers + code);
+            engine.RunJobs();
+            Assert.Equal(expected, realm.Evaluate("log.join()").AsString());
+        }
+    }
+
+    // The table of the handlers grows with the number of jumps, not with the number of jumps times the nested try blocks
+    [Fact]
+    public void IteratorClosedByAJump_ManyJumpsInNestedTryBlocks()
+    {
+        const int Depth = 100;
+        const int Jumps = 300;
+        var builder = new StringBuilder("var calls = 0; function f(n) { for (var x of { [Symbol.iterator]() { return { next() { return { done: false, value: 1 }; }, return() { calls++; throw 'R'; } }; } }) { ");
+        builder.Insert(builder.Length, "try { ", Depth);
+        for (var i = 0; i < Jumps; i++)
+        {
+            builder.Append("if (n === ").Append(i).Append(") ").Append(i % 2 == 0 ? "break; " : "return 1; ");
+        }
+
+        builder.Insert(builder.Length, "} catch { return 'caught'; } ", Depth);
+        builder.Append("} }");
+        var source = new SourceText(builder.ToString(), "script.js");
+        var function = ((FunctionDeclaration)JsParser.ParseScript(source, ParserOptions.Script).Body[1]).Function;
+
+        // The return statements of the catch blocks leave the loop too
+        Assert.HasCount(1 + Depth + Jumps + Depth, CodeGenerator.CompileDynamicFunction(function, source).Handlers);
+
+        builder.Append(" var r = []; for (var n = 0; n < " + Jumps + "; n++) { try { r.push(f(n)); } catch (e) { r.push(e); } } calls + ':' + [...new Set(r)].join()");
+        Assert.Equal("300:R", Run(builder.ToString()));
     }
 
     private static (string? Result, Exception? Error) RunOnThread(string code, int maxStackSize)

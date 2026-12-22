@@ -251,6 +251,9 @@ internal sealed class JitCompiler
         _isEntryPoint[0] = true;
         foreach (var handler in _key.Handlers)
         {
+            if (handler.IsExclusion)
+                continue;
+
             if ((uint)handler.Target >= (uint)code.Length)
                 return false;
 
@@ -541,13 +544,8 @@ internal sealed class JitCompiler
         if (!IsInlineInstruction(op))
             return (allRegisters, GetSlotMask(0, depth));
 
-        foreach (var handler in _key.Handlers)
-        {
-            if (pc >= handler.Start && pc < handler.End)
-                return (allRegisters, GetSlotMask(0, Math.Clamp(handler.StackDepth, 0, depth)));
-        }
-
-        return (0, 0);
+        var handler = ExceptionHandler.Find(_key.Handlers, pc);
+        return handler >= 0 ? (allRegisters, GetSlotMask(0, Math.Clamp(_key.Handlers[handler].StackDepth, 0, depth))) : (0, 0);
     }
 
     /// <summary>The instructions the compiled code runs without the interpreter, and that do not read the buffer.</summary>

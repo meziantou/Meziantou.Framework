@@ -62,14 +62,7 @@ internal static partial class JsInterpreter
         if (ReferenceEquals(caller, entry) || caller.IsConstruct)
             return false;
 
-        var pc = caller.Pc - 1;
-        foreach (var handler in caller.Code.Handlers)
-        {
-            if (pc >= handler.Start && pc < handler.End)
-                return false;
-        }
-
-        return true;
+        return ExceptionHandler.Find(caller.Code.Handlers, caller.Pc - 1) < 0;
     }
 
     /// <summary>PrepareForOrdinaryCall and OrdinaryCallBindThis: the frame of a call of a closure (from the pool of the engine, except the frames that outlive the call: generators, async functions).</summary>

@@ -108,28 +108,28 @@ internal static partial class JsInterpreter
         while (true)
         {
             var pc = isFaultingFrame ? frame.Pc : frame.Pc - 1;
-            foreach (var handler in frame.Code.Handlers)
+            var handlers = frame.Code.Handlers;
+            var index = ExceptionHandler.Find(handlers, pc);
+            if (index >= 0)
             {
-                if (pc >= handler.Start && pc < handler.End)
+                var handler = handlers[index];
+                frame.Sp = frame.StackBase + handler.StackDepth;
+                frame.Values[frame.Sp++] = exception;
+                frame.Pc = handler.Target;
+
+                // A handler that closes an iterator rethrows the exception where it was thrown (fuzz regression: an
+                // error in the body of a for-of loop was located at the end of the body)
+                frame.RethrowLocation = handler.Rethrows ? location : null;
+
+                // A handler is never in the strict code of a class definition (statements cannot be in it)
+                frame.IsStrict = frame.Code.IsStrict;
+                if (handler.EnvironmentRegister >= 0)
                 {
-                    frame.Sp = frame.StackBase + handler.StackDepth;
-                    frame.Values[frame.Sp++] = exception;
-                    frame.Pc = handler.Target;
-
-                    // A handler that closes an iterator rethrows the exception where it was thrown (fuzz regression: an
-                    // error in the body of a for-of loop was located at the end of the body)
-                    frame.RethrowLocation = handler.Rethrows ? location : null;
-
-                    // A handler is never in the strict code of a class definition (statements cannot be in it)
-                    frame.IsStrict = frame.Code.IsStrict;
-                    if (handler.EnvironmentRegister >= 0)
-                    {
-                        frame.Environment = (Environment)frame.Values[handler.EnvironmentRegister].Cell!;
-                    }
-
-                    engine.CurrentRealm = frame.Realm;
-                    return true;
+                    frame.Environment = (Environment)frame.Values[handler.EnvironmentRegister].Cell!;
                 }
+
+                engine.CurrentRealm = frame.Realm;
+                return true;
             }
 
             if (ReferenceEquals(frame, entry))

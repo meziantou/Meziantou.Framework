@@ -26,7 +26,7 @@ Each [RobotsParseError](cref:Meziantou.Framework.RobotsTxt.RobotsParseError) has
 | [UnknownDirective](cref:Meziantou.Framework.RobotsTxt.RobotsParseErrorKind.UnknownDirective) | The directive is not `User-agent`, `Allow`, `Disallow`, `Crawl-delay` or `Sitemap`. |
 | [InvalidCrawlDelay](cref:Meziantou.Framework.RobotsTxt.RobotsParseErrorKind.InvalidCrawlDelay) | The value of `Crawl-delay` is not a non-negative number. |
 
-[ParseErrors](cref:Meziantou.Framework.RobotsTxt.RobotsFile.ParseErrors) is empty when every line is valid. Blank lines and comments are not errors.
+[ParseErrors](cref:Meziantou.Framework.RobotsTxt.RobotsFile.ParseErrors) is empty when every line is valid. Blank lines and comments are not errors. The list holds the first 1,000 errors of the file, unless you change [the limit](06-Limits.md).
 
 ## Invalid crawl delays
 

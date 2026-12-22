@@ -2155,6 +2155,29 @@ public sealed class InterpreterTests
         Assert.Equal(expected, Run(code));
     }
 
+    // Code nested too deeply for the stack is a RangeError for the script that compiles it, like in V8
+    [Theory]
+    [InlineData("function f() { return eval('f()'); } f()")]
+    [InlineData("function f() { return (0, eval)('f()'); } f()")]
+    [InlineData("function f() { return new Function('return f()')(); } f()")]
+    [InlineData("function f() { return eval('(() => { with ({}) { return [f()]; } })()'); } f()")]
+    [InlineData("eval('('.repeat(100000) + '1' + ')'.repeat(100000))")]
+    [InlineData("new Function('return ' + '('.repeat(100000) + '1' + ')'.repeat(100000))")]
+    public void RecursiveCompilation_RangeError(string code)
+    {
+        var script = "var r; try { " + code + "; r = 'no error'; } catch (e) { r = (e instanceof RangeError) + ':' + e.name + ': ' + e.message; } r";
+        Assert.Equal(("true:RangeError: Maximum call stack size exceeded", null), RunOnThread(script, maxStackSize: 1024 * 1024));
+    }
+
+    [Theory]
+    [InlineData("eval('(')")]
+    [InlineData("new Function('(')")]
+    [InlineData("new ShadowRealm().evaluate('(')")]
+    public void InvalidDynamicCode_SyntaxError(string code)
+    {
+        Assert.Equal("SyntaxError", Run("var r; try { " + code + "; } catch (e) { r = e.constructor.name; } r"));
+    }
+
     private static (string? Result, Exception? Error) RunOnThread(string code, int maxStackSize)
     {
         string? result = null;

@@ -295,12 +295,11 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         if (tag is ['!', '<', ..])
         {
-            // A local tag or a URI, like the reader requires
+            // A local tag, whose '!' is not escaped, or a URI, like the reader requires
             if (tag is not ['!', '<', .. var uri, '>'] || uri is [] or ['!'] || uri.ContainsAnyExcept(VerbatimTagCharacters) || !HasValidEscapes(uri))
                 return false;
 
-            var decoded = Uri.UnescapeDataString(uri.ToString());
-            return Emitter.HasVerbatimForm(decoded);
+            return uri[0] == '!' || (Uri.UnescapeDataString(uri.ToString()) is [not '!', ..] decoded && Emitter.HasVerbatimForm(decoded));
         }
 
         // The handle: '!', '!!' or '!word!'

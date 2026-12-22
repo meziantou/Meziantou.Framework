@@ -1579,6 +1579,8 @@ public sealed class YamlWriterTests
     [InlineData("!é")]
     [InlineData("!<>")]
     [InlineData("!<!>")]
+    [InlineData("!<%21>")]
+    [InlineData("!<%21a>")]
     [InlineData("!<tag:a")]
     [InlineData("!<tag:a>b>")]
     [InlineData("!<a b>")]

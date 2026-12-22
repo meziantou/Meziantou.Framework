@@ -765,6 +765,48 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public async Task CreatePromise_FailureOfTheConversionRejectsThePromise()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var cancellation = new CancellationTokenSource();
+        foreach (var (getResult, expected) in new (Func<JsValue> GetResult, string Message)[]
+        {
+            (() => throw new NotSupportedException("no converter"), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: no converter"),
+            (() => realm.FromDotNet(new Action(() => { })), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: "),
+            // The conversion succeeds, but the promise cannot be resolved with the object
+            (() => realm.Execute("({ get then() { fail(); } })"), "Error: The execution was stopped by a .NET exception: System.NotSupportedException: from getter"),
+        })
+        {
+            var completion = new TaskCompletionSource<int>();
+            using (engine.Enter())
+            {
+                realm.GlobalObject.SetProperty("fail", realm.CreateFunction("fail", 0, (_, _) => throw new NotSupportedException("from getter")));
+                realm.GlobalObject.SetProperty("promise", realm.CreatePromise(completion.Task, _ => getResult()));
+            }
+
+            var handled = realm.Execute("promise.then(() => 'fulfilled', e => String(e))");
+            completion.SetResult(1);
+
+            // The failure is an error of the host: it comes out of RunJobs, and the promise is rejected
+            await engine.WaitForJobsAsync().WaitAsync(TimeSpan.FromMinutes(1));
+            Assert.Throws<NotSupportedException>(engine.RunJobs);
+            Assert.StartsWith(expected, (await engine.RunUntilSettledAsync(handled).WaitAsync(TimeSpan.FromMinutes(1))).AsString());
+        }
+
+        // A completed task: the exception goes to the caller, and no promise is rejected
+        var unhandled = 0;
+        engine.UnhandledRejection += (_, _) => unhandled++;
+        using (engine.Enter())
+        {
+            Assert.Throws<NotSupportedException>(() => realm.CreatePromise(Task.FromResult(1), _ => throw new NotSupportedException()));
+        }
+
+        engine.RunJobs();
+        Assert.Equal(0, unhandled);
+    }
+
+    [Fact]
     public async Task Tasks_AsyncHostFunction()
     {
         #region JavaScriptEngine_TaskPromises

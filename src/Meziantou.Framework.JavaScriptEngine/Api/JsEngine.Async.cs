@@ -284,8 +284,11 @@ public sealed partial class JsRealm
     /// <list type="bullet">
     /// <item><description>fulfilled with the result converted by <paramref name="convertResult"/>, which runs on the thread of the engine (it can create objects);</description></item>
     /// <item><description>rejected with the value of a <see cref="JsException"/> thrown by the task or by <paramref name="convertResult"/>;</description></item>
-    /// <item><description>rejected with an <c>Error</c> whose message is the message of any other exception, or of the <see cref="OperationCanceledException"/> of a canceled task.</description></item>
+    /// <item><description>rejected with an <c>Error</c> whose message is the message of any other exception thrown by the task, or of the <see cref="OperationCanceledException"/> of a canceled task.</description></item>
     /// </list>
+    /// Another exception thrown by <paramref name="convertResult"/> is a failure of the host, as an exception thrown by a
+    /// .NET function: it comes out of <see cref="JsEngine.RunJobs"/> (or of this method, when the task is already completed),
+    /// and the promise is rejected with an <c>Error</c>, so that the code that waits for it does not wait forever.
     /// When the engine is disposed before the task completes, the promise stays pending.
     /// </summary>
     public JsObject CreatePromise<T>(Task<T> task, Func<T, JsValue> convertResult)
@@ -301,18 +304,43 @@ public sealed partial class JsRealm
         var capability = PromiseCapability.CreateIntrinsic(this);
         if (task.IsCompleted)
         {
+            // An exception goes to the caller: the promise is not returned
             Settle(capability, task, getResult);
         }
         else
         {
             _ = task.ContinueWith(
-                completed => Engine.Post(() => Settle(capability, completed, getResult), this),
+                completed => Engine.Post(() => SettlePosted(capability, completed, getResult), this),
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
         }
 
         return (JsPromise)capability.Promise;
+    }
+
+    private void SettlePosted(PromiseCapability capability, Task task, Func<Task, JsValue> getResult)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo failure;
+        try
+        {
+            Settle(capability, task, getResult);
+            return;
+        }
+        catch (Exception exception)
+        {
+            failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+        }
+
+        // The script already has the promise: it is rejected before the exception goes to the host, as the promise of an
+        // async function. The conversion, or the "then" getter of its result, failed: nothing else can settle it
+        var promise = (JsPromise)capability.Promise;
+        if (promise.State is PromiseState.Pending)
+        {
+            promise.Reject(Interpreter.JsInterpreter.CreateAbortError(this, failure.SourceException));
+        }
+
+        failure.Throw();
     }
 
     private void Settle(PromiseCapability capability, Task task, Func<Task, JsValue> getResult)

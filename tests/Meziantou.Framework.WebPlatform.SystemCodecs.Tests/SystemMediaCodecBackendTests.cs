@@ -194,23 +194,54 @@ public sealed class SystemMediaCodecBackendTests
         Assert.Contains("VideoToolbox cannot decode a frame", exception.Message, StringComparison.Ordinal);
     }
 
+    // The host of a virtual machine does not answer in time. Each test has its own decoder, because the first timeout switches
+    // AVC and HEVC to the software decoder, on which the next ones are not simulated. A single timeout for a chunk: the
+    // hardware decoder of the machine that runs the tests can have real ones
     [Theory]
     [MemberData(nameof(VideoFixtures))]
-    public void DecodeVideo_HostTimeouts_DecodesTheFrames(string name)
+    public void DecodeVideo_HostTimeoutOfTheFirstSession_DecodesTheFrames(string name)
     {
         if (!OperatingSystem.IsMacOS())
         {
             Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
         }
 
-        // The host of a virtual machine does not answer in time when the first session is created, when a frame is decoded,
-        // and when the session that replaces a failed one is created. A single timeout for a chunk: the hardware decoder of
-        // the machine that runs the tests can have real ones
+        var frames = DecodeWithErrors(name, (decoder, index) => decoder.SimulatedSessionTimeouts = index is 0 ? 1 : 0);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_HostTimeoutOfAFrame_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
         var frames = DecodeWithErrors(name, (decoder, index) =>
         {
-            decoder.SimulatedSessionTimeouts = index is 0 or 5 ? 1 : 0;
-            decoder.SimulatedFrameErrors = index is 3 or 5 ? 1 : 0;
-            decoder.SimulatedFrameStatus = index is 3 ? Apple.AppleVideoDecoder.KVTParavirtualizationTimeoutErr : Apple.AppleVideoDecoder.KVTVideoDecoderBadDataErr;
+            decoder.SimulatedFrameErrors = index is 3 ? 1 : 0;
+            decoder.SimulatedFrameStatus = Apple.AppleVideoDecoder.KVTParavirtualizationTimeoutErr;
+        });
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_HostTimeoutOfTheNewSession_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // VP9 and AV1 only: the session that replaces the failed one is a software session for AVC and HEVC
+        var frames = DecodeWithErrors(name, (decoder, index) =>
+        {
+            decoder.SimulatedFrameErrors = index is 5 ? 1 : 0;
+            decoder.SimulatedSessionTimeouts = index is 5 ? 1 : 0;
         });
         AssertVideoFrames(frames, VideoPixelFormat.NV12);
     }

@@ -65,13 +65,14 @@ public abstract class JsClass
 
     /// <summary>
     /// Converts an argument as <see cref="JsEngine.ToDotNet{T}(JsValue)"/> does; a missing argument is undefined. A value
-    /// that cannot be converted to <see cref="object"/> (a function, a symbol, a cycle) is a TypeError.
+    /// that cannot be converted to <see cref="object"/> (a function, a symbol, a cycle) is a TypeError, whose exception has the
+    /// .NET exception as its <see cref="Exception.InnerException"/>.
     /// </summary>
     /// <exception cref="JsException">The argument cannot be converted (a TypeError or a RangeError).</exception>
     protected static T GetArgument<T>(JsRealm realm, ReadOnlySpan<JsValue> arguments, int index)
     {
         ArgumentNullException.ThrowIfNull(realm);
-        return Convert<T>(realm, arguments, index);
+        return realm.Engine.ConvertArgument<T>(arguments, index);
     }
 
     /// <summary>Converts an optional argument: <paramref name="defaultValue"/> when it is missing or undefined.</summary>
@@ -82,7 +83,7 @@ public abstract class JsClass
         if (index >= arguments.Length || arguments[index].IsUndefined)
             return defaultValue;
 
-        return Convert<T>(realm, arguments, index);
+        return realm.Engine.ConvertArgument<T>(arguments, index);
     }
 
     /// <summary>Converts an argument whose type is a non-nullable reference type: undefined and null throw a TypeError.</summary>
@@ -97,7 +98,7 @@ public abstract class JsClass
             return ThrowHelper.ThrowTypeError<T>("A value is required: " + description + " cannot be converted");
         }
 
-        return Convert<T>(realm, arguments, index);
+        return realm.Engine.ConvertArgument<T>(arguments, index);
     }
 
     /// <summary>
@@ -113,23 +114,6 @@ public abstract class JsClass
             return defaultValue;
 
         return GetRequiredArgument<T>(realm, arguments, index);
-    }
-
-    // The conversion to object converts the objects to dictionaries and lists: a function, a symbol or a cycle is a TypeError
-    // of the script, as the other conversions that fail, instead of an exception of the host
-    private static T Convert<T>(JsRealm realm, ReadOnlySpan<JsValue> arguments, int index)
-    {
-        if (typeof(T) != typeof(object))
-            return realm.Engine.ConvertArgument<T>(arguments, index);
-
-        try
-        {
-            return realm.Engine.ConvertArgument<T>(arguments, index);
-        }
-        catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
-        {
-            return ThrowHelper.ThrowTypeError<T>(exception.Message);
-        }
     }
 
     /// <summary>Defines a method as the methods of a JavaScript class: writable, not enumerable and configurable.</summary>

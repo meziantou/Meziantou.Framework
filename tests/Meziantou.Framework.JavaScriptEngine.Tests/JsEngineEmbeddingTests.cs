@@ -1011,6 +1011,184 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Marshalling_ToDotNet_NestedTooDeeplyIsARangeError()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("log", realm.CreateFunction("log", (object? value) => { }));
+        }
+
+        Assert.Equal("RangeError|RangeError|RangeError", realm.Execute("""
+            let array = []; for (let i = 0; i < 1000000; i++) array = [array];
+            let object = {}; for (let i = 0; i < 1000000; i++) object = { a: object };
+            let proxy = []; for (let i = 0; i < 1000000; i++) proxy = new Proxy([proxy], {});
+            [array, object, proxy].map(value => { try { log(value); } catch (e) { return e.name; } }).join('|')
+            """).AsString());
+
+        var array = realm.Execute("array");
+        var exception = Assert.Throws<JsException>(() => engine.ToDotNet(array));
+        Assert.StartsWith("RangeError", exception.Message);
+
+        // A value that is not nested as deeply is converted
+        var depth = 0;
+        for (var list = (List<object?>)engine.ToDotNet(realm.Execute("let nested = []; for (let i = 0; i < 500; i++) nested = [nested]; nested"))!; list.Count > 0; list = (List<object?>)list[0]!)
+        {
+            depth++;
+        }
+
+        Assert.Equal(500, depth);
+    }
+
+    [Fact]
+    public void Marshalling_FromDotNet_NestedTooDeeplyIsARangeError()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var list = new List<object?>();
+        var dictionary = new Dictionary<string, object?>();
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            list = [list];
+            dictionary = new() { ["a"] = dictionary };
+        }
+
+        using (engine.Enter())
+        {
+            Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(list)).Message);
+            Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(dictionary)).Message);
+            realm.GlobalObject.SetProperty("getList", realm.CreateFunction("getList", () => (object)list));
+        }
+
+        // Parsing a deep document takes a time quadratic in its depth: a small stack makes 20,000 levels too deep
+        Exception? jsonException = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var scope = engine.Enter();
+                var json = new string('[', 20_000) + new string(']', 20_000);
+                var options = new System.Text.Json.JsonDocumentOptions { MaxDepth = 20_000 };
+                using var document = System.Text.Json.JsonDocument.Parse(json, options);
+                Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(document.RootElement)).Message);
+                Assert.StartsWith("RangeError", Assert.Throws<JsException>(() => realm.FromDotNet(System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: options))).Message);
+            }
+            catch (Exception ex)
+            {
+                jsonException = ex;
+            }
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(jsonException);
+
+        Assert.Equal("RangeError", realm.Execute("try { getList(); } catch (e) { e.name }").AsString());
+    }
+
+    [Fact]
+    public void Marshalling_ToDotNet_ConvertsASharedReferenceOnce()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+
+        // Without sharing, the result would have 2^200 lists
+        var result = (List<object?>)engine.ToDotNet(realm.Execute("let a = [1]; for (let i = 0; i < 100; i++) a = [a, a]; for (let i = 0; i < 100; i++) a = { x: a, y: a }; [a]"))!;
+        var dictionary = (Dictionary<string, object?>)result[0]!;
+        Assert.Same(dictionary["x"], dictionary["y"]);
+
+        // The getters of a shared object run once
+        result = (List<object?>)engine.ToDotNet(realm.Execute("let count = 0; const shared = { get value() { return ++count; } }; [shared, shared, [], []]"))!;
+        Assert.Same(result[0], result[1]);
+        Assert.Equal(1d, realm.Execute("count").AsNumber());
+
+        // Two empty arrays are two lists
+        Assert.NotSame(result[2], result[3]);
+    }
+
+    [Fact]
+    public void Marshalling_ToDotNet_ChecksTheLimits()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 8 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("log", realm.CreateFunction("log", (object? value) => { }));
+        }
+
+        // 3,000 lists of 1,000 elements would use 24 MB: the holes of the arrays use no memory in the engine
+        const string Values = "Array.from({ length: 3000 }, () => new Array(1000))";
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => realm.Execute($"try {{ log({Values}); }} catch {{ }}")).Reason);
+        var values = realm.Execute(Values);
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => engine.ToDotNet(values)).Reason);
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => engine.ToDotNet<object>(values)).Reason);
+
+        // The host can hold a scope of the engine
+        using (engine.Enter())
+        {
+            Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => engine.ToDotNet(values)).Reason);
+            Assert.Equal([1d], (List<object?>)engine.ToDotNet(realm.Execute("[1]"))!);
+        }
+
+        // A length that no .NET list can have is rejected at once, and the memory of a long list is checked before it is allocated
+        Assert.Equal("RangeError", realm.Execute("try { log(new Array(2 ** 32 - 1)); } catch (e) { e.name }").AsString());
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => engine.ToDotNet(realm.Execute("new Array(2 ** 30)"))).Reason);
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        engine.Options.CancellationToken = cancellation.Token;
+        Assert.Equal(JsTerminationReason.Canceled, Assert.Throws<JsTerminationException>(() => engine.ToDotNet(values)).Reason);
+    }
+
+    [Fact]
+    public void Marshalling_FromDotNet_ChecksTheLimitsOfTheScript()
+    {
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("endless", realm.CreateFunction("endless", () => (object)Endless()));
+        }
+
+        Assert.Equal(JsTerminationReason.MemoryLimit, Assert.Throws<JsTerminationException>(() => realm.Execute("endless()")).Reason);
+
+        static IEnumerable<int> Endless()
+        {
+            while (true)
+            {
+                yield return 1;
+            }
+        }
+    }
+
+    [Fact]
+    public void Marshalling_TypedFunctions_AnArgumentThatCannotBeConvertedIsATypeError()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("f", realm.CreateFunction("f", (object? value) => { }));
+            realm.GlobalObject.SetProperty("g", realm.CreateFunction("g", (int first, object? value) => first));
+            realm.GlobalObject.SetProperty("fail", realm.CreateFunction("fail", (Func<object?>)(() => throw new InvalidOperationException("host"))));
+        }
+
+        Assert.Equal("TypeError|TypeError|TypeError|TypeError", realm.Execute("""
+            const cycle = {};
+            cycle.self = cycle;
+            [Symbol(), () => 1, cycle, [[Symbol()]]].map(value => { try { f(value); } catch (e) { return e.name; } }).join('|')
+            """).AsString());
+        Assert.Equal("TypeError: A function cannot be converted to a .NET value", realm.Execute("try { g(1, g); } catch (e) { `${e}` }").AsString());
+
+        // The host gets the .NET exception
+        Assert.IsType<NotSupportedException>(Assert.Throws<JsException>(() => realm.Execute("f(Symbol())")).InnerException);
+        Assert.IsType<InvalidOperationException>(Assert.Throws<JsException>(() => realm.Execute("f(cycle)")).InnerException);
+
+        // The .NET exception of a getter implemented by the host is not an error of the conversion
+        Assert.Equal("host", Assert.Throws<InvalidOperationException>(() => realm.Execute("try { f({ get a() { return fail(); } }); } catch { }")).Message);
+    }
+
+    [Fact]
     public void Marshalling_TypedFunctions()
     {
         #region JavaScriptEngine_TypedFunctions

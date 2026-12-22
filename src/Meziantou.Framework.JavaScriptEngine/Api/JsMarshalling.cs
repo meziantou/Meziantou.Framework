@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -24,25 +26,28 @@ public sealed partial class JsRealm
     /// The values of the collections are converted recursively.
     /// </summary>
     /// <exception cref="NotSupportedException">The value, or a value of a collection, has a type that cannot be converted (e.g. a delegate or a class: use <see cref="JsHostObject"/> or <see cref="CreateFunction(string, int, JsNativeFunction)"/>).</exception>
-    /// <exception cref="InvalidOperationException">The value contains a cycle, or no engine is entered on the thread.</exception>
+    /// <exception cref="InvalidOperationException">The value contains a cycle or an object of another engine, or the engine of the realm is not entered on the thread.</exception>
+    /// <exception cref="JsException">The value is nested too deeply (a RangeError).</exception>
     public JsValue FromDotNet(object? value)
     {
-        if (JsEngine.CurrentEntered is null)
-            JsObject.ThrowNoEngine();
-
+        CheckIsCurrentEngine();
         return new DotNetToJsConverter(this).Convert(value);
     }
 
     /// <summary>Converts a .NET value of type <typeparamref name="T"/> to a JavaScript value, as <see cref="FromDotNet(object?)"/> does (without boxing the primitive types).</summary>
     /// <exception cref="NotSupportedException">The value has a type that cannot be converted.</exception>
-    /// <exception cref="InvalidOperationException">The value contains a cycle, or no engine is entered on the thread.</exception>
+    /// <exception cref="InvalidOperationException">The value contains a cycle or an object of another engine, or the engine of the realm is not entered on the thread.</exception>
+    /// <exception cref="JsException">The value is nested too deeply (a RangeError).</exception>
     public JsValue FromDotNet<T>(T value)
     {
-        if (JsEngine.CurrentEntered is null)
-            JsObject.ThrowNoEngine();
-
+        CheckIsCurrentEngine();
         if (typeof(T) == typeof(JsValue))
-            return (JsValue)(object)value!;
+        {
+            var result = (JsValue)(object)value!;
+            JsObject.CheckValueOwner(Engine, result);
+            return result;
+        }
+
         if (typeof(T) == typeof(bool))
             return JsValue.FromBoolean((bool)(object)value!);
         if (typeof(T) == typeof(double))
@@ -57,11 +62,24 @@ public sealed partial class JsRealm
         return FromDotNet((object?)value);
     }
 
+    // The objects are created with the shapes of the engine of the thread
+    private void CheckIsCurrentEngine()
+    {
+        if (JsEngine.CurrentEntered is not { } engine)
+        {
+            JsObject.ThrowNoEngine();
+        }
+        else if (!ReferenceEquals(engine, Engine))
+        {
+            JsObject.ThrowForeignObject();
+        }
+    }
+
     /// <summary>
     /// Creates a function that calls <paramref name="function"/>: the arguments are converted with
-    /// <see cref="JsEngine.ToDotNet{T}(JsValue)"/>, and the result with <see cref="FromDotNet{T}(T)"/>. A conversion that fails
-    /// throws a TypeError (or a RangeError) to the script; the other exceptions of the function are not JavaScript errors
-    /// (throw a <see cref="JsException"/> to throw a JavaScript error).
+    /// <see cref="JsEngine.ToDotNet{T}(JsValue)"/>, and the result with <see cref="FromDotNet{T}(T)"/>. An argument that
+    /// cannot be converted throws a TypeError (or a RangeError) to the script; the other exceptions of the function are not
+    /// JavaScript errors (throw a <see cref="JsException"/> to throw a JavaScript error).
     /// </summary>
     /// <exception cref="NotSupportedException">A type of the delegate is not supported by the conversions.</exception>
     public JsFunction CreateFunction<TResult>(string name, Func<TResult> function)
@@ -149,8 +167,10 @@ public sealed partial class JsRealm
                 case null:
                     return JsValue.Null;
                 case JsValue jsValue:
+                    JsObject.CheckValueOwner(realm.Engine, jsValue);
                     return jsValue;
                 case JsObject obj:
+                    JsObject.CheckValueOwner(realm.Engine, obj);
                     return obj;
                 case string str:
                     return JsValue.FromString(str);
@@ -208,6 +228,7 @@ public sealed partial class JsRealm
                     throw new NotSupportedException("A delegate cannot be converted to a JavaScript value: use JsRealm.CreateFunction");
             }
 
+            EnsureSufficientStack();
             if (!_visiting.Add(value))
                 throw new InvalidOperationException("The value contains a cycle: it cannot be converted to a JavaScript value");
 
@@ -226,6 +247,7 @@ public sealed partial class JsRealm
                             if (entry.Key is not string key)
                                 throw new NotSupportedException("The keys of a dictionary converted to a JavaScript object must be strings");
 
+                            JsEngine.CountCurrentWork(1);
                             obj.CreateDataPropertyOrThrow(new PropertyKey(key), Convert(entry.Value));
                         }
 
@@ -234,6 +256,7 @@ public sealed partial class JsRealm
                         var array = JsArray.Create(realm, []);
                         foreach (var item in enumerable)
                         {
+                            JsEngine.CountCurrentWork(1);
                             array.Push(Convert(item));
                         }
 
@@ -248,11 +271,19 @@ public sealed partial class JsRealm
             throw new NotSupportedException($"A value of type '{value.GetType().FullName}' cannot be converted to a JavaScript value");
         }
 
+        /// <summary>Throws a RangeError, which the scripts can catch, instead of overflowing the stack of the thread.</summary>
+        private void EnsureSufficientStack()
+        {
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                throw realm.CreateException(JsErrorType.RangeError, "The value is nested too deeply to be converted to a JavaScript value");
+        }
+
         private JsObject ConvertDictionary(IEnumerable<KeyValuePair<string, object?>> dictionary)
         {
             var obj = realm.CreateObject();
             foreach (var (key, item) in dictionary)
             {
+                JsEngine.CountCurrentWork(1);
                 obj.CreateDataPropertyOrThrow(new PropertyKey(key), Convert(item));
             }
 
@@ -261,6 +292,8 @@ public sealed partial class JsRealm
 
         private JsValue ConvertJson(JsonElement element)
         {
+            EnsureSufficientStack();
+            JsEngine.CountCurrentWork(1);
             switch (element.ValueKind)
             {
                 case JsonValueKind.Object:
@@ -294,6 +327,8 @@ public sealed partial class JsRealm
 
         private JsValue ConvertJson(JsonNode node)
         {
+            EnsureSufficientStack();
+            JsEngine.CountCurrentWork(1);
             switch (node)
             {
                 case JsonObject jsonObject:
@@ -328,13 +363,18 @@ public sealed partial class JsEngine
     /// is its .NET object; an array is a <see cref="List{T}"/> of the converted elements; another object is a <see cref="Dictionary{TKey, TValue}"/> of its own enumerable properties whose key is a
     /// string (read with [[Get]], so the getters run).
     /// </summary>
+    /// <remarks>
+    /// An array or an object that appears several times in the value is converted once: the result references the same list or
+    /// the same dictionary several times. The conversion is an entry into JavaScript: the limits of <see cref="Options"/> apply.
+    /// </remarks>
     /// <exception cref="NotSupportedException">The value is, or contains, a symbol or a function.</exception>
     /// <exception cref="InvalidOperationException">The value contains a cycle.</exception>
-    /// <exception cref="JsException">The value contains a Date outside the range of <see cref="DateTimeOffset"/> (a RangeError), or a getter threw an exception.</exception>
+    /// <exception cref="JsException">The value is nested too deeply or contains a Date outside the range of <see cref="DateTimeOffset"/> (a RangeError), or a getter threw an exception.</exception>
+    /// <exception cref="JsTerminationException">The conversion exceeded a limit, or the execution is canceled.</exception>
     public object? ToDotNet(JsValue value)
     {
-        using var scope = Enter();
-        return ToDotNetCore(value, visiting: null);
+        using var entry = EnterHostEntry();
+        return new JsToDotNetConverter(this, isArgument: false).Convert(value);
     }
 
     /// <summary>
@@ -351,16 +391,36 @@ public sealed partial class JsEngine
     /// undefined and null cannot be converted to a value type that is not nullable, except <see cref="bool"/>.
     /// </summary>
     /// <exception cref="JsException">The value cannot be converted (a TypeError or a RangeError), or a conversion of JavaScript threw an exception.</exception>
-    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not one of the supported types.</exception>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not one of the supported types, or it is <see cref="object"/> and the value cannot be converted (see <see cref="ToDotNet(JsValue)"/>).</exception>
+    /// <exception cref="JsTerminationException">The conversion exceeded a limit, or the execution is canceled.</exception>
     public T ToDotNet<T>(JsValue value)
     {
-        using var scope = Enter();
-        return DotNetConversions.Convert<T>(this, value);
+        using var entry = EnterHostEntry();
+        return DotNetConversions.Convert<T>(new JsToDotNetConverter(this, isArgument: false), value);
     }
 
-    internal T ConvertArgument<T>(ReadOnlySpan<JsValue> arguments, int index) => DotNetConversions.Convert<T>(this, index < arguments.Length ? arguments[index] : JsValue.Undefined);
+    /// <summary>
+    /// Converts an argument of a function called by a script: a value that cannot be converted throws an error that the script
+    /// can catch, whose exception has the exception of <see cref="ToDotNet(JsValue)"/> as its inner exception.
+    /// </summary>
+    internal T ConvertArgument<T>(ReadOnlySpan<JsValue> arguments, int index) => DotNetConversions.Convert<T>(new JsToDotNetConverter(this, isArgument: true), index < arguments.Length ? arguments[index] : JsValue.Undefined);
+}
 
-    internal object? ToDotNetCore(JsValue value, HashSet<JsObject>? visiting)
+/// <summary>Converts a JavaScript value, and the values it contains, to the closest .NET types (<see cref="JsEngine.ToDotNet(JsValue)"/>).</summary>
+/// <param name="engine">The engine of the value.</param>
+/// <param name="isArgument">Whether the value is an argument of a function called by a script, which gets the errors.</param>
+internal struct JsToDotNetConverter(JsEngine engine, bool isArgument)
+{
+    private const int MaxInitialCapacity = 1024;
+
+    // The value of the objects whose conversion is in progress: finding one again is a cycle
+    private static readonly object InProgress = new();
+
+    // The converted objects: an object that appears several times is converted once. Without it, the size of the result, and
+    // the time to create it, could double with each level of the value
+    private Dictionary<JsObject, object>? _converted;
+
+    public object? Convert(JsValue value)
     {
         switch (value.Kind)
         {
@@ -376,12 +436,12 @@ public sealed partial class JsEngine
             case JsValueKind.BigInt:
                 return value.AsBigInt();
             case JsValueKind.Symbol:
-                throw new NotSupportedException("A symbol cannot be converted to a .NET value");
+                throw CreateException(new NotSupportedException("A symbol cannot be converted to a .NET value"));
         }
 
         var obj = value.AsObject();
         if (obj.IsCallable)
-            throw new NotSupportedException("A function cannot be converted to a .NET value");
+            throw CreateException(new NotSupportedException("A function cannot be converted to a .NET value"));
 
         if (obj is JsDateObject date)
             return double.IsNaN(date.DateValue) ? null : DotNetConversions.ToDateTimeOffset(date.DateValue);
@@ -389,39 +449,72 @@ public sealed partial class JsEngine
         if (obj is JsHostObject { Target: IJsExportable exportable })
             return exportable;
 
-        visiting ??= new HashSet<JsObject>(ReferenceEqualityComparer.Instance);
-        if (!visiting.Add(obj))
-            throw new InvalidOperationException("The value contains a cycle: it cannot be converted to a .NET value");
+        // The conversion is recursive: a RangeError, which the scripts can catch, instead of an overflow of the stack
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            ThrowHelper.ThrowRangeError("The value is nested too deeply to be converted to a .NET value");
 
-        try
+        _converted ??= new Dictionary<JsObject, object>(ReferenceEqualityComparer.Instance);
+        ref var converted = ref CollectionsMarshal.GetValueRefOrAddDefault(_converted, obj, out var exists);
+        if (exists)
         {
-            if (JsOperations.IsArray(value))
-            {
-                var length = JsOperations.LengthOfArrayLike(obj);
-                var list = new List<object?>((int)Math.Min(length, 1024));
-                for (long i = 0; i < length; i++)
-                {
-                    list.Add(ToDotNetCore(obj.Get(PropertyKey.FromInteger(i)), visiting));
-                }
+            if (ReferenceEquals(converted, InProgress))
+                throw CreateException(new InvalidOperationException("The value contains a cycle: it cannot be converted to a .NET value"));
 
-                return list;
-            }
-
-            var dictionary = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var key in obj.OwnPropertyKeys())
-            {
-                if (key.IsSymbol || !obj.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
-                    continue;
-
-                dictionary[key.AsString()] = ToDotNetCore(obj.Get(key), visiting);
-            }
-
-            return dictionary;
+            return converted;
         }
-        finally
+
+        converted = InProgress;
+        object result = JsOperations.IsArray(value) ? ConvertArray(obj) : ConvertObject(obj);
+        _converted[obj] = result;
+        return result;
+    }
+
+    private List<object?> ConvertArray(JsObject obj)
+    {
+        var length = GetArrayLength(obj);
+        var list = new List<object?>(Math.Min(length, MaxInitialCapacity));
+        for (var i = 0; i < length; i++)
         {
-            visiting.Remove(obj);
+            engine.CountWork(1);
+            list.Add(Convert(obj.Get(PropertyKey.FromInteger(i))));
         }
+
+        return list;
+    }
+
+    private Dictionary<string, object?> ConvertObject(JsObject obj)
+    {
+        var dictionary = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var key in obj.OwnPropertyKeys())
+        {
+            engine.CountWork(1);
+            if (key.IsSymbol || !obj.GetOwnProperty(key, out var descriptor) || !descriptor.Enumerable)
+                continue;
+
+            dictionary[key.AsString()] = Convert(obj.Get(key));
+        }
+
+        return dictionary;
+    }
+
+    /// <summary>Gets the length of an array (or of a proxy of an array), once the limits allow the .NET collection of this length.</summary>
+    private static int GetArrayLength(JsObject obj)
+    {
+        var length = JsOperations.LengthOfArrayLike(obj);
+        if (length > Array.MaxLength)
+            ThrowHelper.ThrowRangeError("The array is too long to be converted to a .NET value");
+
+        JsEngine.EnsureCurrentCanAllocate(length * IntPtr.Size);
+        return (int)length;
+    }
+
+    /// <summary>Gets the exception of a value that has no .NET value: the .NET exception, or a TypeError for the script that gave the value as an argument.</summary>
+    private readonly Exception CreateException(Exception exception)
+    {
+        if (!isArgument || engine.CurrentRealm is not { } realm)
+            return exception;
+
+        return new JsException(realm.CreateError(ErrorType.TypeError, exception.Message), engine.GetCurrentLocation(), exception);
     }
 }
 
@@ -449,12 +542,12 @@ internal static class DotNetConversions
             || type == typeof(BigInteger) || type == typeof(DateTimeOffset) || type == typeof(DateTime) || typeof(IJsExportable).IsAssignableFrom(type);
     }
 
-    public static T Convert<T>(JsEngine engine, JsValue value)
+    public static T Convert<T>(JsToDotNetConverter converter, JsValue value)
     {
         if (typeof(T) == typeof(JsValue))
             return (T)(object)value;
         if (typeof(T) == typeof(object))
-            return (T)engine.ToDotNetCore(value, visiting: null)!;
+            return (T)converter.Convert(value)!;
         if (typeof(T) == typeof(string))
             return value.IsNullOrUndefined ? default! : (T)(object)JsOperations.ToString(value);
         if (typeof(T) == typeof(JsObject))

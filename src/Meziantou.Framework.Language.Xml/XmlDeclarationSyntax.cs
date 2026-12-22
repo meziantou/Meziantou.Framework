@@ -44,6 +44,7 @@ public sealed class XmlDeclarationSyntax : XmlNodeSyntax
         return null;
     }
 
+    /// <summary>Returns this declaration stating a different version.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="version"/> is <see langword="null"/>.</exception>
     public XmlDeclarationSyntax WithVersion(string version)
     {
@@ -52,16 +53,19 @@ public sealed class XmlDeclarationSyntax : XmlNodeSyntax
         return SetAttribute("version", version);
     }
 
+    /// <summary>Returns this declaration stating a different encoding, or none.</summary>
     public XmlDeclarationSyntax WithEncoding(string? encoding) => SetAttribute("encoding", encoding);
 
+    /// <summary>Returns this declaration stating a different value for standalone, or none.</summary>
     public XmlDeclarationSyntax WithStandalone(string? standalone) => SetAttribute("standalone", standalone);
 
     /// <summary>
     /// Sets, adds, or removes one pseudo-attribute, leaving the rest of the declaration exactly as it was written.
     /// </summary>
     /// <remarks>
-    /// An attribute that is already there keeps its position and its spacing; a new one is added at the end, in front
-    /// of whatever whitespace stands before the <c>?&gt;</c>.
+    /// An attribute that is already there keeps its position and its spacing. A new one goes where the declaration needs
+    /// it: the version first, the encoding right after the version, and standalone at the end, in front of whatever
+    /// whitespace stands before the <c>?&gt;</c>.
     /// </remarks>
     private XmlDeclarationSyntax SetAttribute(string name, string? value)
     {
@@ -77,7 +81,14 @@ public sealed class XmlDeclarationSyntax : XmlNodeSyntax
         if (value is null)
             return this;
 
-        return WithAttributes(Attributes.Add(SyntaxFactory.XmlAttribute(name, value).WithLeadingTrivia(SyntaxFactory.Space)));
+        var index = name switch
+        {
+            "version" => 0,
+            "encoding" => VersionAttribute is { } version ? Attributes.IndexOf(version) + 1 : 0,
+            _ => Attributes.Count,
+        };
+
+        return WithAttributes(Attributes.Insert(index, SyntaxFactory.XmlAttribute(name, value).WithLeadingTrivia(SyntaxFactory.Space)));
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

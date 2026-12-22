@@ -21,14 +21,18 @@ public sealed class XmlProcessingInstructionSyntax : XmlNodeSyntax
     /// <summary>Gets what follows the target and the whitespace after it, or <see langword="null"/> when the instruction carries nothing.</summary>
     public string? Data => DataToken.IsMissing ? null : DataToken.Text;
 
+    /// <summary>Returns this instruction naming a different target.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="target"/> is not a name, contains a colon, or is the reserved <c>xml</c>.</exception>
     public XmlProcessingInstructionSyntax WithTarget(string target)
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        return string.Equals(target, Target, StringComparison.Ordinal) ? this : WithNameToken(SyntaxFactory.Identifier(target).WithTriviaFrom(NameToken));
+        return string.Equals(target, Target, StringComparison.Ordinal) ? this : WithNameToken(SyntaxFactory.ProcessingInstructionTarget(target).WithTriviaFrom(NameToken));
     }
 
+    /// <summary>Returns this instruction carrying different data, or none.</summary>
+    /// <exception cref="ArgumentException"><paramref name="data"/> contains <c>?&gt;</c>, which ends an instruction, or a character XML does not allow.</exception>
     public XmlProcessingInstructionSyntax WithData(string? data)
     {
         if (string.Equals(data, Data, StringComparison.Ordinal))

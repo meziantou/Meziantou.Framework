@@ -28,6 +28,7 @@ public sealed class XmlAttributeSyntax : XmlSyntaxNode
 
     /// <summary>Returns this attribute renamed.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not a valid XML name.</exception>
     public XmlAttributeSyntax WithName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -36,15 +37,38 @@ public sealed class XmlAttributeSyntax : XmlSyntaxNode
     }
 
     /// <summary>Returns this attribute carrying a different value, escaped for the quote character it is written with.</summary>
+    /// <remarks>The equals sign and the quotes a malformed document left out are written, so that the value is read back.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a character XML does not allow.</exception>
     public XmlAttributeSyntax WithValue(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        if (string.Equals(value, Value, StringComparison.Ordinal))
+        var equalsToken = EqualsToken;
+        var startQuoteToken = StartQuoteToken;
+        var endQuoteToken = EndQuoteToken;
+        if (!equalsToken.IsMissing && !startQuoteToken.IsMissing && !endQuoteToken.IsMissing && string.Equals(value, Value, StringComparison.Ordinal))
             return this;
 
-        return WithValueToken(SyntaxFactory.AttributeValue(value, StartQuoteToken.Text.Length == 1 ? StartQuoteToken.Text[0] : '"').WithTriviaFrom(ValueToken));
+        if (equalsToken.IsMissing)
+        {
+            equalsToken = SyntaxFactory.Token(SyntaxKind.EqualsToken).WithTriviaFrom(equalsToken);
+        }
+
+        if (startQuoteToken.IsMissing)
+        {
+            startQuoteToken = SyntaxFactory.Token(SyntaxKind.DoubleQuoteToken).WithTriviaFrom(startQuoteToken);
+        }
+
+        var quoteKind = startQuoteToken.Kind();
+        if (endQuoteToken.IsMissing || endQuoteToken.Kind() != quoteKind)
+        {
+            endQuoteToken = SyntaxFactory.Token(quoteKind).WithTriviaFrom(endQuoteToken);
+        }
+
+        var valueToken = SyntaxFactory.AttributeValue(value, quoteKind == SyntaxKind.SingleQuoteToken ? '\'' : '"').WithTriviaFrom(ValueToken);
+
+        return Update(NameToken, equalsToken, startQuoteToken, valueToken, endQuoteToken);
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

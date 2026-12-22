@@ -2189,6 +2189,60 @@ public sealed class JsEngineTests
             """).AsString());
     }
 
+    // OrdinaryHasInstance and InstanceofOperator call each other for each bound function: a loop, as a script can create a
+    // chain of any length
+    [Theory]
+    [InlineData("null")]
+    [InlineData("Function.prototype")]
+    public void InstanceOf_LongChainOfBoundFunctions(string prototype)
+    {
+        RunOnThread(256 * 1024, () =>
+        {
+            using var engine = new JsEngine();
+            Assert.Equal("true,false,true,false", engine.CreateRealm().Execute($$"""
+                const bind = Function.prototype.bind;
+                const target = Object.setPrototypeOf(function () { }, {{prototype}});
+                let f = target;
+                for (let i = 0; i < 50_000; i++) f = bind.call(f);
+                const hasInstance = Function.prototype[Symbol.hasInstance];
+                [new target() instanceof f, {} instanceof f, hasInstance.call(f, new target()), hasInstance.call(f, {})].join();
+                """).AsString());
+        });
+    }
+
+    [Fact]
+    public void InstanceOf_BoundFunction_UsesTheHasInstanceMethodOfEachTarget()
+    {
+        using var engine = new JsEngine();
+        Assert.Equal("true,true,false,TypeError", engine.CreateRealm().Execute("""
+            class Even { static [Symbol.hasInstance](n) { return n % 2 === 0; } }
+            const bound = Even.bind().bind();
+            const own = Object.defineProperty((function () { }).bind(), Symbol.hasInstance, { value: () => 1 });
+            const results = [2 instanceof bound, 0 instanceof own.bind(), 3 instanceof bound];
+            try { ({}) instanceof (() => { }).bind(); } catch (e) { results.push(e.name); }
+            results.join();
+            """).AsString());
+    }
+
+    private static void RunOnThread(int maxStackSize, Action action)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+            }
+        }, maxStackSize);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+    }
+
     // [[Get]], [[Set]] and [[HasProperty]] walk a long chain of ordinary prototypes in a loop, without using the .NET stack
     [Theory]
     [InlineData("o[0] = 1; o[0] + ':' + Object.keys(o)", "1:0")]

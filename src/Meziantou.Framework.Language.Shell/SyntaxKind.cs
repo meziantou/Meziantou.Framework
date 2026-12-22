@@ -248,4 +248,28 @@ public enum SyntaxKind
 
     /// <summary>The cmd operator <c>&gt;&gt;&amp;</c>, which redirects to another handle like <c>&gt;&amp;</c>.</summary>
     GreaterThanGreaterThanAmpersandToken,
+
+    /// <summary>A PowerShell attribute in front of an expression, as in <c>[ValidateRange(1, 5)]$x</c>.</summary>
+    PowerShellAttributedExpression,
+
+    /// <summary>The <c>: base(...)</c> part of a PowerShell constructor.</summary>
+    PowerShellBaseConstructorCall,
+
+    /// <summary>A value of a PowerShell <c>enum</c>.</summary>
+    PowerShellEnumMember,
+
+    /// <summary>The <c>static</c> or <c>hidden</c> keyword of a PowerShell class member.</summary>
+    PowerShellMemberModifier,
+
+    /// <summary>A method or a constructor of a PowerShell class.</summary>
+    PowerShellMethodDefinition,
+
+    /// <summary>The <c>parallel</c> block of a Windows PowerShell workflow.</summary>
+    PowerShellParallelBlock,
+
+    /// <summary>A property of a PowerShell class.</summary>
+    PowerShellPropertyDefinition,
+
+    /// <summary>The <c>sequence</c> block of a Windows PowerShell workflow.</summary>
+    PowerShellSequenceBlock,
 }

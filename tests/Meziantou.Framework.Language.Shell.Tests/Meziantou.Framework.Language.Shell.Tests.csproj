@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="PowerShellReferenceCorpus.txt" LogicalName="PowerShellReferenceCorpus.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.Language.Shell/Meziantou.Framework.Language.Shell.csproj" />
   </ItemGroup>
 

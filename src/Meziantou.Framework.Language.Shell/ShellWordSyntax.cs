@@ -55,6 +55,24 @@ public sealed partial class ShellWordSyntax
         }
     }
 
+    /// <summary>
+    /// Returns <see langword="true"/> for a PowerShell argument that is an array, as in <c>cmd a,b</c>. Its
+    /// <see cref="Value"/> is the text <c>a,b</c>, as for the string <c>'a,b'</c>.
+    /// </summary>
+    public bool IsArray
+    {
+        get
+        {
+            foreach (var part in Parts)
+            {
+                if (part is ShellLiteralWordPartSyntax { TextToken: var token } && token.Kind() == SyntaxKind.CommaToken)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     private static string? GetExpandableStringValue(PowerShellExpandableStringSyntax expandable)
     {
         var builder = new StringBuilder();

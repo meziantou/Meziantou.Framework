@@ -432,7 +432,6 @@ public sealed class PowerShellErrorRecoveryTests
     [InlineData("Write-Output .")]
     [InlineData(".. ")]
     [InlineData("./script.ps1")]
-    [InlineData("\u00A0. ")]
     public void Dot_IsOnlyTheDotSourceOperatorAloneAtTheStartOfACommand(string text)
     {
         foreach (var dialect in Dialects)

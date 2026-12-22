@@ -64,5 +64,28 @@ public sealed partial class ShellCommandSyntax
     }
 
     /// <summary>The command name with quotes and escapes resolved, or <see langword="null"/> when it needs runtime expansion.</summary>
+    /// <remarks>
+    /// The PowerShell call operator is a word of the command: the name of <c>&amp; "iex" x</c> is <c>&amp;</c>. Use
+    /// <see cref="InvokedNameValue"/> to find out which command runs.
+    /// </remarks>
     public string? NameValue => Name?.Value;
+
+    /// <summary>
+    /// The PowerShell operator that runs the command, <c>&amp;</c> or <c>.</c>, or an absent token when the command has none.
+    /// </summary>
+    public SyntaxToken InvocationOperator
+        => Name?.Parts is [ShellLiteralWordPartSyntax { TextToken: var token }] && token.Kind() is SyntaxKind.AmpersandToken or SyntaxKind.DotToken ? token : default;
+
+    /// <summary>
+    /// The word that names what the command runs: the one after <see cref="InvocationOperator"/> when there is an operator,
+    /// and <see cref="Name"/> otherwise.
+    /// </summary>
+    public ShellWordSyntax? InvokedName
+        => InvocationOperator.IsPresent() ? Elements.OfType<ShellWordSyntax>().Skip(1).FirstOrDefault() : Name;
+
+    /// <summary>
+    /// The value of <see cref="InvokedName"/>, or <see langword="null"/> when it needs runtime expansion: <c>iex</c> for
+    /// <c>iex x</c>, <c>&amp; 'iex' x</c>, and <c>. iex x</c>.
+    /// </summary>
+    public string? InvokedNameValue => InvokedName?.Value;
 }

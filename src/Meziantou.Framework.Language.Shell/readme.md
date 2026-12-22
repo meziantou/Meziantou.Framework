@@ -20,7 +20,7 @@ annotations.
 | `Bash` | POSIX | `[[ ]]`, `(( ))`, `<<<`, arrays, `function`, `<(…)`, `coproc`, `select`, arithmetic `**` |
 | `Zsh` | POSIX | the bash set plus `foreach`/`end`, `repeat`, `always`, anonymous functions, `=(…)`, glob qualifiers, and brace groups that close without a separator |
 | `PowerShell` | PowerShell | Windows PowerShell 5.1 |
-| `PowerShellCore` | PowerShell | pwsh 7+: `&&`/`\|\|`, ternary `? :`, `??`/`??=`, `clean` blocks |
+| `PowerShellCore` | PowerShell | pwsh 7+: `&&`/`\|\|`, ternary `? :`, `??`/`??=`, `clean` blocks, `` `e `` and `` `u{…} `` escapes; no `workflow` |
 | `Cmd` | Cmd | cmd.exe batch |
 
 Dialects within a family share a parser; `ShellDialect.Features` records what each one supports. POSIX defines `$((1+2))`, so every dialect in the family parses it as an arithmetic expansion, while the `((1+2))` arithmetic command is bash and zsh only and stays plain text in sh.
@@ -74,6 +74,7 @@ dialect; the message says what was found.
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
 | `SHELL0020`–`SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
+| `SHELL0028`–`SHELL0030` | PowerShell: rejected or repeated redirections; repeated hash keys, `default` clauses, named blocks and `param` blocks; invalid `` `u{…} `` escapes and unbalanced parentheses in the `$( )` of a string |
 | `SHELL0040`, `SHELL0041` | cmd: an incomplete `if` condition, a missing comparison operator |
 | `SHELL0100`, `SHELL0101` | Nesting past `MaxRecursionDepth`; content after the statement `ParseCommand` read |
 
@@ -87,6 +88,8 @@ Assert.Equal("git", command.NameValue);
 Assert.Equal("wip", command.Arguments[2].Value);
 ```
 <!-- endref -->
+
+In PowerShell, `NameValue` is `&` or `.` for a command that starts with this operator; `InvokedNameValue` is the name of the command that runs, with or without an operator.
 
 `ParseCommand` is the entry point for a single command; there is no separate expression entry point, because what a
 shell expression *is* differs per dialect. Expressions are reached through the nodes that contain them:

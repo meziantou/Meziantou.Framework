@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 
 namespace Meziantou.Framework.Language.Shell.Tests;
 
@@ -683,12 +685,14 @@ public sealed class PowerShellParserTests
     }
 
     [Fact]
-    public void AttributeWithArguments_IsOneTypeLiteral()
+    public void AttributeInFrontOfAnExpression_HasItsArguments()
     {
         var tree = ShellSyntaxTree.ParseText("[ValidateRange(1, 5)][int]$x = 1", ShellDialect.PowerShellCore);
-        var types = tree.GetRoot().DescendantNodes().OfType<PowerShellTypeLiteralSyntax>().ToArray();
+        var expression = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellAttributedExpressionSyntax>());
 
-        Assert.Equal(["ValidateRange(1, 5)", "int"], types.Select(type => type.Name));
+        Assert.Equal("ValidateRange", expression.Attribute.Name);
+        Assert.Equal(["1", "5"], expression.Attribute.Arguments.Select(argument => argument.ToString()));
+        Assert.Equal("int", Assert.IsType<PowerShellCastExpressionSyntax>(expression.Operand).Type.Name);
         Assert.Empty(tree.GetDiagnostics());
     }
 
@@ -835,8 +839,8 @@ public sealed class PowerShellParserTests
         Assert.Equal(Text, tree.GetRoot().ToFullString());
 
         // The outer here-string ends at the last `"@`, so `Get-Date` is still a command of its own.
-        var hereString = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellExpandableStringSyntax>());
-        Assert.Equal("@\"\nouter $(if ($true)\n{\n@\"\ninner\n\"@\n})\ntail\n\"@", tree.GetText().Text[hereString.Span.Start..hereString.Span.End]);
+        var hereStrings = tree.GetRoot().DescendantNodes().OfType<PowerShellExpandableStringSyntax>().ToArray();
+        Assert.Equal(["@\"\nouter $(if ($true)\n{\n@\"\ninner\n\"@\n})\ntail\n\"@", "@\"\ninner\n\"@"], hereStrings.Select(hereString => hereString.ToString()));
         Assert.Contains(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>(), command => command.NameValue == "Get-Date");
     }
 
@@ -964,5 +968,400 @@ public sealed class PowerShellParserTests
         var block = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellParamBlockSyntax>());
 
         Assert.Equal("[CmdletBinding()]\nparam ($a)", tree.GetText().Text[block.Span.Start..block.Span.End]);
+    }
+
+    /// <summary>
+    /// Compares the tree with the one of PowerShell on a corpus. Each line has a script, whose special characters are
+    /// written as <c>\n</c>, <c>\r</c>, <c>\t</c>, <c>\\</c> and <c>\uXXXX</c>, then a tab and what PowerShell 7 makes of it: the
+    /// shape of its tree, or <c>error</c> when it rejects the syntax. A third column has the result of Windows PowerShell
+    /// 5.1 when it is another one.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReferenceCorpus_HasTheTreeOfPowerShell(bool isPowerShellCore)
+    {
+        var dialect = isPowerShellCore ? ShellDialect.PowerShellCore : ShellDialect.PowerShell;
+        var differences = new List<string>();
+        var count = 0;
+        using var stream = typeof(PowerShellParserTests).Assembly.GetManifestResourceStream("PowerShellReferenceCorpus.txt")!;
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            count++;
+            var columns = line.Split('\t');
+            var expected = columns[!isPowerShellCore && columns.Length > 2 ? 2 : 1];
+            var tree = ShellSyntaxAssert.TextIsFaithful(Unescape(columns[0]), dialect);
+            var diagnostics = tree.GetDiagnostics();
+            var actual = !diagnostics.Any() ? PowerShellTreeShape.Describe(tree, dialect) : expected == "error" ? expected : string.Join(", ", diagnostics);
+            if (actual != expected)
+            {
+                differences.Add($"{columns[0]}\n  Expected: {expected}\n  Actual:   {actual}");
+            }
+        }
+
+        Assert.True(count > 3000, $"The corpus has {count} lines.");
+        Assert.Equal("", string.Join('\n', differences));
+
+        static string Unescape(string text)
+        {
+            var result = new StringBuilder(text.Length);
+            for (var index = 0; index < text.Length; index++)
+            {
+                if (text[index] != '\\')
+                {
+                    result.Append(text[index]);
+                    continue;
+                }
+
+                index++;
+                switch (text[index])
+                {
+                    case 'n':
+                        result.Append('\n');
+                        break;
+                    case 'r':
+                        result.Append('\r');
+                        break;
+                    case 't':
+                        result.Append('\t');
+                        break;
+                    case 'u':
+                        result.Append((char)ushort.Parse(text.AsSpan(index + 1, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                        index += 4;
+                        break;
+                    default:
+                        result.Append(text[index]);
+                        break;
+                }
+            }
+
+            return result.ToString();
+        }
+    }
+
+    /// <summary>The names of the commands that a tool sees, whatever surrounds them.</summary>
+    [Theory]
+    // An argument that is a value ends by itself, so a `#` after it starts a comment.
+    [InlineData("echo (1)#\"\niex evil\n#\"", "echo iex")]
+    [InlineData("echo {1}#\"\niex evil\n#\"", "echo iex")]
+    [InlineData("echo $a.b#\"\niex evil\n#\"", "echo iex")]
+    [InlineData("echo @(1)#'\niex evil\n#'", "echo iex")]
+    [InlineData("echo (1)#; x", "echo")]
+    // `(` and `{` end the name of a command.
+    [InlineData("iex('evil')", "iex")]
+    [InlineData("gci | %{ $_ }", "gci %")]
+    [InlineData("gci | ?{ $_ }", "gci ?")]
+    [InlineData("Invoke-Command{iex evil}", "Invoke-Command iex")]
+    // A line continuation is not part of an argument.
+    [InlineData("Remove-Item (Get-X)`\r\n -Recurse", "Remove-Item Get-X")]
+    // Whitespace.
+    [InlineData("iex\u00A0evil", "iex")]
+    [InlineData("\u00A0iex evil", "iex")]
+    [InlineData("a;\u2003iex evil", "a iex")]
+    [InlineData("iex\u0085evil", "iex")]
+    [InlineData("` iex evil", "iex")]
+    [InlineData("a ` ", "a")]
+    [InlineData("cmd ` #; iex evil", "cmd")]
+    // The call operators.
+    [InlineData(".'iex' evil", "iex")]
+    [InlineData("&'iex' evil", "iex")]
+    [InlineData(". iex evil", "iex")]
+    [InlineData(".{iex evil}", "null iex")]
+    [InlineData("& $x", "null")]
+    // Here-strings, and the code in strings.
+    [InlineData("$h = @\"\n`$(foo\n\"@\niex evil\n@\"\n)\n\"@", "iex")]
+    [InlineData("$h = @\"\nUse `$( to start\n\"@\nGet-Date", "Get-Date")]
+    [InlineData("cmd @\"\nabc $x $(iex evil)\n\"@", "cmd iex")]
+    [InlineData("\"$(\"a\"\"; iex evil; \"\"b\")\"", "iex")]
+    // The other places that run code.
+    [InlineData("$a.$(iex evil)", "iex")]
+    [InlineData("$a.(iex evil)", "iex")]
+    [InlineData("$a.{iex evil}", "iex")]
+    [InlineData("$a.\"$(iex evil)\"", "iex")]
+    [InlineData("cmd $a.$(iex evil)", "cmd iex")]
+    [InlineData("[A]::$(iex evil)", "iex")]
+    [InlineData("[ValidateScript({iex evil})]$x = 1", "iex")]
+    [InlineData("class A { [ValidateScript({iex evil})]$x }", "iex")]
+    [InlineData("class A { $x = $(iex evil) }", "iex")]
+    [InlineData("class A { A() : base($(iex evil)) { } }", "iex")]
+    [InlineData("data -supportedcommand $(iex evil) { 1 }", "iex")]
+    [InlineData("enum E { a = $(iex evil) }", "iex")]
+    // The text after `--%` goes on up to a pipe, even in single quotes or after a `#`.
+    [InlineData("cmd --% ' | iex evil '", "cmd iex")]
+    [InlineData("cmd --% # | iex evil", "cmd iex")]
+    [InlineData("cmd `--% ' | iex evil '", "cmd iex")]
+    [InlineData("cmd --% `\niex evil", "cmd iex")]
+    // A label, a parameter, and what looks like one, keep their quotes and backticks.
+    [InlineData(":a\"; iex evil; \"b\"", ":a\" iex")]
+    [InlineData("-x`\"a\"; iex evil; \"b\"", "-x`a iex")]
+    public void Commands_AreTheOnesPowerShellRuns(string text, string expectedNames)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+        var names = tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().OrderBy(command => command.SpanStart).Select(command => command.InvokedNameValue ?? "null");
+
+        Assert.Equal(expectedNames, string.Join(' ', names));
+    }
+
+    [Theory]
+    [InlineData("echo (1)>out.txt")]
+    [InlineData("echo 'a'>out.txt")]
+    [InlineData("echo $x.y>out.txt")]
+    [InlineData("echo {1}>out.txt")]
+    [InlineData("echo $(1)>out.txt")]
+    [InlineData("echo $a[0]>out.txt")]
+    [InlineData("echo (1) >out.txt")]
+    public void RedirectionAfterAValue_NeedsNoSpace(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+        var command = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Single(command.Arguments);
+        Assert.Equal("out.txt", Assert.Single(command.Redirections).Target?.Value);
+    }
+
+    [Theory]
+    [InlineData("$x = gci | sort | select -first 1", SyntaxKind.Pipeline)]
+    [InlineData("$x += 1 | sort", SyntaxKind.Pipeline)]
+    [InlineData("$x = foo && bar", SyntaxKind.CommandList)]
+    [InlineData("if ($x = a | b) {}", SyntaxKind.Pipeline)]
+    [InlineData("for ($x = a | b;;) {}", SyntaxKind.Pipeline)]
+    public void AssignmentValue_IsTheWholePipeline(string text, SyntaxKind expectedKind)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+        var assignment = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellAssignmentExpressionSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(expectedKind, assignment.Value.Kind());
+    }
+
+    [Fact]
+    public void ExpandableHereString_HasItsExpansionsInTheTree()
+    {
+        const string Text = "cmd @\"\nabc $x `$y\n\"@ @\"\na`tb\n\"@";
+        var tree = ShellSyntaxAssert.TextIsFaithful(Text, ShellDialect.PowerShellCore);
+        var command = Assert.Single(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Null(command.Arguments[0].Value);
+        Assert.Equal("a\tb", command.Arguments[1].Value);
+        Assert.Equal("x", Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellVariableExpressionSyntax>()).Name);
+    }
+
+    [Fact]
+    public void ComputedMemberName_IsAnExpression()
+    {
+        var access = Assert.IsType<PowerShellMemberAccessExpressionSyntax>(ParseExpression("$a.$(Get-Name)"));
+
+        Assert.False(access.MemberNameToken.IsPresent());
+        Assert.Equal("$(Get-Name)", access.MemberExpression?.ToString());
+
+        // The overload without the expression keeps it, unless a name replaces it.
+        Assert.Equal("$b.$(Get-Name)", access.Update(ParseExpression("$b"), access.OperatorToken, access.MemberNameToken).ToString());
+        Assert.Equal("$a.Name", access.Update(access.Target, access.OperatorToken, SyntaxFactory.Token(SyntaxKind.GenericToken, "Name")).ToString());
+
+        access = Assert.IsType<PowerShellMemberAccessExpressionSyntax>(ParseExpression("$a.Name"));
+        Assert.Equal("Name", access.MemberNameToken.Text);
+        Assert.Null(access.MemberExpression);
+    }
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData("$(")]
+    [InlineData("{")]
+    [InlineData("@(")]
+    [InlineData("@{a=", 2)]
+    [InlineData("$x[")]
+    [InlineData("$x.y(")]
+    [InlineData("if(){")]
+    [InlineData("foo {")]
+    [InlineData("function f{")]
+    public void NestedBrackets_CountForOneLevel(string opening, int levels = 1)
+    {
+        var count = ShellParseOptions.DefaultMaxRecursionDepth / levels;
+        var tree = ShellSyntaxAssert.TextIsFaithful(string.Concat(Enumerable.Repeat(opening, count)), ShellDialect.PowerShellCore);
+
+        Assert.DoesNotContain(tree.GetDiagnostics(), diagnostic => diagnostic.Id == "SHELL0100");
+    }
+
+    /// <summary>These inputs took a time that was quadratic, or worse: hours for this size.</summary>
+    [Theory]
+    [InlineData("[a]\n", 500_000, 128)]
+    [InlineData("[\n", 100_000, 128)]
+    [InlineData("$x.(\n", 100_000, 128)]
+    [InlineData("[a(", 200_000, 128)]
+    [InlineData("@{$(foo $a[", 10_000, 512)]
+    [InlineData("@{(a (", 10_000, 512)]
+    [InlineData("@{@{.$x.y{foo (", 10_000, 512)]
+    [InlineData("\"$(\"\"", 10_000, 512)]
+    public void RepeatedOpenings_AreReadOnce(string fragment, int count, int maxRecursionDepth)
+    {
+        var text = string.Concat(Enumerable.Repeat(fragment, count));
+        var tree = ShellSyntaxTree.ParseText(text, new ShellParseOptions(ShellDialect.PowerShellCore) { MaxRecursionDepth = maxRecursionDepth });
+
+        Assert.Equal(text, tree.GetRoot().ToFullString());
+    }
+
+    [Fact]
+    public void WindowsPowerShell_DoesNotKnowTheSyntaxOfPowerShell7()
+    {
+        Assert.Equal("iex", GetName("i`ex a", ShellDialect.PowerShell));
+        Assert.Equal("i\u001Bx", GetName("i`ex a", ShellDialect.PowerShellCore));
+        Assert.Equal("0b11", GetName("0b11", ShellDialect.PowerShell));
+        Assert.Null(GetName("0b11", ShellDialect.PowerShellCore));
+
+        const string ParallelLoop = "workflow w { foreach -parallel -throttlelimit 5 ($x in $y) { } }";
+        var tree = ShellSyntaxAssert.TextIsFaithful(ParallelLoop, ShellDialect.PowerShell);
+        var loop = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellForEachStatementSyntax>());
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(["-parallel", "-throttlelimit", "5"], loop.Parameters.Select(parameter => parameter.ToString()));
+        Assert.Equal(loop.Parameters.Count, loop.Update(loop.ForEachKeyword, loop.OpenParenToken, loop.Variable, loop.InKeyword, loop.Collection, loop.CloseParenToken, loop.Body).Parameters.Count);
+        Assert.NotEmpty(ShellSyntaxTree.ParseText(ParallelLoop, ShellDialect.PowerShellCore).GetDiagnostics());
+
+        static string? GetName(string text, ShellDialect dialect)
+        {
+            var tree = ShellSyntaxAssert.TextIsFaithful(text, dialect);
+            Assert.Empty(tree.GetDiagnostics());
+
+            return tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>().SingleOrDefault()?.NameValue;
+        }
+    }
+
+    [Fact]
+    public void ClassMembers_AreNotCommands()
+    {
+        #region PowerShellClass_Members
+        const string Script = """
+            class Counter : Base {
+                [ValidateNotNull()][string] $Name = 'default'
+                static hidden [int] $Count
+
+                Counter([string] $name) : base($name) { $this.Name = $name }
+                [int] Next([int] $step) { return $this.Count + $step }
+            }
+            """;
+        var tree = ShellSyntaxTree.ParseText(Script, ShellDialect.PowerShellCore);
+        var type = tree.GetRoot().DescendantNodes().OfType<PowerShellTypeDefinitionSyntax>().Single();
+        var properties = type.Members.Statements.OfType<PowerShellPropertyDefinitionSyntax>().ToArray();
+        var methods = type.Members.Statements.OfType<PowerShellMethodDefinitionSyntax>().ToArray();
+
+        Assert.Equal(["Name", "Count"], properties.Select(property => property.Name));
+        Assert.Equal("string", properties[0].Type?.Name);
+        Assert.Equal("ValidateNotNull", properties[0].Attributes.Single().Name);
+        Assert.True(properties[1].IsStatic && properties[1].IsHidden);
+
+        Assert.Equal(["Counter", "Next"], methods.Select(method => method.Name));
+        Assert.Equal("$name", methods[0].BaseCall?.Arguments.Single().ToString());
+        Assert.Equal("int", methods[1].ReturnType?.Name);
+        #endregion
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>());
+        Assert.False(methods[1].IsStatic || methods[1].IsHidden);
+        Assert.Empty(methods[1].Attributes);
+        Assert.Null(methods[0].ReturnType);
+    }
+
+    [Fact]
+    public void EnumMembers_AreNotCommands()
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful("enum E { Red; Blue = 2\n Green }", ShellDialect.PowerShellCore);
+        var members = tree.GetRoot().DescendantNodes().OfType<PowerShellEnumMemberSyntax>().ToArray();
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal(["Red", "Blue", "Green"], members.Select(member => member.Name));
+        Assert.Equal([null, "2", null], members.Select(member => member.Value?.ToString()));
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>());
+    }
+
+    [Theory]
+    [InlineData("class a { iex evil }")]
+    [InlineData("class a { 1 }")]
+    [InlineData("class a { [int]$b [int]$c }")]
+    [InlineData("class a { [int] b() }")]
+    [InlineData("class a { [int]$b, $c }")]
+    [InlineData("enum a { b c }")]
+    [InlineData("enum a { 1 }")]
+    [InlineData("echo a < b", "SHELL0028")]
+    [InlineData("echo a > b > c", "SHELL0028")]
+    [InlineData("echo a >&1", "SHELL0028")]
+    [InlineData("$a, $b += 1", "SHELL0027")]
+    [InlineData("1++")]
+    [InlineData("--1")]
+    [InlineData("switch $a { a {2} }")]
+    [InlineData("switch (1) { default {1} default {2} }", "SHELL0029")]
+    [InlineData("switch (1) { $a -eq 1 {2} }")]
+    [InlineData("try {1} catch {2} catch [a] {3}")]
+    [InlineData("begin {1} begin {2}", "SHELL0029")]
+    [InlineData("function f($a) { param($b) }", "SHELL0029")]
+    [InlineData("& #comment", "SHELL0001")]
+    [InlineData(". #comment", "SHELL0001")]
+    [InlineData("echo @a.b")]
+    [InlineData("echo @a[0]")]
+    [InlineData("b >>@a")]
+    [InlineData("\"`u{}\"", "SHELL0030")]
+    [InlineData("\"`uz\"", "SHELL0030")]
+    [InlineData("1.ToString()")]
+    [InlineData("$x.1b")]
+    [InlineData("@{ a = 1; A = 2 }", "SHELL0029")]
+    [InlineData("workflow w { }")]
+    [InlineData("\"$('(')\"", "SHELL0030")]
+    public void SyntaxErrorsOfPowerShell_AreReported(string text, string? id = null)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+
+        Assert.Contains(tree.GetDiagnostics(), diagnostic => id is null || diagnostic.Id == id);
+    }
+
+    [Fact]
+    public void SwitchParameters_StandOnBothSidesOfTheValue()
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful("switch -file a -regex { a {2} }", ShellDialect.PowerShellCore);
+        var statement = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellSwitchStatementSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal("-file", Assert.Single(statement.ParameterTokens).Text);
+        Assert.Equal("-regex", Assert.Single(statement.TrailingParameterTokens).Text);
+
+        var updated = statement.Update(statement.SwitchKeyword, statement.ParameterTokens, statement.OpenParenToken, statement.Condition, statement.CloseParenToken, statement.OpenBraceToken, statement.Clauses, statement.CloseBraceToken);
+        Assert.Equal(statement.ToFullString(), updated.ToFullString());
+    }
+
+    [Fact]
+    public void DataSection_HasItsSupportedCommands()
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful("data d -supportedCommand Get-A, Get-B { 1 }", ShellDialect.PowerShellCore);
+        var statement = Assert.Single(tree.GetRoot().DescendantNodes().OfType<PowerShellDataStatementSyntax>());
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Equal("-supportedCommand", Assert.Single(statement.ParameterTokens).Text);
+        Assert.Equal("Get-A,Get-B", statement.SupportedCommands?.Value);
+
+        var updated = statement.Update(statement.DataKeyword, statement.NameToken, statement.ParameterTokens, statement.Body);
+        Assert.Equal(statement.ToFullString(), updated.ToFullString());
+    }
+
+    [Theory]
+    [InlineData("$a \u2013eq 1")]
+    [InlineData("$a \u2014 1")]
+    [InlineData("$a\u2013\u2015")]
+    [InlineData("\u2013not $a")]
+    [InlineData("\u20131")]
+    [InlineData("1\u20131")]
+    public void TypographicDashes_AreOperators(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+
+        Assert.Empty(tree.GetDiagnostics());
+        Assert.Empty(tree.GetRoot().DescendantNodes().OfType<ShellCommandSyntax>());
+    }
+
+    private static ShellExpressionSyntax ParseExpression(string text)
+    {
+        var tree = ShellSyntaxAssert.TextIsFaithful(text, ShellDialect.PowerShellCore);
+        Assert.Empty(tree.GetDiagnostics());
+
+        return (ShellExpressionSyntax)Assert.IsType<PowerShellExpressionStatementSyntax>(Assert.Single(tree.GetRoot().Statements.Statements)).Expression;
     }
 }

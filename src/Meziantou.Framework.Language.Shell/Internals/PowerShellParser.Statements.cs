@@ -1,31 +1,49 @@
-using System.Runtime.InteropServices;
 using Meziantou.Framework.Language.InternalSyntax;
-using GreenFactory = Meziantou.Framework.Language.Shell.Syntax.InternalSyntax.SyntaxFactory;
+using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
 using Red = Meziantou.Framework.Language.Shell;
 
 namespace Meziantou.Framework.Language.Shell.Syntax.InternalSyntax;
 
-/// <summary>PowerShell control flow, declarations, and blocks.</summary>
+/// <summary>PowerShell control flow, functions, and blocks.</summary>
 internal sealed partial class PowerShellParser
 {
+    /// <summary>
+    /// The words that mean something in at least one place, by length. Looking a word up here rather than converting it to
+    /// lowercase avoids allocating a string for each command name.
+    /// </summary>
+    private static readonly string[][] Keywords =
+    [
+        [], [],
+        ["do", "if", "in"],
+        ["end", "for", "try", "var"],
+        ["base", "data", "else", "enum", "exit", "from", "trap"],
+        ["begin", "break", "catch", "class", "clean", "param", "throw", "until", "using", "while"],
+        ["define", "elseif", "filter", "hidden", "module", "return", "static", "switch"],
+        ["default", "finally", "foreach", "process"],
+        ["assembly", "continue", "function", "parallel", "sequence", "workflow"],
+        ["namespace"],
+        [], [],
+        ["dynamicparam"],
+    ];
+
     private PowerShellIfStatementSyntax ParseIfStatement()
     {
         var ifKeyword = ReadKeywordToken();
-        var (openParen, condition, closeParen) = ParseParenthesizedCondition();
-        var body = ParseScriptBlock();
+        var (openParen, condition, closeParen) = ParseCondition();
+        var body = ParseStatementBlock();
 
         var elseIfClauses = new List<PowerShellElseIfClauseSyntax>();
         while (PeekKeywordAfterTrivia() == "elseif")
         {
             var elseIfKeyword = ReadKeywordToken();
-            var (elseIfOpen, elseIfCondition, elseIfClose) = ParseParenthesizedCondition();
-            elseIfClauses.Add(new PowerShellElseIfClauseSyntax(elseIfKeyword, elseIfOpen, elseIfCondition, elseIfClose, ParseScriptBlock()));
+            var (elseIfOpen, elseIfCondition, elseIfClose) = ParseCondition();
+            elseIfClauses.Add(new PowerShellElseIfClauseSyntax(elseIfKeyword, elseIfOpen, elseIfCondition, elseIfClose, ParseStatementBlock()));
         }
 
         PowerShellElseClauseSyntax? elseClause = null;
         if (PeekKeywordAfterTrivia() == "else")
         {
-            elseClause = new PowerShellElseClauseSyntax(ReadKeywordToken(), ParseScriptBlock());
+            elseClause = new PowerShellElseClauseSyntax(ReadKeywordToken(), ParseStatementBlock());
         }
 
         return new PowerShellIfStatementSyntax(ifKeyword, openParen, condition, closeParen, body, ParserHelpers.List(elseIfClauses), elseClause);
@@ -34,17 +52,17 @@ internal sealed partial class PowerShellParser
     private PowerShellWhileStatementSyntax ParseWhileStatement()
     {
         var keyword = ReadKeywordToken();
-        var (openParen, condition, closeParen) = ParseParenthesizedCondition();
+        var (openParen, condition, closeParen) = ParseCondition();
 
-        return new PowerShellWhileStatementSyntax(keyword, openParen, condition, closeParen, ParseScriptBlock());
+        return new PowerShellWhileStatementSyntax(keyword, openParen, condition, closeParen, ParseStatementBlock());
     }
 
     private PowerShellDoStatementSyntax ParseDoStatement()
     {
         var doKeyword = ReadKeywordToken();
-        var body = ParseScriptBlock();
+        var body = ParseStatementBlock();
         var conditionKeyword = ExpectKeyword("while", "until");
-        var (openParen, condition, closeParen) = ParseParenthesizedCondition();
+        var (openParen, condition, closeParen) = ParseCondition();
 
         return new PowerShellDoStatementSyntax(doKeyword, body, conditionKeyword, openParen, condition, closeParen);
     }
@@ -52,258 +70,309 @@ internal sealed partial class PowerShellParser
     private PowerShellForStatementSyntax ParseForStatement()
     {
         var forKeyword = ReadKeywordToken();
-        AccumulateStatementTrivia();
-        if (_lexer.Current != '(')
-        {
-            var missingOpen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
+        var openParen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
+        if (openParen.IsMissing)
+            return new PowerShellForStatementSyntax(forKeyword, openParen, null, null, null, null, null, MissingToken(SyntaxKind.CloseParenToken), ParseStatementBlock());
 
-            return new PowerShellForStatementSyntax(forKeyword, missingOpen, null, default, null, default, null, MissingToken(SyntaxKind.CloseParenToken, _lexer.Position), ParseScriptBlock());
-        }
-
-        var openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
-
-        var initializer = ParseOptionalClauseExpression();
-        var firstSemicolon = TryReadCharacter(';', SyntaxKind.SemicolonToken);
-        var condition = ParseOptionalClauseExpression();
-        var secondSemicolon = TryReadCharacter(';', SyntaxKind.SemicolonToken);
-        var iterator = ParseOptionalClauseExpression();
+        var context = EnterBrackets();
+        var initializer = ParseForClause();
+        var firstSemicolon = ParseForClauseSeparator(initializer);
+        var condition = ParseForClause();
+        var secondSemicolon = ParseForClauseSeparator(condition);
+        var iterator = ParseForClause();
+        LeaveBrackets(context);
         var closeParen = ExpectCharacter(')', SyntaxKind.CloseParenToken);
 
-        return new PowerShellForStatementSyntax(forKeyword, openParen, initializer, firstSemicolon, condition, secondSemicolon, iterator, closeParen, ParseScriptBlock());
-    }
-
-    /// <summary>Reads one clause of a <c>for</c> header, which may be empty.</summary>
-    private ShellSyntaxNode? ParseOptionalClauseExpression()
-    {
-        AccumulateStatementTrivia();
-        if (_lexer.IsAtEnd || _lexer.Current is ';' or ')')
-            return null;
-
-        return ParseClause();
+        return new PowerShellForStatementSyntax(forKeyword, openParen, initializer, firstSemicolon.Green, condition, secondSemicolon.Green, iterator, closeParen, ParseStatementBlock());
     }
 
     /// <summary>
-    /// Reads one loop clause. A clause is usually an expression, but PowerShell also accepts a pipeline there, as in
-    /// <c>for ($i = 0; Test-Path $p; $i++)</c> or <c>foreach ($x in Get-ChildItem -Directory)</c>.
+    /// Reads one clause of a <c>for</c> header, which may be empty. A clause is usually an expression, but it can be any
+    /// pipeline, as in <c>for ($i = 0; Test-Path $p; $i++)</c>.
     /// </summary>
-    private ShellSyntaxNode ParseClause() => ParseClause(ParseExpression);
-
-    private ShellSyntaxNode ParseClause(Func<ShellExpressionSyntax> parseExpression)
+    private ShellSyntaxNode? ParseForClause()
     {
-        if (!IsExpressionStart())
-            return ParseAndOrList();
+        AccumulateStatementTrivia();
 
-        var expression = parseExpression();
+        return _lexer.IsAtEnd || _lexer.Current is ';' or ')' ? null : ParsePipelineValue();
+    }
+
+    /// <summary>Reads what ends a clause of a <c>for</c> header: a <c>;</c> on the same line, or a line break.</summary>
+    private ScannedToken ParseForClauseSeparator(ShellSyntaxNode? clause)
+    {
         AccumulateInlineTrivia();
+        if (_lexer.Current == ';')
+            return ReadOperatorToken(SyntaxKind.SemicolonToken, length: 1);
 
-        if (_lexer.Current == '|' && _lexer.Peek(1) != '|')
-            return ContinueAndOrList(ContinuePipeline(new PowerShellExpressionStatementSyntax(expression, null)));
+        if (clause is not null && !_lexer.IsAtEnd && _lexer.Current != ')' && !IsAtLineBreak() && !FollowsLineBreakTrivia())
+        {
+            AddUnexpectedTokenDiagnostic();
+        }
 
-        return (_lexer.Current, _lexer.Peek(1)) is ('&', '&') or ('|', '|') && _options.Dialect.HasFeature(ShellDialectFeatures.PipelineChainOperators)
-            ? ContinueAndOrList(new PowerShellExpressionStatementSyntax(expression, null))
-            : expression;
+        return default;
     }
 
     private PowerShellForEachStatementSyntax ParseForEachStatement()
     {
         var forEachKeyword = ReadKeywordToken();
-        AccumulateStatementTrivia();
-        if (_lexer.Current != '(')
-        {
-            var missingOpen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
-            var missingVariable = new PowerShellVariableExpressionSyntax(MissingToken(SyntaxKind.DollarToken, _lexer.Position), MissingToken(SyntaxKind.VariableNameToken, _lexer.Position));
 
-            return new PowerShellForEachStatementSyntax(
-                forEachKeyword,
-                missingOpen,
-                missingVariable,
-                MissingToken(SyntaxKind.KeywordToken, _lexer.Position),
-                new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, MissingToken(SyntaxKind.GenericToken, _lexer.Position)),
-                MissingToken(SyntaxKind.CloseParenToken, _lexer.Position),
-                ParseScriptBlock());
+        // `foreach -parallel -throttlelimit 5 ($a in $b) { }` only exists in the workflows of Windows PowerShell.
+        List<ShellWordSyntax>? parameters = null;
+        AccumulateStatementTrivia();
+        while (GetParameterLength() is var length and > 0)
+        {
+            var start = _lexer.Position;
+            var name = _lexer.Text.AsSpan(start + 1, length - 1).TrimEnd(':');
+            var isThrottleLimit = IsAbbreviationOf(name, "throttlelimit");
+            if (!isThrottleLimit && !IsAbbreviationOf(name, "parallel"))
+            {
+                AddDiagnostic(new TextSpan(start, length), "SHELL0002", $"'{_lexer.Text.Substring(start, length)}' is not a valid foreach statement parameter.");
+            }
+            else if (IsPowerShellCore || _workflowDepth == 0)
+            {
+                AddDiagnostic(new TextSpan(start, length), "SHELL0025", $"The '{_lexer.Text.Substring(start, length)}' parameter can only be used in a workflow.");
+            }
+
+            var hasArgument = _lexer.Text[start + length - 1] == ':';
+            parameters ??= [];
+            parameters.Add(ParseArgument());
+            AccumulateStatementTrivia();
+            if (isThrottleLimit && !hasArgument)
+            {
+                if (IsAtCommandEnd())
+                {
+                    AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0026", "Expected the throttle limit.");
+                    break;
+                }
+
+                parameters.Add(ParseArgument());
+                AccumulateStatementTrivia();
+            }
         }
 
-        var openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
-        AccumulateStatementTrivia();
+        var openParen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
+        if (openParen.IsMissing)
+        {
+            return new PowerShellForEachStatementSyntax(
+                forEachKeyword,
+                ParserHelpers.List(parameters),
+                openParen,
+                new PowerShellVariableExpressionSyntax(MissingToken(SyntaxKind.DollarToken), MissingToken(SyntaxKind.VariableNameToken)),
+                MissingToken(SyntaxKind.KeywordToken),
+                MissingExpression(),
+                MissingToken(SyntaxKind.CloseParenToken),
+                ParseStatementBlock());
+        }
+
+        var context = EnterBrackets();
         var variable = ExpectVariable();
         var inKeyword = ExpectKeyword("in");
         AccumulateStatementTrivia();
-        var collection = ParseClause();
+        ShellSyntaxNode collection;
+        if (inKeyword.IsMissing || _lexer.IsAtEnd || _lexer.Current is ')' or ';')
+        {
+            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected the collection to enumerate.");
+            collection = MissingExpression();
+        }
+        else
+        {
+            collection = ParsePipelineValue();
+        }
+
+        LeaveBrackets(context);
         var closeParen = ExpectCharacter(')', SyntaxKind.CloseParenToken);
 
-        return new PowerShellForEachStatementSyntax(forEachKeyword, openParen, variable, inKeyword, collection, closeParen, ParseScriptBlock());
+        return new PowerShellForEachStatementSyntax(forEachKeyword, ParserHelpers.List(parameters), openParen, variable, inKeyword, collection, closeParen, ParseStatementBlock());
     }
+
+    /// <summary>Returns whether <paramref name="name"/> is <paramref name="parameter"/>, which may be abbreviated.</summary>
+    private static bool IsAbbreviationOf(ReadOnlySpan<char> name, string parameter) => name.Length > 0 && parameter.StartsWith(name, StringComparison.OrdinalIgnoreCase);
+
+    // ---- switch ----
 
     private PowerShellSwitchStatementSyntax ParseSwitchStatement()
     {
         var switchKeyword = ReadKeywordToken();
-
         var parameters = new List<ScannedToken>();
-        while (true)
+        var trailingParameters = new List<ScannedToken>();
+        ShellSyntaxNode? file = null;
+        AccumulateStatementTrivia();
+        while (GetParameterLength() is var length and > 0)
         {
-            AccumulateStatementTrivia();
-            if (_lexer.Current != '-' || !PowerShellLexer.IsNameStart(_lexer.Peek(1)))
-                break;
+            var parameter = ReadToken(SyntaxKind.ParameterToken, length, valueText: null);
+            (file is null ? parameters : trailingParameters).Add(parameter);
+            var name = parameter.Text.AsSpan(1).TrimEnd(':');
+            AccumulateInlineTrivia();
+            if (IsAbbreviationOf(name, "file"))
+            {
+                AccumulateStatementTrivia();
+                if (file is not null || IsAtCommandEnd() || _lexer.Current == '{')
+                {
+                    AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0026", $"The parameter '{parameter.Text}' requires an argument.");
+                    break;
+                }
 
-            var parameter = ReadParameterToken();
-            if (!IsSwitchParameter(parameter.Text))
+                // `switch -File data.txt { }` gives the value without parentheses, and other parameters may follow it.
+                file = ParseSingleValue();
+                AccumulateInlineTrivia();
+            }
+            else if (IsAbbreviationOf(name, "parallel"))
+            {
+                AddDiagnostic(parameter.Span, "SHELL0025", $"The '{parameter.Text}' parameter is not supported.");
+            }
+            else if (!IsAbbreviationOf(name, "regex") && !IsAbbreviationOf(name, "wildcard") && !IsAbbreviationOf(name, "exact") && !IsAbbreviationOf(name, "casesensitive"))
             {
                 AddDiagnostic(parameter.Span, "SHELL0002", $"'{parameter.Text}' is not a valid switch statement parameter.");
             }
-
-            parameters.Add(parameter);
         }
 
-        // `switch -File data.txt { }` gives the value without parentheses.
-        AccumulateStatementTrivia();
-        ScannedToken openParen = default;
-        ScannedToken closeParen = default;
+        GreenNode? openParen = null;
+        GreenNode? closeParen = null;
         ShellStatementListSyntax condition;
-        if (_lexer.Current == '(')
+        if (file is PowerShellParenthesizedExpressionSyntax parenthesized)
         {
-            (openParen, condition, closeParen) = ParseParenthesizedCondition();
+            openParen = parenthesized.GetSlot(0);
+            condition = (ShellStatementListSyntax)parenthesized.GetSlot(1)!;
+            closeParen = parenthesized.GetSlot(2);
         }
-        else if (_lexer.IsAtEnd || _lexer.Current is '{' or ';' or ')' or '}')
+        else if (file is not null)
         {
-            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected the value to switch on.");
-            condition = new ShellStatementListSyntax(null);
+            condition = new ShellStatementListSyntax(new PowerShellExpressionStatementSyntax(file, null));
         }
         else
         {
-            // Only the value belongs to the condition; the `{` that follows opens the clause list.
-            var value = IsExpressionStart()
-                ? (ShellSyntaxNode)ParseTernaryExpression()
-                : ParseCommandWord();
+            if (parameters.Count > 0 && IsAtLineBreak())
+            {
+                AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected the value to switch on.");
+            }
 
-            condition = new ShellStatementListSyntax(new PowerShellExpressionStatementSyntax(value, null));
+            (openParen, condition, closeParen) = ParseCondition();
         }
 
-        AccumulateStatementTrivia();
-        if (_lexer.Current != '{')
+        var trailing = ParserHelpers.TokenList(trailingParameters);
+        var openBrace = ExpectCharacter('{', SyntaxKind.OpenBraceToken);
+        if (openBrace.IsMissing)
         {
             // Without the `{` there are no clauses to read; the rest belongs to whatever comes next.
-            var missingOpen = ExpectCharacter('{', SyntaxKind.OpenBraceToken);
-
-            return new PowerShellSwitchStatementSyntax(switchKeyword, ParserHelpers.TokenList(parameters), openParen, condition, closeParen, missingOpen, null, MissingToken(SyntaxKind.CloseBraceToken, _lexer.Position));
+            return new PowerShellSwitchStatementSyntax(switchKeyword, ParserHelpers.TokenList(parameters), openParen, condition, closeParen, trailing, openBrace, null, MissingToken(SyntaxKind.CloseBraceToken));
         }
 
-        var openBrace = ReadOperatorToken(SyntaxKind.OpenBraceToken, length: 1);
-
         var clauses = new List<PowerShellSwitchClauseSyntax>();
+        AccumulateStatementTrivia();
+        if (TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
+        {
+            var context = EnterBrackets();
+            ParseSwitchClauses(clauses);
+            LeaveBrackets(context);
+            _depth--;
+        }
+        else
+        {
+            clauses.Add(new PowerShellSwitchClauseSyntax(new ShellRawExpressionSyntax(ConsumeRestAsToken()), CreateMissingBlock(), null));
+        }
+
+        return new PowerShellSwitchStatementSyntax(switchKeyword, ParserHelpers.TokenList(parameters), openParen, condition, closeParen, trailing, openBrace, ParserHelpers.List(clauses), ExpectCharacter('}', SyntaxKind.CloseBraceToken));
+    }
+
+    private void ParseSwitchClauses(List<PowerShellSwitchClauseSyntax> clauses)
+    {
+        var hasDefault = false;
         while (true)
         {
             AccumulateStatementTrivia();
             if (_lexer.IsAtEnd || _lexer.Current == '}')
                 break;
 
-            // A clause that is not a value followed by a block ends the clause list here; what remains is left to
-            // the enclosing statement list rather than read as clauses that are not there.
-            if (_lexer.Current == ')')
-                break;
-
-            if (_lexer.Current == ';')
+            // What is not a value followed by a block ends the clause list here, and what remains is left to the
+            // enclosing statement list rather than read as clauses that are not there.
+            if (IsAtCommandEnd() || IsAtRedirection())
             {
                 AddUnexpectedTokenDiagnostic();
                 break;
             }
 
-            var positionBefore = _lexer.Position;
-            var pattern = ParseSwitchPattern();
-            AccumulateStatementTrivia();
-            if (_lexer.Current != '{')
+            // A pattern is read like a command argument, so `[int]` is the text "[int]" rather than a type.
+            var start = _lexer.Position;
+            var pattern = ParseSingleValue(wordAsLiteral: true);
+            if (_lexer.Text.AsSpan(start, _lexer.Position - start).Equals("default", StringComparison.OrdinalIgnoreCase))
             {
-                clauses.Add(new PowerShellSwitchClauseSyntax(pattern, ParseScriptBlock(), default));
-                break;
+                if (hasDefault)
+                {
+                    AddDiagnostic(TextSpan.FromBounds(start, _lexer.Position), "SHELL0029", "The switch statement already has a 'default' clause.");
+                }
+
+                hasDefault = true;
             }
 
-            var body = ParseScriptBlock();
+            var body = ParseStatementBlock();
+            if (body.GetSlot(0) is { IsMissing: true })
+            {
+                clauses.Add(new PowerShellSwitchClauseSyntax(pattern, body, null));
 
-            // Clauses are separated by line breaks or by `;`.
-            AccumulateInlineTrivia();
-            var separator = _lexer.Current == ';' ? ReadSemicolonRun() : default;
-            clauses.Add(new PowerShellSwitchClauseSyntax(pattern, body, separator));
+                return;
+            }
 
-            if (_lexer.Position == positionBefore)
-                break;
+            // Clauses need no separator, and a `;` may start the next line.
+            var separator = default(ScannedToken);
+            var next = _lexer.SkipTrivia(_lexer.Position, includeLineBreaks: true);
+            if (next < _lexer.Text.Length && _lexer.Text[next] == ';')
+            {
+                AccumulateStatementTrivia();
+                separator = ReadSemicolonRun();
+            }
+
+            clauses.Add(new PowerShellSwitchClauseSyntax(pattern, body, separator.Green));
         }
 
-        if (clauses.Count == 0 && _lexer.Current == '}')
+        if (clauses.Count == 0)
         {
             AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected a switch clause.");
         }
-
-        return new PowerShellSwitchStatementSyntax(switchKeyword, ParserHelpers.TokenList(parameters), openParen, condition, closeParen, openBrace, ParserHelpers.List(clauses), ExpectCharacter('}', SyntaxKind.CloseBraceToken));
     }
 
-    /// <summary>Returns whether <paramref name="parameter"/> names a switch statement option, which may be abbreviated.</summary>
-    private static bool IsSwitchParameter(string parameter)
-    {
-        var name = parameter[1..];
-        foreach (var candidate in (ReadOnlySpan<string>)["regex", "wildcard", "exact", "casesensitive", "file", "parallel"])
-        {
-            if (candidate.StartsWith(name, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Reads a switch clause pattern, which is a value, the <c>default</c> keyword, or a condition block.</summary>
-    private ShellSyntaxNode ParseSwitchPattern()
-    {
-        AccumulateStatementTrivia();
-        if (_lexer.Current == '{')
-            return ParseScriptBlock();
-
-        // A pattern is read like a command argument, so `[int]` is the text "[int]" rather than a type.
-        if (_lexer.Current == '[')
-            return ParseCommandWord();
-
-        if (IsExpressionStart())
-            return ParseTernaryExpression();
-
-        return new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, ReadBareToken());
-    }
+    // ---- try and trap ----
 
     private PowerShellTryStatementSyntax ParseTryStatement()
     {
         var tryKeyword = ReadKeywordToken();
-        var body = ParseScriptBlock();
+        var body = ParseStatementBlock();
 
         var catchClauses = new List<PowerShellCatchClauseSyntax>();
+        var hasCatchAll = false;
         while (PeekKeywordAfterTrivia() == "catch")
         {
             var catchKeyword = ReadKeywordToken();
+            if (hasCatchAll)
+            {
+                AddDiagnostic(catchKeyword.Span, "SHELL0002", "A 'catch' block without a type must be the last one.");
+            }
+
             var types = new List<PowerShellTypeLiteralSyntax>();
             var separators = new List<ScannedToken>();
-            while (true)
+            AccumulateStatementTrivia();
+            while (_lexer.Current == '[')
             {
-                AccumulateStatementTrivia();
-                if (_lexer.Current != '[')
-                {
-                    if (separators.Count > 0)
-                    {
-                        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", "Expected a type after ','.");
-                    }
-
-                    break;
-                }
-
                 types.Add(ParseTypeLiteral());
                 AccumulateStatementTrivia();
                 if (_lexer.Current != ',')
                     break;
 
                 separators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
+                AccumulateStatementTrivia();
+                if (_lexer.Current != '[')
+                {
+                    AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", "Expected a type after ','.");
+                }
             }
 
-            catchClauses.Add(new PowerShellCatchClauseSyntax(catchKeyword, ParserHelpers.Separated(types, separators), ParseScriptBlock()));
+            hasCatchAll |= types.Count == 0;
+            catchClauses.Add(new PowerShellCatchClauseSyntax(catchKeyword, ParserHelpers.Separated(types, separators), ParseStatementBlock()));
         }
 
         PowerShellFinallyClauseSyntax? finallyClause = null;
         if (PeekKeywordAfterTrivia() == "finally")
         {
-            finallyClause = new PowerShellFinallyClauseSyntax(ReadKeywordToken(), ParseScriptBlock());
+            finallyClause = new PowerShellFinallyClauseSyntax(ReadKeywordToken(), ParseStatementBlock());
         }
         else if (catchClauses.Count == 0 && body.GetSlot(2) is { IsMissing: false })
         {
@@ -319,19 +388,39 @@ internal sealed partial class PowerShellParser
         AccumulateStatementTrivia();
         var typeFilter = _lexer.Current == '[' ? ParseTypeLiteral() : null;
 
-        return new PowerShellTrapStatementSyntax(trapKeyword, typeFilter, ParseScriptBlock());
+        return new PowerShellTrapStatementSyntax(trapKeyword, typeFilter, ParseStatementBlock());
     }
+
+    // ---- functions ----
 
     private PowerShellFunctionDefinitionSyntax ParseFunctionDefinition(SyntaxKind kind)
     {
+        var workflowDepth = _workflowDepth;
+        _workflowDepth = 0;
+        var definition = ParseFunction(kind);
+        _workflowDepth = workflowDepth;
+
+        return definition;
+    }
+
+    private PowerShellFunctionDefinitionSyntax ParseWorkflowDefinition()
+    {
+        if (IsPowerShellCore)
+        {
+            AddDiagnostic(new TextSpan(_lexer.Position, "workflow".Length), "SHELL0025", "Workflows only exist in Windows PowerShell.");
+        }
+
+        _workflowDepth++;
+        var definition = ParseFunction(SyntaxKind.PowerShellWorkflowDefinition);
+        _workflowDepth--;
+
+        return definition;
+    }
+
+    private PowerShellFunctionDefinitionSyntax ParseFunction(SyntaxKind kind)
+    {
         var keyword = ReadKeywordToken();
-
-        // A function name is a command-mode word, so `function 1` is allowed, but a quoted string or a variable is not.
-        AccumulateStatementTrivia();
-        var nameToken = _lexer.Current is '$' or '@' || PowerShellLexer.IsQuote(_lexer.Current)
-            ? ReportMissingName()
-            : ReadFunctionNameToken();
-
+        var nameToken = ReadFunctionName();
         ScannedToken openParen = default;
         ScannedToken closeParen = default;
         var parameters = new List<PowerShellParameterSyntax>();
@@ -345,11 +434,47 @@ internal sealed partial class PowerShellParser
             closeParen = ExpectCharacter(')', SyntaxKind.CloseParenToken);
         }
 
-        return new PowerShellFunctionDefinitionSyntax(kind, keyword, nameToken, openParen, ParserHelpers.Separated(parameters, separators), closeParen, ParseScriptBlock());
+        var body = ParseScriptBlock(parameters.Count > 0 ? StatementListKind.FunctionBodyWithParameters : StatementListKind.ScriptBlock);
+
+        return new PowerShellFunctionDefinitionSyntax(kind, keyword, nameToken, openParen.Green, ParserHelpers.Separated(parameters, separators), closeParen.Green, body);
+    }
+
+    /// <summary>
+    /// Reads a function name, which is a command word: it can be a number or hold quotes and escapes, but its variables
+    /// are plain text, and it cannot start with a value.
+    /// </summary>
+    private ScannedToken ReadFunctionName()
+    {
+        AccumulateStatementTrivia();
+        if (IsAtCommandEnd() || IsAtRedirection() || _lexer.Current is '$' or '@' or '(' or '{' || PowerShellLexer.IsQuote(_lexer.Current))
+            return ReportMissingName();
+
+        var (trivia, fullStart) = TakeTrivia();
+        var start = _lexer.Position;
+        var parts = new List<ShellWordPartSyntax>();
+        ParseWordElement(parts, expand: false);
+
+        return _lexer.CreateToken(SyntaxKind.GenericToken, start, trivia, fullStart, string.Concat(parts.Select(GetNamePartValue)));
+
+        static string? GetNamePartValue(ShellWordPartSyntax part) => part switch
+        {
+            ShellQuotedStringSyntax quoted => (quoted.FirstPart()?.GetSlot(0) as GreenToken)?.ValueText,
+            ShellEmbeddedExpressionSyntax embedded when embedded.GetSlot(0) is PowerShellExpandableStringSyntax expandable => GetConstantValue(expandable),
+            _ => (part.GetSlot(0) as GreenToken)?.ValueText,
+        };
+    }
+
+    /// <summary>Reports a missing name without consuming anything, for a declaration whose name is not a valid one.</summary>
+    private ScannedToken ReportMissingName()
+    {
+        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a name.");
+
+        return MissingToken(SyntaxKind.GenericToken);
     }
 
     private PowerShellParamBlockSyntax ParseParamBlock(IReadOnlyList<PowerShellAttributeSyntax> attributes)
     {
+        CheckTypeConstraints(attributes, "A 'param' block");
         var paramKeyword = ReadKeywordToken();
         var openParen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
         var parameters = new List<PowerShellParameterSyntax>();
@@ -361,6 +486,7 @@ internal sealed partial class PowerShellParser
 
     private void ParseParameterList(List<PowerShellParameterSyntax> parameters, List<ScannedToken> separators)
     {
+        var context = EnterBrackets(commaDisabled: true);
         while (true)
         {
             AccumulateStatementTrivia();
@@ -376,7 +502,6 @@ internal sealed partial class PowerShellParser
 
             var positionBefore = _lexer.Position;
             parameters.Add(ParseParameter());
-
             AccumulateStatementTrivia();
             if (_lexer.Current != ',')
                 break;
@@ -385,18 +510,19 @@ internal sealed partial class PowerShellParser
             if (_lexer.Position == positionBefore)
                 break;
         }
+
+        LeaveBrackets(context);
     }
 
     private PowerShellParameterSyntax ParseParameter()
     {
         var attributes = ParseAttributeList();
-        AccumulateStatementTrivia();
         var variable = ExpectVariable();
 
         ScannedToken equalsToken = default;
         ShellSyntaxNode? defaultValue = null;
         AccumulateStatementTrivia();
-        if (_lexer.Current == '=' && _lexer.Peek(1) != '=')
+        if (_lexer.Current == '=')
         {
             equalsToken = ReadOperatorToken(SyntaxKind.EqualsToken, length: 1);
             AccumulateStatementTrivia();
@@ -404,94 +530,27 @@ internal sealed partial class PowerShellParser
             {
                 // The comma separates parameters, so `$a = , $b` leaves `$a` without a default value.
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected a default value after '='.");
-                var (trivia, fullStart) = TakeTrivia();
-                defaultValue = new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, MissingToken(SyntaxKind.GenericToken, fullStart, trivia));
+                defaultValue = MissingExpression();
             }
             else
             {
-                defaultValue = ParseTernaryExpression();
+                defaultValue = ParseExpression();
             }
         }
 
-        return new PowerShellParameterSyntax(ParserHelpers.List(attributes), variable, equalsToken, defaultValue);
+        return new PowerShellParameterSyntax(ParserHelpers.List(attributes), variable, equalsToken.Green, defaultValue);
     }
 
-    private List<PowerShellAttributeSyntax> ParseAttributeList()
+    /// <summary>Reads the variable a parameter or a <c>foreach</c> loop declares, reporting anything else.</summary>
+    private PowerShellVariableExpressionSyntax ExpectVariable()
     {
-        var attributes = new List<PowerShellAttributeSyntax>();
-        while (true)
-        {
-            AccumulateStatementTrivia();
-            if (_lexer.Current != '[')
-                break;
-
-            var positionBefore = _lexer.Position;
-            attributes.Add(ParseAttribute());
-            if (_lexer.Position == positionBefore)
-                break;
-        }
-
-        return attributes;
-    }
-
-    private PowerShellAttributeSyntax ParseAttribute()
-    {
-        var openBracket = ReadOperatorToken(SyntaxKind.OpenBracketToken, length: 1);
-        var nameToken = ReadTypeNameToken(insideBrackets: true);
-
-        ScannedToken openParen = default;
-        ScannedToken closeParen = default;
-        var arguments = new List<ShellExpressionSyntax>();
-        var separators = new List<ScannedToken>();
-
-        AccumulateInlineTrivia();
-        if (_lexer.Current == '(')
-        {
-            openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
-            while (true)
-            {
-                AccumulateStatementTrivia();
-                if (_lexer.IsAtEnd || _lexer.Current == ')')
-                    break;
-
-                arguments.Add(ParseAttributeArgument());
-                AccumulateStatementTrivia();
-                if (_lexer.Current == ',')
-                {
-                    separators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
-                    continue;
-                }
-
-                // Anything else ends the argument list; the `)` check below reports it, and skipping a character here
-                // would drop it from the tree.
-                break;
-            }
-
-            closeParen = ExpectCharacter(')', SyntaxKind.CloseParenToken);
-        }
-
-        return new PowerShellAttributeSyntax(openBracket, nameToken, openParen, ParserHelpers.Separated(arguments, separators), closeParen, ExpectCharacter(']', SyntaxKind.CloseBracketToken));
-    }
-
-    /// <summary>
-    /// Reads one attribute argument. Attributes take either positional values or named ones written
-    /// <c>Name = value</c>, which assignment-level parsing would confuse with the surrounding comma list.
-    /// </summary>
-    private ShellExpressionSyntax ParseAttributeArgument()
-    {
-        // A positional argument or the name of a named one may be a bare word, as in `[Parameter(Mandatory)]`.
-        var value = PowerShellLexer.IsNameStart(_lexer.Current)
-            ? new PowerShellLiteralExpressionSyntax(SyntaxKind.PowerShellBareWord, ReadIdentifierToken())
-            : ParseTernaryExpression();
-
         AccumulateStatementTrivia();
-        if (_lexer.Current != '=' || _lexer.Peek(1) == '=')
-            return value;
+        if (_lexer.Current == '$' && _lexer.Peek(1) != '(' && IsVariableNameStart(_lexer.Peek(1)))
+            return ParseVariableExpression();
 
-        var equalsToken = ReadOperatorToken(SyntaxKind.EqualsToken, length: 1);
-        AccumulateStatementTrivia();
+        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a variable name.");
 
-        return new PowerShellAssignmentExpressionSyntax(value, equalsToken, ParseTernaryExpression());
+        return new PowerShellVariableExpressionSyntax(MissingToken(SyntaxKind.DollarToken), MissingToken(SyntaxKind.VariableNameToken));
     }
 
     private PowerShellNamedBlockSyntax ParseNamedBlock(string keyword)
@@ -502,172 +561,129 @@ internal sealed partial class PowerShellParser
             "process" => SyntaxKind.PowerShellProcessBlock,
             "end" => SyntaxKind.PowerShellEndBlock,
             "clean" => SyntaxKind.PowerShellCleanBlock,
+            "parallel" => SyntaxKind.PowerShellParallelBlock,
+            "sequence" => SyntaxKind.PowerShellSequenceBlock,
             _ => SyntaxKind.PowerShellDynamicParamBlock,
         };
 
-        return new(kind, ReadKeywordToken(), ParseScriptBlock());
+        return new(kind, ReadKeywordToken(), ParseStatementBlock());
     }
 
-    private PowerShellTypeDefinitionSyntax ParseTypeDefinition(IReadOnlyList<PowerShellAttributeSyntax> attributes)
-    {
-        var keyword = ReadKeywordToken();
-        var kind = string.Equals(keyword.Text, "enum", StringComparison.OrdinalIgnoreCase)
-            ? SyntaxKind.PowerShellEnumDefinition
-            : SyntaxKind.PowerShellClassDefinition;
-
-        // Unlike a function name, a type name has to be a plain identifier.
-        AccumulateStatementTrivia();
-        var nameToken = PowerShellLexer.IsNameStart(_lexer.Current) ? ReadBareToken() : ReportMissingName();
-
-        ScannedToken colonToken = default;
-        var baseTypes = new List<PowerShellTypeLiteralSyntax>();
-        var baseSeparators = new List<ScannedToken>();
-
-        AccumulateStatementTrivia();
-        if (_lexer.Current == ':')
-        {
-            colonToken = ReadOperatorToken(SyntaxKind.ColonToken, length: 1);
-            while (true)
-            {
-                AccumulateStatementTrivia();
-                if (_lexer.IsAtEnd || _lexer.Current == '{')
-                {
-                    AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a type name.");
-                    break;
-                }
-
-                baseTypes.Add(ParseBaseTypeReference());
-                AccumulateStatementTrivia();
-                if (_lexer.Current != ',')
-                    break;
-
-                baseSeparators.Add(ReadOperatorToken(SyntaxKind.CommaToken, length: 1));
-            }
-        }
-
-        AccumulateStatementTrivia();
-        if (_lexer.Current != '{')
-        {
-            var missingOpen = ExpectCharacter('{', SyntaxKind.OpenBraceToken);
-
-            return new PowerShellTypeDefinitionSyntax(kind, ParserHelpers.List(attributes), keyword, nameToken, colonToken, ParserHelpers.Separated(baseTypes, baseSeparators), missingOpen, new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseBraceToken, _lexer.Position));
-        }
-
-        var openBrace = ReadOperatorToken(SyntaxKind.OpenBraceToken, length: 1);
-        var members = ParseStatementList(stopCharacter: '}', StatementListKind.TypeBody);
-
-        return new PowerShellTypeDefinitionSyntax(kind, ParserHelpers.List(attributes), keyword, nameToken, colonToken, ParserHelpers.Separated(baseTypes, baseSeparators), openBrace, members, ExpectCharacter('}', SyntaxKind.CloseBraceToken));
-    }
-
-    /// <summary>Reads a function name, which runs like a command word up to whitespace, <c>(</c>, or <c>{</c>, so <c>a=b</c> is one name.</summary>
-    private ScannedToken ReadFunctionNameToken()
-    {
-        var text = _lexer.Text;
-        var scan = _lexer.Position;
-        while (scan < text.Length && !PowerShellLexer.IsArgumentBoundary(text[scan]) && text[scan] is not '{' and not '(')
-        {
-            scan++;
-        }
-
-        return scan == _lexer.Position ? ReportMissingName() : ReadOperatorToken(SyntaxKind.GenericToken, scan - _lexer.Position);
-    }
-
-    /// <summary>Reports a missing name without consuming anything, for a declaration whose name is not a valid one.</summary>
-    private ScannedToken ReportMissingName()
-    {
-        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a name.");
-        var (trivia, fullStart) = TakeTrivia();
-
-        return MissingToken(SyntaxKind.GenericToken, fullStart, trivia);
-    }
-
-    /// <summary>Reads the variable a parameter or a <c>foreach</c> loop declares, reporting anything else.</summary>
-    private PowerShellVariableExpressionSyntax ExpectVariable()
-    {
-        AccumulateStatementTrivia();
-        if (_lexer.Current == '$')
-            return ParseVariableExpression();
-
-        AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", "Expected a variable name.");
-        var (trivia, fullStart) = TakeTrivia();
-
-        return new PowerShellVariableExpressionSyntax(MissingToken(SyntaxKind.DollarToken, fullStart, trivia), MissingToken(SyntaxKind.VariableNameToken, _lexer.Position));
-    }
-
-    /// <summary>A base type in a class declaration is written without brackets, unlike a type literal.</summary>
-    private PowerShellTypeLiteralSyntax ParseBaseTypeReference()
-    {
-        if (_lexer.Current == '[')
-            return ParseTypeLiteral();
-
-        var nameToken = ReadTypeNameToken();
-        var empty = MissingToken(SyntaxKind.OpenBracketToken, nameToken.FullSpan.Start);
-
-        return new PowerShellTypeLiteralSyntax(empty, nameToken, MissingToken(SyntaxKind.CloseBracketToken, _lexer.Position));
-    }
+    // ---- return, break, using, data, labels ----
 
     private PowerShellFlowStatementSyntax ParseFlowStatement(SyntaxKind kind)
     {
         var keyword = ReadKeywordToken();
-
-        ShellSyntaxNode? value = null;
         AccumulateInlineTrivia();
-        if (!_lexer.IsAtEnd
-            && SourceText.GetLineBreakLength(_lexer.Text, _lexer.Position) == 0
-            && _lexer.Current is not ';' and not '}' and not ')' and not '|')
+        if (kind is SyntaxKind.PowerShellBreakStatement or SyntaxKind.PowerShellContinueStatement)
+            return new PowerShellFlowStatementSyntax(kind, keyword, ParseLoopLabel());
+
+        // `return`, `throw`, and `exit` take a whole pipeline, which is why `return $x | Where-Object { $_ }` returns the
+        // piped result rather than piping the return statement.
+        var hasValue = !_lexer.IsAtEnd && !IsAtLineBreak() && _lexer.Current is not (';' or '}' or ')' or '|');
+
+        return new PowerShellFlowStatementSyntax(kind, keyword, hasValue ? ParsePipelineValue() : null);
+    }
+
+    /// <summary>
+    /// Reads the label of a <c>break</c> or a <c>continue</c>, which is an identifier or a value. Anything else, even on the
+    /// same line, is the next statement: <c>break -a</c> is a <c>break</c> and a command.
+    /// </summary>
+    private ShellSyntaxNode? ParseLoopLabel()
+    {
+        var current = _lexer.Current;
+        if (PowerShellLexer.IsNameStart(current))
+            return new ShellWordSyntax(ParserHelpers.List([new ShellLiteralWordPartSyntax(ReadIdentifierToken())]));
+
+        var isValue = PowerShellLexer.IsQuote(current) || current is '(' or '{'
+            || (current == '$' && IsVariableNameStart(_lexer.Peek(1)))
+            || (current == '@' && (_lexer.Peek(1) is '(' or '{' || PowerShellLexer.IsQuote(_lexer.Peek(1))))
+            || (IsNumberStart(0) && GetNumberLength(_lexer.Position) > 0);
+        if (!isValue)
+            return null;
+
+        // `break 2>a` is a `break` and a number that is redirected.
+        if (GetNumberLength(_lexer.Position) is var length and > 0 && _lexer.Peek(length) == '>')
+            return null;
+
+        var checkpoint = CreateCheckpoint();
+        var value = ParsePostfixOperators(ParsePrimaryExpression());
+        if (current == '$' && IsAtIncrementOperator())
         {
-            // `break` and `continue` take a label, but `return`, `throw`, and `exit` take a whole pipeline, which is
-            // why `return $x | Where-Object { $_ }` returns the piped result rather than piping the return statement.
-            if (kind is SyntaxKind.PowerShellBreakStatement or SyntaxKind.PowerShellContinueStatement)
-            {
-                value = IsExpressionStart() ? ParseExpression() : ParseCommandWord();
-            }
-            else
-            {
-                value = ParseClause();
-            }
+            // `break $a++` increments the variable, in a statement that never runs.
+            Restore(checkpoint);
+
+            return null;
         }
 
-        return new PowerShellFlowStatementSyntax(kind, keyword, value);
+        return value;
     }
 
     private PowerShellUsingStatementSyntax ParseUsingStatement()
     {
         var usingKeyword = ReadKeywordToken();
-
         AccumulateInlineTrivia();
-        var kind = PeekKeyword();
         ScannedToken kindToken;
-        if (kind is "namespace" or "module" or "assembly")
+        if (PeekKeyword() is "namespace" or "module" or "assembly")
         {
-            kindToken = ReadBareToken();
+            kindToken = ReadIdentifierToken();
         }
         else
         {
             // `using` alone, or followed by anything but its three directives, is not a statement PowerShell knows.
             AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", "Expected 'namespace', 'module', or 'assembly'.");
-            var (trivia, fullStart) = TakeTrivia();
-            kindToken = MissingToken(SyntaxKind.GenericToken, fullStart, trivia);
+            kindToken = MissingToken(SyntaxKind.GenericToken);
         }
 
         AccumulateInlineTrivia();
         ShellSyntaxNode target;
-        if (_lexer.IsAtEnd || IsAtStatementEnd('\0'))
+        if (kindToken.IsMissing || IsAtCommandEnd() || IsAtRedirection())
         {
-            if (kindToken.Green is { IsMissing: false })
+            if (!kindToken.IsMissing)
             {
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", $"Expected a name after 'using {kindToken.Text}'.");
             }
 
-            var (trivia, fullStart) = TakeTrivia();
-            target = new ShellWordSyntax(GreenFactory.List([new ShellLiteralWordPartSyntax(MissingToken(SyntaxKind.GenericToken, fullStart, trivia))]));
+            target = new ShellWordSyntax(ParserHelpers.List([new ShellLiteralWordPartSyntax(MissingToken(SyntaxKind.GenericToken))]));
         }
         else
         {
-            target = IsExpressionStart() ? ParseExpression() : ParseCommandWord();
+            var start = _lexer.Position;
+            target = ParseSingleValue();
+            if (!IsUsingTarget(target, kindToken.Text))
+            {
+                AddDiagnostic(TextSpan.FromBounds(start, _lexer.Position), "SHELL0013", $"The name after 'using {kindToken.Text}' must be a constant.");
+            }
         }
 
         return new PowerShellUsingStatementSyntax(usingKeyword, kindToken, target);
+
+        static bool IsUsingTarget(ShellSyntaxNode target, string kind) => target switch
+        {
+            PowerShellLiteralExpressionSyntax => target.Kind != SyntaxKind.PowerShellNumberLiteral,
+            PowerShellExpandableStringSyntax expandable => GetConstantValue(expandable) is not null,
+            PowerShellHashLiteralSyntax => string.Equals(kind, "module", StringComparison.OrdinalIgnoreCase),
+            ShellWordSyntax word => IsConstantWord(word),
+            _ => false,
+        };
+    }
+
+    /// <summary>Returns whether nothing in a word is replaced when the command runs.</summary>
+    private static bool IsConstantWord(ShellWordSyntax word)
+    {
+        var parts = word.GetSlot(0);
+        if (parts is not { IsList: true })
+            return IsConstantPart(parts);
+
+        for (var index = 0; index < parts.SlotCount; index++)
+        {
+            if (!IsConstantPart(parts.GetSlot(index)))
+                return false;
+        }
+
+        return true;
+
+        static bool IsConstantPart(GreenNode? part) => part is not ShellEmbeddedExpressionSyntax embedded || embedded.GetSlot(0) is PowerShellExpandableStringSyntax expandable && GetConstantValue(expandable) is not null;
     }
 
     private PowerShellDataStatementSyntax ParseDataStatement()
@@ -679,170 +695,149 @@ internal sealed partial class PowerShellParser
         AccumulateStatementTrivia();
         if (PowerShellLexer.IsNameStart(_lexer.Current))
         {
-            nameToken = ReadBareToken();
+            nameToken = ReadIdentifierToken();
+            AccumulateStatementTrivia();
         }
 
-        // `-SupportedCommand` is the only parameter a data section takes, and it needs a list of commands after it.
+        // `-SupportedCommand` is the only parameter a data section takes, and it needs a list of commands after it. These
+        // are arguments, so they can run commands themselves.
         var parameters = new List<ScannedToken>();
-        while (true)
+        ShellWordSyntax? supportedCommands = null;
+        if (GetParameterLength() is var length and > 0)
         {
-            AccumulateStatementTrivia();
-            if (_lexer.Current != '-' || !PowerShellLexer.IsNameStart(_lexer.Peek(1)))
-                break;
-
-            var parameter = ReadParameterToken();
+            var parameter = ReadToken(SyntaxKind.ParameterToken, length, valueText: null);
             parameters.Add(parameter);
-            if (!"-supportedcommand".StartsWith(parameter.Text, StringComparison.OrdinalIgnoreCase))
+            if (!IsAbbreviationOf(parameter.Text.AsSpan(1).TrimEnd(':'), "supportedcommand"))
             {
                 AddDiagnostic(parameter.Span, "SHELL0002", $"'{parameter.Text}' is not a valid data section parameter.");
             }
 
-            var argumentCount = 0;
-            while (true)
-            {
-                AccumulateInlineTrivia();
-                if (_lexer.IsAtEnd || _lexer.Current is '{' or '-' || IsAtStatementEnd('\0'))
-                    break;
-
-                parameters.Add(ReadDataSectionArgumentToken());
-                argumentCount++;
-            }
-
-            if (argumentCount == 0)
+            AccumulateStatementTrivia();
+            if (_lexer.Current == '{' || IsAtCommandEnd() || IsAtRedirection())
             {
                 AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0013", $"Expected a command name after '{parameter.Text}'.");
             }
+            else
+            {
+                supportedCommands = ParseArgument();
+            }
         }
 
-        return new PowerShellDataStatementSyntax(dataKeyword, nameToken, ParserHelpers.TokenList(parameters), ParseScriptBlock());
-    }
-
-    /// <summary>Reads one word of a data section's command list, such as <c>ConvertFrom-StringData,</c>.</summary>
-    private ScannedToken ReadDataSectionArgumentToken()
-    {
-        var text = _lexer.Text;
-        var scan = _lexer.Position;
-        while (scan < text.Length && !char.IsWhiteSpace(text[scan]) && text[scan] is not '{' and not ';' and not '}' and not ')')
-        {
-            scan++;
-        }
-
-        return ReadOperatorToken(SyntaxKind.GenericToken, Math.Max(1, scan - _lexer.Position));
+        return new PowerShellDataStatementSyntax(dataKeyword, nameToken.Green, ParserHelpers.TokenList(parameters), supportedCommands, ParseStatementBlock());
     }
 
     private PowerShellLabeledStatementSyntax ParseLabeledStatement()
     {
-        var start = _lexer.Position;
-        var (trivia, fullStart) = TakeTrivia();
-        _lexer.Position++;
-        while (!_lexer.IsAtEnd && PowerShellLexer.IsNameCharacter(_lexer.Current))
+        var length = 1;
+        while (PowerShellLexer.IsNameCharacter(_lexer.Peek(length)))
         {
-            _lexer.Position++;
+            length++;
         }
 
-        var labelToken = _lexer.CreateToken(SyntaxKind.LabelToken, start, trivia, fullStart);
+        var labelToken = ReadToken(SyntaxKind.LabelToken, length, valueText: null);
+        AccumulateStatementTrivia();
 
-        return new PowerShellLabeledStatementSyntax(labelToken, ParseStatement());
+        return new PowerShellLabeledStatementSyntax(labelToken, ParseStatement(PeekKeyword()));
     }
 
     // ---- shared pieces ----
 
-    private (ScannedToken OpenParen, ShellStatementListSyntax Condition, ScannedToken CloseParen) ParseParenthesizedCondition()
+    private (ScannedToken OpenParen, ShellStatementListSyntax Condition, ScannedToken CloseParen) ParseCondition()
     {
         AccumulateStatementTrivia();
-        if (_lexer.Current != '(')
-        {
-            // Without the `(` there is no condition to read; the rest belongs to whatever comes next.
-            var openParen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
+        if (_lexer.Current == '(')
+            return ParseParenthesizedPipeline();
 
-            return (openParen, new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseParenToken, _lexer.Position));
-        }
+        // Without the `(` there is no condition to read; the rest belongs to whatever comes next.
+        var openParen = ExpectCharacter('(', SyntaxKind.OpenParenToken);
 
-        var open = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
-        var (condition, closeParen) = ParseParenthesizedPipeline();
-
-        return (open, condition, closeParen);
+        return (openParen, new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseParenToken));
     }
 
     /// <summary>
-    /// Reads the single pipeline between an already-read <c>(</c> and its <c>)</c>. Unlike <c>$( )</c>, parentheses
-    /// hold exactly one pipeline, so <c>(1; 2)</c> is an error and a line break cannot separate two statements there.
+    /// Reads parentheses and the pipeline in them. Unlike <c>$( )</c>, they hold exactly one pipeline, so <c>(1; 2)</c> is
+    /// an error, a line break cannot separate two statements there, and <c>(if (1) { })</c> runs a command named <c>if</c>.
     /// </summary>
-    private (ShellStatementListSyntax Statements, ScannedToken CloseParen) ParseParenthesizedPipeline()
+    private (ScannedToken OpenParen, ShellStatementListSyntax Statements, ScannedToken CloseParen) ParseParenthesizedPipeline()
     {
+        var openParen = ReadOperatorToken(SyntaxKind.OpenParenToken, length: 1);
         AccumulateStatementTrivia();
-        if (_lexer.Current == ')' || _lexer.IsAtEnd)
+        if (_lexer.IsAtEnd || _lexer.Current is ')' or ';' or '}')
         {
-            if (!_allowEmptyParentheses || _lexer.IsAtEnd)
-            {
-                AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected an expression.");
-            }
+            AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0023", "Expected an expression.");
 
-            return (new ShellStatementListSyntax(null), ExpectCharacter(')', SyntaxKind.CloseParenToken));
+            return (openParen, new ShellStatementListSyntax(null), _lexer.Current == ')' ? ReadOperatorToken(SyntaxKind.CloseParenToken, length: 1) : ExpectCharacter(')', SyntaxKind.CloseParenToken));
         }
 
-        if (_lexer.Current is ';' or '}')
-        {
-            AddUnexpectedTokenDiagnostic();
-
-            return (new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseParenToken, _lexer.Position));
-        }
-
-        var statement = ParseStatement();
-
-        // `(Start-Job { } &)` runs the pipeline in the background.
-        AccumulateInlineTrivia();
         ShellStatementListSyntax statements;
-        if (_lexer.Current == '&' && _lexer.Peek(1) != '&' && _options.Dialect.HasFeature(ShellDialectFeatures.PipelineChainOperators))
+        if (TryEnterRecursion(new TextSpan(_lexer.Position, 0)))
         {
-            statements = new ShellStatementListSyntax(ParserHelpers.Separated(new List<ShellStatementSyntax> { statement }, [ReadOperatorToken(SyntaxKind.AmpersandToken, length: 1)]));
+            var context = EnterBrackets();
+            var statement = ParsePipelineChain();
+
+            // `(Start-Job { } &)` runs the pipeline in the background.
+            AccumulateInlineTrivia();
+            statements = IsPowerShellCore && _lexer.Current == '&' && _lexer.Peek(1) != '&'
+                ? new ShellStatementListSyntax(ParserHelpers.Separated([statement], [ReadOperatorToken(SyntaxKind.AmpersandToken, length: 1)]))
+                : new ShellStatementListSyntax(statement);
+            LeaveBrackets(context);
+            _depth--;
         }
         else
         {
-            statements = new ShellStatementListSyntax(ParserHelpers.Separated(new List<ShellStatementSyntax> { statement }, separators: null));
+            statements = new ShellStatementListSyntax(ConsumeRestAsSkippedText());
         }
 
-        return (statements, ExpectCharacter(')', SyntaxKind.CloseParenToken));
+        return (openParen, statements, ExpectCharacter(')', SyntaxKind.CloseParenToken));
     }
 
-    private PowerShellScriptBlockSyntax ParseScriptBlock()
+    /// <summary>Reads the block of a statement such as <c>if</c>, where <c>param</c> and <c>begin</c> are command names.</summary>
+    private PowerShellScriptBlockSyntax ParseStatementBlock() => ParseScriptBlock(StatementListKind.SubExpression);
+
+    private PowerShellScriptBlockSyntax ParseScriptBlock(StatementListKind kind = StatementListKind.ScriptBlock)
     {
-        AccumulateStatementTrivia();
-        if (_lexer.Current != '{')
-        {
-            // A missing body is reported once; reading statements for it would swallow the rest of the script.
-            var missingOpen = ExpectCharacter('{', SyntaxKind.OpenBraceToken);
+        var openBrace = ExpectCharacter('{', SyntaxKind.OpenBraceToken);
 
-            return new PowerShellScriptBlockSyntax(missingOpen, new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseBraceToken, _lexer.Position));
-        }
+        // A missing body is reported once; reading statements for it would swallow the rest of the script.
+        if (openBrace.IsMissing)
+            return new PowerShellScriptBlockSyntax(openBrace, new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseBraceToken));
 
-        var openBrace = ReadOperatorToken(SyntaxKind.OpenBraceToken, length: 1);
-        var statements = ParseStatementList(stopCharacter: '}', StatementListKind.ScriptBlock);
+        var statements = ParseNestedStatementList('}', kind);
 
         return new PowerShellScriptBlockSyntax(openBrace, statements, ExpectCharacter('}', SyntaxKind.CloseBraceToken));
     }
 
+    private PowerShellScriptBlockSyntax CreateMissingBlock() =>
+        new(MissingToken(SyntaxKind.OpenBraceToken), new ShellStatementListSyntax(null), MissingToken(SyntaxKind.CloseBraceToken));
+
     // ---- token helpers ----
 
-    /// <summary>Returns the lowercase identifier at the current position without consuming it.</summary>
-    private string? PeekKeyword()
+    /// <summary>
+    /// Returns the keyword at the current position in lowercase, without consuming it. A keyword is a whole word, so there
+    /// is none in <c>iffy</c>, <c>for-each</c>, or <c>if$a</c>.
+    /// </summary>
+    private string? PeekKeyword() => GetKeyword(_lexer.Position);
+
+    private string? GetKeyword(int start)
     {
         var text = _lexer.Text;
-        var start = _lexer.Position;
-        if (start >= text.Length || !PowerShellLexer.IsNameStart(text[start]))
-            return null;
-
-        var scan = start;
-        while (scan < text.Length && PowerShellLexer.IsNameCharacter(text[scan]))
+        var end = start;
+        while (end < text.Length && char.IsAsciiLetter(text[end]))
         {
-            scan++;
+            end++;
         }
 
-        // A keyword must not be glued to more argument text, as in `iffy` or `for-each`.
-        if (scan < text.Length && !PowerShellLexer.IsArgumentBoundary(text[scan]) && text[scan] is not '(' and not '{')
+        if (end - start >= Keywords.Length || (end < text.Length && !PowerShellLexer.IsWordBoundary(text[end])))
             return null;
 
-        return text[start..scan].ToLowerInvariant();
+        var word = text.AsSpan(start, end - start);
+        foreach (var keyword in Keywords[word.Length])
+        {
+            if (word.Equals(keyword, StringComparison.OrdinalIgnoreCase))
+                return keyword;
+        }
+
+        return null;
     }
 
     private string? PeekKeywordAfterTrivia()
@@ -852,255 +847,32 @@ internal sealed partial class PowerShellParser
         return PeekKeyword();
     }
 
-    /// <summary>Looks past a run of <c>[...]</c> attributes and returns the keyword that follows, without consuming anything.</summary>
-    private string? PeekKeywordAfterAttributes()
-    {
-        var text = _lexer.Text;
-        var scan = _lexer.Position;
-        if (scan >= text.Length || text[scan] != '[')
-            return null;
-
-        while (scan < text.Length && text[scan] == '[')
-        {
-            var depth = 0;
-            while (scan < text.Length)
-            {
-                if (text[scan] == '[')
-                {
-                    depth++;
-                }
-                else if (text[scan] == ']')
-                {
-                    depth--;
-                    if (depth == 0)
-                    {
-                        scan++;
-                        break;
-                    }
-                }
-
-                scan++;
-            }
-
-            while (scan < text.Length)
-            {
-                if (char.IsWhiteSpace(text[scan]) || text[scan] == '`')
-                {
-                    scan++;
-                }
-                else if (text[scan] == '#')
-                {
-                    while (scan < text.Length && SourceText.GetLineBreakLength(text, scan) == 0)
-                    {
-                        scan++;
-                    }
-                }
-                else if (text[scan] == '<' && scan + 1 < text.Length && text[scan + 1] == '#')
-                {
-                    var end = text.IndexOf("#>", scan + 2, StringComparison.Ordinal);
-                    scan = end < 0 ? text.Length : end + 2;
-                }
-                else
-                {
-                    break;
-                }
-            }
-        }
-
-        var start = scan;
-        while (scan < text.Length && PowerShellLexer.IsNameCharacter(text[scan]))
-        {
-            scan++;
-        }
-
-        return scan == start ? null : text[start..scan].ToLowerInvariant();
-    }
-
     private ScannedToken ReadKeywordToken()
     {
         AccumulateStatementTrivia();
-        var keyword = PeekKeyword() ?? string.Empty;
 
-        return ReadOperatorToken(SyntaxKind.KeywordToken, keyword.Length);
+        return ReadOperatorToken(SyntaxKind.KeywordToken, PeekKeyword()?.Length ?? 0);
     }
 
-    private ScannedToken ExpectKeyword(params string[] keywords)
+    private ScannedToken ExpectKeyword(params ReadOnlySpan<string> keywords)
     {
         AccumulateStatementTrivia();
-        var actual = PeekKeyword();
-        if (actual is not null && Array.IndexOf(keywords, actual) >= 0)
+        if (PeekKeyword() is { } actual && keywords.Contains(actual))
             return ReadOperatorToken(SyntaxKind.KeywordToken, actual.Length);
 
         AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", $"Expected '{string.Join("' or '", keywords)}'.");
-        var (trivia, fullStart) = TakeTrivia();
 
-        return MissingToken(SyntaxKind.KeywordToken, fullStart, trivia);
+        return MissingToken(SyntaxKind.KeywordToken);
     }
 
     private ScannedToken ExpectCharacter(char expected, SyntaxKind kind)
     {
         AccumulateStatementTrivia();
-        if (_lexer.Current == expected)
+        if (_lexer.Current == expected && !_lexer.IsAtEnd)
             return ReadOperatorToken(kind, length: 1);
 
         AddDiagnostic(new TextSpan(_lexer.Position, 0), "SHELL0012", $"Expected '{expected}'.");
-        var (trivia, fullStart) = TakeTrivia();
 
-        return MissingToken(kind, fullStart, trivia);
-    }
-
-    private ScannedToken TryReadCharacter(char expected, SyntaxKind kind)
-    {
-        AccumulateStatementTrivia();
-
-        return _lexer.Current == expected ? ReadOperatorToken(kind, length: 1) : default;
-    }
-
-    /// <summary>Reads a bare identifier such as a function or class name.</summary>
-    private ScannedToken ReadBareToken()
-    {
-        AccumulateStatementTrivia();
-        var text = _lexer.Text;
-        var start = _lexer.Position;
-        var scan = start;
-        while (scan < text.Length && !PowerShellLexer.IsArgumentBoundary(text[scan]) && text[scan] is not '{' and not '(' and not '=' and not ']')
-        {
-            scan++;
-        }
-
-        if (scan == start)
-        {
-            AddDiagnostic(new TextSpan(start, 0), "SHELL0013", "Expected a name.");
-            var (trivia, fullStart) = TakeTrivia();
-
-            return MissingToken(SyntaxKind.GenericToken, fullStart, trivia);
-        }
-
-        return ReadOperatorToken(SyntaxKind.GenericToken, scan - start);
-    }
-
-    /// <summary>Reads a type name, which may contain dots, generics, and array suffixes.</summary>
-    /// <param name="includeArgumentList">
-    /// When set, an attribute argument list is read as part of the name, so that <c>[ValidateRange(1, 5)]$x</c> is one
-    /// type literal instead of an unterminated one. Attribute positions parse the argument list separately instead.
-    /// </param>
-    /// <param name="insideBrackets">
-    /// When set, the name runs to the closing bracket, so an assembly-qualified name such as
-    /// <c>[Some.Type, Some.Assembly]</c> is not cut short at the comma. A line break still ends it, so an unterminated
-    /// bracket cannot swallow the rest of the file.
-    /// </param>
-    private ScannedToken ReadTypeNameToken(bool includeArgumentList = false, bool insideBrackets = false)
-    {
-        AccumulateInlineTrivia();
-        var text = _lexer.Text;
-        var start = _lexer.Position;
-        var scan = start;
-        var depth = 0;
-        while (scan < text.Length)
-        {
-            var current = text[scan];
-
-            // No type name contains these, so a bracket that runs into one of them is not closed, as in `[System).IO]`.
-            if (current is ')' or ';' or '{' or '}' or '|' or '$' or '&' or '@' || PowerShellLexer.IsQuote(current))
-                break;
-
-            if (current == '[')
-            {
-                depth++;
-            }
-            else if (current == ']')
-            {
-                if (depth == 0)
-                    break;
-
-                depth--;
-            }
-            else if (depth == 0 && current == '(')
-            {
-                if (!includeArgumentList)
-                    break;
-
-                scan = SkipBalancedParentheses(text, scan);
-                continue;
-            }
-            else if (depth == 0 && SourceText.GetLineBreakLength(text, scan) > 0)
-            {
-                break;
-            }
-            else if (depth == 0 && !insideBrackets && (current is ',' || char.IsWhiteSpace(current)))
-            {
-                break;
-            }
-
-            scan++;
-        }
-
-        if (insideBrackets)
-        {
-            // Trailing whitespace belongs to the following token, not to the name.
-            while (scan > start && char.IsWhiteSpace(text[scan - 1]))
-            {
-                scan--;
-            }
-        }
-
-        if (scan == start)
-        {
-            var (trivia, fullStart) = TakeTrivia();
-
-            return MissingToken(SyntaxKind.GenericToken, fullStart, trivia);
-        }
-
-        return ReadOperatorToken(SyntaxKind.GenericToken, scan - start);
-    }
-
-    /// <summary>Returns the index just past the parenthesized group that starts at <paramref name="index"/>.</summary>
-    private static int SkipBalancedParentheses(string text, int index)
-    {
-        var depth = 0;
-        var quote = '\0';
-        while (index < text.Length)
-        {
-            var current = text[index];
-            if (quote != '\0')
-            {
-                if (PowerShellLexer.IsMatchingQuote(quote, current))
-                {
-                    quote = '\0';
-                }
-            }
-            else if (PowerShellLexer.IsQuote(current))
-            {
-                quote = current;
-            }
-            else if (current == '(')
-            {
-                depth++;
-            }
-            else if (current == ')')
-            {
-                depth--;
-                if (depth == 0)
-                    return index + 1;
-            }
-
-            index++;
-        }
-
-        return index;
-    }
-
-    private ScannedToken ReadParameterToken()
-    {
-        AccumulateInlineTrivia();
-        var text = _lexer.Text;
-        var start = _lexer.Position;
-        var scan = start + 1;
-        while (scan < text.Length && PowerShellLexer.IsNameCharacter(text[scan]))
-        {
-            scan++;
-        }
-
-        return ReadOperatorToken(SyntaxKind.ParameterToken, scan - start);
+        return MissingToken(kind);
     }
 }

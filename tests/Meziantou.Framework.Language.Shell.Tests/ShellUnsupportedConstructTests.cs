@@ -99,7 +99,10 @@ public sealed class ShellUnsupportedConstructTests
     // The stop-parsing token is recognized after a comment and after the Unicode spaces PowerShell skips.
     [InlineData("cmd <# c #> --% $x", "[cmd][--%][$x]", 0)]
     [InlineData("cmd <#c#>--% $x", "[cmd][--%][$x]", 0)]
-    [InlineData("cmd \u00A0--% $x", "[cmd][\u00A0--%][$x]", 0)]
+    [InlineData("cmd \u00A0--% $x", "[cmd][--%][$x]", 0)]
+    // PowerShell looks at the value of the word, unless it starts with a quote.
+    [InlineData("cmd --`% $x", "[cmd][--`%][$x]", 0)]
+    [InlineData("cmd --\"%\" it's | y", "[cmd][--\"%\"][it's] | [y]", 0)]
     // Only the exact bare token stops parsing.
     [InlineData("cmd \"--%\" $x", "[cmd][\"--%\"][$x]", 1)]
     [InlineData("cmd --%x $x", "[cmd][--%x][$x]", 1)]
@@ -185,7 +188,7 @@ public sealed class ShellUnsupportedConstructTests
     [InlineData("cmd \t--% /c $x")]
     [InlineData("cmd \u00A0--% /c $x")]
     [InlineData("cmd \u00A0\u2003--% /c $x")]
-    [InlineData("--% /c $x")]
+    [InlineData("& --% /c $x")]
     public void PowerShell_StopParsingTokenAfterWhitespace(string text)
     {
         var tree = ParsesCleanly(text, ShellDialect.PowerShellCore);
@@ -200,7 +203,6 @@ public sealed class ShellUnsupportedConstructTests
     [InlineData("cmd --%a $x")]
     [InlineData("cmd '--%' $x")]
     [InlineData("cmd \"--%\" $x")]
-    [InlineData("cmd --`% $x")]
     [InlineData("cmd $y--% $x")]
     public void PowerShell_WordContainingStopParsingTokenIsAnArgument(string text)
     {

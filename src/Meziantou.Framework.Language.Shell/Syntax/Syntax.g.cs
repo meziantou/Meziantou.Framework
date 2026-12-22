@@ -1295,6 +1295,100 @@ internal sealed partial class PowerShellAttributeSyntax : ShellSyntaxNode
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellAttributeSyntax(this, parent, position);
 }
 
+internal sealed partial class PowerShellAttributedExpressionSyntax : ShellExpressionSyntax
+{
+    private readonly GreenNode _attribute;
+    private readonly GreenNode _operand;
+
+    public PowerShellAttributedExpressionSyntax(GreenNode attribute, GreenNode operand)
+        : this(attribute, operand, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellAttributedExpressionSyntax(GreenNode attribute, GreenNode operand, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellAttributedExpression, diagnostics, annotations)
+    {
+        SlotCount = 2;
+        AdjustFlagsAndWidth(attribute);
+        _attribute = attribute;
+        AdjustFlagsAndWidth(operand);
+        _operand = operand;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _attribute,
+        1 => _operand,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellAttributedExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), GetDiagnostics(), GetAnnotations());
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellAttributedExpressionSyntax(_attribute, _operand, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellAttributedExpressionSyntax(_attribute, _operand, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellAttributedExpressionSyntax(this, parent, position);
+}
+
+internal sealed partial class PowerShellBaseConstructorCallSyntax : ShellSyntaxNode
+{
+    private readonly GreenNode _colonToken;
+    private readonly GreenNode _baseKeyword;
+    private readonly GreenNode _openParenToken;
+    private readonly GreenNode? _arguments;
+    private readonly GreenNode _closeParenToken;
+
+    public PowerShellBaseConstructorCallSyntax(GreenNode colonToken, GreenNode baseKeyword, GreenNode openParenToken, GreenNode? arguments, GreenNode closeParenToken)
+        : this(colonToken, baseKeyword, openParenToken, arguments, closeParenToken, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellBaseConstructorCallSyntax(GreenNode colonToken, GreenNode baseKeyword, GreenNode openParenToken, GreenNode? arguments, GreenNode closeParenToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellBaseConstructorCall, diagnostics, annotations)
+    {
+        SlotCount = 5;
+        AdjustFlagsAndWidth(colonToken);
+        _colonToken = colonToken;
+        AdjustFlagsAndWidth(baseKeyword);
+        _baseKeyword = baseKeyword;
+        AdjustFlagsAndWidth(openParenToken);
+        _openParenToken = openParenToken;
+        AdjustFlagsAndWidth(arguments);
+        _arguments = arguments;
+        AdjustFlagsAndWidth(closeParenToken);
+        _closeParenToken = closeParenToken;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _colonToken,
+        1 => _baseKeyword,
+        2 => _openParenToken,
+        3 => _arguments,
+        4 => _closeParenToken,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellBaseConstructorCallSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsSeparatedListSlot(int index) => index is 3;
+
+    internal override bool IsListSlot(int index) => index is 3;
+
+    internal override GreenNode? CreateSeparator(int index) => index switch
+    {
+        3 => SyntaxFactory.Token(SyntaxKind.CommaToken),
+        _ => base.CreateSeparator(index),
+    };
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellBaseConstructorCallSyntax(_colonToken, _baseKeyword, _openParenToken, _arguments, _closeParenToken, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellBaseConstructorCallSyntax(_colonToken, _baseKeyword, _openParenToken, _arguments, _closeParenToken, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellBaseConstructorCallSyntax(this, parent, position);
+}
+
 internal sealed partial class PowerShellBinaryExpressionSyntax : ShellExpressionSyntax
 {
     private readonly GreenNode _left;
@@ -1426,23 +1520,26 @@ internal sealed partial class PowerShellDataStatementSyntax : ShellStatementSynt
     private readonly GreenNode _dataKeyword;
     private readonly GreenNode? _nameToken;
     private readonly GreenNode? _parameterTokens;
+    private readonly GreenNode? _supportedCommands;
     private readonly GreenNode _body;
 
-    public PowerShellDataStatementSyntax(GreenNode dataKeyword, GreenNode? nameToken, GreenNode? parameterTokens, GreenNode body)
-        : this(dataKeyword, nameToken, parameterTokens, body, diagnostics: null, annotations: null)
+    public PowerShellDataStatementSyntax(GreenNode dataKeyword, GreenNode? nameToken, GreenNode? parameterTokens, GreenNode? supportedCommands, GreenNode body)
+        : this(dataKeyword, nameToken, parameterTokens, supportedCommands, body, diagnostics: null, annotations: null)
     {
     }
 
-    private PowerShellDataStatementSyntax(GreenNode dataKeyword, GreenNode? nameToken, GreenNode? parameterTokens, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PowerShellDataStatementSyntax(GreenNode dataKeyword, GreenNode? nameToken, GreenNode? parameterTokens, GreenNode? supportedCommands, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PowerShellDataStatement, diagnostics, annotations)
     {
-        SlotCount = 4;
+        SlotCount = 5;
         AdjustFlagsAndWidth(dataKeyword);
         _dataKeyword = dataKeyword;
         AdjustFlagsAndWidth(nameToken);
         _nameToken = nameToken;
         AdjustFlagsAndWidth(parameterTokens);
         _parameterTokens = parameterTokens;
+        AdjustFlagsAndWidth(supportedCommands);
+        _supportedCommands = supportedCommands;
         AdjustFlagsAndWidth(body);
         _body = body;
     }
@@ -1452,17 +1549,18 @@ internal sealed partial class PowerShellDataStatementSyntax : ShellStatementSynt
         0 => _dataKeyword,
         1 => _nameToken,
         2 => _parameterTokens,
-        3 => _body,
+        3 => _supportedCommands,
+        4 => _body,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellDataStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellDataStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], slots[3], RequiredSlot(slots[4]), GetDiagnostics(), GetAnnotations());
 
     internal override bool IsListSlot(int index) => index is 2;
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellDataStatementSyntax(_dataKeyword, _nameToken, _parameterTokens, _body, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellDataStatementSyntax(_dataKeyword, _nameToken, _parameterTokens, _supportedCommands, _body, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellDataStatementSyntax(_dataKeyword, _nameToken, _parameterTokens, _body, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellDataStatementSyntax(_dataKeyword, _nameToken, _parameterTokens, _supportedCommands, _body, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellDataStatementSyntax(this, parent, position);
 }
@@ -1601,6 +1699,46 @@ internal sealed partial class PowerShellElseIfClauseSyntax : ShellSyntaxNode
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellElseIfClauseSyntax(_elseIfKeyword, _openParenToken, _condition, _closeParenToken, _body, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellElseIfClauseSyntax(this, parent, position);
+}
+
+internal sealed partial class PowerShellEnumMemberSyntax : ShellStatementSyntax
+{
+    private readonly GreenNode _nameToken;
+    private readonly GreenNode? _equalsToken;
+    private readonly GreenNode? _value;
+
+    public PowerShellEnumMemberSyntax(GreenNode nameToken, GreenNode? equalsToken, GreenNode? value)
+        : this(nameToken, equalsToken, value, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellEnumMemberSyntax(GreenNode nameToken, GreenNode? equalsToken, GreenNode? value, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellEnumMember, diagnostics, annotations)
+    {
+        SlotCount = 3;
+        AdjustFlagsAndWidth(nameToken);
+        _nameToken = nameToken;
+        AdjustFlagsAndWidth(equalsToken);
+        _equalsToken = equalsToken;
+        AdjustFlagsAndWidth(value);
+        _value = value;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _nameToken,
+        1 => _equalsToken,
+        2 => _value,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellEnumMemberSyntax(RequiredSlot(slots[0]), slots[1], slots[2], GetDiagnostics(), GetAnnotations());
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellEnumMemberSyntax(_nameToken, _equalsToken, _value, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellEnumMemberSyntax(_nameToken, _equalsToken, _value, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellEnumMemberSyntax(this, parent, position);
 }
 
 internal sealed partial class PowerShellExpandableStringSyntax : ShellExpressionSyntax
@@ -1758,6 +1896,7 @@ internal sealed partial class PowerShellFlowStatementSyntax : ShellStatementSynt
 internal sealed partial class PowerShellForEachStatementSyntax : ShellStatementSyntax
 {
     private readonly GreenNode _forEachKeyword;
+    private readonly GreenNode? _parameters;
     private readonly GreenNode _openParenToken;
     private readonly GreenNode _variable;
     private readonly GreenNode _inKeyword;
@@ -1765,17 +1904,19 @@ internal sealed partial class PowerShellForEachStatementSyntax : ShellStatementS
     private readonly GreenNode _closeParenToken;
     private readonly GreenNode _body;
 
-    public PowerShellForEachStatementSyntax(GreenNode forEachKeyword, GreenNode openParenToken, GreenNode variable, GreenNode inKeyword, GreenNode collection, GreenNode closeParenToken, GreenNode body)
-        : this(forEachKeyword, openParenToken, variable, inKeyword, collection, closeParenToken, body, diagnostics: null, annotations: null)
+    public PowerShellForEachStatementSyntax(GreenNode forEachKeyword, GreenNode? parameters, GreenNode openParenToken, GreenNode variable, GreenNode inKeyword, GreenNode collection, GreenNode closeParenToken, GreenNode body)
+        : this(forEachKeyword, parameters, openParenToken, variable, inKeyword, collection, closeParenToken, body, diagnostics: null, annotations: null)
     {
     }
 
-    private PowerShellForEachStatementSyntax(GreenNode forEachKeyword, GreenNode openParenToken, GreenNode variable, GreenNode inKeyword, GreenNode collection, GreenNode closeParenToken, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PowerShellForEachStatementSyntax(GreenNode forEachKeyword, GreenNode? parameters, GreenNode openParenToken, GreenNode variable, GreenNode inKeyword, GreenNode collection, GreenNode closeParenToken, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PowerShellForEachStatement, diagnostics, annotations)
     {
-        SlotCount = 7;
+        SlotCount = 8;
         AdjustFlagsAndWidth(forEachKeyword);
         _forEachKeyword = forEachKeyword;
+        AdjustFlagsAndWidth(parameters);
+        _parameters = parameters;
         AdjustFlagsAndWidth(openParenToken);
         _openParenToken = openParenToken;
         AdjustFlagsAndWidth(variable);
@@ -1793,20 +1934,23 @@ internal sealed partial class PowerShellForEachStatementSyntax : ShellStatementS
     internal override GreenNode? GetSlot(int index) => index switch
     {
         0 => _forEachKeyword,
-        1 => _openParenToken,
-        2 => _variable,
-        3 => _inKeyword,
-        4 => _collection,
-        5 => _closeParenToken,
-        6 => _body,
+        1 => _parameters,
+        2 => _openParenToken,
+        3 => _variable,
+        4 => _inKeyword,
+        5 => _collection,
+        6 => _closeParenToken,
+        7 => _body,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellForEachStatementSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), RequiredSlot(slots[5]), RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellForEachStatementSyntax(RequiredSlot(slots[0]), slots[1], RequiredSlot(slots[2]), RequiredSlot(slots[3]), RequiredSlot(slots[4]), RequiredSlot(slots[5]), RequiredSlot(slots[6]), RequiredSlot(slots[7]), GetDiagnostics(), GetAnnotations());
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellForEachStatementSyntax(_forEachKeyword, _openParenToken, _variable, _inKeyword, _collection, _closeParenToken, _body, diagnostics, GetAnnotations());
+    internal override bool IsListSlot(int index) => index is 1;
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellForEachStatementSyntax(_forEachKeyword, _openParenToken, _variable, _inKeyword, _collection, _closeParenToken, _body, GetDiagnostics(), annotations);
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellForEachStatementSyntax(_forEachKeyword, _parameters, _openParenToken, _variable, _inKeyword, _collection, _closeParenToken, _body, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellForEachStatementSyntax(_forEachKeyword, _parameters, _openParenToken, _variable, _inKeyword, _collection, _closeParenToken, _body, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellForEachStatementSyntax(this, parent, position);
 }
@@ -2251,23 +2395,26 @@ internal sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpr
 {
     private readonly GreenNode _target;
     private readonly GreenNode _operatorToken;
-    private readonly GreenNode _memberNameToken;
+    private readonly GreenNode? _memberNameToken;
+    private readonly GreenNode? _memberExpression;
 
-    public PowerShellMemberAccessExpressionSyntax(GreenNode target, GreenNode operatorToken, GreenNode memberNameToken)
-        : this(target, operatorToken, memberNameToken, diagnostics: null, annotations: null)
+    public PowerShellMemberAccessExpressionSyntax(GreenNode target, GreenNode operatorToken, GreenNode? memberNameToken, GreenNode? memberExpression)
+        : this(target, operatorToken, memberNameToken, memberExpression, diagnostics: null, annotations: null)
     {
     }
 
-    private PowerShellMemberAccessExpressionSyntax(GreenNode target, GreenNode operatorToken, GreenNode memberNameToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PowerShellMemberAccessExpressionSyntax(GreenNode target, GreenNode operatorToken, GreenNode? memberNameToken, GreenNode? memberExpression, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PowerShellMemberAccess, diagnostics, annotations)
     {
-        SlotCount = 3;
+        SlotCount = 4;
         AdjustFlagsAndWidth(target);
         _target = target;
         AdjustFlagsAndWidth(operatorToken);
         _operatorToken = operatorToken;
         AdjustFlagsAndWidth(memberNameToken);
         _memberNameToken = memberNameToken;
+        AdjustFlagsAndWidth(memberExpression);
+        _memberExpression = memberExpression;
     }
 
     internal override GreenNode? GetSlot(int index) => index switch
@@ -2275,16 +2422,115 @@ internal sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpr
         0 => _target,
         1 => _operatorToken,
         2 => _memberNameToken,
+        3 => _memberExpression,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellMemberAccessExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), RequiredSlot(slots[2]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellMemberAccessExpressionSyntax(RequiredSlot(slots[0]), RequiredSlot(slots[1]), slots[2], slots[3], GetDiagnostics(), GetAnnotations());
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, _memberExpression, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellMemberAccessExpressionSyntax(_target, _operatorToken, _memberNameToken, _memberExpression, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellMemberAccessExpressionSyntax(this, parent, position);
+}
+
+internal sealed partial class PowerShellMemberModifierSyntax : ShellSyntaxNode
+{
+    private readonly GreenNode _keyword;
+
+    public PowerShellMemberModifierSyntax(GreenNode keyword)
+        : this(keyword, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellMemberModifierSyntax(GreenNode keyword, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellMemberModifier, diagnostics, annotations)
+    {
+        SlotCount = 1;
+        AdjustFlagsAndWidth(keyword);
+        _keyword = keyword;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _keyword,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellMemberModifierSyntax(RequiredSlot(slots[0]), GetDiagnostics(), GetAnnotations());
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellMemberModifierSyntax(_keyword, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellMemberModifierSyntax(_keyword, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellMemberModifierSyntax(this, parent, position);
+}
+
+internal sealed partial class PowerShellMethodDefinitionSyntax : ShellStatementSyntax
+{
+    private readonly GreenNode? _modifiers;
+    private readonly GreenNode _nameToken;
+    private readonly GreenNode _openParenToken;
+    private readonly GreenNode? _parameters;
+    private readonly GreenNode _closeParenToken;
+    private readonly GreenNode? _baseCall;
+    private readonly GreenNode _body;
+
+    public PowerShellMethodDefinitionSyntax(GreenNode? modifiers, GreenNode nameToken, GreenNode openParenToken, GreenNode? parameters, GreenNode closeParenToken, GreenNode? baseCall, GreenNode body)
+        : this(modifiers, nameToken, openParenToken, parameters, closeParenToken, baseCall, body, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellMethodDefinitionSyntax(GreenNode? modifiers, GreenNode nameToken, GreenNode openParenToken, GreenNode? parameters, GreenNode closeParenToken, GreenNode? baseCall, GreenNode body, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellMethodDefinition, diagnostics, annotations)
+    {
+        SlotCount = 7;
+        AdjustFlagsAndWidth(modifiers);
+        _modifiers = modifiers;
+        AdjustFlagsAndWidth(nameToken);
+        _nameToken = nameToken;
+        AdjustFlagsAndWidth(openParenToken);
+        _openParenToken = openParenToken;
+        AdjustFlagsAndWidth(parameters);
+        _parameters = parameters;
+        AdjustFlagsAndWidth(closeParenToken);
+        _closeParenToken = closeParenToken;
+        AdjustFlagsAndWidth(baseCall);
+        _baseCall = baseCall;
+        AdjustFlagsAndWidth(body);
+        _body = body;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _modifiers,
+        1 => _nameToken,
+        2 => _openParenToken,
+        3 => _parameters,
+        4 => _closeParenToken,
+        5 => _baseCall,
+        6 => _body,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellMethodDefinitionSyntax(slots[0], RequiredSlot(slots[1]), RequiredSlot(slots[2]), slots[3], RequiredSlot(slots[4]), slots[5], RequiredSlot(slots[6]), GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsSeparatedListSlot(int index) => index is 3;
+
+    internal override bool IsListSlot(int index) => index is 0 or 3;
+
+    internal override GreenNode? CreateSeparator(int index) => index switch
+    {
+        3 => SyntaxFactory.Token(SyntaxKind.CommaToken),
+        _ => base.CreateSeparator(index),
+    };
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellMethodDefinitionSyntax(_modifiers, _nameToken, _openParenToken, _parameters, _closeParenToken, _baseCall, _body, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellMethodDefinitionSyntax(_modifiers, _nameToken, _openParenToken, _parameters, _closeParenToken, _baseCall, _body, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellMethodDefinitionSyntax(this, parent, position);
 }
 
 internal sealed partial class PowerShellNamedBlockSyntax : ShellStatementSyntax
@@ -2467,6 +2713,52 @@ internal sealed partial class PowerShellParenthesizedExpressionSyntax : ShellExp
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellParenthesizedExpressionSyntax(this, parent, position);
 }
 
+internal sealed partial class PowerShellPropertyDefinitionSyntax : ShellStatementSyntax
+{
+    private readonly GreenNode? _modifiers;
+    private readonly GreenNode _variable;
+    private readonly GreenNode? _equalsToken;
+    private readonly GreenNode? _defaultValue;
+
+    public PowerShellPropertyDefinitionSyntax(GreenNode? modifiers, GreenNode variable, GreenNode? equalsToken, GreenNode? defaultValue)
+        : this(modifiers, variable, equalsToken, defaultValue, diagnostics: null, annotations: null)
+    {
+    }
+
+    private PowerShellPropertyDefinitionSyntax(GreenNode? modifiers, GreenNode variable, GreenNode? equalsToken, GreenNode? defaultValue, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+        : base(SyntaxKind.PowerShellPropertyDefinition, diagnostics, annotations)
+    {
+        SlotCount = 4;
+        AdjustFlagsAndWidth(modifiers);
+        _modifiers = modifiers;
+        AdjustFlagsAndWidth(variable);
+        _variable = variable;
+        AdjustFlagsAndWidth(equalsToken);
+        _equalsToken = equalsToken;
+        AdjustFlagsAndWidth(defaultValue);
+        _defaultValue = defaultValue;
+    }
+
+    internal override GreenNode? GetSlot(int index) => index switch
+    {
+        0 => _modifiers,
+        1 => _variable,
+        2 => _equalsToken,
+        3 => _defaultValue,
+        _ => null,
+    };
+
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellPropertyDefinitionSyntax(slots[0], RequiredSlot(slots[1]), slots[2], slots[3], GetDiagnostics(), GetAnnotations());
+
+    internal override bool IsListSlot(int index) => index is 0;
+
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellPropertyDefinitionSyntax(_modifiers, _variable, _equalsToken, _defaultValue, diagnostics, GetAnnotations());
+
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellPropertyDefinitionSyntax(_modifiers, _variable, _equalsToken, _defaultValue, GetDiagnostics(), annotations);
+
+    internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellPropertyDefinitionSyntax(this, parent, position);
+}
+
 internal sealed partial class PowerShellScriptBlockSyntax : ShellExpressionSyntax
 {
     private readonly GreenNode _openBraceToken;
@@ -2594,19 +2886,20 @@ internal sealed partial class PowerShellSwitchStatementSyntax : ShellStatementSy
     private readonly GreenNode? _openParenToken;
     private readonly GreenNode _condition;
     private readonly GreenNode? _closeParenToken;
+    private readonly GreenNode? _trailingParameterTokens;
     private readonly GreenNode _openBraceToken;
     private readonly GreenNode? _clauses;
     private readonly GreenNode _closeBraceToken;
 
-    public PowerShellSwitchStatementSyntax(GreenNode switchKeyword, GreenNode? parameterTokens, GreenNode? openParenToken, GreenNode condition, GreenNode? closeParenToken, GreenNode openBraceToken, GreenNode? clauses, GreenNode closeBraceToken)
-        : this(switchKeyword, parameterTokens, openParenToken, condition, closeParenToken, openBraceToken, clauses, closeBraceToken, diagnostics: null, annotations: null)
+    public PowerShellSwitchStatementSyntax(GreenNode switchKeyword, GreenNode? parameterTokens, GreenNode? openParenToken, GreenNode condition, GreenNode? closeParenToken, GreenNode? trailingParameterTokens, GreenNode openBraceToken, GreenNode? clauses, GreenNode closeBraceToken)
+        : this(switchKeyword, parameterTokens, openParenToken, condition, closeParenToken, trailingParameterTokens, openBraceToken, clauses, closeBraceToken, diagnostics: null, annotations: null)
     {
     }
 
-    private PowerShellSwitchStatementSyntax(GreenNode switchKeyword, GreenNode? parameterTokens, GreenNode? openParenToken, GreenNode condition, GreenNode? closeParenToken, GreenNode openBraceToken, GreenNode? clauses, GreenNode closeBraceToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
+    private PowerShellSwitchStatementSyntax(GreenNode switchKeyword, GreenNode? parameterTokens, GreenNode? openParenToken, GreenNode condition, GreenNode? closeParenToken, GreenNode? trailingParameterTokens, GreenNode openBraceToken, GreenNode? clauses, GreenNode closeBraceToken, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations)
         : base(SyntaxKind.PowerShellSwitchStatement, diagnostics, annotations)
     {
-        SlotCount = 8;
+        SlotCount = 9;
         AdjustFlagsAndWidth(switchKeyword);
         _switchKeyword = switchKeyword;
         AdjustFlagsAndWidth(parameterTokens);
@@ -2617,6 +2910,8 @@ internal sealed partial class PowerShellSwitchStatementSyntax : ShellStatementSy
         _condition = condition;
         AdjustFlagsAndWidth(closeParenToken);
         _closeParenToken = closeParenToken;
+        AdjustFlagsAndWidth(trailingParameterTokens);
+        _trailingParameterTokens = trailingParameterTokens;
         AdjustFlagsAndWidth(openBraceToken);
         _openBraceToken = openBraceToken;
         AdjustFlagsAndWidth(clauses);
@@ -2632,19 +2927,20 @@ internal sealed partial class PowerShellSwitchStatementSyntax : ShellStatementSy
         2 => _openParenToken,
         3 => _condition,
         4 => _closeParenToken,
-        5 => _openBraceToken,
-        6 => _clauses,
-        7 => _closeBraceToken,
+        5 => _trailingParameterTokens,
+        6 => _openBraceToken,
+        7 => _clauses,
+        8 => _closeBraceToken,
         _ => null,
     };
 
-    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellSwitchStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), slots[4], RequiredSlot(slots[5]), slots[6], RequiredSlot(slots[7]), GetDiagnostics(), GetAnnotations());
+    internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots) => new PowerShellSwitchStatementSyntax(RequiredSlot(slots[0]), slots[1], slots[2], RequiredSlot(slots[3]), slots[4], slots[5], RequiredSlot(slots[6]), slots[7], RequiredSlot(slots[8]), GetDiagnostics(), GetAnnotations());
 
-    internal override bool IsListSlot(int index) => index is 1 or 6;
+    internal override bool IsListSlot(int index) => index is 1 or 5 or 7;
 
-    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _openBraceToken, _clauses, _closeBraceToken, diagnostics, GetAnnotations());
+    internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _trailingParameterTokens, _openBraceToken, _clauses, _closeBraceToken, diagnostics, GetAnnotations());
 
-    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _openBraceToken, _clauses, _closeBraceToken, GetDiagnostics(), annotations);
+    internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new PowerShellSwitchStatementSyntax(_switchKeyword, _parameterTokens, _openParenToken, _condition, _closeParenToken, _trailingParameterTokens, _openBraceToken, _clauses, _closeBraceToken, GetDiagnostics(), annotations);
 
     internal override SyntaxNode CreateRed(SyntaxNode? parent, int position) => new Shell.PowerShellSwitchStatementSyntax(this, parent, position);
 }
@@ -5991,6 +6287,144 @@ public sealed partial class PowerShellAttributeSyntax : ShellSyntaxNode
     }
 }
 
+public sealed partial class PowerShellAttributedExpressionSyntax : ShellExpressionSyntax
+{
+    private SyntaxNode? _attribute;
+    private SyntaxNode? _operand;
+
+    internal PowerShellAttributedExpressionSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public PowerShellAttributeSyntax Attribute => (PowerShellAttributeSyntax)GetRed(ref _attribute, 0)!;
+
+    public ShellExpressionSyntax Operand => (ShellExpressionSyntax)GetRed(ref _operand, 1)!;
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellAttributedExpressionSyntax Update(PowerShellAttributeSyntax attribute, ShellExpressionSyntax operand)
+    {
+        if (ReferenceEquals(attribute.Green, Green.GetSlot(0)) && ReferenceEquals(operand.Green, Green.GetSlot(1)))
+            return this;
+
+        return SyntaxFactory.PowerShellAttributedExpression(attribute, operand).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="attribute"/> in place of its <see cref="Attribute"/>.</summary>
+    public PowerShellAttributedExpressionSyntax WithAttribute(PowerShellAttributeSyntax attribute) => Update(attribute, Operand);
+
+    /// <summary>Returns this node with <paramref name="operand"/> in place of its <see cref="Operand"/>.</summary>
+    public PowerShellAttributedExpressionSyntax WithOperand(ShellExpressionSyntax operand) => Update(Attribute, operand);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        0 => GetRed(ref _attribute, 0),
+        1 => GetRed(ref _operand, 1),
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        0 => _attribute,
+        1 => _operand,
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitAttributedExpression(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitAttributedExpression(this);
+    }
+}
+
+public sealed partial class PowerShellBaseConstructorCallSyntax : ShellSyntaxNode
+{
+    private SyntaxNode? _arguments;
+
+    internal PowerShellBaseConstructorCallSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public SyntaxToken ColonToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
+
+    public SyntaxToken BaseKeyword => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+
+    public SeparatedSyntaxList<ShellExpressionSyntax> Arguments
+    {
+        get
+        {
+            var red = GetRed(ref _arguments, 3);
+
+            return red is null ? default : new SeparatedSyntaxList<ShellExpressionSyntax>(new SyntaxNodeOrTokenList(red, GetChildIndex(3)));
+        }
+    }
+
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellBaseConstructorCallSyntax Update(SyntaxToken colonToken, SyntaxToken baseKeyword, SyntaxToken openParenToken, SeparatedSyntaxList<ShellExpressionSyntax> arguments, SyntaxToken closeParenToken)
+    {
+        if (colonToken.Node == Green.GetSlot(0) && baseKeyword.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && arguments.Green == Green.GetSlot(3) && closeParenToken.Node == Green.GetSlot(4))
+            return this;
+
+        return SyntaxFactory.PowerShellBaseConstructorCall(colonToken, baseKeyword, openParenToken, arguments, closeParenToken).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="colonToken"/> in place of its <see cref="ColonToken"/>.</summary>
+    public PowerShellBaseConstructorCallSyntax WithColonToken(SyntaxToken colonToken) => Update(colonToken, BaseKeyword, OpenParenToken, Arguments, CloseParenToken);
+
+    /// <summary>Returns this node with <paramref name="baseKeyword"/> in place of its <see cref="BaseKeyword"/>.</summary>
+    public PowerShellBaseConstructorCallSyntax WithBaseKeyword(SyntaxToken baseKeyword) => Update(ColonToken, baseKeyword, OpenParenToken, Arguments, CloseParenToken);
+
+    /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
+    public PowerShellBaseConstructorCallSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(ColonToken, BaseKeyword, openParenToken, Arguments, CloseParenToken);
+
+    /// <summary>Returns this node with <paramref name="arguments"/> in place of its <see cref="Arguments"/>.</summary>
+    public PowerShellBaseConstructorCallSyntax WithArguments(SeparatedSyntaxList<ShellExpressionSyntax> arguments) => Update(ColonToken, BaseKeyword, OpenParenToken, arguments, CloseParenToken);
+
+    /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
+    public PowerShellBaseConstructorCallSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(ColonToken, BaseKeyword, OpenParenToken, Arguments, closeParenToken);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        3 => GetRed(ref _arguments, 3),
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        3 => _arguments,
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitBaseConstructorCall(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitBaseConstructorCall(this);
+    }
+}
+
 public sealed partial class PowerShellBinaryExpressionSyntax : ShellExpressionSyntax
 {
     private SyntaxNode? _left;
@@ -6188,6 +6622,7 @@ public sealed partial class PowerShellCatchClauseSyntax : ShellSyntaxNode
 
 public sealed partial class PowerShellDataStatementSyntax : ShellStatementSyntax
 {
+    private SyntaxNode? _supportedCommands;
     private SyntaxNode? _body;
 
     internal PowerShellDataStatementSyntax(GreenNode green, SyntaxNode? parent, int position)
@@ -6201,38 +6636,45 @@ public sealed partial class PowerShellDataStatementSyntax : ShellStatementSyntax
 
     public SyntaxTokenList ParameterTokens => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
-    public PowerShellScriptBlockSyntax Body => (PowerShellScriptBlockSyntax)GetRed(ref _body, 3)!;
+    public ShellWordSyntax? SupportedCommands => (ShellWordSyntax?)GetRed(ref _supportedCommands, 3);
+
+    public PowerShellScriptBlockSyntax Body => (PowerShellScriptBlockSyntax)GetRed(ref _body, 4)!;
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PowerShellDataStatementSyntax Update(SyntaxToken dataKeyword, SyntaxToken nameToken, SyntaxTokenList parameterTokens, PowerShellScriptBlockSyntax body)
+    public PowerShellDataStatementSyntax Update(SyntaxToken dataKeyword, SyntaxToken nameToken, SyntaxTokenList parameterTokens, ShellWordSyntax? supportedCommands, PowerShellScriptBlockSyntax body)
     {
-        if (dataKeyword.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && parameterTokens.Node == Green.GetSlot(2) && ReferenceEquals(body.Green, Green.GetSlot(3)))
+        if (dataKeyword.Node == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && parameterTokens.Node == Green.GetSlot(2) && ReferenceEquals(supportedCommands?.Green, Green.GetSlot(3)) && ReferenceEquals(body.Green, Green.GetSlot(4)))
             return this;
 
-        return SyntaxFactory.PowerShellDataStatement(dataKeyword, nameToken, parameterTokens, body).WithAnnotationsFrom(this);
+        return SyntaxFactory.PowerShellDataStatement(dataKeyword, nameToken, parameterTokens, supportedCommands, body).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="dataKeyword"/> in place of its <see cref="DataKeyword"/>.</summary>
-    public PowerShellDataStatementSyntax WithDataKeyword(SyntaxToken dataKeyword) => Update(dataKeyword, NameToken, ParameterTokens, Body);
+    public PowerShellDataStatementSyntax WithDataKeyword(SyntaxToken dataKeyword) => Update(dataKeyword, NameToken, ParameterTokens, SupportedCommands, Body);
 
     /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
-    public PowerShellDataStatementSyntax WithNameToken(SyntaxToken nameToken) => Update(DataKeyword, nameToken, ParameterTokens, Body);
+    public PowerShellDataStatementSyntax WithNameToken(SyntaxToken nameToken) => Update(DataKeyword, nameToken, ParameterTokens, SupportedCommands, Body);
 
     /// <summary>Returns this node with <paramref name="parameterTokens"/> in place of its <see cref="ParameterTokens"/>.</summary>
-    public PowerShellDataStatementSyntax WithParameterTokens(SyntaxTokenList parameterTokens) => Update(DataKeyword, NameToken, parameterTokens, Body);
+    public PowerShellDataStatementSyntax WithParameterTokens(SyntaxTokenList parameterTokens) => Update(DataKeyword, NameToken, parameterTokens, SupportedCommands, Body);
+
+    /// <summary>Returns this node with <paramref name="supportedCommands"/> in place of its <see cref="SupportedCommands"/>.</summary>
+    public PowerShellDataStatementSyntax WithSupportedCommands(ShellWordSyntax? supportedCommands) => Update(DataKeyword, NameToken, ParameterTokens, supportedCommands, Body);
 
     /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
-    public PowerShellDataStatementSyntax WithBody(PowerShellScriptBlockSyntax body) => Update(DataKeyword, NameToken, ParameterTokens, body);
+    public PowerShellDataStatementSyntax WithBody(PowerShellScriptBlockSyntax body) => Update(DataKeyword, NameToken, ParameterTokens, SupportedCommands, body);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        3 => GetRed(ref _body, 3),
+        3 => GetRed(ref _supportedCommands, 3),
+        4 => GetRed(ref _body, 4),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        3 => _body,
+        3 => _supportedCommands,
+        4 => _body,
         _ => null,
     };
 
@@ -6458,6 +6900,67 @@ public sealed partial class PowerShellElseIfClauseSyntax : ShellSyntaxNode
         ArgumentNullException.ThrowIfNull(visitor);
 
         return visitor.VisitElseIfClause(this);
+    }
+}
+
+public sealed partial class PowerShellEnumMemberSyntax : ShellStatementSyntax
+{
+    private SyntaxNode? _value;
+
+    internal PowerShellEnumMemberSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public SyntaxToken NameToken => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
+
+    public SyntaxToken EqualsToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+
+    public ShellExpressionSyntax? Value => (ShellExpressionSyntax?)GetRed(ref _value, 2);
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellEnumMemberSyntax Update(SyntaxToken nameToken, SyntaxToken equalsToken, ShellExpressionSyntax? value)
+    {
+        if (nameToken.Node == Green.GetSlot(0) && equalsToken.Node == Green.GetSlot(1) && ReferenceEquals(value?.Green, Green.GetSlot(2)))
+            return this;
+
+        return SyntaxFactory.PowerShellEnumMember(nameToken, equalsToken, value).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
+    public PowerShellEnumMemberSyntax WithNameToken(SyntaxToken nameToken) => Update(nameToken, EqualsToken, Value);
+
+    /// <summary>Returns this node with <paramref name="equalsToken"/> in place of its <see cref="EqualsToken"/>.</summary>
+    public PowerShellEnumMemberSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(NameToken, equalsToken, Value);
+
+    /// <summary>Returns this node with <paramref name="value"/> in place of its <see cref="Value"/>.</summary>
+    public PowerShellEnumMemberSyntax WithValue(ShellExpressionSyntax? value) => Update(NameToken, EqualsToken, value);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        2 => GetRed(ref _value, 2),
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        2 => _value,
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitEnumMember(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitEnumMember(this);
     }
 }
 
@@ -6695,6 +7198,7 @@ public sealed partial class PowerShellFlowStatementSyntax : ShellStatementSyntax
 
 public sealed partial class PowerShellForEachStatementSyntax : ShellStatementSyntax
 {
+    private SyntaxNode? _parameters;
     private SyntaxNode? _variable;
     private SyntaxNode? _collection;
     private SyntaxNode? _body;
@@ -6706,61 +7210,68 @@ public sealed partial class PowerShellForEachStatementSyntax : ShellStatementSyn
 
     public SyntaxToken ForEachKeyword => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
 
-    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+    public SyntaxList<ShellWordSyntax> Parameters => new(GetRed(ref _parameters, 1));
 
-    public ShellExpressionSyntax Variable => (ShellExpressionSyntax)GetRed(ref _variable, 2)!;
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
-    public SyntaxToken InKeyword => new(this, Green.GetSlot(3), GetChildPosition(3), GetChildIndex(3));
+    public ShellExpressionSyntax Variable => (ShellExpressionSyntax)GetRed(ref _variable, 3)!;
 
-    public ShellSyntaxNode Collection => (ShellSyntaxNode)GetRed(ref _collection, 4)!;
+    public SyntaxToken InKeyword => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
 
-    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
+    public ShellSyntaxNode Collection => (ShellSyntaxNode)GetRed(ref _collection, 5)!;
 
-    public PowerShellScriptBlockSyntax Body => (PowerShellScriptBlockSyntax)GetRed(ref _body, 6)!;
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(6), GetChildPosition(6), GetChildIndex(6));
+
+    public PowerShellScriptBlockSyntax Body => (PowerShellScriptBlockSyntax)GetRed(ref _body, 7)!;
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PowerShellForEachStatementSyntax Update(SyntaxToken forEachKeyword, SyntaxToken openParenToken, ShellExpressionSyntax variable, SyntaxToken inKeyword, ShellSyntaxNode collection, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
+    public PowerShellForEachStatementSyntax Update(SyntaxToken forEachKeyword, SyntaxList<ShellWordSyntax> parameters, SyntaxToken openParenToken, ShellExpressionSyntax variable, SyntaxToken inKeyword, ShellSyntaxNode collection, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
     {
-        if (forEachKeyword.Node == Green.GetSlot(0) && openParenToken.Node == Green.GetSlot(1) && ReferenceEquals(variable.Green, Green.GetSlot(2)) && inKeyword.Node == Green.GetSlot(3) && ReferenceEquals(collection.Green, Green.GetSlot(4)) && closeParenToken.Node == Green.GetSlot(5) && ReferenceEquals(body.Green, Green.GetSlot(6)))
+        if (forEachKeyword.Node == Green.GetSlot(0) && parameters.Green == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && ReferenceEquals(variable.Green, Green.GetSlot(3)) && inKeyword.Node == Green.GetSlot(4) && ReferenceEquals(collection.Green, Green.GetSlot(5)) && closeParenToken.Node == Green.GetSlot(6) && ReferenceEquals(body.Green, Green.GetSlot(7)))
             return this;
 
-        return SyntaxFactory.PowerShellForEachStatement(forEachKeyword, openParenToken, variable, inKeyword, collection, closeParenToken, body).WithAnnotationsFrom(this);
+        return SyntaxFactory.PowerShellForEachStatement(forEachKeyword, parameters, openParenToken, variable, inKeyword, collection, closeParenToken, body).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="forEachKeyword"/> in place of its <see cref="ForEachKeyword"/>.</summary>
-    public PowerShellForEachStatementSyntax WithForEachKeyword(SyntaxToken forEachKeyword) => Update(forEachKeyword, OpenParenToken, Variable, InKeyword, Collection, CloseParenToken, Body);
+    public PowerShellForEachStatementSyntax WithForEachKeyword(SyntaxToken forEachKeyword) => Update(forEachKeyword, Parameters, OpenParenToken, Variable, InKeyword, Collection, CloseParenToken, Body);
+
+    /// <summary>Returns this node with <paramref name="parameters"/> in place of its <see cref="Parameters"/>.</summary>
+    public PowerShellForEachStatementSyntax WithParameters(SyntaxList<ShellWordSyntax> parameters) => Update(ForEachKeyword, parameters, OpenParenToken, Variable, InKeyword, Collection, CloseParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public PowerShellForEachStatementSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(ForEachKeyword, openParenToken, Variable, InKeyword, Collection, CloseParenToken, Body);
+    public PowerShellForEachStatementSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(ForEachKeyword, Parameters, openParenToken, Variable, InKeyword, Collection, CloseParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="variable"/> in place of its <see cref="Variable"/>.</summary>
-    public PowerShellForEachStatementSyntax WithVariable(ShellExpressionSyntax variable) => Update(ForEachKeyword, OpenParenToken, variable, InKeyword, Collection, CloseParenToken, Body);
+    public PowerShellForEachStatementSyntax WithVariable(ShellExpressionSyntax variable) => Update(ForEachKeyword, Parameters, OpenParenToken, variable, InKeyword, Collection, CloseParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="inKeyword"/> in place of its <see cref="InKeyword"/>.</summary>
-    public PowerShellForEachStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(ForEachKeyword, OpenParenToken, Variable, inKeyword, Collection, CloseParenToken, Body);
+    public PowerShellForEachStatementSyntax WithInKeyword(SyntaxToken inKeyword) => Update(ForEachKeyword, Parameters, OpenParenToken, Variable, inKeyword, Collection, CloseParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="collection"/> in place of its <see cref="Collection"/>.</summary>
-    public PowerShellForEachStatementSyntax WithCollection(ShellSyntaxNode collection) => Update(ForEachKeyword, OpenParenToken, Variable, InKeyword, collection, CloseParenToken, Body);
+    public PowerShellForEachStatementSyntax WithCollection(ShellSyntaxNode collection) => Update(ForEachKeyword, Parameters, OpenParenToken, Variable, InKeyword, collection, CloseParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public PowerShellForEachStatementSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(ForEachKeyword, OpenParenToken, Variable, InKeyword, Collection, closeParenToken, Body);
+    public PowerShellForEachStatementSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(ForEachKeyword, Parameters, OpenParenToken, Variable, InKeyword, Collection, closeParenToken, Body);
 
     /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
-    public PowerShellForEachStatementSyntax WithBody(PowerShellScriptBlockSyntax body) => Update(ForEachKeyword, OpenParenToken, Variable, InKeyword, Collection, CloseParenToken, body);
+    public PowerShellForEachStatementSyntax WithBody(PowerShellScriptBlockSyntax body) => Update(ForEachKeyword, Parameters, OpenParenToken, Variable, InKeyword, Collection, CloseParenToken, body);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
-        2 => GetRed(ref _variable, 2),
-        4 => GetRed(ref _collection, 4),
-        6 => GetRed(ref _body, 6),
+        1 => GetRed(ref _parameters, 1),
+        3 => GetRed(ref _variable, 3),
+        5 => GetRed(ref _collection, 5),
+        7 => GetRed(ref _body, 7),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
-        2 => _variable,
-        4 => _collection,
-        6 => _body,
+        1 => _parameters,
+        3 => _variable,
+        5 => _collection,
+        7 => _body,
         _ => null,
     };
 
@@ -7440,6 +7951,7 @@ public sealed partial class PowerShellLiteralExpressionSyntax : ShellExpressionS
 public sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpressionSyntax
 {
     private SyntaxNode? _target;
+    private SyntaxNode? _memberExpression;
 
     internal PowerShellMemberAccessExpressionSyntax(GreenNode green, SyntaxNode? parent, int position)
         : base(green, parent, position)
@@ -7452,33 +7964,40 @@ public sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpres
 
     public SyntaxToken MemberNameToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
 
+    public ShellExpressionSyntax? MemberExpression => (ShellExpressionSyntax?)GetRed(ref _memberExpression, 3);
+
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PowerShellMemberAccessExpressionSyntax Update(ShellExpressionSyntax target, SyntaxToken operatorToken, SyntaxToken memberNameToken)
+    public PowerShellMemberAccessExpressionSyntax Update(ShellExpressionSyntax target, SyntaxToken operatorToken, SyntaxToken memberNameToken, ShellExpressionSyntax? memberExpression)
     {
-        if (ReferenceEquals(target.Green, Green.GetSlot(0)) && operatorToken.Node == Green.GetSlot(1) && memberNameToken.Node == Green.GetSlot(2))
+        if (ReferenceEquals(target.Green, Green.GetSlot(0)) && operatorToken.Node == Green.GetSlot(1) && memberNameToken.Node == Green.GetSlot(2) && ReferenceEquals(memberExpression?.Green, Green.GetSlot(3)))
             return this;
 
-        return SyntaxFactory.PowerShellMemberAccessExpression(target, operatorToken, memberNameToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.PowerShellMemberAccessExpression(target, operatorToken, memberNameToken, memberExpression).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="target"/> in place of its <see cref="Target"/>.</summary>
-    public PowerShellMemberAccessExpressionSyntax WithTarget(ShellExpressionSyntax target) => Update(target, OperatorToken, MemberNameToken);
+    public PowerShellMemberAccessExpressionSyntax WithTarget(ShellExpressionSyntax target) => Update(target, OperatorToken, MemberNameToken, MemberExpression);
 
     /// <summary>Returns this node with <paramref name="operatorToken"/> in place of its <see cref="OperatorToken"/>.</summary>
-    public PowerShellMemberAccessExpressionSyntax WithOperatorToken(SyntaxToken operatorToken) => Update(Target, operatorToken, MemberNameToken);
+    public PowerShellMemberAccessExpressionSyntax WithOperatorToken(SyntaxToken operatorToken) => Update(Target, operatorToken, MemberNameToken, MemberExpression);
 
     /// <summary>Returns this node with <paramref name="memberNameToken"/> in place of its <see cref="MemberNameToken"/>.</summary>
-    public PowerShellMemberAccessExpressionSyntax WithMemberNameToken(SyntaxToken memberNameToken) => Update(Target, OperatorToken, memberNameToken);
+    public PowerShellMemberAccessExpressionSyntax WithMemberNameToken(SyntaxToken memberNameToken) => Update(Target, OperatorToken, memberNameToken, MemberExpression);
+
+    /// <summary>Returns this node with <paramref name="memberExpression"/> in place of its <see cref="MemberExpression"/>.</summary>
+    public PowerShellMemberAccessExpressionSyntax WithMemberExpression(ShellExpressionSyntax? memberExpression) => Update(Target, OperatorToken, MemberNameToken, memberExpression);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
         0 => GetRed(ref _target, 0),
+        3 => GetRed(ref _memberExpression, 3),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
         0 => _target,
+        3 => _memberExpression,
         _ => null,
     };
 
@@ -7495,6 +8014,152 @@ public sealed partial class PowerShellMemberAccessExpressionSyntax : ShellExpres
         ArgumentNullException.ThrowIfNull(visitor);
 
         return visitor.VisitMemberAccess(this);
+    }
+}
+
+public sealed partial class PowerShellMemberModifierSyntax : ShellSyntaxNode
+{
+
+    internal PowerShellMemberModifierSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public SyntaxToken Keyword => new(this, Green.GetSlot(0), Position, GetChildIndex(0));
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellMemberModifierSyntax Update(SyntaxToken keyword)
+    {
+        if (keyword.Node == Green.GetSlot(0))
+            return this;
+
+        return SyntaxFactory.PowerShellMemberModifier(keyword).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="keyword"/> in place of its <see cref="Keyword"/>.</summary>
+    public PowerShellMemberModifierSyntax WithKeyword(SyntaxToken keyword) => Update(keyword);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitMemberModifier(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitMemberModifier(this);
+    }
+}
+
+public sealed partial class PowerShellMethodDefinitionSyntax : ShellStatementSyntax
+{
+    private SyntaxNode? _modifiers;
+    private SyntaxNode? _parameters;
+    private SyntaxNode? _baseCall;
+    private SyntaxNode? _body;
+
+    internal PowerShellMethodDefinitionSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public SyntaxList<ShellSyntaxNode> Modifiers => new(GetRed(ref _modifiers, 0));
+
+    public SyntaxToken NameToken => new(this, Green.GetSlot(1), GetChildPosition(1), GetChildIndex(1));
+
+    public SyntaxToken OpenParenToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+
+    public SeparatedSyntaxList<PowerShellParameterSyntax> Parameters
+    {
+        get
+        {
+            var red = GetRed(ref _parameters, 3);
+
+            return red is null ? default : new SeparatedSyntaxList<PowerShellParameterSyntax>(new SyntaxNodeOrTokenList(red, GetChildIndex(3)));
+        }
+    }
+
+    public SyntaxToken CloseParenToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
+
+    public PowerShellBaseConstructorCallSyntax? BaseCall => (PowerShellBaseConstructorCallSyntax?)GetRed(ref _baseCall, 5);
+
+    public PowerShellScriptBlockSyntax Body => (PowerShellScriptBlockSyntax)GetRed(ref _body, 6)!;
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellMethodDefinitionSyntax Update(SyntaxList<ShellSyntaxNode> modifiers, SyntaxToken nameToken, SyntaxToken openParenToken, SeparatedSyntaxList<PowerShellParameterSyntax> parameters, SyntaxToken closeParenToken, PowerShellBaseConstructorCallSyntax? baseCall, PowerShellScriptBlockSyntax body)
+    {
+        if (modifiers.Green == Green.GetSlot(0) && nameToken.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && parameters.Green == Green.GetSlot(3) && closeParenToken.Node == Green.GetSlot(4) && ReferenceEquals(baseCall?.Green, Green.GetSlot(5)) && ReferenceEquals(body.Green, Green.GetSlot(6)))
+            return this;
+
+        return SyntaxFactory.PowerShellMethodDefinition(modifiers, nameToken, openParenToken, parameters, closeParenToken, baseCall, body).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="modifiers"/> in place of its <see cref="Modifiers"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithModifiers(SyntaxList<ShellSyntaxNode> modifiers) => Update(modifiers, NameToken, OpenParenToken, Parameters, CloseParenToken, BaseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="nameToken"/> in place of its <see cref="NameToken"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithNameToken(SyntaxToken nameToken) => Update(Modifiers, nameToken, OpenParenToken, Parameters, CloseParenToken, BaseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(Modifiers, NameToken, openParenToken, Parameters, CloseParenToken, BaseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="parameters"/> in place of its <see cref="Parameters"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithParameters(SeparatedSyntaxList<PowerShellParameterSyntax> parameters) => Update(Modifiers, NameToken, OpenParenToken, parameters, CloseParenToken, BaseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(Modifiers, NameToken, OpenParenToken, Parameters, closeParenToken, BaseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="baseCall"/> in place of its <see cref="BaseCall"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithBaseCall(PowerShellBaseConstructorCallSyntax? baseCall) => Update(Modifiers, NameToken, OpenParenToken, Parameters, CloseParenToken, baseCall, Body);
+
+    /// <summary>Returns this node with <paramref name="body"/> in place of its <see cref="Body"/>.</summary>
+    public PowerShellMethodDefinitionSyntax WithBody(PowerShellScriptBlockSyntax body) => Update(Modifiers, NameToken, OpenParenToken, Parameters, CloseParenToken, BaseCall, body);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        0 => GetRed(ref _modifiers, 0),
+        3 => GetRed(ref _parameters, 3),
+        5 => GetRed(ref _baseCall, 5),
+        6 => GetRed(ref _body, 6),
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        0 => _modifiers,
+        3 => _parameters,
+        5 => _baseCall,
+        6 => _body,
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitMethodDefinition(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitMethodDefinition(this);
     }
 }
 
@@ -7769,6 +8434,78 @@ public sealed partial class PowerShellParenthesizedExpressionSyntax : ShellExpre
     }
 }
 
+public sealed partial class PowerShellPropertyDefinitionSyntax : ShellStatementSyntax
+{
+    private SyntaxNode? _modifiers;
+    private SyntaxNode? _variable;
+    private SyntaxNode? _defaultValue;
+
+    internal PowerShellPropertyDefinitionSyntax(GreenNode green, SyntaxNode? parent, int position)
+        : base(green, parent, position)
+    {
+    }
+
+    public SyntaxList<ShellSyntaxNode> Modifiers => new(GetRed(ref _modifiers, 0));
+
+    public ShellExpressionSyntax Variable => (ShellExpressionSyntax)GetRed(ref _variable, 1)!;
+
+    public SyntaxToken EqualsToken => new(this, Green.GetSlot(2), GetChildPosition(2), GetChildIndex(2));
+
+    public ShellExpressionSyntax? DefaultValue => (ShellExpressionSyntax?)GetRed(ref _defaultValue, 3);
+
+    /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
+    public PowerShellPropertyDefinitionSyntax Update(SyntaxList<ShellSyntaxNode> modifiers, ShellExpressionSyntax variable, SyntaxToken equalsToken, ShellExpressionSyntax? defaultValue)
+    {
+        if (modifiers.Green == Green.GetSlot(0) && ReferenceEquals(variable.Green, Green.GetSlot(1)) && equalsToken.Node == Green.GetSlot(2) && ReferenceEquals(defaultValue?.Green, Green.GetSlot(3)))
+            return this;
+
+        return SyntaxFactory.PowerShellPropertyDefinition(modifiers, variable, equalsToken, defaultValue).WithAnnotationsFrom(this);
+    }
+
+    /// <summary>Returns this node with <paramref name="modifiers"/> in place of its <see cref="Modifiers"/>.</summary>
+    public PowerShellPropertyDefinitionSyntax WithModifiers(SyntaxList<ShellSyntaxNode> modifiers) => Update(modifiers, Variable, EqualsToken, DefaultValue);
+
+    /// <summary>Returns this node with <paramref name="variable"/> in place of its <see cref="Variable"/>.</summary>
+    public PowerShellPropertyDefinitionSyntax WithVariable(ShellExpressionSyntax variable) => Update(Modifiers, variable, EqualsToken, DefaultValue);
+
+    /// <summary>Returns this node with <paramref name="equalsToken"/> in place of its <see cref="EqualsToken"/>.</summary>
+    public PowerShellPropertyDefinitionSyntax WithEqualsToken(SyntaxToken equalsToken) => Update(Modifiers, Variable, equalsToken, DefaultValue);
+
+    /// <summary>Returns this node with <paramref name="defaultValue"/> in place of its <see cref="DefaultValue"/>.</summary>
+    public PowerShellPropertyDefinitionSyntax WithDefaultValue(ShellExpressionSyntax? defaultValue) => Update(Modifiers, Variable, EqualsToken, defaultValue);
+
+    internal override SyntaxNode? GetNodeSlot(int index) => index switch
+    {
+        0 => GetRed(ref _modifiers, 0),
+        1 => GetRed(ref _variable, 1),
+        3 => GetRed(ref _defaultValue, 3),
+        _ => null,
+    };
+
+    internal override SyntaxNode? GetCachedSlot(int index) => index switch
+    {
+        0 => _modifiers,
+        1 => _variable,
+        3 => _defaultValue,
+        _ => null,
+    };
+
+    public override void Accept(ShellSyntaxVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        visitor.VisitPropertyDefinition(this);
+    }
+
+    public override TResult? Accept<TResult>(ShellSyntaxVisitor<TResult> visitor)
+        where TResult : default
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+
+        return visitor.VisitPropertyDefinition(this);
+    }
+}
+
 public sealed partial class PowerShellScriptBlockSyntax : ShellExpressionSyntax
 {
     private SyntaxNode? _statements;
@@ -7975,56 +8712,61 @@ public sealed partial class PowerShellSwitchStatementSyntax : ShellStatementSynt
 
     public SyntaxToken CloseParenToken => new(this, Green.GetSlot(4), GetChildPosition(4), GetChildIndex(4));
 
-    public SyntaxToken OpenBraceToken => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
+    public SyntaxTokenList TrailingParameterTokens => new(this, Green.GetSlot(5), GetChildPosition(5), GetChildIndex(5));
 
-    public SyntaxList<PowerShellSwitchClauseSyntax> Clauses => new(GetRed(ref _clauses, 6));
+    public SyntaxToken OpenBraceToken => new(this, Green.GetSlot(6), GetChildPosition(6), GetChildIndex(6));
 
-    public SyntaxToken CloseBraceToken => new(this, Green.GetSlot(7), GetChildPosition(7), GetChildIndex(7));
+    public SyntaxList<PowerShellSwitchClauseSyntax> Clauses => new(GetRed(ref _clauses, 7));
+
+    public SyntaxToken CloseBraceToken => new(this, Green.GetSlot(8), GetChildPosition(8), GetChildIndex(8));
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>
-    public PowerShellSwitchStatementSyntax Update(SyntaxToken switchKeyword, SyntaxTokenList parameterTokens, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken, SyntaxToken openBraceToken, SyntaxList<PowerShellSwitchClauseSyntax> clauses, SyntaxToken closeBraceToken)
+    public PowerShellSwitchStatementSyntax Update(SyntaxToken switchKeyword, SyntaxTokenList parameterTokens, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken, SyntaxTokenList trailingParameterTokens, SyntaxToken openBraceToken, SyntaxList<PowerShellSwitchClauseSyntax> clauses, SyntaxToken closeBraceToken)
     {
-        if (switchKeyword.Node == Green.GetSlot(0) && parameterTokens.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && ReferenceEquals(condition.Green, Green.GetSlot(3)) && closeParenToken.Node == Green.GetSlot(4) && openBraceToken.Node == Green.GetSlot(5) && clauses.Green == Green.GetSlot(6) && closeBraceToken.Node == Green.GetSlot(7))
+        if (switchKeyword.Node == Green.GetSlot(0) && parameterTokens.Node == Green.GetSlot(1) && openParenToken.Node == Green.GetSlot(2) && ReferenceEquals(condition.Green, Green.GetSlot(3)) && closeParenToken.Node == Green.GetSlot(4) && trailingParameterTokens.Node == Green.GetSlot(5) && openBraceToken.Node == Green.GetSlot(6) && clauses.Green == Green.GetSlot(7) && closeBraceToken.Node == Green.GetSlot(8))
             return this;
 
-        return SyntaxFactory.PowerShellSwitchStatement(switchKeyword, parameterTokens, openParenToken, condition, closeParenToken, openBraceToken, clauses, closeBraceToken).WithAnnotationsFrom(this);
+        return SyntaxFactory.PowerShellSwitchStatement(switchKeyword, parameterTokens, openParenToken, condition, closeParenToken, trailingParameterTokens, openBraceToken, clauses, closeBraceToken).WithAnnotationsFrom(this);
     }
 
     /// <summary>Returns this node with <paramref name="switchKeyword"/> in place of its <see cref="SwitchKeyword"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithSwitchKeyword(SyntaxToken switchKeyword) => Update(switchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, OpenBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithSwitchKeyword(SyntaxToken switchKeyword) => Update(switchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="parameterTokens"/> in place of its <see cref="ParameterTokens"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithParameterTokens(SyntaxTokenList parameterTokens) => Update(SwitchKeyword, parameterTokens, OpenParenToken, Condition, CloseParenToken, OpenBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithParameterTokens(SyntaxTokenList parameterTokens) => Update(SwitchKeyword, parameterTokens, OpenParenToken, Condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="openParenToken"/> in place of its <see cref="OpenParenToken"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(SwitchKeyword, ParameterTokens, openParenToken, Condition, CloseParenToken, OpenBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithOpenParenToken(SyntaxToken openParenToken) => Update(SwitchKeyword, ParameterTokens, openParenToken, Condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="condition"/> in place of its <see cref="Condition"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithCondition(ShellStatementListSyntax condition) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, condition, CloseParenToken, OpenBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithCondition(ShellStatementListSyntax condition) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="closeParenToken"/> in place of its <see cref="CloseParenToken"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, closeParenToken, OpenBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithCloseParenToken(SyntaxToken closeParenToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, closeParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
+
+    /// <summary>Returns this node with <paramref name="trailingParameterTokens"/> in place of its <see cref="TrailingParameterTokens"/>.</summary>
+    public PowerShellSwitchStatementSyntax WithTrailingParameterTokens(SyntaxTokenList trailingParameterTokens) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, trailingParameterTokens, OpenBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="openBraceToken"/> in place of its <see cref="OpenBraceToken"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithOpenBraceToken(SyntaxToken openBraceToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, openBraceToken, Clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithOpenBraceToken(SyntaxToken openBraceToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, TrailingParameterTokens, openBraceToken, Clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="clauses"/> in place of its <see cref="Clauses"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithClauses(SyntaxList<PowerShellSwitchClauseSyntax> clauses) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, OpenBraceToken, clauses, CloseBraceToken);
+    public PowerShellSwitchStatementSyntax WithClauses(SyntaxList<PowerShellSwitchClauseSyntax> clauses) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, clauses, CloseBraceToken);
 
     /// <summary>Returns this node with <paramref name="closeBraceToken"/> in place of its <see cref="CloseBraceToken"/>.</summary>
-    public PowerShellSwitchStatementSyntax WithCloseBraceToken(SyntaxToken closeBraceToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, OpenBraceToken, Clauses, closeBraceToken);
+    public PowerShellSwitchStatementSyntax WithCloseBraceToken(SyntaxToken closeBraceToken) => Update(SwitchKeyword, ParameterTokens, OpenParenToken, Condition, CloseParenToken, TrailingParameterTokens, OpenBraceToken, Clauses, closeBraceToken);
 
     internal override SyntaxNode? GetNodeSlot(int index) => index switch
     {
         3 => GetRed(ref _condition, 3),
-        6 => GetRed(ref _clauses, 6),
+        7 => GetRed(ref _clauses, 7),
         _ => null,
     };
 
     internal override SyntaxNode? GetCachedSlot(int index) => index switch
     {
         3 => _condition,
-        6 => _clauses,
+        7 => _clauses,
         _ => null,
     };
 
@@ -10208,6 +10950,8 @@ public abstract partial class ShellSyntaxVisitor
     public virtual void VisitArrayLiteral(PowerShellArrayLiteralSyntax node) => DefaultVisit(node);
     public virtual void VisitAssignmentExpression(PowerShellAssignmentExpressionSyntax node) => DefaultVisit(node);
     public virtual void VisitAttribute(PowerShellAttributeSyntax node) => DefaultVisit(node);
+    public virtual void VisitAttributedExpression(PowerShellAttributedExpressionSyntax node) => DefaultVisit(node);
+    public virtual void VisitBaseConstructorCall(PowerShellBaseConstructorCallSyntax node) => DefaultVisit(node);
     public virtual void VisitBinaryExpression(PowerShellBinaryExpressionSyntax node) => DefaultVisit(node);
     public virtual void VisitCastExpression(PowerShellCastExpressionSyntax node) => DefaultVisit(node);
     public virtual void VisitCatchClause(PowerShellCatchClauseSyntax node) => DefaultVisit(node);
@@ -10215,6 +10959,7 @@ public abstract partial class ShellSyntaxVisitor
     public virtual void VisitDoStatement(PowerShellDoStatementSyntax node) => DefaultVisit(node);
     public virtual void VisitPowerShellElseClause(PowerShellElseClauseSyntax node) => DefaultVisit(node);
     public virtual void VisitElseIfClause(PowerShellElseIfClauseSyntax node) => DefaultVisit(node);
+    public virtual void VisitEnumMember(PowerShellEnumMemberSyntax node) => DefaultVisit(node);
     public virtual void VisitExpandableString(PowerShellExpandableStringSyntax node) => DefaultVisit(node);
     public virtual void VisitExpressionStatement(PowerShellExpressionStatementSyntax node) => DefaultVisit(node);
     public virtual void VisitFinallyClause(PowerShellFinallyClauseSyntax node) => DefaultVisit(node);
@@ -10230,10 +10975,13 @@ public abstract partial class ShellSyntaxVisitor
     public virtual void VisitLabeledStatement(PowerShellLabeledStatementSyntax node) => DefaultVisit(node);
     public virtual void VisitPowerShellLiteral(PowerShellLiteralExpressionSyntax node) => DefaultVisit(node);
     public virtual void VisitMemberAccess(PowerShellMemberAccessExpressionSyntax node) => DefaultVisit(node);
+    public virtual void VisitMemberModifier(PowerShellMemberModifierSyntax node) => DefaultVisit(node);
+    public virtual void VisitMethodDefinition(PowerShellMethodDefinitionSyntax node) => DefaultVisit(node);
     public virtual void VisitNamedBlock(PowerShellNamedBlockSyntax node) => DefaultVisit(node);
     public virtual void VisitParamBlock(PowerShellParamBlockSyntax node) => DefaultVisit(node);
     public virtual void VisitParameter(PowerShellParameterSyntax node) => DefaultVisit(node);
     public virtual void VisitParenthesizedExpression(PowerShellParenthesizedExpressionSyntax node) => DefaultVisit(node);
+    public virtual void VisitPropertyDefinition(PowerShellPropertyDefinitionSyntax node) => DefaultVisit(node);
     public virtual void VisitScriptBlock(PowerShellScriptBlockSyntax node) => DefaultVisit(node);
     public virtual void VisitSubExpression(PowerShellSubExpressionSyntax node) => DefaultVisit(node);
     public virtual void VisitSwitchClause(PowerShellSwitchClauseSyntax node) => DefaultVisit(node);
@@ -10305,6 +11053,8 @@ public abstract partial class ShellSyntaxVisitor<TResult>
     public virtual TResult? VisitArrayLiteral(PowerShellArrayLiteralSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitAssignmentExpression(PowerShellAssignmentExpressionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitAttribute(PowerShellAttributeSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitAttributedExpression(PowerShellAttributedExpressionSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitBaseConstructorCall(PowerShellBaseConstructorCallSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitBinaryExpression(PowerShellBinaryExpressionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitCastExpression(PowerShellCastExpressionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitCatchClause(PowerShellCatchClauseSyntax node) => DefaultVisit(node);
@@ -10312,6 +11062,7 @@ public abstract partial class ShellSyntaxVisitor<TResult>
     public virtual TResult? VisitDoStatement(PowerShellDoStatementSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitPowerShellElseClause(PowerShellElseClauseSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitElseIfClause(PowerShellElseIfClauseSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitEnumMember(PowerShellEnumMemberSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitExpandableString(PowerShellExpandableStringSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitExpressionStatement(PowerShellExpressionStatementSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitFinallyClause(PowerShellFinallyClauseSyntax node) => DefaultVisit(node);
@@ -10327,10 +11078,13 @@ public abstract partial class ShellSyntaxVisitor<TResult>
     public virtual TResult? VisitLabeledStatement(PowerShellLabeledStatementSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitPowerShellLiteral(PowerShellLiteralExpressionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitMemberAccess(PowerShellMemberAccessExpressionSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitMemberModifier(PowerShellMemberModifierSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitMethodDefinition(PowerShellMethodDefinitionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitNamedBlock(PowerShellNamedBlockSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitParamBlock(PowerShellParamBlockSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitParameter(PowerShellParameterSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitParenthesizedExpression(PowerShellParenthesizedExpressionSyntax node) => DefaultVisit(node);
+    public virtual TResult? VisitPropertyDefinition(PowerShellPropertyDefinitionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitScriptBlock(PowerShellScriptBlockSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitSubExpression(PowerShellSubExpressionSyntax node) => DefaultVisit(node);
     public virtual TResult? VisitSwitchClause(PowerShellSwitchClauseSyntax node) => DefaultVisit(node);
@@ -10570,6 +11324,20 @@ public partial class ShellSyntaxRewriter
         return node.Update(VisitToken(node.OpenBracketToken), VisitToken(node.NameToken), VisitToken(node.OpenParenToken), VisitList(node.Arguments), VisitToken(node.CloseParenToken), VisitToken(node.CloseBracketToken));
     }
 
+    public override SyntaxNode? VisitAttributedExpression(PowerShellAttributedExpressionSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update((PowerShellAttributeSyntax?)Visit(node.Attribute) ?? node.Attribute, (ShellExpressionSyntax?)Visit(node.Operand) ?? node.Operand);
+    }
+
+    public override SyntaxNode? VisitBaseConstructorCall(PowerShellBaseConstructorCallSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update(VisitToken(node.ColonToken), VisitToken(node.BaseKeyword), VisitToken(node.OpenParenToken), VisitList(node.Arguments), VisitToken(node.CloseParenToken));
+    }
+
     public override SyntaxNode? VisitBinaryExpression(PowerShellBinaryExpressionSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -10595,7 +11363,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.DataKeyword), VisitToken(node.NameToken), VisitList(node.ParameterTokens), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
+        return node.Update(VisitToken(node.DataKeyword), VisitToken(node.NameToken), VisitList(node.ParameterTokens), node.SupportedCommands is null ? null : (ShellWordSyntax?)Visit(node.SupportedCommands), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
     }
 
     public override SyntaxNode? VisitDoStatement(PowerShellDoStatementSyntax node)
@@ -10617,6 +11385,13 @@ public partial class ShellSyntaxRewriter
         ArgumentNullException.ThrowIfNull(node);
 
         return node.Update(VisitToken(node.ElseIfKeyword), VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Condition) ?? node.Condition, VisitToken(node.CloseParenToken), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
+    }
+
+    public override SyntaxNode? VisitEnumMember(PowerShellEnumMemberSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update(VisitToken(node.NameToken), VisitToken(node.EqualsToken), node.Value is null ? null : (ShellExpressionSyntax?)Visit(node.Value));
     }
 
     public override SyntaxNode? VisitExpandableString(PowerShellExpandableStringSyntax node)
@@ -10651,7 +11426,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.ForEachKeyword), VisitToken(node.OpenParenToken), (ShellExpressionSyntax?)Visit(node.Variable) ?? node.Variable, VisitToken(node.InKeyword), (ShellSyntaxNode?)Visit(node.Collection) ?? node.Collection, VisitToken(node.CloseParenToken), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
+        return node.Update(VisitToken(node.ForEachKeyword), VisitList(node.Parameters), VisitToken(node.OpenParenToken), (ShellExpressionSyntax?)Visit(node.Variable) ?? node.Variable, VisitToken(node.InKeyword), (ShellSyntaxNode?)Visit(node.Collection) ?? node.Collection, VisitToken(node.CloseParenToken), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
     }
 
     public override SyntaxNode? VisitPowerShellForStatement(PowerShellForStatementSyntax node)
@@ -10721,7 +11496,21 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update((ShellExpressionSyntax?)Visit(node.Target) ?? node.Target, VisitToken(node.OperatorToken), VisitToken(node.MemberNameToken));
+        return node.Update((ShellExpressionSyntax?)Visit(node.Target) ?? node.Target, VisitToken(node.OperatorToken), VisitToken(node.MemberNameToken), node.MemberExpression is null ? null : (ShellExpressionSyntax?)Visit(node.MemberExpression));
+    }
+
+    public override SyntaxNode? VisitMemberModifier(PowerShellMemberModifierSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update(VisitToken(node.Keyword));
+    }
+
+    public override SyntaxNode? VisitMethodDefinition(PowerShellMethodDefinitionSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update(VisitList(node.Modifiers), VisitToken(node.NameToken), VisitToken(node.OpenParenToken), VisitList(node.Parameters), VisitToken(node.CloseParenToken), node.BaseCall is null ? null : (PowerShellBaseConstructorCallSyntax?)Visit(node.BaseCall), (PowerShellScriptBlockSyntax?)Visit(node.Body) ?? node.Body);
     }
 
     public override SyntaxNode? VisitNamedBlock(PowerShellNamedBlockSyntax node)
@@ -10752,6 +11541,13 @@ public partial class ShellSyntaxRewriter
         return node.Update(VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Statements) ?? node.Statements, VisitToken(node.CloseParenToken));
     }
 
+    public override SyntaxNode? VisitPropertyDefinition(PowerShellPropertyDefinitionSyntax node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return node.Update(VisitList(node.Modifiers), (ShellExpressionSyntax?)Visit(node.Variable) ?? node.Variable, VisitToken(node.EqualsToken), node.DefaultValue is null ? null : (ShellExpressionSyntax?)Visit(node.DefaultValue));
+    }
+
     public override SyntaxNode? VisitScriptBlock(PowerShellScriptBlockSyntax node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -10777,7 +11573,7 @@ public partial class ShellSyntaxRewriter
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Update(VisitToken(node.SwitchKeyword), VisitList(node.ParameterTokens), VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Condition) ?? node.Condition, VisitToken(node.CloseParenToken), VisitToken(node.OpenBraceToken), VisitList(node.Clauses), VisitToken(node.CloseBraceToken));
+        return node.Update(VisitToken(node.SwitchKeyword), VisitList(node.ParameterTokens), VisitToken(node.OpenParenToken), (ShellStatementListSyntax?)Visit(node.Condition) ?? node.Condition, VisitToken(node.CloseParenToken), VisitList(node.TrailingParameterTokens), VisitToken(node.OpenBraceToken), VisitList(node.Clauses), VisitToken(node.CloseBraceToken));
     }
 
     public override SyntaxNode? VisitTernaryExpression(PowerShellTernaryExpressionSyntax node)
@@ -11134,6 +11930,14 @@ public static partial class SyntaxFactory
     public static PowerShellAttributeSyntax PowerShellAttribute(SyntaxToken openBracketToken, SyntaxToken nameToken, SyntaxToken openParenToken, SeparatedSyntaxList<ShellExpressionSyntax> arguments, SyntaxToken closeParenToken, SyntaxToken closeBracketToken)
         => (PowerShellAttributeSyntax)new Syntax.InternalSyntax.PowerShellAttributeSyntax(Required(openBracketToken), Required(nameToken), openParenToken.Node, arguments.Green, closeParenToken.Node, Required(closeBracketToken)).CreateRed();
 
+    /// <summary>Builds a <see cref="PowerShellAttributedExpressionSyntax"/> from its parts.</summary>
+    public static PowerShellAttributedExpressionSyntax PowerShellAttributedExpression(PowerShellAttributeSyntax attribute, ShellExpressionSyntax operand)
+        => (PowerShellAttributedExpressionSyntax)new Syntax.InternalSyntax.PowerShellAttributedExpressionSyntax(attribute.Green, operand.Green).CreateRed();
+
+    /// <summary>Builds a <see cref="PowerShellBaseConstructorCallSyntax"/> from its parts.</summary>
+    public static PowerShellBaseConstructorCallSyntax PowerShellBaseConstructorCall(SyntaxToken colonToken, SyntaxToken baseKeyword, SyntaxToken openParenToken, SeparatedSyntaxList<ShellExpressionSyntax> arguments, SyntaxToken closeParenToken)
+        => (PowerShellBaseConstructorCallSyntax)new Syntax.InternalSyntax.PowerShellBaseConstructorCallSyntax(Required(colonToken), Required(baseKeyword), Required(openParenToken), arguments.Green, Required(closeParenToken)).CreateRed();
+
     /// <summary>Builds a <see cref="PowerShellBinaryExpressionSyntax"/> from its parts.</summary>
     public static PowerShellBinaryExpressionSyntax PowerShellBinaryExpression(SyntaxKind kind, ShellExpressionSyntax left, SyntaxToken operatorToken, ShellExpressionSyntax right)
         => (PowerShellBinaryExpressionSyntax)new Syntax.InternalSyntax.PowerShellBinaryExpressionSyntax(kind, left.Green, Required(operatorToken), right.Green).CreateRed();
@@ -11147,8 +11951,8 @@ public static partial class SyntaxFactory
         => (PowerShellCatchClauseSyntax)new Syntax.InternalSyntax.PowerShellCatchClauseSyntax(Required(catchKeyword), typeFilters.Green, body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellDataStatementSyntax"/> from its parts.</summary>
-    public static PowerShellDataStatementSyntax PowerShellDataStatement(SyntaxToken dataKeyword, SyntaxToken nameToken, SyntaxTokenList parameterTokens, PowerShellScriptBlockSyntax body)
-        => (PowerShellDataStatementSyntax)new Syntax.InternalSyntax.PowerShellDataStatementSyntax(Required(dataKeyword), nameToken.Node, parameterTokens.Node, body.Green).CreateRed();
+    public static PowerShellDataStatementSyntax PowerShellDataStatement(SyntaxToken dataKeyword, SyntaxToken nameToken, SyntaxTokenList parameterTokens, ShellWordSyntax? supportedCommands, PowerShellScriptBlockSyntax body)
+        => (PowerShellDataStatementSyntax)new Syntax.InternalSyntax.PowerShellDataStatementSyntax(Required(dataKeyword), nameToken.Node, parameterTokens.Node, supportedCommands?.Green, body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellDoStatementSyntax"/> from its parts.</summary>
     public static PowerShellDoStatementSyntax PowerShellDoStatement(SyntaxToken doKeyword, PowerShellScriptBlockSyntax body, SyntaxToken conditionKeyword, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken)
@@ -11161,6 +11965,10 @@ public static partial class SyntaxFactory
     /// <summary>Builds a <see cref="PowerShellElseIfClauseSyntax"/> from its parts.</summary>
     public static PowerShellElseIfClauseSyntax PowerShellElseIfClause(SyntaxToken elseIfKeyword, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
         => (PowerShellElseIfClauseSyntax)new Syntax.InternalSyntax.PowerShellElseIfClauseSyntax(Required(elseIfKeyword), Required(openParenToken), condition.Green, Required(closeParenToken), body.Green).CreateRed();
+
+    /// <summary>Builds a <see cref="PowerShellEnumMemberSyntax"/> from its parts.</summary>
+    public static PowerShellEnumMemberSyntax PowerShellEnumMember(SyntaxToken nameToken, SyntaxToken equalsToken, ShellExpressionSyntax? value)
+        => (PowerShellEnumMemberSyntax)new Syntax.InternalSyntax.PowerShellEnumMemberSyntax(Required(nameToken), equalsToken.Node, value?.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellExpandableStringSyntax"/> from its parts.</summary>
     public static PowerShellExpandableStringSyntax PowerShellExpandableString(SyntaxKind kind, SyntaxToken openToken, SyntaxList<ShellSyntaxNode> parts, SyntaxToken closeToken)
@@ -11179,8 +11987,8 @@ public static partial class SyntaxFactory
         => (PowerShellFlowStatementSyntax)new Syntax.InternalSyntax.PowerShellFlowStatementSyntax(kind, Required(keyword), value?.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellForEachStatementSyntax"/> from its parts.</summary>
-    public static PowerShellForEachStatementSyntax PowerShellForEachStatement(SyntaxToken forEachKeyword, SyntaxToken openParenToken, ShellExpressionSyntax variable, SyntaxToken inKeyword, ShellSyntaxNode collection, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
-        => (PowerShellForEachStatementSyntax)new Syntax.InternalSyntax.PowerShellForEachStatementSyntax(Required(forEachKeyword), Required(openParenToken), variable.Green, Required(inKeyword), collection.Green, Required(closeParenToken), body.Green).CreateRed();
+    public static PowerShellForEachStatementSyntax PowerShellForEachStatement(SyntaxToken forEachKeyword, SyntaxList<ShellWordSyntax> parameters, SyntaxToken openParenToken, ShellExpressionSyntax variable, SyntaxToken inKeyword, ShellSyntaxNode collection, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
+        => (PowerShellForEachStatementSyntax)new Syntax.InternalSyntax.PowerShellForEachStatementSyntax(Required(forEachKeyword), parameters.Green, Required(openParenToken), variable.Green, Required(inKeyword), collection.Green, Required(closeParenToken), body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellForStatementSyntax"/> from its parts.</summary>
     public static PowerShellForStatementSyntax PowerShellForStatement(SyntaxToken forKeyword, SyntaxToken openParenToken, ShellSyntaxNode? initializer, SyntaxToken firstSemicolonToken, ShellSyntaxNode? condition, SyntaxToken secondSemicolonToken, ShellSyntaxNode? iterator, SyntaxToken closeParenToken, PowerShellScriptBlockSyntax body)
@@ -11219,8 +12027,16 @@ public static partial class SyntaxFactory
         => (PowerShellLiteralExpressionSyntax)new Syntax.InternalSyntax.PowerShellLiteralExpressionSyntax(kind, Required(token)).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellMemberAccessExpressionSyntax"/> from its parts.</summary>
-    public static PowerShellMemberAccessExpressionSyntax PowerShellMemberAccessExpression(ShellExpressionSyntax target, SyntaxToken operatorToken, SyntaxToken memberNameToken)
-        => (PowerShellMemberAccessExpressionSyntax)new Syntax.InternalSyntax.PowerShellMemberAccessExpressionSyntax(target.Green, Required(operatorToken), Required(memberNameToken)).CreateRed();
+    public static PowerShellMemberAccessExpressionSyntax PowerShellMemberAccessExpression(ShellExpressionSyntax target, SyntaxToken operatorToken, SyntaxToken memberNameToken, ShellExpressionSyntax? memberExpression)
+        => (PowerShellMemberAccessExpressionSyntax)new Syntax.InternalSyntax.PowerShellMemberAccessExpressionSyntax(target.Green, Required(operatorToken), memberNameToken.Node, memberExpression?.Green).CreateRed();
+
+    /// <summary>Builds a <see cref="PowerShellMemberModifierSyntax"/> from its parts.</summary>
+    public static PowerShellMemberModifierSyntax PowerShellMemberModifier(SyntaxToken keyword)
+        => (PowerShellMemberModifierSyntax)new Syntax.InternalSyntax.PowerShellMemberModifierSyntax(Required(keyword)).CreateRed();
+
+    /// <summary>Builds a <see cref="PowerShellMethodDefinitionSyntax"/> from its parts.</summary>
+    public static PowerShellMethodDefinitionSyntax PowerShellMethodDefinition(SyntaxList<ShellSyntaxNode> modifiers, SyntaxToken nameToken, SyntaxToken openParenToken, SeparatedSyntaxList<PowerShellParameterSyntax> parameters, SyntaxToken closeParenToken, PowerShellBaseConstructorCallSyntax? baseCall, PowerShellScriptBlockSyntax body)
+        => (PowerShellMethodDefinitionSyntax)new Syntax.InternalSyntax.PowerShellMethodDefinitionSyntax(modifiers.Green, Required(nameToken), Required(openParenToken), parameters.Green, Required(closeParenToken), baseCall?.Green, body.Green).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellNamedBlockSyntax"/> from its parts.</summary>
     public static PowerShellNamedBlockSyntax PowerShellNamedBlock(SyntaxKind kind, SyntaxToken keyword, PowerShellScriptBlockSyntax body)
@@ -11238,6 +12054,10 @@ public static partial class SyntaxFactory
     public static PowerShellParenthesizedExpressionSyntax PowerShellParenthesizedExpression(SyntaxToken openParenToken, ShellStatementListSyntax statements, SyntaxToken closeParenToken)
         => (PowerShellParenthesizedExpressionSyntax)new Syntax.InternalSyntax.PowerShellParenthesizedExpressionSyntax(Required(openParenToken), statements.Green, Required(closeParenToken)).CreateRed();
 
+    /// <summary>Builds a <see cref="PowerShellPropertyDefinitionSyntax"/> from its parts.</summary>
+    public static PowerShellPropertyDefinitionSyntax PowerShellPropertyDefinition(SyntaxList<ShellSyntaxNode> modifiers, ShellExpressionSyntax variable, SyntaxToken equalsToken, ShellExpressionSyntax? defaultValue)
+        => (PowerShellPropertyDefinitionSyntax)new Syntax.InternalSyntax.PowerShellPropertyDefinitionSyntax(modifiers.Green, variable.Green, equalsToken.Node, defaultValue?.Green).CreateRed();
+
     /// <summary>Builds a <see cref="PowerShellScriptBlockSyntax"/> from its parts.</summary>
     public static PowerShellScriptBlockSyntax PowerShellScriptBlock(SyntaxToken openBraceToken, ShellStatementListSyntax statements, SyntaxToken closeBraceToken)
         => (PowerShellScriptBlockSyntax)new Syntax.InternalSyntax.PowerShellScriptBlockSyntax(Required(openBraceToken), statements.Green, Required(closeBraceToken)).CreateRed();
@@ -11251,8 +12071,8 @@ public static partial class SyntaxFactory
         => (PowerShellSwitchClauseSyntax)new Syntax.InternalSyntax.PowerShellSwitchClauseSyntax(pattern.Green, body.Green, separatorToken.Node).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellSwitchStatementSyntax"/> from its parts.</summary>
-    public static PowerShellSwitchStatementSyntax PowerShellSwitchStatement(SyntaxToken switchKeyword, SyntaxTokenList parameterTokens, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken, SyntaxToken openBraceToken, SyntaxList<PowerShellSwitchClauseSyntax> clauses, SyntaxToken closeBraceToken)
-        => (PowerShellSwitchStatementSyntax)new Syntax.InternalSyntax.PowerShellSwitchStatementSyntax(Required(switchKeyword), parameterTokens.Node, openParenToken.Node, condition.Green, closeParenToken.Node, Required(openBraceToken), clauses.Green, Required(closeBraceToken)).CreateRed();
+    public static PowerShellSwitchStatementSyntax PowerShellSwitchStatement(SyntaxToken switchKeyword, SyntaxTokenList parameterTokens, SyntaxToken openParenToken, ShellStatementListSyntax condition, SyntaxToken closeParenToken, SyntaxTokenList trailingParameterTokens, SyntaxToken openBraceToken, SyntaxList<PowerShellSwitchClauseSyntax> clauses, SyntaxToken closeBraceToken)
+        => (PowerShellSwitchStatementSyntax)new Syntax.InternalSyntax.PowerShellSwitchStatementSyntax(Required(switchKeyword), parameterTokens.Node, openParenToken.Node, condition.Green, closeParenToken.Node, trailingParameterTokens.Node, Required(openBraceToken), clauses.Green, Required(closeBraceToken)).CreateRed();
 
     /// <summary>Builds a <see cref="PowerShellTernaryExpressionSyntax"/> from its parts.</summary>
     public static PowerShellTernaryExpressionSyntax PowerShellTernaryExpression(ShellExpressionSyntax condition, SyntaxToken questionToken, ShellExpressionSyntax whenTrue, SyntaxToken colonToken, ShellExpressionSyntax whenFalse)

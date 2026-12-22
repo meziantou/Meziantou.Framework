@@ -50,6 +50,34 @@ public sealed class BinaryDataTests
         Assert.Equal(expected, JsOperations.ToString(result));
     }
 
+    // RevalidateAtomicAccess: the conversion of the arguments shrinks the buffer, and the element is not completely in it
+    // anymore (the length of the buffer is not a multiple of the element size)
+    [Theory]
+    [InlineData("Atomics.add(ta, 1, shrink)")]
+    [InlineData("Atomics.and(ta, 1, shrink)")]
+    [InlineData("Atomics.exchange(ta, 1, shrink)")]
+    [InlineData("Atomics.or(ta, 1, shrink)")]
+    [InlineData("Atomics.sub(ta, 1, shrink)")]
+    [InlineData("Atomics.xor(ta, 1, shrink)")]
+    [InlineData("Atomics.store(ta, 1, shrink)")]
+    [InlineData("Atomics.compareExchange(ta, 1, shrink, 0)")]
+    [InlineData("Atomics.compareExchange(ta, 1, 0, shrink)")]
+    [InlineData("Atomics.load(ta, shrink)")]
+    public void Atomics_BufferShrunkByTheConversionOfTheArguments(string code)
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            const run = (type, elementSize, value) => (...sizes) => sizes.map(size => {
+              const buffer = new ArrayBuffer(elementSize * 2, { maxByteLength: elementSize * 2 });
+              const ta = new type(buffer);
+              const shrink = { valueOf() { buffer.resize(size); return value; } };
+              try { {{code}}; return 'no error'; } catch (e) { return e.name; }
+            }).join();
+            [run(Int32Array, 4, 1)(8, 7, 6, 5, 4, 0), run(Int16Array, 2, 1)(4, 3, 2)].join(' ')
+            """);
+        Assert.Equal("no error,RangeError,RangeError,RangeError,RangeError,RangeError no error,RangeError,RangeError", result.AsString());
+    }
+
     // ------------------------------------------------------------------------------------------------------------------
     // ArrayBuffer
     // ------------------------------------------------------------------------------------------------------------------

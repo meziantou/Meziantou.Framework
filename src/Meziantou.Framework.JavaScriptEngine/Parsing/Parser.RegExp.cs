@@ -17,7 +17,7 @@ internal sealed partial class Parser
         var flags = _token.Raw!;
         var error = ValidateRegularExpression(pattern, flags);
         if (error is not null)
-            Raise(start, "Invalid regular expression: /" + pattern + "/" + flags + ": " + error);
+            Raise(start, "Invalid regular expression: /" + RegExpBuiltins.TruncateForMessage(pattern) + "/" + RegExpBuiltins.TruncateForMessage(flags) + ": " + error);
 
         Next();
         return Finish(new RegExpLiteral { Pattern = pattern, Flags = flags }, start);

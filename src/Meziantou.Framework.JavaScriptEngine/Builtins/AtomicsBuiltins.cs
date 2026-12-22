@@ -91,7 +91,11 @@ internal static class AtomicsBuiltins
         return ValidateAtomicAccess(typedArray, length, requestIndex);
     }
 
-    /// <summary>RevalidateAtomicAccess(typedArray, byteIndexInBuffer)</summary>
+    /// <summary>
+    /// RevalidateAtomicAccess(typedArray, byteIndexInBuffer): the conversion of the arguments can shrink the buffer. All the
+    /// bytes of the element must be in the buffer: the length of a resizable buffer is not always a multiple of the element
+    /// size.
+    /// </summary>
     private static void RevalidateAtomicAccess(JsTypedArray typedArray, int byteIndexInBuffer)
     {
         if (typedArray.IsOutOfBounds)
@@ -99,7 +103,7 @@ internal static class AtomicsBuiltins
             ThrowHelper.ThrowTypeError("Cannot perform the Atomics operation on a detached or out-of-bounds TypedArray");
         }
 
-        if (byteIndexInBuffer >= typedArray.ViewedArrayBuffer.ByteLength)
+        if ((long)byteIndexInBuffer + typedArray.ElementSize > typedArray.ViewedArrayBuffer.ByteLength)
         {
             ThrowHelper.ThrowRangeError("Invalid atomic access index");
         }

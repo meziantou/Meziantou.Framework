@@ -516,6 +516,47 @@ public sealed class RegExpBuiltinsTests
             """)));
     }
 
+    // The replacer function can compile another pattern in the RegExp: the groups of the matches are the ones of the
+    // pattern that matched
+    [Theory]
+    [InlineData("var re = /(?<a>.)(?<b>.)/g; 'abcdef'.replace(re, () => { re.compile('(?<x>.)', 'g'); return '-'; })", "---")]
+    [InlineData("var re = /(?<a>.)(?<b>.)/g, o = []; 'abcd'.replace(re, (...args) => { re.compile('.', 'g'); o.push(JSON.stringify(args.at(-1))); return ''; }); o.join()", """{"a":"a","b":"b"},{"a":"c","b":"d"}""")]
+    [InlineData("var re = /./g, o = []; 'ab'.replace(re, (...args) => { re.compile('(?<x>.)', 'g'); o.push(args.length); return ''; }); o.join()", "3,3")]
+    public void Replace_CompileInTheReplacer(string code, string expected)
+    {
+        using var context = new Context();
+        Assert.Equal(expected, JsOperations.ToString(context.Realm.Execute(code)));
+    }
+
+    // The script chooses the length of the result of a custom exec
+    [Fact]
+    public void CustomExec_LengthOfTheResult()
+    {
+        using var context = new Context();
+        Assert.Equal("RangeError,RangeError,RangeError,0,b,500003", JsOperations.ToString(context.Realm.Execute("""
+            let reads = 0;
+            const replace = (length, replacement) => {
+              const re = /a/;
+              re.exec = () => ({ length, get 0() { reads++; return 'a'; }, index: 0 });
+              try { return 'a'.replace(re, replacement); } catch (e) { return e.name; }
+            };
+            const tooLong = [replace(2 ** 40, 'b'), replace(2 ** 53, () => 'b'), replace(500_002, () => 'b')];
+            const tooLongReads = reads;
+            [...tooLong, tooLongReads, replace(600_000, 'b'), replace(500_001, (...args) => args.length)].join()
+            """)));
+    }
+
+    [Fact]
+    public void InvalidPatternOrFlags_LongMessageIsTruncated()
+    {
+        using var context = new Context();
+        Assert.Equal("SyntaxError,true,SyntaxError,true,SyntaxError,true", JsOperations.ToString(context.Realm.Execute("""
+            const error = (f) => { try { f(); } catch (e) { return [e.name, e.message.length > 1000 && e.message.length < 1100]; } };
+            const long = 'x'.repeat(100_000);
+            [error(() => new RegExp('a', long)), error(() => new RegExp('(' + long)), error(() => eval('/(' + long + '/'))].join()
+            """)));
+    }
+
     [Fact]
     public void CustomExec()
     {

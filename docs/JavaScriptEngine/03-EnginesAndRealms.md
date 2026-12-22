@@ -107,9 +107,28 @@ Dispose a scope on the thread that entered it. The code after an `await` can run
 
 The objects of an engine cannot be given to another engine, even on the same thread:
 
-- [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call), [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct), [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) and the members of the objects throw an `InvalidOperationException` for a function, a realm or an object of another engine. The engine knows the owner of the functions and of the objects that have properties: an empty object of another engine is not detected, so do not rely on the check.
+- [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call), [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct), [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm), [CreateArray](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateArray), [CreateObject](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateObject) and the members of the objects throw an `InvalidOperationException` for a function, a realm or an object of another engine. A .NET function that returns an object of another engine to a script throws it too. The engine finds the owner of an object from its properties and its prototype chain: an object whose prototype is `null` and that has no named property is not detected.
+- When a .NET function called by a script runs code in another engine and that code throws, the script gets an error of its own realm, with the same name and the same message: the error of the other engine would give it access to the global object of that engine. A .NET caller gets the original [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) as the `InnerException`.
 - The primitive values (numbers, strings, booleans, BigInts) can be given to any engine, and so can the symbols. A symbol of the registry (`Symbol.for`) belongs to the registry of one engine: the same key gives another symbol in another engine.
 - The realms of one engine share their objects freely.
+
+<!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_TwoEngines;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JsEngine();
+using var otherEngine = new JsEngine();
+var realm = engine.CreateRealm();
+var otherRealm = otherEngine.CreateRealm();
+using (engine.Enter())
+{
+    realm.GlobalObject.SetProperty("runInOther", realm.CreateFunction("runInOther", (string code) => { otherRealm.Execute(code); }));
+}
+
+// The script gets an error of its own realm, with the name and the message of the error of the other engine
+Assert.Equal("TypeError: Not a user|true", realm.Execute("""
+    try { runInOther('throw new TypeError("Not a user")'); } catch (e) { `${e}|${e instanceof TypeError}` }
+    """).AsString());
+```
+<!-- endref -->
 
 Engines share memory through `SharedArrayBuffer`: see [Binary data](05-Interop/06-BinaryData.md).
 

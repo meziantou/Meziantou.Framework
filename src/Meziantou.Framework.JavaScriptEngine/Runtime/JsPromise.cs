@@ -58,12 +58,15 @@ internal sealed class JsPromise : JsObject
     /// <summary>RejectPromise(promise, reason)</summary>
     public void Reject(JsValue reason)
     {
+        // The reason can come from the host (e.g. the exception of a task that runs a script in another engine)
+        var engine = JsEngine.Current!;
+        reason = engine.GetLocalThrownValue(reason, engine.CurrentRealm);
         var (first, others) = TakeReactions();
         Result = reason;
         State = PromiseState.Rejected;
         if (!IsHandled)
         {
-            JsEngine.Current!.TrackPromiseRejection(this, JsPromiseRejectionOperation.Reject);
+            engine.TrackPromiseRejection(this, JsPromiseRejectionOperation.Reject);
         }
 
         TriggerPromiseReactions(first, others, reason, fulfill: false);

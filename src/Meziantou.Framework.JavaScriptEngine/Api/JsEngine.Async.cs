@@ -653,6 +653,11 @@ public sealed partial class JsRealm
             }
 
             result = getResult(task);
+            if (Engine.IsForeign(result))
+            {
+                // The object would give the scripts access to the other engine
+                JsObject.ThrowForeignObject();
+            }
         }
         catch (JsException exception)
         {

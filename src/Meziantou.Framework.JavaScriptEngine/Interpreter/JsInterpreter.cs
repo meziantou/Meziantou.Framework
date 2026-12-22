@@ -114,7 +114,7 @@ internal static partial class JsInterpreter
             {
                 var handler = handlers[index];
                 frame.Sp = frame.StackBase + handler.StackDepth;
-                frame.Values[frame.Sp++] = exception;
+                frame.Values[frame.Sp++] = engine.GetLocalThrownValue(exception, frame.Realm);
                 frame.Pc = handler.Target;
 
                 // A handler that closes an iterator rethrows the exception where it was thrown (fuzz regression: an

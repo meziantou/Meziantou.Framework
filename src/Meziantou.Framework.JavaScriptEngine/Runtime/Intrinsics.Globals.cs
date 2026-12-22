@@ -11,7 +11,7 @@ internal sealed partial class Intrinsics
     private static readonly PropertyTable GlobalTemplate = CreateGlobalTemplate();
 
     /// <summary>Defines the properties of the global object of the realm.</summary>
-    public void InitializeGlobals(JsObject globalObject) => globalObject.UsePropertyTableTemplate(GlobalTemplate, new LazyGlobals(this));
+    public void InitializeGlobals(JsObject globalObject) => globalObject.UsePropertyTableTemplate(GlobalTemplate, new LazyGlobals(this), Realm.Engine);
 
     private static PropertyTable CreateGlobalTemplate()
     {

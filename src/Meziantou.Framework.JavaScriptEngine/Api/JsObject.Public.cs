@@ -290,11 +290,33 @@ public partial class JsObject
     /// <summary>Sets the stack trace of an error object (e.g. a deserialized error); returns false when the object is not an error.</summary>
     public bool TrySetErrorStack(string stack) => JsErrorObject.TrySetStackTrace(this, stack);
 
+    // The prototype chains are short. The search is bounded because the chain of an object can have a cycle through a proxy
+    private const int MaxOwnerSearchDepth = 10_000;
+
     /// <summary>
-    /// Gets the engine that owns the object, when it is known without running code: the engine of the realm of a function,
-    /// or the engine whose shapes the object uses. It is null for the other objects (e.g. an object without properties).
+    /// Gets the engine that owns the object, when it is known without running code: the engine of its properties, or the one
+    /// of its prototype chain when it has none (e.g. an array that only has elements). It is null for an object without named
+    /// properties whose prototype is null.
     /// </summary>
-    internal JsEngine? KnownOwner => this is JsFunction function ? function.Realm.Engine : (_map as Shape)?.Owner;
+    internal JsEngine? KnownOwner => _map?.Owner ?? FindOwner();
+
+    /// <summary>Gets the engine that the kind of object knows (a function, a proxy), whatever its properties.</summary>
+    internal virtual JsEngine? InternalOwner => null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private JsEngine? FindOwner()
+    {
+        var obj = this;
+        for (var i = 0; obj is not null && i < MaxOwnerSearchDepth; i++)
+        {
+            if ((obj._map?.Owner ?? obj.InternalOwner) is { } owner)
+                return owner;
+
+            obj = obj._prototype;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Checks that a member of the public API is used in a scope of the engine that owns the object (see

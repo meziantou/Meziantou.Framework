@@ -603,7 +603,7 @@ public partial class JsObject : JsCell
         // The object usually gets more properties (a table replaces the shapes of an object that has many properties)
         var shape = (Shape?)_map;
         var count = shape?.Count ?? 0;
-        var table = new PropertyTable(Math.Max(Math.Max(4, count * 2), capacity));
+        var table = new PropertyTable(Math.Max(Math.Max(4, count * 2), capacity), shape?.Owner ?? JsEngine.Current);
         for (var i = 0; i < count; i++)
         {
             table.Add(shape!.GetKey(i), _slots![i], shape.GetFlags(i));

@@ -209,10 +209,10 @@ public partial class JsObject
     internal bool BeginLazyProperties() => ((PropertyTable)_map!).BeginLazyProperties();
 
     /// <summary>Gives a copy of a table to an object without properties. The lazy properties get <paramref name="lazyCell"/>, with their position as the index.</summary>
-    internal void UsePropertyTableTemplate(PropertyTable template, LazyCell lazyCell)
+    internal void UsePropertyTableTemplate(PropertyTable template, LazyCell lazyCell, JsEngine owner)
     {
         Debug.Assert(_slots is null && _map is null or Shape { Count: 0 }, "The object has properties");
-        _map = new PropertyTable(template, lazyCell);
+        _map = new PropertyTable(template, lazyCell, owner);
     }
 
     /// <summary>Gives the properties of <paramref name="shape"/> to an object that has no property yet: <paramref name="slots"/> has their values, in order.</summary>

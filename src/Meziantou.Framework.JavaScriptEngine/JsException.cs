@@ -49,7 +49,13 @@ public sealed class JsException : Exception
     /// that threw it (e.g. the position of a syntax error).
     /// </summary>
     public JsException(JsValue value, JsSourceLocation? location)
-        : base(ErrorFormatting.GetDescription(value))
+        : this(value, location, innerException: null)
+    {
+    }
+
+    /// <summary>Initializes a new instance with the thrown value and the .NET exception that explains it to the host.</summary>
+    internal JsException(JsValue value, JsSourceLocation? location, Exception? innerException)
+        : base(ErrorFormatting.GetDescription(value), innerException)
     {
         _value = value;
         Location = location;
@@ -72,6 +78,9 @@ public sealed class JsException : Exception
             return _value;
         }
     }
+
+    /// <summary>Gets whether the thrown value belongs to another engine than <paramref name="engine"/>, without creating the pending error.</summary>
+    internal bool HasForeignValue(JsEngine engine) => !_isValuePending && engine.IsForeign(_value);
 
     /// <summary>Gets the position of the code that threw the exception, when it was thrown by JavaScript code.</summary>
     public JsSourceLocation? Location { get; }

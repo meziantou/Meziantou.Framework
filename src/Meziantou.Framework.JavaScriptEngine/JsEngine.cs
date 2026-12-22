@@ -65,6 +65,23 @@ public sealed partial class JsEngine : IDisposable
         }
     }
 
+    /// <summary>Gets whether a value is an object known to belong to another engine (see <see cref="JsObject.KnownOwner"/>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool IsForeign(JsValue value) => value.Cell is JsObject obj && obj.KnownOwner is { } owner && !ReferenceEquals(owner, this);
+
+    /// <summary>
+    /// Gets the value that the scripts of <paramref name="realm"/> get for a thrown value: the value, or an error of the realm
+    /// when it belongs to another engine (<see cref="JsRealm.CreateLocalError"/>). The functions of the host already check what
+    /// they throw; the other callbacks of the host (the internal methods of the host objects, the module loaders...) do not.
+    /// </summary>
+    internal JsValue GetLocalThrownValue(JsValue value, JsRealm? realm)
+    {
+        if (!IsForeign(value) || (realm ?? (_realms.Count > 0 ? _realms[0] : null)) is not { } localRealm)
+            return value;
+
+        return localRealm.CreateLocalError(value);
+    }
+
     /// <summary>Gets the depth of the running calls.</summary>
     internal int CallDepth { get; set; }
 

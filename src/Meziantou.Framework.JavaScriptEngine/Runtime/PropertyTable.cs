@@ -34,7 +34,8 @@ internal sealed class PropertyTable : PropertyMap
     // The keys that are array indices, sorted: built when they are first read in order, then kept up to date (null: not built)
     private SortedIndexSet? _sortedIndices;
 
-    public PropertyTable(int capacity = 4)
+    public PropertyTable(int capacity = 4, JsEngine? owner = null)
+        : base(owner)
     {
         _entries = new Entry[capacity];
     }
@@ -47,13 +48,15 @@ internal sealed class PropertyTable : PropertyMap
 
     /// <summary>Creates a table whose properties are created by the intrinsics when the table is first read (<see cref="Intrinsics.CreateLazyProperties"/>).</summary>
     public PropertyTable(Intrinsics intrinsics)
+        : base(intrinsics.Realm.Engine)
     {
         _entries = [];
         _lazyIntrinsics = intrinsics;
     }
 
     /// <summary>Creates a copy of a template (which has no deleted entry, and is never changed). The lazy properties get <paramref name="lazyCell"/>, with their position as the index.</summary>
-    public PropertyTable(PropertyTable template, LazyCell lazyCell)
+    public PropertyTable(PropertyTable template, LazyCell lazyCell, JsEngine owner)
+        : base(owner)
     {
         Debug.Assert(template is { _deletedCount: 0, _sortedIndices: null, _lazyIntrinsics: null });
         var count = template._count;

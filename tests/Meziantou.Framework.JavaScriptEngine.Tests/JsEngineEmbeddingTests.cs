@@ -746,6 +746,153 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Engines_RejectTheObjectsWithoutNamedPropertiesOfAnotherEngine()
+    {
+        using var engine1 = new JsEngine();
+        using var engine2 = new JsEngine();
+        var realm1 = engine1.CreateRealm();
+        var realm2 = engine2.CreateRealm();
+        realm1.Execute("globalThis.take = () => {}");
+        foreach (var code in new[]
+        {
+            "[{ a: 1 }]",
+            "[]",
+            "({})",
+            "({ 0: 1 })",
+            "new Proxy({}, {})",
+            "new Proxy(Object.create(null), {})",
+            "Object.create([])",
+            "(function () { return arguments; })()",
+            "new Uint8Array(2)",
+            "new Map()",
+            "new Error()",
+            "Promise.resolve()",
+            "Object.create(null, { a: { value: 1 } })",
+            "const big = Object.create(null); for (let i = 0; i < 100; i++) big['p' + i] = i; big",
+            "Object.prototype",
+            "globalThis",
+        })
+        {
+            var value = realm2.Execute(code);
+            using (engine1.Enter())
+            {
+                Assert.Throws<InvalidOperationException>(() => realm1.GlobalObject.SetProperty("o", value));
+                Assert.Throws<InvalidOperationException>(() => realm1.CreateArray([value]));
+                Assert.Throws<InvalidOperationException>(() => realm1.CreateObject(value.AsObject()));
+            }
+
+            Assert.Throws<InvalidOperationException>(() => engine1.Call(realm1.Execute("take"), JsValue.Undefined, value));
+        }
+
+        // The search of the owner ends when a proxy makes a cycle in the prototype chain
+        var cyclic = realm1.Execute("const cyclic = Object.create(null); Object.setPrototypeOf(cyclic, new Proxy(cyclic, {})); cyclic");
+        using (engine1.Enter())
+        {
+            Assert.True(realm1.GlobalObject.SetProperty("o", cyclic));
+        }
+    }
+
+    [Fact]
+    public void Engines_AnErrorOfAnotherEngineBecomesALocalError()
+    {
+        #region JavaScriptEngine_TwoEngines
+        using var engine = new JsEngine();
+        using var otherEngine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var otherRealm = otherEngine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("runInOther", realm.CreateFunction("runInOther", (string code) => { otherRealm.Execute(code); }));
+        }
+
+        // The script gets an error of its own realm, with the name and the message of the error of the other engine
+        Assert.Equal("TypeError: Not a user|true", realm.Execute("""
+            try { runInOther('throw new TypeError("Not a user")'); } catch (e) { `${e}|${e instanceof TypeError}` }
+            """).AsString());
+        #endregion
+
+        // The global object of the other engine cannot be reached
+        realm.Execute("try { runInOther('null.x'); } catch (e) { e.constructor.constructor('return globalThis')().secret = 1; }");
+        Assert.Equal("undefined", otherRealm.Execute("typeof secret").AsString());
+        Assert.Equal(1, realm.Execute("secret").AsNumber());
+
+        Assert.Equal("Custom: m|true|true", realm.Execute("""
+            try { runInOther('class Custom extends Error { }; Custom.prototype.name = "Custom"; throw new Custom("m")'); } catch (e) { `${e}|${e instanceof Error}|${e.constructor === Error}` }
+            """).AsString());
+        Assert.Equal("AggregateError: m|true", realm.Execute("try { runInOther('throw new AggregateError([{}], \"m\")'); } catch (e) { `${e}|${e.constructor === Error}` }").AsString());
+        Assert.Equal("true|false", realm.Execute("try { runInOther('throw { code: 1 }'); } catch (e) { `${e instanceof Error}|${'code' in e}` }").AsString());
+        Assert.Equal("true", realm.Execute("try { runInOther('throw [() => 1]'); } catch (e) { `${e instanceof Error}` }").AsString());
+
+        // The primitive values are not changed
+        Assert.Equal("text", realm.Execute("try { runInOther('throw \"text\"'); } catch (e) { e }").AsString());
+
+        // The host gets the error of the other engine as the inner exception
+        var exception = Assert.Throws<JsException>(() => realm.Execute("runInOther('null.x')"));
+        Assert.StartsWith("TypeError", exception.Message);
+        var innerException = Assert.IsType<JsException>(exception.InnerException);
+        Assert.Equal(innerException.Message, exception.Message);
+        using (otherEngine.Enter())
+        {
+            Assert.Equal("TypeError", innerException.Value.AsObject().GetProperty("name").AsString());
+        }
+
+        // An error of another realm of the same engine is not changed
+        var secondRealm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("runInSecond", realm.CreateFunction("runInSecond", (string code) => { secondRealm.Execute(code); }));
+            realm.GlobalObject.SetProperty("second", secondRealm.GlobalObject);
+        }
+
+        Assert.True(realm.Execute("try { runInSecond('null.x'); } catch (e) { e instanceof second.TypeError }").AsBoolean());
+    }
+
+    [Fact]
+    public async Task Engines_TheValuesOfTheHostCallbacksAreChecked()
+    {
+        using var engine = new JsEngine();
+        using var otherEngine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var otherRealm = otherEngine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("getOther", realm.CreateFunction("getOther", (string code) => otherRealm.Execute(code)));
+            realm.GlobalObject.SetProperty("Other", realm.CreateConstructor("Other", 1, (_, arguments, _) => otherRealm.Execute(arguments[0].AsString())));
+            realm.GlobalObject.SetProperty("host", new ThrowingHostObject(realm.ObjectPrototype, () => otherRealm.Execute("null.x")));
+            realm.GlobalObject.SetProperty("getOtherLater", realm.CreateFunction("getOtherLater", 1, (_, arguments) =>
+            {
+                var code = arguments[0].AsString();
+                return realm.CreatePromise(Task.Run(() => otherRealm.Execute(code)));
+            }));
+        }
+
+        // Returning an object of another engine is an error of the host, as giving it to SetProperty
+        Assert.Throws<InvalidOperationException>(() => realm.Execute("try { getOther('({ a: 1 })'); } catch { }"));
+        Assert.Throws<InvalidOperationException>(() => realm.Execute("getOther('[{}]')"));
+        Assert.Throws<InvalidOperationException>(() => realm.Execute("new Other('[{}]')"));
+        Assert.Equal(1, realm.Execute("getOther('1')").AsNumber());
+
+        // The errors of the other callbacks of the host
+        Assert.Equal("TypeError|true|true", realm.Execute("try { host.property; } catch (e) { `${e.name}|${e instanceof TypeError}|${e.constructor === TypeError}` }").AsString());
+        Assert.Equal("TypeError|true", realm.Execute("try { new Other('null.x'); } catch (e) { `${e.name}|${e instanceof TypeError}` }").AsString());
+
+        // The promise of a task
+        var promise = realm.Execute("getOtherLater('null.x').catch(e => `${e.name}|${e instanceof TypeError}`)");
+        Assert.Equal("TypeError|true", (await engine.RunUntilSettledAsync(promise)).AsString());
+        promise = realm.Execute("getOtherLater('({ a: 1 })')");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.RunUntilSettledAsync(promise));
+    }
+
+    private sealed class ThrowingHostObject(JsObject prototype, Action action) : JsHostObject(prototype)
+    {
+        protected override JsValue GetCore(JsPropertyKey key, JsValue receiver)
+        {
+            action();
+            return JsValue.Undefined;
+        }
+    }
+
+    [Fact]
     public void Marshalling_FromDotNet()
     {
         #region JavaScriptEngine_FromDotNet

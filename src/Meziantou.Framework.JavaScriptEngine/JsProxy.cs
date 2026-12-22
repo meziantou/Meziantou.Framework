@@ -42,6 +42,8 @@ public sealed class JsProxy : JsObject, IProxyTarget
         }
     }
 
+    internal override JsEngine? InternalOwner => _engine;
+
     /// <summary>Gets the target of the proxy ([[ProxyTarget]]), or null when the proxy is revoked.</summary>
     public JsObject? Target => _target;
 

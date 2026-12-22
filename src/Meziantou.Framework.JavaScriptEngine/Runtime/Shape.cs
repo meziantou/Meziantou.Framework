@@ -56,15 +56,15 @@ internal sealed class Shape : PropertyMap
     private TransitionTable? _transitions;
 
     private Shape(ShapeKind kind, JsEngine? owner = null)
+        : base(owner)
     {
         Kind = kind;
-        Owner = owner;
     }
 
     private Shape(Shape parent, ShapeTable table)
+        : base(parent.Owner)
     {
         Kind = parent.Kind;
-        Owner = parent.Owner;
         Parent = parent;
         _table = table;
         Count = parent.Count + 1;
@@ -73,9 +73,6 @@ internal sealed class Shape : PropertyMap
 
     /// <summary>Gets the kind of the objects that use the shape (the root of the tree).</summary>
     public ShapeKind Kind { get; }
-
-    /// <summary>Gets the engine whose transition tree contains the shape, or null for the static empty shapes.</summary>
-    public JsEngine? Owner { get; }
 
     /// <summary>Gets the shape without the last property, if any.</summary>
     public Shape? Parent { get; }
@@ -451,9 +448,12 @@ internal sealed class ShapeRoots(JsEngine owner)
 }
 
 /// <summary>The storage of the named properties of an object: a shared <see cref="Shape"/>, or a <see cref="PropertyTable"/> of its own (dictionary mode).</summary>
-internal abstract class PropertyMap
+internal abstract class PropertyMap(JsEngine? owner)
 {
     private int _cacheHash;
+
+    /// <summary>Gets the engine of the objects that use the map, or null when it is not known (the static empty shapes, a table created without an engine).</summary>
+    public JsEngine? Owner { get; } = owner;
 
     /// <summary>Gets a hash of the identity of the map for the megamorphic inline caches (<see cref="MegamorphicCache"/>); never 0.</summary>
     public int CacheHash

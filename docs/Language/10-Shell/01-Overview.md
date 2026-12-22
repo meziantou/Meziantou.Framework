@@ -70,6 +70,8 @@ Assert.Empty(tree.GetDiagnostics());
 ```
 <!-- endref -->
 
+In a PowerShell script, a pair of parentheses or braces counts for one level, and so does the value of an assignment.
+
 The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length; building, walking and editing its tree do not recurse either.
 
 ## Diagnostics
@@ -89,5 +91,8 @@ A syntax error is reported, and parsing goes on at the next statement or at the 
 | `SHELL0014` | A function body that is not a compound command, outside zsh |
 | `SHELL0015` | An invalid `[[ ]]` expression |
 | `SHELL0020` to `SHELL0027` | PowerShell: block comments, member names, here-strings, missing expressions, `using` placement, reserved keywords, missing parameter arguments, invalid assignment targets |
+| `SHELL0028` | PowerShell: a redirection that it rejects, such as `< file`, or two redirections of the same stream |
+| `SHELL0029` | PowerShell: a repeated key of a hash literal, `default` clause, or named block, or a `param` block in a function that has parameters after its name |
+| `SHELL0030` | PowerShell: an invalid `` `u{…} `` escape, or parentheses that are not balanced in the `$( )` of a string |
 | `SHELL0040`, `SHELL0041` | cmd: an incomplete `if` condition, a missing comparison operator |
 | `SHELL0100`, `SHELL0101` | Nesting deeper than [MaxRecursionDepth](cref:Meziantou.Framework.Language.Shell.ShellParseOptions.MaxRecursionDepth); content after the statement [ParseCommand](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.ParseCommand) read |

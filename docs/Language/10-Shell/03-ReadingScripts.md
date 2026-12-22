@@ -45,6 +45,32 @@ Assert.Equal("wip", command.Arguments[2].Value);
 ```
 <!-- endref -->
 
+In PowerShell, `cmd a,b` passes an array and `cmd 'a,b'` a string, and both words have the value `a,b`. [IsArray](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.IsArray) tells them apart.
+
+### Commands that PowerShell invokes with an operator
+
+In `& 'Remove-Item' a.txt` and `. ./script.ps1`, the first word is the operator, so [NameValue](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.NameValue) is `&` or `.`. To compare the commands of a script to a list, use [InvokedNameValue](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.InvokedNameValue), which gives the command that runs whether there is an operator or not. It is `null` when the name depends on an expansion, as in `& $command`:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/PowerShellQuotingTests.cs;region=ShellCommand_InvokedNameValue;format=md-fenced-code-block;dedent=true -->
+```csharp
+var direct = (ShellCommandSyntax)ShellSyntaxTree.ParseCommand("Remove-Item a.txt", ShellDialect.PowerShellCore);
+var invoked = (ShellCommandSyntax)ShellSyntaxTree.ParseCommand("& 'Remove-Item' a.txt", ShellDialect.PowerShellCore);
+
+// The call operator is the first word of the command
+Assert.Equal("Remove-Item", direct.NameValue);
+Assert.Equal("&", invoked.NameValue);
+
+// InvokedNameValue skips it
+Assert.Equal("Remove-Item", direct.InvokedNameValue);
+Assert.Equal("Remove-Item", invoked.InvokedNameValue);
+Assert.Equal("&", invoked.InvocationOperator.Text);
+```
+<!-- endref -->
+
+[InvocationOperator](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.InvocationOperator) and [InvokedName](cref:Meziantou.Framework.Language.Shell.ShellCommandSyntax.InvokedName) give the tokens and the word. In the POSIX shells and cmd, there is no such operator: `.` is a command like any other.
+
+### Every command of a script
+
 To find every command, filter the descendants by type or by kind:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxVisitorTests.cs;region=SyntaxKind_CompareKind;format=md-fenced-code-block;dedent=true -->
@@ -84,6 +110,41 @@ var arithmetic = ShellSyntaxTree.ParseText("echo $((1 + 2 * 3))", ShellDialect.B
 var binary = (ShellBinaryExpressionSyntax)arithmetic.Expression;
 Assert.Equal("+", binary.OperatorText);
 Assert.IsType<ShellBinaryExpressionSyntax>(binary.Right);
+```
+<!-- endref -->
+
+The precedence is the one of the shell. In PowerShell, `-and`, `-or` and `-xor` have the same one, so `$a -or $b -and $c` is `($a -or $b) -and $c`. So have `-band`, `-bor` and `-bxor`, below the comparison operators. The value of an assignment is the whole pipeline: `$x = Get-ChildItem | Sort-Object` is one [PowerShellAssignmentExpressionSyntax](cref:Meziantou.Framework.Language.Shell.PowerShellAssignmentExpressionSyntax).
+
+A PowerShell member name can be computed, as in `$a.$(Get-Name)`. [MemberNameToken](cref:Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax.MemberNameToken) holds a plain name, and [MemberExpression](cref:Meziantou.Framework.Language.Shell.PowerShellMemberAccessExpressionSyntax.MemberExpression) any other one.
+
+## PowerShell classes and enums
+
+The members of a class are [PowerShellPropertyDefinitionSyntax](cref:Meziantou.Framework.Language.Shell.PowerShellPropertyDefinitionSyntax) and [PowerShellMethodDefinitionSyntax](cref:Meziantou.Framework.Language.Shell.PowerShellMethodDefinitionSyntax) nodes, and the ones of an enum are [PowerShellEnumMemberSyntax](cref:Meziantou.Framework.Language.Shell.PowerShellEnumMemberSyntax) nodes. A constructor is a method with the name of the class:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/PowerShellParserTests.cs;region=PowerShellClass_Members;format=md-fenced-code-block;dedent=true -->
+```csharp
+const string Script = """
+    class Counter : Base {
+        [ValidateNotNull()][string] $Name = 'default'
+        static hidden [int] $Count
+
+        Counter([string] $name) : base($name) { $this.Name = $name }
+        [int] Next([int] $step) { return $this.Count + $step }
+    }
+    """;
+var tree = ShellSyntaxTree.ParseText(Script, ShellDialect.PowerShellCore);
+var type = tree.GetRoot().DescendantNodes().OfType<PowerShellTypeDefinitionSyntax>().Single();
+var properties = type.Members.Statements.OfType<PowerShellPropertyDefinitionSyntax>().ToArray();
+var methods = type.Members.Statements.OfType<PowerShellMethodDefinitionSyntax>().ToArray();
+
+Assert.Equal(["Name", "Count"], properties.Select(property => property.Name));
+Assert.Equal("string", properties[0].Type?.Name);
+Assert.Equal("ValidateNotNull", properties[0].Attributes.Single().Name);
+Assert.True(properties[1].IsStatic && properties[1].IsHidden);
+
+Assert.Equal(["Counter", "Next"], methods.Select(method => method.Name));
+Assert.Equal("$name", methods[0].BaseCall?.Arguments.Single().ToString());
+Assert.Equal("int", methods[1].ReturnType?.Name);
 ```
 <!-- endref -->
 

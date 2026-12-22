@@ -17,12 +17,14 @@ public sealed class XmlCDataSectionSyntax : XmlNodeSyntax
     /// <summary>Gets the text between the section delimiters.</summary>
     public string Text => TextToken.Text;
 
+    /// <summary>Returns this section holding a different text.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains <c>]]&gt;</c>, which ends a section, or a character XML does not allow.</exception>
     public XmlCDataSectionSyntax WithText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        return string.Equals(text, Text, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.Token(SyntaxKind.CDataToken, text).WithTriviaFrom(TextToken));
+        return string.Equals(text, Text, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.CDataText(text).WithTriviaFrom(TextToken));
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

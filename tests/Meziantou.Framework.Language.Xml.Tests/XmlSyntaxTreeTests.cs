@@ -2470,4 +2470,154 @@ public sealed class XmlSyntaxTreeTests
     [InlineData("<!DOCTYPE a [<!ENTITY e '<b/>'><!ENTITY % p \"]>\"><!ATTLIST a b CDATA 'x>y'><!NOTATION n PUBLIC 'n'><!-- ' ] --><?p ' ]?>]><a>&e;</a>")]
     [InlineData("<!DOCTYPE p:a><p:a xmlns:p='u'/>")]
     public void DocumentType_WellFormedDeclarationsHaveNoDiagnostics(string text) => WellFormedDocumentsHaveNoDiagnostics(text);
+
+    [Theory]
+    [InlineData("<a b=c/>", "<a b=\"x y\"/>")]
+    [InlineData("<a b/>", "<a b=\"x y\"/>")]
+    [InlineData("<a b= />", "<a b=\"x y\" />")]
+    [InlineData("<a b='c/>", "<a b='x y'")]
+    public void AttributeValue_WithValueWritesTheMissingEqualsSignAndQuotes(string text, string expected)
+    {
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+        var attribute = root.DescendantNodes().OfType<XmlAttributeSyntax>().First();
+
+        var updated = root.ReplaceNode(attribute, attribute.WithValue("x y")).ToFullString();
+
+        Assert.Equal(expected, updated);
+        var attributes = XmlSyntaxTree.ParseText(updated).GetRoot().DescendantNodes().OfType<XmlAttributeSyntax>();
+        var reparsed = Assert.Single(attributes);
+        Assert.Equal("b", reparsed.Name);
+        Assert.Equal("x y", reparsed.Value);
+    }
+
+    [Fact]
+    public void AttributeValue_WithTheSameValueStillAddsTheMissingQuotes()
+    {
+        var root = XmlSyntaxTree.ParseText("<a b=c/>").GetRoot();
+        var attribute = root.DescendantNodes().OfType<XmlAttributeSyntax>().Single();
+
+        Assert.Equal("b=\"c\"", attribute.WithValue("c").ToString());
+
+        var quoted = XmlSyntaxTree.ParseText("<a b='c'/>").GetRoot().DescendantNodes().OfType<XmlAttributeSyntax>().Single();
+        Assert.Same(quoted, quoted.WithValue("c"));
+    }
+
+    [Theory]
+    [InlineData("</a><b/>")]
+    [InlineData("x < y & z")]
+    [InlineData("]]>")]
+    [InlineData("&amp;")]
+    [InlineData("a\r\nb\rc")]
+    [InlineData(" \t\n ")]
+    [InlineData("\U0001F600")]
+    public void TextValue_WithValueIsReadBack(string value)
+    {
+        var element = (XmlElementSyntax)XmlSyntaxTree.ParseText("<a>old<b/></a>").GetRoot().Nodes[0];
+        string[] texts =
+        [
+            element.WithValue(value).ToFullString(),
+            SyntaxFactory.XmlElement("a", SyntaxFactory.XmlTextValue(value)).ToFullString(),
+            SyntaxFactory.XmlElement("a", SyntaxFactory.XmlText("old").WithValue(value)).ToFullString(),
+        ];
+
+        foreach (var text in texts)
+        {
+            var tree = XmlSyntaxTree.ParseText(text);
+            Assert.Empty(tree.GetDiagnostics());
+            var node = Assert.IsType<XmlTextSyntax>(Assert.Single(((XmlElementSyntax)tree.GetRoot().Nodes[0]).Content));
+            Assert.Equal(value, node.Value);
+            Assert.Equal(value, XDocument.Parse(text, LoadOptions.PreserveWhitespace).Root!.Value);
+        }
+    }
+
+    [Fact]
+    public void TextValue_WithValue_KeepsTheNodeWhenNothingChanges()
+    {
+        var element = (XmlElementSyntax)XmlSyntaxTree.ParseText("<a>&#120;</a>").GetRoot().Nodes[0];
+
+        Assert.Same(element, element.WithValue("x"));
+        Assert.Equal("<a></a>", element.WithValue("").ToFullString());
+    }
+
+    [Fact]
+    public void SyntaxFactory_RejectsWhatXmlCannotRepresent()
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlComment("a--><x/>"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlComment("a-"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlComment("a").WithText("--"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlCDataSection("a]]><x/>"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlCDataSection("a").WithText("]]>"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlProcessingInstruction("p", "a?><x/>"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlProcessingInstruction("p", "a").WithData("?>"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlProcessingInstruction("XML", "a"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlProcessingInstruction("p", "a").WithTarget("p:q"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlEmptyElement("a b='1'><x/"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlElement(""));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlElement("a").WithName("1a"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlAttribute("a='1' b", "2"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlAttribute("a:b:c", "2"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlAttribute("a", "\u0001"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlAttribute("a", "\uD83D"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlTextValue("\uFFFE"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.XmlDocumentType("a b"));
+        Assert.Equal("<p:\U00010330 />", SyntaxFactory.XmlEmptyElement("p:\U00010330").ToFullString());
+    }
+
+    [Theory]
+    [InlineData("<?xml version='1.0' standalone='yes'?><a/>", "<?xml version='1.0' encoding=\"utf-8\" standalone='yes'?><a/>")]
+    [InlineData("<?xml version='1.0' ?><a/>", "<?xml version='1.0' encoding=\"utf-8\" ?><a/>")]
+    [InlineData("<?xml version='1.0' encoding='x' standalone='yes'?><a/>", "<?xml version='1.0' encoding='utf-8' standalone='yes'?><a/>")]
+    public void XmlDeclaration_WithEncoding_FollowsTheVersion(string text, string expected)
+    {
+        var root = XmlSyntaxTree.ParseText(text).GetRoot();
+        var declaration = (XmlDeclarationSyntax)root.Nodes[0];
+
+        var updated = root.ReplaceNode(declaration, declaration.WithEncoding("utf-8")).ToFullString();
+
+        Assert.Equal(expected, updated);
+        Assert.Empty(XmlSyntaxTree.ParseText(updated).GetDiagnostics());
+    }
+
+    [Fact]
+    public void XmlDeclaration_WithVersion_ComesFirst()
+    {
+        var declaration = (XmlDeclarationSyntax)XmlSyntaxTree.ParseText("<?xml encoding='utf-8'?><a/>").GetRoot().Nodes[0];
+
+        Assert.Equal("<?xml version=\"1.0\" encoding='utf-8'?>", declaration.WithVersion("1.0").ToFullString());
+    }
+
+    [Fact]
+    public void SyntaxFactory_Token_DecodesTheValueOfTextAndAttributes()
+    {
+        var value = SyntaxFactory.Token(SyntaxKind.AttributeValueToken, "x &amp; y\tz");
+        var text = SyntaxFactory.Token(SyntaxKind.TextToken, "x &amp; y\r\nz");
+
+        Assert.Equal("x &amp; y\tz", value.Text);
+        Assert.Equal("x & y z", SyntaxFactory.XmlAttribute("a", "").WithValueToken(value).Value);
+        Assert.Equal("x & y\nz", SyntaxFactory.XmlText("a").WithTextToken(text).Value);
+        Assert.Equal("&amp;", SyntaxFactory.Token(SyntaxKind.CDataToken, "&amp;").ValueText);
+    }
+
+    [Theory]
+    [InlineData("b SYSTEM 'y'", "<!DOCTYPE b SYSTEM 'y'>")]
+    [InlineData("b", "<!DOCTYPE b>")]
+    [InlineData("b[<!ELEMENT b ANY>]", "<!DOCTYPE b[<!ELEMENT b ANY>]>")]
+    [InlineData("SYSTEM 'y'", "<!DOCTYPE a SYSTEM 'y'>")]
+    [InlineData("SYSTEM SYSTEM 'y'", "<!DOCTYPE SYSTEM SYSTEM 'y'>")]
+    [InlineData("[<!ELEMENT a ANY>]", "<!DOCTYPE a [<!ELEMENT a ANY>]>")]
+    [InlineData(null, "<!DOCTYPE a>")]
+    public void DocumentType_WithValue_TakesTheNameFromTheValue(string? value, string expected)
+    {
+        var declaration = (XmlDocumentTypeSyntax)XmlSyntaxTree.ParseText("<!DOCTYPE a SYSTEM 'x'><a/>").GetRoot().Nodes[0];
+
+        var updated = declaration.WithValue(value);
+
+        Assert.Equal(expected, updated.ToFullString());
+        Assert.Equal(expected, XmlSyntaxTree.ParseText(expected + "<a/>").GetRoot().Nodes[0].ToFullString());
+        Assert.Equal(updated.Name, ((XmlDocumentTypeSyntax)XmlSyntaxTree.ParseText(expected + "<a/>").GetRoot().Nodes[0]).Name);
+        if (value is not null && !value.StartsWith("SYSTEM '", StringComparison.Ordinal) && value is not ['[', ..])
+        {
+            Assert.Equal(value, updated.Value);
+        }
+    }
 }

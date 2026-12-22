@@ -18,12 +18,24 @@ public sealed class XmlTextSyntax : XmlNodeSyntax
     /// <summary>Gets the character data as XML reads it: references resolved and line breaks normalized.</summary>
     public string Value => TextToken.ValueText;
 
+    /// <summary>Returns this character data written <paramref name="text"/>, exactly as given.</summary>
+    /// <remarks><paramref name="text"/> is not escaped. Use <see cref="WithValue"/> to escape a text.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public XmlTextSyntax WithText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         return string.Equals(text, Text, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.TextToken(text).WithTriviaFrom(TextToken));
+    }
+
+    /// <summary>Returns this character data reading as <paramref name="value"/>, escaped as it has to be.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a character XML does not allow.</exception>
+    public XmlTextSyntax WithValue(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        return string.Equals(value, Value, StringComparison.Ordinal) ? this : WithTextToken(SyntaxFactory.TextValueToken(value).WithTriviaFrom(TextToken));
     }
 
     /// <summary>Returns this node with the given parts, or itself when nothing changed.</summary>

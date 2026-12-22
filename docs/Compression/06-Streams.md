@@ -46,7 +46,29 @@ using (var xz = new XzStream(compressed, options, leaveOpen: true))
 ```
 <!-- endref -->
 
-The blocks are compressed independently, so the output is a bit larger, and it is the same for all the values other than 1. Without a [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize), the blocks are 3 times the size of the dictionary (24 MiB for the preset 6): use smaller blocks to compress small data on more threads. Data that fits in one block uses at most 2 threads, from the preset 4. The blocks are kept in memory until they are compressed, and [Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) ends the current block, so avoid calling it often. The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. The header of each block has its size, so the blocks can also be decompressed in parallel.
+The blocks are compressed independently, so the output is a bit larger, and it is the same for all the values other than 1. Without a [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize), the blocks are 3 times the size of the dictionary (24 MiB for the preset 6): use smaller blocks to compress small data on more threads. Data that fits in one block uses at most 2 threads, from the preset 4. The blocks are kept in memory until they are compressed, and [Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) ends the current block, so avoid calling it often. From the preset 4, a block uses 2 threads: prefer an even number. The number of blocks compressed at the same time is reduced to use at most about half of the memory available to the process. The header of each block has its size, so the blocks can also be decompressed in parallel.
+
+[Filters](cref:Meziantou.Framework.Compression.XzCompressionOptions.Filters) transforms the data before the compression, as the filters of `xz`: a branch filter for the executables of an architecture (`XzFilter.X86`, `XzFilter.Arm64`, ...), or a delta filter for tables of numbers, audio samples and uncompressed images. Up to 3 filters can follow each other. They only help the data they are made for:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/XzStreamTests.cs;region=XzStream_Filters;format=md-fenced-code-block;dedent=true -->
+```csharp
+// 16-bit samples: a value is close to the previous one, 2 bytes before
+var samples = new byte[20_000];
+for (var i = 0; i < samples.Length; i += 2)
+{
+    BitConverter.TryWriteBytes(samples.AsSpan(i), (short)(10_000 * Math.Sin(i / 1000.0)));
+}
+
+var options = new XzCompressionOptions { Filters = [XzFilter.Delta(2)] };
+using var compressed = new MemoryStream();
+using (var xz = new XzStream(compressed, options, leaveOpen: true))
+{
+    xz.Write(samples);
+}
+```
+<!-- endref -->
+
+[Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) writes the data so far in a form that can be decompressed, such as the messages of a connection. Each flush makes the output larger. With a branch filter, it ends the current block.
 
 ### Decompression options
 
@@ -90,9 +112,11 @@ The block size of [BZip2CompressionOptions](cref:Meziantou.Framework.Compression
 
 ## LZMA and lzip
 
-[LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream) reads and writes the `.lzma` files of the LZMA SDK and of `xz --format=lzma`, and [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) the `.lz` files of lzip. Their options are [LzmaCompressionOptions](cref:Meziantou.Framework.Compression.LzmaCompressionOptions) and [LZipCompressionOptions](cref:Meziantou.Framework.Compression.LZipCompressionOptions) to compress, and [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions) and [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions), which limit the memory, to decompress.
+[LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream) reads and writes the `.lzma` files of the LZMA SDK and of `xz --format=lzma`, and [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) the `.lz` files of lzip. Their options are [LzmaCompressionOptions](cref:Meziantou.Framework.Compression.LzmaCompressionOptions) and [LZipCompressionOptions](cref:Meziantou.Framework.Compression.LZipCompressionOptions) to compress, and [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions) and [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions), which limit the memory, to decompress. These formats cannot be decompressed up to a flush: the data can be read to its end once the stream is disposed.
 
 Data after the end of a `.lzma` file is ignored. Set [ThrowOnTrailingData](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions.ThrowOnTrailingData) to reject it, as `xz` does. Data after the last member of a `.lz` file is ignored, as `lzip` does.
+
+`xz` only decompresses the `.lzma` files whose `LiteralContextBits + LiteralPositionBits` is at most 4. The LZMA SDK and 7-Zip accept the other values.
 
 ## Unix compress
 
@@ -101,3 +125,9 @@ Data after the end of a `.lzma` file is ignored. Set [ThrowOnTrailingData](cref:
 ## Asynchronous reads
 
 `ReadAsync` of `XzStream`, `LzmaStream` and `LZipStream` never reads the base stream synchronously, so they can decompress the body of an HTTP request. A read waits for the base stream only when no data can be decompressed from what was already received. After an `IOException` or a cancellation of a read of the base stream, the next read continues where the previous one stopped; after an `InvalidDataException`, the next reads throw the same exception.
+
+## Asynchronous and interrupted writes
+
+The constructors of `XzStream`, `LzmaStream` and `LZipStream` do not write to the base stream. `WriteAsync`, `FlushAsync` and `DisposeAsync` only write to it asynchronously, so it can be a stream that refuses synchronous calls, such as the body of an ASP.NET Core response. The compression itself runs on the calling thread. A large write is compressed and written by parts.
+
+When a write to the base stream fails, or is canceled after it started, the compressed data misses a part. The next writes throw an `IOException`, and disposing the stream does not write the end of the data, so that the result is not mistaken for a complete file.

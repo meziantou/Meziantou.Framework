@@ -73,6 +73,9 @@ public sealed class XzCompressionOptions
     /// data of a single block is compressed faster.
     /// </para>
     /// <para>
+    /// An even number of threads is best from the preset 4: with an odd number, one of the blocks has a single thread.
+    /// </para>
+    /// <para>
     /// The blocks are kept in memory, and each thread has its own dictionary. The number of blocks compressed at the same time
     /// is limited to use at most about half of the memory available to the process. Use a smaller <see cref="DictionarySize"/>
     /// or <see cref="BlockSize"/> to use less memory. The browser and WASI compress the blocks on the calling thread.
@@ -90,6 +93,28 @@ public sealed class XzCompressionOptions
             field = value;
         }
     } = 1;
+
+    /// <summary>
+    /// Gets or sets the filters applied to the data before the compression, in their order: at most 3. The default is no filter.
+    /// A filter improves the compression of the data it is made for only, such as the executables of an architecture for a branch filter.
+    /// </summary>
+    /// <exception cref="ArgumentException">There are more than 3 filters, or one of them is <see langword="null"/>.</exception>
+    public IReadOnlyList<XzFilter> Filters
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            XzFilter[] filters = [.. value];
+            if (filters.Length > XzFormat.MaxFilterCount - 1)
+                throw new ArgumentException("An XZ block has at most 3 filters before the compression.", nameof(value));
+
+            if (Array.IndexOf(filters, null) >= 0)
+                throw new ArgumentException("A filter is null.", nameof(value));
+
+            field = filters;
+        }
+    } = [];
 
     /// <summary>Gets or sets a value indicating whether to use the slower variant of the preset, which may compress better (<c>xz --extreme</c>).</summary>
     public bool Extreme { get; set; }

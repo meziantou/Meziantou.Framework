@@ -61,6 +61,54 @@ public sealed class LzmaCodecTests
         return state;
     }
 
+    /// <summary>Creates data with a few values, and runs: many positions have long common prefixes.</summary>
+    internal static byte[] CreateLowEntropyData(int length, int seed)
+    {
+        var data = new byte[length];
+        var state = (uint)seed * 2654435761u + 1;
+        var alphabetSize = 2 + (NextRandom(ref state) % 4);
+        for (var i = 0; i < data.Length;)
+        {
+            // A new value, or a copy of previous data
+            var count = Math.Min((int)(NextRandom(ref state) % 40), data.Length - i);
+            var distance = 1 + (int)(NextRandom(ref state) % 5000);
+            for (var end = i + count; i < end; i++)
+            {
+                data[i] = distance <= i ? data[i - distance] : (byte)'a';
+            }
+
+            if (i < data.Length)
+            {
+                data[i++] = (byte)('a' + (NextRandom(ref state) % alphabetSize));
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>Writes data to a stream, and calls <paramref name="flush"/> after writes whose lengths are at most <paramref name="maxInterval"/>.</summary>
+    internal static void WriteWithFlushes(Stream stream, byte[] data, int maxInterval, int seed, Action flush)
+    {
+        var state = (uint)seed * 2654435761u + 1;
+        for (var i = 0; i < data.Length;)
+        {
+            var count = Math.Min(1 + (int)(NextRandom(ref state) % maxInterval), data.Length - i);
+            stream.Write(data, i, count);
+            i += count;
+            flush();
+        }
+    }
+
+    /// <summary>Creates a write-only stream that refuses the synchronous calls, like the body of an ASP.NET Core response.</summary>
+    internal static RestrictedStream CreateAsyncOnlyWriteStream(Stream output)
+    {
+        return new RestrictedStream(output, new RestrictedStreamOptions
+        {
+            AllowWriting = true,
+            AllowAsynchronousCalls = true,
+        });
+    }
+
     /// <summary>Reads a stream with reads of <paramref name="readSize"/> bytes.</summary>
     internal static byte[] ReadAll(Stream stream, int readSize = 81920)
     {
@@ -374,6 +422,205 @@ public sealed class LzmaCodecTests
         Assert.Equal(data, DecodeLzma2(output.ToArray(), encoder.DictionaryProperty));
     }
 
+    public static TheoryData<string, string, int, int> FlushCases
+    {
+        get
+        {
+            var data = new TheoryData<string, string, int, int>();
+            foreach (var matchFinder in Enum.GetNames<LzmaMatchFinderKind>())
+            {
+                foreach (var mode in Enum.GetNames<LzmaEncoderMode>())
+                {
+                    data.Add(matchFinder, mode, 5, 1 << 12);
+                    data.Add(matchFinder, mode, 64, 1 << 23);
+                    data.Add(matchFinder, mode, 273, 100_000);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FlushCases))]
+    public void Lzma2_FlushChunk_LowEntropyData(string matchFinder, string mode, int niceLength, int dictionarySize)
+    {
+        var settings = new LzmaEncoderSettings { MatchFinder = Enum.Parse<LzmaMatchFinderKind>(matchFinder), Mode = Enum.Parse<LzmaEncoderMode>(mode), NiceLength = niceLength, DictionarySize = dictionarySize };
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var data = CreateLowEntropyData(10_000, seed);
+            foreach (var maxInterval in new[] { 10, 300, 3000 })
+            {
+                using var output = new MemoryStream();
+                byte property;
+                using (var encoder = new Lzma2EncoderStream(output, settings, leaveOpen: true))
+                {
+                    property = encoder.DictionaryProperty;
+                    WriteWithFlushes(encoder, data, maxInterval, seed, encoder.FlushChunk);
+                }
+
+                Assert.Equal(data, DecodeLzma2(output.ToArray(), property));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(nameof(LzmaMatchFinderKind.HashChain4))]
+    [InlineData(nameof(LzmaMatchFinderKind.HashChain5))]
+    [InlineData(nameof(LzmaMatchFinderKind.BinaryTree4))]
+    public void Lzma2_FlushChunk_KeepsTheMatches(string matchFinder)
+    {
+        // The dictionary of the match finder grows several times, and the messages are shorter than the nice length
+        var settings = new LzmaEncoderSettings { MatchFinder = Enum.Parse<LzmaMatchFinderKind>(matchFinder), NiceLength = 64, DictionarySize = 1 << 25 };
+        var block = CreateRandom(200_000, seed: 1);
+        byte[] data = [.. block, .. CreateText(500_000), .. block];
+        using var output = new MemoryStream();
+        byte property;
+        using (var encoder = new Lzma2EncoderStream(output, settings, leaveOpen: true))
+        {
+            property = encoder.DictionaryProperty;
+            for (var i = 0; i < data.Length; i += 40_000)
+            {
+                encoder.Write(data.AsSpan(i, Math.Min(40_000, data.Length - i)));
+                encoder.FlushChunk();
+            }
+        }
+
+        Assert.Equal(data, DecodeLzma2(output.ToArray(), property));
+        Assert.InRange(output.Length, 200_000, EncodeLzma2(data, settings).Compressed.Length + 2000);
+
+        // The same message is found in the dictionary, although no position of the last one can be inserted in the binary tree
+        var message = CreateRandom(50, seed: 2);
+        using var messages = new MemoryStream();
+        using (var encoder = new Lzma2EncoderStream(messages, settings, leaveOpen: true))
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                encoder.Write(message);
+                encoder.Write(CreateRandom(5, seed: i + 3));
+                encoder.FlushChunk();
+            }
+        }
+
+        Assert.InRange(messages.Length, 1, 3000);
+    }
+
+    [Fact]
+    public void Lzma2_FlushChunk_SmallData_DoesNotAllocateTheWholeDictionary()
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var output = new MemoryStream();
+        using (var encoder = new Lzma2EncoderStream(output, LzmaEncoderSettings.FromPreset(9), leaveOpen: true))
+        {
+            encoder.FlushChunk();
+            Assert.Equal(0, output.Length);
+            encoder.Write("hello"u8);
+            encoder.FlushChunk();
+            encoder.Write("hello"u8);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 8 << 20);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void Lzma2_Reset_EncodesAsANewEncoder(int level)
+    {
+        // Larger and smaller than the dictionary, compressible or not, flushed or not
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
+        settings.DictionarySize = 1 << 17;
+        byte[][] inputs = [CreateText(50_000), CreateText(400_000, seed: 1), CreateRandom(200_000), [], CreateText(100, seed: 2), CreateLowEntropyData(300_000, seed: 3), CreateText(50_000)];
+        using var output = new MemoryStream();
+        using var encoder = new Lzma2ChunkEncoder(output, settings);
+        foreach (var flush in new[] { false, true })
+        {
+            foreach (var input in inputs)
+            {
+                output.SetLength(0);
+                encoder.Reset();
+                WriteAll(encoder, input, flush);
+
+                using var expected = new MemoryStream();
+                using var newEncoder = new Lzma2ChunkEncoder(expected, settings);
+                WriteAll(newEncoder, input, flush);
+                Assert.Equal(expected.ToArray(), output.ToArray());
+                Assert.Equal(output.Length, encoder.CompressedLength);
+            }
+        }
+
+        static void WriteAll(Lzma2ChunkEncoder encoder, byte[] input, bool flush)
+        {
+            if (flush)
+            {
+                WriteWithFlushes(encoder, input, maxInterval: 40_000, seed: 1, encoder.FlushChunk);
+            }
+            else
+            {
+                encoder.Write(input);
+            }
+
+            encoder.Finish();
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void Lzma2_MemoryUsage(int level)
+    {
+        // The estimate limits the number of blocks compressed at the same time
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
+        const int BlockSize = 6_000_000;
+        using var block = new SegmentedBuffer();
+        block.Write(new byte[BlockSize]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using (var encoder = new Lzma2ChunkEncoder(Stream.Null, settings))
+        {
+            encoder.EncodeBlock(block, useMatchFinderThread: false, () => false);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var estimate = Lzma2ChunkEncoder.GetMemoryUsage(settings, BlockSize, useMatchFinderThread: false);
+        Assert.InRange(allocated, estimate - (5 << 20), estimate);
+    }
+
+    [Fact]
+    public void Lzma_LargeOutput_IsWrittenByParts()
+    {
+        // The whole input is encoded when the encoder is disposed, as it is smaller than the dictionary
+        var data = CreateRandom(5_000_000);
+        var settings = LzmaEncoderSettings.FromPreset(6);
+        using var output = new MaxWriteLengthStream();
+        using (var encoder = new LzmaEncoderStream(output, settings, writeEndMarker: false, leaveOpen: true))
+        {
+            encoder.Write(data);
+        }
+
+        Assert.InRange(output.MaxWriteLength, 1, (1 << 20) + (1 << 16));
+        using var decoder = new LzmaDecoderStream(new MemoryStream(output.ToArray()), [0x5D, 0, 0, 0x80, 0], data.Length, leaveOpen: false);
+        Assert.Equal(data, ReadAll(decoder));
+    }
+
+    /// <summary>A <see cref="MemoryStream"/> that records the length of the largest write.</summary>
+    internal sealed class MaxWriteLengthStream : MemoryStream
+    {
+        public int MaxWriteLength { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            MaxWriteLength = Math.Max(MaxWriteLength, count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            MaxWriteLength = Math.Max(MaxWriteLength, buffer.Length);
+            base.Write(buffer);
+        }
+    }
+
     private static byte[] EncodeLzma2Parallel(byte[] data, LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int writeSize = int.MaxValue, int minMatchFinderThreadLength = 1)
     {
         using var output = new MemoryStream();
@@ -486,8 +733,21 @@ public sealed class LzmaCodecTests
         {
             const long BlockSize = 1 << 28;
             var (workers, maxOutput) = Lzma2BlockCompressor.GetLimits(settings, BlockSize, 8, useMatchFinderThread: true, memoryLimit);
-            Assert.True(BlockSize + (workers * ((2 * BlockSize) + LzmaMatchFinder.GetMemoryUsage(settings.MatchFinder, (int)BlockSize))) + maxOutput <= memoryLimit);
+            Assert.True(BlockSize + (workers * ((2 * BlockSize) + Lzma2ChunkEncoder.GetMemoryUsage(settings, BlockSize, useMatchFinderThread: true))) + maxOutput <= memoryLimit);
         }
+    }
+
+    [Theory]
+    [InlineData(1, 8, 8)]
+    [InlineData(5, 2, 1)]
+    [InlineData(5, 3, 2)]
+    [InlineData(5, 4, 2)]
+    [InlineData(5, 7, 4)]
+    public void Lzma2Parallel_WorkersUseAllTheThreads(int level, int threads, int expectedWorkers)
+    {
+        // The binary trees of the levels 5 to 9 use 2 threads per block, except for one block when the number of threads is odd
+        using var compressor = new Lzma2BlockCompressor(LzmaEncoderSettings.FromSevenZipLevel(level), 1 << 20, threads, checkType: 0, _ => { }, memoryLimit: 1L << 40);
+        Assert.Equal(expectedWorkers, compressor.MaxWorkers);
     }
 
     [Theory]

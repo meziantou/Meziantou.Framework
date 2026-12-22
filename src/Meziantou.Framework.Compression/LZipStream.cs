@@ -18,6 +18,10 @@ namespace Meziantou.Framework.Compression;
 /// end a block in the middle of the data: <see cref="Flush"/> writes the compressed data available so far, and the data
 /// can be decompressed once the stream is disposed.
 /// </para>
+/// <para>
+/// When a write to the base stream fails or is canceled, the compressed data is incomplete: the next writes throw an
+/// <see cref="IOException"/>, and disposing the stream does not write the end of the data.
+/// </para>
 /// </remarks>
 public sealed class LZipStream : Stream
 {

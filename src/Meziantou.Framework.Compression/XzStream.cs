@@ -20,9 +20,13 @@ namespace Meziantou.Framework.Compression;
 /// seekable.
 /// </para>
 /// <para>
-/// The compression writes LZMA2 blocks with the presets of xz. <see cref="Flush"/> ends the current LZMA2 chunk, so that
-/// the data written so far can be decompressed. It ends the current block when
-/// <see cref="XzCompressionOptions.MaxDegreeOfParallelism"/> is not 1.
+/// The compression writes LZMA2 blocks with the presets of xz, after the filters of <see cref="XzCompressionOptions.Filters"/>.
+/// <see cref="Flush"/> ends the current LZMA2 chunk, so that the data written so far can be decompressed. It ends the current
+/// block when <see cref="XzCompressionOptions.MaxDegreeOfParallelism"/> is not 1, or with a branch filter.
+/// </para>
+/// <para>
+/// When a write to the base stream fails or is canceled, the compressed data is incomplete: the next writes throw an
+/// <see cref="IOException"/>, and disposing the stream does not write the end of the data.
 /// </para>
 /// </remarks>
 /// <example>
@@ -128,7 +132,7 @@ public sealed class XzStream : Stream
         return new XzReader(input, options.MaxMemoryUsage, options.GetThreadCount(), options.ThrowOnUnsupportedCheck);
     }
 
-    private static XzWriter CreateWriter(Stream output, XzCompressionOptions options) => new(output, options.CreateSettings(), options.GetCheckType(), options.BlockSize, options.MaxDegreeOfParallelism);
+    private static XzWriter CreateWriter(Stream output, XzCompressionOptions options) => new(output, options.CreateSettings(), options.GetCheckType(), options.BlockSize, options.MaxDegreeOfParallelism, options.Filters);
 
     /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count)

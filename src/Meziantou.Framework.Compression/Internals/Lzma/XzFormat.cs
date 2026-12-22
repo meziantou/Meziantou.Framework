@@ -9,6 +9,9 @@ internal static class XzFormat
 {
     public const int StreamHeaderSize = 12;
     public const int StreamFooterSize = 12;
+
+    /// <summary>The maximum number of filters of a block, including LZMA2.</summary>
+    public const int MaxFilterCount = 4;
     public const ulong FilterDelta = 0x03;
     public const ulong FilterX86 = 0x04;
     public const ulong FilterPowerPC = 0x05;

@@ -1,6 +1,7 @@
 // A port of the LZMA encoder of the LZMA SDK (LzmaEnc.c) by Igor Pavlov, which is in the public domain: the optimal parser
 // (normal mode) and the greedy parser (fast mode), with the price tables of the SDK.
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -11,12 +12,24 @@ namespace Meziantou.Framework.Compression.Internals.Lzma;
 /// The LZMA encoder. The input is appended with <see cref="Append"/>; <see cref="CodeOneBlock"/> encodes while enough input
 /// is buffered (<see cref="LookAhead"/> bytes, so the parser sees what it would see with the whole input), and the encoded
 /// bytes accumulate in <see cref="RangeEncoder"/>. The match finder is created once the dictionary is full or the input
-/// ends, so a small input does not allocate the tables of a large dictionary.
+/// ends, so a small input does not allocate the tables of a large dictionary. When the input is flushed before, the
+/// dictionary of the match finder grows with the input.
 /// </summary>
 internal sealed class LzmaEncoder : IDisposable
 {
     /// <summary>The number of bytes of input the encoder needs after the current position, except at the end of the input.</summary>
     public const int LookAhead = NumOpts + (2 * LzmaConstants.MatchLenMax) + 16;
+
+    /// <summary>
+    /// The number of bytes in <see cref="RangeEncoder"/> after which <see cref="CodeOneBlock"/> returns when it does not use
+    /// limits, so that the caller writes them.
+    /// </summary>
+    public const int MaxBufferedOutput = 1 << 20;
+
+    /// <summary>The largest array of <see cref="Append"/> that is kept for the next input.</summary>
+    private const int MaxReusedPendingInput = 1 << 20;
+    private const int MinGrowingDictionarySize = 1 << 16;
+    private const int GrowingDictionaryFactor = 8;
 
     private const int NumOpts = 1 << 11;
     private const int NumMoveReducingBits = 4;
@@ -72,7 +85,13 @@ internal sealed class LzmaEncoder : IDisposable
     private readonly uint[] _savedReps = new uint[LzmaConstants.NumReps];
 
     private LzmaMatchFinder? _matchFinder;
+
+    /// <summary>The match finder of the previous input, whose tables are reused when they are large enough.</summary>
+    private LzmaMatchFinder? _unusedMatchFinder;
     private LzmaMatchFinderThread? _matchFinderThread;
+
+    /// <summary>Whether the dictionary of the match finder is smaller than the one of the settings, and grows with the input.</summary>
+    private bool _isDictionaryGrowing;
     private byte[]? _pendingInput;
     private int _pendingLength;
 
@@ -153,20 +172,33 @@ internal sealed class LzmaEncoder : IDisposable
         }
     }
 
+    /// <summary>Starts a new input. It is encoded as by a new encoder, but the tables of the previous input are reused.</summary>
+    public void Reset()
+    {
+        ResetState();
+        ResetOptimals();
+        RangeEncoder.Init();
+        _nowPos64 = 0;
+        _blockStart = 0;
+        _pendingLength = 0;
+        _isDictionaryGrowing = false;
+        if (_matchFinder is not null)
+        {
+            _unusedMatchFinder?.Dispose();
+            _unusedMatchFinder = _matchFinder;
+            _matchFinder = null;
+        }
+    }
+
     /// <summary>
     /// Starts a new input whose data is known, which the caller still appends with <see cref="Append"/>. It is encoded as by a new
-    /// encoder, but the tables of the previous input are reused when they have the same size.
+    /// encoder, but the tables of the previous input are reused.
     /// </summary>
     /// <param name="input">The whole input.</param>
     /// <param name="useMatchFinderThread">Whether to find the matches on another thread, until <see cref="EndMatchFinderThread"/>.</param>
     public void BeginInput(SegmentedBuffer input, bool useMatchFinderThread)
     {
-        ResetState();
-        ResetOptimals();
-        _nowPos64 = 0;
-        _blockStart = 0;
-        _pendingInput = null;
-        _pendingLength = 0;
+        Reset();
 
         // The dictionary size of EndInput, or of Append when the dictionary is full
         var dictionarySize = (int)Math.Clamp(input.Length, LzmaConstants.MinDictionarySize, _settings.DictionarySize);
@@ -176,12 +208,7 @@ internal sealed class LzmaEncoder : IDisposable
             _matchFinderThread.Start(input, dictionarySize);
         }
 
-        if (_matchFinder?.TryReset(dictionarySize, _matchFinderThread is { IsRunning: true } ? _matchFinderThread : null) is not true)
-        {
-            _matchFinder?.Dispose();
-            _matchFinder = null;
-            CreateMatchFinder(dictionarySize);
-        }
+        CreateMatchFinder(dictionarySize, input.Length);
     }
 
     /// <summary>Stops the thread of the match finder, when it is used.</summary>
@@ -209,7 +236,14 @@ internal sealed class LzmaEncoder : IDisposable
     public int Append(ReadOnlySpan<byte> data)
     {
         if (_matchFinder is not null)
+        {
+            if (_isDictionaryGrowing && _matchFinder.BufferEnd + (long)data.Length > _matchFinder.DictionarySize)
+            {
+                GrowDictionary(_matchFinder.BufferEnd + (long)data.Length);
+            }
+
             return _matchFinder.Append(data);
+        }
 
         var dictionarySize = _settings.DictionarySize;
         var count = Math.Min(data.Length, dictionarySize - _pendingLength);
@@ -223,50 +257,150 @@ internal sealed class LzmaEncoder : IDisposable
         _pendingLength += count;
         if (_pendingLength == dictionarySize)
         {
-            CreateMatchFinder(dictionarySize);
+            CreateMatchFinder(dictionarySize, maxInputLength: -1);
         }
 
         return count;
     }
 
-    /// <summary>Creates the match finder when the input ends before the dictionary is full, with a dictionary of the size of the input.</summary>
+    /// <summary>Ends the input. When the dictionary is not full, the match finder is created with a dictionary of the size of the input.</summary>
     public void EndInput()
     {
         if (_matchFinder is null)
         {
-            CreateMatchFinder(Math.Max(_pendingLength, LzmaConstants.MinDictionarySize));
+            if (_pendingLength == 0)
+                return;
+
+            CreateMatchFinder(Math.Max(_pendingLength, LzmaConstants.MinDictionarySize), _pendingLength);
         }
+
+        _matchFinder.EndInput();
     }
 
-    /// <summary>Creates the match finder with the dictionary size of the settings, before a flush when more input may follow.</summary>
-    public void EnsureMatchFinder()
+    /// <summary>
+    /// Creates the match finder before a flush, when more input may follow. Its dictionary depends on the length of the input:
+    /// it grows when more input follows.
+    /// </summary>
+    /// <returns><see langword="false"/> when there is no input to encode.</returns>
+    public bool EnsureMatchFinder()
     {
         if (_matchFinder is null)
         {
-            CreateMatchFinder(_settings.DictionarySize);
+            if (_pendingLength == 0)
+                return false;
+
+            CreateGrowingMatchFinder(_pendingLength);
+            AppendPendingInput();
         }
+
+        return true;
     }
 
-    private void CreateMatchFinder(int dictionarySize)
+    /// <summary>Creates a match finder whose dictionary is larger than the input, up to the dictionary size of the settings.</summary>
+    [MemberNotNull(nameof(_matchFinder))]
+    private void CreateGrowingMatchFinder(long inputLength)
+    {
+        // Each growth inserts again the previous positions in the tables: the factor keeps this cost low
+        var maxDictionarySize = Math.Min(_settings.DictionarySize, LzmaMatchFinder.GetMaxDictionarySize(_settings.MatchFinder));
+        var dictionarySize = Math.Max(inputLength * GrowingDictionaryFactor, MinGrowingDictionarySize);
+        _isDictionaryGrowing = dictionarySize < maxDictionarySize / 2;
+        if (_isDictionaryGrowing)
+        {
+            // The dictionary grows before the input is longer than it
+            _matchFinder = CreateMatchFinderCore((int)dictionarySize, maxInputLength: dictionarySize);
+        }
+        else
+        {
+            _matchFinder = CreateMatchFinderCore(maxDictionarySize, maxInputLength: -1);
+        }
+
+        // The prices of all the distances that the next match finders can return
+        SetDistanceTableSize(maxDictionarySize);
+    }
+
+    private void GrowDictionary(long inputLength)
+    {
+        // The input was never larger than the dictionary: the match finder still has all of it
+        var previous = _matchFinder!;
+        var position = previous.BufferPosition;
+        CreateGrowingMatchFinder(inputLength);
+        var appended = _matchFinder.Append(previous.Buffer.AsSpan(0, previous.BufferEnd));
+        Debug.Assert(appended == previous.BufferEnd);
+        if (position != 0)
+        {
+            _matchFinder.Skip((uint)position);
+        }
+
+        previous.Dispose();
+    }
+
+    private LzmaMatchFinder CreateMatchFinderCore(int dictionarySize, long maxInputLength)
     {
         var producer = _matchFinderThread is { IsRunning: true } ? _matchFinderThread : null;
-        _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, _keepBefore + NumOpts + 16, producer);
+        var matchFinder = _unusedMatchFinder;
+        _unusedMatchFinder = null;
+        if (matchFinder?.TryReset(dictionarySize, producer, maxInputLength) is true)
+            return matchFinder;
+
+        matchFinder?.Dispose();
+        return LzmaMatchFinder.Create(_settings, dictionarySize, GetMatchFinderKeepBefore(_keepBefore), producer, maxInputLength);
+    }
+
+    /// <summary>Gets the number of bytes that the match finder keeps before the dictionary.</summary>
+    private static int GetMatchFinderKeepBefore(int keepBefore) => keepBefore + NumOpts + 16;
+
+    /// <summary>Gets the approximate number of bytes that an encoder allocates for an input whose length is known (see <see cref="BeginInput"/>).</summary>
+    public static long GetMemoryUsage(LzmaEncoderSettings settings, int keepBefore, long inputLength, bool useMatchFinderThread)
+    {
+        // The probabilities, the prices, the optimal parser and the output of the range encoder
+        const long OtherMemoryUsage = 1 << 20;
+        var kind = settings.MatchFinder;
+        var dictionarySize = (int)Math.Clamp(inputLength, LzmaConstants.MinDictionarySize, settings.DictionarySize);
+        var result = OtherMemoryUsage +
+            LzmaMatchFinder.GetTablesMemoryUsage(kind, dictionarySize) +
+            LzmaMatchFinder.GetBufferMemoryUsage(kind, dictionarySize, GetMatchFinderKeepBefore(keepBefore), inputLength);
+        if (useMatchFinderThread)
+        {
+            result += LzmaMatchFinderThread.BatchesMemoryUsage + LzmaMatchFinder.GetBufferMemoryUsage(kind, dictionarySize, keepBefore: 0, inputLength);
+        }
+
+        return result;
+    }
+
+    [MemberNotNull(nameof(_matchFinder))]
+    private void CreateMatchFinder(int dictionarySize, long maxInputLength)
+    {
+        _matchFinder = CreateMatchFinderCore(dictionarySize, maxInputLength);
+        SetDistanceTableSize(_matchFinder.DictionarySize);
+        AppendPendingInput();
+    }
+
+    private void SetDistanceTableSize(int dictionarySize)
+    {
         uint i;
         for (i = 0; i < 31; i++)
         {
-            if ((uint)_matchFinder.DictionarySize <= (1u << (int)i))
+            if ((uint)dictionarySize <= (1u << (int)i))
                 break;
         }
 
         _distTableSize = i * 2;
+    }
 
+    private void AppendPendingInput()
+    {
+        Debug.Assert(_matchFinder is not null);
         var pending = _pendingInput.AsSpan(0, _pendingLength);
         while (!pending.IsEmpty)
         {
             pending = pending[_matchFinder.Append(pending)..];
         }
 
-        _pendingInput = null;
+        if (_pendingInput?.Length > MaxReusedPendingInput)
+        {
+            _pendingInput = null;
+        }
+
         _pendingLength = 0;
     }
 
@@ -288,7 +422,8 @@ internal sealed class LzmaEncoder : IDisposable
 
     /// <summary>
     /// Encodes the buffered input (LzmaEnc_CodeOneBlock). Without <paramref name="finishing"/>, it stops when less than
-    /// <see cref="LookAhead"/> bytes of input are buffered.
+    /// <see cref="LookAhead"/> bytes of input are buffered. Without <paramref name="useLimits"/>, it also stops when
+    /// <see cref="MaxBufferedOutput"/> bytes of output are buffered: the caller writes them, and calls it again.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the block ends: all the input is encoded (with <paramref name="finishing"/>), or the
@@ -330,6 +465,10 @@ internal sealed class LzmaEncoder : IDisposable
                     var processed = (uint)(_nowPos64 - _blockStart);
                     if (processed + NumOpts + 300 >= maxUnpackSize || rc.Processed + (NumOpts * 4) >= maxPackSize)
                         return true;
+                }
+                else if (rc.Length >= MaxBufferedOutput)
+                {
+                    return true;
                 }
             }
 
@@ -1406,6 +1545,8 @@ internal sealed class LzmaEncoder : IDisposable
         _matchFinderThread = null;
         _matchFinder?.Dispose();
         _matchFinder = null;
+        _unusedMatchFinder?.Dispose();
+        _unusedMatchFinder = null;
     }
 
     [InlineArray(LzmaConstants.NumReps)]

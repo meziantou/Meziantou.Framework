@@ -317,7 +317,12 @@ public sealed class SevenZipFileTests
 
             // The previous headers are still in the file, which is not replaced
             Assert.Equal(original[32..2_000_000], File.ReadAllBytes(archivePath)[32..2_000_000]);
-            Assert.Equal(creationTime, File.GetCreationTimeUtc(archivePath));
+            if (!OperatingSystem.IsLinux())
+            {
+                // On Linux, .NET returns the time of the last change
+                Assert.Equal(creationTime, File.GetCreationTimeUtc(archivePath));
+            }
+
             Assert.True(new FileInfo(archivePath).Length > original.Length + SevenZipArchiveTests.HelloContent.Length + 100);
             using (var archive = SevenZipFile.OpenRead(archivePath))
             {

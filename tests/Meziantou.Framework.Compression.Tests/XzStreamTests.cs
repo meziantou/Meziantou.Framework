@@ -393,8 +393,9 @@ public sealed class XzStreamTests
     [InlineData(4, true)]
     public async Task FailedWrite_DoesNotCompleteTheData(int maxDegreeOfParallelism, bool async)
     {
-        // The base stream works again after the error: the data must not look complete
-        var data = LzmaCodecTests.CreateRandom(1_000_000);
+        // The base stream works again after the error: the data must not look complete. Up to 16 compressed blocks wait for a
+        // slower one with 4 threads: there are enough blocks for the write that fails to be in the first call
+        var data = LzmaCodecTests.CreateRandom(2_500_000);
         using var output = new FailingOnceStream(failingWrite: 3);
         var stream = new XzStream(output, new XzCompressionOptions { Preset = 0, BlockSize = 100_000, MaxDegreeOfParallelism = maxDegreeOfParallelism }, leaveOpen: true);
         if (async)

@@ -46,4 +46,10 @@ public enum RegexPatternOptions
 
     /// <summary>The JavaScript <c>d</c> flag. It does not change the syntax tree; it is kept so a literal round-trips.</summary>
     HasIndices = 1 << 11,
+
+    /// <summary>
+    /// <see cref="IgnorePatternWhitespace"/>, plus spaces and tabs are insignificant in a character class too. Set by the PCRE
+    /// <c>(?xx)</c>; the other dialects ignore it.
+    /// </summary>
+    IgnoreClassWhitespace = 1 << 12,
 }

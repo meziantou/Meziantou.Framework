@@ -212,6 +212,22 @@ public sealed class RegexSyntaxTreeTests
     }
 
     [Fact]
+    public void ReadmeExample_SyntaxFactoryWithADialect()
+    {
+        #region RegexSyntaxTree_SyntaxFactoryDialect
+        var dialect = RegexDialect.PosixBasic;
+        var brackets = SyntaxFactory.CharacterClass(
+            negated: false,
+            SyntaxFactory.ClassLiteral('[', dialect),
+            SyntaxFactory.ClassLiteral(']', dialect));
+        var group = SyntaxFactory.Group(SyntaxFactory.Alternation(SyntaxFactory.LiteralText("(a)", dialect)), dialect);
+        var pattern = SyntaxFactory.Sequence(brackets, SyntaxFactory.Quantified(group, min: 1, max: 3, dialect));
+
+        Assert.Equal(@"[[.[.][.].]]\((a)\)\{1,3\}", pattern.ToFullString());
+        #endregion
+    }
+
+    [Fact]
     public void ReadmeExample_Rewriter()
     {
         #region RegexSyntaxTree_RewriterUsage

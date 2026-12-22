@@ -48,7 +48,23 @@ Assert.Equal(@"^\d{1,3}\.", pattern.ToFullString());
 ```
 <!-- endref -->
 
-[SyntaxFactory.LiteralText](cref:Meziantou.Framework.Language.Regex.SyntaxFactory.LiteralText) builds the literals of a whole string, escaped for a dialect.
+[SyntaxFactory.LiteralText](cref:Meziantou.Framework.Language.Regex.SyntaxFactory.LiteralText) builds the literals of a whole string, escaped for a dialect. A JavaScript literal is valid with every flag, `u` and `v` included.
+
+The characters to escape are not the same inside a character class: use [ClassLiteral](cref:Meziantou.Framework.Language.Regex.SyntaxFactory.ClassLiteral) there, as [CharacterRange](cref:Meziantou.Framework.Language.Regex.SyntaxFactory.CharacterRange) does for its ends. A POSIX basic expression also writes its groups, its bounds and some operators with a backslash, so pass the dialect to `Group`, `Alternation` and `Quantified` when the pattern can be one:
+
+<!-- ref:../../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxTreeTests.cs;region=RegexSyntaxTree_SyntaxFactoryDialect;format=md-fenced-code-block;dedent=true -->
+```csharp
+var dialect = RegexDialect.PosixBasic;
+var brackets = SyntaxFactory.CharacterClass(
+    negated: false,
+    SyntaxFactory.ClassLiteral('[', dialect),
+    SyntaxFactory.ClassLiteral(']', dialect));
+var group = SyntaxFactory.Group(SyntaxFactory.Alternation(SyntaxFactory.LiteralText("(a)", dialect)), dialect);
+var pattern = SyntaxFactory.Sequence(brackets, SyntaxFactory.Quantified(group, min: 1, max: 3, dialect));
+
+Assert.Equal(@"[[.[.][.].]]\((a)\)\{1,3\}", pattern.ToFullString());
+```
+<!-- endref -->
 
 ## Rewrite a pattern
 

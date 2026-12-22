@@ -57,7 +57,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         switch (Scanner.Current)
         {
             case '[':
-                return ParseCharacterClass(leadingTrivia);
+                return TryParseBracketAnchor(leadingTrivia) ?? ParseCharacterClass(leadingTrivia);
 
             case '\\':
                 return ParseBackslashAtom(leadingTrivia);
@@ -124,7 +124,11 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
 
             // A backtracking verb is "(*NAME)", so it is decided before the "(?" headers are looked at.
             if (Scanner.Current == '*' && Dialect.HasFeature(RegexDialectFeatures.BacktrackingVerbs))
+            {
+                _ignoreNextParen = false;
+
                 return ParseBacktrackingVerb(openParenToken);
+            }
 
             // "(" at the end, "(x" where x is not "?", and "(?)" are all plain groups. The "?" of "(?)" is left where
             // it is on purpose: the engine leaves it too, and the body parse then reports it as a quantifier with
@@ -146,6 +150,9 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
 
                 case '=':
                 case '!':
+                    return ParseSimpleHeaderGroup(openParenToken, questionStart, SyntaxKind.Lookaround, RegexDialectFeatures.Lookahead);
+
+                case '*' when AllowsNonAtomicLookaround:
                     return ParseSimpleHeaderGroup(openParenToken, questionStart, SyntaxKind.Lookaround, RegexDialectFeatures.Lookahead);
 
                 case '>':
@@ -179,7 +186,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         }
         finally
         {
-            ExitRecursion();
+            ExitGroup();
         }
     }
 
@@ -246,6 +253,12 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
     /// <c>\x41</c> as an "A" would describe a pattern the engine does not see.
     /// </remarks>
     protected virtual bool RecognizesPerlCharacterEscapes => true;
+
+    /// <summary>Whether <c>(?*…)</c> and <c>(?&lt;*…)</c> are lookarounds that can be backtracked into.</summary>
+    protected virtual bool AllowsNonAtomicLookaround => false;
+
+    /// <summary>Parses an assertion spelled as a character class, or returns null to fall through.</summary>
+    private protected virtual RegexAnchorSyntax? TryParseBracketAnchor(GreenNode? leadingTrivia) => null;
 
     /// <summary>Whether <c>(?)</c> is an option group that sets nothing rather than a malformed construct.</summary>
     protected virtual bool AllowsEmptyOptionGroup => false;
@@ -344,7 +357,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
 
         var alternation = ParseAlternation(insideGroup: true);
         var closeParenToken = ReadCloseParen(openParenToken);
-        var group = new RegexCapturingGroupSyntax(openParenToken, alternation, closeParenToken, Options, alternation.Options, number);
+        var group = new RegexCapturingGroupSyntax(openParenToken, alternation, closeParenToken, GroupOptions, alternation.Options, number);
         RestoreOptions();
         NoteCaptureSpan(number, TextSpan.FromBounds(openParenToken.Span.Start, closeParenToken.End));
         OnCaptureGroupParsed(number, group);
@@ -375,10 +388,10 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         var closeParenToken = ReadCloseParen(openParenToken);
         RegexGroupSyntax group = kind switch
         {
-            SyntaxKind.AtomicGroup => new RegexAtomicGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, Options, alternation.Options),
-            SyntaxKind.Lookaround => new RegexLookaroundSyntax(openParenToken, groupKindToken, alternation, closeParenToken, Options, alternation.Options),
-            SyntaxKind.BranchResetGroup => new RegexBranchResetGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, Options, alternation.Options),
-            _ => new RegexNonCapturingGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, Options, alternation.Options),
+            SyntaxKind.AtomicGroup => new RegexAtomicGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, GroupOptions, alternation.Options),
+            SyntaxKind.Lookaround => new RegexLookaroundSyntax(openParenToken, groupKindToken, alternation, closeParenToken, GroupOptions, alternation.Options),
+            SyntaxKind.BranchResetGroup => new RegexBranchResetGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, GroupOptions, alternation.Options),
+            _ => new RegexNonCapturingGroupSyntax(openParenToken, groupKindToken, alternation, closeParenToken, GroupOptions, alternation.Options),
         };
 
         RestoreOptions();
@@ -461,6 +474,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
             _ => AutoCaptureNumber + offset - 1,
         };
 
+        OnRelativeReferenceParsed(span.Start, number);
         if (offset == 0)
         {
             AddDiagnostic(span, RegexDiagnosticIds.UndefinedNumberedReference, "A relative reference cannot be zero.");
@@ -469,6 +483,13 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         {
             AddDiagnostic(span, RegexDiagnosticIds.UndefinedNumberedReference, FormattableString.Invariant($"Reference to undefined group, {offset:+0;-0} from here."));
         }
+    }
+
+    /// <summary>Called once a relative reference has been read, with the group number it stands for.</summary>
+    /// <param name="position">Where the reference, sign included, starts.</param>
+    /// <param name="number">The number, which is not the one of a group when the reference is undefined.</param>
+    private protected virtual void OnRelativeReferenceParsed(int position, int number)
+    {
     }
 
     /// <summary>Parses a backtracking control verb such as <c>(*SKIP)</c>.</summary>
@@ -492,7 +513,8 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
     private RegexAtomSyntax ParseAngledGroup(ScannedToken openParenToken, int questionStart)
     {
         // "(?P<" is the Python spelling of "(?<"; the extra letter is part of the header and nothing else.
-        if (Scanner.Current == 'P')
+        var isPythonSpelling = Scanner.Current == 'P';
+        if (isPythonSpelling)
         {
             Scanner.Position++;
         }
@@ -500,8 +522,8 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         var close = Scanner.Current == '\'' ? '\'' : '>';
         Scanner.Position++;
 
-        // "(?<=" and "(?<!" are lookbehind; the single-quoted spelling has no lookbehind form.
-        if (close == '>' && Scanner.Current is '=' or '!')
+        // "(?<=" and "(?<!" are lookbehind; the single-quoted and Python spellings only name a group.
+        if (close == '>' && !isPythonSpelling && (Scanner.Current is '=' or '!' || (Scanner.Current == '*' && AllowsNonAtomicLookaround)))
         {
             Scanner.Position++;
             var lookbehindKindToken = Scanner.Token(SyntaxKind.GroupKindToken, questionStart);
@@ -518,7 +540,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
             LookaroundDepth--;
             LookbehindDepth--;
             var lookbehindClose = ReadCloseParen(openParenToken);
-            var lookbehind = new RegexLookaroundSyntax(openParenToken, lookbehindKindToken, lookbehindBody, lookbehindClose, Options, lookbehindBody.Options);
+            var lookbehind = new RegexLookaroundSyntax(openParenToken, lookbehindKindToken, lookbehindBody, lookbehindClose, GroupOptions, lookbehindBody.Options);
             OnLookbehindParsed(lookbehindBody, TextSpan.FromBounds(openParenToken.Span.Start, lookbehindClose.End), lookbehindKindToken.End);
             RestoreOptions();
 
@@ -571,13 +593,13 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         if (hyphenToken.IsPresent)
         {
             var number = capnum > 0 ? capnum : ResolveDeclaredNumber(nameToken);
-            result = new RegexBalancingGroupSyntax(openParenToken, groupKindToken, nameToken, hyphenToken, previousNameToken, closeNameToken, alternationBody, closeParenToken, Options, alternationBody.Options, number);
+            result = new RegexBalancingGroupSyntax(openParenToken, groupKindToken, nameToken, hyphenToken, previousNameToken, closeNameToken, alternationBody, closeParenToken, GroupOptions, alternationBody.Options, number);
             NoteCaptureSpan(number, TextSpan.FromBounds(openParenToken.Span.Start, closeParenToken.Span.End));
         }
         else
         {
             var number = capnum > 0 ? capnum : ResolveDeclaredNumber(nameToken);
-            result = new RegexNamedGroupSyntax(openParenToken, groupKindToken, nameToken, closeNameToken, alternationBody, closeParenToken, Options, alternationBody.Options, number);
+            result = new RegexNamedGroupSyntax(openParenToken, groupKindToken, nameToken, closeNameToken, alternationBody, closeParenToken, GroupOptions, alternationBody.Options, number);
             NoteCaptureSpan(number, TextSpan.FromBounds(openParenToken.Span.Start, closeParenToken.Span.End));
             OnCaptureGroupParsed(number, result);
         }
@@ -782,7 +804,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
         }
 
         var closeParenToken = ReadCloseParen(openParenToken);
-        var conditional = new RegexConditionalSyntax(openParenToken, questionToken, condition, alternation, closeParenToken, Options, alternation.Options);
+        var conditional = new RegexConditionalSyntax(openParenToken, questionToken, condition, alternation, closeParenToken, GroupOptions, alternation.Options);
         RestoreOptions();
 
         return conditional;
@@ -884,10 +906,10 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
             var closeStart = Scanner.Position;
             Scanner.Position++;
             var closeToken = Scanner.Token(SyntaxKind.CloseParenToken, closeStart);
-            _ = OptionsStack.Pop();
+            var (optionsBefore, _) = OptionsStack.Pop();
             _ignoreNextParen = false;
 
-            return new RegexInlineOptionsSyntax(openParenToken, questionToken, optionsToken, closeToken, Options, Options);
+            return new RegexInlineOptionsSyntax(openParenToken, questionToken, optionsToken, closeToken, optionsBefore, Options);
         }
 
         if (Scanner.Current != ':')
@@ -899,7 +921,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
 
             var recoveredBody = ParseAlternation(insideGroup: true);
             var recoveredClose = ReadCloseParen(openParenToken);
-            var recovered = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, default, recoveredBody, recoveredClose, Options, recoveredBody.Options);
+            var recovered = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, default, recoveredBody, recoveredClose, GroupOptions, recoveredBody.Options);
             RestoreOptions();
 
             return recovered;
@@ -912,7 +934,7 @@ internal abstract partial class PerlStyleRegexParser : RegexParser
 
         var body = ParseAlternation(insideGroup: true);
         var closeParenToken = ReadCloseParen(openParenToken);
-        var group = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, colonToken, body, closeParenToken, Options, body.Options);
+        var group = new RegexOptionsGroupSyntax(openParenToken, questionToken, optionsToken, colonToken, body, closeParenToken, GroupOptions, body.Options);
         RestoreOptions();
 
         return group;

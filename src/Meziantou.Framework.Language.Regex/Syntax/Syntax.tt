@@ -44,7 +44,7 @@
         Node("RegexPatternSyntax", "RegexSyntaxNode", "Pattern", "t?:OpenSlashToken", "n:Alternation:RegexAlternationSyntax", "t?:CloseSlashToken", "t?:FlagsToken", "t?:TrailingToken", "t:EndOfPatternToken"),
         Node("RegexPosixCharacterClassSyntax", "RegexSyntaxNode", "PosixCharacterClass", "t:StartToken", "t?:NameToken", "t?:EndToken"),
         Node("RegexQuantifiedSyntax", "RegexTermSyntax", "Quantified", "n:Term:RegexTermSyntax", "n:Quantifier:RegexQuantifierSyntax"),
-        Node("RegexQuotedLiteralSyntax", "RegexAtomSyntax", "QuotedLiteral", "t:StartToken", "t?:TextToken", "t?:EndToken"),
+        Node("RegexQuotedLiteralSyntax", "RegexAtomSyntax", "QuotedLiteral", "t?:StartToken", "t?:TextToken", "t?:EndToken"),
         Node("RegexRangeQuantifierSyntax", "RegexQuantifierSyntax", "RangeQuantifier", "t:OpenBraceToken", "t:MinToken", "t?:CommaToken", "t?:MaxToken", "t:CloseBraceToken", "t?:ModifierToken"),
         Node("RegexRecursionSyntax", "RegexAtomSyntax", "Recursion", "t:OpenParenToken", "t:QuestionToken", "t?:TargetToken", "t:CloseParenToken"),
         Node("RegexSequenceSyntax", "RegexSyntaxNode", "Sequence", "l:Terms:RegexTermSyntax"),

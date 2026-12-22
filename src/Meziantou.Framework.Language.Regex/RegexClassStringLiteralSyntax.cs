@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
-using System.Runtime.InteropServices;
+using Meziantou.Framework.Language.Regex.Internals;
+
 namespace Meziantou.Framework.Language.Regex;
 
 /// <summary>Represents a JavaScript <c>v</c>-mode string disjunction inside a class, <c>\q{abc|def}</c>.</summary>
@@ -9,9 +10,12 @@ namespace Meziantou.Framework.Language.Regex;
 /// </remarks>
 public sealed partial class RegexClassStringLiteralSyntax : RegexSyntaxNode
 {
-    /// <summary>The text between the braces, alternatives and all.</summary>
+    /// <summary>The text between the braces as it is written, bars and escapes included.</summary>
     public string Value => TextToken.Text;
 
-    /// <summary>The alternatives the disjunction lists.</summary>
-    public ImmutableArray<string> Alternatives => Value.Length == 0 ? [] : ImmutableCollectionsMarshal.AsImmutableArray(Value.Split('|'));
+    /// <summary>The strings the disjunction lists, with their escapes decoded.</summary>
+    /// <remarks>
+    /// <c>\q{a\|b|\u{41}}</c> lists <c>a|b</c> and <c>A</c>. There is always at least one string: <c>\q{}</c> lists the empty one.
+    /// </remarks>
+    public ImmutableArray<string> Alternatives => JavaScriptClassString.Split(Value);
 }

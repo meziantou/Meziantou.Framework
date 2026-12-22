@@ -50,6 +50,13 @@ public sealed class RegexClassSetTests
     [InlineData(@"[\q{abc|def}]", new[] { "abc", "def" })]
     [InlineData(@"[\q{a}]", new[] { "a" })]
     [InlineData(@"[\q{a|b|c}]", new[] { "a", "b", "c" })]
+    [InlineData(@"[\q{}]", new[] { "" })]
+    [InlineData(@"[\q{|a}]", new[] { "", "a" })]
+    [InlineData(@"[\q{a|}]", new[] { "a", "" })]
+    [InlineData(@"[\q{a\|b}]", new[] { "a|b" })]
+    [InlineData(@"[\q{a\\|b}]", new[] { @"a\", "b" })]
+    [InlineData(@"[\q{\u{41}\u0042\x43|\u{1F600}|\uD83D\uDE00}]", new[] { "ABC", "\U0001F600", "\U0001F600" })]
+    [InlineData(@"[\q{\n\r\t\v\f\b\0\cA|\}\-\&}]", new[] { "\n\r\t\v\f\b\0\u0001", "}-&" })]
     public void AStringDisjunctionListsItsAlternatives(string pattern, string[] alternatives)
     {
         var literal = Assert.Single(Parse(pattern).GetRoot().DescendantNodes().OfType<RegexClassStringLiteralSyntax>());

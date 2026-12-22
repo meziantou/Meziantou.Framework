@@ -2742,7 +2742,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var nameForRead = ToLiteral(serializedName);
         var nameForWrite = nameForRead;
         var type = GetMemberType(member) ?? throw new InvalidOperationException("Member type could not be determined.");
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, member, declaringType, accessors);
+        var (accessExpression, assign) = CreateMemberAccessExpressions(member, accessors);
         var memberIgnoreCondition = TryGetIgnoreCondition(knownTypes, member, out var rawCondition) ? rawCondition : GetDeclaredIgnoreCondition(knownTypes, declaringType);
         var converterTypeName = GetYamlConverterAttributeTypeName(knownTypes, member, type);
         var objectCreationHandling = GetObjectCreationHandling(knownTypes, member);
@@ -2751,16 +2751,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         var isRequiredKeyword = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
         var isRequired = isRequiredKeyword || HasAttribute(knownTypes, member, knownTypes.YamlRequiredAttribute);
         var isIgnoredOnRead = memberIgnoreCondition == IgnoreWhenReading;
-        var isInitOnly = member is IPropertySymbol property && IsInitOnlyProperty(property);
         var hasIncludeAttribute = HasAttribute(knownTypes, member, knownTypes.YamlIncludeAttribute);
         var requiresIncludeFields = member is IFieldSymbol { DeclaredAccessibility: Accessibility.Public } && !hasIncludeAttribute;
         var isReadOnlyProperty = member is IPropertySymbol && !IsWritableMember(knownTypes, member);
         var isReadOnlyField = member is IFieldSymbol { IsReadOnly: true };
-        var disallowNull = IsNonNullableReferenceType(type);
+        var (disallowNullOnSerialize, disallowNullOnDeserialize) = GetMemberNullability(member);
         var numberHandling = converterTypeName is null ? GetNumberHandlingValue(knownTypes, member, type, declaringType) : null;
         var enumCustomNames = converterTypeName is null ? GetEnumCustomNames(knownTypes, type) : null;
-        var skipObjectInitializer = usesAccessorForWrite || RequiresConstructorAccessor(knownTypes, declaringType, accessors) || CreatesInstanceBeforeReadingMembers(knownTypes, declaringType);
-        return new MemberModel(member, type, nameForRead, nameForWrite, accessExpression, assign, memberIgnoreCondition, converterTypeName, objectCreationHandling, blockSequenceMappingStyle, blockSequenceSequenceStyle, stringStyle, isRequired, isIgnoredOnRead, isInitOnly, isRequiredKeyword, requiresIncludeFields, disallowNull, disallowNull, isReadOnlyProperty, isReadOnlyField, skipObjectInitializer, numberHandling, enumCustomNames)
+        return new MemberModel(member, type, nameForRead, nameForWrite, accessExpression, assign, memberIgnoreCondition, converterTypeName, objectCreationHandling, blockSequenceMappingStyle, blockSequenceSequenceStyle, stringStyle, isRequired, isIgnoredOnRead, requiresIncludeFields, disallowNullOnSerialize, disallowNullOnDeserialize, isReadOnlyProperty, isReadOnlyField, numberHandling, enumCustomNames)
         {
             SerializedName = serializedName,
             Order = GetMemberOrder(knownTypes, member),
@@ -2771,11 +2769,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     /// Builds the read and write expressions for a member, falling back to <c>[UnsafeAccessor]</c> stubs when the
     /// member cannot be referenced directly from the generated context.
     /// </summary>
-    private static (Func<string, string> Access, Func<string, string> Assign, bool UsesAccessorForWrite) CreateMemberAccessExpressions(
-        KnownTypes knownTypes,
-        ISymbol member,
-        INamedTypeSymbol declaringType,
-        UnsafeAccessorRegistry accessors)
+    private static (Func<string, string> Access, Func<string, string> Assign) CreateMemberAccessExpressions(ISymbol member, UnsafeAccessorRegistry accessors)
     {
         if (member is IPropertySymbol property)
         {
@@ -2783,44 +2777,26 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 ? receiver => accessors.GetPropertyReadExpression(property, getMethod, receiver)
                 : receiver => receiver + "." + EscapeIdentifier(property.Name);
 
-            // An init-only setter can only be called from an object initializer, which is not available when the
-            // instance itself is created through an accessor, nor for a value type or a class created before its members
-            // are read, whose members are assigned after it is created.
+            // An init-only setter can only be called from an object initializer, which must set the member even when the
+            // YAML does not contain it. The instance is created first and its members are assigned afterwards, like the
+            // reflection-based contract does, so a member that is not read keeps the value the constructor gave it, and a
+            // populated member, an anchor, and IYamlOnDeserializing all observe the instance being read.
             if (property.SetMethod is { } setMethod &&
-                (!accessors.IsAccessible(setMethod) ||
-                 ((IsInitOnlyProperty(property) || property.IsRequired) && (declaringType.IsValueType || RequiresConstructorAccessor(knownTypes, declaringType, accessors))) ||
-                 (IsInitOnlyProperty(property) && CreatesInstanceBeforeReadingMembers(knownTypes, declaringType))))
+                (!accessors.IsAccessible(setMethod) || IsInitOnlyProperty(property)))
             {
-                return (access, rhs => accessors.GetPropertyWriteExpression(property, setMethod, "instance", rhs), true);
+                return (access, rhs => accessors.GetPropertyWriteExpression(property, setMethod, "instance", rhs));
             }
 
-            return (access, rhs => "instance." + EscapeIdentifier(property.Name) + " = " + rhs, false);
+            return (access, rhs => "instance." + EscapeIdentifier(property.Name) + " = " + rhs);
         }
 
         if (member is IFieldSymbol field && !accessors.IsAccessible(field))
         {
-            return (receiver => accessors.GetFieldExpression(field, receiver), rhs => accessors.GetFieldExpression(field, "instance") + " = " + rhs, true);
+            return (receiver => accessors.GetFieldExpression(field, receiver), rhs => accessors.GetFieldExpression(field, "instance") + " = " + rhs);
         }
 
-        return (receiver => receiver + "." + EscapeIdentifier(member.Name), rhs => "instance." + EscapeIdentifier(member.Name) + " = " + rhs, false);
+        return (receiver => receiver + "." + EscapeIdentifier(member.Name), rhs => "instance." + EscapeIdentifier(member.Name) + " = " + rhs);
     }
-
-    /// <summary>
-    /// Indicates the deserialization constructor of <paramref name="type"/> can only be invoked through an <c>[UnsafeAccessor]</c> stub.
-    /// </summary>
-    private static bool RequiresConstructorAccessor(KnownTypes knownTypes, INamedTypeSymbol type, UnsafeAccessorRegistry accessors)
-        => GetInaccessibleDeserializationConstructor(knownTypes, type, accessors) is not null;
-
-    /// <summary>
-    /// Indicates an instance of <paramref name="type"/> is created by its parameterless deserialization constructor before
-    /// its members are read, as the reflection-based contract does. Init-only members are then assigned through accessors
-    /// rather than an object initializer, so a populated member, an anchor, and <c>IYamlOnDeserializing</c> all observe the
-    /// instance being read.
-    /// </summary>
-    internal static bool CreatesInstanceBeforeReadingMembers(KnownTypes knownTypes, INamedTypeSymbol type)
-        => type is { TypeKind: TypeKind.Class, IsAbstract: false } &&
-           TrySelectDeserializationConstructor(knownTypes, type, out var constructor, out _) &&
-           constructor is { Parameters.Length: 0 };
 
     /// <summary>
     /// Indicates <paramref name="type"/> declares or inherits a <c>required</c> member that an object creation expression
@@ -3768,22 +3744,16 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             kind = isReadOnly ? ExtensionDataKind.ReadOnlyDictionary : ExtensionDataKind.Dictionary;
         }
 
-        var (accessExpression, assign, usesAccessorForWrite) = CreateMemberAccessExpressions(knownTypes, symbol, type, accessors);
+        var (accessExpression, assign) = CreateMemberAccessExpressions(symbol, accessors);
         Func<string, string>? assignExpression = null;
         var canAssign = false;
-        var isInitOnly = false;
 
         if (symbol is IPropertySymbol property)
         {
-            // An init-only setter reached through an accessor behaves like a regular setter: it can be called after construction.
-            isInitOnly = IsInitOnlyProperty(property) && !usesAccessorForWrite;
-            if (property.SetMethod is not null)
+            canAssign = property.SetMethod is not null;
+            if (canAssign)
             {
-                canAssign = !isInitOnly;
-                if (canAssign)
-                {
-                    assignExpression = assign;
-                }
+                assignExpression = assign;
             }
         }
         else if (symbol is IFieldSymbol field)
@@ -3795,7 +3765,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             }
         }
 
-        return new ExtensionDataMemberModel(symbol, memberType, kind, dictionaryValueType, accessExpression, assignExpression, canAssign, isInitOnly);
+        return new ExtensionDataMemberModel(symbol, memberType, kind, dictionaryValueType, accessExpression, assignExpression, canAssign);
     }
 
     private static bool IsWritableMember(KnownTypes knownTypes, ISymbol member)
@@ -3855,8 +3825,76 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
     private static bool IsNonNullableReferenceType(ITypeSymbol type)
         => type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.NotAnnotated;
 
+    /// <summary>
+    /// Indicates whether <paramref name="type"/>, declared as <paramref name="declaredType"/>, rejects null. This is the
+    /// state that <c>NullabilityInfoContext</c> gives to the reflection-based serializer: the constructed type of a member
+    /// declared as a type parameter is not known to it, only the constraints of the type parameter are.
+    /// </summary>
+    private static bool IsNonNullableDeclaration(ITypeSymbol type, ITypeSymbol declaredType)
+    {
+        if (!type.IsReferenceType || declaredType.NullableAnnotation != NullableAnnotation.NotAnnotated)
+        {
+            return false;
+        }
+
+        return declaredType is not ITypeParameterSymbol typeParameter ||
+               typeParameter.HasNotNullConstraint ||
+               (typeParameter.HasReferenceTypeConstraint && typeParameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.NotAnnotated);
+    }
+
+    private static bool DisallowsNull(IParameterSymbol parameter)
+        => parameter.Type.IsReferenceType &&
+           (HasCodeAnalysisAttribute(parameter.GetAttributes(), "DisallowNullAttribute") ||
+            (IsNonNullableDeclaration(parameter.Type, parameter.OriginalDefinition.Type) && !HasCodeAnalysisAttribute(parameter.GetAttributes(), "AllowNullAttribute")));
+
+    private static (bool DisallowNullOnSerialize, bool DisallowNullOnDeserialize) GetMemberNullability(ISymbol member)
+    {
+        // The attributes of a property are declared on the property in source, and on the return value of its getter and the
+        // parameter of its setter in metadata
+        ITypeSymbol type;
+        ITypeSymbol declaredType;
+        ImmutableArray<AttributeData> readAttributes;
+        ImmutableArray<AttributeData> writeAttributes;
+        var canRead = true;
+        var canWrite = true;
+        switch (member)
+        {
+            case IPropertySymbol property:
+                type = property.Type;
+                declaredType = property.OriginalDefinition.Type;
+                canRead = property.GetMethod is not null;
+                canWrite = property.SetMethod is not null;
+                readAttributes = property.GetMethod is { } getMethod ? property.GetAttributes().AddRange(getMethod.GetReturnTypeAttributes()) : [];
+                writeAttributes = property.SetMethod is { } setMethod ? property.GetAttributes().AddRange(setMethod.Parameters[setMethod.Parameters.Length - 1].GetAttributes()) : [];
+                break;
+
+            case IFieldSymbol field:
+                type = field.Type;
+                declaredType = field.OriginalDefinition.Type;
+                readAttributes = writeAttributes = field.GetAttributes();
+                break;
+
+            default:
+                return (false, false);
+        }
+
+        if (!type.IsReferenceType)
+        {
+            return (false, false);
+        }
+
+        var isNonNullable = IsNonNullableDeclaration(type, declaredType);
+        return (
+            canRead && (HasCodeAnalysisAttribute(readAttributes, "NotNullAttribute") || (isNonNullable && !HasCodeAnalysisAttribute(readAttributes, "MaybeNullAttribute"))),
+            canWrite && (HasCodeAnalysisAttribute(writeAttributes, "DisallowNullAttribute") || (isNonNullable && !HasCodeAnalysisAttribute(writeAttributes, "AllowNullAttribute"))));
+    }
+
+    // The attributes are matched by name, as the compiler does: an assembly can declare its own copies
+    private static bool HasCodeAnalysisAttribute(ImmutableArray<AttributeData> attributes, string name)
+        => attributes.Any(attribute => KnownTypes.HasFullName(attribute.AttributeClass, "System.Diagnostics.CodeAnalysis", name));
+
     private static string GetDefaultMemberAssignmentExpression(MemberModel member)
-        => IsNonNullableReferenceType(member.Type) ? "default!" : "default";
+        => member.Type.IsReferenceType ? "default!" : "default";
 
     private static string GetNonNullableValueExpression(ITypeSymbol type, string expression)
         => IsNonNullableReferenceType(type) ? expression + "!" : expression;
@@ -4271,7 +4309,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
                 {
                     if (string.Equals(pair.Key, "TypeDiscriminatorPropertyName", StringComparison.Ordinal) && pair.Value.Value is string name)
                     {
-                        discriminatorPropertyNameOverride = name;
+                        // A blank name is ignored, like the reflection-based serializer does
+                        discriminatorPropertyNameOverride = string.IsNullOrWhiteSpace(name) ? null : name;
                     }
                     else if (string.Equals(pair.Key, "DiscriminatorStyle", StringComparison.Ordinal) && pair.Value.Value is int styleValue)
                     {

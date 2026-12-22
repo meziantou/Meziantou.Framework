@@ -653,6 +653,22 @@ public sealed class YamlWriter : YamlReaderWriterBase
         Converters.YamlDictionaryConverterHelper.WriteKey(this, key);
     }
 
+    /// <summary>Writes the key of a dictionary whose key type is <typeparamref name="TKey"/>, the way the built-in dictionary converters write it.</summary>
+    /// <typeparam name="TKey">The key type of the dictionary.</typeparam>
+    /// <param name="key">The key.</param>
+    /// <remarks>
+    /// The key is written as with <see cref="WriteDictionaryKey(object)"/>, without boxing it. As the other keys of the
+    /// dictionary have the same type, a <see cref="string"/> key is only quoted when it cannot be written plain.
+    /// </remarks>
+    /// <exception cref="YamlException">
+    /// <paramref name="key"/> is <see langword="null"/>, or another key of the mapping is written as the same YAML key.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteTypedDictionaryKey<TKey>(TKey key)
+    {
+        Converters.YamlDictionaryConverterHelper.WriteKey(this, key);
+    }
+
     /// <summary>Writes a mapping key that keeps the style it was read with.</summary>
     /// <param name="name">The key name.</param>
     /// <param name="style">The style of the key in the source document.</param>

@@ -11,8 +11,7 @@ internal sealed class ExtensionDataMemberModel
         ITypeSymbol? dictionaryValueType,
         Func<string, string> accessExpression,
         Func<string, string>? assignExpression,
-        bool canAssign,
-        bool isInitOnly)
+        bool canAssign)
     {
         Symbol = symbol;
         Type = type;
@@ -21,7 +20,6 @@ internal sealed class ExtensionDataMemberModel
         AccessExpression = accessExpression;
         AssignExpression = assignExpression;
         CanAssign = canAssign;
-        IsInitOnly = isInitOnly;
     }
 
     public ISymbol Symbol { get; }
@@ -35,5 +33,4 @@ internal sealed class ExtensionDataMemberModel
     public Func<string, string> AccessExpression { get; }
     public Func<string, string>? AssignExpression { get; }
     public bool CanAssign { get; }
-    public bool IsInitOnly { get; }
 }

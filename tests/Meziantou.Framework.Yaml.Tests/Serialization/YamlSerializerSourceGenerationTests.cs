@@ -4,6 +4,8 @@ using System.Numerics;
 #endif
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Nodes;
 using Meziantou.Framework.Yaml.Serialization;
@@ -834,11 +836,260 @@ internal sealed class CountingRuntimeGuidConverterFactory(string marker, Guid re
 
 internal sealed class ThrowingGeneratedConverterFactory : YamlConverterFactory
 {
-    public override bool CanConvert(Type typeToConvert) => true;
+    public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(GeneratedConvertedScalar);
 
     public override YamlConverter CreateConverter(Type typeToConvert, YamlSerializerOptions options)
-        => throw new InvalidOperationException("Factory should not be called at runtime by generated code.");
+        => throw new InvalidOperationException("Factory should not be called: a converter that precedes it handles the type.");
 }
+
+internal sealed class ParityNegateFactory : YamlConverterFactory
+{
+    public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(int);
+
+    public override YamlConverter CreateConverter(Type typeToConvert, YamlSerializerOptions options) => new ParityNegateConverter();
+}
+
+internal sealed class ParityNegateConverter : YamlConverter<int>
+{
+    public override int Read(YamlReader reader)
+    {
+        var value = -int.Parse(reader.GetScalarValue(), CultureInfo.InvariantCulture);
+        reader.Read();
+        return value;
+    }
+
+    public override void Write(YamlWriter writer, int value) => writer.WriteScalar(-value);
+}
+
+internal sealed class ParityUntypedStringConverter : YamlConverter
+{
+    public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(string);
+
+    public override object? Read(YamlReader reader, Type typeToConvert)
+    {
+        var value = "read " + reader.GetScalarValue();
+        reader.Read();
+        return value;
+    }
+
+    public override void Write(YamlWriter writer, object? value) => writer.WriteScalar(value is null ? "none" : "written " + value);
+}
+
+internal sealed class ParityConvertedMembers
+{
+    public int Value { get; set; }
+
+    public int? Optional { get; set; }
+
+    public string? Text { get; set; }
+
+    public List<int>? Items { get; set; }
+}
+
+[YamlSourceGenerationOptions(Converters = [typeof(ParityNegateFactory), typeof(ConstantIntConverter), typeof(ParityUntypedStringConverter)])]
+[YamlSerializable(typeof(ParityConvertedMembers))]
+internal sealed partial class ParityFactoryFirstContext : YamlSerializerContext;
+
+[YamlSourceGenerationOptions(Converters = [typeof(ConstantIntConverter), typeof(ParityNegateFactory)])]
+[YamlSerializable(typeof(ParityConvertedMembers))]
+internal sealed partial class ParityConverterFirstContext : YamlSerializerContext;
+
+internal class ParityInitConstructed
+{
+    [ThreadStatic]
+    public static int CreatedCount;
+
+    private readonly string _name = "";
+
+    public ParityInitConstructed(int id)
+    {
+        CreatedCount++;
+        Id = id;
+    }
+
+    public int Id { get; }
+
+    public required string Name { get => _name; init => _name = value ?? throw new ArgumentNullException(nameof(value)); }
+
+    public required int Mutable { get; set; }
+
+    public int WithDefault { get; init; } = 5;
+
+    [YamlExtensionData]
+    public Dictionary<string, object?> Extra { get; init; } = new(StringComparer.Ordinal) { ["initial"] = 1L };
+}
+
+internal sealed class ParityInitGeneric<T>(T id)
+{
+    public T Id { get; } = id;
+
+    public required T Name { get; init; }
+
+    public T? Other { get; init; } = id;
+}
+
+internal sealed class ParityInParameter(in int id)
+{
+    public int Id { get; } = id;
+
+    public required string Name { get; init; }
+}
+
+internal readonly struct ParityInitStruct
+{
+    [YamlConstructor]
+    public ParityInitStruct(int id)
+    {
+        Id = id;
+        WithDefault = 5;
+    }
+
+    public int Id { get; }
+
+    public int WithDefault { get; init; }
+}
+
+internal sealed class ParityFieldConstructed(int a, int b)
+{
+    public readonly int A = a;
+
+    [YamlPropertyName("renamed")]
+    [YamlConverter(typeof(ParityNegateConverter))]
+    public readonly int B = b;
+}
+
+internal sealed class ParityDuplicatedField
+{
+    [YamlPropertyName("x")]
+    public string? Field;
+
+    [YamlPropertyName("x")]
+    public string? Property { get; set; }
+}
+
+internal sealed class ParityNullability
+{
+    [AllowNull]
+    public string AllowNull { get; set; } = "x";
+
+    [DisallowNull]
+    public string? DisallowNull { get; set; } = "x";
+
+    [MaybeNull]
+    public string MaybeNull { get; set; } = "x";
+
+    [NotNull]
+    public string? NotNull { get; set; } = "x";
+
+    public string NonNullable { get; set; } = "x";
+
+    public string? Nullable { get; set; } = "x";
+}
+
+internal class ParityBox<T>
+{
+    public T Value { get; set; } = default!;
+}
+
+internal sealed class ParityDerivedBox : ParityBox<string>;
+
+internal sealed class ParityNotNullBox<T>
+    where T : notnull
+{
+    public T Value { get; set; } = default!;
+
+    public T? Optional { get; set; }
+}
+
+internal sealed class ParityClassBox<T>
+    where T : class
+{
+    public T Value { get; set; } = default!;
+}
+
+internal sealed class ParityConstructedNullability<T>([AllowNull] string allowNull, [DisallowNull] string? disallowNull, T generic)
+{
+    public string AllowNull { get; } = allowNull ?? "";
+
+    public string? DisallowNull { get; } = disallowNull;
+
+    public T Generic { get; } = generic;
+}
+
+[YamlConverter(typeof(ParityNullWritingConverter))]
+internal sealed class ParityNullWriting;
+
+internal sealed class ParityNullWritingConverter : YamlConverter<ParityNullWriting?>
+{
+    public override ParityNullWriting? Read(YamlReader reader)
+    {
+        reader.Skip();
+        return new ParityNullWriting();
+    }
+
+    public override void Write(YamlWriter writer, ParityNullWriting? value) => writer.WriteScalar(value is null ? "none" : "item");
+}
+
+internal sealed class ParityNullWritingHolder
+{
+    public ParityNullWriting? Value { get; set; }
+
+    public List<ParityNullWriting?> Items { get; set; } = [null, new()];
+
+    public Dictionary<string, ParityNullWriting?> Map { get; set; } = new(StringComparer.Ordinal) { ["a"] = null };
+}
+
+[YamlPolymorphic(TypeDiscriminatorPropertyName = " ")]
+[YamlDerivedType(typeof(ParityBlankDiscriminatorDerived), "d")]
+internal class ParityBlankDiscriminatorBase
+{
+    public int X { get; set; }
+}
+
+internal sealed class ParityBlankDiscriminatorDerived : ParityBlankDiscriminatorBase;
+
+internal sealed class ParityExtensionData
+{
+    public int Id { get; set; }
+
+    [YamlExtensionData]
+    public Dictionary<string, object?>? Extra { get; set; }
+}
+
+[YamlSerializable(typeof(ParityInitConstructed))]
+[YamlSerializable(typeof(ParityInitGeneric<string>))]
+[YamlSerializable(typeof(ParityInitGeneric<int>), TypeInfoPropertyName = "ParityInitGenericOfInt32")]
+[YamlSerializable(typeof(ParityInParameter))]
+[YamlSerializable(typeof(ParityInitStruct))]
+[YamlSerializable(typeof(ParityFieldConstructed))]
+[YamlSerializable(typeof(ParityDuplicatedField))]
+[YamlSerializable(typeof(ParityNullability))]
+[YamlSerializable(typeof(ParityBox<string>))]
+[YamlSerializable(typeof(ParityDerivedBox))]
+[YamlSerializable(typeof(ParityNotNullBox<string>))]
+[YamlSerializable(typeof(ParityClassBox<string>))]
+[YamlSerializable(typeof(ParityConstructedNullability<string>))]
+[YamlSerializable(typeof(ParityNullWritingHolder))]
+[YamlSerializable(typeof(ParityBlankDiscriminatorBase))]
+[YamlSerializable(typeof(ParityExtensionData))]
+[YamlSerializable(typeof(Dictionary<int, int>))]
+[YamlSerializable(typeof(Dictionary<bool, int>))]
+[YamlSerializable(typeof(Dictionary<decimal, int>))]
+[YamlSerializable(typeof(Dictionary<DateOnly, int>))]
+[YamlSerializable(typeof(Dictionary<Guid, int>))]
+[YamlSerializable(typeof(Dictionary<TimeSpan, int>))]
+[YamlSerializable(typeof(Dictionary<Uri, int>))]
+internal sealed partial class ParityYamlSerializerContext : YamlSerializerContext;
+
+[YamlSourceGenerationOptions(IncludeFields = true)]
+[YamlSerializable(typeof(ParityFieldConstructed))]
+[YamlSerializable(typeof(ParityDuplicatedField))]
+internal sealed partial class ParityIncludeFieldsContext : YamlSerializerContext;
+
+[YamlSourceGenerationOptions(IncludeFields = false)]
+[YamlSerializable(typeof(ParityFieldConstructed))]
+[YamlSerializable(typeof(ParityDuplicatedField))]
+internal sealed partial class ParityExcludeFieldsContext : YamlSerializerContext;
 
 internal sealed class GeneratedYamlCtorModel
 {
@@ -1328,7 +1579,7 @@ internal sealed partial class TestYamlSerializerContextWithConverters : YamlSeri
 }
 
 [YamlSourceGenerationOptions(
-    Converters = new[] { typeof(ThrowingGeneratedConverterFactory), typeof(GeneratedConvertedScalarConverter) })]
+    Converters = new[] { typeof(GeneratedConvertedScalarConverter), typeof(ThrowingGeneratedConverterFactory) })]
 [YamlSerializable(typeof(GeneratedConvertedScalar))]
 [YamlSerializable(typeof(GeneratedConvertedScalarHolder))]
 internal sealed partial class TestYamlSerializerContextWithNestedConverter : YamlSerializerContext
@@ -2875,8 +3126,7 @@ public class YamlSerializerSourceGenerationTests
     [Fact]
     public void GeneratedContextUsesSourceGenerationOptionsConvertersForNestedTypes()
     {
-        // ThrowingGeneratedConverterFactory is in the options but the generated code should use
-        // the statically-resolved GeneratedConvertedScalarConverter, never calling the factory.
+        // Both converters handle the type: the first one is used, and the factory is never called.
         var context = TestYamlSerializerContextWithNestedConverter.Default;
 
         var holder = new GeneratedConvertedScalarHolder { Scalar = new GeneratedConvertedScalar(42) };
@@ -2889,6 +3139,266 @@ public class YamlSerializerSourceGenerationTests
         Assert.NotNull(roundtripped);
         Assert.NotNull(roundtripped.Scalar);
         Assert.Equal(42, roundtripped.Scalar.Value);
+    }
+
+    [Fact]
+    public void ConverterFactoriesAndUntypedConvertersOfTheContextOptionsAreUsed()
+    {
+        var context = ParityFactoryFirstContext.Default;
+        var reflection = context.Options with { TypeInfoResolver = null };
+        var value = new ParityConvertedMembers { Value = 3, Optional = 4, Text = "a", Items = [1, 2] };
+
+        const string Expected = """
+            Value: -3
+            Optional: -4
+            Text: written a
+            Items:
+              - -1
+              - -2
+            """;
+        Assert.Equal(Expected, YamlSerializer.Serialize(value, reflection).TrimEnd().ReplaceLineEndings("\n"));
+        Assert.Equal(Expected, YamlSerializer.Serialize(value, context).TrimEnd().ReplaceLineEndings("\n"));
+        Assert.Equal(YamlSerializer.Serialize(new ParityConvertedMembers(), reflection), YamlSerializer.Serialize(new ParityConvertedMembers(), context));
+
+        var read = YamlSerializer.Deserialize<ParityConvertedMembers>("Value: 3\nOptional: ~\nText: a\nItems: [1]\n", context)!;
+        Assert.Equal(-3, read.Value);
+        Assert.Null(read.Optional);
+        Assert.Equal("read a", read.Text);
+        Assert.Equal([-1], read.Items);
+    }
+
+    [Fact]
+    public void TheFirstConverterOfTheContextOptionsIsUsed()
+    {
+        var context = ParityConverterFirstContext.Default;
+        var reflection = context.Options with { TypeInfoResolver = null };
+        var value = new ParityConvertedMembers { Value = 3, Optional = 4, Items = [1] };
+
+        var yaml = YamlSerializer.Serialize(value, context);
+
+        Assert.Contains("Value: 123", yaml);
+        Assert.Equal(YamlSerializer.Serialize(value, reflection), yaml);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ObjectWithConstructorAndInitMembersIsCreatedOnce(bool useSourceGeneration)
+    {
+        var options = GetParityOptions(useSourceGeneration);
+        ParityInitConstructed.CreatedCount = 0;
+
+        var value = YamlSerializer.Deserialize<ParityInitConstructed>("Name: a\nId: 1\nMutable: 2\nother: 3\n", options)!;
+
+        Assert.Equal(1, ParityInitConstructed.CreatedCount);
+        Assert.Equal(1, value.Id);
+        Assert.Equal("a", value.Name);
+        Assert.Equal(2, value.Mutable);
+        Assert.Equal(5, value.WithDefault);
+        Assert.Equal(2, value.Extra.Count);
+        Assert.Equal(6, YamlSerializer.Deserialize<ParityInitConstructed>("Name: a\nId: 1\nMutable: 2\nWithDefault: 6\n", options)!.WithDefault);
+
+        var exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityInitConstructed>("Id: 1\nMutable: 2\n", options));
+        Assert.Contains("Name", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GenericTypeAndStructWithConstructorAndInitMembersAreRead(bool useSourceGeneration)
+    {
+        var options = GetParityOptions(useSourceGeneration);
+
+        var text = YamlSerializer.Deserialize<ParityInitGeneric<string>>("Id: a\nName: b\n", options)!;
+        Assert.Equal(("a", "b", "a"), (text.Id, text.Name, text.Other));
+
+        var number = YamlSerializer.Deserialize<ParityInitGeneric<int>>("Id: 1\nName: 2\nOther: 3\n", options)!;
+        Assert.Equal((1, 2, 3), (number.Id, number.Name, number.Other));
+
+        var value = YamlSerializer.Deserialize<ParityInitStruct>("Id: 1\n", options);
+        Assert.Equal((1, 5), (value.Id, value.WithDefault));
+        value = YamlSerializer.Deserialize<ParityInitStruct>("Id: 1\nWithDefault: 6\n", options);
+        Assert.Equal((1, 6), (value.Id, value.WithDefault));
+    }
+
+    [Fact]
+    public void ConstructorWithInParameterAndRequiredMemberIsCalled()
+    {
+        var value = YamlSerializer.Deserialize<ParityInParameter>("Id: 1\nName: a\n", GetParityOptions(useSourceGeneration: true))!;
+
+        Assert.Equal((1, "a"), (value.Id, value.Name));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConstructorParameterDoesNotBindToExcludedField(bool useSourceGeneration)
+    {
+        var excluded = GetParityOptions(useSourceGeneration);
+        AssertExcluded(excluded);
+        AssertExcluded(useSourceGeneration ? ParityExcludeFieldsContext.Default.Options : excluded);
+
+        var included = excluded with { IncludeFields = true };
+        AssertIncluded(included);
+        AssertIncluded(useSourceGeneration ? ParityIncludeFieldsContext.Default.Options : included);
+
+        static void AssertExcluded(YamlSerializerOptions options)
+        {
+            var value = YamlSerializer.Deserialize<ParityFieldConstructed>("a: 1\nb: 2\n", options)!;
+            Assert.Equal((1, 2), (value.A, value.B));
+            value = YamlSerializer.Deserialize<ParityFieldConstructed>("<<: {a: 1, b: 2}\n", options)!;
+            Assert.Equal((1, 2), (value.A, value.B));
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityFieldConstructed>("A: 1\nrenamed: 2\n", options));
+        }
+
+        static void AssertIncluded(YamlSerializerOptions options)
+        {
+            var value = YamlSerializer.Deserialize<ParityFieldConstructed>("A: 1\nrenamed: 2\n", options)!;
+            Assert.Equal((1, -2), (value.A, value.B));
+            value = YamlSerializer.Deserialize<ParityFieldConstructed>("<<: {A: 1, renamed: 2}\n", options)!;
+            Assert.Equal((1, -2), (value.A, value.B));
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityFieldConstructed>("a: 1\nb: 2\n", options));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExcludedFieldDoesNotDuplicateTheNameOfAProperty(bool useSourceGeneration)
+    {
+        var excluded = GetParityOptions(useSourceGeneration);
+        AssertExcluded(excluded);
+        AssertExcluded(useSourceGeneration ? ParityExcludeFieldsContext.Default.Options : excluded);
+
+        var included = excluded with { IncludeFields = true };
+        AssertIncluded(included);
+        AssertIncluded(useSourceGeneration ? ParityIncludeFieldsContext.Default.Options : included);
+
+        static void AssertExcluded(YamlSerializerOptions options)
+        {
+            var value = YamlSerializer.Deserialize<ParityDuplicatedField>("x: a\n", options)!;
+            Assert.Equal("a", value.Property);
+            Assert.Null(value.Field);
+            Assert.Equal("x: a\n", YamlSerializer.Serialize(value, options).ReplaceLineEndings("\n").TrimEnd('\n') + "\n");
+        }
+
+        static void AssertIncluded(YamlSerializerOptions options)
+        {
+            var readException = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<ParityDuplicatedField>("x: a\n", options));
+            Assert.Contains("both map to the YAML member name 'x'", readException.Message);
+            var writeException = Assert.ThrowsAny<Exception>(() => YamlSerializer.Serialize(new ParityDuplicatedField(), options));
+            Assert.Contains("both map to the YAML member name 'x'", writeException.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData(nameof(ParityNullability.AllowNull), true, false)]
+    [InlineData(nameof(ParityNullability.DisallowNull), false, true)]
+    [InlineData(nameof(ParityNullability.MaybeNull), false, true)]
+    [InlineData(nameof(ParityNullability.NotNull), true, false)]
+    [InlineData(nameof(ParityNullability.NonNullable), false, false)]
+    [InlineData(nameof(ParityNullability.Nullable), true, true)]
+    public void NullabilityAttributesOfMembersAreRespected(string memberName, bool canReadNull, bool canWriteNull)
+    {
+        AssertAcceptsNull<ParityNullability>(memberName + ": null", canReadNull);
+
+        var value = new ParityNullability();
+        typeof(ParityNullability).GetProperty(memberName)!.SetValue(value, null);
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var exception = Record.Exception(() => YamlSerializer.Serialize(value, GetParityOptions(useSourceGeneration)));
+            Assert.Equal(canWriteNull, exception is null);
+        }
+    }
+
+    [Fact]
+    public void NullabilityOfGenericMembersDependsOnTheConstraints()
+    {
+        AssertAcceptsNull<ParityBox<string>>("Value: null", expected: true);
+        AssertAcceptsNull<ParityDerivedBox>("Value: null", expected: true);
+        AssertAcceptsNull<ParityNotNullBox<string>>("Value: null", expected: false);
+        AssertAcceptsNull<ParityNotNullBox<string>>("Optional: null", expected: true);
+        AssertAcceptsNull<ParityClassBox<string>>("Value: null", expected: false);
+        AssertAcceptsNull<ParityConstructedNullability<string>>("{AllowNull: null, DisallowNull: a, Generic: null}", expected: true);
+        AssertAcceptsNull<ParityConstructedNullability<string>>("{AllowNull: null, DisallowNull: null, Generic: null}", expected: false);
+    }
+
+    [Fact]
+    public void ConverterOfTheTypeWritesNullValues()
+    {
+        var value = new ParityNullWritingHolder();
+
+        var yaml = YamlSerializer.Serialize(value, GetParityOptions(useSourceGeneration: true));
+
+        Assert.Contains("Value: none", yaml);
+        Assert.Contains("- none", yaml);
+        Assert.Equal(YamlSerializer.Serialize(value, GetParityOptions(useSourceGeneration: false)), yaml);
+        Assert.Equal(YamlSerializer.Serialize<ParityNullWriting?>(null, GetParityOptions(useSourceGeneration: false)), YamlSerializer.Serialize<ParityNullWriting?>(null, GetParityOptions(useSourceGeneration: true)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BlankDiscriminatorNameFallsBackToTheOptions(bool useSourceGeneration)
+    {
+        var options = GetParityOptions(useSourceGeneration);
+
+        var yaml = YamlSerializer.Serialize<ParityBlankDiscriminatorBase>(new ParityBlankDiscriminatorDerived { X = 1 }, options);
+
+        Assert.StartsWith("$type: d", yaml);
+        Assert.IsType<ParityBlankDiscriminatorDerived>(YamlSerializer.Deserialize<ParityBlankDiscriminatorBase>(yaml, options));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtensionDataKeepsTheKeysThatDifferByCase(bool useSourceGeneration)
+    {
+        var options = GetParityOptions(useSourceGeneration) with { PropertyNameCaseInsensitive = true, DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
+
+        var value = YamlSerializer.Deserialize<ParityExtensionData>("ID: 3\nx: 1\nX: 2\n", options)!;
+
+        Assert.Equal(3, value.Id);
+        Assert.Equal(["x", "X"], value.Extra!.Keys);
+    }
+
+    [Fact]
+    public void DictionaryKeysHaveTheSameStyleAsWithReflection()
+    {
+        AssertKeys(new Dictionary<int, int> { [1] = 1, [-2] = 2 }, "1: 1");
+        AssertKeys(new Dictionary<bool, int> { [true] = 1 }, "true: 1");
+        AssertKeys(new Dictionary<decimal, int> { [1.5m] = 1 }, "1.5: 1");
+        AssertKeys(new Dictionary<DateOnly, int> { [new DateOnly(2024, 1, 2)] = 1 }, "2024-01-02");
+        AssertKeys(new Dictionary<Guid, int> { [Guid.Empty] = 1 }, "00000000-0000-0000-0000-000000000000");
+        AssertKeys(new Dictionary<TimeSpan, int> { [TimeSpan.FromSeconds(1)] = 1 }, "00:00:01");
+        AssertKeys(new Dictionary<Uri, int> { [new Uri("https://example.com/a")] = 1 }, "https://example.com/a");
+
+        static void AssertKeys<T>(T value, string expected)
+        {
+            foreach (var preferPlainStyle in new[] { false, true })
+            {
+                foreach (var schema in new[] { YamlSchemaKind.Core, YamlSchemaKind.Extended, YamlSchemaKind.Json, YamlSchemaKind.Failsafe })
+                {
+                    var generated = GetParityOptions(useSourceGeneration: true) with { Schema = schema, ScalarStylePreferences = new() { PreferPlainStyle = preferPlainStyle } };
+                    var yaml = YamlSerializer.Serialize(value, generated);
+                    Assert.Equal(YamlSerializer.Serialize(value, generated with { TypeInfoResolver = null }), yaml);
+                    Assert.Contains(expected, yaml);
+                }
+            }
+        }
+    }
+
+    private static YamlSerializerOptions GetParityOptions(bool useSourceGeneration)
+        => useSourceGeneration ? ParityYamlSerializerContext.Default.Options : new YamlSerializerOptions();
+
+    private static void AssertAcceptsNull<T>(string yaml, bool expected)
+    {
+        foreach (var useSourceGeneration in new[] { false, true })
+        {
+            var exception = Record.Exception(() => YamlSerializer.Deserialize<T>(yaml, GetParityOptions(useSourceGeneration)));
+            Assert.True(exception is null or YamlException, exception?.ToString() ?? "");
+            Assert.True(expected == exception is null, $"{typeof(T)}, source generation: {useSourceGeneration}, {exception?.Message}");
+        }
     }
 
     [Fact]

@@ -111,6 +111,12 @@ internal sealed class UnsafeAccessorRegistry
                     builder.Append(", ");
                 }
 
+                // The signature of the stub must be the one of the constructor, whose argument is passed by reference
+                if (parameters[i].RefKind is RefKind.In or RefKind.RefReadOnlyParameter)
+                {
+                    builder.Append("in ");
+                }
+
                 builder.Append(parameters[i].Type.ToDisplayString(YamlSerializerContextGenerator.FullyQualifiedNullableFormat))
                     .Append(" arg").Append(i.ToString(CultureInfo.InvariantCulture));
             }

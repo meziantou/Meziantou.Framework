@@ -19,14 +19,11 @@ internal sealed class MemberModel
         string? stringStyle,
         bool isRequired,
         bool isIgnoredOnRead,
-        bool isInitOnly,
-        bool isRequiredKeyword,
         bool requiresIncludeFields,
         bool disallowNullOnSerialize,
         bool disallowNullOnDeserialize,
         bool isReadOnlyProperty,
         bool isReadOnlyField,
-        bool skipObjectInitializer,
         int? numberHandling,
         List<(string Member, string Scalar)>? enumCustomNames)
     {
@@ -44,14 +41,11 @@ internal sealed class MemberModel
         StringStyle = stringStyle;
         IsRequired = isRequired;
         IsIgnoredOnRead = isIgnoredOnRead;
-        IsInitOnly = isInitOnly;
-        IsRequiredKeyword = isRequiredKeyword;
         RequiresIncludeFields = requiresIncludeFields;
         DisallowNullOnSerialize = disallowNullOnSerialize;
         DisallowNullOnDeserialize = disallowNullOnDeserialize;
         IsReadOnlyProperty = isReadOnlyProperty;
         IsReadOnlyField = isReadOnlyField;
-        SkipObjectInitializer = skipObjectInitializer;
         NumberHandling = numberHandling;
         EnumCustomNames = enumCustomNames;
     }
@@ -80,20 +74,11 @@ internal sealed class MemberModel
     public string? StringStyle { get; }
     public bool IsRequired { get; }
     public bool IsIgnoredOnRead { get; }
-    public bool IsInitOnly { get; }
-    public bool IsRequiredKeyword { get; }
     public bool RequiresIncludeFields { get; }
     public bool DisallowNullOnSerialize { get; }
     public bool DisallowNullOnDeserialize { get; }
     public bool IsReadOnlyProperty { get; }
     public bool IsReadOnlyField { get; }
-
-    /// <summary>
-    /// Indicates the member must be assigned after the instance is created instead of through an object initializer,
-    /// either because it is written through an <c>[UnsafeAccessor]</c> stub or because the instance itself is created by one.
-    /// </summary>
-    public bool SkipObjectInitializer { get; }
     public int? NumberHandling { get; }
     public List<(string Member, string Scalar)>? EnumCustomNames { get; }
-    public bool NeedsObjectInitializer => (IsInitOnly || IsRequiredKeyword) && !SkipObjectInitializer;
 }

@@ -1828,8 +1828,8 @@ public sealed class PaintingTests : IDisposable
     {
         // The first painting allocates the static data
         _ = Measure(10);
-        var (walkedAncestors, allocatedBytes) = Measure(1000);
-        var (walkedAncestorsOfTwiceTheDepth, allocatedBytesOfTwiceTheDepth) = Measure(2000);
+        var (walkedAncestors, allocatedBytes) = Measure(3000);
+        var (walkedAncestorsOfTwiceTheDepth, allocatedBytesOfTwiceTheDepth) = Measure(6000);
 
         // The work is multiplied by 2, and not by 4
         Assert.InRange(walkedAncestorsOfTwiceTheDepth, walkedAncestors, 3 * walkedAncestors);
@@ -1851,9 +1851,19 @@ public sealed class PaintingTests : IDisposable
     {
         // The positions of the deep fragments are computed from the ones of their ancestors, scrolled by a container far above them
         var document = Parse("<style>div { padding-left: 1px } #s { overflow: hidden; width: 700px; height: 100px; padding: 0 } #c { width: 1000px }</style><div id=s><div id=c>"
-            + string.Concat(Enumerable.Repeat("<div>", 400)) + "<p id=p style='margin: 0; width: 10px; height: 10px; background: rgb(255, 0, 0)'></p>");
+            + string.Concat(Enumerable.Repeat("<div><div style='padding: 0'>", 550)) + "<p id=p style='margin: 0; width: 10px; height: 10px; background: rgb(255, 0, 0)'></p>");
         document.GetElementById("s")!.ScrollLeft = 50;
-        Assert.Contains("draw-rect (351, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
+        Assert.Contains("draw-rect (501, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_WithFractionalOffsets_AreSnappedToTheSamePixelAsTheirPosition()
+    {
+        // 195 * 0.1px is halfway between two pixels: the order of the additions gives the rounding error, so the pixel
+        var document = Parse("<style>body { margin: 0 } div { position: relative; left: 0.1px }</style>" + string.Concat(Enumerable.Repeat("<div>", 195)) + "<p id=p style='margin: 0; width: 10px; height: 10px; background: rgb(255, 0, 0)'></p>");
+        var left = document.GetLayoutEngine().GetFragments(document.GetElementById("p")!)[0].GetRectInRoot().Left;
+        Assert.Equal(20, Math.Floor(left + 0.5));
+        Assert.Contains("draw-rect (20, 0, 10x10) fill #ff0000  [p#p]", Dump(document), StringComparison.Ordinal);
     }
 
     // The clip rectangle and the clip path of #c clip all its descendants, also the fixed positioned box #f, whose containing block is the

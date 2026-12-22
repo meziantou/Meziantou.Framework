@@ -19,7 +19,7 @@ public static partial class WebPlatformFuzzTargets
     private const int PaintedClipsMaxBoxes = 40;
 
     /// <summary>The number of boxes without style added at once: a few of them give the depth from which the painting keeps the positions of the ancestors.</summary>
-    private const int PaintedClipsPlainBoxes = 60;
+    private const int PaintedClipsPlainBoxes = 250;
     private const int PaintedClipsMaxPlainGroups = 5;
 
     private static readonly string[] PaintedClipsPositions =
@@ -38,9 +38,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static readonly string[] PaintedClipsOverflows = ["", "overflow: hidden; ", "overflow: clip; ", "overflow: hidden; "];
 
-    [FuzzTarget("webplatform-painted-clips")]
+    [FuzzTarget("webplatform-painted-clips", MaxLength = 128)]
     [FuzzSeedSource(nameof(GetPaintedClipsSeeds))]
-    public static void PaintedClips(ReadOnlySpan<byte> data)
+    internal static void PaintedClips(ReadOnlySpan<byte> data)
     {
         // Each box is a byte for its style (0 ends a box, 255 adds nested boxes without style) and a byte for its size and its margin
         var markup = new StringBuilder("<!DOCTYPE html><style>body { margin: 0 }</style>");

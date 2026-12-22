@@ -39,12 +39,11 @@ public static partial class WebPlatformFuzzTargets
         "contain: inline-size; ",
     ];
 
-    [FuzzTarget("webplatform-nested-intrinsic-sizes")]
+    [FuzzTarget("webplatform-nested-intrinsic-sizes", MaxLength = NestedIntrinsicSizesMaxBoxes)]
     [FuzzSeedSource(nameof(GetNestedIntrinsicSizesSeeds))]
-    public static void NestedIntrinsicSizes(ReadOnlySpan<byte> data)
+    internal static void NestedIntrinsicSizes(ReadOnlySpan<byte> boxes)
     {
         // Each box is a byte: its style (4 bits), its writing mode (1 bit), its padding (1 bit) and the text before its child (1 bit)
-        var boxes = data[..Math.Min(data.Length, NestedIntrinsicSizesMaxBoxes)];
         if (boxes.IsEmpty)
             return;
 

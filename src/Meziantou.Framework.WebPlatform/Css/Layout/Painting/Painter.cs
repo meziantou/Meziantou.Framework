@@ -135,9 +135,10 @@ internal sealed partial class Painter
 
     /// <summary>
     /// The number of ancestors walked by <see cref="GetOffsetInRoot"/> before it uses the position of an ancestor that it keeps:
-    /// the positions of the boxes of most documents are the ones of <see cref="Fragment.GetOffsetInRoot"/>, summed in the same order.
+    /// the positions of the boxes of the documents are the ones of <see cref="Fragment.GetOffsetInRoot"/>, summed in the same order.
+    /// Another order gives other rounding errors, which move a box by a device pixel when its edge is halfway between two of them.
     /// </summary>
-    private const int MaxWalkedAncestors = 128;
+    private const int MaxWalkedAncestors = 1024;
 
     /// <summary>The positions of the fragments that have more than <see cref="MaxWalkedAncestors"/> ancestors below another one (see <see cref="GetOffsetInRoot"/>).</summary>
     private readonly Dictionary<Fragment, PhysicalOffset> _ancestorOffsets = new(ReferenceEqualityComparer.Instance);

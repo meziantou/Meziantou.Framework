@@ -20,8 +20,12 @@ internal sealed class PendingOutOfFlowList
     private const int MaxAddedOffsets = 128;
 
     private readonly List<PendingOutOfFlowItem> _items = [];
+
+    // The boxes that lay out the candidates. The candidates of a list wait for ancestors of the same box: the nearest containing block of
+    // its absolutely positioned descendants and the one of its fixed positioned descendants, so there are rarely more than two of them
     private ContainerBox? _host;
-    private bool _hasSeveralHosts;
+    private ContainerBox? _otherHost;
+    private bool _hasMoreHosts;
 
     /// <summary>Whether the list has no candidates.</summary>
     public bool IsEmpty => _items.Count == 0;
@@ -53,24 +57,34 @@ internal sealed class PendingOutOfFlowList
             return;
         }
 
-        if (list._hasSeveralHosts)
-        {
-            _hasSeveralHosts = true;
-        }
-        else
-        {
-            AddHost(list._host!);
-        }
-
+        AddHost(list._host);
+        AddHost(list._otherHost);
+        _hasMoreHosts |= list._hasMoreHosts;
         _hasLists = true;
         _items.Add(new PendingOutOfFlowItem(Candidate: null, list, offset));
     }
 
-    private void AddHost(ContainerBox host)
+    private void AddHost(ContainerBox? host)
     {
-        _hasSeveralHosts |= _host is not null && !ReferenceEquals(_host, host);
-        _host = host;
+        if (host is null || ReferenceEquals(_host, host) || ReferenceEquals(_otherHost, host))
+            return;
+
+        if (_host is null)
+        {
+            _host = host;
+        }
+        else if (_otherHost is null)
+        {
+            _otherHost = host;
+        }
+        else
+        {
+            _hasMoreHosts = true;
+        }
     }
+
+    /// <summary>Whether a box may lay out some of the candidates.</summary>
+    private bool MayHaveHost(ContainerBox host) => _hasMoreHosts || ReferenceEquals(_host, host) || ReferenceEquals(_otherHost, host);
 
     /// <summary>Translates the static positions of the candidates.</summary>
     public void Translate(PhysicalOffset offset)
@@ -85,7 +99,7 @@ internal sealed class PendingOutOfFlowList
             return;
         }
 
-        var list = new PendingOutOfFlowList { _host = _host, _hasSeveralHosts = _hasSeveralHosts, _hasLists = true };
+        var list = new PendingOutOfFlowList { _host = _host, _otherHost = _otherHost, _hasMoreHosts = _hasMoreHosts, _hasLists = true };
         list._items.AddRange(_items);
         _items.Clear();
         _items.Add(new PendingOutOfFlowItem(Candidate: null, list, offset));
@@ -151,7 +165,7 @@ internal sealed class PendingOutOfFlowList
                 candidate.StaticPosition = firstAddedOffset > 0 ? position + sums[firstAddedOffset] : position;
                 items.Add(item);
             }
-            else if (host is not null && !item.List!._hasSeveralHosts && !ReferenceEquals(item.List._host, host))
+            else if (host is not null && !item.List!.MayHaveHost(host))
             {
                 var (_, list, offset) = item;
                 for (var i = offsets.Count - 1; i >= firstAddedOffset; i--)

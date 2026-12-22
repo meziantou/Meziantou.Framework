@@ -885,6 +885,7 @@ public sealed class PositionedLayoutTests : IDisposable
     [InlineData("position: absolute", "<p></p><div>")]
     [InlineData("position: fixed", "<div style='position: relative'><p></p>")]
     [InlineData("position: fixed", "<div style='position: relative'><p></p><p style='position: absolute'></p>")]
+    [InlineData("position: absolute } body { position: relative", "<div style='display: inline-block; width: 9px'><p></p><p style='position: fixed'></p><span style='position: relative'>a<b style='position: absolute'></b></span>")]
     public void DeeplyNestedBoxes_OutOfFlowBoxesOfADistantContainingBlock_WorkIsProportionalToTheDepth(string style, string level)
     {
         // The first layout allocates the static data

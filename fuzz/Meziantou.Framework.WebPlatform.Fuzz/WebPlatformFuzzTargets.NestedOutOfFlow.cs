@@ -31,18 +31,17 @@ public static partial class WebPlatformFuzzTargets
         "contain: layout; border-left: 1px solid; ",
     ];
 
-    [FuzzTarget("webplatform-nested-out-of-flow")]
+    [FuzzTarget("webplatform-nested-out-of-flow", MaxLength = NestedOutOfFlowMaxBoxes)]
     [FuzzSeedSource(nameof(GetNestedOutOfFlowSeeds))]
-    public static void NestedOutOfFlow(ReadOnlySpan<byte> data)
+    internal static void NestedOutOfFlow(ReadOnlySpan<byte> data)
     {
         // Each box is a byte: its style (3 bits), its positioned children (absolute: 1 bit, fixed: 1 bit), whether they follow the
         // nested box (1 bit), and the number of boxes it stands for (2 bits)
-        var input = data[..Math.Min(data.Length, NestedOutOfFlowMaxBoxes)];
-        if (input.IsEmpty)
+        if (data.IsEmpty)
             return;
 
         var boxes = new List<byte>();
-        foreach (var value in input)
+        foreach (var value in data)
         {
             var count = (value >> 6) switch { 0 => 1, 1 => 3, 2 => 20, _ => 60 };
             for (var i = 0; i < count; i++)

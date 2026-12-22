@@ -1,3 +1,9 @@
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.Deflate64;
@@ -11,65 +17,70 @@ namespace Meziantou.Framework.Compression.Internals.Deflate64;
 /// the bytes it read after the end of the data, from the next byte boundary, so that a reader can find what follows them
 /// (such as the data descriptor of a zip entry) in a stream that cannot seek.
 /// </remarks>
-internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
+internal sealed class Deflate64DecoderStream : ResumableDecoderStream
 {
-    // The bytes that a step of the decoder needs in the buffer of the reader. The longest one is the header of a dynamic block
-    // without its code lengths (74 bits); a length code of 15 bits, 16 extra bits, a distance code of 15 bits and 14 extra
-    // bits take 60 bits.
-    private const int StepInput = 24;
+    private const int InputBufferSize = 16 * 1024;
+    private const int MaxLiteralLengthCodes = 288;
+    private const int MaxDistanceCodes = 32;
+    private const int CodeLengthCodes = 19;
+
+    // The matches are copied 16 bytes at a time: a copy writes at most this number of bytes after its end
+    private const int CopyMargin = 32;
+
+    // An iteration of the fast loop adds 3 times at most 7 bytes to the bit buffer, and reads 8 bytes each time
+    private const int FastInputLength = 24;
+    private const int FastLiterals = 3;
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.5
-    private static readonly ushort[] LengthBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-    private static readonly byte[] LengthExtraBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-    private static readonly int[] DistanceBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 32769, 49153];
-    private static readonly byte[] DistanceExtraBits = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
+    private static readonly uint[] DeflateLiteralLengthEntries = CreateLiteralLengthEntries(deflate64: false);
+    private static readonly uint[] Deflate64LiteralLengthEntries = CreateLiteralLengthEntries(deflate64: true);
+    private static readonly uint[] DeflateDistanceEntries = CreateDistanceEntries(validCodes: 30);
+    private static readonly uint[] Deflate64DistanceEntries = CreateDistanceEntries(validCodes: 32);
+    private static readonly uint[] CodeLengthEntries = [.. Enumerable.Range(0, CodeLengthCodes).Select(static symbol => DeflateDecodeTable.CreateEntry(symbol))];
     private static readonly byte[] CodeLengthOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
-    private readonly Stream _input;
-    private readonly bool _leaveOpen;
     private readonly bool _deflate64;
-    private readonly LsbBitReader _reader;
     private readonly int _windowSize;
     private readonly int _distanceCodeCount;
 
-    // The output: the last window of the output and the output not read yet, in a ring of twice the window
-    private readonly byte[] _ring;
-    private readonly int _ringMask;
-    private long _written;
-    private long _delivered;
+    // The output: the last window of the output, then the bytes that are not returned yet, from _start to _end. When it is
+    // full, the last window moves to the start of the buffer. The buffer has at least CopyMargin more bytes than _limit.
+    private byte[] _output;
+    private readonly int _limit;
+    private int _start;
+    private int _end;
 
-    private readonly LsbHuffmanDecoder _literalLengthCode = new(288);
-    private readonly LsbHuffmanDecoder _distanceCode = new(32);
-    private readonly LsbHuffmanDecoder _codeLengthCode = new(19);
-    private readonly byte[] _lengths = new byte[288 + 32];
+    // The bits not consumed yet are the _bitCount lowest bits of _bits. The bits above them can be the ones of the next bytes.
+    private ulong _bits;
+    private int _bitCount;
+
+    private readonly DeflateDecodeTable _literalLengthCode = new(MaxLiteralLengthCodes, mainBits: 11);
+    private readonly DeflateDecodeTable _distanceCode = new(MaxDistanceCodes, mainBits: 9);
+    private readonly DeflateDecodeTable _codeLengthCode = new(CodeLengthCodes, mainBits: 7);
+    private readonly byte[] _lengths = new byte[MaxLiteralLengthCodes + MaxDistanceCodes];
 
     private State _state;
     private bool _finalBlock;
     private int _storedRemaining;
+
+    // The match in progress: its distance is 0 until it is decoded
     private int _matchLength;
     private int _matchDistance;
-    private int _literalLengthCount;
-    private int _codeLengthCount;
-    private int _codeLengthIndex;
-    private ReadOnlyMemory<byte>? _unconsumedInput;
-    private bool _disposed;
+    private ExceptionDispatchInfo? _error;
 
     public Deflate64DecoderStream(Stream input, bool deflate64, bool leaveOpen)
+        : base(input, InputBufferSize, leaveOpen)
     {
-        _input = input;
         _deflate64 = deflate64;
-        _leaveOpen = leaveOpen;
-        _reader = new LsbBitReader(input);
         _windowSize = deflate64 ? 65536 : 32768;
         _distanceCodeCount = deflate64 ? 32 : 30;
-        _ring = new byte[2 * _windowSize];
-        _ringMask = _ring.Length - 1;
+        _limit = 2 * _windowSize;
+        _output = ArrayPool<byte>.Shared.Rent(_limit + CopyMargin);
     }
 
     private enum State
     {
         BlockHeader,
-        CodeLengths,
         StoredBlock,
         HuffmanBlock,
         Completed,
@@ -78,16 +89,54 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
     /// <summary>Gets a value indicating whether the final block is decoded.</summary>
     public bool IsCompleted => _state is State.Completed;
 
+    private static uint[] CreateLiteralLengthEntries(bool deflate64)
+    {
+        ReadOnlySpan<ushort> bases = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+        ReadOnlySpan<byte> extraBits = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+        var entries = new uint[MaxLiteralLengthCodes];
+        for (var i = 0; i < 256; i++)
+        {
+            entries[i] = DeflateDecodeTable.CreateEntry(i, flags: DeflateDecodeTable.LiteralFlag);
+        }
+
+        entries[256] = DeflateDecodeTable.CreateEntry(0, flags: DeflateDecodeTable.EndOfBlockFlag);
+        for (var i = 0; i < bases.Length; i++)
+        {
+            entries[257 + i] = DeflateDecodeTable.CreateEntry(bases[i], extraBits[i]);
+        }
+
+        if (deflate64)
+        {
+            entries[285] = DeflateDecodeTable.CreateEntry(3, extraBits: 16);
+        }
+
+        entries.AsSpan(286).Fill(DeflateDecodeTable.CreateEntry(0, flags: DeflateDecodeTable.InvalidSymbolFlag));
+        return entries;
+    }
+
+    private static uint[] CreateDistanceEntries(int validCodes)
+    {
+        ReadOnlySpan<int> bases = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577, 32769, 49153];
+        ReadOnlySpan<byte> extraBits = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
+        var entries = new uint[MaxDistanceCodes];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            entries[i] = i < validCodes ? DeflateDecodeTable.CreateEntry(bases[i], extraBits[i]) : DeflateDecodeTable.CreateEntry(0, flags: DeflateDecodeTable.InvalidSymbolFlag);
+        }
+
+        return entries;
+    }
+
     /// <summary>
     /// Gets the bytes read from the input after the end of the final block (from the next byte boundary), once
-    /// <see cref="ReadCore(Span{byte})"/> has returned 0.
+    /// <see cref="Stream.Read(Span{byte})"/> has returned 0. They are valid until the decoder is reset or disposed.
     /// </summary>
     public ReadOnlyMemory<byte> GetUnconsumedInput()
     {
         if (_state is not State.Completed)
             throw new InvalidOperationException("The deflate data are not decoded to their end.");
 
-        return _unconsumedInput ??= _reader.GetUnconsumedBytes();
+        return Input.Buffer.AsMemory(Input.Position, Input.End - Input.Position);
     }
 
     /// <summary>Decodes other data from the input, once the previous ones are decoded to their end.</summary>
@@ -96,103 +145,92 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         if (_state is not State.Completed)
             throw new InvalidOperationException("The deflate data are not decoded to their end.");
 
-        _reader.Reset();
-        _written = 0;
-        _delivered = 0;
-        _unconsumedInput = null;
+        Input.Reset();
+        _start = 0;
+        _end = 0;
         _state = State.BlockHeader;
     }
 
-    protected override int ReadCore(Span<byte> buffer) => ReadCore(buffer, asynchronous: false);
-
-    protected override async ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+    protected override bool TryDecode(Span<byte> buffer, out int written)
     {
-        while (true)
+        if (_start == _end)
         {
-            var read = ReadCore(buffer.Span, asynchronous: true);
-            if (read > 0 || buffer.IsEmpty || _state is State.Completed)
-                return read;
-
-            await _reader.FillAsync(_state is State.StoredBlock ? 1 : StepInput, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Gets a value indicating whether the next step of the decoder can run without reading the input.</summary>
-    private bool CanDecodeStep() => _state is State.StoredBlock ? _storedRemaining is 0 || _reader.BitCount >= 8 || _reader.HasInput(1) : _reader.HasInput(StepInput);
-
-    /// <summary>Reads the next bytes. An <paramref name="asynchronous"/> read stops when the decoder needs input that is not in the buffer of the reader.</summary>
-    private int ReadCore(Span<byte> buffer, bool asynchronous)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        var read = 0;
-        while (read < buffer.Length)
-        {
-            var pending = (int)(_written - _delivered);
-            if (pending > 0)
+            _error?.Throw();
+            Decode();
+            if (_start == _end)
             {
-                var start = (int)(_delivered & _ringMask);
-                var count = Math.Min(Math.Min(pending, buffer.Length - read), _ring.Length - start);
-                _ring.AsSpan(start, count).CopyTo(buffer[read..]);
-                _delivered += count;
-                read += count;
-                continue;
-            }
-
-            if (_state is State.Completed || (asynchronous && !CanDecodeStep()))
-                break;
-
-            Decode(asynchronous);
-        }
-
-        return read;
-    }
-
-    /// <summary>Decodes until a window of output is pending, or the end of the data, or until an asynchronous read needs input.</summary>
-    private void Decode(bool asynchronous)
-    {
-        while (_written - _delivered < _windowSize)
-        {
-            if (asynchronous && !CanDecodeStep())
-                return;
-
-            switch (_state)
-            {
-                case State.BlockHeader:
-                    ReadBlockHeader();
-                    break;
-
-                case State.CodeLengths:
-                    ReadCodeLengths(asynchronous);
-                    break;
-
-                case State.StoredBlock:
-                    CopyStoredBlock(asynchronous);
-                    break;
-
-                case State.HuffmanBlock:
-                    DecodeHuffmanBlock(asynchronous);
-                    break;
-
-                default:
-                    return;
+                written = 0;
+                return _state is State.Completed;
             }
         }
+
+        written = Math.Min(_end - _start, buffer.Length);
+        _output.AsSpan(_start, written).CopyTo(buffer);
+        _start += written;
+        return true;
     }
 
-    private void ReadBlockHeader()
+    /// <summary>Decodes until the output is full, until the end of the data, or until more input is needed.</summary>
+    private void Decode()
     {
-        _finalBlock = _reader.Read(1) is not 0;
-        switch (_reader.Read(2))
+        // Every byte is returned: keep only the window
+        if (_limit - _end < _windowSize / 2)
+        {
+            _output.AsSpan(_end - _windowSize, _windowSize).CopyTo(_output);
+            _start = _end = _windowSize;
+        }
+
+        try
+        {
+            var hasInput = true;
+            while (hasInput && _end < _limit && _state is not State.Completed)
+            {
+                hasInput = _state switch
+                {
+                    State.BlockHeader => TryReadBlockHeader(),
+                    State.StoredBlock => TryCopyStoredBlock(),
+                    _ => TryDecodeHuffmanBlock(),
+                };
+            }
+        }
+        catch (InvalidDataException ex) when (_end > _start)
+        {
+            // Return the data that precede the error first
+            _error = ExceptionDispatchInfo.Capture(ex);
+        }
+    }
+
+    /// <summary>Reads the header of a block, with its Huffman codes.</summary>
+    /// <returns><see langword="false"/> when more input is needed: the header is then decoded again from its start.</returns>
+    private bool TryReadBlockHeader()
+    {
+        var (position, bits, bitCount) = (Input.Position, _bits, _bitCount);
+        if (TryReadBlockHeaderCore())
+            return true;
+
+        if (Input.IsEndOfStream)
+            throw Truncated();
+
+        (Input.Position, _bits, _bitCount) = (position, bits, bitCount);
+        return false;
+    }
+
+    private bool TryReadBlockHeaderCore()
+    {
+        if (!TryReadBits(1, out var isFinal) || !TryReadBits(2, out var type))
+            return false;
+
+        switch (type)
         {
             case 0:
-                _reader.AlignToByte();
-                var length = (int)_reader.Read(16);
-                var complement = (int)_reader.Read(16);
+                AlignToByte();
+                if (!TryReadBits(16, out var length) || !TryReadBits(16, out var complement))
+                    return false;
+
                 if (length != (~complement & 0xFFFF))
                     throw new InvalidDataException("The length of a stored block does not match its complement.");
 
-                _storedRemaining = length;
+                _storedRemaining = (int)length;
                 _state = State.StoredBlock;
                 break;
 
@@ -202,60 +240,57 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
                 lengths[144..256].Fill(9);
                 lengths[256..280].Fill(7);
                 lengths[280..288].Fill(8);
-                _literalLengthCode.Build(lengths[..288]);
-                lengths[..32].Fill(5);
-                _distanceCode.Build(lengths[..32]);
+                BuildCodes(lengths[..288], distanceLengths: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]);
                 _state = State.HuffmanBlock;
                 break;
 
             case 2:
-                ReadDynamicHeader();
-                _state = State.CodeLengths;
+                if (!TryReadDynamicCodes())
+                    return false;
+
+                _state = State.HuffmanBlock;
                 break;
 
             default:
                 throw new InvalidDataException("The deflate data have an invalid block type.");
         }
+
+        _finalBlock = isFinal is not 0;
+        return true;
     }
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.7
-    private void ReadDynamicHeader()
+    private bool TryReadDynamicCodes()
     {
-        var literalLengthCount = (int)_reader.Read(5) + 257;
-        var distanceCount = (int)_reader.Read(5) + 1;
-        var codeLengthCount = (int)_reader.Read(4) + 4;
+        if (!TryReadBits(5, out var value1) || !TryReadBits(5, out var value2) || !TryReadBits(4, out var value3))
+            return false;
+
+        var literalLengthCount = (int)value1 + 257;
+        var distanceCount = (int)value2 + 1;
+        var codeLengthCount = (int)value3 + 4;
         if (literalLengthCount > 286 || distanceCount > _distanceCodeCount)
             throw new InvalidDataException("The deflate data have too many length or distance codes.");
 
         Span<byte> lengths = _lengths;
-        lengths[..19].Clear();
+        lengths[..CodeLengthCodes].Clear();
         for (var i = 0; i < codeLengthCount; i++)
         {
-            lengths[CodeLengthOrder[i]] = (byte)_reader.Read(3);
+            if (!TryReadBits(3, out var length))
+                return false;
+
+            lengths[CodeLengthOrder[i]] = (byte)length;
         }
 
-        if (!_codeLengthCode.Build(lengths[..19]))
+        if (!_codeLengthCode.Build(lengths[..CodeLengthCodes], CodeLengthEntries))
             throw new InvalidDataException("The deflate data have an empty code length code.");
 
-        _literalLengthCount = literalLengthCount;
-        _codeLengthCount = literalLengthCount + distanceCount;
-        _codeLengthIndex = 0;
-    }
-
-    private void ReadCodeLengths(bool asynchronous)
-    {
-        Span<byte> lengths = _lengths;
-        var count = _codeLengthCount;
-        var index = _codeLengthIndex;
+        var count = literalLengthCount + distanceCount;
+        var index = 0;
         while (index < count)
         {
-            if (asynchronous && !_reader.HasInput(StepInput))
-            {
-                _codeLengthIndex = index;
-                return;
-            }
+            if (!TryReadCode(_codeLengthCode, out var symbol))
+                return false;
 
-            var symbol = _codeLengthCode.Decode(_reader);
             if (symbol < 16)
             {
                 lengths[index++] = (byte)symbol;
@@ -263,172 +298,308 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
             }
 
             byte repeated = 0;
-            int repeat;
+            uint repeat;
             switch (symbol)
             {
                 case 16:
                     if (index is 0)
                         throw new InvalidDataException("The deflate data repeat a code length with no previous length.");
 
+                    if (!TryReadBits(2, out repeat))
+                        return false;
+
                     repeated = lengths[index - 1];
-                    repeat = 3 + (int)_reader.Read(2);
+                    repeat += 3;
                     break;
 
                 case 17:
-                    repeat = 3 + (int)_reader.Read(3);
+                    if (!TryReadBits(3, out repeat))
+                        return false;
+
+                    repeat += 3;
                     break;
 
                 default:
-                    repeat = 11 + (int)_reader.Read(7);
+                    if (!TryReadBits(7, out repeat))
+                        return false;
+
+                    repeat += 11;
                     break;
             }
 
             if (index + repeat > count)
                 throw new InvalidDataException("The deflate data have too many code lengths.");
 
-            lengths.Slice(index, repeat).Fill(repeated);
-            index += repeat;
+            lengths.Slice(index, (int)repeat).Fill(repeated);
+            index += (int)repeat;
         }
 
         if (lengths[256] is 0)
             throw new InvalidDataException("The deflate data have no end-of-block code.");
 
-        _literalLengthCode.Build(lengths[.._literalLengthCount]);
-        _distanceCode.Build(lengths[_literalLengthCount..count]);
-        _state = State.HuffmanBlock;
+        BuildCodes(lengths[..literalLengthCount], lengths.Slice(literalLengthCount, distanceCount));
+        return true;
     }
 
-    private void CopyStoredBlock(bool asynchronous)
+    private void BuildCodes(ReadOnlySpan<byte> literalLengths, ReadOnlySpan<byte> distanceLengths)
     {
+        _literalLengthCode.Build(literalLengths, _deflate64 ? Deflate64LiteralLengthEntries : DeflateLiteralLengthEntries);
+        _distanceCode.Build(distanceLengths, _deflate64 ? Deflate64DistanceEntries : DeflateDistanceEntries);
+    }
+
+    private bool TryCopyStoredBlock()
+    {
+        ReturnBitsToInput();
         while (_storedRemaining > 0)
         {
-            var space = _windowSize - (int)(_written - _delivered);
-            if (space <= 0)
-                return;
-
-            var position = (int)(_written & _ringMask);
-            var count = Math.Min(Math.Min(_storedRemaining, space), _ring.Length - position);
-            if (asynchronous && !_reader.IsEndOfStream)
+            var count = Math.Min(Math.Min(_storedRemaining, _limit - _end), Input.End - Input.Position);
+            if (count is 0)
             {
-                count = Math.Min(count, (_reader.BitCount >> 3) + _reader.BufferedBytes);
-                if (count is 0)
-                    return;
+                // The output is full, or the input is empty
+                if (_end == _limit)
+                    return true;
+
+                return Input.IsEndOfStream ? throw Truncated() : false;
             }
 
-            var read = _reader.ReadBytes(_ring.AsSpan(position, count));
-            if (read is 0)
-                throw new InvalidDataException("The compressed data are truncated.");
-
-            _written += read;
-            _storedRemaining -= read;
+            Input.Buffer.AsSpan(Input.Position, count).CopyTo(_output.AsSpan(_end));
+            Input.Position += count;
+            _end += count;
+            _storedRemaining -= count;
         }
 
         EndBlock();
+        return true;
     }
 
-    private void DecodeHuffmanBlock(bool asynchronous)
+    /// <summary>Decodes the symbols of a block, until its end, until the output is full, or until more input is needed.</summary>
+    /// <returns><see langword="false"/> when more input is needed.</returns>
+    private bool TryDecodeHuffmanBlock()
     {
-        var ring = _ring;
-        var mask = _ringMask;
-        var reader = _reader;
-        var literalLengthCode = _literalLengthCode;
-        var distanceCode = _distanceCode;
-        var written = _written;
-        var limit = _delivered + _windowSize;
-        if (asynchronous && !reader.IsEndOfStream)
+        var output = _output;
+        var limit = _limit;
+        var end = _end;
+        var input = Input.Buffer;
+        var inputEnd = Input.End;
+        var position = Input.Position;
+        var bits = _bits;
+        var bitCount = _bitCount;
+        var (literalEntries, literalMainBits, literalSecondBits) = _literalLengthCode.GetTables();
+        var (distanceEntries, distanceMainBits, distanceSecondBits) = _distanceCode.GetTables();
+        while (true)
         {
-            // Each symbol produces at least 1 byte, and consumes at most 60 bits (and the reader keeps up to 64 bits in advance)
-            limit = Math.Min(limit, written + ((reader.BufferedBytes - 8) / 8));
+            if (_matchDistance > 0)
+            {
+                var count = Math.Min(_matchLength, limit - end);
+                CopyMatch(output, end, _matchDistance, count);
+                end += count;
+                _matchLength -= count;
+                if (_matchLength is 0)
+                {
+                    _matchDistance = 0;
+                }
+            }
+
+            // The fast loop: an iteration has enough input and output, and leaves the other cases to the code after it
+            while (_matchLength is 0 && limit - end >= FastLiterals && inputEnd - position >= FastInputLength)
+            {
+                Refill(input, ref position, ref bits, ref bitCount);
+                var symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+                if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                {
+                    // The 56 bits contain 3 codes of 15 bits
+                    Consume(symbol, ref bits, ref bitCount);
+                    output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
+                    symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+                    if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                    {
+                        Consume(symbol, ref bits, ref bitCount);
+                        output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
+                        symbol = DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+                        if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                        {
+                            Consume(symbol, ref bits, ref bitCount);
+                            output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
+                            continue;
+                        }
+                    }
+
+                    Refill(input, ref position, ref bits, ref bitCount);
+                }
+
+                if (symbol is 0 || (symbol & (DeflateDecodeTable.EndOfBlockFlag | DeflateDecodeTable.InvalidSymbolFlag)) is not 0)
+                    break;
+
+                Consume(symbol, ref bits, ref bitCount);
+                var length = ReadValue(symbol, ref bits, ref bitCount);
+                if (bitCount < DeflateDecodeTable.MaxCodeLength + 14)
+                {
+                    // Only the longest lengths of Deflate64
+                    Refill(input, ref position, ref bits, ref bitCount);
+                }
+
+                symbol = DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceSecondBits, bits);
+                if (symbol is 0 || (symbol & DeflateDecodeTable.InvalidSymbolFlag) is not 0)
+                {
+                    _matchLength = length;
+                    break;
+                }
+
+                Consume(symbol, ref bits, ref bitCount);
+                var distance = ReadValue(symbol, ref bits, ref bitCount);
+                if (distance > end || length > limit - end)
+                {
+                    _matchLength = length;
+                    SetMatchDistance(distance, end);
+                    break;
+                }
+
+                CopyMatch(output, end, distance, length);
+                end += length;
+            }
+
+            if (_matchDistance > 0 && end < limit)
+                continue;
+
+            var isFull = end == limit;
+            if (!isFull)
+            {
+                // A symbol, or the distance of a match, with the bits that are available
+                while (bitCount <= 56 && position < inputEnd)
+                {
+                    bits &= (1UL << bitCount) - 1;
+                    bits |= (ulong)input[position++] << bitCount;
+                    bitCount += 8;
+                }
+
+                var isDistance = _matchLength > 0;
+                var symbol = isDistance
+                    ? DeflateDecodeTable.Lookup(distanceEntries, distanceMainBits, distanceSecondBits, bits)
+                    : DeflateDecodeTable.Lookup(literalEntries, literalMainBits, literalSecondBits, bits);
+
+                // Without a code, the next bits can complete a longer one
+                var symbolLength = symbol is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(symbol & DeflateDecodeTable.CodeLengthMask) + (int)((symbol >> DeflateDecodeTable.ExtraBitsShift) & DeflateDecodeTable.ExtraBitsMask);
+                if (symbolLength <= bitCount)
+                {
+                    _end = end;
+                    if (symbol is 0)
+                        throw new InvalidDataException("The compressed data contain an invalid Huffman code.");
+
+                    if ((symbol & DeflateDecodeTable.InvalidSymbolFlag) is not 0)
+                        throw new InvalidDataException(isDistance ? "The deflate data contain an invalid distance code." : "The deflate data contain an invalid length code.");
+
+                    Consume(symbol, ref bits, ref bitCount);
+                    if (isDistance)
+                    {
+                        SetMatchDistance(ReadValue(symbol, ref bits, ref bitCount), end);
+                    }
+                    else if ((symbol & DeflateDecodeTable.LiteralFlag) is not 0)
+                    {
+                        output[end++] = (byte)(symbol >> DeflateDecodeTable.ValueShift);
+                    }
+                    else if ((symbol & DeflateDecodeTable.EndOfBlockFlag) is not 0)
+                    {
+                        (Input.Position, _bits, _bitCount) = (position, bits, bitCount);
+                        EndBlock();
+                        return true;
+                    }
+                    else
+                    {
+                        _matchLength = ReadValue(symbol, ref bits, ref bitCount);
+                    }
+
+                    continue;
+                }
+            }
+
+            _end = end;
+            (Input.Position, _bits, _bitCount) = (position, bits, bitCount);
+            if (!isFull && Input.IsEndOfStream)
+                throw Truncated();
+
+            return isFull;
+        }
+    }
+
+    private void SetMatchDistance(int distance, int end)
+    {
+        if (distance > end)
+        {
+            _end = end;
+            throw new InvalidDataException("The deflate data refer to a distance before the start of the data.");
         }
 
-        try
+        _matchDistance = distance;
+    }
+
+    /// <summary>Adds bytes to the bit buffer, which then has 56 to 63 bits.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Refill(byte[] input, ref int position, ref ulong bits, ref int bitCount)
+    {
+        bits |= BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(position)) << bitCount;
+        position += (63 - bitCount) >> 3;
+        bitCount |= 56;
+    }
+
+    /// <summary>Consumes the code of a symbol.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Consume(uint entry, ref ulong bits, ref int bitCount)
+    {
+        var length = (int)(entry & DeflateDecodeTable.CodeLengthMask);
+        bits >>= length;
+        bitCount -= length;
+    }
+
+    /// <summary>Reads the extra bits of a length or of a distance, and returns its value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ReadValue(uint entry, ref ulong bits, ref int bitCount)
+    {
+        var count = (int)((entry >> DeflateDecodeTable.ExtraBitsShift) & DeflateDecodeTable.ExtraBitsMask);
+        var value = (int)(entry >> DeflateDecodeTable.ValueShift) + (int)((uint)bits & ((1u << count) - 1));
+        bits >>= count;
+        bitCount -= count;
+        return value;
+    }
+
+    /// <summary>Copies a match, which can overlap its source. The bytes after its end, up to <see cref="CopyMargin"/>, are overwritten.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyMatch(byte[] output, int end, int distance, int length)
+    {
+        // The source and the bytes that are written are in the array
+        var source = end - distance;
+        if (source < 0 || distance <= 0 || length < 0 || (uint)end + (uint)length + CopyMargin > (uint)output.Length)
+            ThrowInvalidMatch();
+
+        ref var start = ref output[0];
+        var destinationEnd = end + length;
+        unsafe
         {
-            while (true)
+            // The bytes from the source are periodic: each copy of the period doubles it, until a vector does not overlap its source
+            while (distance < Vector128<byte>.Count && end < destinationEnd)
             {
-                if (_matchLength > 0)
-                {
-                    var count = (int)Math.Min(_matchLength, limit - written);
-                    if (count <= 0)
-                        return;
+                Vector128.LoadUnsafe(ref start, (nuint)source).StoreUnsafe(ref start, (nuint)end);
+                end += distance;
+                distance *= 2;
+            }
 
-                    CopyMatch(ring, mask, written, _matchDistance, count);
-                    written += count;
-                    _matchLength -= count;
-                    continue;
-                }
-
-                if (written >= limit)
-                    return;
-
-                var symbol = literalLengthCode.Decode(reader);
-                if (symbol < 256)
-                {
-                    ring[(int)written & mask] = (byte)symbol;
-                    written++;
-                    continue;
-                }
-
-                if (symbol is 256)
-                {
-                    _written = written;
-                    EndBlock();
-                    return;
-                }
-
-                symbol -= 257;
-                if (symbol >= 29)
-                    throw new InvalidDataException("The deflate data contain an invalid length code.");
-
-                int length;
-                if (symbol is 28 && _deflate64)
-                {
-                    length = 3 + (int)reader.Read(16);
-                }
-                else
-                {
-                    length = LengthBase[symbol] + (int)reader.Read(LengthExtraBits[symbol]);
-                }
-
-                var distanceSymbol = distanceCode.Decode(reader);
-                if (distanceSymbol >= _distanceCodeCount)
-                    throw new InvalidDataException("The deflate data contain an invalid distance code.");
-
-                var distance = DistanceBase[distanceSymbol] + (int)reader.Read(DistanceExtraBits[distanceSymbol]);
-                if (distance > written)
-                    throw new InvalidDataException("The deflate data refer to a distance before the start of the data.");
-
-                _matchLength = length;
-                _matchDistance = distance;
+            while (end < destinationEnd)
+            {
+                Vector128.LoadUnsafe(ref start, (nuint)(end - distance)).StoreUnsafe(ref start, (nuint)end);
+                end += Vector128<byte>.Count;
             }
         }
-        finally
-        {
-            _written = written;
-        }
     }
 
-    private static void CopyMatch(byte[] ring, int mask, long written, int distance, int count)
-    {
-        var destination = (int)written & mask;
-        var source = (int)(written - distance) & mask;
-        if (distance >= count && destination + count <= ring.Length && source + count <= ring.Length)
-        {
-            ring.AsSpan(source, count).CopyTo(ring.AsSpan(destination));
-            return;
-        }
-
-        for (var i = 0; i < count; i++)
-        {
-            ring[(destination + i) & mask] = ring[(source + i) & mask];
-        }
-    }
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    private static void ThrowInvalidMatch() => throw new UnreachableException();
 
     private void EndBlock()
     {
         if (_finalBlock)
         {
             _state = State.Completed;
-            _reader.AlignToByte();
+            AlignToByte();
+            ReturnBitsToInput();
         }
         else
         {
@@ -436,14 +607,66 @@ internal sealed class Deflate64DecoderStream : ReadOnlyStreamBase
         }
     }
 
-    protected override void Dispose(bool disposing)
+    private void AlignToByte()
     {
-        if (disposing && !_disposed && !_leaveOpen)
-        {
-            _input.Dispose();
-        }
-
-        _disposed = true;
-        base.Dispose(disposing);
+        _bits >>= _bitCount & 7;
+        _bitCount -= _bitCount & 7;
     }
+
+    /// <summary>Returns the bytes of the bit buffer to the input. The bit buffer contains only whole bytes.</summary>
+    private void ReturnBitsToInput()
+    {
+        Input.Position -= _bitCount >> 3;
+        _bitCount = 0;
+        _bits = 0;
+    }
+
+    /// <summary>Reads <paramref name="count"/> bits (at most 16), or returns <see langword="false"/> when more input is needed.</summary>
+    private bool TryReadBits(int count, out uint value)
+    {
+        AddBytes();
+        value = (uint)(_bits & ((1UL << count) - 1));
+        if (_bitCount < count)
+            return false;
+
+        _bits >>= count;
+        _bitCount -= count;
+        return true;
+    }
+
+    private bool TryReadCode(DeflateDecodeTable code, out uint symbol)
+    {
+        AddBytes();
+        var (entries, mainBits, secondBits) = code.GetTables();
+        var entry = DeflateDecodeTable.Lookup(entries, mainBits, secondBits, _bits);
+        var length = entry is 0 ? DeflateDecodeTable.MaxCodeLength : (int)(entry & DeflateDecodeTable.CodeLengthMask);
+        symbol = entry >> DeflateDecodeTable.ValueShift;
+        if (_bitCount < length)
+            return false;
+
+        if (entry is 0)
+            throw new InvalidDataException("The compressed data contain an invalid Huffman code.");
+
+        _bits >>= length;
+        _bitCount -= length;
+        return true;
+    }
+
+    private void AddBytes()
+    {
+        while (_bitCount < 32 && Input.Position < Input.End)
+        {
+            _bits &= (1UL << _bitCount) - 1;
+            _bits |= (ulong)Input.Buffer[Input.Position++] << _bitCount;
+            _bitCount += 8;
+        }
+    }
+
+    protected override void Release()
+    {
+        ArrayPool<byte>.Shared.Return(_output);
+        _output = [];
+    }
+
+    private static InvalidDataException Truncated() => new("The compressed data are truncated.");
 }

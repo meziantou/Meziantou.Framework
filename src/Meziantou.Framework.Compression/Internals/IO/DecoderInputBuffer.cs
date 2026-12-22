@@ -70,6 +70,15 @@ internal sealed class DecoderInputBuffer : IDisposable
         EndRead(read);
     }
 
+    /// <summary>Drops the buffered bytes, to read other data from the stream.</summary>
+    public void Reset()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Position = 0;
+        End = 0;
+        IsEndOfStream = false;
+    }
+
     private void BeginRead()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

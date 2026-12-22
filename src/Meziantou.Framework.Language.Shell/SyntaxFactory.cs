@@ -268,7 +268,7 @@ public static partial class SyntaxFactory
 
         // PowerShell gives some bare words a meaning of their own: `--` ends the parameters, `--%` passes the rest of the
         // line as is, and a leading `@` splats a variable.
-        if (dialect.Family == ShellDialectFamily.PowerShell && (text is "--" or "--%" || text[0] == '@'))
+        if (dialect.Family == ShellDialectFamily.PowerShell && (IsEndOfParameters(text) || text is "--%" || text[0] == '@'))
             return true;
 
         // PowerShell splits what looks like a parameter at a dot, and at the second colon of two parameters: `-a.b` is the
@@ -335,8 +335,11 @@ public static partial class SyntaxFactory
         return colon >= 0
             && colon + 1 < text.Length
             && Green.PowerShellLexer.IsDash(text[colon + 1])
-            && (text.IndexOf(':', colon + 1) >= 0 || (text.Length == colon + 3 && Green.PowerShellLexer.IsDash(text[colon + 2])));
+            && (text.AsSpan(colon + 1).Contains(':') || IsEndOfParameters(text.AsSpan(colon + 1)));
     }
+
+    /// <summary>Returns whether PowerShell reads <paramref name="text"/> as <c>--</c>, which it also does with typographic dashes.</summary>
+    private static bool IsEndOfParameters(ReadOnlySpan<char> text) => text is [var first, var second] && Green.PowerShellLexer.IsDash(first) && Green.PowerShellLexer.IsDash(second);
 
     private static bool HasLineBreak(string text) => text.AsSpan().IndexOfAny('\r', '\n') >= 0;
 

@@ -169,8 +169,8 @@ public static class EditingFuzzTargets
         if (statementText is [.., '\\' or '^' or '`'] || (dialect.Family == ShellDialectFamily.Cmd && statementText.AsSpan().TrimEnd("\r\n") is [.., '^']))
             return;
 
-        // A line continuation that ends the script is not in the statement, and touches what is written in front of it
-        if (index == statements.Count - 1 && tree.GetRoot().EndOfFileToken.ToFullString() is ['\\' or '^' or '`', ..])
+        // A line continuation or a comment that ends the script can be out of the statement, and touch what is written in front of it
+        if (index == statements.Count - 1 && tree.GetRoot().EndOfFileToken.ToFullString() is ['\\' or '^' or '`' or '#', ..])
             return;
 
         var updated = tree.GetRoot().InsertNodesAfter(statements[index], [Shell.SyntaxFactory.Command(dialect, "zzz")]).ToFullString();

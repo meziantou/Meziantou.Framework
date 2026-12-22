@@ -18,6 +18,9 @@ public static class JsonPathRegexpFuzzTargets
     private const int MaxNesting = 4;
     private const int MaxValueLength = 32;
 
+    // The size up to which a pattern can always be evaluated, once its repetitions are expanded
+    private const int SupportedSize = 1000;
+
     // The byte that stands for a character read from the next bytes, instead of one of the characters below
     private const byte AnyCharacter = 255;
 
@@ -82,8 +85,15 @@ public static class JsonPathRegexpFuzzTargets
 
         var text = string.Concat(characters);
         var document = new JsonArray(new JsonObject { ["value"] = text, ["pattern"] = pattern });
-        FuzzAssert.Equal(expectedMatch ? 1 : 0, MatchPath.Evaluate(document).Count, $"match({FuzzAssert.Format(text)}, {FuzzAssert.Format(pattern)})");
-        FuzzAssert.Equal(expectedSearch ? 1 : 0, SearchPath.Evaluate(document).Count, $"search({FuzzAssert.Format(text)}, {FuzzAssert.Format(pattern)})");
+        try
+        {
+            FuzzAssert.Equal(expectedMatch ? 1 : 0, MatchPath.Evaluate(document).Count, $"match({FuzzAssert.Format(text)}, {FuzzAssert.Format(pattern)})");
+            FuzzAssert.Equal(expectedSearch ? 1 : 0, SearchPath.Evaluate(document).Count, $"search({FuzzAssert.Format(text)}, {FuzzAssert.Format(pattern)})");
+        }
+        catch (JsonPathEvaluationException) when (node.Size > SupportedSize)
+        {
+            return; // Nested repetitions multiply the size
+        }
 
         // The generated patterns are valid
         var literalPath = JsonPathQuery.Parse("$[?match(@.value, " + JsonSerializer.Serialize(pattern) + ")]", ValidationOptions);
@@ -342,6 +352,9 @@ public static class JsonPathRegexpFuzzTargets
     /// <summary>A part of a pattern. A matcher maps the positions where the part may start to the ones where it may end.</summary>
     private abstract class Node
     {
+        /// <summary>Gets the number of parts once the repetitions are expanded.</summary>
+        public abstract long Size { get; }
+
         public abstract void Write(StringBuilder builder);
 
         public abstract bool[] Match(Rune[] value, bool[] starts);
@@ -349,6 +362,8 @@ public static class JsonPathRegexpFuzzTargets
 
     private sealed class SetNode(string text, Func<Rune, bool> predicate) : Node
     {
+        public override long Size => 1;
+
         public override void Write(StringBuilder builder) => builder.Append(text);
 
         public override bool[] Match(Rune[] value, bool[] starts)
@@ -365,6 +380,8 @@ public static class JsonPathRegexpFuzzTargets
 
     private sealed class RepeatNode(Node node, int minimum, int maximum, string quantifier) : Node
     {
+        public override long Size => node.Size * Math.Max(1, maximum is int.MaxValue ? minimum + 1 : maximum);
+
         public override void Write(StringBuilder builder)
         {
             node.Write(builder);
@@ -402,6 +419,8 @@ public static class JsonPathRegexpFuzzTargets
 
     private sealed class AlternationNode(List<List<RepeatNode>> branches, bool isGroup) : Node
     {
+        public override long Size => 1 + branches.Sum(branch => 1 + branch.Sum(piece => piece.Size));
+
         public override void Write(StringBuilder builder)
         {
             if (isGroup)

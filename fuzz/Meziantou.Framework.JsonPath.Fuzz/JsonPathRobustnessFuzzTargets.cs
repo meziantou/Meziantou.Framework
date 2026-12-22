@@ -30,8 +30,11 @@ public static class JsonPathRobustnessFuzzTargets
         "1", "-", "1.5e", "0", "true", "nul", " ", "\n", "/**/", "//", "é",
     ];
 
+    private static readonly JsonPathEvaluationOptions LimitedOptions = new() { MaximumWork = 100_000, MaximumResults = 2 };
+
     /// <summary>
-    /// The matches, and the error that ends them, do not depend on the size of the reads. The ones of a valid document are the
+    /// The matches, and the error that ends them, do not depend on the size of the reads. A limit of the number of matches
+    /// ends the same ones earlier. The ones of a valid document are the
     /// ones of its <see cref="JsonNode"/>.
     /// </summary>
     [FuzzTarget("jsonpath-stream", MaxLength = 2048)]
@@ -48,6 +51,12 @@ public static class JsonPathRobustnessFuzzTargets
         {
             FuzzAssert.Equal(expected, Read(path, json, chunkSize, out _), $"The matches differ when the stream is read {chunkSize} bytes at a time");
         }
+
+        // Each match is on a line, and the error follows the last one
+        var lines = expected.Split('\n');
+        var limited = lines.Length - 1 > LimitedOptions.MaximumResults ? $"{lines[0]}\n{lines[1]}\n{nameof(JsonPathEvaluationException)}" : expected;
+        FuzzAssert.Equal(limited, Read(path, json, json.Length + 1, out _, LimitedOptions), "The limit does not return the first matches");
+        FuzzAssert.Equal(limited, Read(path, json, 1, out _, LimitedOptions), "The limit does not return the first matches when the stream is read one byte at a time");
 
         // The error of a document that is not valid UTF-8 depends on which strings are read
         if (error is JsonPathEvaluationException || !Utf8.IsValid(json) || json.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
@@ -85,14 +94,14 @@ public static class JsonPathRobustnessFuzzTargets
     }
 
     // The matches, then the type of the error, if any
-    private static string Read(JsonPathQuery path, byte[] json, int chunkSize, out Exception? error)
+    private static string Read(JsonPathQuery path, byte[] json, int chunkSize, out Exception? error, JsonPathEvaluationOptions? options = null)
     {
         var builder = new StringBuilder();
         error = null;
         using var stream = new ChunkedStream(json, chunkSize);
         try
         {
-            foreach (var match in path.EvaluateStream(stream, readerOptions: default, Options))
+            foreach (var match in path.EvaluateStream(stream, readerOptions: default, options ?? Options))
             {
                 builder.Append(match.Path).Append('=').Append(match.Value?.ToJsonString() ?? "null").Append('\n');
             }
@@ -180,7 +189,7 @@ public static class JsonPathRobustnessFuzzTargets
         [
             ("$.a", """{"blob":"xxxx\\\"yyyy","a":1}"""), ("$[*]", "[1.5e3,-0,true,null,\"\\u00e9\",{}]"), ("$.a", """{"a":1,"\u0061":2}"""), ("$..a", """{"a":{"a":1},"b":[{"a":2,"b":1,"b":2}]}"""),
             ("$[?@.a == $.b]", """{"b":1,"c":{"a":1}}"""), ("$[-1]", "[1,[2,{\"a\":\"b\"}]]"), ("$[*]", "[1,tru]"), ("$", "[1"), ("$[*]", "[1] 2"), ("$[*]", "[\"a\nb\"]"), ("$['b','a']", """{"a":1,"b":2}"""),
-            ("$[::2]", " [ 1 , 2 , \"\" ] "), ("$", "12"), ("$", ""),
+            ("$[::2]", " [ 1 , 2 , \"\" ] "), ("$[-3:]", "[1,2,3]"), ("$[-2:].*", """[{"a":1},{"b":2,"b":3}]"""), ("$", "12"), ("$", ""),
         ];
 
         foreach (var (query, json) in seeds)

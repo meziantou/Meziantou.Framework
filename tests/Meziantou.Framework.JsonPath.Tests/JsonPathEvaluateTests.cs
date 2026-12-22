@@ -396,6 +396,182 @@ public sealed class JsonPathEvaluateTests
     }
 
     [Theory]
+    [InlineData("$.a.b", """{"a":{"b":1}}""")]
+    [InlineData("$.a.b", "{}")]
+    [InlineData("$[0][0]", "[[1]]")]
+    [InlineData("$[*].a", """[{"a":1},{}]""")]
+    [InlineData("$[*][0]", "[[1],[2]]")]
+    public void Set_ChangesNothingWhenTheIntermediateLimitIsExceeded(string query, string json)
+    {
+        var path = JsonPath.Parse(query);
+        var root = JsonNode.Parse(json);
+        var exception = Assert.Throws<JsonPathEvaluationException>(() => path.Set(root, 0, new JsonPathEvaluationOptions { MaximumIntermediateResults = 0 }));
+        Assert.Equal("The maximum intermediate result count was exceeded.", exception.Message);
+        Assert.Equal(json, root!.ToJsonString());
+        Assert.True(path.Set(root, 0, new JsonPathEvaluationOptions { MaximumIntermediateResults = 2 }) > 0);
+    }
+
+    [Theory]
+    [InlineData("$[3]", "[1]")]
+    [InlineData("$.a", "[1]")]
+    [InlineData("$.a.b", """{"a":1}""")]
+    [InlineData("$.a[0]", "{}")]
+    [InlineData("$[*].a", "[1,2]")]
+    [InlineData("$[?@ == 3]", "[1,2]")]
+    public void Set_NothingToSetDoesNotExceedTheResultLimit(string query, string json)
+    {
+        var root = JsonNode.Parse(json);
+        Assert.Equal(0, JsonPath.Parse(query).Set(root, 0, new JsonPathEvaluationOptions { MaximumResults = 0 }));
+        Assert.Equal(json, root!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("$.a", "{}", 0)]
+    [InlineData("$.a.b", "{}", 0)]
+    [InlineData("$[*].a", """[1,{"a":1},{}]""", 1)]
+    [InlineData("$[1,1].a", """[1,{"a":1},{}]""", 1)]
+    public void Set_CountsTheLocationsAsResults(string query, string json, int maximumResults)
+    {
+        var path = JsonPath.Parse(query);
+        var root = JsonNode.Parse(json);
+        Assert.Throws<JsonPathEvaluationException>(() => path.Set(root, 0, new JsonPathEvaluationOptions { MaximumResults = maximumResults }));
+        Assert.Equal(json, root!.ToJsonString());
+        Assert.True(path.Set(root, 0, new JsonPathEvaluationOptions { MaximumResults = maximumResults + 1 }) > 0);
+    }
+
+    [Theory]
+    [InlineData("$[-2:]", "[1,2]", 1, "1")]
+    [InlineData("$[-3:]", "[1,2,3]", 2, "1,2")]
+    [InlineData("$[0,0]", "[1]", 1, "1")]
+    [InlineData("$[?@ == $[0]]", "[1,1]", 1, "1")]
+    [InlineData("$[-2:].*", """[{"a":1},{"b":2,"b":3}]""", null, "1")]
+    public async Task EvaluateStream_ReturnsTheMatchesOfAParsedValueBeforeTheError(string query, string json, int? maximumResults, string expected)
+    {
+        var path = JsonPath.Parse(query);
+        var options = new JsonPathEvaluationOptions { MaximumResults = maximumResults };
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var values = new List<string>();
+        Assert.Throws<JsonPathEvaluationException>(() =>
+        {
+            foreach (var match in path.EvaluateStream(new MemoryStream(bytes), default, options))
+            {
+                values.Add(match.Value!.ToJsonString());
+            }
+        });
+        Assert.Equal(expected, string.Join(',', values));
+
+        values.Clear();
+        await Assert.ThrowsAsync<JsonPathEvaluationException>(async () =>
+        {
+            await foreach (var match in path.EvaluateStreamAsync(new MemoryStream(bytes), default, options))
+            {
+                values.Add(match.Value!.ToJsonString());
+            }
+        });
+        Assert.Equal(expected, string.Join(',', values));
+    }
+
+    [Theory]
+    [InlineData("$.a", "{\"blob\":\"", "x")]
+    [InlineData("$[-1]", "[1", ",1")]
+    [InlineData("$", "1", " ")]
+    public async Task EvaluateStream_CancellationStopsTheReads(string query, string start, string next)
+    {
+        var path = JsonPath.Parse(query);
+        using (var cts = new CancellationTokenSource())
+        using (var stream = new CancelingStream(start, next, cts))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => path.EvaluateStream(stream, default, new JsonPathEvaluationOptions { CancellationToken = cts.Token }).Count());
+            Assert.Equal(CancelingStream.ReadsBeforeCancellation, stream.ReadCount);
+        }
+
+        using (var cts = new CancellationTokenSource())
+        using (var stream = new CancelingStream(start, next, cts))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var match in path.EvaluateStreamAsync(stream, default, new JsonPathEvaluationOptions { CancellationToken = cts.Token }))
+                {
+                    _ = match;
+                }
+            });
+            Assert.Equal(CancelingStream.ReadsBeforeCancellation, stream.ReadCount);
+        }
+    }
+
+    [Theory]
+    [InlineData("a{2147483648")]
+    [InlineData("a{2147483648}(")]
+    [InlineData("a{99999999999,5}")]
+    [InlineData("a{99999999999,99999999998}")]
+    [InlineData("a{0099999999999,99999999998}")]
+    public void Evaluate_Function_Match_InvalidPatternBeyondALimit(string pattern)
+    {
+        AssertInvalidPattern(pattern);
+    }
+
+    [Fact]
+    public void Evaluate_Function_Match_InvalidPatternWithDeepGroups()
+    {
+        AssertInvalidPattern(new string('(', 100));
+        AssertInvalidPattern(new string('(', 100) + new string(')', 101));
+        AssertInvalidPattern(new string('(', 60_000));
+    }
+
+    private static void AssertInvalidPattern(string pattern)
+    {
+        foreach (var function in new[] { "match", "search" })
+        {
+            var query = $"$[?{function}(@, '{pattern}')]";
+            Assert.Empty(JsonPath.Parse(query).Evaluate(new JsonArray { "a" }));
+            Assert.False(JsonPath.TryParse(query, new JsonPathParseOptions { ValidatePatterns = true }, out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("a{99999999998,99999999999}")]
+    [InlineData("a{2147483648,}")]
+    [InlineData("a{2147483648}")]
+    public void Evaluate_Function_Match_ValidPatternBeyondALimit(string pattern)
+    {
+        Assert.Throws<JsonPathEvaluationException>(() => JsonPath.Parse($"$[?match(@, '{pattern}')]").Evaluate(new JsonArray { "a" }));
+    }
+
+    [Theory]
+    [InlineData("a{002}", "aa")]
+    [InlineData("a{0,002}", "aa")]
+    [InlineData("a{000}", "")]
+    [InlineData("((a|b)+|c){2}d", "abcd")]
+    public void Evaluate_Function_Match_QuantifiersAndGroups(string pattern, string value)
+    {
+        Assert.Single(JsonPath.Parse($"$[?match(@, '{pattern}')]").Evaluate(new JsonArray { value }));
+    }
+
+    /// <summary>Data that never ends, one small part per read. A read cancels the evaluation.</summary>
+    private sealed class CancelingStream(string start, string next, CancellationTokenSource cancellation) : MemoryStream
+    {
+        public const int ReadsBeforeCancellation = 5;
+
+        public int ReadCount { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            ReadCount++;
+            if (ReadCount == ReadsBeforeCancellation)
+            {
+                cancellation.Cancel();
+            }
+
+            // A bound, so that the test fails instead of never ending
+            return ReadCount > 1000 ? 0 : Encoding.UTF8.GetBytes(ReadCount is 1 ? start : next, buffer);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(Read(buffer.Span));
+    }
+
+    [Theory]
     [InlineData("$[::2]")]
     [InlineData("$[1::2]")]
     [InlineData("$[:50]")]

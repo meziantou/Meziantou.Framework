@@ -61,6 +61,8 @@ internal sealed class EvaluationNavigator<TValue> : JsonPathNavigator<TValue>
             CheckLimits(work);
     }
 
+    public void ThrowIfCancellationRequested() => _cancellationToken.ThrowIfCancellationRequested();
+
     private void CheckLimits(long work)
     {
         _cancellationToken.ThrowIfCancellationRequested();

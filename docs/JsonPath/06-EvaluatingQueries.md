@@ -150,7 +150,7 @@ The default options leave evaluation unlimited, and so do the overloads without 
 
 | Option | Behavior |
 | --- | --- |
-| [CancellationToken](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.CancellationToken) | Checked during traversal, nested queries, comparisons and function evaluation; cancellation throws `OperationCanceledException`. |
+| [CancellationToken](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.CancellationToken) | Checked during traversal, nested queries, comparisons and function evaluation, and before each read of a stream; cancellation throws `OperationCanceledException`. |
 | [MaximumWork](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumWork) | Limits evaluator checkpoints and navigator operations, including nested filter work. String scans, comparisons of long numbers and bulk array copies charge for their input length. Compiling a regular expression charges for the length of the pattern, the first time the query meets it. |
 | [MaximumResults](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumResults) | Limits final matches, including duplicates. |
 | [MaximumIntermediateResults](cref:Meziantou.Framework.Json.JsonPathEvaluationOptions.MaximumIntermediateResults) | Limits nodes produced by each intermediate or filter-query segment, including count-only queries. |

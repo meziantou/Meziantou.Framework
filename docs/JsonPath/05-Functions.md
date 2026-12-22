@@ -92,7 +92,7 @@ Assert.Equal(@"The pattern of function 'match' at position 17 cannot be used. Th
 
 ### Limits of the patterns
 
-Some valid patterns are too large to be evaluated: more than 65,536 characters, groups nested more than 64 levels deep, or many repetitions, such as `a{1000000}`. Up to about 1,000 repetitions of one character, a class or a category always work. A pattern that is too large throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) during the evaluation, because the result of the function is not known. So does a match that takes more than one second.
+Some valid patterns are too large to be evaluated: more than 65,536 characters, groups nested more than 64 levels deep, or many repetitions, such as `a{1000000}`. Up to about 1,000 repetitions of one character, a class or a category always work. A pattern that is too large throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) during the evaluation, because the result of the function is not known. So does a match that takes more than one second. The syntax of a pattern of more than 65,536 characters is not checked, so it throws even when it is not valid.
 
 ## Use the value of a query
 

@@ -42,7 +42,13 @@ internal static class JsonPathEvaluator
         return Evaluate(expression, root, JsonPathEvaluationMode.Lax);
     }
 
-    public static JsonPathResult Evaluate(JsonPathExpression expression, JsonNode? root, JsonPathEvaluationMode mode, JsonPathEvaluationOptions? options = null)
+    /// <summary>Evaluates a query.</summary>
+    /// <param name="expression">The query.</param>
+    /// <param name="root">The root value.</param>
+    /// <param name="mode">The evaluation mode.</param>
+    /// <param name="options">The limits of the evaluation.</param>
+    /// <param name="isPrefix">Whether the query is the start of another one, so that its matches are intermediate results.</param>
+    public static JsonPathResult Evaluate(JsonPathExpression expression, JsonNode? root, JsonPathEvaluationMode mode, JsonPathEvaluationOptions? options = null, bool isPrefix = false)
     {
         if (mode is JsonPathEvaluationMode.Lax && options is null && expression.SingularQuery is { } singular)
         {
@@ -54,7 +60,7 @@ internal static class JsonPathEvaluator
         // The matches are built from the nodes directly rather than from a JsonPathResult<JsonNode>, which would be a
         // second list of the same size
         var evaluation = new EvaluationNavigator<JsonNode>(JsonNodeNavigator.Instance, options);
-        var nodes = EvaluateNodes(expression, root, evaluation, mode);
+        var nodes = EvaluateNodes(expression, root, evaluation, mode, isPrefix);
         var matches = new List<JsonPathMatch>(nodes.Count);
         foreach (var (node, path) in nodes)
         {
@@ -91,14 +97,14 @@ internal static class JsonPathEvaluator
         return new JsonPathResult<TValue>(matches);
     }
 
-    private static NodeSink<TValue> EvaluateNodes<TValue>(JsonPathExpression expression, TValue? root, EvaluationNavigator<TValue> evaluation, JsonPathEvaluationMode mode)
+    private static NodeSink<TValue> EvaluateNodes<TValue>(JsonPathExpression expression, TValue? root, EvaluationNavigator<TValue> evaluation, JsonPathEvaluationMode mode, bool isPrefix = false)
     {
         var context = new SegmentContext<TValue>(root, evaluation, mode, trackPaths: true, limit: int.MaxValue);
         NodeSink<TValue> currentNodes = [(root, null)];
 
         for (var i = 0; i < expression.Segments.Length; i++)
         {
-            var result = new NodeSink<TValue>(evaluation, final: i == expression.Segments.Length - 1);
+            var result = new NodeSink<TValue>(evaluation, final: !isPrefix && i == expression.Segments.Length - 1);
             ApplySegment(expression.Segments[i], currentNodes, in context, result);
             currentNodes = result;
         }

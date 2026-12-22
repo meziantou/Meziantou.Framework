@@ -33,9 +33,16 @@ internal static class JsonNodeModifier
         {
             var parents = new List<JsonObject>();
             var seen = new HashSet<JsonNode>(ReferenceEqualityComparer.Instance);
-            foreach (var match in Evaluate(segments[..^1], root, options))
+            var matchCount = 0;
+            foreach (var match in Evaluate(segments[..^1], root, options, isPrefix: true))
             {
-                if (AsContainer(locations.Find(match.PathNode)) is JsonObject obj && seen.Add(obj))
+                if (AsContainer(locations.Find(match.PathNode)) is not JsonObject obj)
+                    continue;
+
+                // Counts the duplicates, as the evaluation of a query does
+                EnsureWithinLimit(options?.MaximumResults, matchCount, "The maximum result count was exceeded.");
+                matchCount++;
+                if (seen.Add(obj))
                 {
                     EnsureNoCaseConflict(obj, nameSelector.Name);
                     parents.Add(obj);
@@ -198,9 +205,16 @@ internal static class JsonNodeModifier
         return moves;
     }
 
-    private static JsonPathResult Evaluate(Segment[] segments, JsonNode? root, JsonPathEvaluationOptions? options)
+    private static JsonPathResult Evaluate(Segment[] segments, JsonNode? root, JsonPathEvaluationOptions? options, bool isPrefix = false)
     {
-        return JsonPathEvaluator.Evaluate(new JsonPathExpression(segments), root, JsonPathEvaluationMode.Lax, options);
+        return JsonPathEvaluator.Evaluate(new JsonPathExpression(segments), root, JsonPathEvaluationMode.Lax, options, isPrefix);
+    }
+
+    /// <summary>Checks that one more value can be selected.</summary>
+    private static void EnsureWithinLimit(int? maximum, int count, string message)
+    {
+        if (count >= maximum)
+            throw new JsonPathEvaluationException(message);
     }
 
     /// <summary>Finds the container and the step of every match, each one once.</summary>
@@ -241,9 +255,6 @@ internal static class JsonNodeModifier
     private static int SetSingularPath(Segment[] segments, JsonNode? root, ValueCopies copies, JsonPathEvaluationOptions? options)
     {
         var evaluation = new EvaluationNavigator<JsonNode>(JsonNodeNavigator.Instance, options);
-        if (evaluation.MaximumResults is 0)
-            throw new JsonPathEvaluationException("The maximum result count was exceeded.");
-
         // Nothing changes before every segment is counted
         evaluation.Check(segments.Length);
         var current = root;
@@ -258,6 +269,7 @@ internal static class JsonNodeModifier
 
                     if (isLast)
                     {
+                        EnsureResultLimit();
                         EnsureNoCaseConflict(obj, name);
                         obj[name] = copies.Next();
                         return 1;
@@ -265,6 +277,7 @@ internal static class JsonNodeModifier
 
                     if (JsonNodeNavigator.TryGetMember(obj, name, out var member))
                     {
+                        EnsureIntermediateLimit();
                         current = member;
                         break;
                     }
@@ -277,6 +290,9 @@ internal static class JsonNodeModifier
                             return 0;
                     }
 
+                    // The objects to create are intermediate results too
+                    EnsureIntermediateLimit();
+                    EnsureResultLimit();
                     EnsureNoCaseConflict(obj, name);
                     foreach (var segment in rest)
                     {
@@ -303,16 +319,22 @@ internal static class JsonNodeModifier
 
                     if (isLast)
                     {
+                        EnsureResultLimit();
                         array[(int)index] = copies.Next();
                         return 1;
                     }
 
+                    EnsureIntermediateLimit();
                     current = array[(int)index];
                     break;
             }
         }
 
         throw new UnreachableException();
+
+        // Each segment selects at most one value
+        void EnsureResultLimit() => EnsureWithinLimit(evaluation.MaximumResults, 0, "The maximum result count was exceeded.");
+        void EnsureIntermediateLimit() => EnsureWithinLimit(evaluation.MaximumIntermediateResults, 0, "The maximum intermediate result count was exceeded.");
     }
 
     /// <summary>

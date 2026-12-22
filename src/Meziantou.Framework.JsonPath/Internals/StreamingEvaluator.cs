@@ -26,7 +26,6 @@ namespace Meziantou.Framework.Json.Internals;
 /// </remarks>
 internal sealed class StreamingEvaluator
 {
-
     private readonly Segment[] _segments;
     private readonly byte[]?[][] _utf8Names;
     private readonly bool[] _hasFilter;
@@ -85,6 +84,8 @@ internal sealed class StreamingEvaluator
 
     /// <summary>Gets or sets whether all the data of the next value to parse is known to be available.</summary>
     public bool IsNextValueComplete { get; set; }
+
+    public void ThrowIfCancellationRequested() => _navigator.ThrowIfCancellationRequested();
 
     /// <summary>Reads tokens until the root value ends, a match is found, or the reader runs out of data.</summary>
     /// <returns>
@@ -349,12 +350,12 @@ internal sealed class StreamingEvaluator
             if (matchCount > Array.MaxLength - Matches.Count)
                 throw new JsonPathEvaluationException("The query selects too many values.");
 
-            _matchCount += matchCount;
-            if (_navigator.MaximumResults is { } maximum && _matchCount > maximum)
-                throw new JsonPathEvaluationException("The maximum result count was exceeded.");
-
             for (var i = 0; i < matchCount; i++)
             {
+                if (_navigator.MaximumResults is { } maximum && _matchCount >= maximum)
+                    throw new JsonPathEvaluationException("The maximum result count was exceeded.");
+
+                _matchCount++;
                 _navigator.Check();
                 Matches.Add(new JsonPathMatch(node, path));
             }

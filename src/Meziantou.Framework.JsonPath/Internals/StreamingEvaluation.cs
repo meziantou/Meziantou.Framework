@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 namespace Meziantou.Framework.Json.Internals;
@@ -27,6 +28,7 @@ internal sealed class StreamingEvaluation : IDisposable
     private int _probeDepth;
     private JsonReaderState _probeState;
     private JsonReaderState _state;
+    private ExceptionDispatchInfo? _error;
 
     private StreamingEvaluation(JsonPathExpression expression, JsonReaderOptions options, JsonPathEvaluationOptions? evaluationOptions)
     {
@@ -113,6 +115,7 @@ internal sealed class StreamingEvaluation : IDisposable
     /// <returns><see langword="true"/> when more data must be read; <see langword="false"/> when matches were found and the evaluation can go on.</returns>
     private bool Process()
     {
+        _error?.Throw();
         if (_isFirstBlock)
         {
             // Skip the byte order mark, as JsonDocument.Parse does. Wait for 3 bytes before deciding, unless the stream ends.
@@ -132,7 +135,18 @@ internal sealed class StreamingEvaluation : IDisposable
         var needsWholeValue = false;
         if (!_evaluator.IsCompleted)
         {
-            var status = _evaluator.Process(ref reader);
+            StreamingStatus status;
+            try
+            {
+                status = _evaluator.Process(ref reader);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && _evaluator.Matches.Count > 0)
+            {
+                // A parsed value can hold several matches. The ones found before the error are returned first.
+                _error = ExceptionDispatchInfo.Capture(ex);
+                return false;
+            }
+
             if (status is StreamingStatus.MatchesFound)
             {
                 needsData = false;
@@ -234,6 +248,9 @@ internal sealed class StreamingEvaluation : IDisposable
     // Makes room for more data: moves the unprocessed bytes to the start, and grows the buffer when they fill it
     private void PrepareRead()
     {
+        // The evaluator does not run while a value is incomplete
+        _evaluator.ThrowIfCancellationRequested();
+
         var length = _end - _start;
         if (_start is 0 && _end == _buffer.Length)
         {

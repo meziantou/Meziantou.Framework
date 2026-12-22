@@ -32,9 +32,9 @@ internal static class IRegexpTranslator
     private const int LastBmp = 0xFFFF;
 
     /// <summary>
-    /// Maximum group nesting. The translator recurses once per <c>(</c>, so an unbounded depth would overflow the
-    /// stack, which cannot be caught and terminates the process. The value matches the nesting depth the JSONPath
-    /// parser itself allows.
+    /// Maximum group nesting. .NET recurses into the groups of a pattern, so an unbounded depth could overflow the stack,
+    /// which cannot be caught and terminates the process. The value matches the nesting depth the JSONPath parser itself
+    /// allows.
     /// </summary>
     private const int MaxGroupNestingDepth = 64;
 
@@ -315,12 +315,13 @@ internal static class IRegexpTranslator
         public int High { get; }
     }
 
-    /// <summary>A recursive-descent parser over the RFC 9485 §3 grammar that emits the .NET pattern as it goes, but for the sets of characters.</summary>
+    /// <summary>A parser over the RFC 9485 §3 grammar that emits the .NET pattern as it goes, but for the sets of characters.</summary>
     private sealed class Parser
     {
         private readonly string _pattern;
         private readonly Dictionary<string, int> _setIndexes = new(StringComparer.Ordinal);
         private int _position;
+        private string? _limitError;
 
         public Parser(string pattern)
         {
@@ -336,60 +337,73 @@ internal static class IRegexpTranslator
         /// <summary>Gets where each set goes in <see cref="Text"/>, in order, and its index in <see cref="Sets"/>.</summary>
         public List<(int TextPosition, int Set)> SetPositions { get; } = [];
 
+        /// <exception cref="FormatException">The pattern is not a valid I-Regexp.</exception>
+        /// <exception cref="NotSupportedException">The pattern is valid, but exceeds a limit.</exception>
         public void ParsePattern()
         {
-            ParseAlternation(depth: 0);
-            if (_position < _pattern.Length)
-            {
-                throw Invalid($"'{_pattern[_position]}' is not allowed here");
-            }
+            ParseAlternation();
+
+            // Reported last, as an invalid pattern is not too large: it matches nothing
+            if (_limitError is not null)
+                throw new NotSupportedException(_limitError);
         }
 
         // i-regexp = branch *( "|" branch )
-        private void ParseAlternation(int depth)
-        {
-            ParseBranch(depth);
-            while (Peek() is '|')
-            {
-                _position++;
-                Text.Append('|');
-                ParseBranch(depth);
-            }
-        }
-
         // branch = *piece
-        private void ParseBranch(int depth)
+        // piece = atom [ quantifier ]
+        // The groups are counted instead of being parsed recursively, so that their nesting does not use the stack
+        private void ParseAlternation()
         {
-            while (Peek() is not (null or '|' or ')'))
+            var depth = 0;
+            while (Peek() is { } ch)
             {
-                ParseAtom(depth);
-                ParseQuantifier();
+                switch (ch)
+                {
+                    case '|':
+                        _position++;
+                        Text.Append('|');
+                        break;
+
+                    case '(':
+                        _position++;
+                        depth++;
+                        if (depth > MaxGroupNestingDepth)
+                        {
+                            _limitError ??= $"The groups of the I-Regexp are nested more than {MaxGroupNestingDepth} levels deep.";
+                        }
+
+                        // Not a non-capturing group: .NET simplifies the quantifiers of nested groups wrongly when they hold an
+                        // empty branch, such as in "(?:a+|){2}", which does not match an empty string. A capturing group
+                        // prevents the simplification, and costs nothing as the captures are not read.
+                        Text.Append('(');
+                        break;
+
+                    case ')' when depth > 0:
+                        _position++;
+                        depth--;
+                        Text.Append(')');
+                        ParseQuantifier();
+                        break;
+
+                    default:
+                        ParseAtom();
+                        ParseQuantifier();
+                        break;
+                }
+            }
+
+            if (depth > 0)
+            {
+                throw Invalid("')' is missing");
             }
         }
 
-        // atom = NormalChar / charClass / ( "(" i-regexp ")" )
-        private void ParseAtom(int depth)
+        // atom = NormalChar / charClass / ( "(" i-regexp ")" ), without the groups
+        private void ParseAtom()
         {
             var ch = _pattern[_position];
             switch (ch)
             {
-                case '(':
-                    if (depth >= MaxGroupNestingDepth)
-                    {
-                        throw new NotSupportedException($"The groups of the I-Regexp are nested more than {MaxGroupNestingDepth} levels deep.");
-                    }
-
-                    _position++;
-
-                    // Not a non-capturing group: .NET simplifies the quantifiers of nested groups wrongly when they hold an
-                    // empty branch, such as in "(?:a+|){2}", which does not match an empty string. A capturing group
-                    // prevents the simplification, and costs nothing as the captures are not read.
-                    Text.Append('(');
-                    ParseAlternation(depth + 1);
-                    Expect(')');
-                    Text.Append(')');
-                    break;
-
                 case '.':
                     _position++;
                     EmitSet(".", DotSet);
@@ -403,9 +417,9 @@ internal static class IRegexpTranslator
                     ParseCharClassExpression();
                     break;
 
-                // The characters NormalChar leaves out. "(" and "[" are handled above and the rest can only
+                // The characters NormalChar leaves out, but the ones handled above and in ParseAlternation. They can only
                 // appear escaped, or - for a quantifier - after an atom.
-                case ')' or '*' or '+' or '?' or ']' or '{' or '|' or '}':
+                case ')' or '*' or '+' or '?' or ']' or '{' or '}':
                     throw Invalid($"'{ch}' is not allowed here");
 
                 default:
@@ -587,35 +601,42 @@ internal static class IRegexpTranslator
         {
             _position++;
             var min = ReadQuantExact();
-            int? max = min;
+            var max = min;
+            var hasMax = true;
             if (Peek() is ',')
             {
                 _position++;
-                max = Peek() is '}' ? null : ReadQuantExact();
+                hasMax = Peek() is not '}';
+                if (hasMax)
+                {
+                    max = ReadQuantExact();
+                }
             }
 
             Expect('}');
 
-            if (max < min)
+            // The numbers can be too large for an integer
+            if (hasMax && (max.Length < min.Length || (max.Length == min.Length && max.SequenceCompareTo(min) < 0)))
             {
                 throw Invalid($"the quantifier {{{min},{max}}} has a maximum below its minimum");
             }
 
             Text.Append('{').Append(min);
-            if (max is null)
+            if (!hasMax)
             {
                 Text.Append(',');
             }
-            else if (max.GetValueOrDefault() != min)
+            else if (!max.SequenceEqual(min))
             {
-                Text.Append(',').Append(max.GetValueOrDefault());
+                Text.Append(',').Append(max);
             }
 
             Text.Append('}');
         }
 
         // QuantExact = 1*%x30-39
-        private int ReadQuantExact()
+        /// <summary>Reads the digits of a number, without its leading zeros.</summary>
+        private ReadOnlySpan<char> ReadQuantExact()
         {
             var start = _position;
             while (Peek() is >= '0' and <= '9')
@@ -628,12 +649,16 @@ internal static class IRegexpTranslator
                 throw Invalid("the quantifier needs a number");
             }
 
-            if (!int.TryParse(_pattern.AsSpan(start, _position - start), NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+            var digits = _pattern.AsSpan(start, _position - start).TrimStart('0');
+            if (digits.IsEmpty)
+                return "0";
+
+            if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out _))
             {
-                throw new NotSupportedException("A quantifier of the I-Regexp is out of range.");
+                _limitError ??= "A quantifier of the I-Regexp is out of range.";
             }
 
-            return value;
+            return digits;
         }
 
         /// <summary>Reads one scalar value, which the pattern holds as either one char or one surrogate pair.</summary>

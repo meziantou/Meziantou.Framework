@@ -25,6 +25,7 @@ internal sealed class Lexer(SourceText source)
 
     private readonly string _text = source.Text;
     private readonly bool _isAscii = Ascii.IsValid(source.Text);
+    private readonly TextCache _texts = new(source.Text.Length);
 
     // Reused by every token: the trivia is copied into a node before the next run is read.
     private readonly List<GreenNode?> _trivia = [];
@@ -119,7 +120,7 @@ internal sealed class Lexer(SourceText source)
                 {
                     var start = _position;
                     _position++;
-                    var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position);
+                    var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position, _texts);
                     return Value(SyntaxKind.HashToken, start, name);
                 }
 
@@ -168,7 +169,7 @@ internal sealed class Lexer(SourceText source)
                 {
                     var start = _position;
                     _position++;
-                    var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position);
+                    var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position, _texts);
                     return Value(SyntaxKind.AtKeywordToken, start, name);
                 }
 
@@ -217,7 +218,7 @@ internal sealed class Lexer(SourceText source)
         if (text.SequenceEqual(value))
             return Create(kind, value);
 
-        return CreateWithValue(kind, text.ToString(), value, value);
+        return CreateWithValue(kind, _texts.GetString(text), value, value);
     }
 
     /// <summary>Reports the first character of the token from <paramref name="start"/> that the specification does not allow in an identifier.</summary>
@@ -245,7 +246,7 @@ internal sealed class Lexer(SourceText source)
     private GreenToken ScanIdentLike()
     {
         var start = _position;
-        var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position);
+        var name = CssIdentifier.ConsumeIdentSequence(_text, ref _position, _texts);
         if (Peek(0) != '(')
             return Value(SyntaxKind.IdentToken, start, name);
 
@@ -270,7 +271,7 @@ internal sealed class Lexer(SourceText source)
         }
 
         CheckIdentifierCharacters(start);
-        return CreateWithValue(SyntaxKind.FunctionToken, _text[start.._position], name, name);
+        return CreateWithValue(SyntaxKind.FunctionToken, GetText(start), name, name);
     }
 
     private GreenToken ScanUrl(int start)
@@ -479,7 +480,7 @@ internal sealed class Lexer(SourceText source)
         SyntaxKind kind;
         if (CssIdentifier.WouldStartIdentSequence(_text, _position))
         {
-            CssIdentifier.ConsumeIdentSequence(_text, ref _position);
+            CssIdentifier.ConsumeIdentSequence(_text, ref _position, _texts);
             CheckIdentifierCharacters(start);
             kind = SyntaxKind.DimensionToken;
         }
@@ -493,7 +494,7 @@ internal sealed class Lexer(SourceText source)
             kind = SyntaxKind.NumberToken;
         }
 
-        var text = _text[start.._position];
+        var text = GetText(start);
         return CreateWithValue(kind, text, number, text);
     }
 
@@ -534,10 +535,13 @@ internal sealed class Lexer(SourceText source)
         return Create(SyntaxKind.UnicodeRangeToken, _text[start.._position]);
     }
 
+    /// <summary>Gets the text from <paramref name="start"/> to the current position, which is most often one that was read before.</summary>
+    private string GetText(int start) => _texts.GetString(_text.AsSpan(start, _position - start));
+
     // The helpers below read the trailing trivia of the token they create, which moves the position: the text of the
     // token must be read before. The arguments of a call are evaluated before its body runs, so passing it is enough.
 
-    /// <summary>Creates a token whose text is fixed by its kind, with its trivia. A token with no trivia is shared.</summary>
+    /// <summary>Creates a token whose text is fixed by its kind, with its trivia. A token with no trivia, or only the usual one, is shared.</summary>
     private GreenToken Create(SyntaxKind kind) => SyntaxFactory.Token(_leading, kind, LexTrivia(isTrailing: true));
 
     /// <summary>Creates a token whose text is not fixed by its kind, with its trivia.</summary>

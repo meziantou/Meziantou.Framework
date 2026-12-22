@@ -67,8 +67,11 @@ internal static class CssIdentifier
     }
 
     /// <summary>Reads an ident sequence starting at <paramref name="index"/>, resolving its escapes.</summary>
+    /// <param name="text">The text to read.</param>
+    /// <param name="index">Where the sequence starts.</param>
+    /// <param name="cache">Where to look for the value before allocating it, if anywhere.</param>
     /// <returns>The value, and in <paramref name="index"/> the position after it.</returns>
-    public static string ConsumeIdentSequence(string text, ref int index)
+    public static string ConsumeIdentSequence(string text, ref int index, TextCache? cache = null)
     {
         // Most identifiers hold no escape, and are their own value.
         var start = index;
@@ -78,7 +81,7 @@ internal static class CssIdentifier
         }
 
         if (!IsValidEscape(text, index))
-            return Normalize(text[start..index]);
+            return Normalize(cache is null ? text[start..index] : cache.GetString(text.AsSpan(start, index - start)));
 
         var builder = new StringBuilder();
         AppendNormalized(builder, text.AsSpan(start, index - start));

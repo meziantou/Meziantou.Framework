@@ -8,12 +8,12 @@ namespace Meziantou.Framework.Language.Css.Syntax.InternalSyntax;
 /// <summary>Builds the immutable CSS tokens and trivia, reusing the ones whose text never varies.</summary>
 /// <remarks>
 /// A green node is position-independent, so a token like <c>{</c> with no trivia is the same node wherever it appears
-/// and can be shared by every tree in the process. Interning the punctuation and the handful of whitespace runs that
+/// and can be shared by every tree in the process. Interning the punctuation, with the space or the line break that often follows it, and the handful of whitespace runs that
 /// make up almost all indentation is what keeps parsing from allocating a node per character of layout.
 /// </remarks>
 internal static class SyntaxFactory
 {
-    private static readonly FrozenDictionary<SyntaxKind, GreenToken> FixedTokens = BuildFixedTokens();
+    private static readonly FrozenDictionary<SyntaxKind, GreenToken> FixedTokens = BuildFixedTokens(trailing: null);
 
     private static readonly FrozenDictionary<string, GreenTrivia> CommonWhitespace = new[]
     {
@@ -23,12 +23,30 @@ internal static class SyntaxFactory
     private static readonly GreenTrivia LineFeedTrivia = new((int)SyntaxKind.EndOfLineTrivia, "\n");
     private static readonly GreenTrivia CarriageReturnLineFeedTrivia = new((int)SyntaxKind.EndOfLineTrivia, "\r\n");
 
+    // The trivia that most often follows a punctuation token. The items are the shared instances, so they are compared by reference.
+    private static readonly GreenNode[] CommonTrailingTrivia = [CommonWhitespace[" "], LineFeedTrivia, CarriageReturnLineFeedTrivia];
+
+    private static readonly FrozenDictionary<SyntaxKind, GreenToken>[] FixedTokensWithTrailingTrivia = Array.ConvertAll(CommonTrailingTrivia, BuildFixedTokens);
+
     /// <summary>Returns the shared token for a kind whose text never varies.</summary>
     public static GreenToken Token(SyntaxKind kind)
         => FixedTokens.TryGetValue(kind, out var token) ? token : new GreenToken((int)kind, SyntaxFacts.GetText(kind), leadingTrivia: null, trailingTrivia: null, isMissing: false);
 
+    /// <summary>Creates a token whose text is fixed by its kind, or returns the shared one when its trivia is as usual: none, or a space or a line break after it.</summary>
     public static GreenToken Token(GreenNode? leading, SyntaxKind kind, GreenNode? trailing)
-        => leading is null && trailing is null ? Token(kind) : new GreenToken((int)kind, SyntaxFacts.GetText(kind), leading, trailing, isMissing: false);
+    {
+        if (leading is null)
+        {
+            if (trailing is null)
+                return Token(kind);
+
+            var index = Array.IndexOf(CommonTrailingTrivia, trailing);
+            if (index >= 0 && FixedTokensWithTrailingTrivia[index].TryGetValue(kind, out var token))
+                return token;
+        }
+
+        return new GreenToken((int)kind, SyntaxFacts.GetText(kind), leading, trailing, isMissing: false);
+    }
 
     /// <summary>Creates a token whose text is not fixed by its kind, such as an identifier.</summary>
     public static GreenToken Token(GreenNode? leading, SyntaxKind kind, string text, GreenNode? trailing)
@@ -79,7 +97,7 @@ internal static class SyntaxFactory
     /// <summary>Returns a copy of <paramref name="token"/> marked as text a browser drops, leaving the original, which may be shared, untouched.</summary>
     public static GreenToken AsSkippedText(GreenToken token) => token.ContainsSkippedText ? token : token.WithTrivia(token.LeadingTrivia, token.TrailingTrivia).AsSkippedText();
 
-    private static FrozenDictionary<SyntaxKind, GreenToken> BuildFixedTokens()
+    private static FrozenDictionary<SyntaxKind, GreenToken> BuildFixedTokens(GreenNode? trailing)
     {
         var tokens = new Dictionary<SyntaxKind, GreenToken>();
         foreach (var kind in Enum.GetValues<SyntaxKind>())
@@ -87,11 +105,11 @@ internal static class SyntaxFactory
             var text = SyntaxFacts.GetText(kind);
             if (text.Length > 0)
             {
-                tokens[kind] = new GreenToken((int)kind, text, leadingTrivia: null, trailingTrivia: null, isMissing: false);
+                tokens[kind] = new GreenToken((int)kind, text, leadingTrivia: null, trailing, isMissing: false);
             }
         }
 
-        tokens[SyntaxKind.EndOfFileToken] = new GreenToken((int)SyntaxKind.EndOfFileToken, "", leadingTrivia: null, trailingTrivia: null, isMissing: false);
+        tokens[SyntaxKind.EndOfFileToken] = new GreenToken((int)SyntaxKind.EndOfFileToken, "", leadingTrivia: null, trailing, isMissing: false);
 
         return tokens.ToFrozenDictionary();
     }

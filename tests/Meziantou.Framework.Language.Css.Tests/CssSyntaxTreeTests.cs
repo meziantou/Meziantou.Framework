@@ -1074,6 +1074,26 @@ public sealed class CssSyntaxTreeTests
         => Assert.Equal(expected, DumpPrelude(text));
 
     [Fact]
+    public void ParseText_RepeatedTexts_AreShared()
+    {
+        // The cache of the lexer grows with the text: this one is long enough for each text to have its place
+        var root = CssSyntaxTree.ParseText(string.Concat(Enumerable.Repeat(".card {\n  margin: 10px calc(1px);\n  color: #abc;\n}\n", 500))).GetRoot();
+        var first = root.Statements[0].DescendantTokens().ToArray();
+        var last = root.Statements[^1].DescendantTokens().ToArray();
+
+        Assert.Equal(first.Length, last.Length);
+        for (var i = 0; i < first.Length; i++)
+        {
+            Assert.Equal(first[i].Text, last[i].Text);
+            Assert.Same(first[i].Text, last[i].Text);
+            if (first[i].Kind() is SyntaxKind.OpenBraceToken or SyntaxKind.ColonToken or SyntaxKind.SemicolonToken)
+            {
+                Assert.True(first[i].IsIncrementallyIdenticalTo(last[i]));
+            }
+        }
+    }
+
+    [Fact]
     public void ParseOptions_Validate()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new CssParseOptions { MaxDepth = 0 });

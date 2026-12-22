@@ -111,6 +111,75 @@ public sealed class UnixCompressStreamTests
         Assert.Equal(GetSampleText(), output.ToArray());
     }
 
+    [Theory]
+    [InlineData("sample-b9.Z", 1)]
+    [InlineData("clear-b9.Z", 7)]
+    [InlineData("words-b16.Z", 1)]
+    [InlineData("words-b16.Z", 5000)]
+    public async Task Decompress_AsyncOnlyStream(string fileName, int maxReadLength)
+    {
+        var data = File.ReadAllBytes(GetTestDataPath(fileName));
+        await using var stream = new UnixCompressStream(BZip2StreamTests.CreateAsyncOnlyReadStream(data, maxReadLength));
+        Assert.Equal(Decompress(data), await BZip2StreamTests.ReadAllAsync(stream));
+    }
+
+    [Fact]
+    public async Task Decompress_OpenConnection_ReturnsCompleteData()
+    {
+        await BZip2StreamTests.AssertReadFromOpenConnectionAsync(File.ReadAllBytes(GetTestDataPath("words-b16.Z")), CreateWordsText(), stream => new UnixCompressStream(stream));
+    }
+
+    [Fact]
+    public async Task ReadAsync_CanBeCanceledThenContinued()
+    {
+        await BZip2StreamTests.AssertReadCanBeCanceledAsync(File.ReadAllBytes(GetTestDataPath("words-b16.Z")), CreateWordsText(), stream => new UnixCompressStream(stream));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposeAsync_LeaveOpen(bool leaveOpen)
+    {
+        var input = new MemoryStream(File.ReadAllBytes(GetTestDataPath("sample-b12.Z")));
+        var stream = new UnixCompressStream(input, leaveOpen);
+        await stream.DisposeAsync();
+        await stream.DisposeAsync();
+        Assert.Equal(leaveOpen, input.CanRead);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
+    }
+
+    [Fact]
+    public void Decompress_ReturnsTheDataBeforeAnError()
+    {
+        using var stream = new UnixCompressStream(new MemoryStream([0x1F, 0x9D, 0x90, .. PackCodes([(byte)'a', (byte)'b', 400])]));
+        var buffer = new byte[100];
+        Assert.Equal(2, stream.Read(buffer));
+        Assert.Equal("ab"u8.ToArray(), buffer[..2]);
+        Assert.Throws<InvalidDataException>(() => stream.Read(buffer));
+        Assert.Throws<InvalidDataException>(() => stream.Read(buffer));
+    }
+
+    [Fact]
+    public void Decompress_InvalidHeader_KeepsFailing()
+    {
+        using var stream = new UnixCompressStream(new MemoryStream([0x1F, 0x8B, 0x90, 1, 2, 3, 4, 5, 6]));
+        Assert.Throws<InvalidDataException>(() => stream.Read(new byte[10]));
+        Assert.Throws<InvalidDataException>(() => stream.Read(new byte[10]));
+    }
+
+    [Fact]
+    public void Decompress_NineBitCodesThatDoNotGrow_Throws()
+    {
+        // The table is full after 256 codes: the next codes have 10 bits in gzip, 7-Zip and ncompress up to 5.0. They have 9 bits
+        // in ncompress 5.1, whose files look like the damaged files of ncompress 4.2.4 to 5.0.
+        int[] codes = [.. Enumerable.Range(0, 300).Select(i => (i * 7) & 0xFF)];
+        byte[] data = [0x1F, 0x9D, 0x89, .. PackCodes(codes)];
+        using var stream = new UnixCompressStream(new MemoryStream(data));
+        using var output = new MemoryStream();
+        Assert.Throws<InvalidDataException>(() => stream.CopyTo(output));
+        Assert.Equal(codes[..256].Select(code => (byte)code).ToArray(), output.ToArray()[..256]);
+    }
+
     [Fact]
     public void Decompress_HeaderOnly()
     {

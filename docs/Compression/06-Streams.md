@@ -110,6 +110,28 @@ Assert.Equal(data, result.ToArray());
 
 The block size of [BZip2CompressionOptions](cref:Meziantou.Framework.Compression.BZip2CompressionOptions) is 1 to 9, as `bzip2 -1` to `bzip2 -9`. Decompressing reads the files of several streams, such as the files of `pbzip2`.
 
+Set [MaxDegreeOfParallelism](cref:Meziantou.Framework.Compression.BZip2CompressionOptions.MaxDegreeOfParallelism) to compress the blocks on several threads:
+
+<!-- ref:../../tests/Meziantou.Framework.Compression.Tests/BZip2StreamTests.cs;region=BZip2Stream_Parallel;format=md-fenced-code-block;dedent=true -->
+```csharp
+var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, bzip2!\n", 300_000)));
+var options = new BZip2CompressionOptions
+{
+    MaxDegreeOfParallelism = -1, // One thread per processor
+};
+
+using var compressed = new MemoryStream();
+using (var bzip2 = new BZip2Stream(compressed, options, leaveOpen: true))
+{
+    bzip2.Write(data);
+}
+```
+<!-- endref -->
+
+The output is the same for all the values, because the blocks of bzip2 are always independent. At most 2 blocks per thread are in memory, and each thread uses up to 23 MiB for the blocks of 900 kB. The number of threads is reduced to use at most about half of the memory available to the process. [Flush](cref:Meziantou.Framework.Compression.BZip2Stream.Flush) writes the full blocks only, so it does not change the output either.
+
+As `bzip2`, decompressing ignores the data after the last stream, such as padding. It throws an `InvalidDataException` when these data are another stream that is truncated or whose header is damaged, whereas `bzip2` ignores the streams after a damaged header with a warning.
+
 ## LZMA and lzip
 
 [LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream) reads and writes the `.lzma` files of the LZMA SDK and of `xz --format=lzma`, and [LZipStream](cref:Meziantou.Framework.Compression.LZipStream) the `.lz` files of lzip. Their options are [LzmaCompressionOptions](cref:Meziantou.Framework.Compression.LzmaCompressionOptions) and [LZipCompressionOptions](cref:Meziantou.Framework.Compression.LZipCompressionOptions) to compress, and [LzmaDecompressionOptions](cref:Meziantou.Framework.Compression.LzmaDecompressionOptions) and [LZipDecompressionOptions](cref:Meziantou.Framework.Compression.LZipDecompressionOptions), which limit the memory, to decompress. These formats cannot be decompressed up to a flush: the data can be read to its end once the stream is disposed.
@@ -122,12 +144,14 @@ Data after the end of a `.lzma` file is ignored. Set [ThrowOnTrailingData](cref:
 
 [UnixCompressStream](cref:Meziantou.Framework.Compression.UnixCompressStream) decompresses the `.Z` files of the `compress` command. It cannot compress.
 
+The files of `compress -b 9` depend on the version of `compress`: when the table is full, the codes grow to 10 bits, as `gzip` and 7-Zip expect, or stay at 9 bits from ncompress 5.1. The files of ncompress 5.1 and later throw an `InvalidDataException`, as with `gzip` and 7-Zip: nothing tells them from the files of ncompress 4.2.4 to 5.0, which are damaged with this option. The other widths (10 to 16, the default) are the same in all the versions.
+
 ## Asynchronous reads
 
-`ReadAsync` of `XzStream`, `LzmaStream` and `LZipStream` never reads the base stream synchronously, so they can decompress the body of an HTTP request. A read waits for the base stream only when no data can be decompressed from what was already received. After an `IOException` or a cancellation of a read of the base stream, the next read continues where the previous one stopped; after an `InvalidDataException`, the next reads throw the same exception.
+`ReadAsync` of all these streams never reads the base stream synchronously, so they can decompress the body of an HTTP request. A read waits for the base stream only when no data can be decompressed from what was already received. After an `IOException` or a cancellation of a read of the base stream, the next read continues where the previous one stopped; after an `InvalidDataException`, the next reads throw the same exception.
 
 ## Asynchronous and interrupted writes
 
-The constructors of `XzStream`, `LzmaStream` and `LZipStream` do not write to the base stream. `WriteAsync`, `FlushAsync` and `DisposeAsync` only write to it asynchronously, so it can be a stream that refuses synchronous calls, such as the body of an ASP.NET Core response. The compression itself runs on the calling thread. A large write is compressed and written by parts.
+The constructors of `XzStream`, `LzmaStream`, `LZipStream` and `BZip2Stream` do not write to the base stream. `WriteAsync`, `FlushAsync` and `DisposeAsync` only write to it asynchronously, so it can be a stream that refuses synchronous calls, such as the body of an ASP.NET Core response. The compression itself runs on the calling thread. A large write is compressed and written by parts.
 
 When a write to the base stream fails, or is canceled after it started, the compressed data misses a part. The next writes throw an `IOException`, and disposing the stream does not write the end of the data, so that the result is not mistaken for a complete file.

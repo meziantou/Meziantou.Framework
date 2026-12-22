@@ -1246,6 +1246,7 @@ namespace Meziantou.Framework.Language.Css
         public static Meziantou.Framework.Language.SyntaxToken Token(Meziantou.Framework.Language.Css.SyntaxKind kind) => throw null;
         public static Meziantou.Framework.Language.SyntaxToken Token(Meziantou.Framework.Language.Css.SyntaxKind kind, string text, string? valueText = null) => throw null;
         public static Meziantou.Framework.Language.SyntaxTrivia Trivia(Meziantou.Framework.Language.Css.SyntaxKind kind, string text) => throw null;
+        public static Meziantou.Framework.Language.Css.CssFunctionSyntax Url(string value, char quote = '"') => throw null;
         public static Meziantou.Framework.Language.SyntaxTrivia Whitespace(string text = " ") => throw null;
     }
 
@@ -1347,6 +1348,8 @@ namespace Meziantou.Framework.Language.Css
         ViewTransitionRule = 9029,
         CustomMediaRule = 9030,
         FunctionRule = 9031,
+        ColorProfileRule = 9032,
+        CustomSelectorRule = 9033,
         UnknownAtRule = 9049,
         Block = 9050,
         Declaration = 9051,

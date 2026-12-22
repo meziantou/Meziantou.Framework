@@ -13,7 +13,8 @@
     //   tl  a list of tokens
     //
     // Node(name, base, kind, visit, slots...) fixes a node's kind; MultiKind(name, base, visit, slots...) is for the
-    // handful of classes that serve several kinds and take theirs from the parser.
+    // handful of classes that serve several kinds and take theirs from the parser. An edited one takes its kind from
+    // its tokens, through NodeKinds.
     //
     // Only the structure is described here. Everything a node computes from its own parts -- a name, a value, which
     // of its children are arguments -- stays in the hand-written half of the partial class.
@@ -87,7 +88,7 @@
         Node("CssGeneralEnclosedSyntax", "CssConditionSyntax", "GeneralEnclosed", "GeneralEnclosed", "n:Value:CssComponentValueSyntax"),
         Node("CssPlainFeatureSyntax", "CssConditionSyntax", "PlainFeature", "PlainFeature", "t?:OpenParenToken", "t:NameToken", "t:ColonToken", "n:Value:CssFeatureValueSyntax", "t?:CloseParenToken"),
         Node("CssBooleanFeatureSyntax", "CssConditionSyntax", "BooleanFeature", "BooleanFeature", "t?:OpenParenToken", "t:NameToken", "t?:CloseParenToken"),
-        Node("CssRangeFeatureSyntax", "CssConditionSyntax", "RangeFeature", "RangeFeature", "t:OpenParenToken", "n:Left:CssFeatureValueSyntax", "n:LeftComparison:CssComparisonSyntax", "n:Middle:CssFeatureValueSyntax", "n?:RightComparison:CssComparisonSyntax", "n?:Right:CssFeatureValueSyntax", "t:CloseParenToken"),
+        Node("CssRangeFeatureSyntax", "CssConditionSyntax", "RangeFeature", "RangeFeature", "t?:OpenParenToken", "n:Left:CssFeatureValueSyntax", "n:LeftComparison:CssComparisonSyntax", "n:Middle:CssFeatureValueSyntax", "n?:RightComparison:CssComparisonSyntax", "n?:Right:CssFeatureValueSyntax", "t?:CloseParenToken"),
         MultiKind("CssComparisonSyntax", "CssSyntaxNode", "Comparison", "t:OperatorToken", "t?:EqualsToken"),
         Node("CssFeatureValueSyntax", "CssSyntaxNode", "FeatureValue", "FeatureValue", "l:Values:CssComponentValueSyntax"),
         Node("CssDeclarationConditionSyntax", "CssConditionSyntax", "DeclarationCondition", "DeclarationCondition", "t?:OpenParenToken", "n:Declaration:CssDeclarationSyntax", "t?:CloseParenToken"),
@@ -98,6 +99,7 @@
 // Generated from Syntax.tt. Edit the template, then run: dotnet run ./eng/update-all.cs
 #nullable enable
 
+using Meziantou.Framework.Language.Css.Internals;
 using Meziantou.Framework.Language.InternalSyntax;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 
@@ -434,7 +436,7 @@ static string SlotsFromSpan(NodeDef node)
     var parts = new List<string>();
     if (node.MultiKind)
     {
-        parts.Add("Kind");
+        parts.Add("NodeKinds.GetKind(Kind, slots)");
     }
 
     for (var i = 0; i < node.Slots.Length; i++)
@@ -466,12 +468,28 @@ static string RedParameters(NodeDef node)
     return string.Join(", ", parts);
 }
 
+static string RedSlotsAsGreen(NodeDef node)
+{
+    var parts = new List<string>();
+    foreach (var slot in node.Slots)
+    {
+        parts.Add(Camel(slot.Name) + slot.Kind switch
+        {
+            "t" or "t?" or "tl" => ".Node",
+            "l" or "s" or "n" => ".Green",
+            _ => "?.Green",
+        });
+    }
+
+    return string.Join(", ", parts);
+}
+
 static string RedArguments(NodeDef node)
 {
     var parts = new List<string>();
     if (node.MultiKind)
     {
-        parts.Add("Kind()");
+        parts.Add("NodeKinds.GetKind(Kind(), " + RedSlotsAsGreen(node) + ")");
     }
 
     foreach (var slot in node.Slots)

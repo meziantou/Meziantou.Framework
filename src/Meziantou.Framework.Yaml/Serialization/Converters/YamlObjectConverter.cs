@@ -834,7 +834,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         reader.Skip();
     }
 
-    private void ReadAndApplyMergeToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen)
+    private void ReadAndApplyMergeToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
     {
         if (!YamlMergeKey.IsEnabled(reader.Options))
         {
@@ -852,7 +852,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen);
+            ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -868,7 +868,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ApplyMergeMappingToInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -879,13 +879,14 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
     }
 
-    private void ApplyMergeMappingToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen)
+    private void ApplyMergeMappingToInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
     {
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
             throw YamlThrowHelper.ThrowExpectedMapping(reader);
         }
 
+        var mergedKeys = new YamlMergedMappingKeys(reader, explicitKeys, reader.Options.DuplicateKeyHandling, parentKeys);
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -901,13 +902,13 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToInstance(reader, instance, contract, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
             // The key is provided by the merge. An explicitly declared key, and a key an earlier mapping of the
-            // merge already provided, both take precedence over it.
-            if (!explicitKeys.Add(key))
+            // merge already provided, both take precedence over it; the keys that a nested merge provided do not.
+            if (!mergedKeys.Add(key))
             {
                 reader.Skip();
                 continue;
@@ -939,10 +940,11 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             SkipOrThrowUnmappedMember(reader, contract, key);
         }
 
+        mergedKeys.Complete();
         reader.Read();
     }
 
-    private static void ReadAndApplyMergeToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen)
+    private static void ReadAndApplyMergeToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys = null)
     {
         if (!YamlMergeKey.IsEnabled(reader.Options))
         {
@@ -960,7 +962,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen);
+            ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -976,7 +978,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ApplyMergeMappingToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -987,13 +989,14 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
     }
 
-    private static void ApplyMergeMappingToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen)
+    private static void ApplyMergeMappingToPopulatedInstance(YamlReader reader, object instance, Contract contract, HashSet<string> explicitKeys, bool[]? requiredSeen, YamlMergedMappingKeys? parentKeys)
     {
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
             throw YamlThrowHelper.ThrowExpectedMapping(reader);
         }
 
+        var mergedKeys = new YamlMergedMappingKeys(reader, explicitKeys, reader.Options.DuplicateKeyHandling, parentKeys);
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -1009,13 +1012,13 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToPopulatedInstance(reader, instance, contract, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
             // The key is provided by the merge. An explicitly declared key, and a key an earlier mapping of the
-            // merge already provided, both take precedence over it.
-            if (!explicitKeys.Add(key))
+            // merge already provided, both take precedence over it; the keys that a nested merge provided do not.
+            if (!mergedKeys.Add(key))
             {
                 reader.Skip();
                 continue;
@@ -1047,6 +1050,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             SkipOrThrowUnmappedMember(reader, contract, key);
         }
 
+        mergedKeys.Complete();
         reader.Read();
     }
 
@@ -1146,6 +1150,12 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                 object? populatedValue;
                 try
                 {
+                    // The value of an alias cannot replace the value of a read-only member: its content is read again into it
+                    if (!member.CanWrite)
+                    {
+                        reader.TryReplayAlias();
+                    }
+
                     populatedValue = converter.Populate(reader, member.MemberType, currentValue);
                 }
                 catch (YamlException)
@@ -1237,7 +1247,8 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         Dictionary<Member, BufferedMemberAssignment> memberValues,
         List<BufferedExtensionEntry>? extensionEntries,
         HashSet<string> explicitKeys,
-        bool[]? requiredSeen)
+        bool[]? requiredSeen,
+        YamlMergedMappingKeys? parentKeys = null)
     {
         if (!YamlMergeKey.IsEnabled(reader.Options))
         {
@@ -1255,7 +1266,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
         if (reader.TokenType == YamlTokenType.StartMapping)
         {
-            ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen);
+            ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, parentKeys);
             return;
         }
 
@@ -1271,7 +1282,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
                     throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
                 }
 
-                ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen);
+                ApplyMergeMappingToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, parentKeys);
             }
 
             reader.Read();
@@ -1291,13 +1302,15 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
         Dictionary<Member, BufferedMemberAssignment> memberValues,
         List<BufferedExtensionEntry>? extensionEntries,
         HashSet<string> explicitKeys,
-        bool[]? requiredSeen)
+        bool[]? requiredSeen,
+        YamlMergedMappingKeys? parentKeys)
     {
         if (reader.TokenType != YamlTokenType.StartMapping)
         {
             throw YamlThrowHelper.ThrowExpectedMapping(reader);
         }
 
+        var mergedKeys = new YamlMergedMappingKeys(reader, explicitKeys, reader.Options.DuplicateKeyHandling, parentKeys);
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -1313,13 +1326,13 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
 
             if (isMergeKey)
             {
-                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen);
+                ReadAndApplyMergeToConstructorBuffers(reader, contract, constructor, args, paramSeen, memberValues, extensionEntries, explicitKeys, requiredSeen, mergedKeys);
                 continue;
             }
 
             // The key is provided by the merge. An explicitly declared key, and a key an earlier mapping of the
-            // merge already provided, both take precedence over it.
-            if (!explicitKeys.Add(key))
+            // merge already provided, both take precedence over it; the keys that a nested merge provided do not.
+            if (!mergedKeys.Add(key))
             {
                 reader.Skip();
                 continue;
@@ -1390,6 +1403,7 @@ internal sealed class YamlObjectConverter<T> : YamlConverter<T?>, IYamlUnionCase
             SkipOrThrowUnmappedMember(reader, contract, key);
         }
 
+        mergedKeys.Complete();
         reader.Read();
     }
 

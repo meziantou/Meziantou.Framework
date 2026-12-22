@@ -880,7 +880,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
         driver = driver.RunGenerators(compilation);
         var firstResult = Assert.Single(driver.GetRunResult().Results);
         Assert.Equal(
-            ["Sample.FirstContext.g.cs", "Sample.Outer+NestedContext.g.cs", "Sample.LastContext.g.cs", "YamlThrowHelper.g.cs", "YamlMergeKey.g.cs", "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"],
+            ["Sample.FirstContext.g.cs", "Sample.Outer+NestedContext.g.cs", "Sample.LastContext.g.cs", "YamlThrowHelper.g.cs", "YamlMergeKey.g.cs", "YamlMergedMappingKeys.g.cs", "Microsoft.CodeAnalysis.EmbeddedAttribute.cs"],
             firstResult.GeneratedSources.Select(static source => source.HintName));
 
         driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("public sealed class Other { }", parseOptions)));

@@ -1,0 +1,129 @@
+using System.Globalization;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Yaml.Serialization;
+
+namespace Meziantou.Framework.Yaml.Fuzz;
+
+/// <summary>
+/// An object has the values that a dictionary reads from the same mapping, whatever the merge keys, their nesting, their
+/// aliases and the duplicate keys, with a parameterless constructor or not, with the reflection-based serializer or the
+/// source-generated one. A dictionary reads the merged mappings as dictionaries before it copies their entries, and an
+/// object reads their entries directly into its members.
+/// </summary>
+internal static class YamlMergeFuzzTarget
+{
+    public static readonly string[] Tokens =
+    [
+        "<<", "<<: ", "{", "}", "[", "]", ", ", ": ", "\n", "  ", "a", "b", "c", "x", "base", "1", "2", "3", "~", "&a ", "&b ", "*a", "*b", "<<: *a", "<<: *b", "<<: [*a, *b]", "<<: {<<: *a", "!!merge ", "\"<<\"",
+    ];
+
+    [FuzzTarget("yaml-merge")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    public static void Run(byte optionsIndex, string yaml)
+    {
+        // The limit is reached by the replayed nodes, which do not depend on the type that is read
+        var options = new YamlSerializerOptions
+        {
+            ReferenceHandling = YamlReferenceHandling.Preserve,
+            DuplicateKeyHandling = (YamlDuplicateKeyHandling)(optionsIndex % 3),
+            MaxAliasExpansionNodeCount = 10_000,
+        };
+        var context = new MergeFuzzContext(options);
+
+        var expected = Read(useContext: false);
+        Compare(expected, Read(useContext: true), "the generated dictionary", (left, right) => left.Count == right.Count && left.All(entry => right.TryGetValue(entry.Key, out var value) && value == entry.Value));
+        foreach (var (name, useContext) in (ReadOnlySpan<(string, bool)>)[("reflection", false), ("generated code", true)])
+        {
+            Compare(expected, ReadObjects<MergeTarget>(useContext), "the object read by " + name, (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
+            Compare(expected, ReadObjects<MergeRecord>(useContext), "the record read by " + name, (left, right) => Get(left, "a") == right.A && Get(left, "b") == right.B && Get(left, "c") == right.C);
+            Compare(expected, ReadObjects<MergeExtensible>(useContext), "the extensible object read by " + name, (left, right) => Get(left, "a") == right.A && left.Keys.Where(key => key != "a").ToHashSet(StringComparer.Ordinal).SetEquals(right.Extra?.Keys ?? Enumerable.Empty<string>()));
+        }
+
+        Dictionary<string, Dictionary<string, int>?>? Read(bool useContext) => ReadObjects<Dictionary<string, int>>(useContext);
+
+        Dictionary<string, T?>? ReadObjects<T>(bool useContext)
+            where T : class
+            => Capture(() => useContext ? YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, context) : YamlSerializer.Deserialize<Dictionary<string, T?>>(yaml, options));
+    }
+
+    // A dictionary also reads the values that an explicit key replaces, so an object can accept a document that the
+    // dictionary rejects, but not the opposite
+    private static void Compare<T>(Dictionary<string, Dictionary<string, int>?>? expected, Dictionary<string, T?>? actual, string name, Func<Dictionary<string, int>, T, bool> equals)
+        where T : class
+    {
+        if (expected is null)
+            return;
+
+        FuzzAssert.True(actual is not null, $"The dictionary is read, but not {name}");
+        FuzzAssert.Equal(expected.Count, actual!.Count, $"The dictionary and {name} have different numbers of mappings");
+        foreach (var (key, value) in expected)
+        {
+            FuzzAssert.True(actual.TryGetValue(key, out var other), $"A mapping of the dictionary is missing: {name}");
+            FuzzAssert.True(value is null ? other is null : other is not null && equals(value, other), $"The dictionary and {name} have different values for '{key}'");
+        }
+    }
+
+    private static int? Get(Dictionary<string, int> values, string key) => values.TryGetValue(key, out var value) ? value : null;
+
+    private static Dictionary<string, T?>? Capture<T>(Func<Dictionary<string, T?>?> read)
+        where T : class
+    {
+        try
+        {
+            return read() ?? [];
+        }
+        catch (YamlException)
+        {
+            return null;
+        }
+    }
+
+    public static IEnumerable<(string Name, byte[] Data)> GetSeeds()
+    {
+        string[] documents =
+        [
+            "x: {<<: {a: 1, b: 2}, b: 3}\n",
+            "x: {<<: {<<: {a: 1}, a: 2}}\n",
+            "x: {<<: {a: 2, <<: {a: 1, b: 1}}}\n",
+            "x: {<<: [{<<: {a: 1}, a: 2}, {a: 3, b: 3}], c: 4}\n",
+            "x: {<<: {a: 1, a: 2}}\n",
+            "x: {a: 1, <<: {a: 2, a: 3}, b: 1}\n",
+            "base: &a\n  a: 1\n  b: 1\nmid: &b\n  <<: *a\n  a: 2\nx:\n  <<: *b\n",
+            "base: &a {a: 1}\nx: {<<: [*a, {b: 2}], c: 3}\ny: *a\n",
+            "x: {<<: ~, a: 1}\ny: ~\n",
+            "x: {\"<<\": 1, !!merge <<: {a: 1}}\n",
+        ];
+
+        for (var i = 0; i < documents.Length; i++)
+        {
+            for (byte option = 0; option < 3; option++)
+            {
+                yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"merge-{i}-{option}"), [option], documents[i]);
+            }
+        }
+    }
+
+    internal sealed class MergeTarget
+    {
+        [YamlPropertyName("a")]
+        public int? A { get; set; }
+
+        [YamlPropertyName("b")]
+        public int? B { get; set; }
+
+        [YamlPropertyName("c")]
+        public int? C { get; set; }
+    }
+
+    internal sealed record MergeRecord([property: YamlPropertyName("a")] int? A = null, [property: YamlPropertyName("b")] int? B = null, [property: YamlPropertyName("c")] int? C = null);
+
+    internal sealed class MergeExtensible
+    {
+        [YamlPropertyName("a")]
+        public int? A { get; set; }
+
+        [YamlExtensionData]
+        public Dictionary<string, object?>? Extra { get; set; }
+    }
+}

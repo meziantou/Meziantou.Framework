@@ -142,6 +142,40 @@ internal sealed class ReferenceSequenceInterfaces
     public IReadOnlyCollection<int>? ReadOnlyCollection { get; set; }
 }
 
+internal sealed class ReferenceSection
+{
+    public int Timeout { get; set; }
+
+    public List<string>? Tags { get; set; }
+
+    public ReferenceSection? Next { get; set; }
+}
+
+internal sealed class ReferenceUnmappedAnchors
+{
+    public ReferenceSection? First { get; set; }
+
+    public ReferenceSection? Second { get; set; }
+
+    public List<string>? Tags { get; set; }
+
+    public int[]? Array { get; set; }
+
+    public ReferencePointStruct Point { get; set; }
+
+    public Dictionary<string, int>? Map { get; set; }
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<int> ReadOnly { get; } = [9];
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public ReferenceSection ReadOnlySection { get; } = new() { Tags = ["initial"] };
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public Dictionary<string, int> ReadOnlyMap { get; } = new(StringComparer.Ordinal) { ["a"] = 1 };
+}
+
+[YamlSerializable(typeof(ReferenceUnmappedAnchors))]
 [YamlSerializable(typeof(ReferenceCallbackNode))]
 [YamlSerializable(typeof(ReferenceCallbackStructHolder))]
 [YamlSerializable(typeof(ReferenceCountedValue))]
@@ -468,6 +502,93 @@ public class YamlReferenceHandlingTests
 
         Assert.NotNull(result);
         Assert.Equal(["hello", "hello", "world", "world"], result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeResolvesAliasesToTheNodesOfUnmappedKeys(bool useSourceGeneration)
+    {
+        var yaml = """
+            x-defaults: &section
+              Timeout: 30
+              Tags: &tags [a, b]
+            x-point: &point { X: 1, Y: 2 }
+            x-numbers: &numbers [1, 2]
+            First: *section
+            Second: *section
+            Tags: *tags
+            Array: *numbers
+            ReadOnly: *numbers
+            Point: *point
+            """;
+
+        var value = Deserialize<ReferenceUnmappedAnchors>(yaml, useSourceGeneration, PreserveOptions)!;
+        Assert.Equal(30, value.First!.Timeout);
+        Assert.Equal(["a", "b"], value.First.Tags!);
+
+        // The aliases to a node share its value, as if the first one was the node
+        Assert.Same(value.First, value.Second);
+        Assert.Same(value.First.Tags, value.Tags);
+        Assert.Equal([1, 2], value.Array!);
+        Assert.Equal([9, 1, 2], value.ReadOnly);
+        Assert.Equal(1, value.Point.X);
+        Assert.Equal(2, value.Point.Y);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeUsesTheLastDefinitionOfAnAnchorOfAnUnmappedKey(bool useSourceGeneration)
+    {
+        var value = Deserialize<ReferenceUnmappedAnchors>("First: &a {Timeout: 1}\nx: &a {Timeout: 2}\nSecond: *a\n", useSourceGeneration, PreserveOptions)!;
+        Assert.Equal(1, value.First!.Timeout);
+        Assert.Equal(2, value.Second!.Timeout);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeAliasToACyclicNodeOfAnUnmappedKey(bool useSourceGeneration)
+    {
+        var value = Deserialize<ReferenceUnmappedAnchors>("x: &a {Timeout: 1, Next: {Next: *a}}\nFirst: *a\n", useSourceGeneration, PreserveOptions)!;
+        Assert.Same(value.First, value.First!.Next!.Next);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeAliasToANodeOfAnUnmappedKeyIsLimited(bool useSourceGeneration)
+    {
+        var chain = "x0: &a0 {Timeout: 1}\n"
+            + string.Concat(Enumerable.Range(1, 5_000).Select(i => FormattableString.Invariant($"x{i}: &a{i} {{Next: *a{i - 1}}}\n")))
+            + "First: *a5000\n";
+        var exception = Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>(chain, useSourceGeneration, PreserveOptions));
+        Assert.Contains("maximum nesting depth of 64", exception.Message, StringComparison.Ordinal);
+
+        var wide = "x: &a {Tags: [a, b, c, d]}\nFirst: *a\n";
+        exception = Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>(wide, useSourceGeneration, PreserveOptions with { MaxAliasExpansionNodeCount = 5 }));
+        Assert.Contains("alias expansion", exception.Message, StringComparison.Ordinal);
+
+        Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>("First: *unknown\n", useSourceGeneration, PreserveOptions));
+        Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>("x: &a {Timeout: 1}\nFirst: *a\n", useSourceGeneration, new YamlSerializerOptions()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeAliasIntoAReadOnlyPopulatedMember(bool useSourceGeneration)
+    {
+        var yaml = "Array: &list [1]\nReadOnly: *list\nFirst: &section {Timeout: 5}\nReadOnlySection: *section\nMap: &map {b: 2}\nReadOnlyMap: *map\n";
+        var value = Deserialize<ReferenceUnmappedAnchors>(yaml, useSourceGeneration, PreserveOptions)!;
+        Assert.Equal([1], value.Array!);
+        Assert.Equal([9, 1], value.ReadOnly);
+        Assert.Equal(5, value.ReadOnlySection.Timeout);
+        Assert.Equal(["initial"], value.ReadOnlySection.Tags!);
+        Assert.Equal(new Dictionary<string, int>(StringComparer.Ordinal) { ["a"] = 1, ["b"] = 2 }, value.ReadOnlyMap);
+
+        Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>("ReadOnly: *unknown\n", useSourceGeneration, PreserveOptions));
+        Assert.Throws<YamlException>(() => Deserialize<ReferenceUnmappedAnchors>("Array: &list [1]\nReadOnly: *list\n", useSourceGeneration, new YamlSerializerOptions()));
     }
 
     [Fact]

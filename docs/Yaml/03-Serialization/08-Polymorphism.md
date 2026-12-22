@@ -54,7 +54,7 @@ A type cannot register the same derived type, discriminator or tag twice: the se
 | [UnknownDerivedTypeHandling](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.UnknownDerivedTypeHandling) | [Fail](cref:Meziantou.Framework.Yaml.YamlUnknownDerivedTypeHandling.Fail) (default), [FallBackToBase](cref:Meziantou.Framework.Yaml.YamlUnknownDerivedTypeHandling.FallBackToBase) | What happens when reading a discriminator that matches no derived type. |
 | [InferClosedTypePolymorphism](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.InferClosedTypePolymorphism) | `false` by default | See [Closed hierarchies](#closed-hierarchies). |
 
-Set them on [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) for one base type, or on [YamlSerializerOptions.PolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PolymorphismOptions) for every type.
+Set them on [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) for one base type, or on [YamlSerializerOptions.PolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PolymorphismOptions) for every type. A blank [TypeDiscriminatorPropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute.TypeDiscriminatorPropertyName) on the attribute counts as not set: the name of the options applies.
 
 ## Identify the type with a tag
 

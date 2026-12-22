@@ -160,6 +160,34 @@ public sealed class YamlObjectCreationHandlingTests
         Assert.Equal(10, exception.Start.Column);
     }
 
+    // The init-only members are set once the instance exists, so their current value can be populated too
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Populate_InitOnlyMemberWithAParameterizedConstructor(bool useSourceGeneration)
+    {
+        var value = Read<PopulateInitOnlyModel>("Numbers: [3]\nRequired: [4]\nName: a\nother: 1\n", useSourceGeneration)!;
+
+        Assert.Equal("a", value.Name);
+        Assert.Equal([1, 2, 3], value.Numbers);
+        Assert.Equal([1, 4], value.Required);
+        Assert.Equal(["other"], value.Extra.Keys);
+    }
+
+    // The key of the mapping wins over the merged one, wherever the merge key is
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Populate_WithAParameterizedConstructor_ExplicitKeyReplacesTheMergedOne(bool useSourceGeneration, bool mergeFirst)
+    {
+        var options = new YamlSerializerOptions { Schema = YamlSchemaKind.Extended };
+        var yaml = (mergeFirst ? "<<: {Numbers: [3]}\nNumbers: [4]\n" : "Numbers: [4]\n<<: {Numbers: [3]}\n") + "Name: a\n";
+
+        Assert.Equal([1, 2, 4], Read<PopulateWithConstructorModel>(yaml, useSourceGeneration, options)!.Numbers);
+    }
+
     // The alias is read after the node of its anchor
     [Theory]
     [InlineData(false)]
@@ -246,6 +274,21 @@ internal sealed class PopulateWithConstructorModel(string name)
     public Dictionary<string, object?> Extra { get; set; } = [];
 }
 
+internal sealed class PopulateInitOnlyModel(string name)
+{
+    public string Name { get; } = name;
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public List<int> Numbers { get; init; } = [1, 2];
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public required List<int> Required { get; init; } = [1];
+
+    [YamlExtensionData]
+    public Dictionary<string, object?> Extra { get; init; } = [];
+}
+
+[YamlSerializable(typeof(PopulateInitOnlyModel))]
 [YamlSerializable(typeof(PopulateWithConstructorModel))]
 internal sealed partial class PopulateWithConstructorContext : YamlSerializerContext
 {

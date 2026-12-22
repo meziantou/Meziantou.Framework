@@ -69,7 +69,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.Append("partial class ").Append(contextTypeName).AppendLine();
         builder.AppendLine("{");
         EmitSourceGenerationConverterFields(builder, model.SourceGenerationOptions);
-        EmitRuntimeCustomConverterHelpers(builder, model.SourceGenerationOptions, runtimeCustomConverterTypes);
+        EmitRuntimeCustomConverterHelpers(model.KnownTypes, builder, model.SourceGenerationOptions, runtimeCustomConverterTypes);
         builder.AppendLine();
         if (!model.ContextSymbol.InstanceConstructors.Any(static ctor => ctor.Parameters.Length == 0 && !ctor.IsImplicitlyDeclared))
         {
@@ -338,15 +338,7 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (attributeConverterTypeName is not null)
         {
-            if (typeSymbol.IsReferenceType)
-            {
-                builder.AppendLine("        if (value is null)");
-                builder.AppendLine("        {");
-                builder.AppendLine("            writer.WriteNullValue();");
-                builder.AppendLine("            return;");
-                builder.AppendLine("        }");
-            }
-
+            // The converter decides how a null value is written, like with the reflection-based serializer
             builder.Append("        global::Meziantou.Framework.Yaml.Serialization.YamlConverter attributeConverter = new ").Append(attributeConverterTypeName).AppendLine("();");
             builder.AppendLine("        if (attributeConverter is global::Meziantou.Framework.Yaml.Serialization.YamlConverterFactory factory)");
             builder.AppendLine("        {");
@@ -855,45 +847,13 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.Append(indent).AppendLine("writer.WritePropertyName(FormatYamlEnumName(pair.Key));");
             }
         }
-        else if (keyType.SpecialType == SpecialType.System_Boolean)
-        {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key ? \"true\" : \"false\");");
-        }
-        else if (keyType.SpecialType is SpecialType.System_Double or SpecialType.System_Single || KnownTypes.IsType(keyType, knownTypes.Half))
-        {
-            // A floating-point key is written as a YAML float (".inf", "-0.0", "1.0"), like the reflection-based serializer does.
-            builder.Append(indent).AppendLine("writer.WriteDictionaryKey(pair.Key);");
-        }
-        else if (keyType.SpecialType == SpecialType.System_DateTime || KnownTypes.IsType(keyType, knownTypes.DateTimeOffset) || KnownTypes.IsType(keyType, knownTypes.DateOnly) || KnownTypes.IsType(keyType, knownTypes.TimeOnly))
-        {
-            // The general format of these types depends on the type (TimeOnly drops the seconds), so they all use the
-            // round-trip format, like the reflection-based serializer.
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key.ToString(\"O\", global::System.Globalization.CultureInfo.InvariantCulture));");
-        }
-        else if (KnownTypes.IsType(keyType, knownTypes.Guid))
-        {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key.ToString(\"D\"));");
-        }
-        else if (KnownTypes.IsType(keyType, knownTypes.TimeSpan))
-        {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key.ToString(\"c\", global::System.Globalization.CultureInfo.InvariantCulture));");
-        }
-        else if (IsUriType(knownTypes, keyType))
-        {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key.OriginalString);");
-        }
-        else if (IsCultureInfoType(knownTypes, keyType))
-        {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(pair.Key.Name);");
-        }
-        else if (IsUntypedObject(keyType))
-        {
-            // The runtime type of the key is only known at run time, so it is formatted like the reflection-based serializer does.
-            builder.Append(indent).AppendLine("writer.WriteDictionaryKey(pair.Key);");
-        }
         else
         {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(((global::System.IFormattable)pair.Key).ToString(null, global::System.Globalization.CultureInfo.InvariantCulture));");
+            // The other keys are written like the reflection-based serializer does: a number or a boolean is plain whatever
+            // the scalar style preferences are, so that it is not read back as a string.
+            builder.Append(indent).AppendLine(keyType.SpecialType is SpecialType.System_Object
+                ? "writer.WriteDictionaryKey(pair.Key);"
+                : "writer.WriteTypedDictionaryKey(pair.Key);");
         }
     }
 
@@ -1378,7 +1338,6 @@ public sealed partial class YamlSerializerContextGenerator
         ExtensionDataMemberModel extensionData,
         string indent,
         string valueTypeName,
-        string propertyNameComparerExpression,
         string readExpression,
         Func<string, string>? assignExpression,
         string declaringTypeName)
@@ -1395,7 +1354,7 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine(";");
         builder.Append(indent).AppendLine("if (container is null)");
         builder.Append(indent).AppendLine("{");
-        builder.Append(indent).Append("    container = new ").Append(dictionaryTypeName).Append('(').Append(propertyNameComparerExpression).AppendLine(");");
+        builder.Append(indent).Append("    container = new ").Append(dictionaryTypeName).AppendLine("(global::System.StringComparer.Ordinal);");
 
         if (isReadOnly)
         {
@@ -1434,7 +1393,7 @@ public sealed partial class YamlSerializerContextGenerator
     /// Gets an expression building the message of the exception thrown when two members map to the same YAML name, or
     /// <see langword="null"/> when every member name is unique. The message matches the reflection-based contract.
     /// </summary>
-    private static string? GetDuplicateMemberNameMessageExpression(string typeName, ImmutableArray<MemberModel> members)
+    private static string? GetDuplicateMemberNameMessageExpression(string typeName, IEnumerable<MemberModel> members)
     {
         var membersByName = new Dictionary<string, MemberModel>(StringComparer.Ordinal);
         foreach (var member in members)
@@ -1449,6 +1408,29 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Emits the exception thrown when two members map to the same YAML name, and returns whether it is always thrown. The
+    /// fields that are only serialized when <c>IncludeFields</c> is set are ignored otherwise.
+    /// </summary>
+    private static bool EmitThrowIfDuplicateMemberNames(StringBuilder builder, string typeName, ImmutableArray<MemberModel> members, SourceGenerationOptionsModel sourceGenerationOptions, string optionsExpression, Func<string, string> getThrowStatement)
+    {
+        if (GetDuplicateMemberNameMessageExpression(typeName, members.Where(member => !member.RequiresIncludeFields || sourceGenerationOptions.IncludeFields is true)) is { } message)
+        {
+            builder.Append("        ").AppendLine(getThrowStatement(message));
+            return true;
+        }
+
+        if (sourceGenerationOptions.IncludeFields is null && GetDuplicateMemberNameMessageExpression(typeName, members) is { } messageWithFields)
+        {
+            builder.Append("        if (").Append(optionsExpression).AppendLine(".IncludeFields)");
+            builder.AppendLine("        {");
+            builder.Append("            ").AppendLine(getThrowStatement(messageWithFields));
+            builder.AppendLine("        }");
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1670,9 +1652,8 @@ public sealed partial class YamlSerializerContextGenerator
             .Append("(global::Meziantou.Framework.Yaml.Serialization.YamlWriter writer, ").Append(typeName)
             .AppendLine(" value, string? discriminatorPropertyName, RuntimeCustomConverterCache runtimeConverters)");
         builder.AppendLine("    {");
-        if (GetDuplicateMemberNameMessageExpression(typeName, members) is { } duplicateMemberNameMessage)
+        if (EmitThrowIfDuplicateMemberNames(builder, typeName, members, sourceGenerationOptions, "writer.Options", static message => "throw new global::System.InvalidOperationException(" + message + ");"))
         {
-            builder.Append("        throw new global::System.InvalidOperationException(").Append(duplicateMemberNameMessage).AppendLine(");");
             builder.AppendLine("    }");
             return;
         }
@@ -2145,7 +2126,7 @@ public sealed partial class YamlSerializerContextGenerator
 
     private static void EmitThrowIfNullForNonNullableConstructorParameter(StringBuilder builder, INamedTypeSymbol declaringType, IParameterSymbol parameter, string valueExpression, string indent)
     {
-        if (!IsNonNullableReferenceType(parameter.Type))
+        if (!DisallowsNull(parameter))
         {
             return;
         }
@@ -2215,9 +2196,8 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("        }");
         builder.AppendLine("        var mappingLocation = reader.CurrentLocation;");
 
-        if (GetDuplicateMemberNameMessageExpression(typeName, members) is { } duplicateMemberNameMessage)
+        if (EmitThrowIfDuplicateMemberNames(builder, typeName, members, sourceGenerationOptions, "reader.Options", static message => "throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowNotSupported(reader, " + message + ");"))
         {
-            builder.Append("        throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowNotSupported(reader, ").Append(duplicateMemberNameMessage).AppendLine(");");
             builder.AppendLine("    }");
             return false;
         }
@@ -2242,9 +2222,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
 
             if (selectedConstructor is not null &&
-                (selectedConstructor.Parameters.Length != 0 ||
-                 members.Any(static member => member.NeedsObjectInitializer) ||
-                 extensionData is { IsInitOnly: true }))
+                selectedConstructor.Parameters.Length != 0)
             {
                 EmitReadObjectCoreWithConstructor(knownTypes, builder, index, ctorType, typeName, selectedConstructor, members, extensionData, indexByType, emitLifecycleCallbacks, propertyNamingPolicy, unmappedMemberHandling, sourceGenerationOptions, accessors, optionsAlreadyEmitted: needsRuntimeOptions);
                 builder.AppendLine("    }");
@@ -2295,7 +2273,6 @@ public sealed partial class YamlSerializerContextGenerator
                     extensionData,
                     "            ",
                     valueTypeName,
-                    propertyNameComparerExpression,
                     extensionData.AccessExpression("instance"),
                     extensionData.CanAssign ? extensionData.AssignExpression : null,
                     typeName);
@@ -2663,33 +2640,45 @@ public sealed partial class YamlSerializerContextGenerator
         var ignoredMemberNames = GetIgnoredMemberNames(knownTypes, typeSymbol);
         var parameterIgnored = new bool[parameters.Length];
 
+        // The member a parameter binds to when the options exclude the field of parameterMembers
+        var parameterMembersWithoutFields = new MemberModel?[parameters.Length];
+        var dependsOnIncludeFields = new bool[parameters.Length];
+
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
             var parameterName = parameter.Name ?? throw new InvalidOperationException("Constructor parameter name was not available.");
 
-            MemberModel? matchedMember = null;
-            for (var m = 0; m < members.Length; m++)
+            // A field that the options exclude is not a member, so a parameter does not bind to it.
+            MemberModel? FindMember(bool includeFields)
+                => members.FirstOrDefault(member => (includeFields || !member.RequiresIncludeFields) && string.Equals(member.Symbol.Name, parameterName, StringComparison.OrdinalIgnoreCase));
+
+            string GetParameterYamlName(MemberModel? member)
             {
-                if (string.Equals(members[m].Symbol.Name, parameterName, StringComparison.OrdinalIgnoreCase))
+                if (member is not null)
                 {
-                    matchedMember = members[m];
-                    break;
+                    return member.SerializedNameExpressionForRead;
                 }
+
+                var declaredPolicy = GetDeclaredNamingPolicy(knownTypes, typeSymbol);
+                return ToLiteral(declaredPolicy is not null
+                    ? ApplyNamingPolicy(parameterName, YamlNamingPolicy.GetPolicy(declaredPolicy.Value))
+                    : ApplyNamingPolicy(parameterName, propertyNamingPolicy));
             }
 
+            var matchedMember = FindMember(includeFields: sourceGenerationOptions.IncludeFields is not false);
             if (matchedMember is not null)
             {
                 ctorBoundMembers.Add(matchedMember.Symbol);
-                parameterYamlNameExpressions[i] = matchedMember.SerializedNameExpressionForRead;
                 parameterMembers[i] = matchedMember;
             }
-            else
+
+            parameterYamlNameExpressions[i] = GetParameterYamlName(matchedMember);
+            if (matchedMember is not null && RequiresRuntimeIncludeFields(matchedMember, sourceGenerationOptions))
             {
-                var declaredPolicy = GetDeclaredNamingPolicy(knownTypes, typeSymbol);
-                parameterYamlNameExpressions[i] = ToLiteral(declaredPolicy is not null
-                    ? ApplyNamingPolicy(parameterName, YamlNamingPolicy.GetPolicy(declaredPolicy.Value))
-                    : ApplyNamingPolicy(parameterName, propertyNamingPolicy));
+                dependsOnIncludeFields[i] = true;
+                parameterMembersWithoutFields[i] = FindMember(includeFields: false);
+                parameterYamlNameExpressions[i] = "(options.IncludeFields ? " + parameterYamlNameExpressions[i] + " : " + GetParameterYamlName(parameterMembersWithoutFields[i]) + ")";
             }
 
             parameterIgnored[i] = matchedMember is null ? ignoredMemberNames.Contains(parameterName) : matchedMember.IsIgnoredOnRead;
@@ -2706,6 +2695,29 @@ public sealed partial class YamlSerializerContextGenerator
                 : "global::System.String.Equals(key, " + nameExpression + ", " + GetPropertyNameComparisonExpression(sourceGenerationOptions) + ")";
         }
 
+        void EmitReadParameter(int parameterIndex, string valueVarName, string indent)
+        {
+            if (!dependsOnIncludeFields[parameterIndex])
+            {
+                EmitReadConstructorParameterValue(knownTypes, builder, sourceGenerationOptions, parameters[parameterIndex], parameterMembers[parameterIndex], indexByType, valueVarName, indent);
+                return;
+            }
+
+            builder.Append(indent).Append("var ").Append(valueVarName).Append(" = default(").Append(parameters[parameterIndex].Type.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine(");");
+            builder.Append(indent).AppendLine("if (options.IncludeFields)");
+            EmitReadBranch(parameterMembers[parameterIndex]);
+            builder.Append(indent).AppendLine("else");
+            EmitReadBranch(parameterMembersWithoutFields[parameterIndex]);
+
+            void EmitReadBranch(MemberModel? member)
+            {
+                builder.Append(indent).AppendLine("{");
+                EmitReadConstructorParameterValue(knownTypes, builder, sourceGenerationOptions, parameters[parameterIndex], member, indexByType, valueVarName + "_read", indent + "    ");
+                builder.Append(indent).Append("    ").Append(valueVarName).Append(" = ").Append(valueVarName).AppendLine("_read;");
+                builder.Append(indent).AppendLine("}");
+            }
+        }
+
         var requiredMembers = members.Where(static m => m.IsRequired && !m.IsIgnoredOnRead).ToArray();
         var readIgnoredMembers = members.Where(static m => m.IsIgnoredOnRead).ToArray();
         var requiredVarBySymbol = new Dictionary<ISymbol, string>(requiredMembers.Length, SymbolEqualityComparer.Default);
@@ -2714,18 +2726,10 @@ public sealed partial class YamlSerializerContextGenerator
             requiredVarBySymbol[requiredMembers[i].Symbol] = $"__required{index}_{GetIdentifierSuffix(requiredMembers[i].Symbol.Name)}";
         }
 
-        // Buffer writable members that are not constructor-bound. Init-only members are applied in the object initializer
-        // when the instance is created, while mutable members are assigned afterwards.
+        // Buffer writable members that are not constructor-bound. They are assigned once the instance is created.
         var bufferedMembers = members
             .Where(m => !m.IsIgnoredOnRead && IsWritableMember(knownTypes, m.Symbol) && !ctorBoundMembers.Contains(m.Symbol))
             .ToArray();
-        var initializerMembers = bufferedMembers.Where(static m => m.NeedsObjectInitializer).ToArray();
-        var postCreateBufferedMembers = bufferedMembers.Where(static m => !m.NeedsObjectInitializer).ToArray();
-        var useObjectInitializer = initializerMembers.Length != 0 || extensionData is { IsInitOnly: true };
-        var pureInitOnlyMembers = initializerMembers.Where(static m => m.IsInitOnly && !m.IsRequiredKeyword).ToArray();
-        var requiredKeywordInitMembers = initializerMembers.Where(static m => m.IsRequiredKeyword).ToArray();
-        var needsDefaults = pureInitOnlyMembers.Length != 0 || extensionData is { IsInitOnly: true };
-        var initOnlyExtensionDataValueVarName = extensionData is { IsInitOnly: true } ? $"__extensionData{index}" : null;
 
         var bufferedMemberValueVarNames = new Dictionary<ISymbol, string>(bufferedMembers.Length, SymbolEqualityComparer.Default);
         var bufferedMemberSeenVarNames = new Dictionary<ISymbol, string>(bufferedMembers.Length, SymbolEqualityComparer.Default);
@@ -2738,13 +2742,13 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         // The members whose current value can be populated, which needs the instance: they are read once it is created. Their
-        // index is the one of the deferred reads. The members set by an object initializer cannot be: it creates the instance.
+        // index is the one of the deferred reads.
         var preferredObjectCreationHandling = TryGetObjectCreationHandlingOverride(knownTypes, typeSymbol) ?? GetPreferredObjectCreationHandling(sourceGenerationOptions);
         var membersReadOnceCreated = members
-            .Where(m => !m.IsIgnoredOnRead && !m.NeedsObjectInitializer && !ctorBoundMembers.Contains(m.Symbol))
+            .Where(m => !m.IsIgnoredOnRead && !ctorBoundMembers.Contains(m.Symbol))
             .ToArray();
         var hasDeferredReads = membersReadOnceCreated.Any(CanBePopulated);
-        var defersExtensionData = hasDeferredReads && extensionData is { IsInitOnly: false };
+        var defersExtensionData = hasDeferredReads && extensionData is not null;
         if (hasDeferredReads)
         {
             builder.AppendLine("        global::System.Collections.Generic.List<(int Member, string Key, global::Meziantou.Framework.Yaml.Mark KeyStart, global::Meziantou.Framework.Yaml.Mark KeyEnd, global::Meziantou.Framework.Yaml.Serialization.YamlReader Reader)>? deferredReads = null;");
@@ -2897,7 +2901,7 @@ public sealed partial class YamlSerializerContextGenerator
              mergeEnabledExpression.Contains("options.", StringComparison.Ordinal) ||
              (extensionData is null && unmappedMemberHandling is null) ||
              GetDuplicateKeyHandling(sourceGenerationOptions) is null ||
-             constructor.Parameters.Any(p => IsNonNullableReferenceType(p.Type)) ||
+             constructor.Parameters.Any(DisallowsNull) ||
              members.Any(m => m.DisallowNullOnDeserialize || RequiresRuntimeIncludeFields(m, sourceGenerationOptions))))
         {
             builder.AppendLine("        var options = reader.Options;");
@@ -3033,10 +3037,11 @@ public sealed partial class YamlSerializerContextGenerator
                 }
             }
 
+            var parameterIndex = i;
             var tmpVar = $"__merge_ctor{index}_tmp{i}";
             EmitFlaggedMemberRead(builder, "                    ", () =>
             {
-                EmitReadConstructorParameterValue(knownTypes, builder, sourceGenerationOptions, parameter, parameterMembers[i], indexByType, tmpVar, indent: "                    ");
+                EmitReadParameter(parameterIndex, tmpVar, indent: "                    ");
                 EmitThrowIfNullForNonNullableConstructorParameter(builder, typeSymbol, parameter, tmpVar, "                    ");
                 builder.Append("                    ").Append(parameterValueVarNames[i]).Append(" = ").Append(GetNonNullableValueExpression(parameter.Type, tmpVar)).AppendLine(";");
             });
@@ -3066,14 +3071,11 @@ public sealed partial class YamlSerializerContextGenerator
                 member.StringStyle,
                 member.IsRequired,
                 member.IsIgnoredOnRead,
-                member.IsInitOnly,
-                member.IsRequiredKeyword,
                 member.RequiresIncludeFields,
                 member.DisallowNullOnSerialize,
                 member.DisallowNullOnDeserialize,
                 member.IsReadOnlyProperty,
                 member.IsReadOnlyField,
-                member.SkipObjectInitializer,
                 member.NumberHandling,
                 member.EnumCustomNames);
 
@@ -3193,7 +3195,7 @@ public sealed partial class YamlSerializerContextGenerator
             var parameter = parameters[i];
             var parameterName = parameter.Name ?? string.Empty;
 
-            builder.Append("            if (!matched && ").Append(GetKeyMatchExpression(parameterMembers[i], parameterYamlNameExpressions[i])).Append(')');
+            builder.Append("            if (!matched && ").Append(GetKeyMatchExpression(dependsOnIncludeFields[i] ? null : parameterMembers[i], parameterYamlNameExpressions[i])).Append(')');
             builder.AppendLine();
             builder.AppendLine("            {");
             builder.AppendLine("                matched = true;");
@@ -3216,10 +3218,11 @@ public sealed partial class YamlSerializerContextGenerator
                 }
             }
 
+            var parameterIndex = i;
             var tmpVar = $"__ctor{index}_tmp{i}";
             EmitFlaggedMemberRead(builder, "                ", () =>
             {
-                EmitReadConstructorParameterValue(knownTypes, builder, sourceGenerationOptions, parameter, parameterMembers[i], indexByType, tmpVar, indent: "                ");
+                EmitReadParameter(parameterIndex, tmpVar, indent: "                ");
                 EmitThrowIfNullForNonNullableConstructorParameter(builder, typeSymbol, parameter, tmpVar, "                ");
                 builder.Append("                ").Append(parameterValueVarNames[i]).Append(" = ").Append(GetNonNullableValueExpression(parameter.Type, tmpVar)).AppendLine(";");
             });
@@ -3249,14 +3252,11 @@ public sealed partial class YamlSerializerContextGenerator
                 member.StringStyle,
                 member.IsRequired,
                 member.IsIgnoredOnRead,
-                member.IsInitOnly,
-                member.IsRequiredKeyword,
                 member.RequiresIncludeFields,
                 member.DisallowNullOnSerialize,
                 member.DisallowNullOnDeserialize,
                 member.IsReadOnlyProperty,
                 member.IsReadOnlyField,
-                member.SkipObjectInitializer,
                 member.NumberHandling,
                 member.EnumCustomNames);
 
@@ -3351,89 +3351,6 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         builder.AppendLine();
-        if (useObjectInitializer)
-        {
-            if (needsDefaults)
-            {
-                builder.Append("        var __defaults").Append(index).Append(" = default(").Append(typeName);
-                if (typeSymbol.IsReferenceType)
-                {
-                    builder.Append('?');
-                }
-
-                builder.AppendLine(");");
-            }
-
-            if (extensionData is { IsInitOnly: true })
-            {
-                EmitDefaultsConstruction(knownTypes, builder, index, typeSymbol, typeName, parameterValueVarNames, requiredKeywordInitMembers, "        ", accessors);
-            }
-            else if (pureInitOnlyMembers.Length != 0)
-            {
-                builder.Append("        if (");
-                for (var i = 0; i < pureInitOnlyMembers.Length; i++)
-                {
-                    if (i != 0)
-                    {
-                        builder.Append(" || ");
-                    }
-
-                    builder.Append('!').Append(bufferedMemberSeenVarNames[pureInitOnlyMembers[i].Symbol]);
-                }
-
-                builder.AppendLine(")");
-                builder.AppendLine("        {");
-                EmitDefaultsConstruction(knownTypes, builder, index, typeSymbol, typeName, parameterValueVarNames, requiredKeywordInitMembers, "            ", accessors);
-                builder.AppendLine("        }");
-            }
-
-            if (extensionData is { IsInitOnly: true } initOnlyExtensionData)
-            {
-                builder.Append("        var ").Append(initOnlyExtensionDataValueVarName).Append(" = ")
-                    .Append(initOnlyExtensionData.AccessExpression("__defaults" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + (typeSymbol.IsReferenceType ? "!" : string.Empty))).AppendLine(";");
-                builder.AppendLine("        if (extensionEntries is not null && extensionEntries.Count != 0)");
-                builder.AppendLine("        {");
-                if (initOnlyExtensionData.Kind is ExtensionDataKind.Dictionary or ExtensionDataKind.ReadOnlyDictionary)
-                {
-                    var dictionaryValueType = initOnlyExtensionData.DictionaryValueType ?? throw new InvalidOperationException("Extension data dictionary value type is missing.");
-                    var valueTypeName = GetGeneratedTypeName(dictionaryValueType);
-
-                    EmitExtensionDataContainerAcquisition(
-                        builder,
-                        initOnlyExtensionData,
-                        "            ",
-                        valueTypeName,
-                        propertyNameComparerExpression,
-                        initOnlyExtensionDataValueVarName!,
-                        container => initOnlyExtensionDataValueVarName + " = " + container,
-                        typeName);
-                    builder.AppendLine("            for (var i = 0; i < extensionEntries.Count; i++)");
-                    builder.AppendLine("            {");
-                    builder.AppendLine("                var entry = extensionEntries[i];");
-                    builder.AppendLine("                container[entry.Key] = entry.Value;");
-                    builder.AppendLine("            }");
-                }
-                else
-                {
-                    builder.Append("            var mapping = ").Append(initOnlyExtensionDataValueVarName).AppendLine(";");
-                    builder.AppendLine("            if (mapping is null)");
-                    builder.AppendLine("            {");
-                    builder.AppendLine("                mapping = new global::Meziantou.Framework.Yaml.Nodes.YamlMapping();");
-                    builder.Append("                ").Append(initOnlyExtensionDataValueVarName).AppendLine(" = mapping;");
-                    builder.AppendLine("            }");
-                    builder.AppendLine("            for (var i = 0; i < extensionEntries.Count; i++)");
-                    builder.AppendLine("            {");
-                    builder.AppendLine("                var entry = extensionEntries[i];");
-                    builder.AppendLine("                mapping[entry.Key] = entry.Value;");
-                    builder.AppendLine("            }");
-                }
-
-                builder.AppendLine("        }");
-            }
-
-            builder.AppendLine();
-        }
-
         var constructorArguments = new StringBuilder();
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -3444,45 +3361,7 @@ public sealed partial class YamlSerializerContextGenerator
             constructorArguments.Append(GetNonNullableValueExpression(parameters[i].Type, parameterValueVarNames[i]));
         }
 
-        builder.Append("        var instance = ").Append(GetInstanceCreationExpression(knownTypes, typeSymbol, typeName, constructorArguments.ToString(), accessors));
-
-        if (!useObjectInitializer)
-        {
-            builder.AppendLine(";");
-        }
-        else
-        {
-            builder.AppendLine();
-            builder.AppendLine("        {");
-            for (var i = 0; i < initializerMembers.Length; i++)
-            {
-                var member = initializerMembers[i];
-                var seenVar = bufferedMemberSeenVarNames[member.Symbol];
-                var valueVar = bufferedMemberValueVarNames[member.Symbol];
-
-                builder.Append("            ").Append(EscapeIdentifier(member.Symbol.Name)).Append(" = ").Append(seenVar).Append(" ? ").Append(GetNonNullableValueExpression(member.Type, valueVar));
-                if (member.IsRequiredKeyword)
-                {
-                    // Required-keyword members: if not seen, the required-member validation
-                    // will throw before this value is observed. Use default! as a safe placeholder.
-                    builder.Append(" : default!");
-                }
-                else
-                {
-                    builder.Append(" : ").Append(member.AccessExpression("__defaults" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + (typeSymbol.IsReferenceType ? "!" : string.Empty)));
-                }
-
-                builder.AppendLine(",");
-            }
-
-            if (extensionData is { IsInitOnly: true } initOnlyExtensionData)
-            {
-                builder.Append("            ").Append(EscapeIdentifier(initOnlyExtensionData.Symbol.Name)).Append(" = ").Append(initOnlyExtensionDataValueVarName).AppendLine(",");
-            }
-
-            builder.AppendLine("        };");
-        }
-
+        builder.Append("        var instance = ").Append(GetInstanceCreationExpression(knownTypes, typeSymbol, typeName, constructorArguments.ToString(), accessors)).AppendLine(";");
         if (typeSymbol.IsReferenceType)
         {
             builder.AppendLine("        if (instanceAnchor is not null) { reader.RegisterAnchor(instanceAnchor, instance); }");
@@ -3510,9 +3389,9 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         // Apply buffered writable members.
-        for (var i = 0; i < postCreateBufferedMembers.Length; i++)
+        for (var i = 0; i < bufferedMembers.Length; i++)
         {
-            var member = postCreateBufferedMembers[i];
+            var member = bufferedMembers[i];
             var localValueVar = bufferedMemberValueVarNames[member.Symbol];
             var localSeenVar = bufferedMemberSeenVarNames[member.Symbol];
             builder.AppendLine();
@@ -3568,7 +3447,7 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         // Apply buffered extension entries.
-        if (extensionData is not null && !extensionData.IsInitOnly)
+        if (extensionData is not null)
         {
             builder.AppendLine();
             builder.AppendLine("        if (extensionEntries is not null)");
@@ -3583,7 +3462,6 @@ public sealed partial class YamlSerializerContextGenerator
                     extensionData,
                     "            ",
                     valueTypeName,
-                    propertyNameComparerExpression,
                     extensionData.AccessExpression("instance"),
                     extensionData.CanAssign ? extensionData.AssignExpression : null,
                     typeName);
@@ -3705,48 +3583,14 @@ public sealed partial class YamlSerializerContextGenerator
             boundMember.StringStyle,
             boundMember.IsRequired,
             boundMember.IsIgnoredOnRead,
-            boundMember.IsInitOnly,
-            boundMember.IsRequiredKeyword,
             boundMember.RequiresIncludeFields,
             boundMember.DisallowNullOnSerialize,
             disallowNullOnDeserialize: false,
             boundMember.IsReadOnlyProperty,
             boundMember.IsReadOnlyField,
-            boundMember.SkipObjectInitializer,
             boundMember.NumberHandling,
             boundMember.EnumCustomNames);
         EmitReadMemberValueWithCustomConverter(knownTypes, builder, parameterModel, indexByType, sourceGenerationOptions);
-    }
-
-    private static void EmitDefaultsConstruction(
-        KnownTypes knownTypes,
-        StringBuilder builder,
-        int index,
-        ITypeSymbol typeSymbol,
-        string typeName,
-        string[] parameterValueVarNames,
-        MemberModel[] requiredKeywordInitMembers,
-        string indent,
-        UnsafeAccessorRegistry accessors)
-    {
-        var arguments = string.Join(", ", parameterValueVarNames);
-        builder.Append(indent).Append("__defaults").Append(index).Append(" = ").Append(GetInstanceCreationExpression(knownTypes, typeSymbol, typeName, arguments, accessors));
-
-        if (requiredKeywordInitMembers.Length != 0)
-        {
-            builder.AppendLine();
-            builder.Append(indent).AppendLine("{");
-            for (var i = 0; i < requiredKeywordInitMembers.Length; i++)
-            {
-                builder.Append(indent).Append("    ").Append(EscapeIdentifier(requiredKeywordInitMembers[i].Symbol.Name)).AppendLine(" = default!,");
-            }
-
-            builder.Append(indent).AppendLine("};");
-        }
-        else
-        {
-            builder.AppendLine(";");
-        }
     }
 
     /// <summary>
@@ -3762,14 +3606,12 @@ public sealed partial class YamlSerializerContextGenerator
 
         // A type with required members cannot be created by an object creation expression that does not set them. The
         // accessor has no such restriction: the required members are then assigned, or reported missing, once read.
-        if (arguments.Length == 0 &&
-            typeSymbol is INamedTypeSymbol typeWithRequiredMembers &&
-            CreatesInstanceBeforeReadingMembers(knownTypes, typeWithRequiredMembers) &&
-            TrySelectDeserializationConstructor(knownTypes, typeWithRequiredMembers, out var parameterlessConstructor, out _) &&
-            parameterlessConstructor is not null &&
-            HasRequiredMembersNotSetByConstructor(typeWithRequiredMembers, parameterlessConstructor))
+        if (typeSymbol is INamedTypeSymbol typeWithRequiredMembers &&
+            TrySelectDeserializationConstructor(knownTypes, typeWithRequiredMembers, out var selectedConstructor, out _) &&
+            selectedConstructor is not null &&
+            HasRequiredMembersNotSetByConstructor(typeWithRequiredMembers, selectedConstructor))
         {
-            return accessors.GetConstructorExpression(parameterlessConstructor, arguments);
+            return accessors.GetConstructorExpression(selectedConstructor, arguments);
         }
 
         return "new " + typeName + "(" + arguments + ")";
@@ -6353,8 +6195,9 @@ public sealed partial class YamlSerializerContextGenerator
         }
 
         var fieldName = GetSourceGenerationConverterFieldName(converterIndex);
-        if (typeSymbol.IsReferenceType || typeSymbol.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        if (typeSymbol.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
         {
+            // The converter handles the underlying type, so a null value is written as null, like the reflection-based YamlNullableConverter.
             builder.Append(indent).Append("if (").Append(valueExpression).AppendLine(" is null)");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).AppendLine("    writer.WriteNullValue();");
@@ -6374,7 +6217,7 @@ public sealed partial class YamlSerializerContextGenerator
         }
         else
         {
-            builder.Append(indent).Append(fieldName).Append(".Write(writer, ").Append(valueExpression).AppendLine(");");
+            builder.Append(indent).Append(fieldName).Append(".Write(writer, ").Append(valueExpression).Append(typeSymbol.IsReferenceType ? "!" : string.Empty).AppendLine(");");
             if (emitReturn)
             {
                 builder.Append(indent).AppendLine("return;");
@@ -8376,8 +8219,9 @@ public sealed partial class YamlSerializerContextGenerator
         }
     }
 
-    private static void EmitRuntimeCustomConverterHelpers(StringBuilder builder, SourceGenerationOptionsModel sourceGenerationOptions, ImmutableArray<ITypeSymbol> runtimeCustomConverterTypes)
+    private static void EmitRuntimeCustomConverterHelpers(KnownTypes knownTypes, StringBuilder builder, SourceGenerationOptionsModel sourceGenerationOptions, ImmutableArray<ITypeSymbol> runtimeCustomConverterTypes)
     {
+        var staticConverterTypes = GetStaticConverterTypes(knownTypes, sourceGenerationOptions);
         builder.AppendLine("    private static readonly global::System.Type[] s_runtimeCustomConverterTypes =");
         builder.AppendLine("    [");
         foreach (var type in runtimeCustomConverterTypes)
@@ -8486,11 +8330,13 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("            for (var i = 0; i < converters.Count; i++)");
         builder.AppendLine("            {");
         builder.AppendLine("                var candidate = converters[i];");
-        if (!sourceGenerationOptions.ConverterTypes.IsDefaultOrEmpty)
+        if (staticConverterTypes.Count != 0)
         {
-            builder.AppendLine("                if (IsSourceGenerationConverter(candidate))");
+            builder.AppendLine("                if (IsStaticConverter(candidate, typeToConvert))");
             builder.AppendLine("                {");
-            builder.AppendLine("                    continue;");
+            builder.AppendLine("                    // The generated code calls this converter without a lookup. It wins over the converters that follow it.");
+            builder.AppendLine("                    converter = null;");
+            builder.AppendLine("                    return false;");
             builder.AppendLine("                }");
             builder.AppendLine();
         }
@@ -8562,19 +8408,48 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("        }");
         builder.AppendLine("    }");
 
-        if (sourceGenerationOptions.ConverterTypes.IsDefaultOrEmpty)
+        if (staticConverterTypes.Count == 0)
         {
             return;
         }
 
         builder.AppendLine();
-        builder.AppendLine("    private static bool IsSourceGenerationConverter(global::Meziantou.Framework.Yaml.Serialization.YamlConverter converter)");
+        builder.AppendLine("    private static bool IsStaticConverter(global::Meziantou.Framework.Yaml.Serialization.YamlConverter converter, global::System.Type typeToConvert)");
         builder.AppendLine("        => ");
+        for (var i = 0; i < staticConverterTypes.Count; i++)
+        {
+            var (converterIndex, convertedType) = staticConverterTypes[i];
+            builder.Append("            (global::System.Object.ReferenceEquals(converter, ").Append(GetSourceGenerationConverterFieldName(converterIndex)).Append(") && typeToConvert == typeof(").Append(convertedType.ToDisplayString(FullyQualifiedTypeFormat)).Append("))");
+            builder.AppendLine(i == staticConverterTypes.Count - 1 ? ";" : " ||");
+        }
+    }
+
+    /// <summary>
+    /// Gets the type that the converters of <c>[YamlSourceGenerationOptions]</c> handle, for the ones that the generated code
+    /// calls directly. The type that the others handle, such as a factory, is only known at run time.
+    /// </summary>
+    private static List<(int ConverterIndex, ITypeSymbol ConvertedType)> GetStaticConverterTypes(KnownTypes knownTypes, SourceGenerationOptionsModel sourceGenerationOptions)
+    {
+        var result = new List<(int ConverterIndex, ITypeSymbol ConvertedType)>();
+        if (sourceGenerationOptions.ConverterTypes.IsDefaultOrEmpty)
+        {
+            return result;
+        }
+
         for (var i = 0; i < sourceGenerationOptions.ConverterTypes.Length; i++)
         {
-            builder.Append("            global::System.Object.ReferenceEquals(converter, ").Append(GetSourceGenerationConverterFieldName(i)).Append(')');
-            builder.AppendLine(i == sourceGenerationOptions.ConverterTypes.Length - 1 ? ";" : " ||");
+            for (var current = sourceGenerationOptions.ConverterTypes[i] as INamedTypeSymbol; current is not null; current = current.BaseType)
+            {
+                // The converter of a nullable value type is not called directly: a value of this type is unwrapped first
+                if (KnownTypes.IsConstructedFrom(current, knownTypes.YamlConverterOfT) &&
+                    current.TypeArguments is [{ OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T } convertedType])
+                {
+                    result.Add((i, convertedType));
+                }
+            }
         }
+
+        return result;
     }
 
     private static bool TryGetStaticOptionsConverterType(KnownTypes knownTypes, SourceGenerationOptionsModel sourceGenerationOptions, ITypeSymbol typeSymbol, out int converterIndex)
@@ -8592,18 +8467,12 @@ public sealed partial class YamlSerializerContextGenerator
             unwrappedType = nullableType.TypeArguments[0];
         }
 
-        for (var i = 0; i < sourceGenerationOptions.ConverterTypes.Length; i++)
+        foreach (var (index, convertedType) in GetStaticConverterTypes(knownTypes, sourceGenerationOptions))
         {
-            // Walk up the base type chain looking for YamlConverter<T> where T matches.
-            for (var current = sourceGenerationOptions.ConverterTypes[i] as INamedTypeSymbol; current is not null; current = current.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(convertedType, unwrappedType))
             {
-                if (KnownTypes.IsConstructedFrom(current, knownTypes.YamlConverterOfT) &&
-                    current.TypeArguments.Length == 1 &&
-                    SymbolEqualityComparer.Default.Equals(current.TypeArguments[0], unwrappedType))
-                {
-                    converterIndex = i;
-                    return true;
-                }
+                converterIndex = index;
+                return true;
             }
         }
 

@@ -456,6 +456,11 @@ internal static class YamlTypedFuzzTarget
             "Union: [a, b]\n",
             "Union: true\n",
             "Union: null\n",
+            "Child: {<<: {<<: {Quantity: 1, Sku: a}, Quantity: 2}}\n",
+            "Child: {<<: {Quantity: 1, Quantity: 2}}\n",
+            "Record: {<<: {<<: {Size: 1}, Size: 2, Code: c}}\n",
+            "x: &d {Sku: a, Quantity: 1}\nChild: *d\nChildren: [*d, *d]\n",
+            "x: &l [a, b]\nTags: *l\nStock: {<<: {Sku: a}}\n",
         ];
 
         var index = 0;

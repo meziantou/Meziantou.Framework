@@ -34,7 +34,9 @@ A rejected document throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlE
 
 ## Document object model
 
-The document object model expands each alias into a copy of the node of its anchor. An anchor that contains aliases to another anchor, repeated a few times, makes the number of nodes grow exponentially while the text grows linearly. [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) does not prevent this, because the tree grows in breadth. [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount) limits it: it counts only the nodes created by aliases, so documents without aliases are never affected. The serializer applies the same limit to the nodes that a merge key copies from an alias (`<<: *defaults`).
+The document object model expands each alias into a copy of the node of its anchor. An anchor that contains aliases to another anchor, repeated a few times, makes the number of nodes grow exponentially while the text grows linearly. [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) does not prevent this, because the tree grows in breadth. [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount) limits it: it counts only the nodes created by aliases, so documents without aliases are never affected.
+
+The serializer gives the same instance for each alias, but it reads the anchored node again for a merge key (`<<: *defaults`), for an alias to a value that was skipped, and for an alias that populates a read-only member. It applies [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount) to the nodes it reads again, and [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) to their depth in the node that contains the alias, so a long chain of aliases is rejected.
 
 [YamlStream.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.Load) without options uses [YamlSerializerOptions.Default](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Default). Pass your options when the YAML is untrusted:
 

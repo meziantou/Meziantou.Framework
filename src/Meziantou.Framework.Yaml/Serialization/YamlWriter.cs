@@ -433,6 +433,10 @@ public sealed class YamlWriter : YamlReaderWriterBase
             throw new ArgumentException("Alias cannot be empty.", nameof(alias));
         }
 
+        // An alias node has no tag and no anchor of its own
+        _pendingTag = null;
+        _pendingAnchor = null;
+
         WriteValuePrefixForAlias();
         Write('*');
         Write(alias);

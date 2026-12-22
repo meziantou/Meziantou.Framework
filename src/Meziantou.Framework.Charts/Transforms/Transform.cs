@@ -7,5 +7,8 @@ public abstract class Transform
     {
     }
 
+    /// <summary>Gets a value that indicates whether the transform stacks the series.</summary>
+    internal virtual bool IsStack => false;
+
     internal abstract MarkData Apply(MarkData data);
 }

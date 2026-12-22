@@ -63,7 +63,7 @@ public sealed class BarMark<T> : Mark<T>
         data.Y = Evaluate(rows, Y);
         data.Group = Evaluate(rows, Group)?.ToCategorical();
         data.Series = Evaluate(rows, Series)?.ToCategorical();
-        if (Group is not null || Transform is StackTransform)
+        if (Group is not null || Transform is { IsStack: true })
         {
             // The colors name the groups or the stacked series
             data.Fill = data.Fill?.ToCategorical();
@@ -76,24 +76,20 @@ public sealed class BarMark<T> : Mark<T>
         if (context.X is null || context.Y is null || data.X is null)
             return;
 
-        var groups = data.Group is null ? null : ScaleResolver.GetCategories([data.Group]);
+        // The groups of all the facets, so a group has the same place in each of them
+        var groups = data.Group is null ? null : data.GetShared("groups", static whole => ScaleResolver.GetCategories([whole.Group!]).Index().ToDictionary(item => item.Item, item => item.Index, StringComparer.Ordinal));
         var bandwidth = GetBandwidth(context.X, data);
         for (var i = 0; i < data.Count; i++)
         {
-            var start = context.MapX(data.X, i);
+            var start = GetBandStart(context.X, context.MapX(data.X, i), bandwidth);
             if (double.IsNaN(start))
                 continue;
-
-            if (!context.X.IsOrdinal)
-            {
-                start -= bandwidth / 2;
-            }
 
             var width = bandwidth;
             if (groups is { Count: > 0 } && data.Group!.GetCategory(i) is { } category)
             {
                 var step = bandwidth / groups.Count;
-                start += step * groups.IndexOf(category) + (step * GroupPadding / 2);
+                start += step * groups[category] + (step * GroupPadding / 2);
                 width = step * (1 - GroupPadding);
             }
 
@@ -104,7 +100,7 @@ public sealed class BarMark<T> : Mark<T>
             double y2;
             if (data.Y1 is not null && data.Y2 is not null)
             {
-                y1 = context.MapY(data.Y1, i);
+                y1 = RenderContext.MapStart(context.Y, data.Y1, i);
                 y2 = context.MapY(data.Y2, i);
             }
             else
@@ -132,6 +128,9 @@ public sealed class BarMark<T> : Mark<T>
             group.Add(Decorate(shape, data, i));
         }
     }
+
+    /// <summary>The start of a band at a position of the x scale: the position on a band scale, whose positions are the starts of its bands, else half a band before the position, which is the middle of the band.</summary>
+    internal static double GetBandStart(ResolvedScale scale, double position, double bandwidth) => scale is { IsOrdinal: true, Bandwidth: > 0 } ? position : position - (bandwidth / 2);
 
     /// <summary>The width of a bar: the band, or a fraction of the smallest distance between two bars on a continuous scale.</summary>
     internal static double GetBandwidth(ResolvedScale scale, MarkData data)

@@ -13,7 +13,7 @@ internal sealed class LegendRenderer : ILegendBlock
     private readonly string? _title;
     private readonly ChartTheme _theme;
     private readonly ITextMeasurer _measurer;
-    private readonly List<(double X, double Y, string Text, SceneColor Color)> _items = [];
+    private readonly List<(double X, double Y, string Text, SceneColor? Color)> _items = [];
     private double _rampWidth;
     private double _titleHeight;
 
@@ -36,7 +36,7 @@ internal sealed class LegendRenderer : ILegendBlock
     public static bool IsVisibleByDefault(ResolvedColorScale scale) => scale is not ResolvedOrdinalColorScale ordinal || ordinal.Domain.Count > 1;
 
     /// <summary>Lays the legend out in a width: in rows that wrap, or one item per row when <paramref name="vertical"/>.</summary>
-    public void Measure(double maxWidth, bool vertical)
+    public void Measure(double maxWidth, double maxHeight, bool vertical)
     {
         _items.Clear();
         var titleMetrics = _title is null ? default : _measurer.Measure(_title, Font with { Weight = SceneFont.BoldWeight });
@@ -53,25 +53,63 @@ internal sealed class LegendRenderer : ILegendBlock
         }
 
         var ordinal = (ResolvedOrdinalColorScale)_scale;
+        var maxRows = Math.Max(1, (int)Math.Floor(Math.Min(int.MaxValue, (maxHeight - _titleHeight + 4) / lineHeight)));
         var x = 0.0;
-        var y = _titleHeight;
-        foreach (var category in ordinal.Domain)
+        var row = 0;
+        for (var i = 0; i < ordinal.Domain.Count; i++)
         {
+            var category = ordinal.Domain[i];
             var text = TextFitting.Truncate(_measurer, category, Font, MaxLabelWidth) ?? TextFitting.Ellipsis;
             var itemWidth = SwatchSize + SwatchGap + _measurer.Measure(text, Font).Width;
             if (x > 0 && (vertical || x + itemWidth > maxWidth))
             {
+                if (row == maxRows - 1)
+                {
+                    AddRemainder(ordinal.Domain.Count, maxWidth, vertical, row, lineHeight);
+                    break;
+                }
+
                 x = 0;
-                y += lineHeight;
+                row++;
             }
 
-            _items.Add((x, y, text, ordinal.MapCategory(category)));
-            width = Math.Max(width, x + itemWidth);
+            _items.Add((x, _titleHeight + (row * lineHeight), text, ordinal.MapCategory(category)));
             x += itemWidth + ItemGap;
         }
 
+        foreach (var item in _items)
+        {
+            width = Math.Max(width, item.X + (item.Color is null ? 0 : SwatchSize + SwatchGap) + _measurer.Measure(item.Text, Font).Width);
+        }
+
         Width = width;
-        Height = _items.Count is 0 ? _titleHeight : y + lineHeight - 4;
+        Height = _items.Count is 0 ? _titleHeight : _titleHeight + ((row + 1) * lineHeight) - 4;
+    }
+
+    /// <summary>Ends the last row with the number of categories that are not in the legend, in the place of as many items as it needs.</summary>
+    private void AddRemainder(int count, double maxWidth, bool vertical, int row, double lineHeight)
+    {
+        var y = _titleHeight + (row * lineHeight);
+        while (true)
+        {
+            var remaining = count - _items.Count;
+            var text = "+ " + NumberFormats.Label(remaining) + " more";
+            if (_items.Count is 0 || _items[^1].Y < y)
+            {
+                _items.Add((0, y, text, null));
+                return;
+            }
+
+            var last = _items[^1];
+            var x = last.X + SwatchSize + SwatchGap + _measurer.Measure(last.Text, Font).Width + ItemGap;
+            if (!vertical && x + _measurer.Measure(text, Font).Width <= maxWidth)
+            {
+                _items.Add((x, y, text, null));
+                return;
+            }
+
+            _items.RemoveAt(_items.Count - 1);
+        }
     }
 
     public void Render(SceneGroup target, double left, double top)
@@ -94,6 +132,12 @@ internal sealed class LegendRenderer : ILegendBlock
         foreach (var (x, y, text, color) in _items)
         {
             var middle = top + y + (lineHeight / 2);
+            if (color is null)
+            {
+                group.Add(new SceneText(left + x, middle + ((textMetrics.Ascent - textMetrics.Descent) / 2), text, Font, _theme.MutedForeground) { MeasuredWidth = _measurer.Measure(text, Font).Width });
+                continue;
+            }
+
             group.Add(new SceneRectangle(left + x, middle - (SwatchSize / 2), SwatchSize, SwatchSize) { Fill = color, CornerRadius = 2 });
             group.Add(new SceneText(left + x + SwatchSize + SwatchGap, middle + ((textMetrics.Ascent - textMetrics.Descent) / 2), text, Font, _theme.Foreground) { MeasuredWidth = _measurer.Measure(text, Font).Width });
         }
@@ -117,7 +161,7 @@ internal sealed class LegendRenderer : ILegendBlock
         if (!double.IsFinite(scale.Minimum) || !double.IsFinite(scale.Maximum))
             return;
 
-        var ticks = scale.Minimum == scale.Maximum ? [scale.Minimum] : TickGenerator.Ticks(scale.Minimum, scale.Maximum, Math.Max(3, _rampWidth / 40));
+        var ticks = scale.Minimum == scale.Maximum ? [scale.Minimum] : scale.GetTicks((int)Math.Max(3, _rampWidth / 40));
         var step = ticks.Length > 1 ? ticks[1] - ticks[0] : 1;
         var metrics = _measurer.Measure("0", TickFont);
         var previousEnd = double.NegativeInfinity;

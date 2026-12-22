@@ -24,6 +24,8 @@ public sealed class TickMark<T> : Mark<T>
 
     internal override MarkTraits GetTraits(MarkData data) => data.Y is null ? MarkTraits.None : MarkTraits.BandY;
 
+    internal override bool UsesFill => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.X = Evaluate(rows, X);

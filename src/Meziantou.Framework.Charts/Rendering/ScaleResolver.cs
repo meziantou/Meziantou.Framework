@@ -53,6 +53,7 @@ internal static class ScaleResolver
                     var (min, max) = GetNumericExtent(channels);
                     return new ResolvedContinuousColorScale(sequential.Scheme, sequential.Minimum ?? min, sequential.Maximum ?? max, midpoint: null, sequential.TickFormat, fallback)
                     {
+                        Kind = GetKind(channels),
                         HasFixedMinimum = sequential.Minimum is not null,
                         HasFixedMaximum = sequential.Maximum is not null,
                     };
@@ -65,6 +66,7 @@ internal static class ScaleResolver
                     var high = diverging.Maximum ?? Math.Max(max, diverging.Midpoint);
                     return new ResolvedContinuousColorScale(diverging.Scheme, low, high, diverging.Midpoint, diverging.TickFormat, fallback)
                     {
+                        Kind = GetKind(channels),
                         HasFixedMinimum = diverging.Minimum is not null,
                         HasFixedMaximum = diverging.Maximum is not null,
                     };
@@ -75,7 +77,14 @@ internal static class ScaleResolver
             return new ResolvedOrdinalColorScale(GetCategories(channels), theme.Palette, fallback);
 
         var (minimum, maximum) = GetNumericExtent(channels);
-        return new ResolvedContinuousColorScale(ColorScheme.Viridis, minimum, maximum, midpoint: null, format: null, fallback);
+        return new ResolvedContinuousColorScale(ColorScheme.Viridis, minimum, maximum, midpoint: null, format: null, fallback) { Kind = GetKind(channels) };
+    }
+
+    /// <summary>The kind the values of continuous channels share, or numbers when they do not share one.</summary>
+    private static ChannelKind GetKind(IReadOnlyList<ChannelValues> channels)
+    {
+        var kinds = channels.Where(channel => channel.IsContinuous).Select(channel => channel.Kind).Distinct().Take(2).ToArray();
+        return kinds.Length is 1 ? kinds[0] : ChannelKind.Number;
     }
 
     public static ResolvedSizeScale? ResolveSize(SizeScale? scale, IReadOnlyList<ChannelValues> channels)
@@ -84,7 +93,7 @@ internal static class ScaleResolver
             return null;
 
         var (_, max) = GetNumericExtent(channels);
-        return new ResolvedSizeScale(scale?.Maximum ?? max, scale?.MaxRadius ?? 12);
+        return new ResolvedSizeScale(scale?.Maximum ?? max, scale?.MaxRadius ?? 12, GetKind(channels));
     }
 
     internal static List<string> GetCategories(IReadOnlyList<ChannelValues> channels)
@@ -139,9 +148,18 @@ internal static class ScaleResolver
             _ => (ContinuousTransformKind.Linear, 0.0),
         };
         var isTime = scale is TimeScale;
-        var kind = isTime ? ChannelKind.Time : ChannelKind.Number;
+        var kind = isTime ? ChannelKind.Time : GetDurationKind(channels);
         var isLog = transform is ContinuousTransformKind.Log;
         var (min, max) = GetNumericExtent(channels, positiveOnly: isLog);
+        var nice = scale?.Nice ?? (!isTime && !exact);
+        var explicitMinimum = ResolvedContinuousScale.GetBound(scale?.Minimum, transform);
+        var explicitMaximum = ResolvedContinuousScale.GetBound(scale?.Maximum, transform);
+        if (isLog && (scale?.Zero ?? zero) && nice && min > 0)
+        {
+            // A log axis has no zero: it starts at the power of the base under the smallest value, so that its bar has a height
+            var start = Math.Pow(parameter, Math.Ceiling(Math.Log(min, parameter) - 1e-9) - 1);
+            min = start > 0 ? start : min;
+        }
 
         if ((scale?.Zero ?? zero) && !isLog && !isTime && !double.IsNaN(min))
         {
@@ -149,11 +167,11 @@ internal static class ScaleResolver
             max = Math.Max(max, 0);
         }
 
-        if (scale is TimeScale { Start: { } start })
+        if (scale is TimeScale { Start: { } startTime })
         {
-            min = ChannelValues.ToTime(start);
+            min = ChannelValues.ToTime(startTime);
         }
-        else if (scale?.Minimum is { } minimum)
+        else if (explicitMinimum is { } minimum)
         {
             min = minimum;
         }
@@ -162,17 +180,25 @@ internal static class ScaleResolver
         {
             max = ChannelValues.ToTime(end);
         }
-        else if (scale?.Maximum is { } maximum)
+        else if (explicitMaximum is { } maximum)
         {
             max = maximum;
         }
 
-        (min, max) = FixDomain(min, max, isLog, isTime, scale?.Minimum is not null || scale is TimeScale { Start: not null }, scale?.Maximum is not null || scale is TimeScale { End: not null });
-        var nice = scale?.Nice ?? (!isTime && !exact);
+        (min, max) = FixDomain(min, max, isLog, isTime, explicitMinimum is not null || scale is TimeScale { Start: not null }, explicitMaximum is not null || scale is TimeScale { End: not null });
         return new ResolvedContinuousScale(transform, kind, min, max, scale, parameter, nice);
     }
 
-    /// <summary>Gives an empty domain or a domain of a single value a width, so the values are drawn in its middle.</summary>
+    /// <summary>The kind of a continuous scale of values that are not dates: the kind of its durations, when it has some.</summary>
+    private static ChannelKind GetDurationKind(IReadOnlyList<ChannelValues> channels)
+    {
+        if (channels.Any(channel => channel.Kind is ChannelKind.Duration))
+            return ChannelKind.Duration;
+
+        return channels.Any(channel => channel.Kind is ChannelKind.TimeOfDay) ? ChannelKind.TimeOfDay : ChannelKind.Number;
+    }
+
+    /// <summary>Gives an empty domain or a domain of a single value a width, so the values are drawn in its middle. A single bound that is past the values does not reverse the domain: it gets a width on its side.</summary>
     private static (double Min, double Max) FixDomain(double min, double max, bool isLog, bool isTime, bool hasMinimum, bool hasMaximum)
     {
         if (double.IsNaN(min) && double.IsNaN(max))
@@ -188,8 +214,16 @@ internal static class ScaleResolver
             max = isLog ? min * 10 : min + 1;
         }
 
-        if (min != max)
+        if (min < max || (min > max && hasMinimum == hasMaximum))
             return (min, max);
+
+        if (min > max)
+        {
+            // Only the bound that is set is kept
+            (min, max) = hasMinimum ? (min, min) : (max, max);
+            if (isLog)
+                return hasMinimum ? (min, min * 10) : (max / 10, max);
+        }
 
         if (isLog)
             return (min / 10, max * 10);

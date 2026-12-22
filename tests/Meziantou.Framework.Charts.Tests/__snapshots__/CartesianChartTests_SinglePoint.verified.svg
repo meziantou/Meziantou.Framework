@@ -18,7 +18,7 @@
 <circle cx="328.24" cy="189.91" r="3.5" fill="#4269d0"/>
 </g>
 <g>
-<path d="M328.24,189.91" fill="none" stroke="#4269d0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M328.24,189.91 Z" fill="none" stroke="#4269d0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g>
 <g class="axes">

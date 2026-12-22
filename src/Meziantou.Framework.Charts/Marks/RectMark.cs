@@ -56,17 +56,21 @@ public sealed class RectMark<T> : Mark<T>
             traits |= MarkTraits.BandY;
         }
 
-        if (data.Y2 is not null && data.Y1 is null)
+        // A log axis starts under the values of the rectangles that start at zero, such as the bars of a histogram, so that
+        // the smallest one has a height
+        if (data.Y2 is not null && (data.Y1 is null || StartsAtZero(data.Y1)))
         {
             traits |= MarkTraits.ZeroY;
         }
 
-        if (data.X2 is not null && data.X1 is null)
+        if (data.X2 is not null && (data.X1 is null || StartsAtZero(data.X1)))
         {
             traits |= MarkTraits.ZeroX;
         }
 
         return traits;
+
+        static bool StartsAtZero(ChannelValues start) => start.IsContinuous && start.Numbers.Contains(0);
     }
 
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
@@ -126,7 +130,7 @@ public sealed class RectMark<T> : Mark<T>
             return (position, position + scale.Bandwidth);
         }
 
-        var from = start is null ? scale.Baseline : scale.Map(start, index);
+        var from = start is null ? scale.Baseline : RenderContext.MapStart(scale, start, index);
         var to = end is null ? scale.Baseline : scale.Map(end, index);
         return (from, to);
     }

@@ -42,6 +42,8 @@ public sealed class LineMark<T> : Mark<T>
     /// <summary>Gets or sets the radius of a dot drawn at each point, or 0 for none. The default is 0.</summary>
     public double MarkerRadius { get; set; }
 
+    internal override bool UsesFill => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.X = Evaluate(rows, X);
@@ -67,7 +69,8 @@ public sealed class LineMark<T> : Mark<T>
             var segments = PointSeries.Split(context, data.X, y, rows);
             foreach (var segment in segments)
             {
-                CurveBuilder.Append(builder, segment.Select(point => point.Point).ToList(), Curve, closed: Closed && segments.Count is 1);
+                // A closed path of a single point is a dot, as its line has round caps: an isolated point is visible
+                CurveBuilder.Append(builder, segment.Select(point => point.Point).ToList(), Curve, closed: segment.Count is 1 || (Closed && segments.Count is 1), transposed: context.HasVerticalCurves);
             }
 
             if (!builder.IsEmpty)

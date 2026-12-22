@@ -8,7 +8,8 @@ namespace Meziantou.Framework.Charts;
 /// <typeparam name="T">The type of the rows: the links.</typeparam>
 /// <remarks>
 /// The links must not form a cycle: drawing the plot throws an <see cref="InvalidOperationException"/>. Missing, infinite
-/// and negative values count as zero.
+/// and negative values count as zero. The mark does not use <see cref="Mark{T}.Stroke"/>, <see cref="Mark{T}.StrokeColor"/>
+/// and <see cref="Mark{T}.StrokeWidth"/>.
 /// </remarks>
 public sealed class SankeyMark<T> : Mark<T>
 {
@@ -56,6 +57,8 @@ public sealed class SankeyMark<T> : Mark<T>
     /// <summary>Gets or sets a value that indicates whether the names of the nodes are drawn. The default is <see langword="true"/>.</summary>
     public bool ShowLabels { get; set; } = true;
 
+    internal override bool UsesStroke => false;
+
     internal override MarkTraits GetTraits(MarkData data) => MarkTraits.Frame | MarkTraits.HideXAxis | MarkTraits.HideYAxis;
 
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
@@ -95,7 +98,7 @@ public sealed class SankeyMark<T> : Mark<T>
             {
                 Stroke = color.WithOpacity(color.Opacity * LinkOpacity),
                 StrokeWidth = Math.Max(1, link.Width),
-                Tooltip = data.Titles?[row] ?? link.Source.Name + " → " + link.Target.Name + ": " + NumberFormats.Default(link.Value),
+                Tooltip = data.Titles?[row] ?? link.Source.Name + " → " + link.Target.Name + ": " + ValueFormats.Format(link.Value, values.Kind),
             });
             DataAttributeValues.Apply(shape, data.DataAttributes, row);
         }
@@ -106,7 +109,7 @@ public sealed class SankeyMark<T> : Mark<T>
             group.Add(new SceneRectangle(node.X0, node.Y0, node.X1 - node.X0, Math.Max(1, node.Y1 - node.Y0))
             {
                 Fill = context.Theme.GetPaletteColor(node.Index),
-                Tooltip = node.Name + ": " + NumberFormats.Default(node.Value),
+                Tooltip = node.Name + ": " + ValueFormats.Format(node.Value, values.Kind),
             });
 
             if (!ShowLabels)

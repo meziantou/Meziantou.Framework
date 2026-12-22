@@ -34,7 +34,7 @@ public sealed class HierarchyNode<T>
     public int Depth { get; }
 
     /// <summary>Gets the length of the longest path from the node to a leaf: 0 for a leaf.</summary>
-    public int Height => _children.Count is 0 ? 0 : _children.Max(child => child.Height) + 1;
+    public int Height => _children.Count is 0 ? 0 : Descendants().Max(node => node.Depth) - Depth;
 
     /// <summary>Gets a value that indicates whether the node has no children.</summary>
     public bool IsLeaf => _children.Count is 0;

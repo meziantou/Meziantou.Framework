@@ -34,6 +34,8 @@ public sealed class ParallelCoordinatesMark<T> : Mark<T>
 
     internal override MarkTraits GetTraits(MarkData data) => MarkTraits.Frame | MarkTraits.HideXAxis | MarkTraits.HideYAxis;
 
+    internal override bool UsesFill => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         for (var i = 0; i < Dimensions.Count; i++)
@@ -41,6 +43,9 @@ public sealed class ParallelCoordinatesMark<T> : Mark<T>
             data.Extra[Prefix + i.ToString(CultureInfo.InvariantCulture)] = Evaluate(rows, Dimensions[i].Value)!;
         }
     }
+
+    private ResolvedScale[] ResolveScales(MarkData data)
+        => [.. Dimensions.Select((dimension, i) => ScaleResolver.ResolvePosition(dimension.Scale, [data.Extra[Prefix + i.ToString(CultureInfo.InvariantCulture)]], band: false, zero: false, exact: false)!)];
 
     internal override void Render(RenderContext context, MarkData data, SceneGroup group)
     {
@@ -51,13 +56,12 @@ public sealed class ParallelCoordinatesMark<T> : Mark<T>
         var top = frame.Y + nameMetrics.Max(metrics => metrics.Height) + 8;
         var bottom = frame.Bottom - (context.Measurer.Measure("0", font).Height / 2);
 
-        // One scale per axis, laid out on the height of the axes
+        // One scale per axis, which the facets share, laid out on the height of the axes
         var channels = new ChannelValues[Dimensions.Count];
-        var scales = new ResolvedScale[Dimensions.Count];
+        var scales = data.GetShared("scales", ResolveScales);
         for (var i = 0; i < Dimensions.Count; i++)
         {
             channels[i] = data.Extra[Prefix + i.ToString(CultureInfo.InvariantCulture)];
-            scales[i] = ScaleResolver.ResolvePosition(Dimensions[i].Scale, [channels[i]], band: false, zero: false, exact: false)!;
             var (start, end) = scales[i].IsOrdinal ? (top, bottom) : (bottom, top);
             scales[i].Configure(start, end, Math.Max(2, (int)Math.Round((bottom - top) / 40, MidpointRounding.AwayFromZero)));
         }

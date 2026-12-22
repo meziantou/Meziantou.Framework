@@ -19,6 +19,8 @@ plot.YAxis.Label = "People";
 
 ![A histogram of heights, peaking around 170 cm](../images/Histogram.svg)
 
+A fill, stroke or series channel makes a histogram per series. To make a cumulative histogram, follow the bin transform with a cumulative one: see [the transforms](../03-Concepts.md#transforms).
+
 ## Box plot
 
 A [BoxMark\<T\>](cref:Meziantou.Framework.Charts.BoxMark{T}) draws the quartiles, the median, Tukey's whiskers (1.5 times the interquartile range) and the outliers of each category. [BoxStatistics](cref:Meziantou.Framework.Charts.BoxStatistics) computes them. Infinite values count in the statistics, but have no position: a box whose quartiles or whiskers are infinite is not drawn, nor is an infinite outlier.

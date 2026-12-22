@@ -130,7 +130,7 @@ public sealed class ContourMark<T> : Mark<T>
         result.Y = null;
         result.Fill = ChannelValues.FromNumbers(thresholds);
         result.Sets = [.. rings];
-        result.Titles = data.Titles is null ? [.. thresholds.Select(threshold => "≥ " + NumberFormats.Default(threshold))] : result.Titles;
+        result.Titles = data.Titles is null ? [.. thresholds.Select(threshold => "≥ " + NumberFormats.Label(threshold))] : result.Titles;
         result.ExtraX.Add(ChannelValues.FromNumbers([x0, x0 + ((GridSize - 1) * stepX)], x.Kind));
         result.ExtraY.Add(ChannelValues.FromNumbers([y0, y0 + ((GridSize - 1) * stepY)], y.Kind));
         return result;

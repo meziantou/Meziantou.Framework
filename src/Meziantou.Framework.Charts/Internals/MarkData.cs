@@ -3,9 +3,14 @@ namespace Meziantou.Framework.Charts;
 /// <summary>The rows of a mark once its channels are evaluated and its transform applied: one column per channel.</summary>
 internal sealed class MarkData
 {
+    private Dictionary<string, object>? _shared;
+    private Dictionary<(string? X, string? Y), MarkData>? _facets;
+    private (bool ByX, bool ByY) _facetKey;
+
     public MarkData(int count)
     {
         Count = count;
+        Whole = this;
     }
 
     public int Count { get; }
@@ -51,6 +56,18 @@ internal sealed class MarkData
     /// <summary>State specific to a mark, computed when its rows are prepared.</summary>
     public object? State { get; set; }
 
+    /// <summary>Gets a value that indicates whether each series is a shape through all its rows whose top and bottom must follow the other series when they are stacked (areas), rather than a shape per row.</summary>
+    public bool IsArea { get; set; }
+
+    /// <summary>How the points of the areas are joined, which gives the value of an area between two of its rows.</summary>
+    public Curve AreaCurve { get; set; }
+
+    /// <summary>The start of the tooltips that a transform computes, before the value of the row: the transforms that change the value update these tooltips.</summary>
+    public string?[]? TitlePrefixes { get; set; }
+
+    /// <summary>All the rows of the mark: this instance, unless it only has the rows of a facet.</summary>
+    public MarkData Whole { get; private init; }
+
     public string?[]? Titles { get; set; }
 
     /// <summary>The <c>data-*</c> attributes of each row, validated and formatted.</summary>
@@ -68,28 +85,80 @@ internal sealed class MarkData
     /// <summary>The key of the series of a row: <see cref="Series"/>, then the colors.</summary>
     public ChannelValues? SeriesKey => Series ?? Fill ?? Stroke;
 
-    public MarkData Select(IReadOnlyList<int> indices)
+    /// <summary>The value of each row: its y value, or the length of its interval of y values once a transform made one (the count of a bin, the part of a stack).</summary>
+    public ChannelValues? GetAmounts()
     {
-        var result = new MarkData(indices.Count)
+        if (Y is not null)
+            return Y is { IsContinuous: true } ? Y : null;
+
+        if (Y2 is not { IsContinuous: true } end || Y1 is { IsContinuous: false })
+            return null;
+
+        if (Y1 is not { } start)
+            return end;
+
+        var amounts = new double[Count];
+        for (var i = 0; i < amounts.Length; i++)
         {
-            X = X?.Select(indices),
-            X1 = X1?.Select(indices),
-            X2 = X2?.Select(indices),
-            Y = Y?.Select(indices),
-            Y1 = Y1?.Select(indices),
-            Y2 = Y2?.Select(indices),
-            Fill = Fill?.Select(indices),
-            Stroke = Stroke?.Select(indices),
-            Size = Size?.Select(indices),
-            Series = Series?.Select(indices),
-            Group = Group?.Select(indices),
-            Text = Select(Text, indices),
-            Titles = Select(Titles, indices),
-            DataAttributes = Select(DataAttributes, indices),
-            FacetX = FacetX?.Select(indices),
-            FacetY = FacetY?.Select(indices),
-            Sets = Sets is null ? null : [.. indices.Select(index => Sets[index])],
-        };
+            amounts[i] = end.Numbers[i] - start.Numbers[i];
+        }
+
+        return ChannelValues.FromNumbers(amounts, ValueFormats.GetAmountKind(end.Kind));
+    }
+
+    /// <summary>Updates the tooltips a transform computed, once another one changed the value of the rows.</summary>
+    public void UpdateTitles(ChannelValues values)
+    {
+        if (TitlePrefixes is { } prefixes)
+        {
+            Titles = [.. prefixes.Select((prefix, index) => prefix + ValueFormats.Format(values.Numbers[index], values.Kind))];
+        }
+    }
+
+    /// <summary>Returns a value computed from all the rows of the mark, which its facets share: it is computed once.</summary>
+    public TValue GetShared<TValue>(string name, Func<MarkData, TValue> compute)
+        where TValue : notnull
+    {
+        Whole._shared ??= new Dictionary<string, object>(StringComparer.Ordinal);
+        if (Whole._shared.TryGetValue(name, out var value))
+            return (TValue)value;
+
+        var result = compute(Whole);
+        Whole._shared.Add(name, result);
+        return result;
+    }
+
+    public MarkData Select(IReadOnlyList<int> indices) => Select(indices, whole: null);
+
+    private MarkData Select(IReadOnlyList<int> indices, MarkData? whole)
+    {
+        var result = whole is null ? new MarkData(indices.Count) : new MarkData(indices.Count) { Whole = whole };
+        SelectChannels(result, indices);
+        return result;
+    }
+
+    private void SelectChannels(MarkData result, IReadOnlyList<int> indices)
+    {
+        result.X = X?.Select(indices);
+        result.X1 = X1?.Select(indices);
+        result.X2 = X2?.Select(indices);
+        result.Y = Y?.Select(indices);
+        result.Y1 = Y1?.Select(indices);
+        result.Y2 = Y2?.Select(indices);
+        result.Fill = Fill?.Select(indices);
+        result.Stroke = Stroke?.Select(indices);
+        result.Size = Size?.Select(indices);
+        result.Series = Series?.Select(indices);
+        result.Group = Group?.Select(indices);
+        result.Text = Select(Text, indices);
+        result.Titles = Select(Titles, indices);
+        result.TitlePrefixes = Select(TitlePrefixes, indices);
+        result.IsArea = IsArea;
+        result.AreaCurve = AreaCurve;
+        result.DataAttributes = Select(DataAttributes, indices);
+        result.FacetX = FacetX?.Select(indices);
+        result.FacetY = FacetY?.Select(indices);
+        result.Sets = Sets is null ? null : [.. indices.Select(index => Sets[index])];
         foreach (var (name, values) in Extra)
         {
             result.Extra[name] = values.Select(indices);
@@ -98,26 +167,48 @@ internal sealed class MarkData
         result.ExtraX.AddRange(ExtraX);
         result.ExtraY.AddRange(ExtraY);
         result.ExtraColor.AddRange(ExtraColor);
-        return result;
     }
 
     /// <summary>The rows of a cell of the facet grid. A mark without facet channels is in every cell.</summary>
     public MarkData ForFacet(string? xKey, string? yKey)
     {
-        if ((FacetX is null || xKey is null) && (FacetY is null || yKey is null))
+        var byX = FacetX is not null && xKey is not null;
+        var byY = FacetY is not null && yKey is not null;
+        if (!byX && !byY)
             return this;
 
-        var rows = new List<int>();
-        for (var i = 0; i < Count; i++)
+        // The rows are divided once for all the cells of the grid
+        if (_facets is null || _facetKey != (byX, byY))
         {
-            if ((FacetX is null || xKey is null || string.Equals(FacetX.GetCategory(i), xKey, StringComparison.Ordinal))
-                && (FacetY is null || yKey is null || string.Equals(FacetY.GetCategory(i), yKey, StringComparison.Ordinal)))
+            _facetKey = (byX, byY);
+            _facets = [];
+            var rows = new Dictionary<(string?, string?), List<int>>();
+            for (var i = 0; i < Count; i++)
             {
-                rows.Add(i);
+                var rowKey = (byX ? FacetX!.GetCategory(i) : null, byY ? FacetY!.GetCategory(i) : null);
+                if (!rows.TryGetValue(rowKey, out var list))
+                {
+                    list = [];
+                    rows.Add(rowKey, list);
+                }
+
+                list.Add(i);
+            }
+
+            foreach (var (rowKey, list) in rows)
+            {
+                _facets.Add(rowKey, Select(list, Whole));
             }
         }
 
-        return Select(rows);
+        var key = (byX ? xKey : null, byY ? yKey : null);
+        if (!_facets.TryGetValue(key, out var facet))
+        {
+            facet = Select([], Whole);
+            _facets.Add(key, facet);
+        }
+
+        return facet;
     }
 
     /// <summary>Joins the rows of several parts of a mark, prepared separately (one per facet).</summary>
@@ -161,30 +252,9 @@ internal sealed class MarkData
 
     private static ChannelValues? ConcatChannel(IReadOnlyList<MarkData> parts, Func<MarkData, ChannelValues?> selector)
     {
-        var channels = parts.Select(selector).ToList();
-        if (channels.TrueForAll(channel => channel is null))
-            return null;
-
         // The parts come from the same channel, so they share a kind; a part without the channel has missing values
-        var kinds = channels.Where(channel => channel is not null).Select(channel => channel!.Kind).Distinct().ToList();
-        if (kinds.Count is 1 && kinds[0] is not ChannelKind.Category)
-        {
-            var numbers = new List<double>();
-            for (var i = 0; i < parts.Count; i++)
-            {
-                numbers.AddRange(channels[i]?.Numbers ?? Enumerable.Repeat(double.NaN, parts[i].Count));
-            }
-
-            return ChannelValues.FromNumbers([.. numbers], kinds[0]);
-        }
-
-        var categories = new List<string?>();
-        for (var i = 0; i < parts.Count; i++)
-        {
-            categories.AddRange(channels[i]?.ToCategorical().Categories ?? new string?[parts[i].Count]);
-        }
-
-        return ChannelValues.FromCategories([.. categories]);
+        var channels = parts.Select(part => (Channel: selector(part), part.Count)).ToList();
+        return channels.TrueForAll(channel => channel.Channel is null) ? null : ChannelValues.Concat(channels);
     }
 
     private static TValue?[]? ConcatArrays<TValue>(IReadOnlyList<MarkData> parts, Func<MarkData, TValue?[]?> selector)
@@ -194,6 +264,33 @@ internal sealed class MarkData
             return null;
 
         return [.. parts.SelectMany(part => selector(part) ?? new TValue?[part.Count])];
+    }
+
+    /// <summary>Returns the rows of each series, divided by the subgroups of the grouped bars when there are some.</summary>
+    public List<List<int>> GroupBySeries()
+    {
+        if (Group is null)
+            return GroupBy(Count, SeriesKey);
+
+        if (SeriesKey is not { } series)
+            return GroupBy(Count, Group);
+
+        var groups = new List<List<int>>();
+        var indexes = new Dictionary<(string?, string?), int>();
+        for (var i = 0; i < Count; i++)
+        {
+            var key = (series.GetCategory(i), Group.GetCategory(i));
+            if (!indexes.TryGetValue(key, out var group))
+            {
+                group = groups.Count;
+                indexes.Add(key, group);
+                groups.Add([]);
+            }
+
+            groups[group].Add(i);
+        }
+
+        return groups;
     }
 
     /// <summary>Returns the rows grouped by a key, each group in the order of its rows, the groups in the order their first row appears.</summary>
@@ -206,11 +303,24 @@ internal sealed class MarkData
             return groups;
         }
 
+        // The rows without a key are in a group of their own, apart from those whose key is an empty text
         var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
+        var missing = -1;
         for (var i = 0; i < count; i++)
         {
-            var name = key.GetCategory(i) ?? string.Empty;
-            if (!indexes.TryGetValue(name, out var group))
+            var name = key.GetCategory(i);
+            int group;
+            if (name is null)
+            {
+                if (missing < 0)
+                {
+                    missing = groups.Count;
+                    groups.Add([]);
+                }
+
+                group = missing;
+            }
+            else if (!indexes.TryGetValue(name, out group))
             {
                 group = groups.Count;
                 indexes.Add(name, group);

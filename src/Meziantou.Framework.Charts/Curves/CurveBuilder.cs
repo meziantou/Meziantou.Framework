@@ -11,7 +11,8 @@ internal static class CurveBuilder
     /// <param name="curve">The curve.</param>
     /// <param name="connect">Whether the curve continues the current contour with a line to its first point, instead of starting a new contour.</param>
     /// <param name="closed">Whether the curve is closed: the last point joins the first.</param>
-    public static void Append(PathBuilder builder, IReadOnlyList<(double X, double Y)> points, Curve curve, bool connect = false, bool closed = false)
+    /// <param name="transposed">Whether the line is a function of y instead of x: the curves that depend on the axis (monotone, steps) follow the vertical axis.</param>
+    public static void Append(PathBuilder builder, IReadOnlyList<(double X, double Y)> points, Curve curve, bool connect = false, bool closed = false, bool transposed = false)
     {
         if (points.Count is 0)
             return;
@@ -28,13 +29,13 @@ internal static class CurveBuilder
         switch (curve)
         {
             case Curve.MonotoneX when points.Count > 2 && !closed:
-                AppendMonotoneX(builder, points);
+                AppendMonotoneX(builder, points, transposed);
                 break;
             case Curve.CatmullRom when points.Count > 2:
                 AppendCatmullRom(builder, points, closed);
                 break;
             case Curve.Step or Curve.StepBefore or Curve.StepAfter when !closed:
-                AppendStep(builder, points, curve switch { Curve.StepBefore => 0, Curve.StepAfter => 1, _ => 0.5 });
+                AppendStep(builder, points, curve switch { Curve.StepBefore => 0, Curve.StepAfter => 1, _ => 0.5 }, transposed);
                 break;
             default:
                 for (var i = 1; i < points.Count; i++)
@@ -51,30 +52,38 @@ internal static class CurveBuilder
         }
     }
 
-    private static void AppendStep(PathBuilder builder, IReadOnlyList<(double X, double Y)> points, double t)
+    private static void AppendStep(PathBuilder builder, IReadOnlyList<(double X, double Y)> points, double t, bool transposed)
     {
         for (var i = 1; i < points.Count; i++)
         {
-            var (x0, y0) = points[i - 1];
-            var (x, y) = points[i];
+            var (x0, y0) = Swap(points[i - 1], transposed);
+            var (x, y) = Swap(points[i], transposed);
             if (t <= 0)
             {
-                builder.LineTo(x0, y);
+                LineTo(x0, y);
             }
             else if (t >= 1)
             {
-                builder.LineTo(x, y0);
+                LineTo(x, y0);
             }
             else
             {
                 var middle = (x0 * (1 - t)) + (x * t);
-                builder.LineTo(middle, y0);
-                builder.LineTo(middle, y);
+                LineTo(middle, y0);
+                LineTo(middle, y);
             }
 
+            LineTo(x, y);
+        }
+
+        void LineTo(double x, double y)
+        {
+            (x, y) = Swap((x, y), transposed);
             builder.LineTo(x, y);
         }
     }
+
+    private static (double X, double Y) Swap((double X, double Y) point, bool transposed) => transposed ? (point.Y, point.X) : point;
 
     /// <summary>The tangents of d3's <c>curveMonotoneX</c> (Steffen 1990).</summary>
     internal static double[] GetMonotoneTangents(IReadOnlyList<(double X, double Y)> points)
@@ -110,15 +119,23 @@ internal static class CurveBuilder
         static int Sign(double value) => value > 0 ? 1 : value < 0 ? -1 : 0;
     }
 
-    private static void AppendMonotoneX(PathBuilder builder, IReadOnlyList<(double X, double Y)> points)
+    private static void AppendMonotoneX(PathBuilder builder, IReadOnlyList<(double X, double Y)> points, bool transposed)
     {
+        if (transposed)
+        {
+            points = [.. points.Select(point => Swap(point, transposed))];
+        }
+
         var tangents = GetMonotoneTangents(points);
         for (var i = 0; i < points.Count - 1; i++)
         {
             var (x0, y0) = points[i];
             var (x1, y1) = points[i + 1];
             var dx = (x1 - x0) / 3;
-            builder.CubicTo(x0 + dx, y0 + (dx * tangents[i]), x1 - dx, y1 - (dx * tangents[i + 1]), x1, y1);
+            var (c1x, c1y) = Swap((x0 + dx, y0 + (dx * tangents[i])), transposed);
+            var (c2x, c2y) = Swap((x1 - dx, y1 - (dx * tangents[i + 1])), transposed);
+            var (x, y) = Swap((x1, y1), transposed);
+            builder.CubicTo(c1x, c1y, c2x, c2y, x, y);
         }
     }
 

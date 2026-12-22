@@ -26,6 +26,7 @@ public static class ChartsFuzzTargets
         ",", "\n", "@", "-", "+", ".", "e", "E", "0", "1", "-1", "0.5", "1e308", "-1e308", "1e-308", "5e-324", "-0", "NaN", "Infinity", "-Infinity",
         "@0", "@-730000", "@2900000", "@36524", "<", ">", "&", "\"", "'", "\t", "\r", "\u00E9", "\U0001F600", "\uD800", "\uFFFE", "\0",
         "a", "b", "c", "/", "a/b", "a/b/c", "//", "$", "^", "$1.50", "^0.5", "$NaN", "^-Infinity", "$1E+300",
+        "~", "~60000", "~-90000", "~1e14", "%", "%0", "%43200000",
     ];
 
     private static readonly string[] GeoJsonTokens =
@@ -70,7 +71,8 @@ public static class ChartsFuzzTargets
     /// The input is a byte that selects the kind of mark, a byte of scales and coordinates, a byte of options, a byte
     /// that selects the width (low nibble) and the height (high nibble), then a text: its first line is the title, and
     /// each other line is a row of fields separated by commas. A field is missing when empty, a time when it is
-    /// <c>@</c> followed by a number of days since 2000-01-01, a number when it parses as one (<c>NaN</c> and
+    /// <c>@</c> followed by a number of days since 2000-01-01, a duration or a time of a day when it is <c>~</c> or
+    /// <c>%</c> followed by a number of milliseconds, a number when it parses as one (<c>NaN</c> and
     /// <c>Infinity</c> included), and a category otherwise.
     /// </summary>
     [FuzzTarget("charts-plot")]
@@ -104,6 +106,125 @@ public static class ChartsFuzzTargets
     }
 
     /// <summary>
+    /// The options that <c>charts-plot</c> does not use. The input is a byte that selects the kind of mark, a byte of
+    /// transforms, a byte of options, a byte of coordinates, then rows as in <c>charts-plot</c>.
+    /// </summary>
+    [FuzzTarget("charts-options")]
+    [FuzzSeedSource(nameof(GetOptionsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OptionsTarget(byte kindByte, byte transforms, byte options, byte coordinates, string text)
+    {
+        var kind = PlotKinds[kindByte % PlotKinds.Length];
+        var (title, rows) = ReadRows(text);
+        var plot = new Plot { Title = title, Subtitle = (options & 0x80) != 0 ? title : null };
+        plot.XAxis.TickRotation = (options & 0x20) != 0 ? 30 : null;
+        plot.Legend.MaxHeight = (options & 0x40) != 0 ? 40 : null;
+
+        // The kinds of coordinates: a map for any mark, and the transposed Cartesian and polar ones
+        GeoProjection projection = ((coordinates >> 3) & 3) switch
+        {
+            0 => new EquirectangularProjection(),
+            1 => new MercatorProjection(),
+            2 => new EqualEarthProjection(),
+            _ => new AlbersProjection(),
+        };
+        plot.Coordinates = (coordinates & 7) switch
+        {
+            0 or 1 or 2 => new CartesianCoordinates { Transposed = true },
+            3 => new PolarCoordinates { Transposed = true, StartAngle = -3600, EndAngle = 10 },
+            4 or 5 => new GeoCoordinates { Projection = projection, GraticuleStep = 15, Outline = true },
+            _ => null,
+        };
+
+        // The numbers of the first row are the ticks, or the bounds, of the scales
+        var numbers = rows.Count is 0 ? [] : Enumerable.Range(0, 5).Select(i => rows[0][i]).OfType<double>().ToArray();
+        ContinuousScale? scale = (coordinates >> 5) switch
+        {
+            1 => new LinearScale { Ticks = numbers },
+            2 => new LogScale { Ticks = numbers },
+            3 => new LinearScale { Minimum = numbers.Length > 0 ? numbers[0] : null },
+            4 => new LogScale { Maximum = numbers.Length > 0 ? numbers[0] : null },
+            5 => new TimeScale { TimeZone = CreateTimeZone(TimeSpan.FromMinutes((options * 3) - 380)) },
+            6 => new LinearScale { Minimum = numbers.Length > 0 ? numbers[0] : null, Maximum = numbers.Length > 1 ? numbers[1] : null, Reverse = true },
+            _ => null,
+        };
+        if ((options & 8) != 0)
+        {
+            plot.XScale = scale;
+        }
+        else
+        {
+            plot.YScale = scale;
+        }
+
+        Transform?[] all = [CreateTransform(transforms & 15, options), CreateTransform(transforms >> 4, options)];
+        foreach (var mark in CreateMarks(kind, rows, (byte)(options & 0x17)))
+        {
+            SetTransform(mark, new CompositeTransform([.. all.OfType<Transform>()]));
+            if (mark is BarMark<Row> bar)
+            {
+                bar.Group = row => row[2];
+            }
+
+            plot.Add(mark);
+        }
+
+        try
+        {
+            CheckPlot(plot, kind.ToString());
+        }
+        catch (InvalidOperationException ex) when (kind is PlotKind.Sankey && ex.Message.Contains("cycle", StringComparison.Ordinal))
+        {
+        }
+    }
+
+    /// <summary>
+    /// The input is a byte that selects a property, a byte of options, then small numbers (a byte each). The properties are
+    /// those a reader expects of a chart: the stacks of each group start at the baseline, a tick is at the place of the
+    /// value of its label, a bar, a box and a violin are centered on their x value, every row with values is drawn, and
+    /// the approximations and the incremental computations agree with the direct ones.
+    /// </summary>
+    [FuzzTarget("charts-properties")]
+    [FuzzSeedSource(nameof(GetPropertiesSeeds))]
+    internal static void PropertiesTarget(byte selector, byte options, ReadOnlySpan<byte> data)
+    {
+        var values = data[..Math.Min(data.Length, MaxRows)].ToArray();
+        if (values.Length is 0)
+            return;
+
+        switch (selector % 9)
+        {
+            case 0:
+                CheckStacks(values, options);
+                break;
+            case 1:
+                CheckTickLabels(values, options);
+                break;
+            case 2:
+                CheckCenters(values, options);
+                break;
+            case 3:
+                CheckRowsAreDrawn(values, options);
+                break;
+            case 4:
+                CheckStackedAreas(values, options);
+                break;
+            case 5:
+                CheckWindow(values, options);
+                break;
+            case 6:
+                CheckDensity(values, options);
+                break;
+            case 7:
+                CheckFlows(values, options);
+                break;
+            default:
+                CheckQuadtree(values);
+                break;
+        }
+    }
+
+    /// <summary>
     /// The input is a byte that selects the mark (pack, treemap, partition, tree) and the way the tree is built (paths or
     /// identifiers), a byte of options, a byte that selects the size, then rows as in <c>charts-plot</c>: the first field
     /// is the path of the node (or its identifier), the second its value, the third the identifier of its parent.
@@ -120,7 +241,15 @@ public static class ChartsFuzzTargets
         if ((selector & 0x10) == 0)
         {
             var separator = (selector & 0x20) == 0 ? '/' : ' ';
-            root = Hierarchy.FromPaths(rows, row => row.Text(0) ?? "", row => row.Number(1), separator);
+            try
+            {
+                root = Hierarchy.FromPaths(rows, row => row.Text(0) ?? "", row => row.Number(1), separator);
+            }
+            catch (ArgumentException) when (rows.Exists(row => (row.Text(0) ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries).Length > 1000))
+            {
+                return;
+            }
+
             CheckPaths(root, rows, separator);
         }
         else
@@ -138,7 +267,7 @@ public static class ChartsFuzzTargets
         Mark mark = (selector & 3) switch
         {
             0 => new PackMark<Row?>(root) { Padding = (options & 0x40) != 0 ? 0 : 3, Label = node => node.Name },
-            1 => new TreemapMark<Row?>(root) { Tiling = (TreemapTiling)((selector >> 2) & 3), PaddingOuter = (options & 0x40) != 0 ? 2 : 0, PaddingTop = (options & 0x80) != 0 ? 12 : 0 },
+            1 => new TreemapMark<Row?>(root) { Tiling = (TreemapTiling)(((selector >> 2) & 3) + (selector >> 7)), PaddingOuter = (options & 0x40) != 0 ? 2 : 0, PaddingTop = (options & 0x80) != 0 ? 12 : 0 },
             2 => new PartitionMark<Row?>(root) { ShowRoot = (options & 0x40) != 0 },
             _ => new TreeMark<Row?>(root) { Layout = (TreeLayoutKind)((selector >> 2) & 1) },
         };
@@ -333,6 +462,270 @@ public static class ChartsFuzzTargets
         }
     }
 
+    /// <summary>The bars of each group are a stack from the baseline, as high as the sum of its values.</summary>
+    private static void CheckStacks(byte[] values, byte options)
+    {
+        var rows = values.Select((value, i) => (X: i * 5 % 3, Group: value & 3, Series: (value >> 2) & 3, Y: (value >> 4) + 1)).ToArray();
+        var plot = new Plot();
+        plot.Add(new BarMark<(int X, int Group, int Series, int Y)>(rows, row => row.X, row => row.Y)
+        {
+            Group = row => row.Group,
+            Fill = row => "s" + row.Series.ToString(CultureInfo.InvariantCulture),
+            Transform = (options & 1) != 0 ? new CompositeTransform(new GroupTransform(), new StackTransform()) : new StackTransform { Order = (StackOrder)((options >> 1) & 3) },
+        });
+        var totals = rows.GroupBy(row => (row.X, row.Group)).Select(group => group.Sum(row => row.Y)).Order().ToArray();
+        var stacks = GetShapes<SceneRectangle>(plot).GroupBy(bar => Math.Round(bar.X, 3, MidpointRounding.AwayFromZero)).ToArray();
+        FuzzAssert.Equal(totals.Length, stacks.Length, "There is not a stack for each group");
+        var baseline = stacks[0].Max(bar => bar.Y + bar.Height);
+        var heights = new List<double>();
+        foreach (var stack in stacks)
+        {
+            CheckClose(baseline, stack.Max(bar => bar.Y + bar.Height), "The first bar of a stack is not on the baseline");
+            var height = stack.Sum(bar => bar.Height);
+            CheckClose(baseline - stack.Min(bar => bar.Y), height, "The bars of a stack do not follow each other");
+            heights.Add(height);
+        }
+
+        heights.Sort();
+        for (var i = 0; i < totals.Length; i++)
+        {
+            CheckClose(heights[^1] * totals[i] / totals[^1], heights[i], "The height of a stack is not the sum of its values");
+        }
+    }
+
+    /// <summary>Each label of an axis is the value at the place of its tick.</summary>
+    private static void CheckTickLabels(byte[] values, byte options)
+    {
+        double[] divisors = [1, 2, 4, 8, 10, 100, 1000, 3];
+        var divisor = divisors[options & 7];
+        var ticks = values.Take(6).Select(value => Math.Round(value / divisor, 6, MidpointRounding.AwayFromZero)).Distinct().Order().ToArray();
+        if (ticks.Length < 2)
+            return;
+
+        var explicitTicks = (options & 8) != 0;
+        var plot = new Plot { Height = 2000 };
+        plot.YScale = new LinearScale { Minimum = ticks[0], Maximum = ticks[^1], Ticks = explicitTicks ? ticks : null, Nice = false };
+        if (explicitTicks)
+        {
+            var format = NumberFormats.ForValues(ticks, aligned: (options & 16) != 0);
+            FuzzAssert.Equal(ticks.Length, ticks.Select(format).Distinct(StringComparer.Ordinal).Count(), "Two ticks have the same label");
+        }
+
+        plot.Add(new DotMark<double>([ticks[0], ticks[^1]], _ => 1, value => value));
+        var dots = GetShapes<SceneCircle>(plot);
+        FuzzAssert.Equal(2, dots.Count, "The bounds of the domain are not drawn");
+        var axes = plot.CreateScene().Root.Children.OfType<SceneGroup>().Single(group => group.CssClass is "axes");
+        var labels = axes.Children.OfType<SceneText>().Where(text => text.Anchor is SceneTextAnchor.End).ToArray();
+        if (explicitTicks)
+        {
+            foreach (var label in labels)
+            {
+                FuzzAssert.True(ticks.Contains(double.Parse(label.Text, CultureInfo.InvariantCulture)), $"The label {label.Text} is not the value of a tick");
+            }
+        }
+
+        // The labels are all at the same distance from their tick
+        var offsets = labels.Select(label =>
+        {
+            var ratio = (double.Parse(label.Text, CultureInfo.InvariantCulture) - ticks[0]) / (ticks[^1] - ticks[0]);
+            return label.Y - (dots[0].CenterY + (ratio * (dots[1].CenterY - dots[0].CenterY)));
+        }).ToArray();
+        FuzzAssert.True(offsets.Length is 0 || offsets.Max() - offsets.Min() < 0.01, "A label is not at the place of its value");
+    }
+
+    /// <summary>The marks drawn in a band are centered on the rule at their x value.</summary>
+    private static void CheckCenters(byte[] values, byte options)
+    {
+        var rows = values.Select((value, i) => (X: (value & 7) * 10, Y: (i * 7 % 13) + (value >> 4))).ToArray();
+        var positions = rows.Select(row => row.X).Distinct().ToArray();
+        var distinct = rows.DistinctBy(row => row.X).ToArray();
+        Mark mark = (options & 3) switch
+        {
+            0 => new BarMark<(int X, int Y)>(distinct, row => row.X, row => row.Y + 1),
+            1 => new BoxMark<(int X, int Y)>(rows, row => row.X, row => row.Y),
+            2 => new ViolinMark<(int X, int Y)>(rows, row => row.X, row => row.Y) { ShowBox = false },
+            _ => new WaterfallMark<(int X, int Y)>(distinct, row => row.X, row => row.Y + 1),
+        };
+        mark.CssClass = "mark";
+        var plot = new Plot
+        {
+            XScale = ((options >> 2) & 3) switch
+            {
+                0 => new LinearScale(),
+                1 => new PointScale(),
+                2 => new BandScale(),
+                _ => new SqrtScale(),
+            },
+        };
+        plot.Add(mark);
+        plot.Add(new RuleXMark<int>(positions, x => x) { CssClass = "rule" });
+        var groups = plot.CreateScene().Root.Children.OfType<SceneGroup>().Single(group => group.CssClass is "marks").Children.OfType<SceneGroup>().ToArray();
+        var rules = groups.Single(group => group.CssClass is "rule").Children.OfType<SceneLine>().Select(line => line.X1).ToArray();
+        var shapes = GetShapes(groups.Single(group => group.CssClass is "mark")).Where(shape => shape is SceneRectangle or ScenePath).ToArray();
+        FuzzAssert.Equal(positions.Length, rules.Length, "A rule is not drawn");
+        FuzzAssert.Equal(positions.Length, shapes.Length, "A mark of a band is not drawn");
+        foreach (var shape in shapes)
+        {
+            var bounds = shape.GetBounds(_ => null)!.Value;
+            FuzzAssert.True(rules.Any(rule => Math.Abs(rule - (bounds.X + (bounds.Width / 2))) < 0.01), "A mark is not centered on its x value");
+        }
+    }
+
+    /// <summary>Each row that has values is drawn, unless its scale cannot map it, in the facet of the row.</summary>
+    private static void CheckRowsAreDrawn(byte[] values, byte options)
+    {
+        var logarithmic = (options & 1) != 0;
+        var rows = values.Select((value, i) => (X: i, Y: value is 255 ? double.NaN : (sbyte)value, Facet: value & 3)).ToArray();
+        var plot = new Plot { YScale = logarithmic ? new LogScale() : null };
+        plot.Add(new DotMark<(int X, double Y, int Facet)>(rows, row => row.X, row => row.Y)
+        {
+            FacetX = (options & 2) != 0 ? row => row.Facet : null,
+            FacetY = (options & 4) != 0 ? row => row.Facet * 2 : null,
+            Transform = (options & 8) != 0 ? new WindowTransform { Size = 1 } : null,
+        });
+        FuzzAssert.Equal(rows.Count(row => logarithmic ? row.Y > 0 : !double.IsNaN(row.Y)), GetShapes<SceneCircle>(plot).Count, "The number of dots is not the number of rows with values");
+    }
+
+    /// <summary>A stacked area has a point for every x value between its ends, on top of the areas under it.</summary>
+    private static void CheckStackedAreas(byte[] values, byte options)
+    {
+        var rows = values.Select(value => (X: (double)(value & 7), Series: (value >> 3) & 3, Y: (value >> 5) + 1.0)).DistinctBy(row => (row.X, row.Series)).ToArray();
+        if ((options & 8) == 0)
+        {
+            rows = [.. rows.OrderBy(row => row.X)];
+        }
+
+        var data = new MarkData(rows.Length)
+        {
+            X = ChannelValues.FromNumbers([.. rows.Select(row => row.X)]),
+            Y = ChannelValues.FromNumbers([.. rows.Select(row => row.Y)]),
+            Fill = ChannelValues.FromCategories([.. rows.Select(row => row.Series.ToString(CultureInfo.InvariantCulture))]),
+            IsArea = true,
+            AreaCurve = (Curve)((options & 7) % 6),
+        };
+        var stacked = new StackTransform().Apply(data);
+        var points = Enumerable.Range(0, stacked.Count).Select(i => (X: stacked.X!.Numbers[i], Series: stacked.Fill!.GetCategory(i), Start: stacked.Y1!.Numbers[i], End: stacked.Y2!.Numbers[i])).ToArray();
+        foreach (var series in points.GroupBy(point => point.Series))
+        {
+            var (first, last) = (series.Min(point => point.X), series.Max(point => point.X));
+            var expected = rows.Select(row => row.X).Distinct().Where(x => x >= first && x <= last).Order();
+            FuzzAssert.True(expected.SequenceEqual(series.Select(point => point.X).Order()), "An area does not have a point for each x value");
+            foreach (var row in rows.Where(row => row.Series.ToString(CultureInfo.InvariantCulture) == series.Key))
+            {
+                var point = series.Single(point => point.X == row.X);
+                CheckClose(row.Y, point.End - point.Start, "The value of an area changed");
+            }
+        }
+
+        foreach (var stack in points.GroupBy(point => point.X))
+        {
+            var top = 0.0;
+            foreach (var point in stack.OrderBy(point => point.Start))
+            {
+                CheckClose(top, point.Start, "Two areas overlap");
+                top = point.End;
+            }
+        }
+    }
+
+    /// <summary>The reductions of the windows, computed from blocks, are those of their rows.</summary>
+    private static void CheckWindow(byte[] values, byte options)
+    {
+        var numbers = values.Select(value => value is 255 ? double.NaN : (sbyte)value).ToArray();
+        var reducer = (GroupReducer)((options & 7) % 6);
+        var anchor = (WindowAnchor)((options >> 3) % 3);
+        var size = 1 + (values[0] % 40);
+        var results = new WindowTransform { Size = size, Anchor = anchor, Reducer = reducer }.Apply(new MarkData(numbers.Length) { Y = ChannelValues.FromNumbers(numbers) }).Y!.Numbers;
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            var first = anchor switch { WindowAnchor.Start => i, WindowAnchor.End => i - size + 1, _ => i - ((size - 1) / 2) };
+            var window = Enumerable.Range(first, size).Where(index => index >= 0 && index < numbers.Length).Select(index => numbers[index]).ToArray();
+            var expected = GroupTransform.Reduce(reducer, window.Length, [.. window.Where(value => !double.IsNaN(value))]);
+            FuzzAssert.True(double.IsNaN(expected) ? double.IsNaN(results[i]) : Math.Abs(expected - results[i]) < 1e-9, "The reduction of a window is not the reduction of its rows");
+        }
+    }
+
+    /// <summary>The densities, which ignore the far points, are the sums of the kernels of all the points.</summary>
+    private static void CheckDensity(byte[] values, byte options)
+    {
+        var sorted = values.Select(value => (double)value).Order().ToArray();
+        var bandwidth = 0.1 + options;
+        for (var x = -20.0; x < 280; x += 7.3)
+        {
+            var expected = sorted.Sum(value => Math.Exp(-0.5 * Math.Pow((x - value) / bandwidth, 2))) / (sorted.Length * bandwidth * Math.Sqrt(2 * Math.PI));
+            FuzzAssert.True(Math.Abs(expected - KernelDensity.Estimate(sorted, bandwidth, x)) < 1e-12, "The density is not the sum of the kernels");
+        }
+
+        var ys = values.Select((value, i) => (double)(value ^ i)).ToArray();
+        var xs = values.Select(value => (double)value).ToArray();
+        var (grid, x0, stepX, y0, stepY) = KernelDensity.Evaluate2D(xs, ys, bandwidth, 2 * bandwidth, size: 9);
+        for (var i = 0; i < grid.Length; i++)
+        {
+            var (x, y) = (x0 + (i % 9 * stepX), y0 + (i / 9 * stepY));
+            var expected = xs.Zip(ys, (vx, vy) => Math.Exp(-0.5 * (Math.Pow((x - vx) / bandwidth, 2) + Math.Pow((y - vy) / (2 * bandwidth), 2)))).Sum() / (xs.Length * 4 * Math.PI * bandwidth * bandwidth);
+            FuzzAssert.True(Math.Abs(expected - grid[i]) < 1e-12, "The density of a cell is not the sum of the kernels");
+        }
+    }
+
+    /// <summary>The nodes of a Sankey and of a chord diagram are as large as their values.</summary>
+    private static void CheckFlows(byte[] values, byte options)
+    {
+        // The links go to a node with a larger index, so they have no cycle
+        var links = values.Select((value, i) => (Source: value & 15, Target: (value & 15) + 1 + (i % 5), Value: (value >> 4) + 1.0)).ToArray();
+        var sankey = SankeyLayout.Compute([.. links.Select(link => (link.Source.ToString(CultureInfo.InvariantCulture), link.Target.ToString(CultureInfo.InvariantCulture), link.Value))], new SceneBounds(0, 0, 600, 1000), 10, options & 31, 6, (SankeyAlignment)((options >> 5) & 3));
+        var scale = sankey.Nodes.Max(node => (node.Y1 - node.Y0) / node.Value);
+        foreach (var node in sankey.Nodes)
+        {
+            CheckClose(node.Value * scale, node.Y1 - node.Y0, "The height of a node of the Sankey diagram is not in proportion to its value");
+            CheckClose(Math.Max(node.SourceLinks.Sum(link => link.Width), node.TargetLinks.Sum(link => link.Width)), node.Y1 - node.Y0, "The links do not fill their node");
+        }
+
+        foreach (var link in sankey.Links)
+        {
+            FuzzAssert.True(link.Target.Layer > link.Source.Layer, "A link does not go to the right");
+        }
+
+        var flows = links.GroupBy(link => (link.Source, link.Target)).ToDictionary(group => group.Key, group => group.Sum(link => link.Value));
+        var (groups, chords) = ChordLayout.Compute(21, flows, padAngle: 0);
+        FuzzAssert.Equal(flows.Count, chords.Count, "There is not a chord for each pair of nodes");
+        var total = flows.Values.Sum();
+        for (var i = 0; i < groups.Length; i++)
+        {
+            CheckClose(2 * Math.PI * flows.Where(flow => flow.Key.Source == i).Sum(flow => flow.Value) / total, groups[i].EndAngle - groups[i].StartAngle, "The angle of a node of the chord diagram is not in proportion to its value");
+        }
+    }
+
+    /// <summary>The cells of the quadtree of a force layout have all the nodes, and the layout stays finite.</summary>
+    private static void CheckQuadtree(byte[] values)
+    {
+        var x = values.Select(value => (double)(value & 15)).ToArray();
+        var y = values.Select((value, i) => (value >> 4) + (i % 7 is 0 ? 1e-9 : 0)).ToArray();
+        var tree = new ForceQuadtree(x.Length);
+        FuzzAssert.True(tree.Build(x, y), "The quadtree of finite positions is not built");
+        FuzzAssert.Equal(x.Length, tree.Cells[0].Count, "The root of the quadtree does not have all the nodes");
+        CheckClose(x.Average(), tree.Cells[0].CenterX, "The center of the quadtree is not the mean of the positions");
+        CheckClose(y.Average(), tree.Cells[0].CenterY, "The center of the quadtree is not the mean of the positions");
+
+        const int Count = ForceLayout.MaxExactCount + 10;
+        var layout = new ForceLayout(Count, [.. values.Select((value, i) => (i, Count - 1 - value % 50))]);
+        for (var i = 0; i < Count; i++)
+        {
+            layout.X[i] = x[i % x.Length];
+            layout.Y[i] = y[i % y.Length];
+        }
+
+        layout.Run(5);
+        FuzzAssert.True(Array.TrueForAll(layout.X, double.IsFinite) && Array.TrueForAll(layout.Y, double.IsFinite), "A node has no position");
+    }
+
+    private static void CheckClose(double expected, double actual, string message) => FuzzAssert.True(Math.Abs(expected - actual) < 1e-6 * Math.Max(1, Math.Abs(expected)), $"{message}: {expected} and {actual}");
+
+    private static List<T> GetShapes<T>(Plot plot)
+        where T : SceneElement
+        => [.. GetShapes(plot.CreateScene().Root.Children.OfType<SceneGroup>().Single(group => group.CssClass is "marks")).OfType<T>()];
+
+    private static IEnumerable<SceneElement> GetShapes(SceneElement element) => element is SceneGroup group ? group.Children.SelectMany(GetShapes) : [element];
+
     private static string CreateWindowChart(byte[] values, WindowAnchor anchor, int size)
     {
         var plot = new Plot();
@@ -389,6 +782,48 @@ public static class ChartsFuzzTargets
         7 => new TimeScale(),
         _ => null,
     };
+
+    /// <summary>A time zone with daylight saving time, from April 1 to October 1, so an hour of each year is repeated and another one is skipped.</summary>
+    private static TimeZoneInfo CreateTimeZone(TimeSpan offset)
+    {
+        var time = new DateTime(1, 1, 1, 2, 0, 0);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, 4, 1), TimeZoneInfo.TransitionTime.CreateFixedDateRule(time, 10, 1));
+        return TimeZoneInfo.CreateCustomTimeZone("fuzz", offset, "fuzz", "fuzz", "fuzz", [rule]);
+    }
+
+    private static Transform? CreateTransform(int selector, byte options) => selector switch
+    {
+        1 => new BinTransform { Thresholds = BinThresholds.Scott },
+        2 => new BinTransform { Thresholds = BinThresholds.FreedmanDiaconis },
+        3 => new BinTransform { Count = options },
+        4 => new StackTransform { Offset = (StackOffset)(options & 3), Order = (StackOrder)((options >> 2) & 3) },
+        5 => new GroupTransform { Reducer = (GroupReducer)(options % 6) },
+        6 => new CumulativeTransform(),
+        7 => new CumulativeTransform { FromZero = true },
+        8 => new WindowTransform { Size = 1 + (options & 7), Reducer = (GroupReducer)((options >> 2) % 6) },
+        9 => new RegressionTransform { Degree = 1 + (options & 3), Samples = 10 },
+        10 => new DensityTransform { Samples = 20 },
+        _ => null,
+    };
+
+    private static void SetTransform(Mark mark, Transform transform)
+    {
+        switch (mark)
+        {
+            case BarMark<Row> bar:
+                bar.Transform = transform;
+                break;
+            case LineMark<Row> line:
+                line.Transform = transform;
+                break;
+            case AreaMark<Row> area:
+                area.Transform = transform;
+                break;
+            case DotMark<Row> dot:
+                dot.Transform = transform;
+                break;
+        }
+    }
 
     /// <summary>
     /// The options byte: bit 0 adds a series channel (field 2), bit 1 a fill channel (field 2), bit 2 facets (field 3),
@@ -577,6 +1012,12 @@ public static class ChartsFuzzTargets
         if (field[0] is '@' && long.TryParse(field.AsSpan(1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days) && days is >= -730_000 and <= 2_900_000)
             return TimeOrigin.AddDays(days);
 
+        if (field[0] is '~' or '%' && double.TryParse(field.AsSpan(1), NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) && Math.Abs(milliseconds) < TimeSpan.MaxValue.TotalMilliseconds)
+        {
+            var duration = TimeSpan.FromTicks((long)(milliseconds * TimeSpan.TicksPerMillisecond));
+            return field[0] is '~' ? duration : TimeOnly.FromTimeSpan(TimeSpan.FromTicks(Math.Abs(duration.Ticks) % TimeSpan.TicksPerDay));
+        }
+
         // '$' and '^' select the other number types: a decimal floating-point (System.Decimal on .NET 10) and a 16-bit float
 #if NET11_0_OR_GREATER
         if (field[0] is '$' && System.Numerics.Decimal64.TryParse(field.AsSpan(1), NumberStyles.Float, CultureInfo.InvariantCulture, out var decimal64))
@@ -643,8 +1084,50 @@ public static class ChartsFuzzTargets
         yield return FuzzSeed.FromText("arc-gauge", [(byte)PlotKind.Arc, 0xC0, 0, 0], Categories);
         yield return FuzzSeed.FromText("dot-number-types", [(byte)PlotKind.Dot, 0, 0, 0], "Number types\n$1.50,^2,a,1\n$-3.25,^0.5,b,2\n$NaN,^NaN,a,1\n$1E+300,^-Infinity,b,2\n");
         yield return FuzzSeed.FromText("bar-number-types", [(byte)PlotKind.Bar, 0, 0, 0], "Number types\na,$10.5\nb,$20\nc,^-5\n");
+        yield return FuzzSeed.FromText("line-durations", [(byte)PlotKind.Line, 0, 0, 0], "Durations\n~60000,~1500\n~120000,~90000\n~600000,~250\n");
+        yield return FuzzSeed.FromText("dot-times-of-day", [(byte)PlotKind.Dot, 0, 0, 0], "Times\n%21600000,1\n%43200000,2\n%64800000,3\n");
         yield return FuzzSeed.FromText("tiny", [(byte)PlotKind.Bar, 6 | (1 << 3), 0x3F, 0x22], Categories);
         yield return FuzzSeed.FromText("empty", [(byte)PlotKind.Line, 0, 0, 0], "");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOptionsSeeds()
+    {
+        const string Places = "Places\n2.35,48.85,Paris,1,2\n-74,40.7,New York,2,5\n139.7,35.7,Tokyo,3,8\n151.2,-33.9,Sydney,1,3\n";
+        const string Numbers = "Numbers\n0,2.5,x,5,1\n1,2,x,3,2\n1,4,y,3,2\n2,1,x,2,3\n4,8,y,2,4\n4,3,y,9,5\n";
+        for (var kind = 0; kind < PlotKinds.Length; kind++)
+        {
+            yield return FuzzSeed.FromText(PlotKinds[kind] + "-map", [(byte)kind, 0, 2, (byte)(4 | ((kind & 3) << 3))], Places);
+            yield return FuzzSeed.FromText(PlotKinds[kind] + "-transposed", [(byte)kind, 0, 1, 1 << 5], Numbers);
+        }
+
+        byte[] kinds = [(byte)PlotKind.Bar, (byte)PlotKind.Line, (byte)PlotKind.Area, (byte)PlotKind.Dot];
+        for (var transform = 1; transform <= 10; transform++)
+        {
+            var name = "transform-" + transform.ToString(CultureInfo.InvariantCulture);
+            yield return FuzzSeed.FromText(name, [kinds[transform & 3], (byte)transform, 2, 6], Numbers);
+            yield return FuzzSeed.FromText(name + "-stacked", [kinds[transform % 3], (byte)(transform | (4 << 4)), 2, 6], Numbers);
+        }
+
+        yield return FuzzSeed.FromText("cumulative-histogram", [(byte)PlotKind.Bar, 3 | (7 << 4), 4, 6], Numbers);
+        yield return FuzzSeed.FromText("log-ticks", [(byte)PlotKind.Dot, 0, 0, 6 | (2 << 5)], Numbers);
+        yield return FuzzSeed.FromText("log-bound", [(byte)PlotKind.Bar, 4, 2, 6 | (4 << 5)], Numbers);
+        yield return FuzzSeed.FromText("one-bound", [(byte)PlotKind.Line, 0, 8, 6 | (3 << 5)], Numbers);
+        yield return FuzzSeed.FromText("time-zone", [(byte)PlotKind.Line, 0, 8, 6 | (5 << 5)], "Times\n@0,1\n@1,2\n@2,5\n");
+        yield return FuzzSeed.FromText("time-zone-repeated-hour", [(byte)PlotKind.Line, 0, 8, 6 | (5 << 5)], "Times\n@273.8,1\n@274.4,2\n");
+        yield return FuzzSeed.FromText("histogram-of-dates", [(byte)PlotKind.Bar, 2, 0, 6], "Times\n@0,1\n@1,2\n@2,5\n@30,1\n@400,1\n");
+        yield return FuzzSeed.FromText("histogram-of-durations", [(byte)PlotKind.Bar, 1, 0, 6], "Durations\n~1000,1\n~60000,2\n~65000,5\n~3600000,1\n");
+        yield return FuzzSeed.FromText("polar-transposed", [(byte)PlotKind.Bar, 4, 2, 3], Numbers);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPropertiesSeeds()
+    {
+        for (byte property = 0; property < 9; property++)
+        {
+            for (byte options = 0; options < 16; options++)
+            {
+                yield return (string.Create(CultureInfo.InvariantCulture, $"property-{property}-{options}"), [property, options, 1, 200, 35, 90, 7, 7, 18, 250, 66, 129, 255, 44]);
+            }
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetHierarchySeeds()
@@ -660,6 +1143,9 @@ public static class ChartsFuzzTargets
             yield return FuzzSeed.FromText("polar-" + selector.ToString(CultureInfo.InvariantCulture), [(byte)(0x40 | selector), 0, 0], Paths);
         }
 
+        yield return FuzzSeed.FromText("treemap-binary", [0x81, 0, 0], Paths);
+        yield return FuzzSeed.FromText("treemap-slice-dice", [0x8D, 0, 0], Paths);
+        yield return FuzzSeed.FromText("paths-too-deep", [2, 0, 0], "Deep\n" + string.Join('/', Enumerable.Repeat("a", 1001)) + ",1\n");
         yield return FuzzSeed.FromText("ids-cycle", [0x11, 0, 0], "Cycle\na,1,b\nb,1,a\n");
         yield return FuzzSeed.FromText("empty", [1, 0, 0], "");
     }

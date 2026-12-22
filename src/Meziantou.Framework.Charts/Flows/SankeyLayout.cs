@@ -36,6 +36,7 @@ internal sealed class SankeyLayout
     {
         var layout = new SankeyLayout(bounds.X, bounds.Y, bounds.Right, bounds.Bottom, nodeWidth, nodePadding, iterations, alignment);
         var nodes = new Dictionary<string, SankeyNode>(StringComparer.Ordinal);
+        var firstLinks = new Dictionary<(SankeyNode Source, SankeyNode Target), SankeyLink>();
 
         // Missing, infinite and negative values count as zero. The layout works on the values scaled by a power of two,
         // which keeps their ratios exactly, so that the sums of huge values cannot overflow.
@@ -46,6 +47,13 @@ internal sealed class SankeyLayout
             var (source, target, value) = links[i];
             value = GetValue(value);
             var link = new SankeyLink(layout.GetNode(nodes, source), layout.GetNode(nodes, target), value, Math.ScaleB(value, exponent), i);
+            if (!firstLinks.TryGetValue((link.Source, link.Target), out var first))
+            {
+                first = link;
+                firstLinks.Add((link.Source, link.Target), link);
+            }
+
+            link.First = first;
             link.Source.SourceLinks.Add(link);
             link.Target.TargetLinks.Add(link);
             layout.Links.Add(link);
@@ -79,47 +87,45 @@ internal sealed class SankeyLayout
         return node;
     }
 
+    /// <summary>Computes the depth of each node, the length of the longest path that reaches it, in a topological order of the nodes.</summary>
     private void ComputeDepths()
     {
-        var current = new HashSet<SankeyNode>(Nodes);
-        var depth = 0;
-        while (current.Count > 0)
+        var remaining = Nodes.ConvertAll(node => node.TargetLinks.Count);
+        var queue = new Queue<SankeyNode>(Nodes.Where(node => node.TargetLinks.Count is 0));
+        var count = 0;
+        while (queue.TryDequeue(out var node))
         {
-            var next = new HashSet<SankeyNode>();
-            foreach (var node in current)
+            count++;
+            foreach (var link in node.SourceLinks)
             {
-                node.Depth = depth;
-                foreach (var link in node.SourceLinks)
+                link.Target.Depth = Math.Max(link.Target.Depth, node.Depth + 1);
+                if (--remaining[link.Target.Index] is 0)
                 {
-                    next.Add(link.Target);
+                    queue.Enqueue(link.Target);
                 }
             }
-
-            if (++depth > Nodes.Count)
-                throw new InvalidOperationException("The links of the Sankey diagram have a cycle.");
-
-            current = next;
         }
+
+        // The nodes of a cycle, and those after it, always wait for a link
+        if (count < Nodes.Count)
+            throw new InvalidOperationException("The links of the Sankey diagram have a cycle.");
     }
 
+    /// <summary>Computes the height of each node, the length of the longest path that leaves it.</summary>
     private void ComputeHeights()
     {
-        var current = new HashSet<SankeyNode>(Nodes);
-        var height = 0;
-        while (current.Count > 0)
+        var remaining = Nodes.ConvertAll(node => node.SourceLinks.Count);
+        var queue = new Queue<SankeyNode>(Nodes.Where(node => node.SourceLinks.Count is 0));
+        while (queue.TryDequeue(out var node))
         {
-            var next = new HashSet<SankeyNode>();
-            foreach (var node in current)
+            foreach (var link in node.TargetLinks)
             {
-                node.Height = height;
-                foreach (var link in node.TargetLinks)
+                link.Source.Height = Math.Max(link.Source.Height, node.Height + 1);
+                if (--remaining[link.Source.Index] is 0)
                 {
-                    next.Add(link.Source);
+                    queue.Enqueue(link.Source);
                 }
             }
-
-            ++height;
-            current = next;
         }
     }
 
@@ -161,7 +167,8 @@ internal sealed class SankeyLayout
         var maxColumn = columns.Max(column => column.Count);
         if (maxColumn > 1)
         {
-            _padding = Math.Min(_padding, (_y1 - _y0) / (maxColumn - 1));
+            // The padding takes at most half of the height, so the heights of the nodes still show their values
+            _padding = Math.Min(_padding, (_y1 - _y0) / 2 / (maxColumn - 1));
         }
 
         InitializeBreadths(columns);
@@ -213,7 +220,20 @@ internal sealed class SankeyLayout
                 column[i].Y1 += spacing * (i + 1);
             }
 
-            ReorderLinks(column);
+            foreach (var node in column)
+            {
+                node.SourceLinks.Sort(CompareTargetBreadth);
+                node.TargetLinks.Sort(CompareSourceBreadth);
+            }
+        }
+
+        // The links are sorted before the nodes of the next columns have a position
+        foreach (var node in Nodes)
+        {
+            UpdateSourceOffsets(node);
+            UpdateTargetOffsets(node);
+            node.HasStaleSourceLinks = true;
+            node.HasStaleTargetLinks = true;
         }
     }
 
@@ -229,21 +249,19 @@ internal sealed class SankeyLayout
                 foreach (var link in target.TargetLinks)
                 {
                     var v = link.Weight * (target.Layer - link.Source.Layer);
-                    y += TargetTop(link.Source, target) * v;
+                    y += TargetTop(link) * v;
                     weight += v;
                 }
 
                 if (!(weight > 0))
                     continue;
 
-                var dy = ((y / weight) - target.Y0) * alpha;
-                target.Y0 += dy;
-                target.Y1 += dy;
-                ReorderNodeLinks(target);
+                MoveNode(target, ((y / weight) - target.Y0) * alpha);
             }
 
             column.Sort(CompareBreadth);
             ResolveCollisions(column, beta);
+            MarkLinksAsStale(column);
         }
     }
 
@@ -259,21 +277,19 @@ internal sealed class SankeyLayout
                 foreach (var link in source.SourceLinks)
                 {
                     var v = link.Weight * (link.Target.Layer - source.Layer);
-                    y += SourceTop(source, link.Target) * v;
+                    y += SourceTop(link) * v;
                     weight += v;
                 }
 
                 if (!(weight > 0))
                     continue;
 
-                var dy = ((y / weight) - source.Y0) * alpha;
-                source.Y0 += dy;
-                source.Y1 += dy;
-                ReorderNodeLinks(source);
+                MoveNode(source, ((y / weight) - source.Y0) * alpha);
             }
 
             column.Sort(CompareBreadth);
             ResolveCollisions(column, beta);
+            MarkLinksAsStale(column);
         }
     }
 
@@ -322,70 +338,138 @@ internal sealed class SankeyLayout
         }
     }
 
-    // The y coordinate of the top of the link from source to target, if it were centered on its source
-    private double TargetTop(SankeyNode source, SankeyNode target)
+    // The y coordinate of the top of the target of a link that would make the link horizontal
+    private double TargetTop(SankeyLink link)
     {
-        var y = source.Y0 - ((source.SourceLinks.Count - 1) * _padding / 2);
-        foreach (var link in source.SourceLinks)
-        {
-            if (link.Target == target)
-                break;
-
-            y += link.Width + _padding;
-        }
-
-        foreach (var link in target.TargetLinks)
-        {
-            if (link.Source == source)
-                break;
-
-            y -= link.Width;
-        }
-
-        return y;
+        var source = link.Source;
+        link = link.First;
+        return source.Y0 - ((source.SourceLinks.Count - 1) * _padding / 2) + link.SourceOffset + (link.SourcePosition * _padding) - link.TargetOffset;
     }
 
-    private double SourceTop(SankeyNode source, SankeyNode target)
+    // The y coordinate of the top of the source of a link that would make the link horizontal
+    private double SourceTop(SankeyLink link)
     {
-        var y = target.Y0 - ((target.TargetLinks.Count - 1) * _padding / 2);
-        foreach (var link in target.TargetLinks)
-        {
-            if (link.Source == source)
-                break;
-
-            y += link.Width + _padding;
-        }
-
-        foreach (var link in source.SourceLinks)
-        {
-            if (link.Target == target)
-                break;
-
-            y -= link.Width;
-        }
-
-        return y;
+        var target = link.Target;
+        link = link.First;
+        return target.Y0 - ((target.TargetLinks.Count - 1) * _padding / 2) + link.TargetOffset + (link.TargetPosition * _padding) - link.SourceOffset;
     }
 
-    private static void ReorderLinks(List<SankeyNode> nodes)
+    /// <summary>
+    /// Moves a node and its links in the lists of the nodes at their other end. The other links of these lists are
+    /// already sorted, and a node seldom goes past many others, so its links go to their place from neighbor to neighbor
+    /// instead of sorting the whole lists.
+    /// </summary>
+    private static void MoveNode(SankeyNode node, double dy)
     {
-        foreach (var node in nodes)
+        node.Y0 += dy;
+        node.Y1 += dy;
+
+        // Among the links between the same two nodes, the first one to move is the one ahead, so they do not block each other
+        for (var i = 0; i < node.TargetLinks.Count; i++)
         {
-            node.SourceLinks.Sort(CompareTargetBreadth);
-            node.TargetLinks.Sort(CompareSourceBreadth);
+            var link = node.TargetLinks[dy > 0 ? node.TargetLinks.Count - 1 - i : i];
+            var source = link.Source;
+            if (source.HasStaleSourceLinks)
+            {
+                source.SourceLinks.Sort(CompareTargetBreadth);
+                source.HasStaleSourceLinks = false;
+                UpdateSourceOffsets(source);
+                continue;
+            }
+
+            var links = source.SourceLinks;
+            while (link.SourcePosition > 0 && CompareTargetBreadth(links[link.SourcePosition - 1], link) > 0)
+            {
+                SwapSourceLinks(links, link.SourcePosition - 1);
+            }
+
+            while (link.SourcePosition < links.Count - 1 && CompareTargetBreadth(link, links[link.SourcePosition + 1]) > 0)
+            {
+                SwapSourceLinks(links, link.SourcePosition);
+            }
+        }
+
+        for (var i = 0; i < node.SourceLinks.Count; i++)
+        {
+            var link = node.SourceLinks[dy > 0 ? node.SourceLinks.Count - 1 - i : i];
+            var target = link.Target;
+            if (target.HasStaleTargetLinks)
+            {
+                target.TargetLinks.Sort(CompareSourceBreadth);
+                target.HasStaleTargetLinks = false;
+                UpdateTargetOffsets(target);
+                continue;
+            }
+
+            var links = target.TargetLinks;
+            while (link.TargetPosition > 0 && CompareSourceBreadth(links[link.TargetPosition - 1], link) > 0)
+            {
+                SwapTargetLinks(links, link.TargetPosition - 1);
+            }
+
+            while (link.TargetPosition < links.Count - 1 && CompareSourceBreadth(link, links[link.TargetPosition + 1]) > 0)
+            {
+                SwapTargetLinks(links, link.TargetPosition);
+            }
         }
     }
 
-    private static void ReorderNodeLinks(SankeyNode node)
+    private static void SwapSourceLinks(List<SankeyLink> links, int index)
     {
-        foreach (var link in node.TargetLinks)
-        {
-            link.Source.SourceLinks.Sort(CompareTargetBreadth);
-        }
+        var (first, second) = (links[index], links[index + 1]);
+        (links[index], links[index + 1]) = (second, first);
+        (second.SourcePosition, first.SourcePosition) = (index, index + 1);
+        second.SourceOffset = first.SourceOffset;
+        first.SourceOffset = second.SourceOffset + second.Width;
+    }
 
-        foreach (var link in node.SourceLinks)
+    private static void SwapTargetLinks(List<SankeyLink> links, int index)
+    {
+        var (first, second) = (links[index], links[index + 1]);
+        (links[index], links[index + 1]) = (second, first);
+        (second.TargetPosition, first.TargetPosition) = (index, index + 1);
+        second.TargetOffset = first.TargetOffset;
+        first.TargetOffset = second.TargetOffset + second.Width;
+    }
+
+    private static void UpdateSourceOffsets(SankeyNode node)
+    {
+        var offset = 0.0;
+        for (var i = 0; i < node.SourceLinks.Count; i++)
         {
-            link.Target.TargetLinks.Sort(CompareSourceBreadth);
+            var link = node.SourceLinks[i];
+            link.SourcePosition = i;
+            link.SourceOffset = offset;
+            offset += link.Width;
+        }
+    }
+
+    private static void UpdateTargetOffsets(SankeyNode node)
+    {
+        var offset = 0.0;
+        for (var i = 0; i < node.TargetLinks.Count; i++)
+        {
+            var link = node.TargetLinks[i];
+            link.TargetPosition = i;
+            link.TargetOffset = offset;
+            offset += link.Width;
+        }
+    }
+
+    /// <summary>The nodes of a column moved to resolve their collisions: the lists of their links are sorted again the next time one of these links moves.</summary>
+    private static void MarkLinksAsStale(List<SankeyNode> column)
+    {
+        foreach (var node in column)
+        {
+            foreach (var link in node.TargetLinks)
+            {
+                link.Source.HasStaleSourceLinks = true;
+            }
+
+            foreach (var link in node.SourceLinks)
+            {
+                link.Target.HasStaleTargetLinks = true;
+            }
         }
     }
 

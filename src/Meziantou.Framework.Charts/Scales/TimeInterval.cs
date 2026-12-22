@@ -87,7 +87,7 @@ internal sealed class TimeInterval
         var first = TimeFormats.FromMilliseconds(start);
         var end = TimeFormats.FromMilliseconds(stop);
         var current = TryMove(first, Floor, out var floor) ? floor : first;
-        for (var guard = 0; current <= end && guard < 10_000; guard++)
+        for (var guard = 0; current <= end && guard < 100_000; guard++)
         {
             if (current >= first && IsAligned(current))
             {

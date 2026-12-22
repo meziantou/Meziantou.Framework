@@ -15,6 +15,9 @@ internal sealed class ResolvedContinuousColorScale(ColorScheme scheme, double mi
     /// <summary>Gets a value that indicates whether the scale sets its maximum, which <see cref="Include"/> keeps.</summary>
     public bool HasFixedMaximum { get; init; }
 
+    /// <summary>Gets the kind of the values, for the ticks and the labels of the legend.</summary>
+    public ChannelKind Kind { get; init; }
+
     public double? Midpoint { get; } = midpoint;
 
     public override SceneColor Map(ChannelValues values, int index)
@@ -56,5 +59,26 @@ internal sealed class ResolvedContinuousColorScale(ColorScheme scheme, double mi
         return Maximum == Minimum ? 0.5 : (value - Minimum) / (Maximum - Minimum);
     }
 
-    public string Format(double value, double step) => format?.Invoke(value) ?? NumberFormats.ForStep(value, step);
+    public double[] GetTicks(int count)
+    {
+        return Kind switch
+        {
+            ChannelKind.Time => TickGenerator.TimeTicks(Minimum, Maximum, count),
+            ChannelKind.Duration or ChannelKind.TimeOfDay => TickGenerator.DurationTicks(Minimum, Maximum, count),
+            _ => TickGenerator.Ticks(Minimum, Maximum, count),
+        };
+    }
+
+    public string Format(double value, double step)
+    {
+        if (format is not null)
+            return format(value);
+
+        return Kind switch
+        {
+            ChannelKind.Time => TimeFormats.FormatTick(value),
+            ChannelKind.Duration or ChannelKind.TimeOfDay => ValueFormats.Format(value, Kind),
+            _ => NumberFormats.ForStep(value, step),
+        };
+    }
 }

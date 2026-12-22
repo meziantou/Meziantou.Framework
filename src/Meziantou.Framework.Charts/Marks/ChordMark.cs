@@ -53,6 +53,8 @@ public sealed class ChordMark<T> : Mark<T>
 
     internal override MarkTraits GetTraits(MarkData data) => MarkTraits.Frame | MarkTraits.HideXAxis | MarkTraits.HideYAxis;
 
+    internal override bool UsesStroke => false;
+
     private protected override void PrepareChannels(IReadOnlyList<T> rows, MarkData data)
     {
         data.Extra[SourceColumn] = Evaluate(rows, Source)!.ToCategorical();
@@ -66,44 +68,34 @@ public sealed class ChordMark<T> : Mark<T>
         var targets = data.Extra[TargetColumn];
         var values = data.Extra[ValueColumn];
 
-        // The nodes, in the order they appear, and the matrix of the flows between them
+        // The nodes, in the order they appear, and the flows between them, with the last row of each one
         var names = new List<string>();
         var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
-        var flows = new List<(int Source, int Target, double Value, int Row)>();
+        var flows = new Dictionary<(int Source, int Target), double>();
+        var rows = new Dictionary<(int Source, int Target), int>();
         for (var i = 0; i < data.Count; i++)
         {
             if (sources.GetCategory(i) is { } source && targets.GetCategory(i) is { } target)
             {
                 var value = values.GetNumber(i);
-                flows.Add((GetIndex(source), GetIndex(target), double.IsFinite(value) ? Math.Max(0, value) : 0, i));
+                var key = (GetIndex(source), GetIndex(target));
+                flows[key] = flows.GetValueOrDefault(key) + (double.IsFinite(value) ? Math.Max(0, value) : 0);
+                rows[key] = i;
             }
         }
 
         if (names.Count is 0)
             return;
 
-        var matrix = new double[names.Count][];
-        var rows = new int[names.Count][];
-        for (var i = 0; i < names.Count; i++)
-        {
-            matrix[i] = new double[names.Count];
-            rows[i] = new int[names.Count];
-        }
-
-        foreach (var (source, target, value, row) in flows)
-        {
-            matrix[source][target] += value;
-            rows[source][target] = row;
-        }
-
         // The circle leaves room for the labels around it, as the angular axis of polar coordinates does
         var font = context.LabelFont;
         var frame = context.Frame;
+        var maxLabelWidth = LabelFitting.GetMaxLabelWidth(frame.Width);
         var horizontalSpace = 4.0;
         var verticalSpace = 4.0;
         if (ShowLabels)
         {
-            horizontalSpace = names.Max(name => context.Measurer.Measure(name, font).Width) + 10;
+            horizontalSpace = Math.Min(maxLabelWidth, names.Max(name => context.Measurer.Measure(name, font).Width)) + 10;
             verticalSpace = context.Measurer.Measure("Xg", font).Height + 10;
         }
 
@@ -111,18 +103,20 @@ public sealed class ChordMark<T> : Mark<T>
         var innerRadius = Math.Max(0.5, outerRadius - Math.Min(ArcWidth, outerRadius / 4));
         var centerX = frame.CenterX;
         var centerY = frame.CenterY;
-        var (groups, chords) = ChordLayout.Compute(matrix, Math.Max(0, NodePadding) / innerRadius);
+        var (groups, chords) = ChordLayout.Compute(names.Count, flows, Math.Max(0, NodePadding) / innerRadius);
 
         foreach (var chord in chords)
         {
             var source = chord.Source!;
             var target = chord.Target!;
-            var row = rows[source.Index][target.Index];
+
+            // The source is the end with the largest flow, which has a row
+            var row = rows.GetValueOrDefault((source.Index, target.Index));
             var color = data.Fill is null && FillColor is null ? context.Theme.GetPaletteColor(source.Index) : GetFill(context, data, row);
-            var tooltip = names[source.Index] + " → " + names[target.Index] + ": " + NumberFormats.Default(source.Value);
+            var tooltip = names[source.Index] + " → " + names[target.Index] + ": " + ValueFormats.Format(source.Value, values.Kind);
             if (source.Index != target.Index && target.Value > 0)
             {
-                tooltip += "\n" + names[target.Index] + " → " + names[source.Index] + ": " + NumberFormats.Default(target.Value);
+                tooltip += "\n" + names[target.Index] + " → " + names[source.Index] + ": " + ValueFormats.Format(target.Value, values.Kind);
             }
 
             var shape = group.Add(new ScenePath(ChordLayout.Ribbon(centerX, centerY, innerRadius - 1, source, target))
@@ -138,7 +132,7 @@ public sealed class ChordMark<T> : Mark<T>
             group.Add(new ScenePath(PolarGeometry.Sector(centerX, centerY, innerRadius, outerRadius, node.StartAngle, node.EndAngle))
             {
                 Fill = context.Theme.GetPaletteColor(node.Index),
-                Tooltip = names[node.Index] + ": " + NumberFormats.Default(node.Value),
+                Tooltip = names[node.Index] + ": " + ValueFormats.Format(node.Value, values.Kind),
             });
 
             if (!ShowLabels)
@@ -147,13 +141,13 @@ public sealed class ChordMark<T> : Mark<T>
             // The label is outside the middle of the arc, anchored on the side of the circle it is on
             var angle = (node.StartAngle + node.EndAngle) / 2;
             var name = names[node.Index];
-            var metrics = context.Measurer.Measure(name, font);
+            var (label, metrics) = LabelFitting.Fit(context.Measurer, name, font, maxLabelWidth);
             var (x, y) = PolarGeometry.Point(centerX, centerY, outerRadius + 6, angle);
             var sin = Math.Sin(angle);
             var cos = Math.Cos(angle);
             var anchor = sin > 0.1 ? SceneTextAnchor.Start : sin < -0.1 ? SceneTextAnchor.End : SceneTextAnchor.Middle;
             var baseline = y + (((metrics.Ascent * (1 - cos)) - (metrics.Descent * (1 + cos))) / 2);
-            group.Add(new SceneText(x, baseline, name, font, context.Theme.Foreground) { Anchor = anchor, MeasuredWidth = metrics.Width });
+            group.Add(new SceneText(x, baseline, label, font, context.Theme.Foreground) { Anchor = anchor, MeasuredWidth = metrics.Width, Tooltip = label == name ? null : name });
         }
 
         int GetIndex(string name)

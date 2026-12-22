@@ -55,7 +55,7 @@ public sealed class BoxMark<T> : Mark<T>
         {
             // A box is not drawn when one of its statistics has no position: an infinite value, a value the scale does
             // not accept, or a row of a facet whose values are not numbers, which is not summarized
-            var start = context.MapX(data.X, i);
+            var start = BarMark<T>.GetBandStart(context.X, context.MapX(data.X, i), bandwidth);
             var lowerWhisker = context.MapY(data.Y1, i);
             var upperWhisker = context.MapY(data.Y2, i);
             var lowerQuartile = MapNumber(context, q1.Numbers[i]);
@@ -133,13 +133,15 @@ public sealed class BoxMark<T> : Mark<T>
 
         var result = data.Select(firstRows);
         result.Y = null;
-        result.Titles ??= [.. firstRows.Select((row, index) => data.X.GetCategory(row) + ": median " + NumberFormats.Default(median[index]))];
-        result.Y1 = ChannelValues.FromNumbers([.. whiskersLow]);
-        result.Y2 = ChannelValues.FromNumbers([.. whiskersHigh]);
+        result.Titles ??= [.. firstRows.Select((row, index) => data.X.GetCategory(row) + ": median " + ValueFormats.Format(median[index], y.Kind))];
+        result.Y1 = ChannelValues.FromNumbers([.. whiskersLow], y.Kind);
+        result.Y2 = ChannelValues.FromNumbers([.. whiskersHigh], y.Kind);
+
+        // Numbers, whatever the kind of the values: the kinds of the facets can be different
         result.Extra[LowerQuartile] = ChannelValues.FromNumbers([.. q1]);
         result.Extra[Median] = ChannelValues.FromNumbers([.. median]);
         result.Extra[UpperQuartile] = ChannelValues.FromNumbers([.. q3]);
-        result.ExtraY.Add(ChannelValues.FromNumbers([.. allOutliers]));
+        result.ExtraY.Add(ChannelValues.FromNumbers([.. allOutliers], y.Kind));
         result.Sets = [.. outliers];
         return result;
     }

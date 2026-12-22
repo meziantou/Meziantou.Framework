@@ -8,6 +8,9 @@ namespace Meziantou.Framework.Charts;
 /// <typeparam name="T">The type of the data of the nodes.</typeparam>
 public sealed class TreeMark<T> : HierarchyMark<T>
 {
+    // The part of the space the labels of the root and of the leaves can take
+    private const double MaxLabelsPart = 2.0 / 3;
+
     /// <summary>Initializes a new instance of the <see cref="TreeMark{T}"/> class.</summary>
     /// <param name="root">The root of the tree.</param>
     public TreeMark(HierarchyNode<T> root)
@@ -30,10 +33,30 @@ public sealed class TreeMark<T> : HierarchyMark<T>
         var rootLabelWidth = MeasureLabel(context, data, indexes, points[0]);
         var frame = context.Frame;
         var gap = NodeRadius + 4;
+
+        // The labels are truncated when they would leave less than a third of the space to the nodes
+        if (context.Coordinates is PolarSystem polarSystem)
+        {
+            leafLabelWidth = Math.Min(leafLabelWidth, polarSystem.OuterRadius * MaxLabelsPart);
+        }
+        else if (context.Coordinates.Transposed)
+        {
+            var available = frame.Width * MaxLabelsPart;
+            if (rootLabelWidth + leafLabelWidth > available)
+            {
+                // The shorter one is whole when it takes less than its half
+                (rootLabelWidth, leafLabelWidth) = (Math.Min(rootLabelWidth, Math.Max(available / 2, available - leafLabelWidth)), Math.Min(leafLabelWidth, Math.Max(available / 2, available - rootLabelWidth)));
+            }
+        }
+        else
+        {
+            leafLabelWidth = Math.Min(leafLabelWidth, frame.Height * MaxLabelsPart);
+        }
+
         Func<double, double, (double X, double Y)> map;
         if (context.Coordinates is PolarSystem polar)
         {
-            var radius = Math.Max(10, polar.OuterRadius - (leafLabelWidth > 0 ? leafLabelWidth + gap : NodeRadius));
+            var radius = Math.Max(polar.OuterRadius / 6, polar.OuterRadius - (leafLabelWidth > 0 ? leafLabelWidth + gap : NodeRadius));
             map = (x, y) => PolarGeometry.Point(polar.CenterX, polar.CenterY, y * radius, polar.StartAngle + (x * (polar.EndAngle - polar.StartAngle)));
         }
         else if (context.Coordinates.Transposed)
@@ -77,7 +100,9 @@ public sealed class TreeMark<T> : HierarchyMark<T>
             group.Add(Decorate(new SceneCircle(x, y, NodeRadius) { Fill = fill, Stroke = context.Theme.Background ?? SceneColor.White }, data, index));
             if (data.Text?[index] is { Length: > 0 } text)
             {
-                AddLabel(context, group, point, text, x, y, gap);
+                // The labels of the leaves are after the nodes, and the others before or over them
+                var maxWidth = point.Node.IsLeaf ? leafLabelWidth : context.Coordinates.Transposed ? Math.Max(rootLabelWidth, x - gap - frame.X) : frame.Width;
+                AddLabel(context, group, point, text, x, y, gap, maxWidth);
             }
         }
     }
@@ -85,12 +110,16 @@ public sealed class TreeMark<T> : HierarchyMark<T>
     private static double MeasureLabel(RenderContext context, MarkData data, Dictionary<HierarchyNode<T>, int> indexes, HierarchyPoint<T> point)
         => data.Text?[indexes[point.Node]] is { Length: > 0 } text ? context.Measurer.Measure(text, context.LabelFont).Width : 0;
 
-    private static void AddLabel(RenderContext context, SceneGroup group, HierarchyPoint<T> point, string text, double x, double y, double gap)
+    private static void AddLabel(RenderContext context, SceneGroup group, HierarchyPoint<T> point, string label, double x, double y, double gap, double maxWidth)
     {
+        // The tooltip of the node has its full name
         var font = context.LabelFont;
+        if (TextFitting.Truncate(context.Measurer, label, font, maxWidth + 1e-6) is not { } text)
+            return;
+
         var metrics = context.Measurer.Measure(text, font);
         var middle = (metrics.Ascent - metrics.Descent) / 2;
-        SceneText label;
+        SceneText element;
         if (context.Coordinates is PolarSystem polar)
         {
             if (!point.Node.IsLeaf)
@@ -101,7 +130,7 @@ public sealed class TreeMark<T> : HierarchyMark<T>
             var degrees = (angle * 180 / Math.PI) - 90;
             var flipped = Math.Cos(angle - (Math.PI / 2)) < 0;
             var (lx, ly) = (x + (gap * Math.Sin(angle)), y - (gap * Math.Cos(angle)));
-            label = new SceneText(lx, ly + middle, text, font, context.Theme.Foreground)
+            element = new SceneText(lx, ly + middle, text, font, context.Theme.Foreground)
             {
                 Anchor = flipped ? SceneTextAnchor.End : SceneTextAnchor.Start,
                 Rotation = flipped ? degrees - 180 : degrees,
@@ -109,18 +138,18 @@ public sealed class TreeMark<T> : HierarchyMark<T>
         }
         else if (context.Coordinates.Transposed)
         {
-            label = point.Node.IsLeaf
+            element = point.Node.IsLeaf
                 ? new SceneText(x + gap, y + middle, text, font, context.Theme.Foreground)
                 : new SceneText(x - gap, y + middle, text, font, context.Theme.Foreground) { Anchor = SceneTextAnchor.End };
         }
         else
         {
-            label = point.Node.IsLeaf
+            element = point.Node.IsLeaf
                 ? new SceneText(x - middle, y + gap, text, font, context.Theme.Foreground) { Rotation = 90 }
                 : new SceneText(x, y - gap, text, font, context.Theme.Foreground) { Anchor = SceneTextAnchor.Middle };
         }
 
-        label.MeasuredWidth = metrics.Width;
-        group.Add(label);
+        element.MeasuredWidth = metrics.Width;
+        group.Add(element);
     }
 }

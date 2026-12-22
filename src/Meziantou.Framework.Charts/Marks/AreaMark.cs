@@ -49,6 +49,8 @@ public sealed class AreaMark<T> : Mark<T>
         data.X = Evaluate(rows, X);
         data.Y = Evaluate(rows, Y);
         data.Y1 = Evaluate(rows, Y1);
+        data.IsArea = true;
+        data.AreaCurve = Curve;
         data.Series = Evaluate(rows, Series)?.ToCategorical();
         if (Series is null)
         {
@@ -63,6 +65,9 @@ public sealed class AreaMark<T> : Mark<T>
             return;
 
         var top = data.Y2 ?? data.Y;
+
+        // The bottom goes from the last point to the first one: the steps before a point are then after it
+        var bottomCurve = Curve switch { Curve.StepBefore => Curve.StepAfter, Curve.StepAfter => Curve.StepBefore, _ => Curve };
         foreach (var rows in MarkData.GroupBy(data.Count, data.Series ?? data.Fill))
         {
             if (rows.Count is 0)
@@ -100,8 +105,8 @@ public sealed class AreaMark<T> : Mark<T>
                 }
 
                 bottomPoints.Reverse();
-                CurveBuilder.Append(builder, topPoints, Curve);
-                CurveBuilder.Append(builder, bottomPoints, Curve, connect: true);
+                CurveBuilder.Append(builder, topPoints, Curve, transposed: context.HasVerticalCurves);
+                CurveBuilder.Append(builder, bottomPoints, bottomCurve, connect: true, transposed: context.HasVerticalCurves);
                 builder.Close();
             }
 

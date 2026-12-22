@@ -10,6 +10,7 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
     private readonly double _dataStart;
     private readonly double _dataEnd;
     private readonly ContinuousScale? _options;
+    private readonly TimeZoneInfo? _timeZone;
     private double _t0;
     private double _t1;
     private int _tickCount = 10;
@@ -21,6 +22,7 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
         _dataStart = start;
         _dataEnd = end;
         _options = options;
+        _timeZone = (options as TimeScale)?.TimeZone;
         _parameter = parameter;
         _nice = nice;
         _clamp = options?.Clamp ?? false;
@@ -82,18 +84,34 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
         var min = Math.Min(DomainStart, DomainEnd);
         var max = Math.Max(DomainStart, DomainEnd);
         double[] values;
+        var isLog = false;
+        Func<double, string>? explicitFormat = null;
         if (_options?.Ticks is { } explicitTicks)
         {
             values = [.. explicitTicks];
+
+            // The first two ticks say nothing about the decimals of the others
+            explicitFormat = NumberFormats.ForValues(values, aligned: Transform is not ContinuousTransformKind.Log);
         }
         else
         {
-            values = Transform switch
+            values = [];
+            if (Transform is ContinuousTransformKind.Log)
             {
-                ContinuousTransformKind.Log => TickGenerator.LogTicks(min, max, _parameter, _tickCount),
-                _ when Kind is ChannelKind.Time => TickGenerator.TimeTicks(min, max, _tickCount),
-                _ => TickGenerator.Ticks(min, max, _tickCount),
-            };
+                values = TickGenerator.LogTicks(min, max, _parameter, _tickCount);
+                isLog = values.Length >= 2;
+            }
+
+            // Inside a power of the base, a log scale has the ticks of a linear scale
+            if (!isLog)
+            {
+                values = Kind switch
+                {
+                    ChannelKind.Time => GetTimeTicks(min, max),
+                    ChannelKind.Duration or ChannelKind.TimeOfDay => TickGenerator.DurationTicks(min, max, _tickCount),
+                    _ => TickGenerator.Ticks(min, max, _tickCount),
+                };
+            }
         }
 
         var step = values.Length > 1 ? Math.Abs(values[1] - values[0]) : Math.Abs(max - min) / Math.Max(1, _tickCount);
@@ -109,26 +127,65 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
             if (double.IsNaN(position))
                 continue;
 
-            result.Add(new Tick(position, Format(value, step)));
+            result.Add(new Tick(position, Format(value, step, isLog, explicitFormat)));
         }
 
         return result;
     }
 
-    public string Format(double value, double step)
+    private string Format(double value, double step, bool isLog, Func<double, string>? explicitFormat)
     {
-        if (Kind is ChannelKind.Time)
+        if (_options is TimeScale { TimeFormat: { } timeFormat })
         {
-            if (_options is TimeScale { TimeFormat: { } timeFormat })
-                return timeFormat(new DateTimeOffset(TimeFormats.FromMilliseconds(value), TimeSpan.Zero));
-
-            return _options?.TickFormat?.Invoke(value) ?? TimeFormats.FormatTick(value);
+            var time = new DateTimeOffset(TimeFormats.FromMilliseconds(value), TimeSpan.Zero);
+            return timeFormat(_timeZone is null ? time : TimeZoneInfo.ConvertTime(time, _timeZone));
         }
 
         if (_options?.TickFormat is { } format)
             return format(value);
 
-        return Transform is ContinuousTransformKind.Log ? NumberFormats.Default(value) : NumberFormats.ForStep(value, step);
+        return Kind switch
+        {
+            ChannelKind.Time => TimeFormats.FormatTick(ToTimeZone(value)),
+            ChannelKind.Duration => DurationFormats.Format(value),
+            ChannelKind.TimeOfDay => DurationFormats.FormatTimeOfDay(value) ?? DurationFormats.Format(value),
+            _ when explicitFormat is not null => explicitFormat(value),
+            _ when isLog => NumberFormats.Default(value),
+            _ => NumberFormats.ForStep(value, step),
+        };
+    }
+
+    private double[] GetTimeTicks(double min, double max)
+    {
+        if (_timeZone is null)
+            return TickGenerator.TimeTicks(min, max, _tickCount);
+
+        // The ticks of the calendar of the time zone. The clock can go back between the two ends of the domain, so the
+        // ticks are those between the ends with the offset of each of them.
+        var interval = TimeInterval.Choose(min, max, _tickCount);
+        double[] offsets = [ToTimeZone(min) - min, ToTimeZone(max) - max];
+        var clockTicks = offsets.Distinct().SelectMany(offset => interval.Range(min + offset, max + offset)).Distinct();
+
+        // The clock shows the times of a repeated hour twice: both are ticks, unless the ticks are further apart (a day that
+        // starts twice has a single tick). The ticks of the hour a change of offset skips are the same instants as those of
+        // the next one.
+        var occurrences = interval.Duration <= TimeSpan.FromHours(1).TotalMilliseconds ? int.MaxValue : 1;
+        return [.. clockTicks.SelectMany(tick => FromTimeZone(tick).Where(instant => instant >= min && instant <= max).Order().Take(occurrences)).Distinct().Order()];
+    }
+
+    /// <summary>Converts an instant to the clock of the time zone of the axis. The times out of the range of <see cref="DateTime"/> stay as they are.</summary>
+    private double ToTimeZone(double value)
+        => _timeZone is null || !TimeFormats.IsInRange(value) ? value : value + _timeZone.GetUtcOffset(TimeFormats.FromMilliseconds(value)).TotalMilliseconds;
+
+    /// <summary>Converts a time of the clock of the time zone of the axis to the instants when the clock shows it: two of them in the hour that is repeated when the clock goes back.</summary>
+    private double[] FromTimeZone(double value)
+    {
+        if (_timeZone is null || !TimeFormats.IsInRange(value))
+            return [value];
+
+        var time = DateTime.SpecifyKind(TimeFormats.FromMilliseconds(value), DateTimeKind.Unspecified);
+        TimeSpan[] offsets = _timeZone.IsAmbiguousTime(time) ? _timeZone.GetAmbiguousTimeOffsets(time) : [_timeZone.GetUtcOffset(time)];
+        return Array.ConvertAll(offsets, offset => value - offset.TotalMilliseconds);
     }
 
     protected override void OnConfigure(int tickCount)
@@ -157,7 +214,14 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
 
             case not ContinuousTransformKind.Log when Kind is ChannelKind.Time:
                 var interval = TimeInterval.Choose(start, end, _tickCount);
-                (start, end) = (interval.Floor(start), interval.Ceiling(end));
+
+                // In a repeated hour, the instant that keeps the values in the domain
+                start = FromTimeZone(interval.Floor(ToTimeZone(start))).Where(instant => instant <= start).DefaultIfEmpty(start).Max();
+                end = FromTimeZone(interval.Ceiling(ToTimeZone(end))).Where(instant => instant >= end).DefaultIfEmpty(end).Min();
+                break;
+
+            case not ContinuousTransformKind.Log when Kind is ChannelKind.Duration or ChannelKind.TimeOfDay:
+                (start, end) = TickGenerator.NiceDuration(start, end, _tickCount);
                 break;
 
             default:
@@ -170,9 +234,12 @@ internal sealed class ResolvedContinuousScale : ResolvedScale
         DomainEnd = HasExplicitEnd() ? DomainEnd : end;
     }
 
-    private bool HasExplicitStart() => _options is TimeScale { Start: not null } || _options?.Minimum is not null;
+    private bool HasExplicitStart() => _options is TimeScale { Start: not null } || GetBound(_options?.Minimum, Transform) is not null;
 
-    private bool HasExplicitEnd() => _options is TimeScale { End: not null } || _options?.Maximum is not null;
+    private bool HasExplicitEnd() => _options is TimeScale { End: not null } || GetBound(_options?.Maximum, Transform) is not null;
+
+    /// <summary>Returns a bound of the domain, or <see langword="null"/> when it is not set or when the scale cannot accept it: a log scale has no position for zero.</summary>
+    internal static double? GetBound(double? bound, ContinuousTransformKind transform) => transform is ContinuousTransformKind.Log && bound <= 0 ? null : bound;
 
     private void UpdateTransformedDomain()
     {

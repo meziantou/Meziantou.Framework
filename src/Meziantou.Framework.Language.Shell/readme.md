@@ -210,6 +210,9 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 ```
 <!-- endref -->
 
+`Command` also quotes a name that the shell would not read as the name of a command, such as `if` or `a=b`. Cmd cannot
+write every value: a line break throws an `ArgumentException`, and the `%` and `!` of a value can still be replaced.
+
 ## Visitors and rewriters
 
 `ShellSyntaxVisitor`, `ShellSyntaxVisitor<TResult>`, and `ShellSyntaxRewriter` cover every node type across all dialects, so one walker handles any tree. A rewriter descends into every node whatever its type, returns the original instance when nothing changed, and keeps the exact text of everything it did not touch:

@@ -367,4 +367,152 @@ public sealed class ShellSyntaxFactoryTests
             _ => throw new ArgumentException($"No sample for {typeName}", nameof(typeName)),
         };
     }
+
+    [Theory]
+    [InlineData("if", "sh,bash,zsh")]
+    [InlineData("then", "sh,bash,zsh")]
+    [InlineData("elif", "sh,bash,zsh")]
+    [InlineData("else", "sh,bash,zsh")]
+    [InlineData("fi", "sh,bash,zsh")]
+    [InlineData("for", "sh,bash,zsh")]
+    [InlineData("while", "sh,bash,zsh")]
+    [InlineData("until", "sh,bash,zsh")]
+    [InlineData("do", "sh,bash,zsh")]
+    [InlineData("done", "sh,bash,zsh")]
+    [InlineData("case", "sh,bash,zsh")]
+    [InlineData("esac", "sh,bash,zsh")]
+    [InlineData("in", "sh,bash,zsh")]
+    [InlineData("a=b", "sh,bash,zsh")]
+    [InlineData("a+=b", "sh,bash,zsh")]
+    [InlineData("a[1]=b", "sh,bash,zsh")]
+    [InlineData("function", "bash,zsh")]
+    [InlineData("select", "bash,zsh")]
+    [InlineData("time", "bash,zsh")]
+    [InlineData("coproc", "bash,zsh")]
+    [InlineData("foreach", "zsh")]
+    [InlineData("repeat", "zsh")]
+    [InlineData("end", "zsh")]
+    [InlineData("nocorrect", "zsh")]
+    [InlineData("{", "sh,bash,zsh")]
+    [InlineData("}", "sh,bash,zsh")]
+    [InlineData("!", "sh,bash,zsh")]
+    [InlineData("[[", "sh,bash,zsh")]
+    [InlineData("]]", "bash")]
+    public void Command_NameThatTheShellReservesIsQuoted(string name, string dialects)
+    {
+        foreach (var dialectName in dialects.Split(','))
+        {
+            Assert.True(ShellDialect.TryParse(dialectName, out var dialect));
+            var command = SyntaxFactory.Command(dialect, name, "x");
+
+            Assert.Equal($"'{name}' x", command.ToFullString());
+            AssertReadsBack(command, dialect, name, "x");
+        }
+    }
+
+    [Theory]
+    [InlineData("echo")]
+    [InlineData("time")]
+    [InlineData("function")]
+    public void Command_NameThatShDoesNotReserveStaysBare(string name)
+    {
+        var command = SyntaxFactory.Command(ShellDialect.Sh, name, "if", "a=b");
+
+        Assert.Equal(name + " if a=b", command.ToFullString());
+        AssertReadsBack(command, ShellDialect.Sh, name, "if", "a=b");
+    }
+
+    [Theory]
+    [InlineData("if")]
+    [InlineData("IF")]
+    [InlineData("for")]
+    [InlineData("@x")]
+    [InlineData("a=b")]
+    [InlineData("a,b")]
+    [InlineData("a;b")]
+    [InlineData("a/b")]
+    [InlineData(":x")]
+    public void Command_NameThatCmdReadsDifferentlyIsQuoted(string name)
+    {
+        var command = SyntaxFactory.Command(ShellDialect.Cmd, name, "x");
+
+        Assert.Equal($"\"{name}\" x", command.ToFullString());
+        AssertReadsBack(command, ShellDialect.Cmd, name, "x");
+    }
+
+    [Theory]
+    [InlineData("set")]
+    [InlineData("call")]
+    [InlineData("rem")]
+    [InlineData("goto")]
+    [InlineData("echo")]
+    public void Command_BuiltInCommandOfCmdStaysBare(string name)
+    {
+        // The quotes would run a program with that name.
+        Assert.Equal(name + " x", SyntaxFactory.Command(ShellDialect.Cmd, name, "x").ToFullString());
+    }
+
+    [Theory]
+    [InlineData("a\nb")]
+    [InlineData("a\rb")]
+    [InlineData("a\r\nb")]
+    [InlineData("\n")]
+    public void LineBreak_CannotBeWrittenInCmd(string value)
+    {
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.QuotedString(value, ShellDialect.Cmd));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Word(value, ShellDialect.Cmd));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Command(ShellDialect.Cmd, "echo", value, "x"));
+        Assert.Throws<ArgumentException>(() => SyntaxFactory.Command(ShellDialect.Cmd, value));
+
+        foreach (var dialect in new[] { ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh, ShellDialect.PowerShell, ShellDialect.PowerShellCore })
+        {
+            AssertReadsBack(SyntaxFactory.Command(dialect, "echo", value, "x"), dialect, "echo", value, "x");
+        }
+    }
+
+    [Theory]
+    [InlineData("note\nevil")]
+    [InlineData("# note\r\nevil")]
+    [InlineData("note\revil")]
+    public void Comment_CannotHoldALineBreak(string text)
+    {
+        foreach (var dialect in new[] { ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh, ShellDialect.PowerShell, ShellDialect.PowerShellCore, ShellDialect.Cmd })
+        {
+            Assert.Throws<ArgumentException>(() => SyntaxFactory.Comment(text, dialect));
+        }
+    }
+
+    [Theory]
+    [InlineData("a\0b")]
+    [InlineData("\0")]
+    [InlineData("a b")]
+    [InlineData("a&b")]
+    [InlineData("a,b;c=d")]
+    [InlineData("^")]
+    [InlineData("(")]
+    public void Command_ArgumentsReadBackInCmd(string value)
+    {
+        AssertReadsBack(SyntaxFactory.Command(ShellDialect.Cmd, "program", value, "x"), ShellDialect.Cmd, "program", value, "x");
+    }
+
+    [Fact]
+    public void Command_PowerShellNameWithSpacesNeedsTheCallOperator()
+    {
+        var callOperator = SyntaxFactory.Word(SyntaxFactory.Literal("&"));
+        var command = SyntaxFactory.Command(callOperator, SyntaxFactory.Word("a b", ShellDialect.PowerShellCore), SyntaxFactory.Word("x", ShellDialect.PowerShellCore));
+
+        Assert.Equal("& 'a b' x", command.ToFullString());
+        Assert.Empty(ShellSyntaxTree.ParseText(command.ToFullString(), ShellDialect.PowerShellCore).GetDiagnostics());
+    }
+
+    private static void AssertReadsBack(ShellCommandSyntax command, ShellDialect dialect, string name, params string[] arguments)
+    {
+        var tree = ShellSyntaxTree.ParseText(command.ToFullString(), dialect);
+
+        Assert.Empty(tree.GetDiagnostics());
+        var reparsed = Assert.IsType<ShellCommandSyntax>(Assert.Single(tree.GetRoot().Statements.Statements));
+        Assert.Equal(name, reparsed.NameValue);
+        Assert.Equal(arguments, reparsed.Arguments.Select(argument => argument.Value));
+        Assert.Empty(reparsed.Assignments);
+    }
 }

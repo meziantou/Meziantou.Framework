@@ -22,7 +22,11 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     private Entry[] _entries;
     private int _count;
     private int _version;
+
+    // The index of each key. Removing a key would change the index of all the keys after it, so once a key is removed, the map
+    // contains the identifiers of the entries instead: _ids[i] is the identifier of _entries[i], in increasing order.
     private Dictionary<string, int>? _map;
+    private int[]? _ids;
 
     /// <summary>Initializes a new empty table.</summary>
     public TomlTable()
@@ -210,7 +214,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
         Array.Clear(_entries, 0, _count);
         _count = 0;
         _version++;
-        _map = null;
+        ClearMap();
     }
 
     /// <summary>Gets a value indicating whether the table has a key.</summary>
@@ -247,16 +251,12 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             return false;
         }
 
+        RemoveFromMap(index);
         _entries[index].Value.Detach();
         _count--;
         Array.Copy(_entries, index + 1, _entries, index, _count - index);
         _entries[_count] = default;
         _version++;
-        if (_map is not null)
-        {
-            RebuildMap();
-        }
-
         return true;
     }
 
@@ -303,10 +303,10 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     /// <inheritdoc />
     public override TomlNode DeepClone()
     {
-        var clone = new TomlTable(IsInline) { PropertiesMetadata = PropertiesMetadata?.Clone() };
+        var clone = new TomlTable(IsInline, _count) { PropertiesMetadata = PropertiesMetadata?.Clone() };
         foreach (var entry in _entries.AsSpan(0, _count))
         {
-            clone.Add(entry.Key, entry.Value.DeepClone());
+            clone.AddUnchecked(entry.Key, entry.Value.DeepClone());
         }
 
         return clone;
@@ -354,7 +354,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
 
         _count = 0;
         _version++;
-        _map = null;
+        ClearMap();
         IsInline = false;
         PropertiesMetadata = null;
         ClearParent();
@@ -375,15 +375,17 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     internal void AddUnchecked(string key, TomlNode value)
     {
         value.SetParentUnchecked(this);
-        AppendEntry(new Entry(key, value));
-        _map?.Add(key, _count - 1);
+        AddEntry(key, value);
     }
 
     // The dictionary of the keys is created by the next lookup
     private void AddEntry(string key, TomlNode value)
     {
         AppendEntry(new Entry(key, value));
-        _map?.Add(key, _count - 1);
+        if (_map is not null)
+        {
+            AddLastEntryToMap(key);
+        }
     }
 
     // For the serializer, which looks up each key it writes once to detect duplicates: a table of a few keys is searched
@@ -427,11 +429,76 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
         _version++;
     }
 
+    private void ClearMap()
+    {
+        _map = null;
+        _ids = null;
+    }
+
+    private void AddLastEntryToMap(string key)
+    {
+        var index = _count - 1;
+        if (_ids is null)
+        {
+            _map!.Add(key, index);
+            return;
+        }
+
+        var id = index == 0 ? 0 : _ids[index - 1] + 1;
+        if (id == int.MaxValue)
+        {
+            // Keys were added and removed so many times that there are no identifiers left
+            RebuildMap();
+            return;
+        }
+
+        if (index == _ids.Length)
+        {
+            Array.Resize(ref _ids, _entries.Length);
+        }
+
+        _ids[index] = id;
+        _map!.Add(key, id);
+    }
+
+    // To call before the entry is removed
+    private void RemoveFromMap(int index)
+    {
+        if (_map is null)
+        {
+            return;
+        }
+
+        var lastIndex = _count - 1;
+        if (lastIndex <= MapCreationThreshold)
+        {
+            ClearMap();
+            return;
+        }
+
+        _map.Remove(_entries[index].Key);
+        if (index == lastIndex)
+        {
+            return;
+        }
+
+        if (_ids is null)
+        {
+            _ids = new int[_entries.Length];
+            for (var i = 0; i < _count; i++)
+            {
+                _ids[i] = i;
+            }
+        }
+
+        Array.Copy(_ids, index + 1, _ids, index, lastIndex - index);
+    }
+
     private void RebuildMap()
     {
+        ClearMap();
         if (_count <= MapCreationThreshold)
         {
-            _map = null;
             return;
         }
 
@@ -455,7 +522,12 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
 
         if (_map is not null)
         {
-            return _map.TryGetValue(key, out var index) ? index : -1;
+            if (!_map.TryGetValue(key, out var index))
+            {
+                return -1;
+            }
+
+            return _ids is null ? index : _ids.AsSpan(0, _count).BinarySearch(index);
         }
 
         for (var i = 0; i < _count; i++)

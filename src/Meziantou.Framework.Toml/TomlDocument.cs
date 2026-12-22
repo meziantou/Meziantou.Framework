@@ -27,7 +27,7 @@ public sealed partial class TomlDocument : IDisposable
 {
     internal const int RootRow = 0;
 
-    // The most rows and hash buckets a document is created with, about 6 MB: a larger document grows them
+    // The most rows, keys and hash buckets a document is created with, about 6 MB: a larger document grows them
     private const int MaxEstimatedRowCount = 64 * 1024;
 
     private readonly ReadOnlyMemory<byte> _utf8;
@@ -35,8 +35,17 @@ public sealed partial class TomlDocument : IDisposable
     private readonly string _sourceName;
     private readonly int _byteOrderMarkLength;
     private byte[]? _ownedBuffer;
+
+    // The rows only contain what every value needs. The keys and the containers have their own arrays, so an element of a large
+    // array takes a single row of 48 bytes.
     private Row[]? _rows;
     private int _rowCount;
+    private KeyData[]? _keys;
+    private int _keyCount;
+    private ContainerData[]? _containers;
+    private int _containerCount;
+
+    // The hash table of the keys: the index of the first key of each bucket, plus one
     private int[]? _buckets;
     private int _bucketMask;
     private LineIndex? _lineIndex;
@@ -49,10 +58,12 @@ public sealed partial class TomlDocument : IDisposable
         _sourceName = sourceName ?? string.Empty;
         _byteOrderMarkLength = utf8.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
         // A row takes 16 to 50 bytes of a usual document. The hash table is sized for it, so it is rarely rebuilt: growing it
-        // rehashes every row. The estimate is capped: a large document can be mostly a long string, with few rows, and the
+        // rehashes every key. The estimate is capped: a large document can be mostly a long string, with few rows, and the
         // arrays grow when needed.
         var estimatedRowCount = Math.Clamp(utf8.Length / 16, 16, MaxEstimatedRowCount);
         _rows = ArrayPool<Row>.Shared.Rent(estimatedRowCount);
+        _keys = ArrayPool<KeyData>.Shared.Rent(estimatedRowCount);
+        _containers = ArrayPool<ContainerData>.Shared.Rent(Math.Max(16, estimatedRowCount / 4));
         var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)estimatedRowCount);
         _buckets = ArrayPool<int>.Shared.Rent(bucketCount);
         _bucketMask = bucketCount - 1;
@@ -60,15 +71,19 @@ public sealed partial class TomlDocument : IDisposable
     }
 
     // A clone: its arrays are not pooled
-    private TomlDocument(byte[] utf8, Row[] rows, int rowCount, int[] buckets, int bucketMask, string sourceName, int byteOrderMarkLength)
+    private TomlDocument(TomlDocument document)
     {
-        _utf8 = utf8;
-        _rows = rows;
-        _rowCount = rowCount;
-        _buckets = buckets;
-        _bucketMask = bucketMask;
-        _sourceName = sourceName;
-        _byteOrderMarkLength = byteOrderMarkLength;
+        _utf8 = document._utf8.ToArray();
+        _rows = document._rows.AsSpan(0, document._rowCount).ToArray();
+        _rowCount = document._rowCount;
+        _keys = document._keys.AsSpan(0, document._keyCount).ToArray();
+        _keyCount = document._keyCount;
+        _containers = document._containers.AsSpan(0, document._containerCount).ToArray();
+        _containerCount = document._containerCount;
+        _buckets = document._buckets.AsSpan(0, document._bucketMask + 1).ToArray();
+        _bucketMask = document._bucketMask;
+        _sourceName = document._sourceName;
+        _byteOrderMarkLength = document._byteOrderMarkLength;
     }
 
     /// <summary>Gets the root table of the document.</summary>
@@ -145,7 +160,7 @@ public sealed partial class TomlDocument : IDisposable
         }
         catch
         {
-            ArrayPool<byte>.Shared.Return(rentedBuffer);
+            TomlBufferPool.Return(rentedBuffer, length);
             throw;
         }
 
@@ -158,7 +173,7 @@ public sealed partial class TomlDocument : IDisposable
         var status = Utf8.FromUtf16(toml, buffer, out var charsRead, out length, replaceInvalidSequences: false);
         if (status != OperationStatus.Done)
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            TomlBufferPool.Return(buffer, buffer.Length);
             throw CreateUnpairedSurrogateException(toml, charsRead, sourceName);
         }
 
@@ -215,7 +230,7 @@ public sealed partial class TomlDocument : IDisposable
         }
         catch
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            TomlBufferPool.Return(buffer, buffer.Length);
             throw;
         }
     }
@@ -251,7 +266,7 @@ public sealed partial class TomlDocument : IDisposable
         }
         catch
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            TomlBufferPool.Return(buffer, buffer.Length);
             throw;
         }
     }
@@ -299,7 +314,7 @@ public sealed partial class TomlDocument : IDisposable
 
         var larger = ArrayPool<byte>.Shared.Rent(newLength);
         buffer.AsSpan(0, length).CopyTo(larger);
-        ArrayPool<byte>.Shared.Return(buffer);
+        TomlBufferPool.Return(buffer, length);
         return larger;
     }
 
@@ -311,24 +326,23 @@ public sealed partial class TomlDocument : IDisposable
             return;
         }
 
-        var rows = _rows;
-        if (rows is null)
+        // Each array is taken atomically: returning it twice to the pool, when several threads dispose the document, would give the
+        // same array to two unrelated parts of the application
+        Return(ref _rows);
+        Return(ref _keys);
+        Return(ref _containers);
+        Return(ref _buckets);
+        if (Interlocked.Exchange(ref _ownedBuffer, null) is { } owned)
         {
-            return;
+            TomlBufferPool.Return(owned, _utf8.Length);
         }
 
-        _rows = null;
-        ArrayPool<Row>.Shared.Return(rows);
-        if (_buckets is { } buckets)
+        static void Return<T>(ref T[]? field)
         {
-            _buckets = null;
-            ArrayPool<int>.Shared.Return(buckets);
-        }
-
-        if (_ownedBuffer is { } owned)
-        {
-            _ownedBuffer = null;
-            ArrayPool<byte>.Shared.Return(owned);
+            if (Interlocked.Exchange(ref field, null) is { } array)
+            {
+                ArrayPool<T>.Shared.Return(array);
+            }
         }
     }
 
@@ -351,7 +365,18 @@ public sealed partial class TomlDocument : IDisposable
         return ref _rows![index];
     }
 
-    internal ReadOnlySpan<byte> GetKeySpan(in Row row) => Buffer.Slice(row.KeyStart, row.KeyLength);
+    // The key of a value of a table, or of a table. The elements of the arrays have no key, except the ones of the arrays of
+    // tables: theirs is the token of the last key of their header.
+    internal ref KeyData GetKey(in Row row) => ref _keys![row.KeyIndex];
+
+    // The children of a table or an array
+    internal ref ContainerData GetContainer(in Row row)
+    {
+        Debug.Assert(row.Kind != RowKind.Value);
+        return ref _containers![row.ContainerIndex];
+    }
+
+    internal ReadOnlySpan<byte> GetKeySpan(in KeyData key) => Buffer.Slice(key.KeyStart, key.KeyLength);
 
     internal ReadOnlySpan<byte> GetValueSpan(in Row row) => Buffer.Slice(row.Token.ValueStart, row.Token.ValueLength);
 
@@ -363,26 +388,30 @@ public sealed partial class TomlDocument : IDisposable
             return this;
         }
 
-        var bucketCount = _bucketMask + 1;
-        return new TomlDocument(_utf8.ToArray(), _rows.AsSpan(0, _rowCount).ToArray(), _rowCount, _buckets.AsSpan(0, bucketCount).ToArray(), _bucketMask, _sourceName, _byteOrderMarkLength);
+        return new TomlDocument(this);
     }
 
     // Finds the child of a table by its decoded UTF-8 key
     internal int FindChild(int parent, ReadOnlySpan<byte> utf8Key)
     {
         CheckNotDisposed();
-        var hash = ComputeKeyHash(parent, utf8Key);
-        var rows = _rows!;
+        return FindChild(parent, utf8Key, out _);
+    }
+
+    private int FindChild(int parent, ReadOnlySpan<byte> decodedKey, out int hash)
+    {
+        hash = ComputeKeyHash(parent, decodedKey);
+        var keys = _keys!;
         var index = _buckets![hash & _bucketMask] - 1;
         while (index >= 0)
         {
-            ref var row = ref rows[index];
-            if (row.KeyHash == hash && row.Parent == parent && Utf8TomlStringDecoder.ValueEquals(GetKeySpan(row), row.KeyFlags, utf8Key))
+            ref var key = ref keys[index];
+            if (key.KeyHash == hash && _rows![key.Row].Parent == parent && Utf8TomlStringDecoder.ValueEquals(GetKeySpan(key), key.KeyFlags, decodedKey))
             {
-                return index;
+                return key.Row;
             }
 
-            index = row.NextInBucket - 1;
+            index = key.NextInBucket - 1;
         }
 
         return -1;
@@ -429,7 +458,15 @@ public sealed partial class TomlDocument : IDisposable
 
     private sealed class LineIndex(int[] starts, int[] charStarts, int byteOrderMarkLength)
     {
+        // The columns closer to the start of the line are counted from it
+        private const int MinCachedColumn = 256;
+
         private int _lastLine;
+
+        // The last position whose column was computed: its offset in the high 32 bits, and its column in the low ones. The next
+        // position of the same line is counted from it, so the positions of a long line are not all counted from its start. It is a
+        // single field so that threads never see the offset of a position with the column of another.
+        private long _lastColumn;
 
         private bool IsOnLine(int line, int offset) => (uint)line < (uint)starts.Length && starts[line] <= offset && (line + 1 == starts.Length || offset < starts[line + 1]);
 
@@ -479,8 +516,43 @@ public sealed partial class TomlDocument : IDisposable
                 _lastLine = line;
             }
 
-            var column = Encoding.UTF8.GetCharCount(buffer[starts[line]..offset]);
+            var column = GetColumn(buffer, line, offset);
             return new TomlTextPosition(charStarts[line] + column, line, column);
+        }
+
+        private int GetColumn(ReadOnlySpan<byte> buffer, int line, int offset)
+        {
+            var lineStart = starts[line];
+            if (offset - lineStart <= MinCachedColumn)
+            {
+                return Encoding.UTF8.GetCharCount(buffer[lineStart..offset]);
+            }
+
+            // The number of characters before and after an offset can only be added when it is not in the middle of a character
+            var isCharacterStart = offset == buffer.Length || (buffer[offset] & 0xC0) != 0x80;
+            var last = Volatile.Read(ref _lastColumn);
+            var lastOffset = (int)(last >> 32);
+            var lastColumn = (int)last;
+            int column;
+            if (lastOffset > lineStart && lastOffset <= offset)
+            {
+                column = lastColumn + Encoding.UTF8.GetCharCount(buffer[lastOffset..offset]);
+            }
+            else if (isCharacterStart && lastOffset > offset && IsOnLine(line, lastOffset) && lastOffset - offset < offset - lineStart)
+            {
+                column = lastColumn - Encoding.UTF8.GetCharCount(buffer[offset..lastOffset]);
+            }
+            else
+            {
+                column = Encoding.UTF8.GetCharCount(buffer[lineStart..offset]);
+            }
+
+            if (isCharacterStart)
+            {
+                Volatile.Write(ref _lastColumn, ((long)offset << 32) | (uint)column);
+            }
+
+            return column;
         }
     }
 
@@ -511,33 +583,63 @@ public sealed partial class TomlDocument : IDisposable
     {
         // The token of the value: a scalar, the [ or { of a container (its length covers the container), or the header of a table
         public Utf8TomlReader.TokenData Token;
+        public int Parent;
+        public int NextSibling;
 
-        // The key of the element in its parent table, or -1 for an element of an array
+        // The index in _keys, or -1 for an element of an array, except an array of tables
+        public int KeyIndex;
+        public RowKind Kind;
+        public RowFlags Flags;
+
+        public readonly bool HasToken => Token.Type != Utf8TomlTokenType.None;
+
+        // The index in _containers of a table or an array. The token of a container has no data, so its field is used to keep the
+        // row small.
+        public int ContainerIndex
+        {
+            readonly get => (int)Token.Data;
+            set => Token.Data = value;
+        }
+
+        public void SetContainerToken(in Utf8TomlReader.TokenData token)
+        {
+            var containerIndex = ContainerIndex;
+            Token = token;
+            ContainerIndex = containerIndex;
+        }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    internal struct KeyData
+    {
+        // The row that has the key
+        public int Row;
+
+        // The key of the row in its parent table, or -1 for the root table and for the elements of the arrays of tables
         public int KeyStart;
         public int KeyLength;
         public int KeyTokenStart;
         public int KeyTokenLength;
-        public int Parent;
-        public int FirstChild;
-        public int LastChild;
-        public int NextSibling;
-        public int ChildCount;
-        public int NextInBucket;
         public int KeyHash;
-        public int Depth;
+        public int NextInBucket;
 
         // Where the comments before the key or the header start: the end of the previous token, or -1
         public int TriviaStart;
+        public Utf8TomlTokenFlags KeyFlags;
+
+        public readonly bool HasKey => KeyStart >= 0;
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    internal struct ContainerData
+    {
+        public int FirstChild;
+        public int LastChild;
+        public int ChildCount;
+        public int Depth;
 
         // For a table: the end of the last token of its last section, and the start of the next header or the end of the document
         public int SectionLastTokenEnd;
         public int SectionEnd;
-        public Utf8TomlTokenFlags KeyFlags;
-        public RowKind Kind;
-        public RowFlags Flags;
-
-        public readonly bool HasKey => KeyStart >= 0;
-
-        public readonly bool HasToken => Token.Type != Utf8TomlTokenType.None;
     }
 }

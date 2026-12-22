@@ -87,13 +87,14 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
         get
         {
             ref var row = ref GetArrayRow();
-            if ((uint)index >= (uint)row.ChildCount)
+            var document = Document;
+            ref var container = ref document.GetContainer(row);
+            if ((uint)index >= (uint)container.ChildCount)
             {
                 throw new ArgumentOutOfRangeException(nameof(index));
             }
 
-            var document = Document;
-            var child = row.FirstChild;
+            var child = container.FirstChild;
             for (var i = 0; i < index; i++)
             {
                 child = document.GetRow(child).NextSibling;
@@ -105,18 +106,18 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
 
     /// <summary>Gets the number of elements of the array.</summary>
     /// <exception cref="InvalidOperationException">The element is not an array.</exception>
-    public int GetArrayLength() => GetArrayRow().ChildCount;
+    public int GetArrayLength() => Document.GetContainer(GetArrayRow()).ChildCount;
 
     /// <summary>Gets the number of keys of the table.</summary>
     /// <exception cref="InvalidOperationException">The element is not a table.</exception>
-    public int GetPropertyCount() => GetTableRow().ChildCount;
+    public int GetPropertyCount() => Document.GetContainer(GetTableRow()).ChildCount;
 
     /// <summary>Enumerates the elements of the array.</summary>
     /// <exception cref="InvalidOperationException">The element is not an array.</exception>
     public ArrayEnumerator EnumerateArray()
     {
         ref var row = ref GetArrayRow();
-        return new ArrayEnumerator(Document, row.FirstChild);
+        return new ArrayEnumerator(Document, Document.GetContainer(row).FirstChild);
     }
 
     /// <summary>Enumerates the keys and values of the table, in the order of the document.</summary>
@@ -124,7 +125,7 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
     public TableEnumerator EnumerateTable()
     {
         ref var row = ref GetTableRow();
-        return new TableEnumerator(Document, row.FirstChild);
+        return new TableEnumerator(Document, Document.GetContainer(row).FirstChild);
     }
 
     /// <summary>Gets the value of a key of the table.</summary>
@@ -180,7 +181,7 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
         {
             if (rented is not null)
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                TomlBufferPool.Return(rented, (int)maxBytes);
             }
         }
     }
@@ -354,9 +355,9 @@ public readonly partial struct TomlElement : IEquatable<TomlElement>
             return document.GetSourceSpan(row.Token.Start, row.Token.Start + raw.Length - 1);
         }
 
-        if (row.HasKey)
+        if (row.KeyIndex >= 0 && document.GetKey(row) is { HasKey: true } key)
         {
-            return document.GetSourceSpan(row.KeyTokenStart, row.KeyTokenStart + row.KeyTokenLength - 1);
+            return document.GetSourceSpan(key.KeyTokenStart, key.KeyTokenStart + key.KeyTokenLength - 1);
         }
 
         return null;

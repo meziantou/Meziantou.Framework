@@ -68,6 +68,8 @@ Assert.Equal(
 
 [Skip](cref:Meziantou.Framework.Toml.Utf8TomlReader.Skip) skips the value of a key, or the content of an array or an inline table.
 
+The reader is a `ref struct`: copy it to look ahead. Reading the copy does not change the original.
+
 ## What the reader checks
 
 The reader checks the syntax of TOML 1.1: the keys, the strings and their escape sequences, the numbers, the dates, the structure of the arrays and inline tables, and that the strings and comments are valid UTF-8. It throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException) with the line and the column of the error.

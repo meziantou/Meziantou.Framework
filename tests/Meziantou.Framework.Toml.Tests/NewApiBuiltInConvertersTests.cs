@@ -99,6 +99,27 @@ public sealed class NewApiBuiltInConvertersTests
         Assert.Equal(SampleEnum.Second, model!.Value);
     }
 
+    // Uri.ToString unescapes the characters, which changes the value or writes invisible characters
+    [Theory]
+    [InlineData("https://example.com/?q=a%20")]
+    [InlineData("https://example.com/a%20b")]
+    [InlineData("https://example.com/%E2%80%AE")]
+    [InlineData("HTTPS://example.com:443/a b")]
+    [InlineData("a%20b/c d")]
+    public void Uri_RoundTripsItsText(string text)
+    {
+        var uri = new Uri(text, UriKind.RelativeOrAbsolute);
+        var expected = "Value = \"" + text + "\"\n";
+
+        Assert.Equal(expected, TomlSerializer.Serialize(new Dictionary<string, Uri>(StringComparer.Ordinal) { ["Value"] = uri }).ReplaceLineEndings("\n"));
+        Assert.Equal(expected, TomlSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal) { ["Value"] = uri }).ReplaceLineEndings("\n"));
+        Assert.Equal(expected, new Nodes.TomlTable { ["Value"] = Nodes.TomlValue.Create(uri) }.ToTomlString().ReplaceLineEndings("\n"));
+
+        var actual = TomlSerializer.Deserialize<Dictionary<string, Uri>>(expected)!["Value"];
+        Assert.Equal(text, actual.OriginalString);
+        Assert.Equal(uri, actual);
+    }
+
     [Fact]
     public void Byte_Overflow_ReportsLocation()
     {

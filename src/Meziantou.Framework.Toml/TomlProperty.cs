@@ -24,28 +24,30 @@ public readonly struct TomlProperty
     {
         get
         {
-            ref var row = ref Value.Document.GetRow(Value.RowIndex);
-            return Utf8TomlStringDecoder.GetString(Value.Document.GetKeySpan(row), row.KeyFlags);
+            ref var key = ref Key;
+            return Utf8TomlStringDecoder.GetString(Value.Document.GetKeySpan(key), key.KeyFlags);
         }
     }
 
     /// <summary>Gets how the key is written: bare, or quoted.</summary>
-    public Utf8TomlTokenFlags NameFlags => Value.Document.GetRow(Value.RowIndex).KeyFlags & (Utf8TomlTokenFlags.Basic | Utf8TomlTokenFlags.Literal | Utf8TomlTokenFlags.RawValue);
+    public Utf8TomlTokenFlags NameFlags => Key.KeyFlags & (Utf8TomlTokenFlags.Basic | Utf8TomlTokenFlags.Literal | Utf8TomlTokenFlags.RawValue);
 
-    internal ReadOnlySpan<byte> RawName => Value.Document.GetKeySpan(Value.Document.GetRow(Value.RowIndex));
+    internal ReadOnlySpan<byte> RawName => Value.Document.GetKeySpan(Key);
+
+    private ref TomlDocument.KeyData Key => ref Value.Document.GetKey(Value.Document.GetRow(Value.RowIndex));
 
     /// <summary>Compares the key to UTF-8 text, without allocating.</summary>
     public bool NameEquals(ReadOnlySpan<byte> utf8Text)
     {
-        ref var row = ref Value.Document.GetRow(Value.RowIndex);
-        return Utf8TomlStringDecoder.ValueEquals(Value.Document.GetKeySpan(row), row.KeyFlags, utf8Text);
+        ref var key = ref Key;
+        return Utf8TomlStringDecoder.ValueEquals(Value.Document.GetKeySpan(key), key.KeyFlags, utf8Text);
     }
 
     /// <summary>Compares the key to text, without allocating.</summary>
     public bool NameEquals(ReadOnlySpan<char> text)
     {
-        ref var row = ref Value.Document.GetRow(Value.RowIndex);
-        return Utf8TomlStringDecoder.ValueEquals(Value.Document.GetKeySpan(row), row.KeyFlags, text);
+        ref var key = ref Key;
+        return Utf8TomlStringDecoder.ValueEquals(Value.Document.GetKeySpan(key), key.KeyFlags, text);
     }
 
     /// <summary>Compares the key to text, without allocating.</summary>

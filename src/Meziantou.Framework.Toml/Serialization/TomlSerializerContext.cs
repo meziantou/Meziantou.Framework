@@ -251,7 +251,7 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
     }
 
     /// <summary>
-    /// Reads the current value into a buffer and moves the reader past it, so that the value can be read later, such as into
+    /// Captures the current value and moves the reader past it, so that the value can be read later, such as into
     /// a get-only member of an object that is created once its other members are read.
     /// </summary>
     /// <param name="reader">The TOML reader, positioned on the first token of the value.</param>
@@ -260,10 +260,7 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        var captured = TomlReader.Create(reader.CaptureCurrentValueToBuffer());
-        captured.Read(); // StartDocument
-        captured.Read(); // The start of the value
-        return captured;
+        return TomlReader.Create(reader.CaptureCurrentValue());
     }
 
     /// <summary>

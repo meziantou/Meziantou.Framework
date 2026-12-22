@@ -33,6 +33,10 @@ public struct TomlDocumentOptions
     /// The length is a number of characters for a <see cref="string"/>, and a number of bytes for UTF-8 bytes or a
     /// <see cref="Stream"/>, which is read no further than the limit. Longer input throws a <see cref="TomlException"/>
     /// before it is parsed.
+    /// <para>
+    /// A document takes pooled memory for each key and value: about 10 times the length of a usual input, and up to 200 times when
+    /// the keys and values are very short.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public int MaxInputLength

@@ -14,6 +14,10 @@ namespace Meziantou.Framework.Toml;
 /// before its sub-tables, and like <c>Utf8JsonWriter</c>, the writer does not check that a key is written once.
 /// </para>
 /// <para>
+/// A call that throws because of its key or its value, such as a string with an unpaired surrogate, writes nothing: the writer
+/// can continue with another key or value.
+/// </para>
+/// <para>
 /// The output only uses TOML 1.0 syntax, so TOML 1.0 and TOML 1.1 readers accept it, unless
 /// <see cref="Utf8TomlWriterOptions.AllowHexEscapes"/> is set.
 /// </para>
@@ -159,10 +163,17 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
             return;
         }
 
-        EndLineIfComplete();
-        FlushCore();
-        _disposed = true;
-        _output.Dispose();
+        // The writer is disposed even when the destination fails
+        try
+        {
+            EndLineIfComplete();
+            FlushCore();
+        }
+        finally
+        {
+            _disposed = true;
+            _output.Dispose();
+        }
     }
 
     /// <summary>Flushes the pending bytes and releases the buffer of the writer.</summary>
@@ -173,9 +184,15 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
             return;
         }
 
-        await FlushAsync().ConfigureAwait(false);
-        _disposed = true;
-        _output.Dispose();
+        try
+        {
+            await FlushAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _disposed = true;
+            _output.Dispose();
+        }
     }
 
     private void FlushCore()
@@ -257,17 +274,17 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
             throw new ArgumentException("A table header needs at least one key.", nameof(keys));
         }
 
-        BeginHeader();
-        _output.Write(isArrayOfTables ? "[["u8 : "["u8);
-        for (var i = 0; i < keys.Length; i++)
+        var checkpoint = CreateCheckpoint();
+        try
         {
-            ArgumentNullException.ThrowIfNull(keys[i]);
-            if (i > 0)
-            {
-                _output.Write((byte)'.');
-            }
-
-            TomlTextFormatter.WriteKey(_output, keys[i], _options.AllowHexEscapes);
+            BeginHeader();
+            _output.Write(isArrayOfTables ? "[["u8 : "["u8);
+            WriteDottedKey(keys);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
         }
 
         EndHeader(isArrayOfTables);
@@ -275,9 +292,19 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
     private void WriteHeader(ReadOnlySpan<byte> utf8Key, bool isArrayOfTables)
     {
-        BeginHeader();
-        _output.Write(isArrayOfTables ? "[["u8 : "["u8);
-        TomlTextFormatter.WriteKey(_output, ValidateUtf8(utf8Key, "key"), _options.AllowHexEscapes);
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginHeader();
+            _output.Write(isArrayOfTables ? "[["u8 : "["u8);
+            TomlTextFormatter.WriteKey(_output, ValidateUtf8(utf8Key, "key"), _options.AllowHexEscapes);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
         EndHeader(isArrayOfTables);
     }
 
@@ -319,8 +346,18 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <param name="name">The key.</param>
     public void WritePropertyName(ReadOnlySpan<char> name)
     {
-        BeginKey();
-        TomlTextFormatter.WriteKey(_output, name, _options.AllowHexEscapes);
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginKey();
+            TomlTextFormatter.WriteKey(_output, name, _options.AllowHexEscapes);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
         EndKey();
     }
 
@@ -328,8 +365,18 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <param name="utf8Name">The UTF-8 key.</param>
     public void WritePropertyName(ReadOnlySpan<byte> utf8Name)
     {
-        BeginKey();
-        TomlTextFormatter.WriteKey(_output, ValidateUtf8(utf8Name, "key"), _options.AllowHexEscapes);
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginKey();
+            TomlTextFormatter.WriteKey(_output, ValidateUtf8(utf8Name, "key"), _options.AllowHexEscapes);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
         EndKey();
     }
 
@@ -342,10 +389,26 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
             throw new ArgumentException("A key needs at least one segment.", nameof(segments));
         }
 
-        BeginKey();
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginKey();
+            WriteDottedKey(segments);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
+        EndKey();
+    }
+
+    private void WriteDottedKey(ReadOnlySpan<string> segments, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(segments))] string? paramName = null)
+    {
         for (var i = 0; i < segments.Length; i++)
         {
-            ArgumentNullException.ThrowIfNull(segments[i]);
+            ArgumentNullException.ThrowIfNull(segments[i], paramName);
             if (i > 0)
             {
                 _output.Write((byte)'.');
@@ -353,8 +416,6 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
             TomlTextFormatter.WriteKey(_output, segments[i], _options.AllowHexEscapes);
         }
-
-        EndKey();
     }
 
     // Writes a raw key of a document, which is already a valid TOML key
@@ -383,7 +444,28 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rented);
+            TomlBufferPool.Return(rented, content.Length);
+        }
+    }
+
+    // The output and the state before a key or a value is written, to restore them when it is not valid. Nothing is flushed
+    // before the key or the value is complete, so the output still contains what is removed.
+    private Checkpoint CreateCheckpoint() => new(_output.Length, _depth > 0 && _hasItems[_depth - 1], _pendingKey, _lineHasContent);
+
+    private void Restore(Checkpoint checkpoint)
+    {
+        // The output of a disposed writer is empty
+        if (_disposed)
+        {
+            return;
+        }
+
+        _output.Truncate(checkpoint.OutputLength);
+        _pendingKey = checkpoint.PendingKey;
+        _lineHasContent = checkpoint.LineHasContent;
+        if (_depth > 0)
+        {
+            _hasItems[_depth - 1] = checkpoint.HasItems;
         }
     }
 
@@ -422,10 +504,21 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
         _hasWritten = true;
     }
 
-    private void BeginValue()
+    private bool IsInArray => _depth > 0 && _containers[_depth - 1] == ContainerKind.Array;
+
+    private void EnsureCanWriteValue()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_depth > 0 && _containers[_depth - 1] == ContainerKind.Array)
+        if (!_pendingKey && !IsInArray && !_options.SkipValidation)
+        {
+            throw new InvalidOperationException("A key must be written before a value in a table.");
+        }
+    }
+
+    private void BeginValue()
+    {
+        EnsureCanWriteValue();
+        if (IsInArray)
         {
             if (_hasItems[_depth - 1])
             {
@@ -434,11 +527,6 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
             _hasItems[_depth - 1] = true;
             return;
-        }
-
-        if (!_pendingKey && !_options.SkipValidation)
-        {
-            throw new InvalidOperationException("A key must be written before a value in a table.");
         }
 
         _pendingKey = false;
@@ -469,8 +557,18 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <param name="style">How to write the string. A literal style the value cannot use, such as a literal string with a quote, falls back to a basic string.</param>
     public void WriteStringValue(ReadOnlySpan<char> value, TomlStringStyle style = TomlStringStyle.Basic)
     {
-        BeginValue();
-        TomlTextFormatter.WriteString(_output, value, style, NewLine, _options.AllowHexEscapes);
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginValue();
+            TomlTextFormatter.WriteString(_output, value, style, NewLine, _options.AllowHexEscapes);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
         EndValue();
     }
 
@@ -479,8 +577,18 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <param name="style">How to write the string. A literal style the value cannot use, such as a literal string with a quote, falls back to a basic string.</param>
     public void WriteStringValue(ReadOnlySpan<byte> utf8Value, TomlStringStyle style = TomlStringStyle.Basic)
     {
-        BeginValue();
-        TomlTextFormatter.WriteString(_output, ValidateUtf8(utf8Value, "string"), style, NewLine, _options.AllowHexEscapes);
+        var checkpoint = CreateCheckpoint();
+        try
+        {
+            BeginValue();
+            TomlTextFormatter.WriteString(_output, ValidateUtf8(utf8Value, "string"), style, NewLine, _options.AllowHexEscapes);
+        }
+        catch
+        {
+            Restore(checkpoint);
+            throw;
+        }
+
         EndValue();
     }
 
@@ -565,14 +673,13 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
     private void WriteStartContainer(ContainerKind kind, byte delimiter)
     {
-        BeginValue();
-
-        // The root table is one level
-        if (_depth + 2 > _maxDepth && !_options.SkipValidation)
+        EnsureCanWriteValue();
+        if (!_options.SkipValidation)
         {
-            throw new TomlException(TomlDepthHelper.GetMaxDepthExceededMessage(_maxDepth));
+            CheckDepth(_depth + 1);
         }
 
+        BeginValue();
         if (_depth == _containers.Length)
         {
             Array.Resize(ref _containers, _depth * 2);
@@ -584,6 +691,15 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
         _depth++;
         _output.Write(delimiter);
         _hasWritten = true;
+    }
+
+    // The root table is one level
+    private void CheckDepth(int containerCount)
+    {
+        if (containerCount >= _maxDepth)
+        {
+            throw new TomlException(TomlDepthHelper.GetMaxDepthExceededMessage(_maxDepth));
+        }
     }
 
     private void WriteEndContainer(ContainerKind kind, byte delimiter)
@@ -664,7 +780,7 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <summary>Writes a value given as TOML text, such as <c>[1, 2]</c> or <c>0xff</c>.</summary>
     /// <param name="utf8Value">The UTF-8 TOML text of a single value.</param>
     /// <param name="skipInputValidation"><see langword="true"/> to write the text without checking that it is a single valid value.</param>
-    /// <exception cref="TomlException">The text is not a single valid TOML value.</exception>
+    /// <exception cref="TomlException">The text is not a single valid TOML value, or its arrays and inline tables exceed <see cref="Utf8TomlWriterOptions.MaxDepth"/> with the ones that contain it.</exception>
     public void WriteRawValue(ReadOnlySpan<byte> utf8Value, bool skipInputValidation = false)
     {
         if (!skipInputValidation)
@@ -678,7 +794,7 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
     /// <summary>Writes a value given as TOML text, such as <c>[1, 2]</c> or <c>0xff</c>.</summary>
     /// <param name="value">The TOML text of a single value.</param>
     /// <param name="skipInputValidation"><see langword="true"/> to write the text without checking that it is a single valid value.</param>
-    /// <exception cref="TomlException">The text is not a single valid TOML value.</exception>
+    /// <exception cref="TomlException">The text is not a single valid TOML value, or its arrays and inline tables exceed <see cref="Utf8TomlWriterOptions.MaxDepth"/> with the ones that contain it.</exception>
     public void WriteRawValue(string value, bool skipInputValidation = false)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -692,7 +808,7 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
         EndValue();
     }
 
-    private static void ValidateRawValue(ReadOnlySpan<byte> utf8Value)
+    private void ValidateRawValue(ReadOnlySpan<byte> utf8Value)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(utf8Value.Length + 2);
         try
@@ -700,7 +816,9 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
             buffer[0] = (byte)'a';
             buffer[1] = (byte)'=';
             utf8Value.CopyTo(buffer.AsSpan(2));
-            var reader = new Utf8TomlReader(buffer.AsSpan(0, utf8Value.Length + 2));
+
+            // The maximum depth applies to the whole document, so it is checked here with the containers that are being written
+            var reader = new Utf8TomlReader(buffer.AsSpan(0, utf8Value.Length + 2), new Utf8TomlReaderOptions { MaxDepth = int.MaxValue });
             reader.Read();
             if (!reader.Read() || reader.TokenStartIndex != 2)
             {
@@ -709,7 +827,16 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
             if (reader.TokenType is Utf8TomlTokenType.StartArray or Utf8TomlTokenType.StartInlineTable)
             {
-                reader.Skip();
+                do
+                {
+                    if (!_options.SkipValidation)
+                    {
+                        CheckDepth(_depth + reader.CurrentDepth);
+                    }
+
+                    reader.Read();
+                }
+                while (reader.CurrentDepth > 0);
             }
 
             if (reader.BytesConsumed != utf8Value.Length + 2 || reader.Read())
@@ -719,7 +846,7 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            TomlBufferPool.Return(buffer, utf8Value.Length + 2);
         }
     }
 
@@ -732,6 +859,9 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
         return utf8;
     }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct Checkpoint(int OutputLength, bool HasItems, bool PendingKey, bool LineHasContent);
 
     private enum ContainerKind : byte
     {

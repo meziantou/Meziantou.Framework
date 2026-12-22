@@ -1650,41 +1650,33 @@ public ref partial struct Utf8TomlReader
         public readonly ReadOnlySpan<byte> GetValue(ReadOnlySpan<byte> buffer) => buffer.Slice(ValueStart, ValueLength);
     }
 
-    [InlineArray(32)]
-    internal struct ContainerStack
-    {
-        private ContainerKind _element0;
-    }
-
     [StructLayout(LayoutKind.Auto)]
     internal struct StateData
     {
         public long BufferOffset;
         public long Utf16BufferOffset;
         public int Utf16ColumnAtBufferStart;
-        public ContainerKind[]? Spill;
+
+        // The kinds of the open containers, one bit each (1 for an inline table): the first 64 in Containers and the next ones in
+        // DeepContainers. The copies of the state share this array, so it is copied before it is changed.
+        public ulong Containers;
+        public ulong[]? DeepContainers;
         public int Depth;
         public int LineNumber;
         public int LineStart;
         public int ByteOrderMarkLength;
         public Phase Phase;
         public KeyContext KeyContext;
-        public ContainerStack Stack;
 
         public void Push(ContainerKind kind)
         {
-            if (Depth < 32)
+            if (Depth < 64)
             {
-                Stack[Depth] = kind;
+                Containers = SetKind(Containers, Depth, kind);
             }
             else
             {
-                if (Spill is null || Spill.Length <= Depth - 32)
-                {
-                    Array.Resize(ref Spill, Math.Max(32, (Spill?.Length ?? 0) * 2));
-                }
-
-                Spill[Depth - 32] = kind;
+                PushDeep(kind);
             }
 
             Depth++;
@@ -1695,7 +1687,34 @@ public ref partial struct Utf8TomlReader
         public readonly ContainerKind Peek()
         {
             var index = Depth - 1;
-            return index < 32 ? Stack[index] : Spill![index - 32];
+            var kinds = index < 64 ? Containers : DeepContainers![(index / 64) - 1];
+            return (ContainerKind)((kinds >> (index % 64)) & 1);
+        }
+
+        private void PushDeep(ContainerKind kind)
+        {
+            var index = (Depth / 64) - 1;
+            if (DeepContainers is null || DeepContainers.Length <= index)
+            {
+                // Resize copies the array
+                Array.Resize(ref DeepContainers, Math.Max(4, index * 2));
+                DeepContainers[index] = SetKind(0, Depth, kind);
+                return;
+            }
+
+            // The containers at the same depth usually have the same kind: the array is not copied to write the same value
+            var kinds = SetKind(DeepContainers[index], Depth, kind);
+            if (kinds != DeepContainers[index])
+            {
+                DeepContainers = [.. DeepContainers];
+                DeepContainers[index] = kinds;
+            }
+        }
+
+        private static ulong SetKind(ulong kinds, int depth, ContainerKind kind)
+        {
+            var mask = 1UL << (depth % 64);
+            return kind == ContainerKind.InlineTable ? kinds | mask : kinds & ~mask;
         }
     }
 }

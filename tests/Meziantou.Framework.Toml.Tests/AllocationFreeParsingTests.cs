@@ -1,4 +1,5 @@
 using System.Text;
+using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -117,6 +118,64 @@ public sealed class AllocationFreeParsingTests
 
         Assert.Equal(1999L * 2000 / 2, total);
         Assert.Equal(0, allocated, message: "Looking up properties should not allocate.");
+    }
+
+    [TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]
+    [TomlDerivedType(typeof(PolymorphicItem), "d")]
+    private abstract class PolymorphicItemBase
+    {
+        public List<int> Values { get; set; } = [];
+
+        public string? Text { get; set; }
+    }
+
+    private sealed class PolymorphicItem : PolymorphicItemBase
+    {
+        public PolymorphicItemBase? Child { get; set; }
+    }
+
+    // The discriminator is looked up in the document: the value is not copied
+    [Theory]
+    [InlineData("type = 'd'\n", "")]
+    [InlineData("", "type = 'd'\n")]
+    public void Deserialize_Polymorphic_AllocatesLikeTheDerivedType(string prefix, string suffix)
+    {
+        var values = "Values = [" + string.Concat(Enumerable.Repeat("1,", 20_000)) + "]\n";
+        var polymorphic = Encoding.UTF8.GetBytes(prefix + values + suffix);
+        var notPolymorphic = Encoding.UTF8.GetBytes(values);
+
+        var expected = GetMinimumAllocatedBytes(() => TomlSerializer.Deserialize<PolymorphicItem>(notPolymorphic)!.Values.Count, out _);
+        var allocated = GetMinimumAllocatedBytes(() => TomlSerializer.Deserialize<PolymorphicItemBase>(polymorphic)!.Values.Count, out var count);
+
+        Assert.Equal(20_000, count);
+        Assert.InRange(allocated, 0, expected + 10_000);
+    }
+
+    // The text of a nested value was copied once per level
+    [Fact]
+    public void Deserialize_NestedPolymorphicValues_DoesNotCopyTheText()
+    {
+        const int Depth = 30;
+        const int TextLength = 200_000;
+        var toml = Encoding.UTF8.GetBytes("type = 'd'\nChild = " + string.Concat(Enumerable.Repeat("{ type = 'd', Child = ", Depth)) + "{ type = 'd', Text = '" + new string('x', TextLength) + "' }" + new string('}', Depth));
+
+        var allocated = GetMinimumAllocatedBytes(
+            () =>
+            {
+                var item = TomlSerializer.Deserialize<PolymorphicItemBase>(toml);
+                while (item is PolymorphicItem { Child: { } child })
+                {
+                    item = child;
+                }
+
+                return item!.Text!.Length;
+            },
+            out var length);
+
+        Assert.Equal(TextLength, length);
+
+        // The string takes 2 bytes per character
+        Assert.InRange(allocated, 0, TextLength * 3);
     }
 
     private static long ReadAllTokens(byte[] toml, Utf8TomlReaderOptions options)

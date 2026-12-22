@@ -16,6 +16,11 @@ internal static class TomlTextFormatter
     // The same characters without C1, for an ASCII value: a set of ASCII characters is searched with vectorized instructions
     private static readonly SearchValues<char> BasicEscapedAsciiChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: true, includeC1: false));
     private static readonly SearchValues<char> MultilineBasicEscapedAsciiChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: false, includeC1: false));
+
+    // The same characters in UTF-8: a C1 control character is 0xC2 followed by a byte from 0x80 to 0x9F
+    private static readonly SearchValues<byte> BasicEscapedBytes = SearchValues.Create([.. Encoding.ASCII.GetBytes(CreateEscapedChars(includeNewLineAndTab: true, includeC1: false)), 0xC2]);
+    private static readonly SearchValues<byte> MultilineBasicEscapedBytes = SearchValues.Create([.. Encoding.ASCII.GetBytes(CreateEscapedChars(includeNewLineAndTab: false, includeC1: false)), 0xC2]);
+
     private static readonly SearchValues<char> BareKeyChars = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-");
     private static readonly SearchValues<byte> BareKeyBytes = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"u8);
 
@@ -283,38 +288,38 @@ internal static class TomlTextFormatter
 
     private static void WriteEscapedBasicContent(TomlOutputBuffer output, ReadOnlySpan<byte> utf8, bool multiline, bool allowHexEscapes)
     {
+        var escaped = multiline ? MultilineBasicEscapedBytes : BasicEscapedBytes;
+        var written = 0;
         var offset = 0;
-        while (offset < utf8.Length)
+        while (true)
         {
-            var start = offset;
-            while (offset < utf8.Length)
+            var index = utf8[offset..].IndexOfAny(escaped);
+            if (index < 0)
             {
-                var b = utf8[offset];
-                if (b < 0x20 ? !(multiline && b is (byte)'\n' or (byte)'\t') : b is (byte)'"' or (byte)'\\' or 0x7F || (b == 0xC2 && offset + 1 < utf8.Length && utf8[offset + 1] is >= 0x80 and <= 0x9F))
-                {
-                    break;
-                }
-
-                offset++;
-            }
-
-            output.Write(utf8[start..offset]);
-            if (offset >= utf8.Length)
-            {
+                output.Write(utf8[written..]);
                 return;
             }
 
-            var c = utf8[offset];
-            if (c == 0xC2)
+            offset += index;
+            var value = utf8[offset];
+            var length = 1;
+            if (value == 0xC2)
             {
-                WriteEscape(output, (char)utf8[offset + 1], allowHexEscapes);
-                offset += 2;
+                // The start of a C1 control character, or of a character that is not escaped, such as U+00A9
+                if (offset + 1 >= utf8.Length || utf8[offset + 1] is < 0x80 or > 0x9F)
+                {
+                    offset++;
+                    continue;
+                }
+
+                value = utf8[offset + 1];
+                length = 2;
             }
-            else
-            {
-                WriteEscape(output, (char)c, allowHexEscapes);
-                offset++;
-            }
+
+            output.Write(utf8[written..offset]);
+            WriteEscape(output, (char)value, allowHexEscapes);
+            offset += length;
+            written = offset;
         }
     }
 

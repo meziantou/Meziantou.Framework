@@ -60,7 +60,7 @@ Assert.Equal(["Hammer", "Nail"], names);
 
 ## Dispose the document
 
-The document uses pooled memory: dispose it when you no longer read its elements. An element of a disposed document throws an `ObjectDisposedException`. [Clone](cref:Meziantou.Framework.Toml.TomlElement.Clone) returns an element that does not depend on the document, to keep it after that.
+The document uses pooled memory: dispose it when you no longer read its elements. An element of a disposed document throws an `ObjectDisposedException`. [Clone](cref:Meziantou.Framework.Toml.TomlElement.Clone) returns an element that does not depend on the document, to keep it after that. The text of the document is cleared before its memory goes back to the pool, so a secret of a configuration file does not stay in it.
 
 [Parse](cref:Meziantou.Framework.Toml.TomlDocument.Parse) with `ReadOnlyMemory<byte>` does not copy the bytes: they must not change while the document is used.
 
@@ -71,7 +71,7 @@ An invalid document throws a [TomlException](cref:Meziantou.Framework.Toml.TomlE
 - [MaxDepth](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxDepth): the maximum nesting of the tables and arrays, 64 by default. The root table is one level, and an array of tables and its elements are one level each.
 - [DuplicateKeyHandling](cref:Meziantou.Framework.Toml.TomlDocumentOptions.DuplicateKeyHandling): `LastWins` keeps the last value of a key defined twice. A table defined twice is always an error.
 - [SourceName](cref:Meziantou.Framework.Toml.TomlDocumentOptions.SourceName): the name shown in the errors, such as a file path.
-- [MaxInputLength](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxInputLength): the maximum length of the document, in characters for a `string` and in bytes for UTF-8 bytes or a `Stream`. A longer document throws a `TomlException` before it is parsed, and a `Stream` is not read further. There is no limit by default: set it when the document comes from a user.
+- [MaxInputLength](cref:Meziantou.Framework.Toml.TomlDocumentOptions.MaxInputLength): the maximum length of the document, in characters for a `string` and in bytes for UTF-8 bytes or a `Stream`. A longer document throws a `TomlException` before it is parsed, and a `Stream` is not read further. There is no limit by default: set it when the document comes from a user. The document takes pooled memory for each key and value, in addition to its text: about 10 times the length of a usual document, but up to 100 times for an array of very short values, such as `[1,1,1]`, and 200 times for very short dotted keys, such as `a.a.a = 1`. Choose the limit accordingly.
 
 [GetSourceSpan](cref:Meziantou.Framework.Toml.TomlElement.GetSourceSpan) returns where an element is in the document, and [GetRawText](cref:Meziantou.Framework.Toml.TomlElement.GetRawText) its text as written. The offsets and columns of the span count UTF-16 code units, and its end is the last code unit of the element: the low surrogate when the element ends with a character outside the BMP, such as an emoji in the comment of a table header. So the span covers the raw text.
 

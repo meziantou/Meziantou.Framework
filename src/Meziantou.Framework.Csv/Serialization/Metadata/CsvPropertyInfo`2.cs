@@ -113,11 +113,24 @@ internal sealed class CsvPropertyInfo<TDeclaring, TValue> : CsvPropertyInfo<TDec
         return true;
     }
 
-    public override Exception? GetReadException(string value)
+    public override Exception? GetReadException(ReadOnlySpan<char> value)
     {
         try
         {
-            _ = _converter.Read(value.AsSpan(), _context);
+            _ = _converter.Read(value, _context);
+            return null;
+        }
+        catch (Exception ex) when (CsvRecordBinder<TDeclaring>.IsConversionException(ex))
+        {
+            return ex;
+        }
+    }
+
+    public override Exception? GetReadException(ReadOnlySpan<byte> utf8Value)
+    {
+        try
+        {
+            _ = _converter.Read(utf8Value, _context);
             return null;
         }
         catch (Exception ex) when (CsvRecordBinder<TDeclaring>.IsConversionException(ex))

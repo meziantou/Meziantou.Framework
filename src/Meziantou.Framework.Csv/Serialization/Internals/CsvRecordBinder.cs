@@ -497,10 +497,12 @@ internal sealed class CsvRecordBinder<T>
         if (exception is not null)
             return ReportError(_errorHandler, CsvDeserializationErrorKind.ConversionFailed, CreateConversionException(parser, column, property, text, exception), property.Name, text);
 
-        // CsvConverter<T>.TryRead returned false: this exception only has the position of the value
+        // CsvConverter<T>.TryRead returned false: this exception only has the position of the value. The bytes of the value are kept, as the converter can
+        // read them differently from the text, which is not the same data when they are not valid UTF-8.
+        var utf8Value = typeof(TChar) == typeof(byte) ? unsafe(MemoryMarshal.Cast<TChar, byte>(value)).ToArray() : null;
         return ReportError(_errorHandler, CsvDeserializationErrorKind.ConversionFailed, parser.CreateException("", column), property.Name, text, position =>
         {
-            var innerException = property.GetReadException(text);
+            var innerException = utf8Value is null ? property.GetReadException(text.AsSpan()) : property.GetReadException(utf8Value.AsSpan());
             return new CsvException(CreateConversionMessage(property, text, innerException), position.RowIndex, position.LineNumber, position.Position, position.ColumnIndex, position.ColumnName, innerException);
         });
     }

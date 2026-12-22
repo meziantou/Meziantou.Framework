@@ -1120,6 +1120,63 @@ public class CsvWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the writer")]
+    public async Task Dispose_AfterFailedFlush(bool utf8)
+    {
+        // The stream accepts the data, and fails when it sends it: it is not flushed again
+        foreach (var async in (bool[])[false, true])
+        {
+            using var stream = new FailingFlushStream();
+            var utf16Writer = utf8 ? null : CsvWriter.Create(new StreamWriter(stream), leaveOpen: true);
+            var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, leaveOpen: true) : null;
+            utf8Writer?.WriteRow("abcdef");
+            utf16Writer?.WriteRow("abcdef");
+            if (async)
+            {
+                await Assert.ThrowsAsync<IOException>(() => utf8Writer?.FlushAsync() ?? utf16Writer!.FlushAsync());
+                await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+            }
+            else
+            {
+                Assert.Throws<IOException>(() =>
+                {
+                    utf8Writer?.Flush();
+                    utf16Writer?.Flush();
+                });
+                utf8Writer?.Dispose();
+                utf16Writer?.Dispose();
+            }
+
+            Assert.Equal(1, stream.FlushCount);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the writer")]
+    public async Task Dispose_AfterFlushAsyncWithCanceledToken(bool utf8)
+    {
+        // The flush has not started: the data is sent when the writer is disposed, whether it is in the buffer or already in the stream
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        foreach (var bufferSize in (int[])[1, 4096])
+        {
+            using var stream = new MemoryStream();
+            var options = new CsvWriterOptions { NewLine = "\n", BufferSize = bufferSize };
+            var utf16Writer = utf8 ? null : CsvWriter.Create(new StreamWriter(stream), options, leaveOpen: true);
+            var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, options, leaveOpen: true) : null;
+            utf8Writer?.WriteRow("abcdef");
+            utf16Writer?.WriteRow("abcdef");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => utf8Writer?.FlushAsync(cts.Token) ?? utf16Writer!.FlushAsync(cts.Token));
+            await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+            Assert.Equal("abcdef\n", Encoding.UTF8.GetString(stream.ToArray()));
+        }
+    }
+
     [Fact]
     public void FileBufferSize()
     {
@@ -1154,6 +1211,23 @@ public class CsvWriterTests
 
         public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
             => Encoding.UTF8.TryGetBytes(ToString(null, provider), utf8Destination, out bytesWritten);
+    }
+
+    private sealed class FailingFlushStream : MemoryStream
+    {
+        public int FlushCount { get; private set; }
+
+        public override void Flush()
+        {
+            FlushCount++;
+            throw new IOException("Flush");
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            FlushCount++;
+            return Task.FromException(new IOException("Flush"));
+        }
     }
 
     private sealed class FailingStream : MemoryStream

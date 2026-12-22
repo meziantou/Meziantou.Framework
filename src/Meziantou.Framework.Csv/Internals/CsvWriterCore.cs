@@ -51,7 +51,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
     private T[]? _scratch;
     private bool _checkEdges; // The first and the last characters of the next value can require quotes or a prefix: see IsEscapedByEdges
     private bool _dataSent; // The buffer was sent at least once, so its start is not the start of the data
-    private bool _writeFailed; // The last write to the target has failed: a part of the buffer may have been sent
+    private bool _writeFailed; // The last write to the target, or its last flush, has failed: a part of the data may have been sent
 
     /// <param name="options">The options.</param>
     /// <param name="target">The target of the data, or <see langword="null"/> to keep the data for <see cref="CreateString"/> or <see cref="CreateArray"/>.</param>
@@ -177,8 +177,8 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
     public int FieldCount => _fieldCount;
 
-    /// <summary>Gets a value indicating whether the row only has an empty value that cannot be quoted: it would be written as an empty line.</summary>
-    public bool IsUnquotedEmptyRow => _fieldCount == 1 && _lastFieldLength == 0 && !_canQuote;
+    /// <summary>Gets a value indicating whether the row would be written as an empty line: it has no value, or only an empty value that cannot be quoted.</summary>
+    public bool IsEmptyLine => _fieldCount == 0 || (_fieldCount == 1 && _lastFieldLength == 0 && !_canQuote);
 
     public bool ShouldFlush => _position >= _flushThreshold;
 
@@ -863,7 +863,9 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             return;
 
         FlushBuffer();
+        _writeFailed = true;
         _target.Flush();
+        _writeFailed = false;
     }
 
     public async Task FlushAsync(CancellationToken cancellationToken)
@@ -872,7 +874,12 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             return;
 
         await FlushBufferAsync(cancellationToken).ConfigureAwait(false);
+
+        // Nothing has failed when the token is already canceled: the target can be flushed later
+        cancellationToken.ThrowIfCancellationRequested();
+        _writeFailed = true;
         await _target.FlushAsync(cancellationToken).ConfigureAwait(false);
+        _writeFailed = false;
     }
 
     public void Dispose()
@@ -916,7 +923,8 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         }
     }
 
-    // After a write that has failed or was canceled, writing the buffer again could write the same data twice, or wait forever
+    // After a write or a flush that has failed or was canceled, trying again could write the same data twice, or wait forever: a target that buffers
+    // the data, such as BufferedStream, only sends it when it is flushed
     private bool ShouldFlushOnDispose => _flushOnDispose && !_writeFailed;
 
     private void ReturnBuffers()

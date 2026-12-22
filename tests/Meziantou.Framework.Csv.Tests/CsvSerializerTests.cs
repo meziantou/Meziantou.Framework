@@ -510,6 +510,43 @@ public class CsvSerializerTests
         Assert.IsType<FormatException>(exception.InnerException);
         var handlerException = Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<Segment>("b,unknown", new CsvSerializerOptions(options) { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw }));
         Assert.Equal(exception.Message, handlerException.Message);
+
+        foreach (var value in (string[])["10mcm", "10cmcm", "10", "cm", "m", "10cmm"])
+        {
+            Assert.Empty(CsvSerializer.Deserialize<Segment>("a," + value, options));
+        }
+    }
+
+    [Fact]
+    public void ConverterTryRead_ExceptionOfTheSameOverload()
+    {
+        // The exception is the one that is thrown without a handler, whatever the encoding of the data
+        var options = new CsvSerializerOptions { HasHeaderRow = false, Converters = [new EncodingLengthConverter()] };
+        var handlerOptions = new CsvSerializerOptions(options) { DeserializationErrorHandler = _ => CsvDeserializationErrorAction.Throw };
+        AssertException("chars 1", options => CsvSerializer.Deserialize<Segment>("a,x", options));
+        AssertException("bytes 78", options => CsvSerializer.Deserialize<Segment>("a,x"u8.ToArray(), options));
+        AssertException("bytes FF", options => CsvSerializer.Deserialize<Segment>(new byte[] { (byte)'a', (byte)',', 0xFF }, options));
+
+        void AssertException(string expected, Action<CsvSerializerOptions> deserialize)
+        {
+            var exception = Assert.Throws<CsvException>(() => deserialize(options));
+            var handlerException = Assert.Throws<CsvException>(() => deserialize(handlerOptions));
+            Assert.Equal(expected, exception.InnerException?.Message);
+            Assert.Equal(expected, handlerException.InnerException?.Message);
+            Assert.Equal(exception.Message, handlerException.Message);
+        }
+    }
+
+    [Fact]
+    public void Serialize_TypeWithoutColumns()
+    {
+        // The records would be empty lines, which are skipped when they are read
+        foreach (var hasHeaderRow in (bool[])[false, true])
+        {
+            var options = new CsvSerializerOptions { HasHeaderRow = hasHeaderRow };
+            Assert.Throws<CsvException>(() => CsvSerializer.Serialize([new ModelWithoutColumns()], options));
+            Assert.Throws<CsvException>(() => CsvSerializer.SerializeToUtf8Bytes([new ModelWithoutColumns()], options));
+        }
     }
 
     [Fact]
@@ -1988,7 +2025,9 @@ public class CsvSerializerTests
         var csv = CsvSerializer.Serialize([new FieldsModel { A = 1, B = "x" }], options);
         Assert.Equal("A,B\r\n1,x\r\n", csv);
         Assert.Equal("x", CsvSerializer.Deserialize<FieldsModel>(csv, options)[0].B);
-        Assert.Equal("\r\n\r\n", CsvSerializer.Serialize([new FieldsModel()]));
+
+        // Without the option, the type has no columns
+        Assert.Throws<CsvException>(() => CsvSerializer.Serialize([new FieldsModel()]));
     }
 
     [Fact]
@@ -2805,6 +2844,31 @@ public sealed class BlockingStream : MemoryStream
     }
 }
 
+public sealed class ModelWithoutColumns;
+
+// Reports the overload that reads the value
+public sealed class EncodingLengthConverter : CsvConverter<Length>
+{
+    public override Length Read(ReadOnlySpan<char> value, CsvConverterContext context)
+        => throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"chars {value.Length}"));
+
+    public override Length Read(ReadOnlySpan<byte> utf8Value, CsvConverterContext context) => throw new FormatException("bytes " + Convert.ToHexString(utf8Value));
+
+    public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out Length result)
+    {
+        result = default;
+        return false;
+    }
+
+    public override bool TryRead(ReadOnlySpan<byte> utf8Value, CsvConverterContext context, out Length result)
+    {
+        result = default;
+        return false;
+    }
+
+    public override bool TryFormat(Length value, Span<char> destination, out int charsWritten, CsvConverterContext context) => throw new NotSupportedException();
+}
+
 #region CsvConverter_UtcDateTimeOffsetConverter
 public sealed class LogEvent
 {
@@ -2833,9 +2897,12 @@ public sealed class SegmentLengthConverter : CsvConverter<Length>
 
     public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out Length result)
     {
-        var isValid = value.EndsWith("cm") & int.TryParse(value.TrimEnd("cm"), context.FormatProvider, out var centimeters);
+        result = default;
+        if (!value.EndsWith("cm") || !int.TryParse(value[..^2], context.FormatProvider, out var centimeters))
+            return false;
+
         result = new Length(centimeters);
-        return isValid;
+        return true;
     }
 
     public override bool TryFormat(Length value, Span<char> destination, out int charsWritten, CsvConverterContext context)

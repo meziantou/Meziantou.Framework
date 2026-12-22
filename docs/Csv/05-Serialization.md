@@ -204,7 +204,7 @@ Assert.Equal(49.90m, CsvSerializer.Deserialize<Product>(csv, options)[0].Price);
 
 When [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim) removes the spaces around the values, the serializer quotes the values that start or end with a space, so that the same options read them back. With [CsvTrimOptions.InsideQuotes](cref:Meziantou.Framework.Csv.CsvTrimOptions.InsideQuotes), the spaces are lost.
 
-The serializer skips the empty lines when it reads. When the values cannot be quoted, writing a record whose only column is empty throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException): the record would be an empty line, and would not read back.
+The serializer skips the empty lines when it reads. Writing a record that would be an empty line throws a [CsvException](cref:Meziantou.Framework.Csv.CsvException), because it would not read back: a record of a type without members to write, or a record whose only column is empty when the values cannot be quoted.
 
 The options are immutable and cache the metadata of the types: create them once and reuse them. The list of [Converters](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Converters) is copied when it is set, so changing the original list has no effect. Copy the options with `new CsvSerializerOptions(options) { ... }` to change a value.
 
@@ -330,7 +330,7 @@ A record can have several errors, reported one by one until the handler skips it
 
 [BadDataHandler](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.BadDataHandler) handles the malformed data of the file, such as a quote in a value that is not quoted, as the [readers do](03-ReadingCsv.md#report-and-skip-bad-data). The serializer has no filter that skips records before they are converted: to skip records by their values, such as a total line at the end of a report, read them with [CsvReader](cref:Meziantou.Framework.Csv.CsvReader).
 
-When an exception or a cancellation stops [Serialize](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.Serialize) or [SerializeAsync](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.SerializeAsync), the output can have some of the records, but never the start of a record: the data that is still in the buffer is not written.
+When an exception or a cancellation stops [Serialize](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.Serialize) or [SerializeAsync](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.SerializeAsync), the output can have some of the records: the data that is still in the buffer is not written. The output ends after a complete record when the error comes from the records, such as an exception of a getter or of a converter, or when the operation is canceled between two writes. When a write to the output fails or is canceled, the output can end with a part of a record.
 
 ## Callbacks
 

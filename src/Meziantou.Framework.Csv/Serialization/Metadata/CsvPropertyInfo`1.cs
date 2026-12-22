@@ -38,7 +38,10 @@ internal abstract class CsvPropertyInfo<TDeclaring> : CsvPropertyInfo
     public abstract bool TryReadInto(CsvArgumentSlot slot, ReadOnlySpan<byte> utf8Value, CsvParser<byte> parser, int column);
 
     /// <summary>Gets the exception that the converter throws for a value that is not valid, or <see langword="null"/> when it does not throw.</summary>
-    public abstract Exception? GetReadException(string value);
+    public abstract Exception? GetReadException(ReadOnlySpan<char> value);
+
+    /// <summary>Gets the exception that the converter throws for a value that is not valid, or <see langword="null"/> when it does not throw.</summary>
+    public abstract Exception? GetReadException(ReadOnlySpan<byte> utf8Value);
 
     public abstract void Write(CsvWriterCore<char> writer, TDeclaring obj);
 

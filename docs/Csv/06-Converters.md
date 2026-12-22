@@ -111,9 +111,12 @@ public sealed class SegmentLengthConverter : CsvConverter<Length>
 
     public override bool TryRead(ReadOnlySpan<char> value, CsvConverterContext context, out Length result)
     {
-        var isValid = value.EndsWith("cm") & int.TryParse(value.TrimEnd("cm"), context.FormatProvider, out var centimeters);
+        result = default;
+        if (!value.EndsWith("cm") || !int.TryParse(value[..^2], context.FormatProvider, out var centimeters))
+            return false;
+
         result = new Length(centimeters);
-        return isValid;
+        return true;
     }
 
     public override bool TryFormat(Length value, Span<char> destination, out int charsWritten, CsvConverterContext context)

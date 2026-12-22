@@ -2287,6 +2287,35 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Export_TheCollectionsAreCopied()
+    {
+        #region JavaScriptEngine_ExportCollections
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var article = new Article();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("article", realm.FromDotNet(article));
+        }
+
+        // The script changes a copy: the .NET list does not change
+        Assert.Equal("new", realm.Execute("article.tags.push('lost'); article.tags.join()").AsString());
+
+        // A method changes the .NET list
+        Assert.Equal("new,draft", realm.Execute("article.addTag('draft'); article.tags.join()").AsString());
+
+        // A script changes its copy, then assigns it
+        realm.Execute("const authors = article.authors; authors.push('Bob'); article.authors = authors;");
+        Assert.Equal(["Alice", "Bob"], (List<object?>)article.Authors!);
+
+        // Read the property once before a loop: each read converts the whole list
+        Assert.Equal("NEW,DRAFT", realm.Execute("const tags = article.tags; let text = []; for (let i = 0; i < tags.length; i++) text.push(tags[i].toUpperCase()); text.join()").AsString());
+        #endregion
+
+        Assert.Equal("false,true", realm.Execute("[article.tags === article.tags, Array.isArray(article.tags)].join()").AsString());
+    }
+
+    [Fact]
     public void Export_Class()
     {
         #region JavaScriptEngine_ExportClass
@@ -2606,6 +2635,22 @@ public sealed partial class Counter
         await Task.Yield();
         return Increment();
     }
+}
+#endregion
+
+#region JavaScriptEngine_ExportCollectionsDeclaration
+[JsExport]
+public sealed partial class Article
+{
+    private readonly List<string> _tags = ["new"];
+
+    // Each read creates a JavaScript array: a copy of the list
+    public IReadOnlyList<string> Tags => _tags;
+
+    public void AddTag(string tag) => _tags.Add(tag);
+
+    // The setter receives a List<object?>: a new list with the values of the JavaScript array
+    public object? Authors { get; set; } = new List<object?> { "Alice" };
 }
 #endregion
 

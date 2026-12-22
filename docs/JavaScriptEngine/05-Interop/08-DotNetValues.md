@@ -53,6 +53,7 @@ Assert.Equal("A-12,2024,7,true", realm.Execute("""
 
 - With Native AOT, a dictionary that implements only the generic interfaces is supported when its values are `object`, `string`, `bool`, `int`, `long`, `double`, `decimal`, `DateTime`, `DateTimeOffset`, `Guid` or [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue). The dictionaries of .NET (`Dictionary`, `ReadOnlyDictionary`, `ImmutableDictionary`...) implement `IDictionary` and have no such limit.
 - Any other type throws a `NotSupportedException`: a class is not converted property by property. Mark it with `[JsExport]`, or expose it with [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) or with functions. See [Exposing .NET objects](05-ExposingDotNetObjects.md).
+- The arrays and the objects are copies: the changes that a script makes to them do not change the .NET collection. See [Collections are copied](05-ExposingDotNetObjects.md#collections-are-copied).
 - A value that contains itself throws an `InvalidOperationException`. A value that appears twice is converted twice: the scripts get two objects.
 - A value nested too deeply for the stack of the thread throws a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) with a `RangeError`, which a script can catch when a .NET function returns the value.
 - The limits of the engine apply to a conversion made while a script runs, such as the result of a .NET function. The conversion that the host does before it runs a script is not limited.

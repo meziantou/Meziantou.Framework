@@ -120,6 +120,58 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 - A `JsRealm` parameter is not an argument of the script: it receives the realm of the function, to create objects.
 - A promise settles when the host runs the jobs of the engine. See [Async code and promises](../06-AsyncAndPromises.md).
 
+### Collections are copied
+
+The conversion of a collection creates a new JavaScript array or object: a member that returns an array, a list or a dictionary gives a copy to the scripts at each call or read. A change of the copy does not change the .NET collection, and does not fail:
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportCollectionsDeclaration;format=md-fenced-code-block;dedent=true -->
+```csharp
+[JsExport]
+public sealed partial class Article
+{
+    private readonly List<string> _tags = ["new"];
+
+    // Each read creates a JavaScript array: a copy of the list
+    public IReadOnlyList<string> Tags => _tags;
+
+    public void AddTag(string tag) => _tags.Add(tag);
+
+    // The setter receives a List<object?>: a new list with the values of the JavaScript array
+    public object? Authors { get; set; } = new List<object?> { "Alice" };
+}
+```
+<!-- endref -->
+
+<!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportCollections;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JsEngine();
+var realm = engine.CreateRealm();
+var article = new Article();
+using (engine.Enter())
+{
+    realm.GlobalObject.SetProperty("article", realm.FromDotNet(article));
+}
+
+// The script changes a copy: the .NET list does not change
+Assert.Equal("new", realm.Execute("article.tags.push('lost'); article.tags.join()").AsString());
+
+// A method changes the .NET list
+Assert.Equal("new,draft", realm.Execute("article.addTag('draft'); article.tags.join()").AsString());
+
+// A script changes its copy, then assigns it
+realm.Execute("const authors = article.authors; authors.push('Bob'); article.authors = authors;");
+Assert.Equal(["Alice", "Bob"], (List<object?>)article.Authors!);
+
+// Read the property once before a loop: each read converts the whole list
+Assert.Equal("NEW,DRAFT", realm.Execute("const tags = article.tags; let text = []; for (let i = 0; i < tags.length; i++) text.push(tags[i].toUpperCase()); text.join()").AsString());
+```
+<!-- endref -->
+
+- To let the scripts change the collection, expose methods such as `addTag`, or a property with a setter, to which the script assigns its modified copy. The type of such a property is `object`, `JsValue` or `JsObject`, because the members do not accept collections as arguments.
+- Each read converts the whole collection, so `for (let i = 0; i < article.tags.length; i++) use(article.tags[i])` takes a time quadratic in its length. Read the property once, before the loop, or expose a method that returns one element for a large collection.
+- Two reads give two arrays: `article.tags === article.tags` is `false`.
+- To expose a live view of a collection, return a [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) that reads the .NET collection on each access. See [Implement an object in .NET](#implement-an-object-in-net).
+
 ### Objects of the class
 
 The JavaScript object of a .NET object is a [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) whose [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) is the .NET object.

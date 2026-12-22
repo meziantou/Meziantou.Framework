@@ -48,18 +48,170 @@ public sealed partial class JsRealm
             return result;
         }
 
-        if (typeof(T) == typeof(bool))
-            return JsValue.FromBoolean((bool)(object)value!);
-        if (typeof(T) == typeof(double))
-            return new JsValue((double)(object)value!);
-        if (typeof(T) == typeof(int))
-            return new JsValue((int)(object)value!);
-        if (typeof(T) == typeof(long))
-            return new JsValue((long)(object)value!);
         if (typeof(T) == typeof(string))
             return value is null ? JsValue.Null : JsValue.FromString((string)(object)value);
 
-        return FromDotNet((object?)value);
+        if (typeof(T).IsValueType)
+        {
+            if (typeof(T) == typeof(bool))
+                return JsValue.FromBoolean(unsafe(Unsafe.As<T, bool>(ref value)));
+            if (TryGetNumber(value, out var number))
+                return new JsValue(number);
+
+            // A nullable value: the value is not boxed either
+            if (typeof(T) == typeof(int?))
+                return FromNullable(unsafe(Unsafe.As<T, int?>(ref value)));
+            if (typeof(T) == typeof(bool?))
+                return FromNullable(unsafe(Unsafe.As<T, bool?>(ref value)));
+            if (typeof(T) == typeof(double?))
+                return FromNullable(unsafe(Unsafe.As<T, double?>(ref value)));
+            if (typeof(T) == typeof(long?))
+                return FromNullable(unsafe(Unsafe.As<T, long?>(ref value)));
+            if (typeof(T) == typeof(float?))
+                return FromNullable(unsafe(Unsafe.As<T, float?>(ref value)));
+            if (typeof(T) == typeof(decimal?))
+                return FromNullable(unsafe(Unsafe.As<T, decimal?>(ref value)));
+            if (typeof(T) == typeof(uint?))
+                return FromNullable(unsafe(Unsafe.As<T, uint?>(ref value)));
+            if (typeof(T) == typeof(short?))
+                return FromNullable(unsafe(Unsafe.As<T, short?>(ref value)));
+            if (typeof(T) == typeof(ushort?))
+                return FromNullable(unsafe(Unsafe.As<T, ushort?>(ref value)));
+            if (typeof(T) == typeof(byte?))
+                return FromNullable(unsafe(Unsafe.As<T, byte?>(ref value)));
+            if (typeof(T) == typeof(sbyte?))
+                return FromNullable(unsafe(Unsafe.As<T, sbyte?>(ref value)));
+            if (typeof(T) == typeof(ulong?))
+                return FromNullable(unsafe(Unsafe.As<T, ulong?>(ref value)));
+            if (typeof(T) == typeof(Half?))
+                return FromNullable(unsafe(Unsafe.As<T, Half?>(ref value)));
+#if NET11_0_OR_GREATER
+            if (typeof(T) == typeof(BFloat16?))
+                return FromNullable(unsafe(Unsafe.As<T, BFloat16?>(ref value)));
+            if (typeof(T) == typeof(Decimal32?))
+                return FromNullable(unsafe(Unsafe.As<T, Decimal32?>(ref value)));
+            if (typeof(T) == typeof(Decimal64?))
+                return FromNullable(unsafe(Unsafe.As<T, Decimal64?>(ref value)));
+            if (typeof(T) == typeof(Decimal128?))
+                return FromNullable(unsafe(Unsafe.As<T, Decimal128?>(ref value)));
+#endif
+        }
+
+        return new DotNetToJsConverter(this).Convert(value);
+    }
+
+    private JsValue FromNullable<T>(T? value)
+        where T : struct
+    {
+        return value is { } item ? FromDotNet(item) : JsValue.Null;
+    }
+
+    /// <summary>
+    /// Gets the number of a value of a numeric type, without boxing it. The JIT keeps the branch of the type, and
+    /// <see cref="Unsafe.As{TFrom, TTo}(ref TFrom)"/> does not allocate in the code that is not optimized either.
+    /// </summary>
+    private static bool TryGetNumber<T>(T value, out double number)
+    {
+        if (typeof(T) == typeof(int))
+        {
+            number = unsafe(Unsafe.As<T, int>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(double))
+        {
+            number = unsafe(Unsafe.As<T, double>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(long))
+        {
+            number = unsafe(Unsafe.As<T, long>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(float))
+        {
+            number = unsafe(Unsafe.As<T, float>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(decimal))
+        {
+            number = DotNetConversions.ToDouble(unsafe(Unsafe.As<T, decimal>(ref value)));
+            return true;
+        }
+
+        if (typeof(T) == typeof(uint))
+        {
+            number = unsafe(Unsafe.As<T, uint>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(short))
+        {
+            number = unsafe(Unsafe.As<T, short>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(ushort))
+        {
+            number = unsafe(Unsafe.As<T, ushort>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(byte))
+        {
+            number = unsafe(Unsafe.As<T, byte>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(sbyte))
+        {
+            number = unsafe(Unsafe.As<T, sbyte>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(ulong))
+        {
+            number = unsafe(Unsafe.As<T, ulong>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(Half))
+        {
+            number = (double)unsafe(Unsafe.As<T, Half>(ref value));
+            return true;
+        }
+
+#if NET11_0_OR_GREATER
+        if (typeof(T) == typeof(BFloat16))
+        {
+            number = (double)unsafe(Unsafe.As<T, BFloat16>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(Decimal32))
+        {
+            number = (double)unsafe(Unsafe.As<T, Decimal32>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(Decimal64))
+        {
+            number = (double)unsafe(Unsafe.As<T, Decimal64>(ref value));
+            return true;
+        }
+
+        if (typeof(T) == typeof(Decimal128))
+        {
+            number = (double)unsafe(Unsafe.As<T, Decimal128>(ref value));
+            return true;
+        }
+#endif
+
+        number = 0;
+        return false;
     }
 
     // The objects are created with the shapes of the engine of the thread
@@ -156,9 +308,10 @@ public sealed partial class JsRealm
         });
     }
 
-    private readonly struct DotNetToJsConverter(JsRealm realm)
+    private struct DotNetToJsConverter(JsRealm realm)
     {
-        private readonly HashSet<object> _visiting = new(ReferenceEqualityComparer.Instance);
+        // The collections whose conversion is in progress, to detect the cycles. Most values are not collections
+        private HashSet<object>? _visiting;
 
         public JsValue Convert(object? value)
         {
@@ -229,6 +382,7 @@ public sealed partial class JsRealm
             }
 
             EnsureSufficientStack();
+            _visiting ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
             if (!_visiting.Add(value))
                 throw new InvalidOperationException("The value contains a cycle: it cannot be converted to a JavaScript value");
 
@@ -275,7 +429,7 @@ public sealed partial class JsRealm
         private const int MaxJsonValueDepth = 1000;
 
         /// <summary>Throws a RangeError, which the scripts can catch, instead of overflowing the stack of the thread.</summary>
-        private void EnsureSufficientStack()
+        private readonly void EnsureSufficientStack()
         {
             if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
                 throw realm.CreateException(JsErrorType.RangeError, "The value is nested too deeply to be converted to a JavaScript value");
@@ -293,7 +447,7 @@ public sealed partial class JsRealm
             return obj;
         }
 
-        private JsValue ConvertJson(JsonElement element)
+        private readonly JsValue ConvertJson(JsonElement element)
         {
             EnsureSufficientStack();
             JsEngine.CountCurrentWork(1);
@@ -328,7 +482,7 @@ public sealed partial class JsRealm
             }
         }
 
-        private JsValue ConvertJson(JsonNode node)
+        private readonly JsValue ConvertJson(JsonNode node)
         {
             EnsureSufficientStack();
             JsEngine.CountCurrentWork(1);
@@ -355,7 +509,7 @@ public sealed partial class JsRealm
             }
         }
 
-        private JsValue ConvertJson(JsonValue value)
+        private readonly JsValue ConvertJson(JsonValue value)
         {
             // A parsed value contains an element, and a value created by .NET code contains the .NET value
             if (value.TryGetValue<JsonElement>(out var element))

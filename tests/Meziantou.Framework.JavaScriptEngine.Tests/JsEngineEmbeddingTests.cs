@@ -1296,6 +1296,73 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Marshalling_FromDotNet_DoesNotAllocateForTheScalars()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var square = new ExportedSquare(2);
+
+        AssertDoesNotAllocate(square);
+        AssertDoesNotAllocate<IJsExportable>(square);
+        AssertDoesNotAllocate<object>(square);
+        AssertDoesNotAllocate<ExportedSquare?>(null);
+        AssertDoesNotAllocate<object?>(null);
+        AssertDoesNotAllocate<JsObject?>(null);
+        AssertDoesNotAllocate<JsObject?>(realm.GlobalObject);
+        AssertDoesNotAllocate<string?>("a");
+        AssertDoesNotAllocate(true);
+        AssertDoesNotAllocate<bool?>(true);
+        AssertNumberDoesNotAllocate<double>(1.5, 1.5);
+        AssertNumberDoesNotAllocate<float>(1.5f, 1.5);
+        AssertNumberDoesNotAllocate<decimal>(1.5m, 1.5);
+        AssertNumberDoesNotAllocate<Half>((Half)1.5, 1.5);
+        AssertNumberDoesNotAllocate<int>(-3, -3);
+        AssertNumberDoesNotAllocate<uint>(3, 3);
+        AssertNumberDoesNotAllocate<long>(-3, -3);
+        AssertNumberDoesNotAllocate<ulong>(3, 3);
+        AssertNumberDoesNotAllocate<short>(-3, -3);
+        AssertNumberDoesNotAllocate<ushort>(3, 3);
+        AssertNumberDoesNotAllocate<sbyte>(-3, -3);
+        AssertNumberDoesNotAllocate<byte>(3, 3);
+#if NET11_0_OR_GREATER
+        AssertNumberDoesNotAllocate<BFloat16>((BFloat16)1.5f, 1.5);
+        AssertNumberDoesNotAllocate<Decimal32>((Decimal32)1.5, 1.5);
+        AssertNumberDoesNotAllocate<Decimal64>((Decimal64)1.5, 1.5);
+        AssertNumberDoesNotAllocate<Decimal128>((Decimal128)1.5, 1.5);
+#endif
+
+        // The set that detects the cycles is created by the collections
+        var cycle = new List<object?>();
+        cycle.Add(new Dictionary<string, object?> { ["a"] = cycle });
+        Assert.Throws<InvalidOperationException>(() => realm.FromDotNet(cycle));
+        Assert.Throws<InvalidOperationException>(() => realm.FromDotNet<object>(cycle));
+
+        void AssertNumberDoesNotAllocate<T>(T value, double expected)
+            where T : struct
+        {
+            Assert.Equal(expected, realm.FromDotNet(value).AsNumber());
+            Assert.Equal(expected, realm.FromDotNet<T?>(value).AsNumber());
+            Assert.True(realm.FromDotNet<T?>(null).IsNull);
+            AssertDoesNotAllocate(value);
+            AssertDoesNotAllocate<T?>(value);
+            AssertDoesNotAllocate<T?>(null);
+        }
+
+        void AssertDoesNotAllocate<T>(T value)
+        {
+            _ = realm.FromDotNet(value);
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+            {
+                _ = realm.FromDotNet(value);
+            }
+
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore);
+        }
+    }
+
+    [Fact]
     public void Marshalling_TypedFunctions()
     {
         #region JavaScriptEngine_TypedFunctions
